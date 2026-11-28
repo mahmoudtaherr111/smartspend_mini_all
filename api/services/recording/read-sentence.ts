@@ -1,6 +1,6 @@
 /**
  * The one path a typed or spoken sentence takes under the understanding engine
- * (setting `recording_engine` = `understanding`; docs/decisions/0052-understanding-engine.md).
+ * (docs/decisions/0055-understanding-runtime.md).
  *
  * 1. Admission, the same for text and voice: the plan's parse switch, the daily limit and the
  *    token budget. The settings and the user's reading context load meanwhile.

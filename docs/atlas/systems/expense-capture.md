@@ -42,7 +42,6 @@ flowchart LR
   end
   ext_gemini{{"Google Gemini API"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
-  sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
@@ -61,8 +60,6 @@ flowchart LR
   mod_classification ==> tbl_user_correction_rules
   mod_classification_qa --> mod_classification
   mod_receipt_parsing --> ext_gemini
-  mod_receipt_parsing --> mod_arabic_nlp
-  mod_receipt_parsing --> mod_classification
   mod_receipt_parsing --> mod_understanding
   mod_receipt_parsing --> sys_ai_platform
   mod_receipt_parsing --> sys_platform
@@ -80,14 +77,9 @@ flowchart LR
   mod_web_capture --> sys_web_app
   router_ai --> mod_classification
   router_ai --> mod_understanding
-  router_ai --> sys_ai_center
   router_ai --> sys_ai_platform
-  router_ai --> sys_insights
   router_ai --> sys_platform
   router_ai --> sys_voice_calls
-  router_ai -.-> tbl_more
-  router_ai ==> tbl_classification_logs
-  router_ai ==> tbl_pending_clarifications
   router_ai ==> tbl_user_dictionaries
   router_ai ==> tbl_voice_usage
   router_expense --> mod_classification
@@ -97,20 +89,15 @@ flowchart LR
   router_expense --> sys_money
   router_expense --> sys_platform
   router_expense -.-> tbl_more
-  router_expense -.-> tbl_user_dictionaries
   router_expense ==> tbl_classification_logs
   router_expense ==> tbl_expense_categories
   router_expense ==> tbl_pending_clarifications
-  router_image --> mod_classification
   router_image --> mod_receipt_parsing
   router_image --> mod_understanding
   router_image --> sys_accounts
   router_image --> sys_ai_platform
-  router_image --> sys_insights
   router_image --> sys_money
   router_image --> sys_platform
-  router_image -.-> tbl_more
-  router_image -.-> tbl_user_dictionaries
   router_taxonomy --> sys_platform
   screens_money --> router_ai
   screens_money --> router_expense
@@ -121,7 +108,7 @@ flowchart LR
 
 ### record an expense from text
 
-The expense form on the home screen sends the sentence to ai.parseExpense. The understanding setting sends it to a model reader and validates the evidence, then the user or a compatible client can commit independently verified items and keep the questions for missing amounts. Under the default rules setting, runSmartPipeline splits it into financial events, then tries the result cache, muscle memory and the rule engine, and asks a model only to name the category of clauses it could not settle. auto_save items are saved at once, review items after the user confirms, and clarify returns a question. One item is saved with expense.create, several with expense.batchCreate; both write through the ledger writer, which locks the owner and, after a guarded cashflow cutover, separates movement kind from income/expense before inserting rows with their daily rollup delta, contact counts and streak in one transaction.
+The expense form sends the sentence to ai.parseExpense. Understanding reads and verifies the evidence. The decision comes back as save, review or a question. Compatible clients can book independently verified items and keep the question for a missing amount. Saves write through the ledger and update the daily rollup in the same transaction.
 
 ```mermaid
 sequenceDiagram
@@ -129,34 +116,30 @@ sequenceDiagram
   participant p2 as Home screen
   participant p3 as ai.parseExpense
   participant p4 as Sentence understanding engine
-  participant p5 as Expense classification pipeline
-  participant p6 as AI provider access
-  participant p7 as Google Gemini API
-  participant p8 as classification_logs table
-  participant p9 as pending_clarifications table
-  participant p10 as expense.commitPartialReading
-  participant p11 as Ledger writer and aggregates
-  participant p12 as expense.create
-  participant p13 as expense.batchCreate
-  participant p14 as expenses table
-  participant p15 as expense_daily_rollups table
+  participant p5 as AI provider access
+  participant p6 as classification_logs table
+  participant p7 as pending_clarifications table
+  participant p8 as expense.commitPartialReading
+  participant p9 as Ledger writer and aggregates
+  participant p10 as expense.create
+  participant p11 as expense.batchCreate
+  participant p12 as expenses table
+  participant p13 as expense_daily_rollups table
   p1->>p2: types or dictates a spending sentence
   p2->>p3: parse the text
-  p3->>p4: understanding setting: read and verify the financial events
-  p3->>p5: runSmartPipeline: events, cache, muscle memory, rules
-  p5->>p6: category of the clauses the local pass could not settle
-  p6->>p7: provider chain, Gemini unless configured otherwise
-  p3->>p8: decision trace
-  p3->>p9: when the decision is clarify
+  p3->>p4: read and verify the financial events
+  p4->>p5: read the sentence through the configured provider
+  p4->>p6: decision trace
+  p4->>p7: when the decision needs a clarification
   p3-->>p2: items and decision: auto_save, review or clarify
-  p2->>p10: book independent items and open their outstanding questions
-  p10->>p11: commit the verified subset once
-  p2->>p12: save one item
-  p2->>p13: save several items
-  p12->>p11: createLedgerEntry: one row in one transaction
-  p13->>p11: insertLedgerEntriesInTx: all rows in one transaction
-  p11->>p14: insert
-  p11->>p15: upsert the day
+  p2->>p8: book independent items and open their outstanding questions
+  p8->>p9: commit the verified subset once
+  p2->>p10: save one item
+  p2->>p11: save several items
+  p10->>p9: createLedgerEntry: one row in one transaction
+  p11->>p9: insertLedgerEntriesInTx: all rows in one transaction
+  p9->>p12: insert
+  p9->>p13: upsert the day
 ```
 
 Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it is the view `flow_record_expense`.
@@ -177,10 +160,10 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
 | `ai.learnWord` | mutation | `authedProcedure` | — | `user_dictionaries` | — |
-| `ai.parseExpense` | mutation | `aiProcedure` | `business_categories`, `user_businesses`, `user_dictionaries` | `classification_logs`, `pending_clarifications` | `Home` |
-| `ai.parseVoiceExpense` | mutation | `aiProcedure` | `business_categories`, `user_businesses`, `user_dictionaries`, `voice_usage` | `classification_logs`, `pending_clarifications`, `voice_usage` | `Home` |
+| `ai.parseExpense` | mutation | `aiProcedure` | — | — | `Home` |
+| `ai.parseVoiceExpense` | mutation | `aiProcedure` | `voice_usage` | `voice_usage` | `Home` |
 | `ai.speechToText` | mutation | `aiProcedure` | `voice_usage` | `voice_usage` | — |
-| `expense.answerClarification` | mutation | `authedProcedure` | `business_categories`, `classification_logs`, `pending_clarifications`, `user_businesses`, `user_contacts`, `user_dictionaries` | `pending_clarifications` | `Home` |
+| `expense.answerClarification` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `pending_clarifications` | `Home` |
 | `expense.batchCreate` | mutation | `authedProcedure` | `classification_logs`, `expenses`, `user_contacts` | `classification_logs` | `Home` |
 | `expense.commitPartialReading` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `classification_logs`, `pending_clarifications` | `Home` |
 | `expense.create` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
@@ -188,7 +171,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `expense.dismissClarification` | mutation | `authedProcedure` | — | `pending_clarifications` | `Home` |
 | `expense.getCategoryList` | query | `authedProcedure` | `expense_categories` | — | — |
 | `expense.getPendingClarifications` | query | `authedProcedure` | `pending_clarifications` | — | `Home` |
-| `image.parseReceipt` | mutation | `receiptsProcedure` | `expenses`, `user_dictionaries` | — | `Home` |
+| `image.parseReceipt` | mutation | `receiptsProcedure` | — | — | `Home` |
 | `taxonomy.get` | query | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -203,19 +186,19 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
-| `business_categories` | A | — | `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.answerClarification`, `understanding` |
+| `business_categories` | A | — | `understanding` |
 | `cashflow_settlements` | C | — | `understanding` |
-| `classification_logs` | E | `ai.parseExpense`, `ai.parseVoiceExpense`, `classification-log-cleanup`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
+| `classification_logs` | E | `classification-log-cleanup`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `expense_categories` | A | `expense.createCategory` | `expense.getCategoryList` |
-| `expenses` | B | — | `classification`, `expense.batchCreate`, `image.parseReceipt`, `understanding` |
+| `expenses` | B | — | `classification`, `expense.batchCreate`, `understanding` |
 | `local_users` | A | — | `understanding` |
-| `pending_clarifications` | D | `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.answerClarification`, `expense.commitPartialReading`, `expense.dismissClarification`, `understanding` | `expense.answerClarification`, `expense.commitPartialReading`, `expense.getPendingClarifications` |
+| `pending_clarifications` | D | `expense.answerClarification`, `expense.commitPartialReading`, `expense.dismissClarification`, `understanding` | `expense.answerClarification`, `expense.commitPartialReading`, `expense.getPendingClarifications` |
 | `recording_requests` | D | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
-| `user_businesses` | A | — | `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.answerClarification`, `understanding` |
+| `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |
-| `user_dictionaries` | F | `ai.learnWord` | `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.answerClarification`, `image.parseReceipt`, `understanding` |
+| `user_dictionaries` | F | `ai.learnWord` | `understanding` |
 | `user_wallets` | A | — | `understanding` |
 | `users` | A | — | `understanding` |
 | `voice_usage` | E | `ai.parseVoiceExpense`, `ai.speechToText` | `ai.parseVoiceExpense`, `ai.speechToText` |
@@ -228,7 +211,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 

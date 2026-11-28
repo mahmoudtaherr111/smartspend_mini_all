@@ -29,6 +29,7 @@ export type EventFlag =
   | "sub_repaired"
   | "kind_category_mismatch"
   | "flow_impossible"
+  | "nature_conflicts_with_evidence"
   | "person_unverified"
   | "commitment_unknown"
   | "wallet_unknown"
@@ -85,6 +86,9 @@ const contains = (outer: Span, inner: Span): boolean => outer.start <= inner.sta
 const evidenceText = (text: string): string => foldForMatch(normalizeNumbersForMatching(text))
   .replace(/(?<=\p{Script=Arabic})(?=\d)|(?<=\d)(?=\p{Script=Arabic})/gu, " ");
 const PAYMENT_VERB = /(?:^| )(?:[وف])?(?:دفعت|صرفت|سددت|حولت|قبضت)(?: ب| بمبلغ)? *$/;
+// Two specific statements with independent direction evidence. Generic "رجع" alone proves neither.
+const PURCHASE_MONEY_BACK = /(?:^| )(?:و?رجع|و?رد) (?:لي )?(?:(?:علي |ع |في )(?:الكارت|البطاقه|الحساب)|لل(?:كارت|بطاقه|حساب))(?= ).* من (?:تمن|ثمن)/u;
+const REPAY_OWN_LOAN = /(?:^| )و?(?:رجعت|رديت|سددت) ل[^ ]+(?: |$).* من (?:السلفه|الدين|القرض) اللي (?:واخد(?:ه|ها|اها)|اخدت(?:ه|ها)|استلفت(?:ه|ها)) من(?:ه|ها|هم)(?: |$)/u;
 const WRITTEN_DAY = /(?<!\d)(\d{4}|\d{1,2})([-/])(\d{1,2})\2(\d{4}|\d{1,2})(?!\d)/g;
 
 /** Exact text evidence, allowing an Arabic conjunction attached to the first word of a clause. */
@@ -253,6 +257,10 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
         flags.push("amount_has_non_money_role");
       } else if (mentions.some(matchesAmount)) {
         flags.push("amount_outside_quote");
+      } else if (spans.length === 1 && !scoped.length) {
+        // The clause is real, but no number was said for it. Use the ordinary amount question.
+        next.amount = 0;
+        flags.push("amount_missing");
       } else {
         flags.push("amount_not_in_text");
       }
@@ -275,6 +283,13 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     }
     const forced = FORCED_FLOW[event.kind];
     if (forced && forced !== event.flow) flags.push("flow_impossible");
+    if (spans.length === 1) {
+      const statement = text.slice(spans[0].start, spans[0].end);
+      if ((PURCHASE_MONEY_BACK.test(statement) && event.kind !== "refund") ||
+          (REPAY_OWN_LOAN.test(statement) && (event.kind !== "loan" || event.flow !== "out"))) {
+        flags.push("nature_conflicts_with_evidence");
+      }
+    }
 
     if (event.person && !quoteIsFromText(event.person, sentence)) flags.push("person_unverified");
 

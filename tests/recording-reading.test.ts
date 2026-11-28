@@ -36,8 +36,8 @@ const ledger = expenseRouter.createCaller(context);
 const chat = chatRouter.createCaller(context);
 const today = businessDateKey();
 
-async function setEngine(value: "rules" | "understanding") {
-  await db.insert(systemSettings).values({ key: "recording_engine", value }).onDuplicateKeyUpdate({ set: { value } });
+async function seedRetiredSetting() {
+  await db.insert(systemSettings).values({ key: "recording_engine", value: "rules" }).onDuplicateKeyUpdate({ set: { value: "rules" } });
   invalidateSettingsCache();
 }
 
@@ -212,7 +212,6 @@ describe("chat recording writes", () => {
   });
 
   itWithDatabase("answers a mixed turn from the committed ledger and leaves a replay and a question read-only", async () => {
-    await setEngine("understanding");
     const sentence = "دفعت ٥٠٠٠ مصاريف مدرسة";
     await mockChatRead(sentence);
     const input = { message: `${sentence}، وقولي صرفت كام النهارده؟`, clientTurnId: randomUUID() };
@@ -231,7 +230,6 @@ describe("chat recording writes", () => {
   });
 
   itWithDatabase("keeps the complete clause and question atomic and rolls back a failed clarification reply", async () => {
-    await setEngine("understanding");
     const [previous] = await db.select().from(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
     await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" }).onDuplicateKeyUpdate({ set: { value: "true" } });
     invalidateSettingsCache();
@@ -268,7 +266,6 @@ describe("chat recording writes", () => {
 
 describe("saving what a reading read (docs/decisions/0052-understanding-engine.md)", () => {
   itWithDatabase("keeps the specific grocery purpose on readback until the user refiles the expense", async () => {
-    await setEngine("understanding");
     const text = "شيبسي من الكشك بـ 35";
     const item = { amount: 35, category: "أكل وشرب", subCategory: "بقالة", type: "expense" as const };
     const classificationLogId = await readingLog(text, [{ ...item, reading: {
@@ -283,7 +280,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect((await ledger.getById({ id }))?.purposeLabels).toBeUndefined();
   });
   itWithDatabase("attributes a subcategory edit to the saved reading when the same sentence was read twice", async () => {
-    await setEngine("understanding");
     const text = "مصاريف المدرسة 5000";
     const item = schoolReading(null);
     const logId = await readingLog(text, [item]);
@@ -300,8 +296,8 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     ]));
   });
   itWithDatabase("reviews a clarified reading before writing, and accepts its confirmation only once", async () => {
-    // A pending understanding question keeps its engine across an admin switch.
-    await setEngine("rules");
+    // A stale database setting does not change how the question is read.
+    await seedRetiredSetting();
     const [question] = await db.insert(pendingClarifications).values({
       ...user, originalText: "دفعت اشتراك بالدولار", question: "اكتب العملية بالمصري", status: "pending",
       contextData: { recordingEngine: "understanding", restateSentence: true, source: "ai_parsed" },
@@ -326,7 +322,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(await rows()).toMatchObject([{ classificationLogId: logId, category: item.category }]);
   });
   itWithDatabase("links a payment to the commitment its reading named, though the words name none, and keeps the v2 answer on the row", async () => {
-    await setEngine("understanding");
     const { id: cashflowId } = await school();
     const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [schoolReading(cashflowId)]);
 
@@ -340,7 +335,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
   });
 
   itWithDatabase("does not link the same payment without a reading, and ignores a reading the client sends", async () => {
-    await setEngine("understanding");
     const { id: cashflowId } = await school();
 
     const saved = await ledger.create({
@@ -354,7 +348,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
   });
 
   itWithDatabase("leaves the reading out when the person changed the category before saving", async () => {
-    await setEngine("understanding");
     const { id: cashflowId } = await school();
     const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [schoolReading(cashflowId)]);
 
@@ -367,7 +360,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
   });
 
   itWithDatabase("books a mixed reading once under concurrent retries and asks only about the missing purchase", async () => {
-    await setEngine("understanding");
     await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" }).onDuplicateKeyUpdate({ set: { value: "true" } });
     invalidateSettingsCache();
     const taxi = { amount: 80, category: "مواصلات", subCategory: "تاكسي", type: "expense", description: "تاكسي",
@@ -407,7 +399,6 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
   });
 
   itWithDatabase("preserves two equal-amount purposes across reordering, a correction and undo", async () => {
-    await setEngine("understanding");
     const pair = [
       { id: "62b1d870-80a1-48f8-9b06-e34c3a7174c0", sub: "vegetables_fruits", text: "فاكهة" },
       { id: "62b1d870-80a1-48f8-9b06-e34c3a7174c1", sub: "packaged_snacks", text: "شيبسي" },
@@ -439,10 +430,9 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect((await savedRow(result.id)).purposeSubId).toBe("packaged_snacks");
   });
 
-  itWithDatabase("changes nothing under the rules engine", async () => {
-    await setEngine("rules");
-    const { id: cashflowId } = await school();
-    const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [schoolReading(cashflowId)]);
+  itWithDatabase("keeps old log rows without inventing reading metadata", async () => {
+    await seedRetiredSetting();
+    const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [{ amount: 5000, category: "تعليم", subCategory: "مدرسة", type: "expense" }]);
 
     const saved = await ledger.create({
       description: "مصاريف يوسف", rawText: "دفعت مصاريف يوسف 5000", amount: 5000, category: "تعليم", subCategory: "مدرسة", type: "expense", source: "ai_parsed", classificationLogId,

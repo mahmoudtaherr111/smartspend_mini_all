@@ -29,7 +29,6 @@ import { planNumber } from "../../../contracts/plan-features";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
 import { createLedgerEntry, updateLedgerEntry } from "../ledger-writer";
-import { recordingEngineOf } from "../recording/engine-switch";
 import { loadReadingLogItems } from "../recording/reading-log";
 import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
@@ -771,10 +770,8 @@ export async function matchSavedExpenses(user: CoachUser, expenseIds: number[]):
     const settled = await settlementsOf(user, active.map((row) => row.id));
     const hints = await db.select().from(commitmentHints).where(and(eq(commitmentHints.userId, user.userId), eq(commitmentHints.userType, user.userType)));
     const catalog = await catalogFor(active.map((row) => row.catalogSlug));
-    // Under the understanding engine a payment's reading may name its commitment: read from the user's own log rows.
-    const readings = payments.some(payment => storedReadingItemId(payment.parsedMetadata)) || recordingEngineOf(settings) === "understanding"
-      ? await loadReadingLogItems(user, payments.map((payment) => payment.classificationLogId))
-      : new Map<number, unknown>();
+    // A payment's reading may name its commitment. Read only the owner's log rows.
+    const readings = await loadReadingLogItems(user, payments.map((payment) => payment.classificationLogId));
     const results: CommitmentLinkResult[] = [];
     for (const payment of payments) {
       if (settled.some((item) => item.expenseId === payment.id)) {

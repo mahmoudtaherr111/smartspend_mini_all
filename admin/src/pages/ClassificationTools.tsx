@@ -145,19 +145,16 @@ export function TrySentence() {
   );
 }
 
-const PARSER_SWITCHES: [string, string, string][] = [
-  ["parser_fast_decomposition_enabled", "تقسيم الجملة الطويلة لعمليات", "«عيش ب 20 وأوبر ب 85» تبقى عمليتين."],
-  ["parser_person_memory_enabled", "ذاكرة الأشخاص", "يسأل مين الشخص أول مرة، وبعدها يفتكره."],
-  ["parser_local_verifier_enabled", "المراجعة الأخيرة قبل الحفظ", "تتأكد من الأرقام والفئات والتكرار من غير ذكاء اصطناعي."],
-];
+const PARSER_SWITCHES = [
+  ["understanding_auto_save", "الحفظ التلقائي للبنود المؤكدة", "لما يكون مقفول، المستخدم بيراجع العملية الأول.", false],
+  ["understanding_review_dated", "مراجعة العمليات بتاريخ مختلف", "يعرض العملية للمراجعة لو تاريخها مختلف عن النهارده.", true],
+] as const;
 
-const PARSER_THRESHOLDS: [string, string, string][] = [
-  ["parser_auto_save_threshold", "يتحفظ لوحده لو متأكد قد", "أقل من كده بيتعرض للمراجعة."],
-  ["parser_review_threshold", "يتعرض للمراجعة لو متأكد قد", "أقل من كده بيسأل المستخدم."],
-  ["parser_escalate_threshold", "يسأل الذكاء الاصطناعي لو القواعد متأكدة أقل من", "أعلى = بيسأل الموديل أكتر، وبيكلّف أكتر."],
-];
+const PARSER_THRESHOLDS = [
+  ["understanding_review_amount", "مبلغ المراجعة لفئة جديدة", "المبلغ بالجنيه المصري.", 10_000_000],
+  ["understanding_auto_max_events", "أقصى عدد بنود للحفظ التلقائي", "الطلبات بعدد أكبر تتعرض للمراجعة.", 80],
+] as const;
 
-/** How sure the parser must be to save on its own, to show a review, or to ask a model, and its three local steps. */
 export function ParserSettings() {
   return (
     <details className="mb-4 rounded-xl border p-4">
@@ -166,22 +163,21 @@ export function ParserSettings() {
         {({ formData, updateField }) => (
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             <div className="space-y-3">
-              {PARSER_THRESHOLDS.map(([key, label, hint]) => (
+              {PARSER_THRESHOLDS.map(([key, label, hint, max]) => (
                 <label key={key} className="block space-y-1 text-sm">
                   <span className="font-semibold">{label}</span>
                   <span className="flex items-center gap-2">
-                    <Input dir="ltr" inputMode="numeric" className="w-24" value={formData[key] ?? ""} onChange={(e) => updateField(key, String(Math.min(100, Number(e.target.value.replace(/\D/g, "") || 0))))} />
-                    <span>%</span>
+                    <Input dir="ltr" inputMode="numeric" className="w-24" value={formData[key] ?? ""} onChange={(e) => updateField(key, String(Math.min(max, Number(e.target.value.replace(/\D/g, "") || 0))))} />
                   </span>
                   <span className="block text-xs text-muted-foreground">{hint}</span>
                 </label>
               ))}
             </div>
             <ul className="divide-y">
-              {PARSER_SWITCHES.map(([key, label, hint]) => (
+              {PARSER_SWITCHES.map(([key, label, hint, defaultOn]) => (
                 <li key={key} className="flex items-center justify-between gap-4 py-2">
                   <div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-muted-foreground">{hint}</div></div>
-                  <Switch checked={formData[key] !== "false"} aria-label={label} onCheckedChange={(on) => updateField(key, String(on))} />
+                  <Switch checked={formData[key] === undefined ? defaultOn : formData[key] === "true"} aria-label={label} onCheckedChange={(on) => updateField(key, String(on))} />
                 </li>
               ))}
             </ul>

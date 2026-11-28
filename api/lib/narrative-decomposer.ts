@@ -20,7 +20,7 @@ import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import { isLikelyPersonName } from "./egyptian-names-dictionary";
 import { isWawWhitelisted } from "./lexicon/dictionary";
 import { extractAmounts, isFinancialContext } from "./entity-extractor";
-import { SUB_CATEGORY_MAP } from "./rule-engine";
+import { SUB_CATEGORY_MAP } from "./lexicon/subcategory-words";
 import { CATEGORY_DICTIONARY } from "./lexicon/dictionary";
 import { mapModelName } from "./model-mapper";
 

@@ -208,4 +208,4 @@ Checked against the code; each one names where it lives.
 - [Admin console, support and growth tools](admin.md): the capture section, the catalog and the numbers.
 - [Server platform and data](platform.md): background jobs, retention and storage classes.
 
-A post-save purpose answer accepts an explicit taxonomy purpose. When the understanding engine is active, a free-text answer is read against the owned payment amount and direction before the update transaction. A reading with conflicting evidence leaves the question open. The transaction checks that the original filing is still current and edits the existing payment.
+A post-save purpose answer accepts an explicit taxonomy purpose. A free-text answer is read against the owned payment amount and direction before the update transaction. A stale question is closed before any model call. A reading with conflicting evidence leaves the question open. The transaction rechecks the original filing and edits the existing payment.

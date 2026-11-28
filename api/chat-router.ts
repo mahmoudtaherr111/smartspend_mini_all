@@ -44,12 +44,11 @@ import {
 } from "./services/ai-kernel";
 import { routeIntent } from "./services/ai-kernel/intent-router";
 import {
-  explicitRecordingSentence, isNonRecordingReference, isOwnRecordedNarration, isRecordingClarificationReply, splitRecordingQuestion,
+  explicitRecordingSentence, isOwnRecordedNarration, isRecordingClarificationReply, splitRecordingQuestion,
 } from "./services/ai-kernel/recording-intent";
 import {
   activeChatRecordingQuestion, addChatRecordingAnswer, chatRecordingReplay, runChatRecordingTurn,
 } from "./services/action-runtime/chat-recording";
-import { recordingEngineOf } from "./services/recording/engine-switch";
 import {
   createClarificationState,
   isClarificationExpired,
@@ -70,7 +69,6 @@ import {
   type MemoryMessage,
 } from "./services/ai-memory";
 import { slotMeta } from "./services/ai-memory/slots";
-import { invalidateUserMemory } from "./lib/muscle-memory";
 import {
   recordAICostMetric,
   resolveAICostPolicy,
@@ -681,7 +679,6 @@ export const chatRouter = router({
 
       const recordingInput = { ...input, clientTurnId: input.clientTurnId ?? randomUUID() };
       const recordingUser = { id: user.id, type: user.type, plan };
-      const understandingRecording = recordingEngineOf(config.settings) === "understanding";
       const mixed = splitRecordingQuestion(input.message);
       const questionIntent = mixed ? routeIntent(mixed.question) : null;
       const mixedRead = mixed && ["finance_query", "finance_analysis", "report_request", "chart_request"].includes(questionIntent?.kind ?? "")
@@ -747,7 +744,7 @@ export const chatRouter = router({
         });
       }
 
-      if (aiKernelActive && understandingRecording) {
+      if (aiKernelActive) {
         const conversation = input.conversationId
           ? await requireOwnedConversation(input.conversationId, user.id, user.type)
           : null;
@@ -1233,9 +1230,8 @@ export const chatRouter = router({
           userPlan: plan,
           conversationId: activeConversationId,
         };
-        const recordingReference = understandingRecording || isNonRecordingReference(input.message);
         const proposal = shadow?.proposedActions?.[0];
-        const proposedAction = proposal?.name === "expense.create" && recordingReference ? undefined : proposal;
+        const proposedAction = proposal?.name === "expense.create" ? undefined : proposal;
         actionDraft = await (
           proposedAction
             ? proposedAction.name === "goal.create"
@@ -1248,9 +1244,7 @@ export const chatRouter = router({
                   proposedAction.name as RuntimeActionName,
                   proposedAction.payload as RuntimeActionPayload,
                 )
-            : recordingReference
-              ? maybeCreateActionDraftFromMessage(actionCtx, input.message, { allowExpense: false })
-              : maybeCreateActionDraftFromMessage(actionCtx, input.message)
+            : maybeCreateActionDraftFromMessage(actionCtx, input.message, { allowExpense: false })
         ).catch((error: unknown) => {
           actionDraftError =
             error instanceof Error ? error.message : String(error);
@@ -1712,7 +1706,6 @@ export const chatRouter = router({
             ),
           );
       });
-      invalidateUserMemory(owner.userId, owner.userType);
       await invalidateMemoryUserCache(owner.userId, owner.userType);
       return { success: true };
     }),
@@ -1744,7 +1737,6 @@ export const chatRouter = router({
         );
       return items.length;
     });
-    invalidateUserMemory(owner.userId, owner.userType);
     await invalidateMemoryUserCache(owner.userId, owner.userType);
     return { success: true, count };
   }),

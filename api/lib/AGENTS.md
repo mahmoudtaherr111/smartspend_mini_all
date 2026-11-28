@@ -1,13 +1,13 @@
 # api/lib/ — shared server logic
 
-Most of this folder is the expense classification pipeline. Entry point: `smart-pipeline.ts`
-(`runSmartPipeline`). The journey is drawn in `docs/architecture/flows/record-expense.c4`; the modules are
+Live recording runs through `understanding/engine.ts` and `api/services/recording/read-sentence.ts`.
+The retired `smart-pipeline.ts` reader remains for QA and paired comparisons. The journey is drawn in `docs/architecture/flows/record-expense.c4`; the modules are
 listed in `docs/atlas/modules.md` (`classification`, `arabic-nlp`, `ai-providers`, `capture-ai-reader`,
 `security`, `platform`). The explanations are `docs/systems/expense-capture.md` for the pipeline and
 `docs/systems/ai-platform.md` for the providers and limits; `docs/atlas/systems/files.md` maps any other file
 here to its system.
 
-## Pipeline order
+## Retired comparison pipeline
 Read `smart-pipeline.ts` before changing any stage.
 1. `financial-event-plan.ts` splits the text into events and rejects questions, plans and negations
    (`negation-detector.ts`).

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SMART_PIPELINE_VERSION } from "./lib/smart-pipeline";
+import { READING_LOG_VERSION } from "./services/recording/read-sentence";
 import { router, adminProcedure } from "./middleware";
 import { db, getPoolMetrics } from "./queries/connection";
 import { getSystemSettings, invalidateSettingsCache } from "./lib/settings-cache";
@@ -756,7 +756,7 @@ export const adminRouter = router({
     .input(z.record(z.string(), z.string()))
     .mutation(async ({ ctx, input }) => {
       // The allowlist IS the registry. Eight keys the UI renders (nvidia_api_key,
-      // chatbot_*, rag_*, enable_rag) were absent from the hand-written set this
+      // chatbot_*) were absent from the hand-written set this
       // replaces: the admin saw "saved" and the value was dropped on the floor.
       const allowedKeys = SETTING_KEYS;
 
@@ -1183,7 +1183,7 @@ export const adminRouter = router({
   // reporting on versions that no longer run. Grouping by whatever the column actually
   // contains means the next version needs no code change here at all.
   getPipelineVersionStats: adminProcedure.query(async () => {
-    const empty = { currentPipelineVersion: SMART_PIPELINE_VERSION, versions: [], byMethod: [] };
+    const empty = { currentPipelineVersion: READING_LOG_VERSION, versions: [], byMethod: [] };
     try {
       const rows = await db
         .select({
@@ -1214,7 +1214,7 @@ export const adminRouter = router({
         Number(whole) ? Math.round((Number(part) / Number(whole)) * 100) : 0;
 
       return {
-        currentPipelineVersion: SMART_PIPELINE_VERSION,
+        currentPipelineVersion: READING_LOG_VERSION,
         versions: rows
           .map((r) => ({
             version: r.version || "unknown",

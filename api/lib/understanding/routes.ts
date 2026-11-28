@@ -6,9 +6,7 @@
  * providers table still reads sentences and a provider outage moves to the next one. The
  * engine never names a vendor: it takes whatever this returns.
  *
- * The built-in key and model for each plan are resolved the way the classification pipeline
- * resolves them today (`resolveRoutingConfig` in `api/ai-router.ts`); the few lines are kept
- * here so the engine does not depend on a router file.
+ * Built-in keys and models use the same provider configuration as the other AI features.
  */
 import { resolveAdminRoutes, type AiTier } from "../ai-gateway";
 import { recordingQualityTier } from "../ai-usage-policy";

@@ -7,9 +7,7 @@
  *   - the `allowedKeys` set inside `updateSettings`,
  *   - the fields the admin components actually render.
  *
- * Eight keys the UI offers — `nvidia_api_key`, `chatbot_api_key`, `chatbot_base_url`,
- * `chatbot_model`, `chatbot_max_history`, `rag_api_key`, `rag_model`, `enable_rag` —
- * were in the third list and neither of the first two. An admin typed a key, clicked
+ * Some provider keys were in the third list and neither of the first two. An admin typed a key, clicked
  * save, and got a success toast; the value was dropped with a `console.warn` nobody
  * reads, and NVIDIA classification silently kept using the environment variable. That
  * is not a missing entry to add, it is a design that guarantees the next one.
@@ -191,23 +189,12 @@ export const SETTINGS: SettingDef[] = [
   { key: "report_top_items_ultra", default: "10" },
 
   // ── Classification decision thresholds ──
-  { key: "confidence_auto_save", default: "85" },
-  { key: "confidence_review", default: "60" },
-  { key: "parser_fast_decomposition_enabled", default: "true" },
-  { key: "parser_person_memory_enabled", default: "true" },
-  { key: "parser_local_verifier_enabled", default: "true" },
-  { key: "parser_auto_save_threshold", default: "90" },
-  { key: "parser_review_threshold", default: "50" },
-  { key: "parser_escalate_threshold", default: "85" },
 
   // ── Provider trips for reading a sentence: the wait for one route, and for the whole chain, in milliseconds ──
   { key: "llm_timeout_ms", default: "8000" },
   { key: "llm_trip_deadline_ms", default: "15000" },
 
-  // ── Recording engine (docs/decisions/0052-understanding-engine.md) ──
-  // "rules": the classification pipeline. "understanding": a model reads the sentence and code verifies the reading
-  // (api/services/recording/read-sentence.ts).
-  { key: "recording_engine", default: "rules" },
+  // ── Recording policy ──
   // The understanding engine's policy (api/lib/understanding/policy.ts). "false" shows every reading before saving.
   { key: "understanding_auto_save", default: "false" },
   // At or above this amount (EGP), a category the user never saved before is shown first.
@@ -246,11 +233,6 @@ export const SETTINGS: SettingDef[] = [
   { key: "ai_embedding_dimensions_short", default: "256" },
   { key: "ai_embedding_dimensions_memory", default: "768" },
   { key: "ai_embedding_dimensions_deep", default: "1024" },
-
-  // ── RAG (renderable and unsaveable before this file) ──
-  { key: "enable_rag", default: "true" },
-  { key: "rag_api_key", default: "", secret: true },
-  { key: "rag_model", default: "" },
 
   // ── Misc ──
   // The model that reads every bank message (api/lib/capture/model-reader.ts, decision 0049). "false" stops
@@ -336,7 +318,11 @@ export const SETTING_KEYS: ReadonlySet<string> = new Set(
   SETTINGS.map((s) => s.key),
 );
 export const SECRET_KEYS: ReadonlySet<string> = new Set(
-  SETTINGS.filter((s) => s.secret).map((s) => s.key),
+  [
+    ...SETTINGS.filter((s) => s.secret).map((s) => s.key),
+    // Old database rows can still contain this credential after the feature was retired.
+    "rag_api_key",
+  ],
 );
 
 export function settingDefaults(): Record<string, string> {

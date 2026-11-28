@@ -61,16 +61,14 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   still checks ownership, finds or creates the contact and normalizes the category.
 - `expense.update` checks that a referenced wallet, business or contact belongs to the user and normalizes the
   category through the registry; `updateLedgerEntry` locks the row, keeps its sign in line with its kind and refund,
-  reconciles what it paid toward, backs out the old row's delta and applies the new one, and marks muscle memory stale
-  (its Redis generation). Then the procedure adds a contact for a person category, and when the category changed marks
+  reconciles what it paid toward, backs out the old row's delta and applies the new one. Then the procedure adds a contact for a person category, and when the category changed marks
   the classification log as corrected and records a correction rule.
 - `expense.delete` (`deleteLedgerEntry`) locks the row, deletes it, releases what it paid toward, backs out its delta,
-  lowers the contact's count and marks muscle memory stale. A row recorded from a bank message also marks its capture
+  lowers the contact's count. A row recorded from a bank message also marks its capture
   event deleted in the same transaction, so a late message of the same payment does not bring it back.
 - After a write, the user's cache generation is bumped (`invalidateLedgerCaches`), which drops the month summaries and
   statistics cached in Redis and the finance facts of the [AI Center](ai-center.md). So do deleting a wallet and
-  deleting or merging a person, which change expense rows too. The classification cache needs no clearing: its key
-  holds what the answer depends on (docs/decisions/0013-caching-as-one-system.md).
+  deleting or merging a person, which change expense rows too.
 - **Nightly repair.** `nightly-rollup-reconciliation` runs at 04:00 on replicas with `ENABLE_CRONS=true` and, for every
   user with items or rollups in the last 60 days, recomputes each day from the confirmed items
   (`reconcileRollupsForRange`): missing days are inserted, wrong days rewritten, days without items deleted, and the
@@ -343,7 +341,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   with statuses is in the profile view.
 
 ## Business mode
-A plan feature (`feature_business_<plan>`, Pro and Ultra by default; `businessProcedure`). A user has one active business with categories that the classification pipeline scores in
+A plan feature (`feature_business_<plan>`, Pro and Ultra by default; `businessProcedure`). A user has one active business with categories that Understanding considers in
 business mode:
 - `business.suggestCategories` asks Gemini (`ai_api_key` or `ai_api_key_2` from `getSystemSettings()`, else `GEMINI_API_KEY`) for categories with Egyptian keywords and examples from the business
   description;
@@ -367,8 +365,7 @@ free account sends no request the server refuses; without `features` it asks for
 - `profile.deleteContact` removes the name from the profile's older people lists, detaches the person's items and
   deletes the contact; `profile.mergeContacts` moves the second person's items to the first and keeps the richer
   relation, type and business.
-- All of them mark muscle memory stale; the classification cache key carries the known people, so the next parse
-  sees the change. Deleting and merging also bump the ledger generation, since they change expense rows.
+- Understanding reads the owner's current contacts when it processes the next sentence. Deleting and merging also bump the ledger generation, since they change expense rows.
 
 ## Where to change what
 | To change | Edit | Check with |

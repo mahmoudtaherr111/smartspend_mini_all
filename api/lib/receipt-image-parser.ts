@@ -6,37 +6,11 @@ import { TRPCError } from "@trpc/server";
 import { ExpenseInputLimits } from "../../contracts/constants";
 import type { GeminiUsageMetadata } from "./ai-ledger";
 import { mapModelName } from "./model-mapper";
-import { normalizeText } from "./text-normalizer";
-import { extractAmounts } from "./entity-extractor";
-import { runSmartPipeline, type PipelineResult } from "./smart-pipeline";
-import type { PlanId } from "./ai-usage-policy";
 import { storedFiling } from "./understanding/bridge";
 import { EGP_RESTATEMENT, mentionsForeignCurrency } from "./understanding/currency";
 import type { Understanding } from "./understanding/engine";
 import { foldForMatch, numberMentions } from "./understanding/numbers";
 import { MAX_SENTENCE_CHARS } from "./understanding/prompt";
-
-const receiptSchema: ObjectSchema = {
-  type: SchemaType.OBJECT,
-  properties: {
-    amount: { type: SchemaType.NUMBER },
-    description: { type: SchemaType.STRING },
-    main_category: { type: SchemaType.STRING },
-    sub_category: { type: SchemaType.STRING },
-    merchant: { type: SchemaType.STRING, nullable: true },
-    transaction_type: { type: SchemaType.STRING },
-    confidence: { type: SchemaType.NUMBER },
-    ocr_text: { type: SchemaType.STRING, nullable: true },
-  },
-  required: [
-    "amount",
-    "description",
-    "main_category",
-    "sub_category",
-    "transaction_type",
-    "confidence",
-  ],
-};
 
 const receiptEvidenceSchema: ObjectSchema = {
   type: SchemaType.OBJECT,
@@ -70,7 +44,6 @@ export interface ReceiptParseResult {
   ocrText?: string;
   tokensUsed: number;
   parsedBy: string;
-  pipeline?: PipelineResult;
   /** A client asking the server to save still needs explicit review of this receipt. */
   requiresReview?: boolean;
   purpose?: { category: string; sub: string };
@@ -103,54 +76,23 @@ export function guardImagePayloadSize(base64: string): string {
   return pure;
 }
 
-/** Regex OCR for Egyptian bank SMS / receipt screenshots */
-export function extractFromImageText(
-  raw: string,
-): Partial<ReceiptParseResult> | null {
-  const text = normalizeText(raw);
-  const amounts = extractAmounts(text);
-  if (!amounts.length) return null;
-
-  const amount = amounts[0].amount;
-  let type: "income" | "expense" = "expense";
-  if (/تم إيداع|ايداع|استلمت|received|credit/i.test(text)) type = "income";
-  if (/تم خصم|خصم|سحب|debit|paid/i.test(text)) type = "expense";
-
-  let description = "عملية من صورة";
-  const merchantMatch = text.match(
-    /(?:من|at|@)\s*([A-Za-z\u0600-\u06FF0-9\s]{3,40})/,
-  );
-  if (merchantMatch) description = merchantMatch[1].trim().slice(0, 80);
-
-  return {
-    amount,
-    description,
-    type,
-    confidence: 72,
-    ocrText: text.slice(0, 500),
-  };
-}
-
 export async function parseReceiptWithVision(
   imageBase64: string,
   mimeType: string,
   apiKey: string,
   modelName: string,
   maxTokens: number,
-  options: { readEvidence?: boolean } = {},
 ): Promise<VisionReceiptResult> {
   const pure = guardImagePayloadSize(imageBase64);
   const genAI = new GoogleGenerativeAI(apiKey);
   const model = genAI.getGenerativeModel({
     model: mapModelName(modelName || "gemini-2.5-flash"),
-    systemInstruction: options.readEvidence ? receiptEvidenceInstructions : `استخرج عملية مالية واحدة من صورة إيصال/سكرين شوت بنك أو فاتورة مصرية.
-أعد JSON: amount, description, main_category, sub_category, merchant, transaction_type (expense|income), confidence, ocr_text.
-استخدم الفئات العربية المعتادة في SmartSpend.`,
+    systemInstruction: receiptEvidenceInstructions,
     generationConfig: {
       temperature: 0.1,
       maxOutputTokens: maxTokens,
       responseMimeType: "application/json",
-      responseSchema: options.readEvidence ? receiptEvidenceSchema : receiptSchema,
+      responseSchema: receiptEvidenceSchema,
     },
   });
 
@@ -180,7 +122,7 @@ export async function parseReceiptWithVision(
     }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return { parsed: null, tokensUsed, visionUsage };
-  if (options.readEvidence && data.transaction_type !== "expense" && data.transaction_type !== "income") {
+  if (data.transaction_type !== "expense" && data.transaction_type !== "income") {
     return { parsed: null, tokensUsed, visionUsage };
   }
 
@@ -249,114 +191,5 @@ export function reconcileReceiptReading(receipt: ReceiptParseResult, reading: Un
     parsedBy: "image:understanding",
     ...(verified ? { purpose: { category: first.category, sub: first.sub } } : {}),
     requiresReview: !verified || reading.outcome !== "save",
-  };
-}
-
-export async function parseReceiptImage(input: {
-  imageBase64: string;
-  mimeType: string;
-  apiKey: string;
-  apiKey2: string;
-  modelName: string;
-  maxTokens: number;
-  userId: number;
-  userType: string;
-  userPlan: PlanId;
-  userDict: Array<{ word: string; category: string; subCategory?: string }>;
-  monthlyContext: { totalIncome: number; totalExpense: number };
-  profileSummary?: string;
-  ocrTextHint?: string;
-}): Promise<ReceiptParseResult | null> {
-  let tokensUsed = 0;
-
-  if (input.ocrTextHint && input.ocrTextHint.length >= 8) {
-    const heuristic = extractFromImageText(input.ocrTextHint);
-    if (heuristic?.amount && heuristic.amount > 0) {
-      const pipeline = await runSmartPipeline({
-        text: `${heuristic.description} ${heuristic.amount} جنيه`,
-        userId: input.userId,
-        userType: input.userType,
-        userPlan: input.userPlan,
-        userDict: input.userDict,
-        apiKey: input.apiKey,
-        apiKey2: input.apiKey2,
-        modelName: input.modelName,
-        maxTokens: Math.min(input.maxTokens, 1024),
-        monthlyContext: input.monthlyContext,
-        userProfileContext: { promptSummary: input.profileSummary },
-        skipClarification: true,
-      });
-      const item = pipeline.items[0];
-      if (item) {
-        return {
-          amount: item.amount || heuristic.amount,
-          description: item.description || heuristic.description!,
-          category: item.category,
-          subCategory: item.subCategory,
-          type: item.type as "income" | "expense",
-          confidence: Math.max(item.confidence, heuristic.confidence || 70),
-          ocrText: heuristic.ocrText,
-          tokensUsed: pipeline.tokensUsed,
-          parsedBy: pipeline.parsedBy,
-          pipeline,
-        };
-      }
-    }
-  }
-
-  const vision = await parseReceiptWithVision(
-    input.imageBase64,
-    input.mimeType,
-    input.apiKey,
-    input.modelName,
-    input.maxTokens,
-  );
-  tokensUsed += vision.tokensUsed;
-  if (!vision.parsed || vision.parsed.amount <= 0) return null;
-
-  const textForPipeline =
-    vision.parsed.ocrText ||
-    `${vision.parsed.description} ${vision.parsed.amount} جنيه`;
-
-  const pipeline = await runSmartPipeline({
-    text: textForPipeline,
-    userId: input.userId,
-    userType: input.userType,
-    userPlan: input.userPlan,
-    userDict: input.userDict,
-    apiKey: input.apiKey,
-    apiKey2: input.apiKey2,
-    modelName: input.modelName,
-    maxTokens: Math.min(input.maxTokens, 1536),
-    monthlyContext: input.monthlyContext,
-    userProfileContext: { promptSummary: input.profileSummary },
-    skipClarification: true,
-  });
-
-  tokensUsed += pipeline.tokensUsed;
-  const item = pipeline.items[0] || {
-    amount: vision.parsed.amount,
-    category: vision.parsed.category,
-    subCategory: vision.parsed.subCategory,
-    description: vision.parsed.description,
-    type: vision.parsed.type,
-    confidence: vision.parsed.confidence,
-  };
-
-  return {
-    // The total the vision model read off the receipt. The pipeline classifies the OCR text, and its first item is
-    // often one line of the receipt, not the total.
-    amount: vision.parsed.amount,
-    description: item.description,
-    category: item.category,
-    subCategory: item.subCategory,
-    type: item.type as "income" | "expense",
-    confidence: Math.max(item.confidence, vision.parsed.confidence),
-    merchant: vision.parsed.merchant,
-    ocrText: vision.parsed.ocrText,
-    tokensUsed,
-    parsedBy: `image:${pipeline.parsedBy}`,
-    pipeline,
-    visionUsage: vision.parsed.visionUsage,
   };
 }

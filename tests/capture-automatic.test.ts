@@ -51,6 +51,7 @@ import { updateLedgerEntry } from "../api/services/ledger-writer";
 import { getFinanceSummary } from "../api/services/finance-semantic-layer";
 import { walletRouter } from "../api/wallet-router";
 import { releaseHeldEvents } from "../api/lib/capture/intake";
+import { readSentence, type ReadSentenceInput } from "../api/services/recording/read-sentence";
 import { nextPurposeQuestion } from "../api/lib/capture/questions";
 
 const fake = vi.hoisted(() => ({
@@ -71,6 +72,11 @@ vi.mock("../api/lib/capture/model-reader", async (original) => ({
       provider: "synthetic-a",
     };
   }),
+}));
+
+vi.mock("../api/services/recording/read-sentence", async (original) => ({
+  ...await original<typeof import("../api/services/recording/read-sentence")>(),
+  readSentence: vi.fn(),
 }));
 
 const owner = { userId: 88824, userType: "local" };
@@ -594,18 +600,33 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       expect((await db.select().from(expenses).where(own(expenses)))).toHaveLength(5);
     });
     it("does not overwrite a newer category edit with a stale question, and retains free-text purpose locally", async () => {
+      vi.mocked(readSentence).mockReset();
       await send("synthetic-question-stale");
       const question = (await caller.nextQuestion())!;
       await updateLedgerEntry(owner, question.expenseId, { category: "تسوق", subCategory: "عام" });
-      expect(await caller.answerQuestion({ questionId: question.questionId, action: "set", categoryId: "food" })).toMatchObject({ result: "superseded" });
+      expect(await caller.answerQuestion({ questionId: question.questionId, action: "set", purpose: "أكل وشرب" })).toMatchObject({ result: "superseded" });
+      expect(readSentence).not.toHaveBeenCalled();
       const [row] = await db.select().from(expenses).where(eq(expenses.id, question.expenseId)); expect(row.category).toBe("تسوق");
       // Use another merchant so the existing filing is not already learned.
       fake.reply = { ...reply, party: "OTHER MARKET" };
       await send("synthetic-question-purpose", text.replace("ZED MARKET", "OTHER MARKET"));
       const next = (await caller.nextQuestion())!; expect(next).toBeTruthy();
-      await caller.answerQuestion({ questionId: next.questionId, action: "set", purpose: "دفعت مصاريف الحضانة" });
+      const [bankRow] = await db.select().from(expenses).where(eq(expenses.id, next.expenseId));
+      const amount = Math.abs(Number(bankRow.amount));
+      const mockReading = (proposalAmount: number) => ({
+        items: [{ amount: proposalAmount, reading: { flow: "out", category: "education", sub: "school_fees", flags: [] } }],
+      }) as Awaited<ReturnType<typeof readSentence>>;
+      vi.mocked(readSentence).mockResolvedValueOnce(mockReading(amount + 1)).mockResolvedValueOnce(mockReading(amount));
+      const answer = { questionId: next.questionId, action: "set", purpose: "مصاريف الحضانة" } as const;
+      await expect(caller.answerQuestion(answer)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller.answerQuestion(answer)).resolves.toMatchObject({ result: "answered", expenseId: next.expenseId });
+      expect(readSentence).toHaveBeenLastCalledWith(expect.objectContaining<Partial<ReadSentenceInput>>({
+        text: "دفعت " + amount + " جنيه، مصاريف الحضانة", captureContinuation: true,
+      }));
       const [answered] = await db.select().from(expenses).where(eq(expenses.id, next.expenseId));
-      expect(answered.parsedMetadata).toMatchObject({ capture: { details: { purpose: "دفعت مصاريف الحضانة", categoryPending: false } } });
+      expect(answered.amount).toBe(bankRow.amount);
+      expect(answered.type).toBe(bankRow.type);
+      expect(answered.parsedMetadata).toMatchObject({ capture: { details: { purpose: "مصاريف الحضانة", categoryPending: false } } });
     });
     it("never turns the model's generic transfer category into ATM cash movement", async () => {
       fake.reply = { ...reply, kind: "transfer", fee: null, feeIncluded: null, balance: null, party: null, partyType: "unknown", category: "transfer", method: "bank_transfer" };

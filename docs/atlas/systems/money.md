@@ -66,7 +66,6 @@ flowchart LR
     tbl_user_budgets[("user_budgets")]
     tbl_user_businesses[("user_businesses")]
     tbl_user_contacts[("user_contacts")]
-    tbl_user_dictionaries[("user_dictionaries")]
     tbl_user_profiles[("user_profiles")]
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
@@ -147,7 +146,6 @@ flowchart LR
   router_business --> mod_ledger
   router_business --> sys_ai_center
   router_business --> sys_ai_platform
-  router_business --> sys_expense_capture
   router_business --> sys_platform
   router_business ==> tbl_business_categories
   router_business ==> tbl_expenses
@@ -166,7 +164,6 @@ flowchart LR
   router_expense -.-> tbl_expense_daily_rollups
   router_expense -.-> tbl_expenses
   router_expense -.-> tbl_scheduled_cashflows
-  router_expense -.-> tbl_user_dictionaries
   router_expense ==> tbl_classification_logs
   router_expense ==> tbl_installment_plans
   router_export --> mod_ledger
@@ -185,7 +182,6 @@ flowchart LR
   router_profile --> sys_accounts
   router_profile --> sys_ai_center
   router_profile --> sys_bank_messages
-  router_profile --> sys_expense_capture
   router_profile --> sys_platform
   router_profile ==> tbl_expenses
   router_profile ==> tbl_scheduled_cashflows
@@ -272,7 +268,7 @@ flowchart LR
 | `expense.getYearlyStats` | query | `authedProcedure` | `expense_daily_rollups` | — | — |
 | `expense.list` | query | `authedProcedure` | `expenses` | — | `Home` |
 | `expense.listInstallmentPlans` | query | `authedProcedure` | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `Home` |
-| `expense.previewCategory` | query | `authedProcedure` | `user_dictionaries` | — | `Home` |
+| `expense.previewCategory` | query | `authedProcedure` | — | — | `Home` |
 | `expense.searchTransactions` | query | `authedProcedure` | `expenses` | — | `Home` |
 | `expense.update` | mutation | `authedProcedure` | `classification_logs` | `classification_logs` | `Home` |
 | `export.myExpenses` | mutation | `authedProcedure` | `expenses` | — | `More` |
@@ -334,7 +330,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
-| `user_dictionaries` | F | — | `expense.previewCategory` |
 | `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
 | `user_wallets` | A | `wallet.createWallet`, `wallet.deleteWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.getWallets` |
 | `users` | A | `ledger` | `coaching`, `ledger` |

@@ -265,3 +265,7 @@ Financial analytics now uses the shared financial bucket for income/spending. Ex
 The classifications page reports understanding decisions by model and reading version over a selectable Cairo-day window. Linked readings and confirmed category corrections are measured from surviving ledger links. A missing link does not establish a deletion or an incorrect reading.
 
 The plan matrix exposes monthly recording allowances. User expense exports can include the same canonical purpose used by the ledger.
+
+The recording settings in the classifications console edit automatic booking, dated-entry review, the review
+amount and the maximum number of items. Its current-version label uses the Understanding reading version; older
+logs retain their original version.

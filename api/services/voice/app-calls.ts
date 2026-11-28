@@ -1,6 +1,6 @@
 /**
  * The call's writes and parses go through the app's own tRPC procedures, as the signed-in user, so a spoken
- * expense is exactly a typed one: `ai.parseExpense` (plan and quota checks, the classification pipeline, its log),
+ * expense is exactly a typed one: `ai.parseExpense` (plan and quota checks, Understanding, its log),
  * `expense.batchCreate` (ownership checks, idempotency by clientRequestId, rollups, streak, caches, budget alerts),
  * `expense.delete` and `budget.list`. The router is passed in by the server entry point, which keeps this module
  * out of the router's import graph.

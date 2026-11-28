@@ -17,19 +17,16 @@
   },
   "api/ai-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 25
+      "count": 15
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 22
+      "count": 12
     },
     "no-console": {
-      "count": 18
+      "count": 11
     },
     "no-empty": {
-      "count": 2
-    },
-    "no-useless-escape": {
-      "count": 4
+      "count": 1
     },
     "prefer-const": {
       "count": 1
@@ -124,18 +121,12 @@
   },
   "api/expense-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
+      "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
     "no-console": {
-      "count": 3
-    },
-    "no-empty": {
-      "count": 3
-    },
-    "no-useless-escape": {
       "count": 1
     }
   },

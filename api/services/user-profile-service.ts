@@ -8,7 +8,6 @@ import {
 } from "../../db/schema";
 import { normalizeRelationship, parseNameAndRelationship, isRelationshipTerm } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
-import { invalidateUserMemory } from "../lib/muscle-memory";
 import { createLogger } from "../lib/log";
 
 // A profile holds income, goals and the names of the people in someone's life: log counts and ids only
@@ -976,7 +975,6 @@ export async function addDynamicContact(
           .set({ relation: normalized })
           .where(eq(userContacts.id, row.id));
       }
-      invalidateUserMemory(userId, userType);
       return { isNew: false, name: cleanName, totalContacts: 0, contactId: row.id };
     } else {
       await db.insert(userContacts).values({
@@ -991,7 +989,6 @@ export async function addDynamicContact(
         .select({ id: userContacts.id })
         .from(userContacts)
         .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
-      invalidateUserMemory(userId, userType);
       log.info({ event: "contact.saved", userId }, "Saved a new contact");
       const [created] = await db
         .select({ id: userContacts.id })
@@ -1061,7 +1058,6 @@ export async function silenceContact(
       });
     }
 
-    invalidateUserMemory(userId, userType);
     log.info({ event: "contact.silenced", userId }, "Silenced a contact");
   } catch (err) {
     log.error({ err, event: "contact.silence_failed", userId }, "Could not silence a contact");

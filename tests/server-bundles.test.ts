@@ -10,6 +10,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -83,6 +84,25 @@ async function startAndAskForHealth(file: string) {
   }
   return { status: 0, body: "", output };
 }
+
+it("keeps the retired classifier and its caches out of both server entry points", async () => {
+  const { metafile } = await build({
+    absWorkingDir: ROOT_DIR,
+    entryPoints: ["api/boot.ts", "api/server.ts"],
+    outdir: "dist",
+    platform: "node",
+    format: "esm",
+    bundle: true,
+    packages: "external",
+    write: false,
+    metafile: true,
+    logLevel: "silent",
+  });
+  const inputs = Object.keys(metafile.inputs);
+  const legacy = /(?:^|\/)(?:smart-pipeline|rule-engine|engine-switch|classify-text|classification-cache|muscle-memory)\.ts$/;
+  expect(inputs.filter((file) => legacy.test(file))).toEqual([]);
+  expect(inputs).toContain("api/services/recording/read-sentence.ts");
+});
 
 // Needs the bundles: npm run build, npm run backend:build, then npm run test:build (docs/guides/testing.md).
 describe.runIf(process.env.REQUIRE_BUILD === "1")("server bundles", () => {

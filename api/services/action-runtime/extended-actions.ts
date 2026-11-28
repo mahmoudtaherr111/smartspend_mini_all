@@ -11,7 +11,6 @@ import {
   userWallets,
 } from "../../../db/schema";
 import { db } from "../../queries/connection";
-import { invalidateUserMemory } from "../../lib/muscle-memory";
 import {
   arabicDisplayName,
   normalizeCategoryFromUserText,
@@ -19,7 +18,6 @@ import {
   storageCategoryName,
 } from "../../lib/category-registry";
 import { recordCorrection } from "../../lib/correction-rules";
-import { classifyText } from "../../lib/classify-text";
 import { bumpFinanceCacheGen, invalidateFinanceUserCache } from "../finance-semantic-layer";
 import { getSmartProfile, saveSmartProfile } from "../user-profile-service";
 import { releaseSettlementsOf } from "../coach/cashflows";
@@ -445,20 +443,6 @@ export async function validateRuntimeAction(
   if (actionName === "goal.stop") return goalStopPayloadSchema.parse(payload);
   if (actionName === "expense.create") {
     const parsed = expenseCreatePayloadSchema.parse(payload);
-    // The sentence is filed by the same engine as the entry form. Its confident answer wins
-    // over the payload's guess (keywords, or a model's tool call); a weak one only fills a
-    // payload that has no category.
-    const engine = await classifyText(parsed.rawText, { amount: parsed.amount });
-    const payloadHasCategory = parsed.category !== "uncategorized";
-    if (engine && (engine.confidence >= 80 || !payloadHasCategory)) {
-      return {
-        ...parsed,
-        type: engine.type,
-        direction: engine.direction,
-        category: engine.category,
-        subCategory: engine.subCategory,
-      };
-    }
     return { ...parsed, category: storageCategoryName(parsed.category) };
   }
   if (actionName === "expense.recategorize") {
@@ -541,7 +525,6 @@ async function executeGoalUpdate(
       ),
     );
   await invalidateFinanceUserCache(ctx.userId, ctx.userType);
-  invalidateUserMemory(ctx.userId, ctx.userType);
 
   return {
     goalId: goal.goalId,
@@ -593,7 +576,6 @@ async function executeGoalStop(
       ),
     );
   await invalidateFinanceUserCache(ctx.userId, ctx.userType);
-  invalidateUserMemory(ctx.userId, ctx.userType);
 
   return {
     goalId: goal.goalId,
@@ -746,7 +728,6 @@ async function executeWalletUpdate(
         eq(userWallets.userType, ctx.userType),
       ),
     );
-  invalidateUserMemory(ctx.userId, ctx.userType);
   await invalidateFinanceUserCache(ctx.userId, ctx.userType);
 
   return {
@@ -891,7 +872,6 @@ async function undoAction(
         ),
       );
     await invalidateFinanceUserCache(ctx.userId, ctx.userType);
-    invalidateUserMemory(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, goalId };
   }
 
@@ -910,7 +890,6 @@ async function undoAction(
         ),
       );
     await invalidateFinanceUserCache(ctx.userId, ctx.userType);
-    invalidateUserMemory(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, goalId };
   }
 
@@ -949,7 +928,6 @@ async function undoAction(
           eq(userWallets.userType, ctx.userType),
         ),
       );
-    invalidateUserMemory(ctx.userId, ctx.userType);
     await invalidateFinanceUserCache(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, walletId };
   }
@@ -1023,7 +1001,6 @@ async function undoAction(
         );
       await releaseSettlementsOf(tx, { userId: ctx.userId, userType: ctx.userType }, [expenseId]);
     });
-    invalidateUserMemory(ctx.userId, ctx.userType);
     await bumpFinanceCacheGen(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };
   }

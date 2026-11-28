@@ -12,7 +12,7 @@ import {
   decomposeHeuristic,
   type DecomposedSegment,
 } from "./narrative-decomposer";
-import { SUB_CATEGORY_MAP } from "./rule-engine";
+import { SUB_CATEGORY_MAP } from "./lexicon/subcategory-words";
 import { CATEGORY_DICTIONARY } from "./lexicon/dictionary";
 import { resolveAmountRoles, stripListMarkers } from "./amount-roles";
 

@@ -199,7 +199,7 @@ models of the console's «تحويل الصوت لكلام» tab.
 Checked against the code; each one names where it lives.
 1. **Debt.** `executeAiGateway` — the execution half of the "universal gateway", with its own price-based cost
    calculation and ledger write — has one caller, the voice call's `think` tool. Elsewhere only its route
-   resolution is used, by `api/lib/smart-pipeline.ts`.
+   resolution is used, for example by `api/lib/understanding/routes.ts`.
 2. **Gap.** Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and
    the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
 3. **Gap.** Speech-to-text reports one token count, so its row is priced at the model's text input rate although the
@@ -221,7 +221,7 @@ Checked against the code; each one names where it lives.
    response shapes, and a call with an invented key reached Anthropic and came back as `auth`.
 
 ## Related systems
-- [Recording spending](expense-capture.md): the classification pipeline, the biggest caller of the chain.
+- [Recording spending](expense-capture.md): the Understanding reader and its provider chain.
 - [AI Center](ai-center.md) and [Live voice assistant](voice-calls.md): the chat and the call, which account
   for their work with cost events.
 - [Reports, insights and the smart profile](insights.md): the report and insight calls.

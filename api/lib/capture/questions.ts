@@ -19,7 +19,6 @@ import {
 import { businessDateKey } from "../app-time";
 import { readSentence } from "../../services/recording/read-sentence";
 import { storedFiling } from "../understanding/bridge";
-import { classifyText } from "../classify-text";
 import { getSystemSettings } from "../settings-cache";
 import { idsOfNames, rememberFiling } from "./memory";
 import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
@@ -41,7 +40,7 @@ const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-const detailsOf = (row: LedgerRow) =>
+const detailsOf = (row: Pick<LedgerRow, "parsedMetadata">) =>
   object(object(object(row.parsedMetadata).capture).details);
 
 export function needsPurposeQuestion(
@@ -218,6 +217,15 @@ export interface PurposeAnswer {
   movementKind?: MovementKind;
   contactId?: number | null;
 }
+function matchesOpenPurpose(
+  row: Pick<typeof expenses.$inferSelect, "category" | "subCategory" | "parsedMetadata">,
+  question: Pick<typeof captureQuestions.$inferSelect, "expectedCategory" | "expectedSubCategory">,
+): boolean {
+  return row.category === question.expectedCategory &&
+    (row.subCategory ?? "عام") === question.expectedSubCategory &&
+    detailsOf(row).categoryPending !== false;
+}
+
 export async function answerPurposeQuestion(
   owner: CaptureOwner & { plan?: string | null },
   id: number,
@@ -234,34 +242,33 @@ export async function answerPurposeQuestion(
   const purpose =
     answer.action === "set" ? answer.purpose?.trim().slice(0, 200) : undefined;
   let selected = answer.selectedPurpose;
-  if (purpose && !selected && !answer.categoryId && settings.recording_engine === "understanding") {
-    const [target] = await getDb().select({ amount: expenses.amount, type: expenses.type, parsedMetadata: expenses.parsedMetadata,
-      status: captureQuestions.status, expenseId: expenses.id })
+  if (purpose && !selected && !answer.categoryId) {
+    const [target] = await getDb().select({ row: expenses, question: captureQuestions })
       .from(captureQuestions).innerJoin(expenses, and(eq(expenses.id, captureQuestions.expenseId),
         eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)))
       .where(and(scope(owner), eq(captureQuestions.id, id))).limit(1);
     if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "السؤال ده مش موجود." });
-    if (target.status !== "shown") return { result: target.status, expenseId: target.expenseId };
-    const amount = Math.abs(Number(target.amount));
-    const flow = movementOf(target);
-    const proposal = await readSentence({
-      user: { id: owner.userId, type: owner.userType === "oauth" ? "oauth" : "local", plan: owner.plan ?? undefined },
-      text: `${flow === "in" ? "استلمت" : "دفعت"} ${amount} جنيه، ${purpose}`, channel: "text",
-      openClarification: false, skipClarification: true, captureContinuation: true,
-    });
-    const [item] = proposal.items;
-    if (proposal.items.length !== 1 || item.amount !== amount || !item.reading || item.reading.flow !== flow ||
-        item.reading.flags.length || item.reviewReasons?.some(reason => reason !== "auto_save_off")) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "الغرض محتاج توضيح. اختار الفئة الأقرب للعملية." });
+    const { row, question } = target;
+    if (question.status !== "shown") return { result: question.status, expenseId: row.id };
+    // A stale question falls through to the locked update that closes it.
+    if (matchesOpenPurpose(row, question)) {
+      const amount = Math.abs(Number(row.amount));
+      const flow = movementOf(row);
+      const proposal = await readSentence({
+        user: { id: owner.userId, type: owner.userType === "oauth" ? "oauth" : "local", plan: owner.plan ?? undefined },
+        text: `${flow === "in" ? "استلمت" : "دفعت"} ${amount} جنيه، ${purpose}`, channel: "text",
+        openClarification: false, skipClarification: true, captureContinuation: true,
+      });
+      const [item] = proposal.items;
+      if (proposal.items.length !== 1 || item.amount !== amount || !item.reading || item.reading.flow !== flow ||
+          item.reading.flags.length || item.reviewReasons?.some(reason => reason !== "auto_save_off")) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الغرض محتاج توضيح. اختار الفئة الأقرب للعملية." });
+      }
+      selected = { category: item.reading.category, sub: item.reading.sub };
     }
-    selected = { category: item.reading.category, sub: item.reading.sub };
   }
   const canonicalFiling = selected && storedFiling(selected.category, selected.sub);
   const canonicalIds = canonicalFiling && idsOfNames(canonicalFiling.category, canonicalFiling.subCategory);
-  const classified =
-    purpose && !selected && !answer.categoryId
-      ? await classifyText(purpose, { amount: 1 })
-      : null;
   let wrote = false;
   const result = await getDb().transaction(async (tx) => {
     await lockLedgerOwner(tx, owner, "NOT_FOUND");
@@ -283,12 +290,7 @@ export async function answerPurposeQuestion(
       .from(expenses)
       .where(rowScope(owner, question.expenseId))
       .for("update");
-    if (
-      !row ||
-      row.category !== question.expectedCategory ||
-      (row.subCategory ?? "عام") !== question.expectedSubCategory ||
-      detailsOf(row).categoryPending === false
-    ) {
+    if (!row || !matchesOpenPurpose(row, question)) {
       await tx
         .update(captureQuestions)
         .set({ status: "superseded", resolvedAt: now })
@@ -296,10 +298,6 @@ export async function answerPurposeQuestion(
       return { result: "superseded", expenseId: question.expenseId };
     }
     if (answer.action === "set") {
-      const inferred =
-        classified && classified.confidence >= 0.8
-          ? idsOfNames(classified.category, classified.subCategory)
-          : null;
       const transferKind =
         answer.movementKind &&
         [
@@ -316,7 +314,7 @@ export async function answerPurposeQuestion(
           ? "investment"
           : undefined;
       const categoryId =
-        canonicalIds?.categoryId ?? answer.categoryId ?? intentCategory ?? inferred?.categoryId;
+        canonicalIds?.categoryId ?? answer.categoryId ?? intentCategory;
       const category = categoryId
         ? CATEGORIES.find((item) => item.id === categoryId)
         : null;
@@ -342,7 +340,7 @@ export async function answerPurposeQuestion(
                 ? "bank_transfer"
                 : undefined;
       const subId =
-        canonicalIds?.subCategoryId ?? answer.subCategoryId ?? intentSub ?? inferred?.subCategoryId;
+        canonicalIds?.subCategoryId ?? answer.subCategoryId ?? intentSub;
       const sub = fits
         ? category.subcategories.find((item) => item.id === subId)
         : null;

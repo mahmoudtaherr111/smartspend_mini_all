@@ -16,7 +16,7 @@ describe("system settings registry", () => {
   });
 
   it("makes every key the admin UI can edit actually saveable", () => {
-    // The eight that were renderable and silently discarded on save. An admin typed a
+    // The keys that were renderable and silently discarded on save. An admin typed a
     // key, saw a success toast, and NVIDIA kept using the environment variable.
     for (const key of [
       "nvidia_api_key",
@@ -24,9 +24,6 @@ describe("system settings registry", () => {
       "chatbot_base_url",
       "chatbot_model",
       "chatbot_max_history",
-      "rag_api_key",
-      "rag_model",
-      "enable_rag",
     ]) {
       expect(SETTING_KEYS.has(key), `${key} must be saveable`).toBe(true);
     }
@@ -85,10 +82,13 @@ describe("system settings registry", () => {
     expect(defaults.ai_model_free.length).toBeGreaterThan(0);
   });
 
-  it("carries the decision thresholds the classifier reads", () => {
+  it("defaults to review and hides the retired classifier controls", () => {
     const d = settingDefaults();
-    expect(d.parser_auto_save_threshold).toBe("90");
-    expect(d.parser_review_threshold).toBe("50");
-    expect(d.parser_escalate_threshold).toBe("85");
+    expect(d.understanding_auto_save).toBe("false");
+    expect(d.understanding_review_amount).toBe("5000");
+    expect(d).not.toHaveProperty("recording_engine");
+    expect(d).not.toHaveProperty("parser_auto_save_threshold");
+    expect(SECRET_KEYS.has("rag_api_key")).toBe(true);
+    expect(maskSettingsForClient({ rag_api_key: "retired-test-credential" }).rag_api_key).not.toBe("retired-test-credential");
   });
 });

@@ -10,7 +10,6 @@ import {
   expenses,
   installmentPlans,
   expenseCategories,
-  userDictionaries,
   classificationLogs,
   pendingClarifications,
   userContacts,
@@ -32,7 +31,6 @@ import { toDayString } from "./services/expense-rollups";
 import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
-import { runRuleEngine } from "./lib/rule-engine";
 import { normalizeV2 } from "./lib/normalizer-v2";
 import { expandArabicSearchVariants } from "./lib/unified-normalizer";
 import { SEASON_IDS, SEASON_LABELS, latestSeasonRange, seasonRange, type SeasonRange } from "./lib/seasons";
@@ -52,7 +50,6 @@ import {
   updateLedgerEntry,
   type LedgerTx,
 } from "./services/ledger-writer";
-import { currentRecordingEngine } from "./services/recording/engine-switch";
 import { loadReadingLogItems } from "./services/recording/reading-log";
 import { readSentence } from "./services/recording/read-sentence";
 import { recordingKey } from "./services/recording/admission";
@@ -822,7 +819,7 @@ type ReadingAnswer = {
 };
 
 /**
- * `expense.answerClarification` under the understanding engine: one mode. The answer is added to the sentence and
+ * The answer completes one pending recording. The answer is added to the sentence and
  * the sentence is read again through the recording service, which writes its own log row and opens no second
  * question. A clean reading can be saved. A reading that needs review becomes an explicit confirmation of the
  * displayed entries, which uses the stored proposal without a second model call.
@@ -857,8 +854,15 @@ export async function prepareReadingAnswer(
   if (partialBusinessId) await assertEntityOwnership({ ...owner, businessId: partialBusinessId });
   const awaitingReview = ctxData.awaitingReadingReview === true;
   const confirmed = awaitingReview && answer === "احفظ";
+  const storedRelations = ctxData.resolvedAnswers;
+  const originalText = storedRelations && typeof storedRelations === "object" && !Array.isArray(storedRelations)
+    ? Object.entries(storedRelations).reduce((text, [name, relation]) =>
+        name && typeof relation === "string" && relation
+          ? enrichTextWithNameRelation(text, name, relation)
+          : text, clarification.originalText)
+    : clarification.originalText;
   const text = confirmed ? clarification.originalText
-    : awaitingReview || ctxData.restateSentence === true ? answer : `${clarification.originalText} (${answer})`;
+    : awaitingReview || ctxData.restateSentence === true ? answer : `${originalText} (${answer})`;
   const read = confirmed ? null : await readSentence({
     user,
     text,
@@ -1012,7 +1016,7 @@ export async function commitPartialReadingInTx(
   const { booked, missing, businessId } = plan.data;
   if (booked) return { ...booked, replay: true };
   const settings = await getSystemSettings();
-  if (settings.recording_engine !== "understanding" || settings.understanding_auto_save !== "true") {
+  if (settings.understanding_auto_save !== "true") {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "الحفظ التلقائي متوقف. راجع التسجيل من جديد." });
   }
   if (businessId) await assertEntityOwnership({ ...owner, businessId });
@@ -1124,10 +1128,8 @@ export const expenseRouter = router({
 
       const references = await resolveExpenseReferences(input, userId, requestUserType);
 
-      // Under the understanding engine the item takes what its reading knew (the user's own log row, not the client).
-      const fromReading: ReadingEnrichment = (input.readingItemId || (await currentRecordingEngine()) === "understanding")
-        ? (await enrichFromReadings(owner, [input]))[0]
-        : { parsedMetadata: withReadingMetadata(input.parsedMetadata, input.direction, null) };
+      // Enrich only from the owner's saved reading, when one exists.
+      const [fromReading] = await enrichFromReadings(owner, [input]);
 
       // The row, its rollup delta, the contact's count and the streak in one transaction; then the review's
       // correction is learned before the caches forget (api/services/ledger-writer.ts).
@@ -1249,10 +1251,7 @@ export const expenseRouter = router({
 
       const references = await resolveExpenseReferences(itemsToInsert, userId, requestUserType);
 
-      // Under the understanding engine each item takes what its reading knew (the user's own log rows, loaded once).
-      const fromReadings: ReadingEnrichment[] = itemsToInsert.some(item => item.readingItemId) || (await currentRecordingEngine()) === "understanding"
-        ? await enrichFromReadings(owner, itemsToInsert)
-        : itemsToInsert.map(() => ({}));
+      const fromReadings = await enrichFromReadings(owner, itemsToInsert);
 
       const entries = itemsToInsert.map((item, index) => ({
         type: item.type,
@@ -1630,33 +1629,10 @@ export const expenseRouter = router({
       return { success: true };
     }),
 
-  /**
-   * The quick-save chip's preview: the server's own local engine on the typed sentence,
-   * with the user's dictionary, so the chip says what saving will file. It never calls a
-   * model and counts against no quota.
-   */
+  /** Old clients may query while typing. Reading only runs on a submitted sentence. */
   previewCategory: authedProcedure
     .input(z.object({ text: z.string().trim().min(1).max(ExpenseInputLimits.rawTextMax) }))
-    .query(async ({ ctx, input }) => {
-      // The understanding engine reads a sentence with a model, never per keystroke: no chip.
-      if ((await currentRecordingEngine()) === "understanding") return null;
-      const userDict = await getDb()
-        .select({ word: userDictionaries.word, category: userDictionaries.category, subCategory: userDictionaries.subCategory })
-        .from(userDictionaries)
-        .where(and(eq(userDictionaries.userId, ctx.user!.id), eq(userDictionaries.userType, ctx.user!.type)));
-      const result = await runRuleEngine(
-        normalizeV2(input.text).forRules,
-        userDict.map((entry) => ({ ...entry, subCategory: entry.subCategory ?? undefined })),
-      );
-      const [first] = result.items;
-      if (!first || first.category === "متنوعات") return null;
-      return {
-        amount: first.amount,
-        category: first.category,
-        subCategory: first.subCategory || "عام",
-        itemCount: result.items.length,
-      };
-    }),
+    .query((): { amount: number; category: string; subCategory: string; itemCount: number } | null => null),
 
   /** Installment plans with «فاضل كام قسط» for each. */
   listInstallmentPlans: authedProcedure.query(async ({ ctx }) => {
@@ -2751,387 +2727,17 @@ export const expenseRouter = router({
         });
       }
 
-      let newlyAddedContact: { isNew: boolean; name: string; totalContacts: number } | null = null;
-      let saved: SavedEntry[] = [];
-      let ctxData: Record<string, any> = {};
-      if (typeof clarification.contextData === "string") {
+      let ctxData: unknown = clarification.contextData;
+      if (typeof ctxData === "string") {
         try {
-          ctxData = JSON.parse(clarification.contextData);
-        } catch (e) {
+          ctxData = JSON.parse(ctxData);
+        } catch {
           ctxData = {};
         }
-      } else if (clarification.contextData) {
-        ctxData = clarification.contextData as Record<string, any>;
       }
-
-      if (ctxData.recordingEngine === "understanding" || (await currentRecordingEngine()) === "understanding") {
-        return answerByReading({ id: userId, type: userType as "oauth" | "local", plan: ctx.user!.plan ?? undefined }, input, clarification, ctxData);
-      }
-
-      // Saved as the sentence came in (typed or spoken); questions stored before the source
-      // was kept are typed.
-      const clarifiedSource = ctxData.source === "voice" ? "voice" : "manual";
-      const pendingNames: string[] = Array.isArray(ctxData.pendingNames) ? [...ctxData.pendingNames] : [];
-      const resolvedAnswers: Record<string, string> = typeof ctxData.resolvedAnswers === "object" && !Array.isArray(ctxData.resolvedAnswers) ? { ...ctxData.resolvedAnswers } : {};
-
-      if (pendingNames.length > 0) {
-        const trimmedAnswer = input.answer.trim();
-        const { inferRelationshipFromText } = await import("./lib/person-resolver");
-
-        let anyResolved = false;
-        const remainingNames: string[] = [];
-
-        // Attempt to resolve each pending name from the user's answer
-        const isSkipAnswer = (trimmedAnswer === "تخطي" || trimmedAnswer.toLowerCase() === "skip");
-
-        for (const name of pendingNames) {
-           const inferredRel = inferRelationshipFromText(trimmedAnswer, name);
-           const nameMentioned = trimmedAnswer.includes(name) || trimmedAnswer.includes(name.split(" ")[0]);
-           
-           if (inferredRel) {
-               resolvedAnswers[name] = inferredRel;
-               anyResolved = true;
-           } else if (nameMentioned || pendingNames.length === 1) {
-               if (isSkipAnswer) {
-                 // Silence this contact so we never ask about them again
-                 try {
-                   const { silenceContact } = await import("./services/user-profile-service");
-                   await silenceContact(userId as number, userType as string, name);
-                 } catch {}
-                 resolvedAnswers[name] = "جهة اتصال عامة";
-               } else {
-                 // The name said in the answer ("أحمد أخويا") is dropped, so the relation is what remains.
-                 const finalAnswer = trimmedAnswer.replace(new RegExp(`(?:^|\\s)${escapeRegex(name)}(?:\\s|$)`), " ").trim() || trimmedAnswer;
-                 resolvedAnswers[name] = finalAnswer || "معروف";
-               }
-               anyResolved = true;
-           } else {
-               remainingNames.push(name);
-           }
-        }
-
-        // Fallback: If user typed something generic without mentioning names, apply to the first pending name
-        if (!anyResolved && pendingNames.length > 0) {
-           const currentName = pendingNames[0];
-           if (isSkipAnswer) {
-             try {
-               const { silenceContact } = await import("./services/user-profile-service");
-               await silenceContact(userId as number, userType as string, currentName);
-             } catch {}
-             resolvedAnswers[currentName] = "جهة اتصال عامة";
-           } else {
-             resolvedAnswers[currentName] = trimmedAnswer;
-           }
-           remainingNames.push(...pendingNames.slice(1));
-        }
-
-        if (remainingNames.length > 0) {
-          const nextQuestion = `محتاج أوضح دول مين: ${remainingNames.join(" و ")}؟`;
-          
-          await db
-            .update(pendingClarifications)
-            .set({
-              question: nextQuestion,
-              contextData: {
-                ...ctxData,
-                pendingNames: remainingNames,
-                resolvedAnswers,
-              },
-            })
-            .where(eq(pendingClarifications.id, input.clarificationId));
-
-          let currentEnrichedText = clarification.originalText;
-          for (const [name, rel] of Object.entries(resolvedAnswers)) {
-            currentEnrichedText = enrichTextWithNameRelation(currentEnrichedText, name, rel);
-          }
-
-          return {
-            success: false,
-            savedCount: 0,
-            saved: [] as SavedEntry[],
-            needsClarification: true,
-            clarificationQuestion: nextQuestion,
-            clarificationId: input.clarificationId,
-            enrichedText: currentEnrichedText,
-            newlyAddedContact,
-          };
-        }
-
-        let savedCount = 0;
-        try {
-          let enrichedText = clarification.originalText;
-          for (const [name, rel] of Object.entries(resolvedAnswers)) {
-            enrichedText = enrichTextWithNameRelation(enrichedText, name, rel);
-          }
-
-          const { runSmartPipeline } = await import("./lib/smart-pipeline");
-          const { env } = await import("./lib/env");
-          const { resolveRoutingConfig } = await import("./ai-router");
-          const { getSmartProfile, summarizeProfileForAI } = await import("./services/user-profile-service");
-          const { buildPersonalContext, buildPersonalContextPrompt } = await import("./services/personal-context-builder");
-
-          const [userDictRows, smartProfile, cfg] = await Promise.all([
-            db.select().from(userDictionaries)
-              .where(and(eq(userDictionaries.userId, userId), eq(userDictionaries.userType, userType))),
-            getSmartProfile(userId as number, userType as string),
-            getSystemSettings(),
-          ]);
-
-          const routing = await resolveRoutingConfig(ctx.user!.plan ?? "free", cfg);
-          const userDict = userDictRows.map((row) => ({ word: row.word, category: row.category, subCategory: row.subCategory ?? undefined }));
-          const personalContextRaw = buildPersonalContext(smartProfile);
-
-          for (const p of personalContextRaw.knownPeople) {
-            const safeCategory = p.category && p.category !== "تحويلات" ? p.category : null;
-            if (!safeCategory) continue;
-            if (p.name && p.name.length >= 2) userDict.push({ word: p.name, category: safeCategory, subCategory: p.subCategory });
-            const firstName = p.name.split(/\s+/)[0];
-            if (firstName && firstName.length >= 2) userDict.push({ word: firstName, category: safeCategory, subCategory: p.subCategory });
-          }
-          
-          const bizCats = await loadBusinessCategoriesForUser(userId as number, userType as string);
-
-          const pipeline = await runSmartPipeline({
-            text: enrichedText,
-            userId: userId as number,
-            userType: userType as string,
-            userPlan: ctx.user!.plan,
-            userDict,
-            apiKey: routing.apiKey || env.GEMINI_API_KEY || "",
-            apiKey2: routing.apiKey || env.GEMINI_API_KEY || "",
-            modelName: routing.model,
-            maxTokens: 2000,
-            skipClarification: true,
-            userProfileContext: {
-              promptSummary: summarizeProfileForAI(smartProfile),
-              personalContextPrompt: buildPersonalContextPrompt(personalContextRaw),
-              spendingBehavior: typeof smartProfile.aiInferredAttributes?.spendingBehavior === "string" ? smartProfile.aiInferredAttributes.spendingBehavior : undefined,
-              hasChildren: smartProfile.lifestyleInfo.hasChildren as boolean | null,
-              responsibleForFamily: smartProfile.lifestyleInfo.responsibleForFamily as boolean | null,
-              supportsOthers: smartProfile.lifestyleInfo.supportsOthers,
-              fixedMonthlyCommitments: smartProfile.lifestyleInfo.fixedMonthlyCommitments,
-              isSmoker: smartProfile.lifestyleInfo.smoking === true,
-              hasCar: Boolean(smartProfile.lifestyleInfo.carOwnership),
-              hasDebt: Boolean((smartProfile.financialInfo as any)?.hasDebt),
-              knownPeople: personalContextRaw.knownPeople,
-            },
-            pipelineSettings: cfg,
-            businessCategories: bizCats,
-            businessMode: false,
-          });
-
-          for (const [name, rel] of Object.entries(resolvedAnswers)) {
-            if (name && rel && rel !== "جهة اتصال عامة" && name !== "عام" && name !== "شخص") {
-              const { addDynamicContact } = await import("./services/user-profile-service");
-              const res = await addDynamicContact(userId as number, userType as string, name, rel);
-              if (res && res.isNew) newlyAddedContact = res;
-            }
-          }
-
-          const itemsToSave = pipeline.items && pipeline.items.length > 0
-            ? pipeline.items
-            : Array.isArray(ctxData.items) ? ctxData.items : [];
-
-          await db.transaction(async (tx) => {
-            // The answer is taken once: a second tap, or a retry, finds it resolved and saves nothing.
-            await claimClarification(tx, input.clarificationId, userId as number, userType as string);
-            saved = await saveClarifiedItems(tx, itemsToSave as ClarifiedItem[], {
-              userId: userId as number,
-              userType: userType as string,
-              rawText: enrichedText,
-              source: clarifiedSource,
-              askedAt: clarification.createdAt,
-              classificationLogId:
-                typeof ctxData.classificationLogId === "number" ? ctxData.classificationLogId : undefined,
-            });
-            savedCount = saved.length;
-
-          });
-
-          newlyAddedContact = (await addMentionedContacts(itemsToSave as ClarifiedItem[], userId as number, userType as string)) ?? newlyAddedContact;
-          await afterLedgerWrite(
-            { userId: userId as number, userType: userType as string },
-            { spending: itemsToSave.some((item: any) => item.type === "expense") },
-          );
-        } catch (err) {
-          console.error("Failed to save after queue clarification:", err);
-          if (err instanceof TRPCError) throw err;
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: err instanceof Error ? err.message : "ماقدرناش نحفظ العمليات بعد ردّك. جرّب تاني.",
-            cause: err,
-          });
-        }
-
-        return {
-          success: true,
-          savedCount,
-          saved,
-          needsClarification: false,
-          clarificationQuestion: undefined,
-          clarificationId: undefined,
-          enrichedText: undefined,
-          newlyAddedContact,
-        };
-      }
-
-      let savedCount = 0;
-      try {
-        const { runSmartPipeline } = await import("./lib/smart-pipeline");
-        const { env } = await import("./lib/env");
-        const { resolveRoutingConfig } = await import("./ai-router");
-        const { getSmartProfile, summarizeProfileForAI, silenceContact } = await import("./services/user-profile-service");
-        const { buildPersonalContext, buildPersonalContextPrompt } = await import("./services/personal-context-builder");
-
-        // If user skipped, silence the unknown contact
-        if (input.answer.trim() === "تخطي" || input.answer.trim().toLowerCase() === "skip") {
-          const nameMatch = clarification.question?.match(/مين\s+(.*?)\؟/);
-          if (nameMatch && nameMatch[1]) {
-            try {
-              await silenceContact(userId as number, userType as string, nameMatch[1].trim());
-            } catch {}
-          }
-        }
-
-        const enrichedText = clarification.originalText + " (" + input.answer + ")";
-        
-        const [userDictRows, smartProfile, cfg] = await Promise.all([
-          db.select().from(userDictionaries)
-            .where(and(eq(userDictionaries.userId, userId), eq(userDictionaries.userType, userType))),
-          getSmartProfile(userId as number, userType as string),
-          getSystemSettings(),
-        ]);
-
-        const routing = await resolveRoutingConfig(ctx.user!.plan ?? "free", cfg);
-
-        const userDict = userDictRows.map((row) => ({ word: row.word, category: row.category, subCategory: row.subCategory ?? undefined }));
-        const personalContextRaw = buildPersonalContext(smartProfile);
-
-        for (const p of personalContextRaw.knownPeople) {
-          const safeCategory = p.category && p.category !== "تحويلات" ? p.category : null;
-          if (!safeCategory) continue;
-          if (p.name && p.name.length >= 2) {
-             userDict.push({ word: p.name, category: safeCategory, subCategory: p.subCategory });
-          }
-          const firstName = p.name.split(/\s+/)[0];
-          if (firstName && firstName.length >= 2) {
-             userDict.push({ word: firstName, category: safeCategory, subCategory: p.subCategory });
-          }
-        }
-        
-        const bizCats2 = await loadBusinessCategoriesForUser(userId as number, userType as string);
-
-        const pipeline = await runSmartPipeline({
-          text: enrichedText,
-          userId: userId as number,
-          userType: userType as string,
-          userPlan: ctx.user!.plan,
-          userDict,
-          apiKey: routing.apiKey || env.GEMINI_API_KEY || "",
-          apiKey2: routing.apiKey || env.GEMINI_API_KEY || "",
-          modelName: routing.model,
-          maxTokens: 2000,
-          userProfileContext: {
-            promptSummary: summarizeProfileForAI(smartProfile),
-            personalContextPrompt: buildPersonalContextPrompt(personalContextRaw),
-            spendingBehavior: typeof smartProfile.aiInferredAttributes?.spendingBehavior === "string" ? smartProfile.aiInferredAttributes.spendingBehavior : undefined,
-            hasChildren: smartProfile.lifestyleInfo.hasChildren as boolean | null,
-            responsibleForFamily: smartProfile.lifestyleInfo.responsibleForFamily as boolean | null,
-            supportsOthers: smartProfile.lifestyleInfo.supportsOthers,
-            fixedMonthlyCommitments: smartProfile.lifestyleInfo.fixedMonthlyCommitments,
-            isSmoker: smartProfile.lifestyleInfo.smoking === true,
-            hasCar: Boolean(smartProfile.lifestyleInfo.carOwnership),
-            hasDebt: Boolean((smartProfile.financialInfo as any)?.hasDebt),
-            knownPeople: personalContextRaw.knownPeople,
-          },
-          pipelineSettings: cfg,
-          businessCategories: bizCats2,
-          businessMode: false,
-        });
-        
-        if (pipeline.decision === "clarify") {
-          await db
-            .update(pendingClarifications)
-            .set({
-              originalText: enrichedText,
-              question: pipeline.clarificationQuestion || "ممكن توضح أكتر؟",
-              contextData: {
-                items: pipeline.items,
-                decision: pipeline.decision,
-                confidence: pipeline.overallConfidence,
-                log: pipeline.log,
-              },
-            })
-            .where(eq(pendingClarifications.id, input.clarificationId));
-
-          return {
-            success: false,
-            savedCount: 0,
-            saved: [] as SavedEntry[],
-            needsClarification: true,
-            clarificationQuestion: pipeline.clarificationQuestion || "ممكن توضح أكتر؟",
-            clarificationId: input.clarificationId,
-            enrichedText,
-            newlyAddedContact,
-          };
-        }
-
-        if (
-          !pipeline.items ||
-          pipeline.items.length === 0 ||
-          pipeline.overallConfidence < 70
-        ) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "التوضيح لسه مش كافي لتسجيل العملية بدقة.",
-          });
-        }
-
-        if (pipeline.items && pipeline.items.length > 0) {
-          await db.transaction(async (tx) => {
-            // The answer is taken once: a second tap, or a retry, finds it resolved and saves nothing.
-            await claimClarification(tx, input.clarificationId, userId as number, userType as string);
-            saved = await saveClarifiedItems(tx, pipeline.items as ClarifiedItem[], {
-              userId: userId as number,
-              userType: userType as string,
-              rawText: enrichedText,
-              source: clarifiedSource,
-              askedAt: clarification.createdAt,
-              classificationLogId:
-                typeof ctxData.classificationLogId === "number" ? ctxData.classificationLogId : undefined,
-            });
-            savedCount = saved.length;
-          });
-          newlyAddedContact = (await addMentionedContacts(pipeline.items as ClarifiedItem[], userId as number, userType as string)) ?? newlyAddedContact;
-          await afterLedgerWrite(
-            { userId: userId as number, userType: userType as string },
-            { spending: pipeline.items.some((item: any) => item.type === "expense") },
-          );
-        }
-
-      } catch (err) {
-        console.error("Failed to re-run pipeline on clarification answer:", err);
-        if (err instanceof TRPCError) throw err;
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message:
-            err instanceof Error
-              ? err.message
-              : "ماقدرناش نحفظ ردّك. جرّب تكتب القرابة بكلمة واحدة (أخويا، صاحبي...).",
-          cause: err,
-        });
-      }
-
-      return {
-        success: true,
-        savedCount,
-        saved,
-        needsClarification: false,
-        clarificationQuestion: undefined,
-        clarificationId: undefined,
-        enrichedText: undefined,
-        newlyAddedContact,
-        commitmentLinks: await commitmentLinksFor({ userId: Number(ctx.user!.id), userType: ctx.user!.type }, saved.map((entry) => entry.id)),
-      };
+      const context = ctxData && typeof ctxData === "object" && !Array.isArray(ctxData)
+        ? ctxData as Record<string, unknown>
+        : {};
+      return answerByReading({ id: userId, type: userType as "oauth" | "local", plan: ctx.user!.plan ?? undefined }, input, clarification, context);
     }),
 });

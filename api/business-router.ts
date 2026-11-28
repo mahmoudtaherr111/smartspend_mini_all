@@ -11,7 +11,6 @@ import {
 } from "../db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { invalidateUserMemory } from "./lib/muscle-memory";
 import { getSystemSettings } from "./lib/settings-cache";
 import { env } from "./lib/env";
 import { recordGeminiCall } from "./lib/ai-ledger";
@@ -236,7 +235,6 @@ export const businessRouter = router({
         );
       }
 
-      invalidateUserMemory(ctx.user.id, ctx.user.type);
 
       return { id: business.insertId, success: true };
     }),
@@ -312,7 +310,6 @@ export const businessRouter = router({
           .where(and(eq(userBusinesses.id, businessId), eq(userBusinesses.userId, ctx.user.id), eq(userBusinesses.userType, ctx.user.type)));
       });
 
-      invalidateUserMemory(ctx.user.id, ctx.user.type);
       try {
         const { cacheIncr } = await import("./lib/redis-client");
         const { CacheKeys } = await import("./lib/cache-keys");

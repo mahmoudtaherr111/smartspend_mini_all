@@ -43,7 +43,7 @@ assistant is paused.
 
 ### Recording a transaction in chat
 
-With `recording_engine=understanding`, `chat.sendMessage` separates clear past-tense narration from questions,
+`chat.sendMessage` separates clear past-tense narration from questions,
 quotes, plans and negations. It passes the recording clause to `readSentence`, with the recording plan's limits and
 token budget. A clean narration on a client that supplies a turn ID can save automatically when the automatic-save
 setting permits it. An explicit recording command, a review decision or a client without a turn ID gets a preview and
@@ -128,10 +128,9 @@ Actions are `goal.create`, `goal.update`, `goal.stop`, `expense.create`, `expens
 `profile.update`, `wallet.create`, `wallet.update` and `action.undo`. A draft is validated
 (`api/services/action-runtime/extended-actions.ts#validateRuntimeAction`), stored in `ai_pending_actions` with a
 summary and an expiry 30 minutes later (`expiresAt` in `api/services/action-runtime/index.ts`; Drizzle writes and reads
-the column as UTC), and shown as a confirmation card. An `expense.create` draft is filed by the entry form's engine
-(`api/lib/classify-text.ts#classifyText`): its confident answer, with the type and a refund's direction, replaces the
-keyword guess or the model's category; a weak one only fills a draft that has none. Saving it marks muscle memory stale,
-bumps the ledger generation and checks budget alerts as the entry form does; the chat refreshes every ledger view
+the column as UTC), and shown as a confirmation card. New recording turns run through Understanding.
+Previously opened expense actions retain their proposed filing and confirmation. A write bumps the ledger generation
+and checks budget alerts; the chat refreshes every ledger view
 after a confirmed action (`src/lib/ledger-refresh.ts#refreshLedgerViews`). `expense.recategorize` keeps the old subcategory only if the new
 category has it, and records the change as the user's correction (`recordCorrection`), as the edit dialog does. A new goal respects the plan's active-goal limit
 (`goals_active_limit_<plan>`, the same setting `goals.create` reads).
@@ -157,8 +156,7 @@ in `ai_action_memory`, so the next undo reaches the one before it. Undoing an AI
 rollup delta in one transaction and frees any due date it paid ([commitments](money.md#commitments-and-plans)). A wallet balance
 an action sets is stamped as the assistant's, with its time.
 
-An AI-recorded expense is inserted in a transaction with its details and daily rollup delta, then muscle memory and
-the finance caches are cleared.
+An AI-recorded expense is inserted in a transaction with its details and daily rollup delta, then the finance caches are cleared.
 
 ## Memory
 - **Writing** (`api/services/ai-memory/memory-writer.ts#writeConversationMemory`), after every chat turn and at the

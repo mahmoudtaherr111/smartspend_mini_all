@@ -5,7 +5,7 @@
  * A ledger write is more than the row. In the same transaction the daily rollup takes the row's delta
  * (`expense-rollups.ts`), the linked contact's transaction count follows it, a commitment the row paid toward is
  * reconciled or released (`coach/cashflows.ts`) and, for a save the user made, the streak moves. After the commit the
- * user's muscle memory and finance caches forget, and new spending is checked against the budgets. Each procedure that
+ * user's finance caches are invalidated, and new spending is checked against the budgets. Each procedure that
  * saved used to write these steps out itself; a new writer would have had to copy them and could miss one.
  *
  * Callers still decide what is written: the ownership of referenced wallets, businesses and contacts
@@ -20,7 +20,6 @@ import { idsOfNames, rememberFiling } from "../lib/capture/memory";
 import { businessDayRange } from "../lib/app-time";
 import { CacheKeys } from "../lib/cache-keys";
 import { createLogger } from "../lib/log";
-import { invalidateUserMemory } from "../lib/muscle-memory";
 import { cacheIncr } from "../lib/redis-client";
 import { checkUserBudgetExceeded } from "../notification-engine";
 import { db, getDb } from "../queries/connection";
@@ -277,11 +276,10 @@ export async function invalidateLedgerCaches(userId: number | string, userType: 
 }
 
 /**
- * After a committed write: muscle memory and the ledger caches forget, and new spending is checked against the
+ * After a committed write: the ledger caches are invalidated, and new spending is checked against the
  * user's budgets (in the background).
  */
 export async function afterLedgerWrite(owner: LedgerOwner, options: { spending?: boolean } = {}): Promise<void> {
-  invalidateUserMemory(owner.userId, owner.userType);
   await invalidateLedgerCaches(owner.userId, owner.userType);
   if (options.spending) {
     checkUserBudgetExceeded(owner.userId, owner.userType).catch((err) => {

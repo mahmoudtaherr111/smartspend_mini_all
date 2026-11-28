@@ -214,6 +214,32 @@ describe("the guard", () => {
     expect(guarded.events[0].flags).toContain("amount_not_in_text");
   });
 
+  it("asks for a purchase price the reader supplied without any number in the clause", () => {
+    const quote = "اشتريت شاحن ومش فاكر بكام";
+    const guarded = flagsOf(quote, [event({ quote, what: "الشاحن", amount: 100 })]);
+    expect(guarded.events[0]).toMatchObject({ amount: 0, flags: ["amount_missing"] });
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", askAbout: "amount" });
+  });
+
+  it("requires review when a completed refund or repayment has the opposite meaning", () => {
+    const refund = "طلب العدسات متسجل عندي من قبل، ومحل النضارات رجّع للكارت ٢٣٧ جنيه من تمنها";
+    const spending = event({ quote: refund, amount: 237, category: "health", sub: "optical" });
+    const debt = "رجّعت لنهلة صبري تلتمية وسبعين من السلفة اللي واخداها منها";
+    const loan = event({ quote: debt, amount: 370, kind: "loan", flow: "in", category: "debts", sub: "people", person: "نهلة صبري" });
+    for (const wrong of [spending, loan]) {
+      const guarded = flagsOf(wrong.quote, [wrong]);
+      expect(guarded.events[0].flags, wrong.quote).toContain("nature_conflicts_with_evidence");
+      expect(decide(guarded, facts).outcome).toBe("show");
+    }
+
+    for (const correct of [{ ...spending, kind: "refund" as const, flow: "in" as const }, { ...loan, flow: "out" as const }]) {
+      expect(flagsOf(correct.quote, [correct]).events[0].flags).toEqual([]);
+    }
+
+    const ordinary = "رجعت من الفرع ودفعت ٢٣٧ للعدسات";
+    expect(flagsOf(ordinary, [{ ...spending, quote: ordinary }]).events[0].flags).toEqual([]);
+  });
+
   it("catches a number left out: the hospital's name is not a second payment, and a second payment is not a name", () => {
     const named = flagsOf("اتبرعت ب 100 لمستشفى 57357",
       [event({ quote: "اتبرعت ب 100 لمستشفى 57357", amount: 100, category: "charity", sub: "sadaqa" })],

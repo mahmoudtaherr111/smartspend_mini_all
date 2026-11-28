@@ -28,7 +28,6 @@ import {
   getUserContacts,
   addDynamicContact,
 } from "./services/user-profile-service";
-import { invalidateUserMemory } from "./lib/muscle-memory";
 import {
   ADAPTIVE_ONBOARDING_QUESTIONS,
   applyOnboardingAnswer,
@@ -802,7 +801,6 @@ export const profileRouter = router({
         isSilenced: false,
       });
 
-      invalidateUserMemory(ctx.user.id as number, ctx.user.type);
       return { id: result.insertId, success: true };
     }),
 
@@ -863,7 +861,6 @@ export const profileRouter = router({
           ));
       }
 
-      invalidateUserMemory(ctx.user.id as number, ctx.user.type);
       return { success: true };
     }),
 
@@ -957,7 +954,6 @@ export const profileRouter = router({
           ));
       });
 
-      invalidateUserMemory(ctx.user.id as number, ctx.user.type);
       // The person's rows changed hands: the loan balances and the AI Center's per-person
       // answers are cached, and read them.
       await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");
@@ -1091,7 +1087,6 @@ export const profileRouter = router({
           ));
       });
 
-      invalidateUserMemory(ctx.user.id as number, ctx.user.type);
       await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");
       return { success: true, mergedInto: primary.name };
     }),

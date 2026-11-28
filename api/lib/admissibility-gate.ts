@@ -17,7 +17,7 @@
 import { extractAmounts } from "./entity-extractor";
 import { detectNegation } from "./negation-detector";
 import { ALL_FINANCIAL_VERBS } from "./narrative-decomposer";
-import { SUB_CATEGORY_MAP } from "./rule-engine";
+import { SUB_CATEGORY_MAP } from "./lexicon/subcategory-words";
 import { CATEGORY_DICTIONARY } from "./lexicon/dictionary";
 import { buildTokenSet, findMatchingWord } from "./arabic-token-match";
 

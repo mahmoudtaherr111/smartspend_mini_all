@@ -16,12 +16,8 @@ import {
   localUsers,
   userProfiles,
   userDictionaries,
-  classificationLogs,
   voiceUsage,
   monthlyBehaviorSnapshots,
-  pendingClarifications,
-  userBusinesses,
-  businessCategories as bizCategoriesTable,
 } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -31,16 +27,6 @@ import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
 import { reportPeriod } from "./services/financial-month";
 import { voiceMonth } from "./services/entitlements/voice";
-import { runSmartPipeline, SMART_PIPELINE_VERSION } from "./lib/smart-pipeline";
-import { CATEGORIES } from "./lib/category-registry";
-import {
-  CATEGORY_DICTIONARY,
-  INCOME_KEYWORDS,
-  EXPENSE_KEYWORDS,
-  STRONG_INCOME,
-  STRONG_EXPENSE,
-} from "./lib/lexicon/dictionary";
-import { fuzzyFindCategory } from "./lib/fuzzy-match";
 import {
   getSmartProfile,
   recordProfileLearningEvent,
@@ -57,7 +43,6 @@ import {
   buildPersonalContextPrompt,
   buildFamilyReportContext,
 } from "./services/personal-context-builder";
-import { parseNameAndRelationship } from "./lib/relationship-normalizer";
 import { redactSensitiveData } from "./lib/anonymizer";
 import {
   coerceModelForProvider,
@@ -78,10 +63,8 @@ import {
   asPlan,
   capRequestOutputTokens,
   clampOutputTokens,
-  countDailyAiRequests,
   estimateTokensFromText,
   getAiBudget,
-  recordAiUsageEvent,
   trackAiTokens,
   type AiUsageChannel,
 } from "./lib/ai-usage-policy";
@@ -102,8 +85,6 @@ import {
   resolveAICostPolicy,
   validateNumbersAgainstFacts,
 } from "./services/ai-cost-policy";
-import { buildParserTrace } from "./services/parser-trace";
-import { currentRecordingEngine, recordingEngineOf } from "./services/recording/engine-switch";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
 import { getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, reserveRecording, settleRecording } from "./services/recording/admission";
 import { planNumber } from "../contracts/plan-features";
@@ -522,36 +503,6 @@ async function getAiClient(
  * The user's active business and its categories, for scoring a parse in business mode. A
  * failure loads nothing rather than blocking the parse.
  */
-async function loadActiveBusinessForParse(userId: number, userType: string): Promise<{
-  biz: { id: number }[];
-  categories:
-    | Array<{ id: number; name: string; nameAr: string; type: string; keywords: string[]; matchExamples: string[] }>
-    | undefined;
-}> {
-  try {
-    const biz = await db
-      .select({ id: userBusinesses.id })
-      .from(userBusinesses)
-      .where(and(eq(userBusinesses.userId, userId), eq(userBusinesses.userType, userType), eq(userBusinesses.isActive, true)))
-      .limit(1);
-    if (biz.length === 0) return { biz, categories: undefined };
-    const cats = await db
-      .select()
-      .from(bizCategoriesTable)
-      .where(and(eq(bizCategoriesTable.businessId, biz[0].id), eq(bizCategoriesTable.isActive, true)));
-    return {
-      biz,
-      categories: cats.map((c) => ({
-        id: c.id, name: c.name, nameAr: c.nameAr, type: c.type,
-        keywords: Array.isArray(c.keywords) ? (c.keywords as string[]) : [],
-        matchExamples: Array.isArray(c.matchExamples) ? (c.matchExamples as string[]) : [],
-      })),
-    };
-  } catch {
-    return { biz: [], categories: undefined };
-  }
-}
-
 export const aiRouter = router({
   // ─── Voice Settings ───
 
@@ -572,394 +523,22 @@ export const aiRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const startTime = Date.now();
-      // Setting `recording_engine`: the understanding engine reads the sentence through one service; otherwise the
-      // classification pipeline below runs as it always has.
-      if ((await currentRecordingEngine()) === "understanding") {
-        return readSentence({
-          user: ctx.user,
-          text: input.text,
-          channel: input.inputChannel,
-          partialBooking: input.partialBooking,
-          requestKey: input.clientRequestId ? recordingKey(`parse:${input.inputChannel}`, input.clientRequestId) : undefined,
-          businessMode: input.businessMode,
-          skipClarification: input.skipClarification,
-          ...(input.voiceModelUsed ? { stt: { model: input.voiceModelUsed, tokensUsed: input.sttTokensUsed ?? 0, seconds: 0 } } : {}),
-          startedAt: startTime,
-        });
-      }
-      // Check daily limits
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      let dailyLimit = 10;
-      let tokenLimit = 50000;
-      let apiKey = env.GEMINI_API_KEY;
-      let apiKey2 = "";
-      let modelName = env.GEMINI_MODEL_FREE;
-      let maxPerRequest = 512;
-
-      // Reads the parse needs whatever the gate decides: started now, awaited after the gate,
-      // so the database works while the limits are checked instead of after them. The no-op
-      // catches only keep a refused request from leaving an unhandled rejection behind.
-      const readsStarted = Promise.all([
-        getSystemSettings(),
-        db.select().from(userDictionaries)
-          .where(and(eq(userDictionaries.userId, ctx.user.id), eq(userDictionaries.userType, ctx.user.type))),
-        getSmartProfile(ctx.user.id, ctx.user.type),
-      ]);
-      readsStarted.catch(() => undefined);
-      const businessStarted = loadActiveBusinessForParse(ctx.user.id as number, ctx.user.type);
-      businessStarted.catch(() => undefined);
-
-      try {
-        const client = await getAiClient("parse", ctx.user.plan);
-        if (!client.canUseParse) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message:
-              "تحليل الرسائل بالذكاء الاصطناعي غير متاح في خطتك الحالية.",
-          });
-        }
-        dailyLimit = client.dailyLimit;
-        tokenLimit = client.tokenLimit;
-        apiKey = client.apiKey;
-        apiKey2 = client.apiKey2;
-        modelName = client.modelName;
-        maxPerRequest = client.maxPerRequest;
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-      }
-
-      const todayUsage = await countDailyAiRequests(ctx.user, "parse");
-      if (todayUsage >= dailyLimit) {
-        const upgrade =
-          ctx.user.plan === "free" ? " تقدر ترقّي لـ Pro عشان تسجّل أكتر." : ctx.user.plan === "pro" ? " تقدر ترقّي لـ Ultra عشان تسجّل أكتر." : "";
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${dailyLimit}). الحد بيتجدد بكرة.${upgrade}`,
-        });
-      }
-
-      const estimatedInputTokens = estimateTokensFromText(input.text) + 420;
-      const budget = await assertAiBudget(
-        ctx.user,
-        "parse",
-        estimatedInputTokens,
-      );
-      tokenLimit = budget.limit;
-      maxPerRequest = clampOutputTokens(
-        budget.perRequestMax,
-        budget.remaining,
-        estimatedInputTokens,
-      );
-
-      // ── Dynamic Routing: resolve correct provider/key/model based on tokens used ──
-      let resolvedProvider: "gemini" | "groq" | "fireworks" | "nvidia" = "gemini";
-      let resolvedGroqKey = "";
-      let resolvedFireworksKey = "";
-      let resolvedNvidiaKey = "";
-      const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-
-      const [settings, userDictRows, smartProfile] = await readsStarted;
-
-      const cfgFull = settings;
-
-      try {
-        const routing = await resolveRoutingConfig(ctx.user.plan, cfgFull);
-        resolvedProvider = routing.provider;
-        resolvedGroqKey = routing.keys.groq;
-        resolvedFireworksKey = routing.keys.fireworks;
-        resolvedNvidiaKey = routing.keys.nvidia;
-        apiKey = routing.apiKey;
-        modelName = routing.model;
-      } catch (routingErr) {
-        if (routingErr instanceof TRPCError) throw routingErr;
-        console.warn(
-          "Routing config resolution failed, using defaults:",
-          routingErr,
-        );
-      }
-
-      const userDict = userDictRows.map((row) => ({ word: row.word, category: row.category, subCategory: row.subCategory ?? undefined }));
-      const personalContextRaw = buildPersonalContext(smartProfile);
-      const salaryDay = Number((smartProfile.financialInfo as any)?.salaryDay) || 0;
-      const currentMonthSummary = await getFinanceSummary(
-        {
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          salaryDay,
-        },
-        { period: "current_month" },
-      ).catch((error: unknown) => {
-        console.warn("[Parse Expense] finance summary failed", error instanceof Error ? error.message : String(error));
-        return null;
-      });
-      const totalIncome = currentMonthSummary?.totalIncome ?? 0;
-      const totalExpense = currentMonthSummary?.totalExpense ?? 0;
-
-      // --- INJECT KNOWN PEOPLE INTO USER DICT ---
-      for (const p of personalContextRaw.knownPeople) {
-        const safeCategory = (p.category && p.category !== "تحويلات") ? p.category : null;
-        if (safeCategory) {
-          if (p.name && p.name.length >= 2) {
-             userDict.push({ word: p.name, category: safeCategory, subCategory: p.subCategory });
-          }
-          const firstName = p.name.split(/\s+/)[0];
-          if (firstName && firstName.length >= 2 && firstName !== p.name) {
-             userDict.push({ word: firstName, category: safeCategory, subCategory: p.subCategory });
-          }
-        }
-      }
-
-      // --- BUSINESS CATEGORIES (started with the other reads above) ---
-      const { biz, categories: bizCategoriesForPipeline } = await businessStarted;
-
-      const result = await runSmartPipeline({
+      return readSentence({
+        user: ctx.user,
         text: input.text,
-        userId: ctx.user.id,
-        userType: ctx.user.type,
-        userPlan: ctx.user.plan,
-        userDict,
-        apiKey,
-        apiKey2,
-        modelName,
-        maxTokens: maxPerRequest,
-        monthlyContext: { totalIncome, totalExpense },
-        userProfileContext: {
-          promptSummary: summarizeProfileForAI(smartProfile),
-          personalContextPrompt: buildPersonalContextPrompt(personalContextRaw),
-          spendingBehavior:
-            typeof smartProfile.aiInferredAttributes?.spendingBehavior ===
-            "string"
-              ? smartProfile.aiInferredAttributes.spendingBehavior
-              : undefined,
-          hasChildren: smartProfile.lifestyleInfo.hasChildren as boolean | null,
-          responsibleForFamily: smartProfile.lifestyleInfo
-            .responsibleForFamily as boolean | null,
-          supportsOthers: smartProfile.lifestyleInfo.supportsOthers,
-          fixedMonthlyCommitments:
-            smartProfile.lifestyleInfo.fixedMonthlyCommitments,
-          isSmoker: smartProfile.lifestyleInfo.smoking === true,
-          hasCar: Boolean(smartProfile.lifestyleInfo.carOwnership),
-          hasDebt: Boolean((smartProfile.financialInfo as any)?.hasDebt),
-          knownPeople: personalContextRaw.knownPeople,
-        },
+        channel: input.inputChannel,
+        partialBooking: input.partialBooking,
+        requestKey: input.clientRequestId ? recordingKey(`parse:${input.inputChannel}`, input.clientRequestId) : undefined,
+        businessMode: input.businessMode,
         skipClarification: input.skipClarification,
-        provider: resolvedProvider,
-        groqApiKey: resolvedGroqKey,
-        fireworksApiKey: resolvedFireworksKey,
-        nvidiaApiKey: resolvedNvidiaKey,
-        pipelineSettings: {
-            ...cfgFull,
-            rag_api_key: cfgFull.rag_api_key || apiKey,
-            rag_model: cfgFull.rag_model || "text-embedding-004",
-            enable_rag: String(cfgFull.enable_rag !== "false"),
-          },
-        businessCategories: bizCategoriesForPipeline,
-        businessId: biz.length > 0 ? biz[0].id : null,
-        businessMode: input.businessMode || false,
+        ...(input.voiceModelUsed ? { stt: { model: input.voiceModelUsed, tokensUsed: input.sttTokensUsed ?? 0, seconds: 0 } } : {}),
+        startedAt: startTime,
       });
-      const financeContextSource = currentMonthSummary ? "finance.summary" : "fallback_zero";
-      const parseTrace = buildParserTrace({
-        route: "expense_parse",
-        inputChannel: input.inputChannel,
-        provider: resolvedProvider,
-        estimatedInputTokens,
-        result,
-        latencyMs: Date.now() - startTime,
-        financeContextSource,
-      });
-
-      // Track tokens
-      if (result.tokensUsed > 0) {
-        await trackTokens(
-          ctx.user.id,
-          ctx.user.type,
-          result.tokensUsed,
-          "parse",
-          result.modelUsed,
-        );
-      }
-      recordModelCalls(ctx.user, "parse", result.log.providerRoute?.attempts, { model: result.modelUsed, tokens: result.tokensUsed });
-      void recordAICostMetric({
-        userId: ctx.user.id,
-        userType: ctx.user.type,
-        channel: "parse",
-        plan: ctx.user.plan || "free",
-        intentKind: "expense_parse",
-        model: result.modelUsed,
-        inputTokens: parseTrace.inputTokens,
-        outputTokens: Math.max(0, result.tokensUsed - parseTrace.inputTokens),
-        totalTokens: result.tokensUsed,
-        embeddingCalls: parseTrace.embeddingCalls,
-        llmCalls: parseTrace.llmCalls,
-        toolCalls: 0,
-        latencyMs: Date.now() - startTime,
-        metadata: {
-          inputChannel: input.inputChannel,
-          provider: resolvedProvider,
-          parsedBy: result.parsedBy,
-          decision: result.decision,
-          confidence: result.overallConfidence,
-          itemCount: result.items.length,
-          routing: result.log.routing,
-          cachedTokens: result.cachedTokens ?? 0,
-          sttTokensUsed: input.sttTokensUsed ?? 0,
-          financeContextSource,
-          trace: parseTrace,
-        },
-      });
-
-      // ── Log classification ──
-      const isV2 = false;
-      let classificationLogId: number | undefined;
-      try {
-      const [classificationLog] = await db
-        .insert(classificationLogs)
-        .values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          originalText: input.text,
-          normalizedText: result.log.normalizedText,
-          parsedBy: result.parsedBy,
-          ruleEngineResult: result.log.ruleEngineResult,
-          aiResult: result.log.aiResult,
-          finalResult: result.items,
-          confidence: result.overallConfidence,
-          decision: result.decision,
-          // What actually ran. This column read "v2.1" while the pipeline had been v3.0
-          // for weeks, so the admin's version comparison was filtering on a string
-          // nothing writes and reporting on a pipeline that no longer exists.
-          classificationVersion: SMART_PIPELINE_VERSION,
-          reasoningTraceLight: {
-            entities: result.log.entitiesFound,
-            ruleEngine: result.log.ruleEngineResult,
-            ai: result.log.aiResult,
-            routing: result.log.routing,
-            trace: parseTrace,
-            cachedTokens: result.cachedTokens,
-            ...(isV2
-              ? {
-                  pipelineVersion: "v2",
-                  decompositionMethod: result.log.routing?.route || "unknown",
-                  v2Stats: result.log.routing?.reason || "",
-                }
-              : {}),
-          },
-          ambiguityFlags: result.items.flatMap(
-            (item: any) => item.ambiguityFlags || [],
-          ),
-          inputChannel: input.inputChannel,
-          needsFollowup: result.decision === "clarify" || result.overallConfidence < 60,
-          modelUsed: input.voiceModelUsed ? `STT: ${input.voiceModelUsed} | Parse: ${result.modelUsed}` : result.modelUsed,
-          tokensUsed: result.tokensUsed + (input.sttTokensUsed || 0),
-          processingTimeMs: result.processingTimeMs,
-        });
-      classificationLogId = Number(classificationLog.insertId) || undefined;
-      } catch {
-        // A trace-storage outage must not block a user from reviewing a parse.
-      }
-
-      let clarificationId: number | undefined;
-      if (result.decision === "clarify") {
-        try {
-          // ─── Build queue of all unknown names upfront ───
-          // Extract all person names from the text that need clarification.
-          // This lets answerClarification ask about them sequentially without
-          // re-running the full AI pipeline on each answer.
-          const { extractPeople } = await import("./lib/entity-extractor");
-          const { cleanPersonName, resolvePersonForTransaction } = await import("./lib/person-resolver");
-          const allKnownNames = (personalContextRaw.knownPeople || []).map((p: any) => p.name).filter(Boolean) as string[];
-          const detectedPeople = extractPeople(input.text, allKnownNames);
-          
-          // Find which of the detected people are unknown (need clarification)
-          const unknownNames: string[] = [];
-          for (const rawName of detectedPeople) {
-            const cleanedName = cleanPersonName(rawName, input.text);
-            if (!cleanedName) continue;
-            const resolution = resolvePersonForTransaction({
-              candidateName: cleanedName,
-              transactionText: input.text,
-              originalText: input.text,
-              knownPeople: personalContextRaw.knownPeople || [],
-            });
-            if (resolution.needsClarification && !unknownNames.includes(cleanedName)) {
-              unknownNames.push(cleanedName);
-            }
-          }
-
-          // If no names extracted deterministically, extract the name from the clarification question
-          if (unknownNames.length === 0 && result.clarificationQuestion) {
-            const nameMatch = result.clarificationQuestion.match(/مين\s+(.*?)[\؟?]/);
-            if (nameMatch?.[1]) {
-              const nameFromQ = nameMatch[1].trim().replace(/[\؟?()،,]/g, "").trim();
-              if (nameFromQ && nameFromQ.length >= 2) {
-                unknownNames.push(nameFromQ);
-              }
-            }
-          }
-
-          // If multiple names need clarification, ask about all of them at once
-          let firstQuestion = result.clarificationQuestion || "ممكن توضح أكتر؟";
-          if (unknownNames.length === 1) {
-            const firstRes = resolvePersonForTransaction({
-              candidateName: unknownNames[0],
-              transactionText: input.text,
-              originalText: input.text,
-              knownPeople: personalContextRaw.knownPeople || [],
-            });
-            firstQuestion = firstRes.clarificationQuestion || `مين ${unknownNames[0]}؟ (أخوك، صديقك، موظف عندك...)`;
-          } else if (unknownNames.length > 1) {
-            firstQuestion = `محتاج أوضح دول مين: ${unknownNames.join(" و ")}؟`;
-          }
-
-          const [pending] = await db.insert(pendingClarifications).values({
-            userId: ctx.user.id,
-            userType: ctx.user.type,
-            question: firstQuestion,
-            originalText: input.text,
-            status: "pending",
-            contextData: {
-              items: result.items,
-              classificationLogId,
-              decision: result.decision,
-              confidence: result.overallConfidence,
-              log: result.log,
-              // Queue-based system: all names that need clarification
-              pendingNames: unknownNames,
-              resolvedAnswers: {},
-            },
-          });
-          // The row this INSERT made, not the user's latest pending one: two parses at once swapped ids.
-          clarificationId = Number(pending.insertId) || undefined;
-          // Override the clarification question returned to frontend with the first one
-          result.clarificationQuestion = firstQuestion;
-        } catch (err) {
-          console.error("Failed to insert pending clarification:", err);
-          clarificationId = undefined;
-        }
-      }
-
-      return {
-        text: input.text,
-        items: result.items,
-        model: result.modelUsed,
-        parsedBy: result.parsedBy,
-        alertMessage: result.alertMessage,
-        decision: result.decision,
-        overallConfidence: result.overallConfidence,
-        clarificationQuestion: result.clarificationQuestion,
-        clarificationId,
-        processingTimeMs: result.processingTimeMs,
-        trace: parseTrace,
-        classificationLogId,
-      };
     }),
 
   // ─── Get User Limits (Voice, AI) ───
   getUserLimits: authedProcedure.query(async ({ ctx }) => {
     const cfg = await getSystemSettings();
-    const understandingEngine = recordingEngineOf(cfg) === "understanding";
-
     const voiceLimits: Record<string, number> = {
       free: parseInt(cfg.voice_limit_free || "300"),
       pro: parseInt(cfg.voice_limit_pro || "1800"),
@@ -977,11 +556,11 @@ export const aiRouter = router({
     // computed here was never what the count read.
     const usedVoiceSeconds = await getVoiceSecondsThisMonth(ctx.user.id, ctx.user.type);
     const voiceLimit = planValue(voiceLimits, ctx.user.plan, 300);
-    const recording = understandingEngine ? await getRecordingUsage(ctx.user) : undefined;
+    const recording = await getRecordingUsage(ctx.user);
     const limits = recordingLimits(cfg, ctx.user);
     const aiBudget = await getAiBudget(ctx.user, "parse", cfg, {
-      recordingQuality: understandingEngine,
-      ...(recording ? { recordingBudget: { limit: limits.tokens, used: recording.chargedTokens + recording.reservedTokens } } : {}),
+      recordingQuality: true,
+      recordingBudget: { limit: limits.tokens, used: recording.chargedTokens + recording.reservedTokens },
     });
     // offline_limit_<plan>; Ultra used to read Pro's value because it had no key.
     const offlineLimit = planNumber(cfg, ctx.user.plan, "offline_limit");
@@ -990,10 +569,10 @@ export const aiRouter = router({
       ai: {
         limit: aiBudget.limit,
         used: aiBudget.used,
-        remaining: aiBudget.limit > 0 ? aiBudget.remaining : understandingEngine ? 0 : -1,
+        remaining: aiBudget.remaining,
         maxPerRequest: aiBudget.perRequestMax,
       },
-      ...(recording ? { recording: { ...recording, limits, resetDate: businessMonthRange().endExclusive.toISOString() } } : {}),
+      recording: { ...recording, limits, resetDate: businessMonthRange().endExclusive.toISOString() },
       voice: {
         limit: voiceLimit,
         used: usedVoiceSeconds,
@@ -1258,9 +837,8 @@ export const aiRouter = router({
       // `speechToText` did all four correctly. There is now one policy instead of two
       // — see api/lib/voice-intake-gate.ts.
       const cfg = await getSystemSettings();
-      const understandingEngine = recordingEngineOf(cfg) === "understanding";
       const key = recordingKey("voice-note", input.clientRequestId);
-      if (understandingEngine && input.clientRequestId) {
+      if (input.clientRequestId) {
         const reply = await getRecordingReply(ctx.user, key);
         if (reply) return reply;
       }
@@ -1285,9 +863,8 @@ export const aiRouter = router({
         });
       }
 
-      // Under the understanding engine a recording is admitted as typed text is (the plan's parse switch and the
-      // daily limit), and before the transcription is paid for.
-      if (understandingEngine) assertSentenceAllowed(ctx.user, cfg);
+      // The recording must be permitted before paying for transcription.
+      assertSentenceAllowed(ctx.user, cfg);
 
       const estimated = estimateSpeechTokens(input.audioBase64, voiceVerdict.billableSeconds);
       const speechAttemptBudget = Math.max(estimated, Math.ceil(voiceVerdict.billableSeconds * 32) + 256);
@@ -1296,11 +873,10 @@ export const aiRouter = router({
         "speech",
         estimated,
         cfg,
-        understandingEngine ? { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } } : undefined,
+        { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } },
       );
 
-      const plan = understandingEngine || ctx.user.plan === "ultra" ? "pro" : ctx.user.plan || "free";
-      const sttModelSetting = cfg[`${plan}_stt_model`] || cfg.stt_model || "gemini-1.5-flash";
+      const sttModelSetting = cfg.pro_stt_model || cfg.stt_model || "gemini-1.5-flash";
       const sttModel = mapModelName(sttModelSetting);
       const getSTTKey = (targetModel: string) => {
         if (isGroqModel(targetModel)) {
@@ -1310,16 +886,15 @@ export const aiRouter = router({
       };
       const cleanMimeType = input.mimeType.split(";")[0];
       const pureBase64 = input.audioBase64.includes(",") ? input.audioBase64.split(",")[1] : input.audioBase64;
-      const speechAdmission = understandingEngine
-        ? await reserveRecording(ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * 2, plan: null }), new Date(startTime))
-        : undefined;
-      if (speechAdmission?.reply) return speechAdmission.reply;
-      const speechLease = speechAdmission?.lease;
+      const speechAdmission = await reserveRecording(
+        ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * 2, plan: null }), new Date(startTime),
+      );
+      if (speechAdmission.reply) return speechAdmission.reply;
+      const speechLease = speechAdmission.lease;
       let speechTokens = 0;
       let speechAttempts = 0;
 
       const transcribe = async (model: string) => {
-        if (!speechLease) return runSTTPipeline(pureBase64, cleanMimeType, getSTTKey(model), model, "standard");
         const providerSlug = isGroqModel(model) ? "groq" : "gemini";
         const started = Date.now();
         const apiKey = getSTTKey(model);
@@ -1343,38 +918,17 @@ export const aiRouter = router({
         }
       };
 
-      // 1. Run STT and DB Logic Concurrently
-      const sttPromise = (async () => {
-        try {
-          return await transcribe(sttModel);
-        } catch (e: any) {
-           if (!speechLease) console.error("[STT Error First Attempt]:", e?.message || e);
-           try {
-              return await transcribe("gemini-2.0-flash");
-           } catch (e2: any) {
-              if (speechLease) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
-              throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "فشل تحويل الصوت: " + e2.message });
-           }
-        }
-      })();
-
-      const dbPromise = Promise.all([
-        db.select().from(userDictionaries).where(and(eq(userDictionaries.userId, ctx.user.id), eq(userDictionaries.userType, ctx.user.type))),
-        getSmartProfile(ctx.user.id, ctx.user.type)
-      ]);
-
-      const [sttResult, [userDictRows, smartProfile]] = await Promise.all([sttPromise, dbPromise]).catch(async error => {
-        if (speechLease) {
-          await sttPromise.catch(() => undefined);
+      const sttResult = await transcribe(sttModel)
+        .catch(() => transcribe("gemini-2.0-flash"))
+        .catch(async () => {
           await settleRecording(speechLease, speechTokens);
-        }
-        throw error;
-      });
-      
+          throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
+        });
+
       const transcribedText = sttResult.text;
 
       if (!transcribedText || transcribedText.trim() === "") {
-        if (speechLease) await settleRecording(speechLease, speechTokens);
+        await settleRecording(speechLease, speechTokens);
         throw new TRPCError({ code: "BAD_REQUEST", message: "لم نتمكن من سماع شيء. حاول مرة أخرى." });
       }
 
@@ -1392,205 +946,7 @@ export const aiRouter = router({
         });
       } catch (e) {}
 
-      if (speechLease) {
-        const sttProvider = isGroqModel(sttResult.modelUsed) ? "groq" : "gemini";
-        void recordAICostMetric({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          channel: "speech",
-          plan: ctx.user.plan || "free",
-          intentKind: "stt",
-          model: sttResult.modelUsed,
-          inputTokens: sttResult.inputTokens,
-          outputTokens: sttResult.outputTokens,
-          totalTokens: speechTokens,
-          embeddingCalls: 0,
-          llmCalls: speechAttempts,
-          toolCalls: 0,
-          latencyMs: Date.now() - startTime,
-          metadata: { durationSeconds: voiceVerdict.billableSeconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: sttProvider },
-        });
-        // The same logical request now reserves the reading stage.
-        return readSentence({
-          user: ctx.user,
-          text: transcribedText,
-          channel: "voice",
-          partialBooking: input.partialBooking,
-          businessMode: input.businessMode,
-          skipClarification: false,
-          stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },
-          startedAt: startTime,
-          gateChecked: true,
-          reservation: speechLease,
-        });
-      }
-
-      // 2. Run Parse Logic
-      const client = await getAiClient("parse", ctx.user.plan);
-      const estimatedInputTokens = estimateTokensFromText(transcribedText) + 420;
-      const budget = await assertAiBudget(ctx.user, "parse", estimatedInputTokens);
-      const maxParseTokens = clampOutputTokens(
-        budget.perRequestMax,
-        budget.remaining,
-        estimatedInputTokens,
-      );
-
-      const userDict = userDictRows.map((row) => ({ word: row.word, category: row.category, subCategory: row.subCategory ?? undefined }));
-      const personalContextRaw = buildPersonalContext(smartProfile);
-      const salaryDay = Number((smartProfile.financialInfo as any)?.salaryDay) || 0;
-      const currentMonthSummary = await getFinanceSummary(
-        {
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          salaryDay,
-        },
-        { period: "current_month" },
-      ).catch((error: unknown) => {
-        console.warn("[Parse Voice Expense] finance summary failed", error instanceof Error ? error.message : String(error));
-        return null;
-      });
-
-      for (const p of personalContextRaw.knownPeople) {
-        const safeCategory = p.category && p.category !== "تحويلات" ? p.category : null;
-        if (!safeCategory) continue;
-        if (p.name && p.name.length >= 2) {
-          userDict.push({ word: p.name, category: safeCategory, subCategory: p.subCategory });
-        }
-        const firstName = p.name.split(/\s+/)[0];
-        if (firstName && firstName.length >= 2 && firstName !== p.name) {
-          userDict.push({ word: firstName, category: safeCategory, subCategory: p.subCategory });
-        }
-      }
-
-      // ── Dynamic Routing for Voice Classification ──
-      let resolvedProvider: "gemini" | "groq" | "fireworks" | "nvidia" = "gemini";
-      let resolvedGroqKey = "";
-      let resolvedFireworksKey = "";
-      let resolvedNvidiaKey = "";
-      let apiKey = client.apiKey;
-      let modelName = client.modelName;
-
-      try {
-        const routing = await resolveRoutingConfig(ctx.user.plan, cfg);
-        resolvedProvider = routing.provider;
-        resolvedGroqKey = routing.keys.groq;
-        resolvedFireworksKey = routing.keys.fireworks;
-        resolvedNvidiaKey = routing.keys.nvidia;
-        apiKey = routing.apiKey;
-        modelName = routing.model;
-      } catch (routingErr) {
-        if (routingErr instanceof TRPCError) throw routingErr;
-        console.warn(
-          "Voice Routing config resolution failed, using defaults:",
-          routingErr,
-        );
-      }
-
-      // ── Load Business Categories for voice pipeline ──
-      let voiceBizCats: Array<{
-        id: number; name: string; nameAr: string; type: string;
-        keywords: string[]; matchExamples: string[];
-      }> | undefined;
-      // Lift `biz` outside the try so its length/id remain accessible when
-      // constructing the pipeline input below (fixes TS2304 at line 1764).
-      let biz: { id: number }[] = [];
-      try {
-        biz = await db
-          .select({ id: userBusinesses.id })
-          .from(userBusinesses)
-          .where(and(
-            eq(userBusinesses.userId, ctx.user.id as number),
-            eq(userBusinesses.userType, ctx.user.type),
-            eq(userBusinesses.isActive, true),
-          ))
-          .limit(1);
-        if (biz.length > 0) {
-          const cats = await db
-            .select()
-            .from(bizCategoriesTable)
-            .where(and(
-              eq(bizCategoriesTable.businessId, biz[0].id),
-              eq(bizCategoriesTable.isActive, true),
-            ));
-          voiceBizCats = cats.map((c) => ({
-            id: c.id, name: c.name, nameAr: c.nameAr, type: c.type,
-            keywords: Array.isArray(c.keywords) ? c.keywords as string[] : [],
-            matchExamples: Array.isArray(c.matchExamples) ? c.matchExamples as string[] : [],
-          }));
-        }
-      } catch {}
-
-      const parseResult = await runSmartPipeline({
-        text: transcribedText,
-        userId: ctx.user.id,
-        userType: ctx.user.type,
-        userPlan: ctx.user.plan,
-        userDict,
-        apiKey: apiKey,
-        apiKey2: client.apiKey2,
-        modelName: modelName,
-        maxTokens: maxParseTokens,
-        monthlyContext: {
-           totalIncome: currentMonthSummary?.totalIncome ?? 0,
-           totalExpense: currentMonthSummary?.totalExpense ?? 0
-        },
-        userProfileContext: {
-          promptSummary: summarizeProfileForAI(smartProfile),
-          personalContextPrompt: buildPersonalContextPrompt(personalContextRaw),
-          hasChildren: smartProfile.lifestyleInfo.hasChildren as boolean | null,
-          responsibleForFamily: smartProfile.lifestyleInfo.responsibleForFamily as boolean | null,
-          supportsOthers: smartProfile.lifestyleInfo.supportsOthers,
-          fixedMonthlyCommitments: smartProfile.lifestyleInfo.fixedMonthlyCommitments,
-          isSmoker: smartProfile.lifestyleInfo.smoking === true,
-          hasCar: Boolean(smartProfile.lifestyleInfo.carOwnership),
-          hasDebt: Boolean((smartProfile.financialInfo as any)?.hasDebt),
-          knownPeople: personalContextRaw.knownPeople,
-        },
-        skipClarification: false,
-        provider: resolvedProvider,
-        groqApiKey: resolvedGroqKey,
-        fireworksApiKey: resolvedFireworksKey,
-        nvidiaApiKey: resolvedNvidiaKey,
-        pipelineSettings: {
-            ...cfg,
-            rag_api_key: cfg.rag_api_key || apiKey,
-            rag_model: cfg.rag_model || "text-embedding-004",
-            enable_rag: String(cfg.enable_rag !== "false"),
-          },
-        businessCategories: voiceBizCats,
-        businessId: biz.length > 0 ? biz[0].id : null,
-        // A recording made with business mode on is business spending, as typed text is.
-        businessMode: Boolean(input.businessMode && biz.length > 0),
-      });
-
-      // People the recording names become contacts when the entry is saved (expense.create and
-      // expense.createBatch link `personName`), as for typed text, not while it is only being read.
-
-      const financeContextSource = currentMonthSummary ? "finance.summary" : "fallback_zero";
-      const parseTrace = buildParserTrace({
-        route: "voice_expense_parse",
-        inputChannel: "voice",
-        provider: resolvedProvider,
-        estimatedInputTokens,
-        result: parseResult,
-        latencyMs: Date.now() - startTime,
-        financeContextSource,
-        stt: {
-          model: sttResult.modelUsed,
-          tokensUsed: sttResult.tokensUsed,
-          durationSeconds: voiceVerdict.billableSeconds,
-        },
-      });
-
-      recordModelCalls(ctx.user, "speech", undefined, {
-        model: sttResult.modelUsed,
-        tokens: sttResult.tokensUsed,
-        providerSlug: isGroqModel(sttResult.modelUsed) ? "groq" : "gemini",
-      });
-      if (parseResult.tokensUsed > 0) {
-        await trackTokens(ctx.user.id, ctx.user.type, parseResult.tokensUsed, "parse", parseResult.modelUsed);
-      }
-      recordModelCalls(ctx.user, "parse", parseResult.log.providerRoute?.attempts, { model: parseResult.modelUsed, tokens: parseResult.tokensUsed });
+      const sttProvider = isGroqModel(sttResult.modelUsed) ? "groq" : "gemini";
       void recordAICostMetric({
         userId: ctx.user.id,
         userType: ctx.user.type,
@@ -1598,163 +954,28 @@ export const aiRouter = router({
         plan: ctx.user.plan || "free",
         intentKind: "stt",
         model: sttResult.modelUsed,
-        inputTokens: 0,
-        outputTokens: sttResult.tokensUsed,
-        totalTokens: sttResult.tokensUsed,
+        inputTokens: sttResult.inputTokens,
+        outputTokens: sttResult.outputTokens,
+        totalTokens: speechTokens,
         embeddingCalls: 0,
-        llmCalls: 0,
+        llmCalls: speechAttempts,
         toolCalls: 0,
         latencyMs: Date.now() - startTime,
-        metadata: {
-          durationSeconds: voiceVerdict.billableSeconds,
-          claimedDurationSeconds: input.durationSeconds,
-          mimeType: cleanMimeType,
-          provider: isGroqModel(sttResult.modelUsed) ? "groq" : "gemini",
-        },
+        metadata: { durationSeconds: voiceVerdict.billableSeconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: sttProvider },
       });
-      void recordAICostMetric({
-        userId: ctx.user.id,
-        userType: ctx.user.type,
-        channel: "parse",
-        plan: ctx.user.plan || "free",
-        intentKind: "voice_expense_parse",
-        model: parseResult.modelUsed,
-        inputTokens: parseTrace.inputTokens,
-        outputTokens: Math.max(0, parseResult.tokensUsed - parseTrace.inputTokens),
-        totalTokens: parseResult.tokensUsed,
-        embeddingCalls: parseTrace.embeddingCalls,
-        llmCalls: parseTrace.llmCalls,
-        toolCalls: 0,
-        latencyMs: Date.now() - startTime,
-        metadata: {
-          inputChannel: "voice",
-          provider: resolvedProvider,
-          parsedBy: parseResult.parsedBy,
-          decision: parseResult.decision,
-          confidence: parseResult.overallConfidence,
-          itemCount: parseResult.items.length,
-          routing: parseResult.log.routing,
-          cachedTokens: parseResult.cachedTokens ?? 0,
-          sttTokensUsed: sttResult.tokensUsed,
-          sttModel: sttResult.modelUsed,
-          financeContextSource,
-          trace: parseTrace,
-        },
+      // The same logical request now reserves the reading stage.
+      return readSentence({
+        user: ctx.user,
+        text: transcribedText,
+        channel: "voice",
+        partialBooking: input.partialBooking,
+        businessMode: input.businessMode,
+        skipClarification: false,
+        stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },
+        startedAt: startTime,
+        gateChecked: true,
+        reservation: speechLease,
       });
-
-      const isV2 = false;
-      let classificationLogId: number | undefined;
-      try {
-      const [classificationLog] = await db.insert(classificationLogs).values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          originalText: transcribedText,
-          normalizedText: parseResult.log.normalizedText,
-          parsedBy: parseResult.parsedBy,
-          ruleEngineResult: parseResult.log.ruleEngineResult,
-          aiResult: parseResult.log.aiResult,
-          finalResult: parseResult.items,
-          confidence: parseResult.overallConfidence,
-          decision: parseResult.decision,
-          classificationVersion: SMART_PIPELINE_VERSION,
-          reasoningTraceLight: {
-            entities: parseResult.log.entitiesFound,
-            ruleEngine: parseResult.log.ruleEngineResult,
-            ai: parseResult.log.aiResult,
-            routing: parseResult.log.routing,
-            trace: parseTrace,
-          },
-          ambiguityFlags: parseResult.items.flatMap((item: any) => item.ambiguityFlags || []),
-          inputChannel: "voice",
-          needsFollowup: parseResult.decision === "clarify" || parseResult.overallConfidence < 60,
-          modelUsed: `STT: ${sttResult!.modelUsed} | Parse: ${parseResult.modelUsed}`,
-          tokensUsed: parseResult.tokensUsed + sttResult!.tokensUsed,
-          processingTimeMs: Date.now() - startTime,
-        });
-      classificationLogId = Number(classificationLog.insertId) || undefined;
-      } catch {
-        // A trace-storage outage must not block a user from reviewing a parse.
-      }
-
-      let clarificationId: number | undefined;
-      if (parseResult.decision === "clarify") {
-        try {
-          const { extractPeople } = await import("./lib/entity-extractor");
-          const { cleanPersonName, resolvePersonForTransaction } = await import("./lib/person-resolver");
-          const allKnownNames = (personalContextRaw.knownPeople || []).map((p: any) => p.name).filter(Boolean) as string[];
-          const detectedPeople = extractPeople(transcribedText, allKnownNames);
-          
-          const unknownNames: string[] = [];
-          for (const rawName of detectedPeople) {
-            const cleanedName = cleanPersonName(rawName, transcribedText);
-            if (!cleanedName) continue;
-            const resolution = resolvePersonForTransaction({
-              candidateName: cleanedName,
-              transactionText: transcribedText,
-              originalText: transcribedText,
-              knownPeople: personalContextRaw.knownPeople || [],
-            });
-            if (resolution.needsClarification && !unknownNames.includes(cleanedName)) {
-              unknownNames.push(cleanedName);
-            }
-          }
-
-          if (unknownNames.length === 0 && parseResult.clarificationQuestion) {
-            const nameMatch = parseResult.clarificationQuestion.match(/مين\s+(.*?)[\؟?]/);
-            if (nameMatch?.[1]) {
-              const nameFromQ = nameMatch[1].trim().replace(/[\؟?()،,]/g, "").trim();
-              if (nameFromQ && nameFromQ.length >= 2) {
-                unknownNames.push(nameFromQ);
-              }
-            }
-          }
-
-          const firstQuestion = unknownNames.length > 1
-            ? `محتاج أوضح دول مين: ${unknownNames.join(" و ")}؟`
-            : unknownNames.length === 1 
-            ? `مين ${unknownNames[0]}؟ (أخوك، صديقك، موظف عندك...)`
-            : (parseResult.clarificationQuestion || "ممكن توضح أكتر؟");
-
-          const [pending] = await db.insert(pendingClarifications).values({
-            userId: ctx.user.id,
-            userType: ctx.user.type,
-            question: firstQuestion,
-            originalText: transcribedText,
-            status: "pending",
-            contextData: {
-              items: parseResult.items,
-              source: "voice",
-              classificationLogId,
-              decision: parseResult.decision,
-              confidence: parseResult.overallConfidence,
-              log: parseResult.log,
-              pendingNames: unknownNames,
-              resolvedAnswers: {},
-            },
-          });
-          // The row this INSERT made, not the user's latest pending one: two parses at once swapped ids.
-          clarificationId = Number(pending.insertId) || undefined;
-          parseResult.clarificationQuestion = firstQuestion;
-        } catch (err) {
-          console.error("Failed to insert pending voice clarification:", err);
-          clarificationId = undefined;
-        }
-      }
-
-      return {
-        text: transcribedText, // Return the transcribed text so frontend can show it
-        items: parseResult.items,
-        model: parseResult.modelUsed,
-        parsedBy: parseResult.parsedBy,
-        alertMessage: parseResult.alertMessage,
-        decision: parseResult.decision,
-        overallConfidence: parseResult.overallConfidence,
-        clarificationQuestion: parseResult.clarificationQuestion,
-        clarificationId,
-        processingTimeMs: Date.now() - startTime,
-        trace: parseTrace,
-        classificationLogId,
-      };
     }),
 
   // ─── Financial Copilot: Personal Learning ───
