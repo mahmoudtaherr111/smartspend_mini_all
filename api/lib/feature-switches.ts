@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { ledgerTotalCostUsdSince } from "./ai-ledger";
+import { generalCostUsdSince } from "./ai-ledger";
 import { startOfBusinessDay } from "./app-time";
 import { createLogger } from "./log";
 import { getSystemSettings } from "./settings-cache";
@@ -36,8 +36,8 @@ export async function assertAiSwitchOn(name: AiSwitch, settings?: Record<string,
 }
 
 /**
- * The ceiling on what all AI costs in a Cairo day, across users (`ai_daily_cost_cap_usd`, 0 means none): a bug or an
- * abuser costs at most one day's cap. Past it AI stops until midnight and the ledger keeps working by hand. A failed
+ * The ceiling on what AI costs in a Cairo day, across users (`ai_daily_cost_cap_usd`, 0 means none), bank messages and
+ * the live call left out (they have caps of their own): a bug or an abuser costs at most one day's cap. Past it AI stops until midnight and the ledger keeps working by hand. A failed
  * reading lets the call through: the per-user budgets still hold, and the app must not stop because of this check.
  */
 export async function assertDailyAiCost(settings?: Record<string, string>): Promise<void> {
@@ -49,7 +49,7 @@ export async function assertDailyAiCost(settings?: Record<string, string>): Prom
   const dayStart = startOfBusinessDay(new Date(now));
   try {
     if (!costReading || costReading.day !== dayStart.getTime() || now - costReading.at > COST_READING_MS) {
-      costReading = { usd: await ledgerTotalCostUsdSince(dayStart), at: now, day: dayStart.getTime() };
+      costReading = { usd: await generalCostUsdSince(dayStart), at: now, day: dayStart.getTime() };
     }
   } catch (error) {
     log.warn({ err: error, event: "ai.daily_cost_unread" }, "Could not read the day's AI cost");

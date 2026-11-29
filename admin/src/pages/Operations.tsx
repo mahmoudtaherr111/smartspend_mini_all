@@ -91,7 +91,7 @@ export function Operations() {
           <span className="text-sm">$</span>
           <Input id="cap" dir="ltr" inputMode="decimal" className="w-32" value={cap} onChange={(e) => set("ai_daily_cost_cap_usd", e.target.value.replace(/[^\d.]/g, ""))} />
           <span className="text-sm text-muted-foreground">
-            {Number(cap) > 0 ? `لما تكلفة كل الناس توصل $${cap} في اليوم، الذكاء بيقف لحد نص الليل بتوقيت القاهرة، والتسجيل اليدوي بيفضل شغال.` : "صفر يعني من غير سقف، وده خطر لو حصل استخدام غلط."}
+            {Number(cap) > 0 ? `لما تكلفة كل الناس توصل $${cap} في اليوم، الذكاء بيقف لحد نص الليل بتوقيت القاهرة، والتسجيل اليدوي بيفضل شغال. رسايل البنوك والمكالمة مش محسوبين هنا: ليهم سقفهم.` : "صفر يعني من غير سقف، وده خطر لو حصل استخدام غلط."}
           </span>
         </div>
       </section>

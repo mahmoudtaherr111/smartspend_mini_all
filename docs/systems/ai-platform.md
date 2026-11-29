@@ -128,9 +128,12 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   answer, because the parser cannot tell a truncated JSON object from an invalid one.
 
 ## Budgets and limits
-- Before anything else `assertAiBudget` obeys the admin's stop for the channel (`ai_off_<name>`) and the ceiling on
-  what all AI costs in a Cairo day (`ai_daily_cost_cap_usd`, 50 USD when the admin never saved a value, read at most once a minute per process):
-  `api/lib/feature-switches.ts`. Past the ceiling AI stops until midnight; a failed reading lets the call through.
+- Before anything else `assertAiBudget` obeys the admin's stop for the channel (`ai_off_<name>`; the chat budgets under
+  `parse` but passes `switchName: "chat"`, so stopping recordings never stops the chat) and the ceiling on what AI
+  costs in a Cairo day (`ai_daily_cost_cap_usd`, 50 USD when the admin never saved a value, read at most once a minute
+  per process): `api/lib/feature-switches.ts`. The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince`, which
+  leaves out bank messages and the live call (they have daily caps of their own). Past the ceiling AI stops until
+  midnight; a failed reading lets the call through.
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
   used up. Callers then shrink the output with `clampOutputTokens`.

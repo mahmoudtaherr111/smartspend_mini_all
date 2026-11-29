@@ -79,7 +79,7 @@
     "ai-center": {
       "files": {
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "67bc9c6b72ac",
+        "api/chat-router.ts": "0bb7f4f8a6bb",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -133,23 +133,23 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-11-29 fa5cb2a5",
+      "checked": "2026-11-29 4217bae2",
       "arabic": "59463355797a",
-      "arabicChecked": "2026-11-29 fa5cb2a5"
+      "arabicChecked": "2026-11-29 4217bae2"
     },
     "ai-platform": {
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/lib/ai-gateway.ts": "8c9597ab30f2",
-        "api/lib/ai-ledger.ts": "ccf8de3f1eb5",
+        "api/lib/ai-ledger.ts": "42169ea9b896",
         "api/lib/ai-pricing.ts": "23f9d247a58d",
         "api/lib/ai-provider-registry.ts": "da1562b6acdf",
-        "api/lib/ai-usage-policy.ts": "2cd9eed5e7b8",
+        "api/lib/ai-usage-policy.ts": "51d1959e9ee8",
         "api/lib/anthropic-client.ts": "17aa68662180",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
-        "api/lib/feature-switches.ts": "2bc21c37fb32",
+        "api/lib/feature-switches.ts": "071303b18449",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "73c91fb708b3",
@@ -162,9 +162,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-11-29 3cf35b46",
-      "arabic": "1fedae1d8fbf",
-      "arabicChecked": "2026-11-29 3cf35b46"
+      "checked": "2026-11-29 4217bae2",
+      "arabic": "c216ae7dddd2",
+      "arabicChecked": "2026-11-29 4217bae2"
     },
     "bank-messages": {
       "files": {

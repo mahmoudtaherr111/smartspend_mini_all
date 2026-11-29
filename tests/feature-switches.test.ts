@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ usd: 0, reads: 0, fail: false }));
 
 vi.mock("../api/lib/ai-ledger", () => ({
-  ledgerTotalCostUsdSince: async () => {
+  generalCostUsdSince: async () => {
     state.reads += 1;
     if (state.fail) throw new Error("no database");
     return state.usd;

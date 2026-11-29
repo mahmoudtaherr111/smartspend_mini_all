@@ -97,6 +97,23 @@ export async function ledgerTotalCostUsdSince(since: Date): Promise<number> {
   return Number(row?.usd ?? 0) || 0;
 }
 
+/**
+ * What AI cost since [since] on everything the general daily ceiling guards: bank messages (`capture`) and the live call
+ * (`voice`, `voice_*`) have daily caps of their own, so they never stop the chat, receipts or recordings.
+ */
+export async function generalCostUsdSince(since: Date): Promise<number> {
+  const [row] = await db
+    .select({ usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)` })
+    .from(aiTokenLedgers)
+    .where(and(
+      gte(aiTokenLedgers.createdAt, since),
+      sql`${aiTokenLedgers.channel} <> ${"capture"}`,
+      sql`${aiTokenLedgers.channel} <> ${"voice"}`,
+      sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
+    ));
+  return Number(row?.usd ?? 0) || 0;
+}
+
 async function egpFor(usd: number): Promise<number> {
   const settings = await getSystemSettings();
   return Number((usd * (Number(settings.usd_to_egp_rate) || 48.5)).toFixed(6));

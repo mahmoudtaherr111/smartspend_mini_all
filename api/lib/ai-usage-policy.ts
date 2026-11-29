@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gt, gte, notInArray, sql } from "drizzle-orm";
 import { db } from "../queries/connection";
 import { businessDateKey, businessDayRange } from "./app-time";
-import { assertAiSwitchOn, assertDailyAiCost } from "./feature-switches";
+import { assertAiSwitchOn, assertDailyAiCost, type AiSwitch } from "./feature-switches";
 import {
   aiTokenLedgers,
   classificationLogs,
@@ -41,6 +41,8 @@ interface AiBudgetOptions {
   /** The shared quality limits for typed sentences and voice transcripts. */
   recordingQuality?: boolean;
   recordingBudget?: { limit: number; used: number };
+  /** The admin's stop to obey instead of the channel's own: the chat budgets under `parse` but stops with `ai_off_chat`. */
+  switchName?: AiSwitch;
 }
 
 /** Hard per-request token ceiling — prevents 10k+ spikes regardless of admin settings */
@@ -330,7 +332,7 @@ export async function assertAiBudget(
   options?: AiBudgetOptions,
 ): Promise<AiBudget> {
   // Bank messages have their own switch and cap (api/lib/capture/ai-reader.ts).
-  if (channel !== "sms") await assertAiSwitchOn(channel, cfg);
+  if (channel !== "sms") await assertAiSwitchOn(options?.switchName ?? channel, cfg);
   await assertDailyAiCost(cfg);
   await assertAiAbuseGuard(user, channel);
   const budget = await getAiBudget(user, channel, cfg, options);

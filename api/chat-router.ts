@@ -691,7 +691,7 @@ export const chatRouter = router({
         if (mixedRead && base.awaitingReadAnswer) {
           // Read the question after the recording transaction and the ledger cache invalidation.
           const answer = await (async () => {
-            await assertAiBudget(recordingUser, "parse", estimateTokensFromText(mixedRead.question), config.settings);
+            await assertAiBudget(recordingUser, "parse", estimateTokensFromText(mixedRead.question), config.settings, { switchName: "chat" });
             const result = await runAIKernelActive({
               channel: "chat", userId: user.id, userType: user.type, userPlan: plan,
               message: mixedRead.question, conversationId: base.conversationId,
@@ -1101,6 +1101,8 @@ export const chatRouter = router({
           "parse",
           promptTokensEstimate,
           config.settings,
+          // The chat's own stop (`ai_off_chat`), checked above: stopping recordings never stops the chat.
+          { switchName: "chat" },
         );
       }
 
