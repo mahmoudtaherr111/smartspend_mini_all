@@ -22,9 +22,10 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
 - «الناس» (`admin/src/pages/People.tsx`, `adminConsole.searchPeople`) finds a person by name, phone or email across Google
   and phone accounts, and downloads everyone as CSV after a warning that it is personal data (`export.allUsers`, which
   now writes `EXPORT_ALL_USERS` to the audit log). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
-  month, their monthly AI token quota (`used / limit`, noting a custom override), their last 20 operations and last 10 AI calls with tokens and cost, their devices (platform read from the
+  month, their general AI tokens this Cairo month against the plan's or their own limit (`used / limit`, read from the
+  ledger by `getMonthlyGeneralUsage`, recordings, bank messages and the live call left out), their last 20 operations and last 10 AI calls with tokens and cost, their devices (platform read from the
   user agent) with a sign-out per device, store subscriptions, manual `pro_subscriptions` grants and tickets; plan (with a selectable grant duration in days for `pro`/`ultra` through `admin.updateUserPlanV2`), role, monthly AI limit, resetting AI
-  usage and deleting go through the existing admin procedures after a confirmation that says what will happen, and
+  usage (this month's general budget counts again from the reset; [AI providers](ai-platform.md#budgets-and-limits)) and deleting go through the existing admin procedures after a confirmation that says what will happen, and
   making someone an admin or deleting asks for a typed word.
 - «نداءات الذكاء» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger with
   who, what for, provider and model, tokens each way and the cost, filters by period, purpose and failures, totals by

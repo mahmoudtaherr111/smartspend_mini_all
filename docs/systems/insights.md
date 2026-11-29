@@ -44,7 +44,8 @@ spending, and the people they deal with. Classification prompts read the same pr
    `report_model_<plan>`, through `mapModelName`; Ultra uses Pro's settings), the target words and the plan's token
    limit. The admin's report settings (`ai_response_length`, `ai_focus`, `ai_system_prompt`,
    `ai_advanced_instructions`, `ai_report_structure_override`) apply only when the facts pack failed; with facts, a
-   short fixed prompt is used. A user whose `ai_tokens_used` reached the plan's limit gets the basic report.
+   short fixed prompt is used. A user whose general AI budget for the Cairo month is used up (`getAiBudget`,
+   [AI providers](ai-platform.md#budgets-and-limits), with their own limit when the admin set one) gets the basic report.
 6. **The model call.** When the admin gave models to «التقارير الشهرية» in the console, they are asked in the
    console's order through `executeLlmChain` (`resolveAdminRoutes("report", plan)`, a Claude connector included), and
    the next answers when one fails; without them, one call to NVIDIA, Fireworks, Groq or Gemini by the settings above,

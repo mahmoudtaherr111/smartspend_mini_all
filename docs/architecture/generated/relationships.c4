@@ -135,10 +135,9 @@ model {
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-governance -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.ai-governance -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.modules.ai-governance -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.modules.ai-governance -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-governance -[reads]-> smartspend.mysql.user_analytics
-  smartspend.api.modules.ai-governance -[reads]-> smartspend.mysql.users
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.users
@@ -803,8 +802,12 @@ model {
   smartspend.api.trpc.admin.listAllUsers -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.listStorePurchasesAdmin -[reads]-> smartspend.mysql.store_purchases
   smartspend.api.trpc.admin.listSubscriptionsAdmin -[reads]-> smartspend.mysql.pro_subscriptions
+  smartspend.api.trpc.admin.resetUserTokens -[reads]-> smartspend.mysql.ai_token_ledgers
+  smartspend.api.trpc.admin.resetUserTokens -[uses]-> smartspend.api.modules.ai-governance
+  smartspend.api.trpc.admin.resetUserTokens -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.resetUserTokens -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.resetUserTokens -[writes]-> smartspend.mysql.local_users
+  smartspend.api.trpc.admin.resetUserTokens -[writes]-> smartspend.mysql.system_settings
   smartspend.api.trpc.admin.resetUserTokens -[writes]-> smartspend.mysql.users
   smartspend.api.trpc.admin.resolveApiKeyError -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.resolveApiKeyError -[uses]-> smartspend.api.modules.security
@@ -963,8 +966,6 @@ model {
   smartspend.api.trpc.ai.compareMonths -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.ai.generateMonthlyInsights -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.trpc.ai.generateMonthlyInsights -[reads]-> smartspend.mysql.expenses
-  smartspend.api.trpc.ai.generateMonthlyInsights -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.ai.generateMonthlyInsights -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.ai.generateMonthlyInsights -[uses]-> smartspend.api.modules.ai-providers

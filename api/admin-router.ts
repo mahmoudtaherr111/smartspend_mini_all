@@ -80,7 +80,7 @@ import { loadAICostOverview } from "./services/ai-cost-analytics";
 import { sendPush, checkAndTriggerSmartActivityNotifications } from "./notification-engine";
 import { notificationType } from "../contracts/notification-types";
 import { purgeUserData } from "./services/user-purge-service";
-import { asPlan, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { asPlan, generalUsageResetKey, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
 
 
 function isMissingTableError(err: unknown, table: string): boolean {
@@ -881,6 +881,12 @@ export const adminRouter = router({
         .update(table)
         .set({ aiTokensUsed: 0 })
         .where(eq(table.id, input.userId));
+      // The monthly budget reads the ledger: from now on this month only rows after the newest one count.
+      const [last] = await db.select({ id: sql<number>`COALESCE(MAX(${aiTokenLedgers.id}), 0)` }).from(aiTokenLedgers);
+      const key = generalUsageResetKey({ id: input.userId, type: input.userType });
+      const value = `${businessDateKey().slice(0, 7)}:${Number(last?.id ?? 0)}`;
+      await db.insert(systemSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
+      invalidateSettingsCache();
       await logAdminAction(ctx, {
         action: "RESET_USER_TOKENS",
         targetType: "user",

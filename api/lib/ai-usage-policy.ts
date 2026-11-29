@@ -1,9 +1,10 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gt, gte, notInArray, sql } from "drizzle-orm";
 import { db } from "../queries/connection";
-import { businessDayRange } from "./app-time";
+import { businessDateKey, businessDayRange } from "./app-time";
 import { assertAiSwitchOn, assertDailyAiCost } from "./feature-switches";
 import {
+  aiTokenLedgers,
   classificationLogs,
   localUsers,
   systemSettings,
@@ -118,19 +119,52 @@ function userLimitKey(user: AiUsageUser): string {
   return `user_token_limit_${user.type}_${user.id}`;
 }
 
-async function getStoredTokenUsage(user: AiUsageUser): Promise<number> {
-  if (user.type === "oauth") {
-    const [row] = await db
-      .select({ tokens: users.aiTokensUsed })
-      .from(users)
-      .where(eq(users.id, user.id))
-      .limit(1);
-    return Number(row?.tokens || 0);
-  }
+/**
+ * Ledger channels with an allowance of their own, never counted against the plan's general monthly budget:
+ * recordings (`parse`, and `speech` for a voice note) have the monthly recording allowance
+ * (`api/services/recording/admission.ts`), bank messages (`capture`, `sms`) the capture caps, and the live call
+ * (`voice` and every `voice_*` channel) its voice entitlements.
+ */
+export const OWN_ALLOWANCE_CHANNELS = ["parse", "speech", "capture", "sms", "voice"] as const;
+
+/** The setting an admin's reset writes: `<Cairo month>:<last ledger id>`; only later rows of that month count. */
+export function generalUsageResetKey(user: Pick<AiUsageUser, "id" | "type">): string {
+  return `user_token_reset_${user.type}_${user.id}`;
+}
+
+/** The ledger id after which this month's usage counts, when the admin reset it during this month. */
+export function generalUsageResetAfter(value: string | undefined, period: string): number | null {
+  const match = /^(\d{4}-\d{2}):(\d+)$/.exec(value ?? "");
+  if (!match || match[1] !== period) return null;
+  const id = Number(match[2]);
+  return Number.isSafeInteger(id) && id >= 0 ? id : null;
+}
+
+/**
+ * Tokens the user's general AI features (chat, receipts, goals, reports, business) used in this Cairo month, read
+ * from the priced ledger (`api/lib/ai-ledger.ts`), so the limit restarts every month and counts exactly what was
+ * billed. Ids, not times, mark an admin's reset: the ledger's own clock and the server's may differ.
+ */
+export async function getMonthlyGeneralUsage(
+  user: Pick<AiUsageUser, "id" | "type">,
+  cfg: Record<string, string>,
+  now = new Date(),
+): Promise<number> {
+  const period = businessDateKey(now).slice(0, 7);
+  const resetAfter = generalUsageResetAfter(cfg[generalUsageResetKey(user)], period);
   const [row] = await db
-    .select({ tokens: localUsers.aiTokensUsed })
-    .from(localUsers)
-    .where(eq(localUsers.id, user.id))
+    .select({ tokens: sql<number>`COALESCE(SUM(${aiTokenLedgers.totalTokens}), 0)` })
+    .from(aiTokenLedgers)
+    .where(
+      and(
+        eq(aiTokenLedgers.userId, user.id),
+        eq(aiTokenLedgers.userType, user.type),
+        eq(aiTokenLedgers.billingPeriod, period),
+        notInArray(aiTokenLedgers.channel, [...OWN_ALLOWANCE_CHANNELS]),
+        sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
+        ...(resetAfter !== null ? [gt(aiTokenLedgers.id, resetAfter)] : []),
+      ),
+    )
     .limit(1);
   return Number(row?.tokens || 0);
 }
@@ -245,7 +279,7 @@ export async function getAiBudget(
   const overrideLimit = parseSafeInt(config[userLimitKey(user)], -1);
   const limit = options?.recordingBudget?.limit ??
     (overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(config, plan));
-  const used = options?.recordingBudget?.used ?? await getStoredTokenUsage(user);
+  const used = options?.recordingBudget?.used ?? await getMonthlyGeneralUsage(user, config);
   const remaining =
     limit > 0 ? Math.max(0, limit - used) : Number.MAX_SAFE_INTEGER;
   const adminMax = resolvePlanMaxPerRequest(config, plan, channel);

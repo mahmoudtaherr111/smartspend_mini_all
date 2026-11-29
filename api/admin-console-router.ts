@@ -18,7 +18,7 @@ import {
   users,
 } from "../db/schema";
 import { ledgerTotalCostUsdSince } from "./lib/ai-ledger";
-import { asPlan, parseSafeInt, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { asPlan, getMonthlyGeneralUsage, parseSafeInt, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
 import { businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
@@ -304,6 +304,7 @@ export const adminConsoleRouter = router({
     const overrideLimit = parseSafeInt(settings[`user_token_limit_${input.type}_${input.id}`], -1);
     const effectiveTokenLimit =
       overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(settings, asPlan(profile.plan));
+    const generalUsedThisMonth = await getMonthlyGeneralUsage({ id: input.id, type: input.type }, settings);
 
     return {
       type: input.type,
@@ -320,7 +321,7 @@ export const adminConsoleRouter = router({
       lastRecordedAt: totals[0]?.last ?? null,
       recordedThisMonth: monthCount,
       aiQuota: {
-        used: Number(profile.aiTokensUsed ?? 0),
+        used: generalUsedThisMonth,
         limit: effectiveTokenLimit,
         hasCustomLimit: overrideLimit >= 0,
       },

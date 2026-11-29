@@ -133,7 +133,7 @@ export function Person() {
         <Fact label="أيام متتالية" value={count(p.currentStreak)} />
         <Fact label="نداءات الذكاء الشهر ده" value={count(p.aiThisMonth.calls)} />
         <Fact
-          label={p.aiQuota.hasCustomLimit ? "رصيد التوكنز (حد مخصص)" : "رصيد التوكنز الشهر ده"}
+          label={p.aiQuota.hasCustomLimit ? "توكنز الذكاء العام الشهر ده (حد مخصص)" : "توكنز الذكاء العام الشهر ده"}
           value={`${count(p.aiQuota.used)} / ${count(p.aiQuota.limit)}`}
         />
         <Fact label="تكلفة الذكاء الشهر ده" value={usd(p.aiThisMonth.usd)} />

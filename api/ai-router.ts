@@ -12,8 +12,6 @@ import {
   expenses,
   monthlyReports,
   aiSummaries,
-  users,
-  localUsers,
   userProfiles,
   userDictionaries,
   voiceUsage,
@@ -1438,20 +1436,9 @@ export const aiRouter = router({
           }
         }
 
-        // Check token limit
-        const tokenField =
-          ctx.user.type === "oauth"
-            ? await db
-                .select({ t: users.aiTokensUsed })
-                .from(users)
-                .where(eq(users.id, ctx.user.id))
-            : await db
-                .select({ t: localUsers.aiTokensUsed })
-                .from(localUsers)
-                .where(eq(localUsers.id, ctx.user.id));
-        const usedTokens = tokenField[0]?.t || 0;
-        const limit = client.tokenLimit;
-        if (usedTokens >= limit) {
+        // This month's general AI budget, with the person's own limit when the admin set one.
+        const reportBudget = await getAiBudget(ctx.user, "report");
+        if (reportBudget.limit > 0 && reportBudget.remaining <= 0) {
           aiModel = null;
           modelName = "backend";
           reportProvider = "backend";

@@ -132,6 +132,14 @@ models of the console's «تحويل الصوت لكلام» tab.
   used up. Callers then shrink the output with `clampOutputTokens`.
 - The monthly limit is `<plan>_token_limit` in the settings (50,000, 500,000 and 2,000,000 by default), and a
   `user_token_limit_<type>_<id>` setting overrides it for one person ([admin](admin.md)).
+- What it is compared with is `api/lib/ai-usage-policy.ts#getMonthlyGeneralUsage`: the tokens of the person's rows in
+  `ai_token_ledgers` for the current Cairo billing month, so the limit starts again every month and counts what was
+  billed. Channels with an allowance of their own are left out (`OWN_ALLOWANCE_CHANNELS`): recordings (`parse`, and
+  `speech` for a voice note) have the monthly recording allowance ([recording spending](expense-capture.md)), bank
+  messages (`capture`, `sms`) the capture caps, and the live call (`voice`, `voice_*`) its voice entitlements. What
+  counts is the chat, receipts, goals, reports and business suggestions. An admin's reset
+  (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id; for the rest
+  of that month only later rows count. Ids, not times, mark it, since the ledger's clock and the server's may differ.
 - The per-request ceiling is the admin's `<plan>_max_per_request` (or the report, image, goal and `business_max_tokens_<plan>` settings),
   and then a hard ceiling per plan and channel in the code that the admin's value can only lower (including a 2,048-token ceiling on Free for `business` so turning `feature_business_free` on in the console works).
 - The burst guard refuses more than the plan's `burst_limit_per_minute_<plan>` calls of one channel per minute (20, 60
@@ -157,8 +165,9 @@ models of the console's «تحويل الصوت لكلام» tab.
   `AIResponse.llmUsage`), `executeAiGateway`, the WhatsApp monthly report job and the voice call (the live session
   at its end, priced per audio and text modality; `think`, a price lookup and the post-call summary on their own
   rows) all write through it.
-- **The plan budget.** `trackTokens` in `api/ai-router.ts` still adds the tokens to `users.ai_tokens_used` and
-  records an `ai_<channel>` event, which the monthly budget reads; bank messages do the same through `trackAiTokens`
+- **The plan budget.** The monthly budget reads the ledger above. `trackTokens` in `api/ai-router.ts` still adds the
+  tokens to `users.ai_tokens_used`, a lifetime count the budget no longer reads, and records an `ai_<channel>` event,
+  which the burst guard reads; bank messages do the same through `trackAiTokens`
   in `api/lib/ai-usage-policy.ts`, and receipts and goals through copies in their routers.
 - `recordAICostMetric` separately writes an `ai_cost_*` event into `user_analytics` with tokens, latency, route and
   fallback flags; `loadAICostOverview` aggregates it for `admin.getAICostOverview`.

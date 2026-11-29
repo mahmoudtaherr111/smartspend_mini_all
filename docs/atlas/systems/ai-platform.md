@@ -46,6 +46,7 @@ flowchart LR
   sys_voice_calls[["Live voice assistant (system)"]]
   mod_ai_governance --> mod_ai_providers
   mod_ai_governance --> sys_platform
+  mod_ai_governance -.-> tbl_ai_token_ledgers
   mod_ai_governance -.-> tbl_classification_logs
   mod_ai_governance ==> tbl_local_users
   mod_ai_governance ==> tbl_user_analytics
@@ -99,11 +100,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `ai_models` | A | — | `ai-providers` |
 | `ai_providers` | A | `ai-providers` | `ai-providers` |
-| `ai_token_ledgers` | E | `ai-providers` | `ai-providers` |
+| `ai_token_ledgers` | E | `ai-providers` | `ai-governance`, `ai-providers` |
 | `classification_logs` | E | — | `ai-governance` |
-| `local_users` | A | `ai-governance`, `ai-providers` | `ai-governance` |
+| `local_users` | A | `ai-governance`, `ai-providers` | — |
 | `user_analytics` | E | `ai-governance` | `ai-governance` |
-| `users` | A | `ai-governance`, `ai-providers` | `ai-governance` |
+| `users` | A | `ai-governance`, `ai-providers` | — |
 | `voice_usage` | E | — | `ai.getUserLimits` |
 
 ## Outside systems
