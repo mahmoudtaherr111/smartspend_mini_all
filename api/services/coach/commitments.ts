@@ -814,13 +814,18 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
     }
     const magnitude = Math.abs(Number(payment.amount));
     const appliedReading = (payment.parsedMetadata as { reading?: { superseded?: boolean } } | null)?.reading;
-    const read = appliedReading && !appliedReading.superseded && payment.classificationLogId && readings.has(payment.classificationLogId)
-      ? readingItemFor(readings.get(payment.classificationLogId), { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
+    const logItems = payment.classificationLogId ? readings.get(payment.classificationLogId) : undefined;
+    const read = appliedReading && !appliedReading.superseded && logItems
+      ? readingItemFor(logItems, { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
       : null;
+    // The school named in one item cannot be used to settle another item in the same sentence.
+    const text = read?.clause ?? (Array.isArray(logItems) && logItems.length > 1
+      ? ""
+      : `${payment.description ?? ""} ${payment.rawText ?? ""}`);
     const decision = decideMatch({
-      id: payment.id, amount: magnitude, text: `${payment.description ?? ""} ${payment.rawText ?? ""}`,
+      id: payment.id, amount: magnitude, text,
       contactId: payment.contactId ?? null, day, sender: senderOf(payment.parsedMetadata),
-      ...(read?.reading.commitmentId ? { namedCashflowId: read.reading.commitmentId } : {}),
+      ...(read?.reading.commitmentId ? { suggestedCashflowId: read.reading.commitmentId } : {}),
     }, candidates);
     const titleOf = (id: number) => active.find((row) => row.id === id)?.title ?? "";
     if (decision.status === "linked" && autoLink) {

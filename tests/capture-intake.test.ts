@@ -6,8 +6,12 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
+import { commitmentsRouter } from "../api/commitments-router";
+import { businessDateKey } from "../api/lib/app-time";
+import { sweepCapturedPayments, sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
+import { TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { registerCaptureRoutes } from "../api/capture-v1-routes";
 import { captureRouter } from "../api/capture-router";
 import { invalidateCaptureCatalog, syncCaptureSeed } from "../api/lib/capture/catalog";
@@ -104,7 +108,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
   const cleanUp = async () => {
     for (const userType of ["local", "oauth"]) {
       for (const table of [captureAiJobs, captureMarkers, inAppNotifications, captureSignals, captureEvents, captureQuestions, userWallets, captureUsage, captureMemory,
-        captureUserPairs, captureConsents, captureDevices, expenseDailyRollups, expenses]) await db.delete(table).where(mine(table as never, userType));
+        captureUserPairs, captureConsents, captureDevices, cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, expenseDailyRollups, expenses]) await db.delete(table).where(mine(table as never, userType));
     }
     await db.delete(localUsers).where(eq(localUsers.id, owner.userId));
   };
@@ -238,6 +242,50 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const negative = (await ledger()).find((row) => Number(row.amount) < 0);
     expect(negative).toMatchObject({ category: "تسوق", subCategory: "ملابس", type: "expense" });
     expect(Number(negative!.amount)).toBe(-300);
+  });
+
+  it("returns a captured refund to the original transaction's exact user-selected purpose", async () => {
+    const purpose = { category: "groceries", sub: "vegetables_fruits" };
+    await send(purchase("signal-ref-purpose-01", "300.00", "GREEN CORNER"));
+    const [original] = await ledger();
+    await updateLedgerEntry(owner, original.id, { purpose });
+    await send(sms("signal-ref-purpose-02", "تم استرداد مبلغ 50.00 جنيه من GREEN CORNER إلى بطاقتك رقم 1234"));
+    const rows = await ledger();
+    expect(rows).toHaveLength(2);
+    expect(rows.find(row => Number(row.amount) < 0)).toMatchObject({
+      amount: "-50.00", type: "expense", purposeCategoryId: purpose.category, purposeSubId: purpose.sub, purposeVersion: TAXONOMY_VERSION,
+    });
+    expect(rows.filter(row => row.purposeCategoryId === purpose.category && row.purposeSubId === purpose.sub)
+      .reduce((sum, row) => sum + Number(row.amount), 0)).toBe(250);
+  });
+
+  it.each([true, false])("uses durable commitment matching and honors capture linking access (%s)", async (enabled) => {
+    await setting("feature_commitment_capture_link_free", String(enabled));
+    const commitments = commitmentsRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free" } } as never);
+    const commitment = await commitments.create({ shape: "recurring", kind: "subscription", title: "NILE MONTHLY", startDay: businessDateKey(), amount: 450 });
+    try {
+      await send(purchase("signal-queue-01", "450.00", "NILE MONTHLY"));
+      await send(sms("signal-queue-02", "تم خصم EGP 450.00 من بطاقتك رقم 1234 عند NILE MONTHLY المتاح EGP 4,500.75"));
+      const [row] = await ledger();
+      const queue = () => db.select().from(ledgerCommitmentJobs).where(mine(ledgerCommitmentJobs));
+      const allocations = () => db.select().from(cashflowSettlements).where(mine(cashflowSettlements));
+      expect(await ledger()).toHaveLength(1);
+      expect(await queue()).toMatchObject([{ expenseId: row.id }]);
+      await sweepCapturedPayments();
+      expect(await allocations()).toHaveLength(0);
+
+      // The ledger commit survived a worker outage longer than the old recent-payment window.
+      await db.update(expenses).set({ createdAt: new Date(Date.now() - 3_600_000) })
+        .where(and(eq(expenses.id, row.id), mine(expenses)));
+      await sweepLedgerCommitmentJobs();
+      await sweepLedgerCommitmentJobs();
+      expect(await queue()).toHaveLength(0);
+      expect(await ledger()).toHaveLength(1);
+      if (enabled) expect(await allocations()).toMatchObject([{ cashflowId: commitment.id, expenseId: row.id, amount: "450.00" }]);
+      else expect(await allocations()).toHaveLength(0);
+    } finally {
+      await clearSetting("feature_commitment_capture_link_free");
+    }
   });
 
   it("records on the card's wallet and moves its balance to the message's", async () => {

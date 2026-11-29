@@ -433,7 +433,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(reader).toHaveBeenCalledTimes(1);
     expect(await rows()).toMatchObject([{ classificationLogId: logId, category: item.category }]);
   });
-  itWithDatabase("links a payment to the commitment its reading named, though the words name none, and keeps the v2 answer on the row", async () => {
+  itWithDatabase("asks about the model's proposed commitment when no words name it and keeps the v2 purpose", async () => {
     const { id: cashflowId } = await school();
     const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [schoolReading(cashflowId)]);
 
@@ -441,9 +441,31 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
       { description: "مصاريف يوسف", rawText: "دفعت مصاريف يوسف 5000", amount: 5000, category: "تعليم", subCategory: "مدرسة", type: "expense", source: "ai_parsed", classificationLogId },
     ]);
 
-    expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId });
+    expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "ask", candidates: [{ cashflowId, amount: 5000 }] });
+    expect(await db.select().from(cashflowSettlements).where(and(eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType)))).toHaveLength(0);
     const row = await savedRow(saved.ids![0]);
     expect((row.parsedMetadata as { reading?: unknown }).reading).toMatchObject({ category: "education", sub: "school_fees", kind: "spending", flow: "out" });
+  });
+
+  itWithDatabase("settles the named school without borrowing its words for a same-value pharmacy item", async () => {
+    const first = await commitments.create({ shape: "fixed", kind: "school", title: "مدرسة سلمى", amount: 3000, remainingCount: 2, startDay: today });
+    const second = await commitments.create({ shape: "fixed", kind: "school", title: "مدرسة ملك", amount: 3000, remainingCount: 2, startDay: today });
+    const schoolClause = "دفعت ٣٠٠٠ قسط مدرسة سلمى";
+    const pharmacyClause = "اشتريت دوا بـ٣٠٠٠";
+    const original = schoolClause + " و" + pharmacyClause;
+    const schoolItem = { ...schoolReading(second.id), amount: 3000, readingItemId: randomUUID(), clause: schoolClause };
+    const pharmacyItem = { amount: 3000, type: "expense" as const, category: "صحة", subCategory: "صيدلية",
+      clause: pharmacyClause, readingItemId: randomUUID(), reading: { category: "health", sub: "pharmacy", kind: "spending", flow: "out" } };
+    const classificationLogId = await readingLog(original, [schoolItem, pharmacyItem]);
+    const saved = await ledger.batchCreate([pharmacyItem, schoolItem].map(item => ({
+      amount: item.amount, type: "expense", category: item.category, subCategory: item.subCategory,
+      rawText: original, readingItemId: item.readingItemId, classificationLogId,
+    })));
+    const settlements = await db.select().from(cashflowSettlements).where(and(
+      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    ));
+    expect(settlements).toHaveLength(1);
+    expect(settlements[0]).toMatchObject({ cashflowId: first.id, expenseId: saved.ids![1], amount: "3000.00" });
   });
 
   itWithDatabase("does not link the same payment without a reading, and ignores a reading the client sends", async () => {
@@ -543,7 +565,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     try {
       const commitment = await school();
       const item = schoolReading(commitment.id);
-      const id = await readingLog("دفعت مصاريف يوسف 5000 وتاكسي مش فاكر بكام", [item]);
+      const id = await readingLog("دفعت قسط مدرسة الأولاد 5000 وتاكسي مش فاكر بكام", [{ ...item, clause: "دفعت قسط مدرسة الأولاد 5000" }]);
       await db.update(classificationLogs).set({
         reasoningTraceLight: { partialBooking: { businessId: null, missing: [{ clause: "تاكسي مش فاكر بكام", itemId: randomUUID() }] } },
       }).where(and(eq(classificationLogs.id, id), eq(classificationLogs.userId, user.userId), eq(classificationLogs.userType, user.userType)));

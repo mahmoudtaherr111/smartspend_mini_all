@@ -18,6 +18,7 @@ const FIRST_TAXONOMY_VERSION = "2.0";
 /** A log item: what the reading proposed, with its reading. */
 export interface ReadingItem {
   readingItemId?: string;
+  clause?: string;
   amount: number;
   category: string;
   subCategory: string;
@@ -57,6 +58,7 @@ function readingItemOf(value: unknown): ReadingItem | null {
   if (!reading || !Number.isFinite(amount) || typeof raw.category !== "string" || typeof raw.type !== "string") return null;
   return {
     ...(typeof raw.readingItemId === "string" ? { readingItemId: raw.readingItemId } : {}),
+    ...(typeof raw.clause === "string" && raw.clause.trim() ? { clause: raw.clause } : {}),
     amount,
     category: raw.category,
     subCategory: typeof raw.subCategory === "string" && raw.subCategory ? raw.subCategory : "عام",
@@ -105,9 +107,14 @@ export function purposeLabelsFor({ category, sub }: Pick<ReadingSummary, "catego
 
 export type PurposeColumns = { purposeCategoryId?: string | null; purposeSubId?: string | null; purposeVersion?: string | null };
 
+export function purposeFromColumns(row: PurposeColumns): SelectedPurpose | undefined {
+  const { purposeVersion, purposeCategoryId: category, purposeSubId: sub } = row;
+  if (purposeVersion === TAXONOMY_VERSION && category && sub && taxonomySub(category, sub)) return { category, sub };
+}
+
 export function labelsFromColumns(row: PurposeColumns): PurposeLabels | undefined {
-  if (row.purposeVersion !== TAXONOMY_VERSION || !row.purposeCategoryId || !row.purposeSubId) return;
-  return purposeLabelsFor({ category: row.purposeCategoryId, sub: row.purposeSubId });
+  const purpose = purposeFromColumns(row);
+  return purpose && purposeLabelsFor(purpose);
 }
 
 export type SelectedPurpose = Pick<ReadingSummary, "category" | "sub">;

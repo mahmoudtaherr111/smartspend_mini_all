@@ -286,16 +286,22 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
   app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
-  or catalog alias with long vowels folded, a learned phrase or SMS sender, its contact, or, under the understanding
-  engine, the commitment the sentence's reading named: `namedCashflowId`, read from the user's own reading log), no rival is named too, the
+  or catalog alias with long vowels folded, a learned phrase, or the payment's matching contact), no rival is named
+  too, the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; a part of an undated debt repaid by its
   contact, never above what is left), `canPayCashflow` allows it, and the date is open (ten days early, or late).
   Installment kinds also need «قسط», «اقساط», «قسطين», «تقسيط» or «مقدم» in the sentence. A near match becomes a
   question (`commitment_questions`, `kind` link, candidates); anything weaker is nothing. With
   `commitments_auto_link_enabled` off every match is a question. A link teaches its phrase (+1 in
-  `commitment_hints`); unlinking an automatic or answered link takes 2. The `commitment-match-sweep` job (every ten
-  minutes, `sweepCapturedPayments`) runs the same matching over payments recorded from bank and wallet messages
-  (`source` sms) in the last 20 minutes, for plans with `commitment_capture_link`.
+  `commitment_hints`). Unlinking an automatic or answered link takes 2. The model's proposal and a learned
+  bank sender are weaker evidence. An exact amount with one such clue can produce a question. The matcher reads
+  the owning item's clause for a multi-item reading. It never uses the rest of the sentence as evidence for
+  that item's commitment. Cash and own-account movements cannot settle obligations, and a card repayment
+  can only settle a card commitment.
+
+  The `commitment-match-sweep` job (every ten minutes) runs the same matcher on the durable ledger queue for
+  bank and typed payments. For bank entries it rechecks the plan's `commitment_capture_link` feature. The
+  recent scan over the last 20 minutes covers bank rows created before durable queuing.
 - **Naming without an amount** (`commitmentForSentence`, `commitments.forSentence`): «دفعت نتفليكس» returns the one
   commitment it names strongly and its open date, so the app offers one button that pays it.
 - **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with

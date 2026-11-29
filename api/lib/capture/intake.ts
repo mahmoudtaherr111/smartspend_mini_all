@@ -13,6 +13,7 @@ import { TRPCError } from "@trpc/server";
 import { captureAiJobs, captureEvents, captureSignals, captureUsage, expenses, inAppNotifications, localUsers, userWallets, users } from "../../../db/schema";
 import { planNumber } from "../../../contracts/plan-features";
 import { CATEGORIES } from "../../../contracts/categories";
+import { categoryAllowsKind } from "../../../contracts/taxonomy";
 import {
   CAPTURE_SIGNAL_MAX_AGE_DAYS,
   type CaptureAction,
@@ -45,6 +46,7 @@ import type { SmsMessageKind } from "../sms-ai-contract";
 import { sealCaptureText } from "./vault";
 import { CAPTURE_PROMPT_VERSION, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
 import { financialMovement, type MovementKind } from "../../../contracts/ledger-movement";
+import { purposeFromColumns, type PurposeColumns } from "../../services/recording/saved-reading";
 import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
@@ -1090,10 +1092,11 @@ async function recordEventInTx(
   }
 
   // A refund goes back where its purchase was filed, when the purchase was recorded from a message too.
-  let refundOf: { eventId: number; category: string; subCategory: string } | null = null;
+  let refundOf: ({ eventId: number; category: string; subCategory: string } & PurposeColumns) | null = null;
   if (reading.kind === "refund" && event.merchantKey && !choice.categoryId) {
     const purchases = await tx
-      .select({ eventId: captureEvents.id, category: expenses.category, subCategory: expenses.subCategory })
+      .select({ eventId: captureEvents.id, category: expenses.category, subCategory: expenses.subCategory,
+        purposeCategoryId: expenses.purposeCategoryId, purposeSubId: expenses.purposeSubId, purposeVersion: expenses.purposeVersion })
       .from(captureEvents)
       .innerJoin(expenses, and(eq(expenses.id, captureEvents.expenseId), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)))
       .where(
@@ -1114,7 +1117,7 @@ async function recordEventInTx(
       .orderBy(desc(captureEvents.occurredAt))
       .limit(reading.modelRead ? 2 : 1);
     const purchase = purchases.length === 1 ? purchases[0] : null;
-    if (purchase) refundOf = { eventId: purchase.eventId, category: purchase.category, subCategory: purchase.subCategory ?? "عام" };
+    if (purchase) refundOf = { ...purchase, subCategory: purchase.subCategory ?? "عام" };
   }
 
   const categoryId = choice.categoryId ?? suggestion.categoryId;
@@ -1134,6 +1137,7 @@ async function recordEventInTx(
   const categoryPending = !refundOf && needsPurposeQuestion(reading, suggestion);
   const party = reading.counterparty?.name ?? (reading.counterparty?.phoneTail ? `••${reading.counterparty.phoneTail}` : null);
   const description = ledgerDescription(reading, party) || names.category;
+  const refundPurpose = refundOf && purposeFromColumns(refundOf);
 
   const [expenseId] = await insertLedgerEntriesInTx(tx, owner, [
     {
@@ -1143,6 +1147,7 @@ async function recordEventInTx(
       direction,
       category: names.category,
       subCategory: names.subCategory,
+      ...(refundPurpose && categoryAllowsKind(refundPurpose.category, "refund") ? { purpose: refundPurpose } : {}),
       // The bank's text never goes into the ledger: it stays, redacted, with the signals for 30 days.
       description,
       rawText: null,
@@ -1151,10 +1156,12 @@ async function recordEventInTx(
       walletId: event.walletId,
       contactId: reading.modelRead ? await contactFromIdentity(tx, owner, memoryKey, reading.counterparty?.identityKind) : null,
       clientRequestId: `cap:e${event.id}`,
+      matchCommitments: reading.kind !== "refund" && movementKind !== "cash_transfer" && movementKind !== "own_transfer",
       parsedMetadata: {
         ...(direction ? { direction } : {}),
         capture: {
           eventId: event.id,
+          commitmentJobManaged: true,
           source: reading.sourceSlug,
           kind: reading.kind,
           readerVersion: reading.readerVersion,

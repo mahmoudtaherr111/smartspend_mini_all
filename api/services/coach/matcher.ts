@@ -3,7 +3,7 @@
  *
  * A payment is linked on its own only when all five hold:
  *   1. exactly one commitment could take it, and no other commitment shows any sign of it;
- *   2. a strong identifier names it: the commitment's own name, a phrase or sender the user confirmed before, or the
+ *   2. a strong identifier names it: the commitment's own name, a phrase the user confirmed before, or the
  *      very person a debt is with;
  *   3. the amount is what is due, exactly (or a whole number of installments the sentence says);
  *   4. the direction and kind fit (the caller filters with `canPayCashflow`);
@@ -28,11 +28,10 @@ export interface MatchPayment {
   /** The bank or wallet a captured message came from, normalized ("cib", "vf-cash"). */
   sender?: string | null;
   /**
-   * The commitment the sentence's reading named (the understanding engine's reference, resolved on the server from
-   * the user's own reading log). It names that commitment strongly, but only one the caller already found payable,
-   * and every other rule still holds.
+   * The reading's proposed commitment, resolved from the owner's log.
+   * It can suggest a question but does not prove which obligation was paid.
    */
-  namedCashflowId?: number | null;
+  suggestedCashflowId?: number | null;
 }
 
 export interface OpenDue {
@@ -143,6 +142,7 @@ interface Scored {
   commitment: MatchCommitment;
   strong: boolean;
   score: number;
+  suggested: boolean;
   eligible: OpenDue[];
 }
 
@@ -165,18 +165,14 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
       total += 3;
     }
     if (hint.kind === "sender" && payment.sender && hint.value === payment.sender) {
-      strong = true;
-      total += 3;
+      // A bank's sender can be shared by every payment it reports.
+      total += 1;
     }
   }
   const titleTokens = matchTokens(commitment.title).filter((token) => !GENERIC.has(token));
   // An installment is named only with the word "قسط": "دهان الشقة" is not the flat's installment, "دفعت قسط الشقة" is.
   const needsCue = INSTALLMENT_KINDS.has(commitment.kind) && ![...words].some((word) => INSTALLMENT_CUES.has(word));
-  // The reading's reference counts as a name, under the same cue rule as a name.
-  if (payment.namedCashflowId != null && payment.namedCashflowId === commitment.id && !needsCue) {
-    strong = true;
-    total += 3;
-  }
+  const suggested = payment.suggestedCashflowId === commitment.id && !needsCue;
   if (!needsCue && (namedIn(commitment.title, words, skeletons) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words, skeletons)))) {
     strong = true;
     total += 3;
@@ -187,7 +183,7 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   if (tokensIn(beneficiary, words)) total += 2;
   const provider = matchTokens(commitment.provider ?? "");
   if (tokensIn(provider, words)) total += 2;
-  return { commitment, strong, score: total, eligible };
+  return { commitment, strong, score: total, suggested, eligible };
 }
 
 /**
@@ -200,7 +196,7 @@ export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[
   if (amount.lte(0)) return { status: "none" };
   const skeletons = new Set(tokens.map(skeleton));
   const scored = commitments.map((commitment) => score(commitment, payment, words, skeletons)).filter((item) => item.eligible.length > 0);
-  const signed = scored.filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+  const signed = scored.filter((item) => item.score > 0 || item.suggested).sort((a, b) => b.score - a.score);
   if (!signed.length) return { status: "none" };
 
   const [top] = signed;

@@ -263,7 +263,7 @@ Scheduled commitments and expected income with their due dates (the 31st on a sh
 | `api/services/coach/commitments.ts` | `ai-insights`, `ai-kernel`, `capture-catalog`, `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `cashflow_settlements`, `commitment_hints`, `commitment_questions`, `commitment_schedule_items`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `subscription_catalog`, `user_contacts` | `commitment_hints`, `commitment_overrides`, `commitment_questions`, `commitment_schedule_items`, `installment_plans`, `ledger_commitment_jobs`, `scheduled_cashflows` |
 | `api/services/coach/matcher.ts` | `arabic-nlp` | — | — | — |
 | `api/services/coach/plans.ts` | `contracts`, `database`, `platform` | — | `coaching_plans`, `coaching_steps` | `coaching_plans`, `coaching_steps`, `in_app_notifications` |
-| `api/services/coach/reminders.ts` | `contracts`, `database`, `ledger`, `notifications`, `platform`, `whatsapp` | — | `cashflow_settlements`, `commitment_reminders`, `expenses`, `ledger_commitment_jobs`, `local_users`, `scheduled_cashflows`, `users` | `commitment_reminders`, `in_app_notifications` |
+| `api/services/coach/reminders.ts` | `contracts`, `database`, `ledger`, `notifications`, `platform`, `whatsapp` | — | `cashflow_settlements`, `commitment_reminders`, `expenses`, `ledger_commitment_jobs`, `local_users`, `scheduled_cashflows`, `users` | `commitment_reminders`, `in_app_notifications`, `ledger_commitment_jobs` |
 | `api/services/coach/schedule.ts` | — | — | — | — |
 
 ### `accounts` — Account lifecycle
@@ -421,7 +421,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/fees.ts` | `contracts`, `database` | — | `capture_events`, `expenses` | `capture_events`, `expenses` |
 | `api/lib/capture/identity-links.ts` | `database` | — | `capture_markers`, `user_contacts` | `capture_markers` |
 | `api/lib/capture/instruments.ts` | `security` | — | — | — |
-| `api/lib/capture/intake.ts` | `capture-ai-reader`, `capture-catalog`, `contracts`, `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `expenses`, `local_users`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `expenses`, `in_app_notifications`, `user_wallets` |
+| `api/lib/capture/intake.ts` | `capture-ai-reader`, `capture-catalog`, `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `expenses`, `local_users`, `user_wallets`, `users` | `capture_ai_jobs`, `capture_events`, `capture_signals`, `capture_usage`, `expenses`, `in_app_notifications`, `user_wallets` |
 | `api/lib/capture/markers.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security` | — | `capture_markers`, `user_wallets` | `capture_markers` |
 | `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory`, `capture_user_pairs` | `capture_memory`, `capture_user_pairs` |
 | `api/lib/capture/operations.ts` | `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage` | `capture_events`, `system_settings` |

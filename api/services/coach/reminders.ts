@@ -186,14 +186,14 @@ export async function deliverCommitmentReminders(now = new Date()): Promise<{ se
 }
 
 /**
- * Payments recorded from bank and wallet messages in the last minutes, matched to commitments by the same strict
- * rules as typed ones (`commitment-match-sweep`). Already linked rows are skipped; a question is asked once.
+ * Compatibility for bank payments saved by older builds before they were queued at write time.
  */
 export async function sweepCapturedPayments(now = new Date(), windowMinutes = 20): Promise<{ checked: number }> {
   const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
   const since = new Date(now.getTime() - windowMinutes * 60_000);
   const rows = await db.select({ id: expenses.id, userId: expenses.userId, userType: expenses.userType }).from(expenses)
-    .where(and(eq(expenses.source, "sms"), gte(expenses.createdAt, since))).limit(2000);
+    .where(and(eq(expenses.source, "sms"), gte(expenses.createdAt, since),
+      sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.commitmentJobManaged') IS NULL`)).limit(2000);
   if (!rows.length) return { checked: 0 };
   const byOwner = new Map<string, { userId: number; userType: string; ids: number[] }>();
   for (const row of rows) {
@@ -213,9 +213,24 @@ export async function sweepCapturedPayments(now = new Date(), windowMinutes = 20
 
 /** Recover the ledger effects of saved payments if the request stopped after committing them. */
 export async function sweepLedgerCommitmentJobs(now = new Date()): Promise<{ checked: number }> {
-  const jobs = await db.select().from(ledgerCommitmentJobs).where(lte(ledgerCommitmentJobs.nextAttemptAt, now))
+  const jobs = await db.select({ userId: ledgerCommitmentJobs.userId, userType: ledgerCommitmentJobs.userType,
+    expenseId: ledgerCommitmentJobs.expenseId, source: expenses.source }).from(ledgerCommitmentJobs)
+    .leftJoin(expenses, and(eq(expenses.id, ledgerCommitmentJobs.expenseId), eq(expenses.userId, ledgerCommitmentJobs.userId),
+      eq(expenses.userType, ledgerCommitmentJobs.userType)))
+    .where(lte(ledgerCommitmentJobs.nextAttemptAt, now))
     .orderBy(asc(ledgerCommitmentJobs.nextAttemptAt), asc(ledgerCommitmentJobs.expenseId)).limit(100);
+  const captured = jobs.filter(job => job.source === "sms");
+  const captureAccess = captured.length
+    ? await Promise.all([getSystemSettings(), plansOf(captured)])
+    : null;
   for (const job of jobs) {
+    const captureDisabled = job.source === "sms" && captureAccess &&
+      !isPlanFeatureEnabled(captureAccess[0], captureAccess[1](job), "commitment_capture_link");
+    if (job.source === null || captureDisabled) {
+      await db.delete(ledgerCommitmentJobs).where(and(eq(ledgerCommitmentJobs.expenseId, job.expenseId),
+        eq(ledgerCommitmentJobs.userId, job.userId), eq(ledgerCommitmentJobs.userType, job.userType)));
+      continue;
+    }
     await invalidateLedgerCaches(job.userId, job.userType);
     await matchSavedExpenses(job, [job.expenseId]);
   }

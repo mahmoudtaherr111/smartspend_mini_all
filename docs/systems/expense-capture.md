@@ -86,9 +86,10 @@ the reading. The accounting movement and the spending purpose are independent fi
   item with the same amount). When the person kept the reading's category, subcategory and type, the row gets the
   reading's ledger kind, its wallet when none was sent, and `parsed_metadata.reading`. A `reading` a client sends is
   dropped: only the log's is used.
-- Commitments: `matchSavedExpenses` passes the reading's commitment to `decideMatch` as `namedCashflowId`, which
-  names that commitment as strongly as its title does. Every other rule of decision 0051 holds: the commitment must
-  be payable, the amount exact, no rival named, the date open, and an instalment kind still needs its cue word.
+- Commitments: `matchSavedExpenses` uses the saved item's own quoted clause when one exists. The model's
+  proposed commitment can trigger a question when its amount fits. Automatic linking needs independent
+  evidence from the payment and the checks in decision 0051. A multi-item reading contributes evidence from
+  the matched item only.
 - `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and requires explicit «احفظ». A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
 - An answer to a clarification opened by the former reader goes through the same service, preserving prior
   relationship answers. A historical classification log without a reading stays a historical filing.

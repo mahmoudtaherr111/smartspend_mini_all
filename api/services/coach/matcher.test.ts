@@ -49,7 +49,7 @@ describe("decideMatch", () => {
     });
   });
 
-  it("links a debt repayment by the person alone, and a confirmed phrase or sender as strongly as the name", () => {
+  it("links a debt repayment by the person and asks about an exact amount with only a bank sender", () => {
     const farida: MatchCommitment = {
       id: 30, title: "سلفة فريدة", kind: "debt", contactId: 7, hints: [],
       open: [{ dueDay: "2026-10-01", effectiveDay: "2026-10-01", remaining: 500, undated: true }],
@@ -59,7 +59,7 @@ describe("decideMatch", () => {
       id: 40, title: "قرض العربية", kind: "loan", contactId: null, hints: [{ kind: "sender", value: "cib", weight: 2 }],
       open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 3200 }],
     };
-    expect(decideMatch(payment({ text: "خصم من الحساب", amount: 3200, sender: "cib" }), [loan]).status).toBe("linked");
+    expect(decideMatch(payment({ text: "خصم من الحساب", amount: 3200, sender: "cib" }), [loan]).status).toBe("ask");
     const learned = { ...fridge, hints: [{ kind: "phrase", value: "فاليو", weight: 1 }] };
     expect(decideMatch(payment({ text: "دفعت فاليو 1500", amount: 1500, day: "2026-11-04" }), [learned]).status).toBe("linked");
     // An undone phrase no longer counts.
@@ -86,34 +86,40 @@ describe("a commitment named by the sentence's reading", () => {
   // «دفعت مصاريف يوسف» says no word of the title «مدرسة الأولاد»; the reading names the commitment instead.
   const kids = school({ title: "مدرسة الأولاد", beneficiaryName: null });
 
-  it("links on the reference alone when the amount is exact and nothing rivals it", () => {
-    const decision = decideMatch(payment({ text: "دفعت مصاريف يوسف 5000", namedCashflowId: 10 }), [kids, fridge]);
-    expect(decision).toEqual({ status: "linked", cashflowId: 10, allocations: [{ cashflowId: 10, dueDay: "2026-11-01", amount: 5000 }] });
+  it("asks on the reference alone even when the amount is exact", () => {
+    const decision = decideMatch(payment({ text: "دفعت مصاريف يوسف 5000", suggestedCashflowId: 10 }), [kids, fridge]);
+    expect(decision).toEqual({ status: "ask", candidates: [{ cashflowId: 10, dueDay: "2026-11-01", amount: 5000 }] });
     expect(decideMatch(payment({ text: "دفعت مصاريف يوسف 5000" }), [kids, fridge])).toEqual({ status: "none" });
   });
 
-  it("asks instead of linking when the amount is not what is due", () => {
-    const decision = decideMatch(payment({ text: "دفعت مصاريف يوسف 3000", amount: 3000, namedCashflowId: 10 }), [kids]);
-    expect(decision).toEqual({ status: "ask", candidates: [{ cashflowId: 10, dueDay: "2026-11-01", amount: 5000 }] });
+  it("ignores a reference without independent evidence when the amount does not fit", () => {
+    const decision = decideMatch(payment({ text: "دفعت مصاريف يوسف 3000", amount: 3000, suggestedCashflowId: 10 }), [kids]);
+    expect(decision).toEqual({ status: "none" });
   });
 
   it("does nothing for a reference to a commitment the payment cannot pay", () => {
     // The caller passes only payable commitments; a reference to one it left out names nothing.
-    expect(decideMatch(payment({ text: "دفعت مصاريف يوسف 5000", namedCashflowId: 99 }), [kids])).toEqual({ status: "none" });
+    expect(decideMatch(payment({ text: "دفعت مصاريف يوسف 5000", suggestedCashflowId: 99 }), [kids])).toEqual({ status: "none" });
   });
 
   it("still needs the instalment word for an instalment commitment", () => {
-    const without = decideMatch(payment({ text: "دفعت التلاجة 1500", amount: 1500, day: "2026-11-04", namedCashflowId: 20 }), [fridge]);
+    const without = decideMatch(payment({ text: "دفعت التلاجة 1500", amount: 1500, day: "2026-11-04", suggestedCashflowId: 20 }), [fridge]);
     expect(without.status).not.toBe("linked");
-    const withCue = decideMatch(payment({ text: "دفعت قسط 1500", amount: 1500, day: "2026-11-04", namedCashflowId: 20 }), [fridge]);
-    expect(withCue.status).toBe("linked");
+    const withCue = decideMatch(payment({ text: "دفعت قسط 1500", amount: 1500, day: "2026-11-04", suggestedCashflowId: 20 }), [fridge]);
+    expect(withCue.status).toBe("ask");
   });
 
-  it("does not link when another commitment is named by the words", () => {
+  it("prefers the commitment the payment actually names over the model suggestion", () => {
     const malak = school({ id: 11, title: "مدرسة ملك", beneficiaryName: "ملك" });
-    const decision = decideMatch(payment({ text: "دفعت مدرسة ملك 5000", namedCashflowId: 10 }), [kids, malak]);
-    expect(decision.status).toBe("ask");
+    const decision = decideMatch(payment({ text: "دفعت مدرسة ملك 5000", suggestedCashflowId: 10 }), [kids, malak]);
+    expect(decision).toMatchObject({ status: "linked", cashflowId: 11 });
   });
+});
+
+it("asks when all a bank payment shares with a commitment is the learned bank sender", () => {
+  const item = school({ hints: [{ kind: "sender", value: "cib", weight: 3 }] });
+  expect(decideMatch(payment({ text: "شراء من متجر", sender: "cib" }), [item])).toMatchObject({ status: "ask" });
+  expect(decideMatch(payment({ text: "مدرسة محمد", sender: "cib" }), [item])).toMatchObject({ status: "linked", cashflowId: 10 });
 });
 
 describe("tokens", () => {

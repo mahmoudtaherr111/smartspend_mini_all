@@ -160,7 +160,10 @@ export function canPayCashflow(schedule: Payable, payment: Payment): boolean {
   if (!rightWay || (schedule.contactId != null && payment.contactId !== schedule.contactId)) return false;
   const financial = financialMovement(payment);
   // Paying a credit card moves the user's own money: it is a card payment, never new spending.
-  if (schedule.kind === "card") return financial?.kind === "card_payment";
+  if (schedule.kind === "card" || financial?.kind === "card_payment") {
+    return schedule.kind === "card" && financial?.kind === "card_payment";
+  }
+  if (financial?.excluded) return false;
   return schedule.kind !== "debt" || (financial ? financial.kind === "loan" : payment.category === LOAN_CATEGORY && payment.subCategory === LOAN_SUBCATEGORY);
 }
 

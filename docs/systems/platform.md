@@ -231,3 +231,7 @@ Migration 0055 adds recording_requests. A request belongs to the signed-in ident
 Migrations 0056 and 0057 add a nullable recording payload digest and `ledger_commitment_jobs` respectively.
 The queue keeps an owner, a ledger entry and its next attempt time. Completion, deletion of the entry, or
 account erasure clears the job. Apply both additive migrations before serving traffic with the new build.
+
+The commitment matching scheduler consumes the durable ledger queue for both typed and captured payments.
+The capture-specific plan feature is checked when bank jobs run. A recent scan covers rows written by an
+older build before they were added to the queue at ledger commit time.
