@@ -5,18 +5,23 @@ import { db } from "../api/queries/connection";
 import {
   aiActionAuditLogs, aiActionMemory, aiPendingActions, chatConversations, chatMessages,
   cashflowSettlements, classificationLogs, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentReminders,
-  commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, localUsers, pendingClarifications, scheduledCashflows,
+  commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, ledgerCommitmentJobs, localUsers, pendingClarifications, scheduledCashflows,
   recordingRequests, systemSettings, userContacts, users,
 } from "../db/schema";
 import { commitmentsRouter } from "../api/commitments-router";
 import { adminConsoleRouter } from "../api/admin-console-router";
-import { expenseRouter } from "../api/expense-router";
+import { commitPartialReadingInTx, expenseRouter } from "../api/expense-router";
 import { chatRouter } from "../api/chat-router";
+import { settleMatchedPayment } from "../api/services/coach/cashflows";
+import { sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
+import { createLedgerEntry } from "../api/services/ledger-writer";
+import { seasonRange } from "../api/lib/seasons";
+import type { ParseResponse } from "../api/services/recording/types";
 import { addDays } from "../api/services/coach/schedule";
 import { businessDateKey } from "../api/lib/app-time";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { readSentence } from "../api/services/recording/read-sentence";
-import { advanceRecording, getRecordingUsage, recordingKey, reserveRecording, settleRecording } from "../api/services/recording/admission";
+import { advanceRecording, completeRecording, getRecordingReply, getRecordingUsage, recordingKey, recordingPayloadDigest, reserveRecording, settleRecording } from "../api/services/recording/admission";
 import { activeChatRecordingQuestion, chatRecordingReplay, runChatRecordingTurn } from "../api/services/action-runtime/chat-recording";
 import { cancelAction, confirmAction } from "../api/services/action-runtime";
 import { TAXONOMY_VERSION } from "../contracts/taxonomy";
@@ -51,7 +56,7 @@ async function clean() {
     await db.delete(table).where(scope(table as never));
   }
   for (const table of [cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentReminders, commitmentScheduleItems,
-    scheduledCashflows, installmentPlans, inAppNotifications, expenses, userContacts, expenseDailyRollups, classificationLogs, pendingClarifications, recordingRequests] as const) {
+    scheduledCashflows, installmentPlans, inAppNotifications, ledgerCommitmentJobs, expenses, userContacts, expenseDailyRollups, classificationLogs, pendingClarifications, recordingRequests] as const) {
     await db.delete(table).where(scope(table as never));
   }
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
@@ -121,6 +126,64 @@ describe("atomic recording admission in MySQL", () => {
     expect(replay.reply).toEqual(response);
     await expect(reserveRecording(owner, recordingKey("typed", "other"), config, tokens(1))).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await getRecordingUsage(owner)).toMatchObject({ requests: 1, chargedTokens: 38, reservedTokens: 0 });
+  });
+
+  itWithDatabase("binds a request to its original text or audio payload before admitting another attempt", async () => {
+    const text = "تاكسي ٨٠";
+    const payload = { text, digest: recordingPayloadDigest("text", text, false) };
+    const wrong = { text: "دوا ١٢٠", digest: recordingPayloadDigest("text", "دوا ١٢٠", false) };
+    const key = recordingKey("parse:text", "bound");
+    const now = new Date();
+    const admitted = await reserveRecording(owner, key, limits, tokens(30), now, payload);
+    await expect(getRecordingReply(owner, key, wrong)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(reserveRecording(owner, key, limits, tokens(30), now, wrong)).rejects.toMatchObject({ code: "CONFLICT" });
+    const response = { text, items: [], decision: "review", classificationLogId: await readingLog(text, []) } as ParseResponse;
+    await settleRecording(admitted.lease!, 10, response);
+    await expect(getRecordingReply(owner, key, payload)).resolves.toMatchObject(response);
+    await expect(getRecordingReply(owner, key, wrong)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(getRecordingReply(owner, key, { ...payload, digest: recordingPayloadDigest("text", text, true) }))
+      .rejects.toMatchObject({ code: "CONFLICT" });
+
+    const audio = { digest: recordingPayloadDigest("audio/m4a", "clip-one") };
+    const voiceKey = recordingKey("voice-note", "same-client-key");
+    const voice = await reserveRecording(owner, voiceKey, limits, tokens(30), now, audio);
+    await settleRecording(voice.lease!, 20, response);
+    await expect(getRecordingReply(owner, voiceKey, audio)).resolves.toMatchObject(response);
+    await expect(getRecordingReply(owner, voiceKey, { digest: recordingPayloadDigest("audio/m4a", "clip-two") }))
+      .rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await getRecordingUsage(owner)).toMatchObject({ requests: 2, chargedTokens: 30 });
+  });
+
+  itWithDatabase("publishes the reading and question only when the same lease can commit its replay result", async () => {
+    const text = "جبت دوا مش فاكر بكام";
+    const payload = { text, digest: recordingPayloadDigest(text) };
+    const key = recordingKey("parse:text", "atomic");
+    const now = new Date();
+    const first = await reserveRecording(owner, key, limits, tokens(30), now, payload);
+    const persist = async (tx: Parameters<Parameters<typeof completeRecording>[2]>[0]): Promise<ParseResponse> => {
+      const [log] = await tx.insert(classificationLogs).values({
+        ...user, originalText: text, parsedBy: "ai", decision: "clarify", confidence: 0,
+      });
+      const [question] = await tx.insert(pendingClarifications).values({
+        ...user, originalText: text, question: "الدوا كان بكام؟",
+      });
+      return { text, items: [], decision: "clarify", classificationLogId: Number(log.insertId), clarificationId: Number(question.insertId) } as ParseResponse;
+    };
+    await expect(completeRecording(first.lease!, 15, async tx => {
+      await persist(tx);
+      throw new Error("simulated loss before the replay result commits");
+    })).rejects.toThrow("simulated loss");
+    expect(await getRecordingReply(owner, key, payload)).toBeNull();
+    expect(await db.select().from(classificationLogs).where(eq(classificationLogs.userId, user.userId))).toHaveLength(0);
+    expect(await db.select().from(pendingClarifications).where(eq(pendingClarifications.userId, user.userId))).toHaveLength(0);
+
+    await settleRecording(first.lease!, 15);
+    const second = await reserveRecording(owner, key, limits, tokens(30), now, payload);
+    await expect(completeRecording(first.lease!, 15, persist)).rejects.toMatchObject({ code: "CONFLICT" });
+    const completed = await completeRecording(second.lease!, 15, persist);
+    expect(await getRecordingReply(owner, key, payload)).toMatchObject(completed);
+    expect(await db.select().from(pendingClarifications).where(eq(pendingClarifications.userId, user.userId))).toHaveLength(1);
+    expect(await getRecordingUsage(owner)).toMatchObject({ requests: 1, chargedTokens: 30, reservedTokens: 0 });
   });
 
   itWithDatabase("checks the daily cap and starts a new balance at Cairo midnight on the first", async () => {
@@ -317,7 +380,10 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     const rows = () => db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
     expect(await rows()).toHaveLength(0);
     const replies = await Promise.allSettled([1, 2].map(() => ledger.answerClarification({ clarificationId, answer: "احفظ" })));
-    expect(replies.filter(reply => reply.status === "fulfilled")).toHaveLength(1);
+    expect(replies.every(reply => reply.status === "fulfilled")).toBe(true);
+    const saved = replies.flatMap(reply => reply.status === "fulfilled" ? reply.value.saved : []);
+    expect(saved).toHaveLength(2);
+    expect(saved[0]?.id).toBe(saved[1]?.id);
     expect(reader).toHaveBeenCalledTimes(1);
     expect(await rows()).toMatchObject([{ classificationLogId: logId, category: item.category }]);
   });
@@ -382,11 +448,16 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
         readingItemId: missingId, reading: { ...taxi.reading, category: "health", sub: "pharmacy" } };
       read.mockResolvedValueOnce({ decision: "auto_save", classificationLogId: await readingLog("دوا ١٢٠", [medicine]),
         items: [medicine] } as unknown as Awaited<ReturnType<typeof readSentence>>);
-      await ledger.answerClarification({ clarificationId, answer: "الدوا كان ١٢٠" });
+      const answered = await ledger.answerClarification({ clarificationId, answer: "الدوا كان ١٢٠" });
       expect(read).toHaveBeenCalledWith(expect.objectContaining({ text: "جبت دوا مش فاكر بكام (الدوا كان ١٢٠)", continuationItemId: missingId }));
-      await expect(ledger.answerClarification({ clarificationId, answer: "الدوا كان ١٢٠" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(ledger.answerClarification({ clarificationId, answer: "الدوا كان ١٢٠" }))
+        .resolves.toMatchObject({ success: true, savedCount: 1, saved: answered.saved });
+      await expect(ledger.answerClarification({ clarificationId, answer: "الدوا كان ١٥٠" })).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(read).toHaveBeenCalledTimes(1);
       const rows = await db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
       expect(rows.map(row => Number(row.amount)).sort((x,y) => x-y)).toEqual([80,120]);
+      const rollups = await db.select().from(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, user.userId), eq(expenseDailyRollups.userType, user.userType)));
+      expect(rollups.reduce((sum, rollup) => sum + Number(rollup.expense), 0)).toBe(200);
       expect((await call()).questions).toEqual([]);
       await db.insert(users).values({ id: user.userId, unionId: "synthetic-reading-scope", name: "Scope fixture" });
       const stranger = expenseRouter.createCaller({ user: { ...user, id: user.userId, type: "oauth" } } as never);
@@ -418,6 +489,77 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     expect(await savedRow(snacks)).toBeUndefined();
     expect((await savedRow(fruit)).amount).toEqual("50.00");
     await expect(ledger.create({ ...item, rawText: "فاكهة", classificationLogId: logId, readingItemId: "ef2d9888-ba5a-4401-a556-ee43f331b70c" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  itWithDatabase("recovers a committed partial payment when the request dies before matching its commitment", async () => {
+    await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" }).onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const commitment = await school();
+      const item = schoolReading(commitment.id);
+      const id = await readingLog("دفعت مصاريف يوسف 5000 وتاكسي مش فاكر بكام", [item]);
+      await db.update(classificationLogs).set({
+        reasoningTraceLight: { partialBooking: { businessId: null, missing: [{ clause: "تاكسي مش فاكر بكام", itemId: randomUUID() }] } },
+      }).where(and(eq(classificationLogs.id, id), eq(classificationLogs.userId, user.userId), eq(classificationLogs.userType, user.userType)));
+
+      // Commit the same transaction as the route, then drop the in-process continuation.
+      const committed = await db.transaction(tx => commitPartialReadingInTx(tx, user, id));
+      const expenseId = committed.ids[0];
+      const queued = () => db.select().from(ledgerCommitmentJobs).where(and(eq(ledgerCommitmentJobs.expenseId, expenseId),
+        eq(ledgerCommitmentJobs.userId, user.userId), eq(ledgerCommitmentJobs.userType, user.userType)));
+      const allocations = () => db.select().from(cashflowSettlements).where(and(eq(cashflowSettlements.expenseId, expenseId),
+        eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType)));
+      expect(await queued()).toHaveLength(1);
+      expect(await allocations()).toHaveLength(0);
+      await Promise.all([sweepLedgerCommitmentJobs(), sweepLedgerCommitmentJobs()]);
+      await sweepLedgerCommitmentJobs();
+      expect(await queued()).toHaveLength(0);
+      expect(await allocations()).toMatchObject([{ cashflowId: commitment.id, amount: "5000.00" }]);
+      expect((await ledger.commitPartialReading({ classificationLogId: id })).savedIds).toEqual([expenseId]);
+      await ledger.delete({ id: expenseId });
+      expect(await allocations()).toHaveLength(0);
+    } finally {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+      invalidateSettingsCache();
+    }
+  });
+
+  itWithDatabase("rolls back earlier dates when an automatic multi-date allocation cannot finish", async () => {
+    const commitment = await school();
+    const payment = await ledger.create({ amount: 10000, type: "expense", category: "تعليم", subCategory: "مدرسة", rawText: "دفع عادي" });
+    const input = [{ dueDay: addDays(today, 2), amount: 5000 }, { dueDay: addDays(today, 3), amount: 5000 }];
+    await expect(settleMatchedPayment(user, commitment.id, payment.id, input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const linked = await db.select().from(cashflowSettlements).where(and(eq(cashflowSettlements.expenseId, payment.id),
+      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType)));
+    expect(linked).toHaveLength(0);
+  });
+
+  itWithDatabase("does not restore a superseded commitment hint from a queued reading after a user edit", async () => {
+    const commitment = await school();
+    const item = schoolReading(commitment.id);
+    const classificationLogId = await readingLog("دفعت مصاريف يوسف 5000", [item]);
+    const created = await createLedgerEntry(user, {
+      ...item, date: new Date(), source: "ai_parsed", classificationLogId,
+      rawText: "دفعت مصاريف يوسف 5000", matchCommitments: true, parsedMetadata: { reading: item.reading },
+    });
+    await ledger.update({ id: created.id!, category: "أطفال", subCategory: "عام" });
+    await sweepLedgerCommitmentJobs();
+    const allocated = await db.select().from(cashflowSettlements).where(and(eq(cashflowSettlements.expenseId, created.id!),
+      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType)));
+    expect(allocated).toHaveLength(0);
+  });
+
+  itWithDatabase("includes a category with a negative refund net in this season and its comparison", async () => {
+    for (const year of [2025, 2026]) {
+      const range = seasonRange("ramadan", year)!;
+      await db.insert(expenses).values([
+        { ...user, type: "expense", amount: "500.00", category: "أكل وشرب", subCategory: "مطعم", date: range.start, source: "manual" },
+        { ...user, type: "expense", amount: "-237.00", category: "صحة", subCategory: "نظارات", date: range.start, source: "manual" },
+      ]);
+    }
+    const report = await ledger.getSeasonSpending({ year: 2026, season: "ramadan" });
+    expect(report).toMatchObject({ total: 263, count: 2, previous: { total: 263 } });
+    expect(report.byCategory).toContainEqual({ category: "صحة", amount: -237, count: 1 });
   });
 
   itWithDatabase("keeps an explicit purpose edit even when both leaves have the same old filing", async () => {

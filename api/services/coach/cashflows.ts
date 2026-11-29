@@ -18,6 +18,8 @@ import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { addDays, cashPosition, dueDays, isCalendarDay, occurrences, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
+type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export interface CoachUser {
   userId: number;
   userType: string;
@@ -91,16 +93,16 @@ export function toScheduleRow(row: typeof scheduledCashflows.$inferSelect, conta
 }
 
 /** Attaches each row's dated items, its overrides and, for a varying amount, the average of its last three payments. */
-export async function withScheduleDetails(user: CoachUser, rows: ScheduleRow[]): Promise<ScheduleRow[]> {
+export async function withScheduleDetails(user: CoachUser, rows: ScheduleRow[], reader: Pick<typeof db, "select"> = db): Promise<ScheduleRow[]> {
   if (!rows.length) return rows;
   const ids = rows.map((row) => row.id);
   const owner = (table: typeof commitmentScheduleItems | typeof commitmentOverrides | typeof cashflowSettlements) =>
     and(eq(table.userId, user.userId), eq(table.userType, user.userType), inArray(table.cashflowId, ids));
   const [items, overrides, paid] = await Promise.all([
-    db.select().from(commitmentScheduleItems).where(owner(commitmentScheduleItems)),
-    db.select().from(commitmentOverrides).where(owner(commitmentOverrides)),
+    reader.select().from(commitmentScheduleItems).where(owner(commitmentScheduleItems)),
+    reader.select().from(commitmentOverrides).where(owner(commitmentOverrides)),
     rows.some((row) => row.amountVaries)
-      ? db.select({ cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount })
+      ? reader.select({ cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount })
         .from(cashflowSettlements).where(owner(cashflowSettlements)).orderBy(desc(cashflowSettlements.dueDay)).limit(500)
       : Promise.resolve([]),
   ]);
@@ -292,73 +294,89 @@ export async function updateCashflow(
  * user's, money going out (or in, for income), and not already allocated beyond its amount; without, the user says
  * it was paid off the records, once per due date. The due date must be one of the schedule's own.
  */
-export async function settle(
-  user: CoachUser,
-  input: { cashflowId: number; dueDay: string; expenseId?: number | null; amount?: number | null; matchedBy?: "user" | "auto" | "question" | "voice" | "chat" },
-): Promise<{ id: number; amount: number }> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, input.cashflowId))).limit(1).for("update");
-    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
-    const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)]);
-    if (!dueDays(schedule, input.dueDay, input.dueDay).length) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "اليوم ده مش من مواعيد الالتزام ده." });
-    }
-    const paidRows = await tx.select({ amount: cashflowSettlements.amount, expenseId: cashflowSettlements.expenseId }).from(cashflowSettlements).where(and(
-      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
-      eq(cashflowSettlements.cashflowId, input.cashflowId), eq(cashflowSettlements.dueDay, input.dueDay),
-    ));
-    const paid = paidRows.reduce((sum, paidRow) => sum.plus(paidRow.amount), new Decimal(0));
-    // What this date owes: its own override or item amount, a debt's total, or the row's amount.
-    const [occurrence] = occurrences([{ ...schedule, status: "active" }], [], input.dueDay, input.dueDay, input.dueDay)
-      .filter((item) => item.dueDay === input.dueDay);
-    const due = occurrence?.amount != null && !occurrence.estimated ? new Decimal(occurrence.amount) : row.amount === null ? null : new Decimal(row.amount);
-    const owed = due ? Decimal.max(0, due.minus(paid)) : null;
-    if (owed?.isZero() || (due === null && paidRows.length > 0)) {
-      throw new TRPCError({ code: "CONFLICT", message: "الموعد ده متسدد بالفعل." });
-    }
+type SettlementInput = { cashflowId: number; dueDay: string; expenseId?: number | null; amount?: number | null; matchedBy?: "user" | "auto" | "question" | "voice" | "chat" };
 
-    let amount: Decimal;
-    if (input.expenseId) {
-      const [expense] = await tx.select().from(expenses).where(and(
-        eq(expenses.id, input.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType),
-      )).limit(1).for("update");
-      if (!expense) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة." });
-      const size = new Decimal(expense.amount);
-      if (!canPayCashflow(schedule, expense)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "العملية دي مش فلوس " + (row.direction === "in" ? "داخلة" : "خارجة") + " مناسبة للالتزام وصاحبه." });
-      }
-      // A locking read sees allocations committed while this transaction waited for the expense lock.
-      // Its earlier per-date read may already have created an older repeatable-read snapshot.
-      const allocated = await tx.select({ amount: cashflowSettlements.amount }).from(cashflowSettlements).where(and(
-        eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, expense.id),
-      )).for("update");
-      const free = size.minus(allocated.reduce((sum, allocation) => sum.plus(allocation.amount), new Decimal(0)));
-      if (free.lte(0)) throw new TRPCError({ code: "CONFLICT", message: "العملية دي متوزعة كلها على مواعيد تانية." });
-      amount = new Decimal(input.amount ?? Decimal.min(free, owed ?? free));
-      if (amount.gt(free)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ أكبر من اللي فاضل من العملية." });
-    } else {
-      if (paidRows.some((paidRow) => paidRow.expenseId === null)) throw new TRPCError({ code: "CONFLICT", message: "الموعد ده اتقال إنه اتدفع قبل كده." });
-      if (input.amount === undefined || input.amount === null) {
-        if (!owed) throw new TRPCError({ code: "BAD_REQUEST", message: "قول دفعت كام." });
-        amount = owed;
-      } else {
-        amount = new Decimal(input.amount);
-      }
+export async function settle(user: CoachUser, input: SettlementInput): Promise<{ id: number; amount: number }> {
+  return db.transaction(tx => settleInTx(tx, user, input));
+}
+
+/** One automatic allocation set. No dates remain linked if a later allocation fails. */
+export async function settleMatchedPayment(user: CoachUser, cashflowId: number, expenseId: number, allocations: Array<{ dueDay: string; amount: number }>) {
+  return db.transaction(async tx => {
+    const ids: number[] = [];
+    for (const allocation of allocations) {
+      const result = await settleInTx(tx, user, { ...allocation, cashflowId, expenseId, matchedBy: "auto" }, ids.length === 0);
+      ids.push(result.id);
     }
-    if (amount.lte(0)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ لازم يكون أكبر من صفر." });
-    if (owed && amount.gt(owed)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ أكبر من المطلوب في الموعد ده." });
-    const [inserted] = await tx.insert(cashflowSettlements).values({
-      userId: user.userId,
-      userType: user.userType,
-      cashflowId: input.cashflowId,
-      dueDay: input.dueDay,
-      expenseId: input.expenseId ?? null,
-      amount: amount.toFixed(2),
-      source: input.expenseId ? "linked" : "declared",
-      matchedBy: input.matchedBy ?? "user",
-    });
-    return { id: Number(inserted.insertId), amount: amount.toNumber() };
+    return ids;
   });
+}
+
+async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false) {
+  const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, input.cashflowId))).limit(1).for("update");
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
+  const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
+  if (!dueDays(schedule, input.dueDay, input.dueDay).length) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "اليوم ده مش من مواعيد الالتزام ده." });
+  }
+  const paidRows = await tx.select({ amount: cashflowSettlements.amount, expenseId: cashflowSettlements.expenseId }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    eq(cashflowSettlements.cashflowId, input.cashflowId), eq(cashflowSettlements.dueDay, input.dueDay),
+  ));
+  const paid = paidRows.reduce((sum, paidRow) => sum.plus(paidRow.amount), new Decimal(0));
+  // What this date owes: its own override or item amount, a debt's total, or the row's amount.
+  const [occurrence] = occurrences([{ ...schedule, status: "active" }], [], input.dueDay, input.dueDay, input.dueDay)
+    .filter((item) => item.dueDay === input.dueDay);
+  const due = occurrence?.amount != null && !occurrence.estimated ? new Decimal(occurrence.amount) : row.amount === null ? null : new Decimal(row.amount);
+  const owed = due ? Decimal.max(0, due.minus(paid)) : null;
+  if (owed?.isZero() || (due === null && paidRows.length > 0)) {
+    throw new TRPCError({ code: "CONFLICT", message: "الموعد ده متسدد بالفعل." });
+  }
+
+  let amount: Decimal;
+  if (input.expenseId) {
+    const [expense] = await tx.select().from(expenses).where(and(
+      eq(expenses.id, input.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType),
+    )).limit(1).for("update");
+    if (!expense) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة." });
+    const size = new Decimal(expense.amount);
+    if (!canPayCashflow(schedule, expense)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "العملية دي مش فلوس " + (row.direction === "in" ? "داخلة" : "خارجة") + " مناسبة للالتزام وصاحبه." });
+    }
+    // A locking read sees allocations committed while this transaction waited for the expense lock.
+    // Its earlier per-date read may already have created an older repeatable-read snapshot.
+    const allocated = await tx.select({ amount: cashflowSettlements.amount }).from(cashflowSettlements).where(and(
+      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, expense.id),
+    )).for("update");
+    if (requireUnallocated && allocated.length) {
+      throw new TRPCError({ code: "CONFLICT", message: "العملية دي اتربطت بالفعل." });
+    }
+    const free = size.minus(allocated.reduce((sum, allocation) => sum.plus(allocation.amount), new Decimal(0)));
+    if (free.lte(0)) throw new TRPCError({ code: "CONFLICT", message: "العملية دي متوزعة كلها على مواعيد تانية." });
+    amount = new Decimal(input.amount ?? Decimal.min(free, owed ?? free));
+    if (amount.gt(free)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ أكبر من اللي فاضل من العملية." });
+  } else {
+    if (paidRows.some((paidRow) => paidRow.expenseId === null)) throw new TRPCError({ code: "CONFLICT", message: "الموعد ده اتقال إنه اتدفع قبل كده." });
+    if (input.amount === undefined || input.amount === null) {
+      if (!owed) throw new TRPCError({ code: "BAD_REQUEST", message: "قول دفعت كام." });
+      amount = owed;
+    } else {
+      amount = new Decimal(input.amount);
+    }
+  }
+  if (amount.lte(0)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ لازم يكون أكبر من صفر." });
+  if (owed && amount.gt(owed)) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ أكبر من المطلوب في الموعد ده." });
+  const [inserted] = await tx.insert(cashflowSettlements).values({
+    userId: user.userId,
+    userType: user.userType,
+    cashflowId: input.cashflowId,
+    dueDay: input.dueDay,
+    expenseId: input.expenseId ?? null,
+    amount: amount.toFixed(2),
+    source: input.expenseId ? "linked" : "declared",
+    matchedBy: input.matchedBy ?? "user",
+  });
+  return { id: Number(inserted.insertId), amount: amount.toNumber() };
 }
 
 export async function unsettle(user: CoachUser, settlementId: number): Promise<void> {

@@ -227,3 +227,7 @@ Migration 0053 adds versioned purpose ids to expenses. When the saved evidence e
 Migration 0054 adds the versioned purpose of an explicit user correction to a learned rule. This preserves the selected leaf when two leaves share an accounting name.
 
 Migration 0055 adds recording_requests. A request belongs to the signed-in identity pair and has a replay key, a Cairo billing period and a time-limited reservation. The admission transaction locks the account before checking its remaining recording allowances. Retention removes old request records after sixty days.
+
+Migrations 0056 and 0057 add a nullable recording payload digest and `ledger_commitment_jobs` respectively.
+The queue keeps an owner, a ledger entry and its next attempt time. Completion, deletion of the entry, or
+account erasure clears the job. Apply both additive migrations before serving traffic with the new build.

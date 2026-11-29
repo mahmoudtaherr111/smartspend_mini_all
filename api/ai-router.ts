@@ -86,7 +86,7 @@ import {
   validateNumbersAgainstFacts,
 } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
-import { getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, reserveRecording, settleRecording } from "./services/recording/admission";
+import { getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
 import { planNumber } from "../contracts/plan-features";
 import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
 
@@ -836,12 +836,18 @@ export const aiRouter = router({
       //
       // `speechToText` did all four correctly. There is now one policy instead of two
       // — see api/lib/voice-intake-gate.ts.
-      const cfg = await getSystemSettings();
       const key = recordingKey("voice-note", input.clientRequestId);
+      const cleanMimeType = input.mimeType.split(";")[0];
+      const pureBase64 = input.audioBase64.includes(",") ? input.audioBase64.split(",")[1] : input.audioBase64;
+      const payload = {
+        digest: recordingPayloadDigest(cleanMimeType.toLowerCase(), pureBase64, input.durationSeconds,
+          Boolean(input.businessMode), Boolean(input.partialBooking)),
+      };
       if (input.clientRequestId) {
-        const reply = await getRecordingReply(ctx.user, key);
+        const reply = await getRecordingReply(ctx.user, key, payload);
         if (reply) return reply;
       }
+      const cfg = await getSystemSettings();
       const usedSeconds = await getVoiceSecondsThisMonth(ctx.user.id, ctx.user.type);
       const voiceVerdict = checkVoiceIntake({
         plan: ctx.user.plan || "free",
@@ -884,10 +890,8 @@ export const aiRouter = router({
         }
         return cfg.ai_api_key || env.GEMINI_API_KEY || "";
       };
-      const cleanMimeType = input.mimeType.split(";")[0];
-      const pureBase64 = input.audioBase64.includes(",") ? input.audioBase64.split(",")[1] : input.audioBase64;
       const speechAdmission = await reserveRecording(
-        ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * 2, plan: null }), new Date(startTime),
+        ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * 2, plan: null }), new Date(startTime), payload,
       );
       if (speechAdmission.reply) return speechAdmission.reply;
       const speechLease = speechAdmission.lease;

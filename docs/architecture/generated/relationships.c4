@@ -72,6 +72,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.financial_goals
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.installment_plans
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.monthly_behavior_snapshots
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.monthly_reports
@@ -462,6 +463,7 @@ model {
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.commitment_schedule_items
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.installment_plans
+  smartspend.api.modules.coaching -[reads]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.subscription_catalog
@@ -478,6 +480,7 @@ model {
   smartspend.api.modules.coaching -[writes]-> smartspend.mysql.commitment_schedule_items
   smartspend.api.modules.coaching -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.modules.coaching -[writes]-> smartspend.mysql.installment_plans
+  smartspend.api.modules.coaching -[writes]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.coaching -[writes]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.database -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.database -[uses]-> smartspend.mysql
@@ -578,6 +581,7 @@ model {
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.expenses
+  smartspend.api.modules.ledger -[writes]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.system_settings
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_budgets

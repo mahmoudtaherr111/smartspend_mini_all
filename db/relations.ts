@@ -27,6 +27,7 @@ import {
   businessCategories,
   classificationLogs,
   recordingRequests,
+  ledgerCommitmentJobs,
   userCorrectionRules,
   pendingClarifications,
   monthlyReports,
@@ -277,6 +278,12 @@ export const classificationLogsRelations = relations(classificationLogs, ({ one,
 export const recordingRequestsRelations = relations(recordingRequests, ({ one }) => ({
   localUser: one(localUsers, { fields: [recordingRequests.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [recordingRequests.userId], references: [users.id] }),
+}));
+
+export const ledgerCommitmentJobsRelations = relations(ledgerCommitmentJobs, ({ one }) => ({
+  localUser: one(localUsers, { fields: [ledgerCommitmentJobs.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [ledgerCommitmentJobs.userId], references: [users.id] }),
+  expense: one(expenses, { fields: [ledgerCommitmentJobs.expenseId], references: [expenses.id] }),
 }));
 
 export const userBusinessesRelations = relations(userBusinesses, ({ one, many }) => ({

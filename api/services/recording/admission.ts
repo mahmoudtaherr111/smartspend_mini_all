@@ -12,6 +12,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 type RequestRow = typeof recordingRequests.$inferSelect;
 export const RECORDING_UNAVAILABLE = "مش قادرين نقرا التسجيل دلوقتي. جرّب كمان شوية.";
 const LEASE_MS = 10 * 60_000;
+const PAYLOAD_CONFLICT = "محتوى التسجيل اتغيّر. ابعته كطلب جديد.";
 
 export type RecordingLease = { owner: Owner; id: number; attempt: number };
 
@@ -19,6 +20,18 @@ const ownerScope = (owner: Owner) => and(eq(recordingRequests.userId, owner.id),
 
 export function recordingKey(channel: string, requestId?: string) {
   return createHash("sha256").update(channel).update("\0").update(requestId ?? randomUUID()).digest("hex");
+}
+
+export function recordingPayloadDigest(...parts: Array<string | number | boolean | null>): string {
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+type RecordingPayload = { digest?: string; text?: string };
+
+function requireSamePayload(row: RequestRow, payload: RecordingPayload) {
+  if (row.payloadDigest && payload.digest && row.payloadDigest !== payload.digest) {
+    throw new TRPCError({ code: "CONFLICT", message: PAYLOAD_CONFLICT });
+  }
 }
 
 export function recordingLimits(settings: Record<string, string>, owner: Owner) {
@@ -77,34 +90,42 @@ export function assertRecordingTokens(limit: number, remaining: number, required
     : "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي." });
 }
 
-async function replayResponse(tx: Tx | ReturnType<typeof getDb>, row: RequestRow, fallbackText: string): Promise<ParseResponse> {
-  let text = fallbackText;
+async function replayResponse(tx: Tx | ReturnType<typeof getDb>, row: RequestRow, payload: RecordingPayload): Promise<ParseResponse> {
+  let text = payload.text ?? "";
   if (row.classificationLogId !== null) {
     const [log] = await tx.select({ text: classificationLogs.originalText }).from(classificationLogs)
       .where(and(eq(classificationLogs.id, row.classificationLogId), eq(classificationLogs.userId, row.userId), eq(classificationLogs.userType, row.userType)));
-    text = log?.text ?? fallbackText;
+    text = log?.text ?? text;
+    // Older text requests still have the original sentence in the log. Older audio
+    // requests have only the transcript, so they keep their existing replay behavior.
+    if (!row.payloadDigest && log && payload.text !== undefined && text.trim() !== payload.text.trim()) {
+      throw new TRPCError({ code: "CONFLICT", message: PAYLOAD_CONFLICT });
+    }
   }
   return { ...(row.reply as Omit<ParseResponse, "text">), text };
 }
 
-export async function getRecordingReply(owner: Owner, key: string, fallbackText = "") {
+export async function getRecordingReply(owner: Owner, key: string, payload: RecordingPayload = {}) {
   const db = getDb();
   const [row] = await db.select().from(recordingRequests).where(and(ownerScope(owner),
-    eq(recordingRequests.requestKey, key), eq(recordingRequests.status, "done"))).limit(1);
-  return row ? replayResponse(db, row, fallbackText) : null;
+    eq(recordingRequests.requestKey, key))).limit(1);
+  if (!row) return null;
+  requireSamePayload(row, payload);
+  return row.status === "done" ? replayResponse(db, row, payload) : null;
 }
 
 type TokenPlan<T> = (remaining: number) => { reservedTokens: number; plan: T };
 
-export async function reserveRecording<T>(owner: Owner, key: string, settings: Record<string, string>, planTokens: TokenPlan<T>, now = new Date(), fallbackText = "") {
+export async function reserveRecording<T>(owner: Owner, key: string, settings: Record<string, string>, planTokens: TokenPlan<T>, now = new Date(), payload: RecordingPayload = {}) {
   const limits = recordingLimits(settings, owner);
   const day = businessDateKey(now);
   return getDb().transaction(async tx => {
     await lockOwner(tx, owner);
     const [existing] = await tx.select().from(recordingRequests)
       .where(and(ownerScope(owner), eq(recordingRequests.requestKey, key)));
+    if (existing) requireSamePayload(existing, payload);
     if (existing?.status === "done") {
-      return { reply: await replayResponse(tx, existing, fallbackText) } as const;
+      return { reply: await replayResponse(tx, existing, payload) } as const;
     }
     if (existing?.status === "pending" && existing.leaseUntil > now) {
       throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية." });
@@ -135,12 +156,14 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
       // An expired provider call may still have been billed. Keep its full estimate.
       await tx.update(recordingRequests).set({
         status: "pending", attempt, leaseUntil, reservedTokens,
+        payloadDigest: existing.payloadDigest ?? payload.digest,
         chargedTokens: existing.chargedTokens + existing.reservedTokens,
       }).where(and(ownerScope(owner), eq(recordingRequests.id, existing.id)));
       return { lease: { owner, id: existing.id, attempt }, plan } as const;
     }
     const [insert] = await tx.insert(recordingRequests).values({
       userId: owner.id, userType: owner.type, requestKey: key,
+      payloadDigest: payload.digest,
       day, month, status: "pending", reservedTokens, leaseUntil,
     });
     return { lease: { owner, id: Number(insert.insertId), attempt: 1 }, plan } as const;
@@ -169,14 +192,30 @@ export async function advanceRecording<T>(lease: RecordingLease, settings: Recor
 }
 
 export async function settleRecording(lease: RecordingLease, tokens: number | null, response?: ParseResponse) {
-  // `null` means the provider may still bill the reserved estimate after an uncertain failure.
-  const reply = response ? { ...response, text: undefined } : null;
-  await getDb().transaction(async tx => {
+  await getDb().transaction(async (tx) => {
     await lockOwner(tx, lease.owner);
-    await tx.update(recordingRequests).set({
-      status: response ? "done" : "failed", reservedTokens: 0,
-      chargedTokens: sql`${recordingRequests.chargedTokens} + ${tokens === null ? recordingRequests.reservedTokens : tokens}`,
-      classificationLogId: response?.classificationLogId, reply,
-    }).where(leaseScope(lease));
+    await writeSettlement(tx, lease, tokens, response);
+  });
+}
+
+async function writeSettlement(tx: Tx, lease: RecordingLease, tokens: number | null, response?: ParseResponse) {
+  // A provider may still bill the reserved amount after an uncertain failure.
+  await tx.update(recordingRequests).set({
+    status: response ? "done" : "failed", reservedTokens: 0,
+    chargedTokens: sql`${recordingRequests.chargedTokens} + ${tokens === null ? recordingRequests.reservedTokens : tokens}`,
+    classificationLogId: response?.classificationLogId,
+    reply: response ? { ...response, text: undefined } : null,
+  }).where(leaseScope(lease));
+}
+
+/** Publish the reading, any question, and the replay response together under the current lease. */
+export async function completeRecording(lease: RecordingLease, tokens: number, persist: (tx: Tx) => Promise<ParseResponse>) {
+  return getDb().transaction(async tx => {
+    await lockOwner(tx, lease.owner);
+    const [active] = await tx.select({ id: recordingRequests.id }).from(recordingRequests).where(leaseScope(lease));
+    if (!active) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE });
+    const response = await persist(tx);
+    await writeSettlement(tx, lease, tokens, response);
+    return response;
   });
 }

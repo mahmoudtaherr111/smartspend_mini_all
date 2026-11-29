@@ -14,14 +14,15 @@
  * Notifications carry the commitment's name and amount, never a person's phone number.
  */
 import Decimal from "decimal.js";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
-import { cashflowSettlements, commitmentReminders, expenses, inAppNotifications, localUsers, scheduledCashflows, users } from "../../../db/schema";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { cashflowSettlements, commitmentReminders, expenses, inAppNotifications, ledgerCommitmentJobs, localUsers, scheduledCashflows, users } from "../../../db/schema";
 import { notificationType } from "../../../contracts/notification-types";
 import { isPlanFeatureEnabled } from "../../../contracts/plan-features";
 import { businessTimeLabel } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { db } from "../../queries/connection";
+import { invalidateLedgerCaches } from "../ledger-writer";
 import { loadCommitments, matchSavedExpenses, type CommitmentRow } from "./commitments";
 import { addDays, occurrences, type Occurrence } from "./schedule";
 
@@ -208,4 +209,15 @@ export async function sweepCapturedPayments(now = new Date(), windowMinutes = 20
     await matchSavedExpenses({ userId: owner.userId, userType: owner.userType }, owner.ids);
   }
   return { checked: rows.length };
+}
+
+/** Recover the ledger effects of saved payments if the request stopped after committing them. */
+export async function sweepLedgerCommitmentJobs(now = new Date()): Promise<{ checked: number }> {
+  const jobs = await db.select().from(ledgerCommitmentJobs).where(lte(ledgerCommitmentJobs.nextAttemptAt, now))
+    .orderBy(asc(ledgerCommitmentJobs.nextAttemptAt), asc(ledgerCommitmentJobs.expenseId)).limit(100);
+  for (const job of jobs) {
+    await invalidateLedgerCaches(job.userId, job.userType);
+    await matchSavedExpenses(job, [job.expenseId]);
+  }
+  return { checked: jobs.length };
 }

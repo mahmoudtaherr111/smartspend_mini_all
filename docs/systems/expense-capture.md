@@ -153,3 +153,14 @@ A long entry with explicit sentence boundaries can be read in bounded pieces. Th
 The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge.
 
 The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech is marked for review, even when the amount and most other fields match.
+
+### Recovering a recording after a lost reply
+
+The owner and request key select the operation. A stored payload digest binds that key to the submitted text and
+recording options or the audio and its intake options. A conflicting retry fails before another provider call. For older
+text requests, the original log still verifies the text. Older audio requests can replay their completed reading.
+
+The reading log, any new clarification and the replay result commit under the same pending lease. An expired worker
+that has lost its lease cannot publish a question or log. When finalization fails, the known cost of the failed attempt
+is still charged. A repeated identical answer to a resolved form clarification returns the original saved items.
+An answer that changes the content of that resolved question returns a conflict and directs the user to edit the entry.

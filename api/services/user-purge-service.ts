@@ -19,6 +19,7 @@ import {
   chatMessages,
   classificationLogs,
   recordingRequests,
+  ledgerCommitmentJobs,
   expenseCategories,
   expenseDailyRollups,
   expenses,
@@ -143,6 +144,7 @@ export async function purgeUserData(
   await tx.delete(captureConsents).where(userScope(captureConsents, userId, userType));
   await tx.delete(captureDevices).where(userScope(captureDevices, userId, userType));
 
+  await tx.delete(ledgerCommitmentJobs).where(userScope(ledgerCommitmentJobs, userId, userType));
   await tx.delete(expenses).where(userScope(expenses, userId, userType));
   await tx.delete(expenseDailyRollups).where(userScope(expenseDailyRollups, userId, userType));
   await tx.delete(aiCostMonthly).where(userScope(aiCostMonthly, userId, userType));

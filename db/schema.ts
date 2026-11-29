@@ -237,6 +237,7 @@ export const recordingRequests = mysqlTable("recording_requests", {
   userId: int("user_id").notNull(),
   userType: varchar("user_type", { length: 50 }).$type<"oauth" | "local">().notNull(),
   requestKey: varchar("request_key", { length: 64 }).notNull(),
+  payloadDigest: varchar("payload_digest", { length: 64 }),
   day: varchar("day", { length: 10 }).notNull(),
   month: varchar("month", { length: 7 }).notNull(),
   attempt: int("attempt").notNull().default(1),
@@ -251,6 +252,17 @@ export const recordingRequests = mysqlTable("recording_requests", {
   uniqueIndex("recording_requests_owner_key").on(t.userId, t.userType, t.requestKey),
   index("recording_requests_owner_month").on(t.userId, t.userType, t.month, t.day),
   index("recording_requests_created").on(t.createdAt),
+]);
+
+/** Commitment matching saved with a ledger entry and cleared after its effects have been handled. */
+export const ledgerCommitmentJobs = mysqlTable("ledger_commitment_jobs", {
+  expenseId: int("expense_id").primaryKey(),
+  userId: int("user_id").notNull(),
+  userType: varchar("user_type", { length: 50 }).notNull(),
+  nextAttemptAt: datetime("next_attempt_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [
+  index("ledger_commitment_jobs_owner").on(t.userId, t.userType),
+  index("ledger_commitment_jobs_ready").on(t.nextAttemptAt, t.expenseId),
 ]);
 
 export const pendingClarifications = mysqlTable(

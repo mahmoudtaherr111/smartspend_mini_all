@@ -321,3 +321,5 @@ through the same transaction before account purge, allowing a disabled expand/co
 deletion. Private three-digit card/account tails now receive the same redaction treatment as four-digit tails.
 
 Deleting an account also deletes its recording admission rows for the matching identity pair.
+
+Account deletion also removes pending ledger commitment jobs by the owner's id and type.

@@ -15,7 +15,7 @@ import { TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { captureAiJobs, captureEvents, expenses, localUsers, userContacts, users, userWallets } from "../../db/schema";
+import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, users, userWallets } from "../../db/schema";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
 import { businessDayRange } from "../lib/app-time";
 import { CacheKeys } from "../lib/cache-keys";
@@ -62,6 +62,8 @@ export interface NewLedgerEntry {
   date: Date;
   contactId?: number | null;
   classificationLogId?: number | null;
+  /** Queue commitment matching in the same transaction as the payment. */
+  matchCommitments?: boolean;
   businessId?: number | null;
   walletId?: number | null;
   /** The caller's idempotency key, unique per user (`expenses_user_client_request_unique`). */
@@ -198,6 +200,10 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   // One INSERT of several rows takes consecutive ids from the first.
   const raw = result as { insertId?: number } | Array<{ insertId?: number }> | undefined;
   const firstId = Number((Array.isArray(raw) ? raw[0]?.insertId : raw?.insertId) ?? 0);
+  if (!firstId) throw new Error("Ledger insert did not return an id");
+  const ids = values.map((_, index) => firstId + index);
+  const followups = entries.flatMap((entry, index) => entry.matchCommitments ? [{ ...owner, expenseId: ids[index] }] : []);
+  if (followups.length) await tx.insert(ledgerCommitmentJobs).values(followups);
 
   for (const value of values) {
     await applyExpenseRollupDelta(
@@ -229,7 +235,7 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
       .where(and(eq(userContacts.id, contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
   }
 
-  return firstId ? values.map((_, index) => firstId + index) : [];
+  return ids;
 }
 
 /**
@@ -523,6 +529,8 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
       .where(and(eq(captureEvents.id, captured), eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType)));
   }
   // What it paid toward a commitment is unpaid again (api/services/coach/cashflows.ts).
+  await tx.delete(ledgerCommitmentJobs).where(and(eq(ledgerCommitmentJobs.expenseId, row.id),
+    eq(ledgerCommitmentJobs.userId, owner.userId), eq(ledgerCommitmentJobs.userType, owner.userType)));
   await releaseSettlementsOf(tx, owner, [row.id]);
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
 

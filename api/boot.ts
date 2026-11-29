@@ -161,7 +161,8 @@ scheduleProtectedJob("*/5 * * * *", "commitment-reminders", async () => {
 
 // Payments recorded from bank messages, linked to the commitment they pay by the same strict rules as typed ones.
 scheduleProtectedJob("*/10 * * * *", "commitment-match-sweep", async () => {
-  const { sweepCapturedPayments } = await import("./services/coach/reminders");
+  const { sweepCapturedPayments, sweepLedgerCommitmentJobs } = await import("./services/coach/reminders");
+  await sweepLedgerCommitmentJobs();
   await sweepCapturedPayments();
 });
 

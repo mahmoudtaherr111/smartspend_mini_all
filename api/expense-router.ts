@@ -52,7 +52,7 @@ import {
 } from "./services/ledger-writer";
 import { loadReadingLogItems } from "./services/recording/reading-log";
 import { readSentence } from "./services/recording/read-sentence";
-import { recordingKey } from "./services/recording/admission";
+import { recordingKey, recordingPayloadDigest } from "./services/recording/admission";
 import { labelsFromColumns, matchLogItem, movementKindFor, readingItemFor, storedReadingItemId, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./services/recording/saved-reading";
 import type { PurposeLabels } from "./services/recording/types";
 
@@ -267,6 +267,7 @@ export async function saveClarifiedItems(
         date: clarifiedItemDate(item, options.askedAt),
         contactId: references.contactId,
         classificationLogId: references.classificationLogId,
+        matchCommitments: true,
         businessId: item.businessId,
         ...fromReading,
       },
@@ -962,6 +963,28 @@ export async function prepareReadingAnswer(
   return { savable, apply };
 }
 
+function clarificationContext(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function replayClarification(ctxData: Record<string, unknown>, answer: string): ReadingAnswer {
+  const replay = clarificationContext(ctxData.answerReplay);
+  if (ctxData.chatConversationId || typeof replay.digest !== "string" || !Array.isArray(replay.saved)) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "طلب التوضيح غير موجود أو تمت معالجته بالفعل" });
+  }
+  if (replay.digest !== recordingPayloadDigest("clarification-answer", answer.trim())) {
+    throw new TRPCError({ code: "CONFLICT", message: "السؤال اتجاوب. عدّل العملية من تفاصيلها." });
+  }
+  return { success: true, savedCount: replay.saved.length, saved: replay.saved as SavedEntry[], needsClarification: false, newlyAddedContact: null };
+}
+
 async function answerByReading(
   user: Parameters<typeof prepareReadingAnswer>[0],
   input: Parameters<typeof prepareReadingAnswer>[1],
@@ -971,8 +994,26 @@ async function answerByReading(
   if (ctxData.chatConversationId) throw new TRPCError({ code: "NOT_FOUND", message: "كمّل التسجيل من المحادثة." });
   const owner = { userId: user.id, userType: user.type };
   const { apply, savable } = await prepareReadingAnswer(user, input, clarification, ctxData);
-  const result = await getDb().transaction(apply);
-  if (!result.saved.length) return result;
+  const { result, replayed } = await getDb().transaction(async tx => {
+    await lockLedgerOwner(tx, owner);
+    const own = and(eq(pendingClarifications.id, input.clarificationId),
+      eq(pendingClarifications.userId, user.id), eq(pendingClarifications.userType, user.type));
+    const [latest] = await tx.select({ status: pendingClarifications.status, context: pendingClarifications.contextData })
+      .from(pendingClarifications).where(own).for("update");
+    const context = clarificationContext(latest?.context);
+    if (latest?.status === "resolved") {
+      return { result: replayClarification(context, input.answer), replayed: true };
+    }
+    const result = await apply(tx);
+    if (result.saved.length) {
+      await tx.update(pendingClarifications).set({ contextData: {
+        ...context,
+        answerReplay: { digest: recordingPayloadDigest("clarification-answer", input.answer.trim()), saved: result.saved },
+      } }).where(own);
+    }
+    return { result, replayed: false };
+  });
+  if (replayed || !result.saved.length) return result;
   const newlyAddedContact = await addMentionedContacts(savable, user.id, user.type);
   await afterLedgerWrite(owner, { spending: savable.some(item => item.type === "expense") });
   return { ...result, newlyAddedContact, commitmentLinks: await commitmentLinksFor(owner, result.saved.map(entry => entry.id)) };
@@ -1147,6 +1188,7 @@ export const expenseRouter = router({
           date: expenseDate,
           contactId: references.contactId,
           classificationLogId: references.classificationLogId,
+          matchCommitments: true,
           businessId: input.businessId,
           walletId: input.walletId,
           counterWalletId: input.counterWalletId,
@@ -1265,6 +1307,7 @@ export const expenseRouter = router({
         date: item.date ? new Date(item.date) : new Date(),
         contactId: references[index].contactId,
         classificationLogId: references[index].classificationLogId,
+        matchCommitments: true,
         businessId: item.businessId,
         walletId: item.walletId,
         counterWalletId: item.counterWalletId,
@@ -1792,10 +1835,10 @@ export const expenseRouter = router({
       ]);
       const byCategory = rows
         .map((row) => ({ category: row.category, amount: Number(row.amount), count: Number(row.count) }))
-        .filter((row) => row.amount > 0)
         .sort((a, b) => b.amount - a.amount);
-      const total = byCategory.reduce((sum, row) => sum + row.amount, 0);
-      const previousTotal = previousRows.reduce((sum, row) => sum + Number(row.amount), 0);
+      const netAmount = (groups: typeof rows) => groups.reduce((sum, row) => sum.plus(row.amount), new Decimal(0)).toNumber();
+      const total = netAmount(rows);
+      const previousTotal = netAmount(previousRows);
       return {
         season: range.season,
         label: range.label,
@@ -2716,7 +2759,7 @@ export const expenseRouter = router({
             eq(pendingClarifications.id, input.clarificationId),
             eq(pendingClarifications.userId, userId),
             eq(pendingClarifications.userType, userType),
-            eq(pendingClarifications.status, "pending"),
+            inArray(pendingClarifications.status, ["pending", "resolved"]),
           ),
         );
 
@@ -2727,17 +2770,8 @@ export const expenseRouter = router({
         });
       }
 
-      let ctxData: unknown = clarification.contextData;
-      if (typeof ctxData === "string") {
-        try {
-          ctxData = JSON.parse(ctxData);
-        } catch {
-          ctxData = {};
-        }
-      }
-      const context = ctxData && typeof ctxData === "object" && !Array.isArray(ctxData)
-        ? ctxData as Record<string, unknown>
-        : {};
+      const context = clarificationContext(clarification.contextData);
+      if (clarification.status === "resolved") return replayClarification(context, input.answer);
       return answerByReading({ id: userId, type: userType as "oauth" | "local", plan: ctx.user!.plan ?? undefined }, input, clarification, context);
     }),
 });

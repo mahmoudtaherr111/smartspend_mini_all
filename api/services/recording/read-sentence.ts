@@ -41,7 +41,7 @@ import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
-import { advanceRecording, getRecordingReply, recordingKey, recordingLimits, reserveRecording, settleRecording, type RecordingLease } from "./admission";
+import { advanceRecording, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
 import type { ParseDecision, ParseResponse, RecordedItem, UnderstandingTrace } from "./types";
 
 const log = createLogger("recording.read-sentence");
@@ -50,6 +50,7 @@ export const UNAVAILABLE_MESSAGE = "مش قادرين نقرا الجملة دل
 const PARSE_OFF_MESSAGE = "تحليل الرسائل بالذكاء الاصطناعي غير متاح في خطتك الحالية.";
 const SCHEMA_AND_FRAMING_TOKENS = estimateTokensFromText(JSON.stringify(READING_SCHEMA)) + 128;
 const MODEL_USED_MAX = 100;
+type RecordingTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 export interface SentenceUser {
   id: number;
@@ -273,26 +274,33 @@ const insertIdOf = (result: unknown): number | undefined => {
 };
 
 export async function readSentence(input: ReadSentenceInput, deps: ReadSentenceDeps = {}): Promise<ParseResponse> {
+  const payload = {
+    text: input.text,
+    digest: recordingPayloadDigest(input.channel, input.text.trim(), Boolean(input.businessMode), Boolean(input.partialBooking),
+      Boolean(input.skipClarification), input.openClarification !== false, Boolean(input.chatRecording),
+      input.businessIdForContinuation ?? null, input.continuationItemId ?? null),
+  };
   if (input.requestKey && !input.reservation) {
-    const reply = await getRecordingReply(input.user, input.requestKey, input.text);
+    const reply = await getRecordingReply(input.user, input.requestKey, payload);
     if (reply) return reply;
   }
   let lease = input.reservation;
   let paidTokens: number | null = input.stt?.tokensUsed ?? null;
   try {
-    const response = await readWithReservation(input, deps, (reservation, actual) => {
+    return await readWithReservation(input, deps, payload, (reservation, actual) => {
       lease = reservation;
       paidTokens = actual;
     });
-    if (lease) await settleRecording(lease, paidTokens, response);
-    return response;
   } catch (error) {
     if (lease) await settleRecording(lease, paidTokens);
     throw error;
   }
 }
 
-async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceDeps, checkpoint: (lease: RecordingLease, paidTokens: number | null) => void): Promise<ParseResponse> {
+async function readWithReservation(
+  input: ReadSentenceInput, deps: ReadSentenceDeps, payload: { text: string; digest: string },
+  checkpoint: (lease: RecordingLease, paidTokens: number | null) => void,
+): Promise<ParseResponse> {
   const startedAt = input.startedAt ?? Date.now();
   const understandFn = deps.understand ?? understand;
   const loadContext = deps.loadContext ?? loadReadingContext;
@@ -333,7 +341,7 @@ async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceD
   } : input.reservation ? {
     lease: input.reservation,
     plan: await advanceRecording(input.reservation, settings, input.stt?.tokensUsed ?? 0, planTokens),
-  } : await reserveRecording(user, input.requestKey ?? recordingKey(input.channel), settings, planTokens, new Date(startedAt), text);
+  } : await reserveRecording(user, input.requestKey ?? recordingKey(input.channel), settings, planTokens, new Date(startedAt), payload);
   if ("reply" in reservation && reservation.reply) return reservation.reply;
   const { lease, plan: { routes, maxOutputTokens, reservedTokens, attemptEstimate } } = reservation;
   if (lease) checkpoint(lease, null);
@@ -360,7 +368,8 @@ async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceD
     );
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
   }
-  if (lease) checkpoint(lease, chargeReadingAttempts(user, understanding.usage, reservedTokens, attemptEstimate));
+  const chargedTokens = lease ? chargeReadingAttempts(user, understanding.usage, reservedTokens, attemptEstimate) : 0;
+  if (lease) checkpoint(lease, chargedTokens);
 
   const itemContext = { people: context.people, businessId };
   const split = input.partialBooking && !input.skipClarification && (input.openClarification !== false || input.chatRecording)
@@ -379,9 +388,8 @@ async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceD
 
   const flags = [...new Set(understanding.events.flatMap((event) => event.flags))];
   const parseModel = understanding.usage.model ?? "";
-  let classificationLogId: number | undefined;
-  try {
-    const [result] = await getDb()
+  const persist = async (tx: RecordingTx): Promise<ParseResponse> => {
+    const [result] = await tx
       .insert(classificationLogs)
       .values({
         userId: user.id,
@@ -422,24 +430,17 @@ async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceD
         tokensUsed: understanding.usage.totalTokens + (input.stt?.tokensUsed ?? 0),
         processingTimeMs,
       });
-    classificationLogId = insertIdOf(result);
-  } catch (err) {
-    log.warn({ err, event: "recording.log_write_failed", userId: user.id, userType: user.type }, "The reading log row could not be written");
-  }
-  // A save uses this server-side row to recover the event's kind and linked wallet.
-  if (!classificationLogId && items.length > 0) {
-    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE });
-  }
+    const classificationLogId = insertIdOf(result);
+    if (!classificationLogId) throw new Error("Recording insert did not return an id");
 
-  let clarificationId: number | undefined;
-  if (decision === "clarify" && input.openClarification !== false) {
-    try {
-      const [result] = await getDb()
+    let clarificationId: number | undefined;
+    if (question && input.openClarification !== false) {
+      const [pending] = await tx
         .insert(pendingClarifications)
         .values({
           userId: user.id,
           userType: user.type,
-          question: question!,
+          question,
           originalText: text,
           status: "pending",
           contextData: {
@@ -452,31 +453,39 @@ async function readWithReservation(input: ReadSentenceInput, deps: ReadSentenceD
             ...(input.businessMode ? { businessMode: true } : {}),
           },
         });
-      // The row this INSERT made, never "the user's latest pending one": two parses at once would swap ids.
-      clarificationId = insertIdOf(result);
-    } catch (err) {
-      log.warn({ err, event: "recording.clarification_write_failed", userId: user.id, userType: user.type }, "The clarification could not be stored");
+      clarificationId = insertIdOf(pending);
+      if (!clarificationId) throw new Error("Clarification insert did not return an id");
     }
-  }
 
+    return {
+      text,
+      items,
+      ...(split ? { partialReady: true } : {}),
+      model: parseModel,
+      parsedBy: "ai",
+      decision,
+      overallConfidence,
+      ...(question !== undefined ? { clarificationQuestion: question } : {}),
+      ...(restateSentence ? { restateSentence: true } : {}),
+      ...(clarificationId !== undefined ? { clarificationId } : {}),
+      processingTimeMs,
+      trace: traceOf(input, understanding, decision, overallConfidence, items.length, processingTimeMs),
+      classificationLogId,
+    };
+  };
+
+  let response: ParseResponse;
+  try {
+    response = await (lease ? completeRecording(lease, chargedTokens, persist) : getDb().transaction(persist));
+  } catch (err) {
+    if (err instanceof TRPCError) throw err;
+    log.warn({ err, event: "recording.persist_failed", userId: user.id, userType: user.type }, "The reading could not be committed");
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
+  }
   log.info(
-    { event: "recording.read", userId: user.id, userType: user.type, channel: input.channel, decision, itemCount: items.length, classificationLogId, clarificationId },
+    { event: "recording.read", userId: user.id, userType: user.type, channel: input.channel, decision, itemCount: items.length,
+      classificationLogId: response.classificationLogId, clarificationId: response.clarificationId },
     "Sentence read",
   );
-
-  return {
-    text,
-    items,
-    ...(split ? { partialReady: true } : {}),
-    model: parseModel,
-    parsedBy: "ai",
-    decision,
-    overallConfidence,
-    ...(question !== undefined ? { clarificationQuestion: question } : {}),
-    ...(restateSentence ? { restateSentence: true } : {}),
-    ...(clarificationId !== undefined ? { clarificationId } : {}),
-    processingTimeMs,
-    trace: traceOf(input, understanding, decision, overallConfidence, items.length, processingTimeMs),
-    ...(classificationLogId !== undefined ? { classificationLogId } : {}),
-  };
+  return response;
 }

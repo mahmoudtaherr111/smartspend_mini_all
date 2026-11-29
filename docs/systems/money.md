@@ -526,3 +526,12 @@ A category or subcategory edit marks the classification log linked to the origin
 Saved ledger entries return purpose labels when the current taxonomy version and the stored filing agree. Flutter lists, details and save notices use these labels. Editing the category, subcategory or row type supersedes the original reading for display. Older entries and entries without a matching reading use their accounting category. Budget and reporting totals still use the stored filing.
 
 The parked web statistics screen reads the purpose breakdown and asks the server for its matching transactions. Its manual and edit forms can send the selected purpose, and a transfer also specifies its financial kind and direction.
+
+Ledger writes from the entry form and recording clarifications enqueue commitment matching with the expense
+and its rollup in the same transaction. The normal path matches immediately. The protected sweep resumes a due
+job if the request stopped after the ledger commit, refreshes the finance cache, and retries failed jobs.
+When an automatic match allocates a payment to several dates, the allocations commit together. Deleting the
+payment clears its pending job and releases its settlements.
+
+Season totals and the previous-year comparison use signed net spending, so a category whose refunds exceed its
+purchases is still included in the total and listed with its negative net.

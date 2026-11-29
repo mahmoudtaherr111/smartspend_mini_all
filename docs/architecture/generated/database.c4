@@ -419,6 +419,14 @@ model {
         storageClass 'C'
       }
     }
+    ledger_commitment_jobs = table 'ledger_commitment_jobs' {
+      #classD #dualOwner
+      description '4 columns, 2 indexes, storage class D.'
+      metadata {
+        export 'ledgerCommitmentJobs'
+        storageClass 'D'
+      }
+    }
     local_users = table 'local_users' {
       #classA
       description '18 columns, 3 indexes, storage class A.'
@@ -501,7 +509,7 @@ model {
     }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
-      description '14 columns, 3 indexes, storage class D.'
+      description '15 columns, 3 indexes, storage class D.'
       metadata {
         export 'recordingRequests'
         storageClass 'D'

@@ -59,6 +59,7 @@ flowchart LR
     tbl_financial_goals[("financial_goals")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
+    tbl_ledger_commitment_jobs[("ledger_commitment_jobs")]
     tbl_local_users[("local_users")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_subscription_catalog[("subscription_catalog")]
@@ -107,6 +108,7 @@ flowchart LR
   mod_coaching ==> tbl_commitment_schedule_items
   mod_coaching ==> tbl_in_app_notifications
   mod_coaching ==> tbl_installment_plans
+  mod_coaching ==> tbl_ledger_commitment_jobs
   mod_coaching ==> tbl_scheduled_cashflows
   mod_ledger --> mod_coaching
   mod_ledger --> sys_ai_center
@@ -121,6 +123,7 @@ flowchart LR
   mod_ledger ==> tbl_capture_events
   mod_ledger ==> tbl_expense_daily_rollups
   mod_ledger ==> tbl_expenses
+  mod_ledger ==> tbl_ledger_commitment_jobs
   mod_ledger ==> tbl_local_users
   mod_ledger ==> tbl_system_settings
   mod_ledger ==> tbl_user_budgets
@@ -323,6 +326,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus` | `goals.analyze`, `goals.create`, `goals.list` |
 | `in_app_notifications` | D | `coaching` | — |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
+| `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
 | `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans` |
 | `subscription_catalog` | A | — | `coaching` |

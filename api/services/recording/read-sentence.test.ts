@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
   const order: string[] = [];
   const inserts: Array<{ table: unknown; values: Record<string, unknown> }> = [];
   let nextId = 500;
-  const db = {
+  const methods = {
     insert: vi.fn((table: unknown) => ({
       values: vi.fn(async (values: Record<string, unknown>) => {
         inserts.push({ table, values });
@@ -29,6 +29,7 @@ const h = vi.hoisted(() => {
       return chain;
     }),
   };
+  const db = { ...methods, transaction: async <T>(persist: (tx: typeof methods) => Promise<T>) => persist(methods) };
   return {
     order, inserts, db,
     reset: () => { order.length = 0; inserts.length = 0; nextId = 500; },
@@ -68,6 +69,7 @@ vi.mock("./admission", async (importOriginal) => {
       if (h.dailyCount >= limits.daily) throw new TRPCError({ code: "FORBIDDEN", message: `(${limits.daily})` });
       return { lease: { owner: user, attempt: 1, id: 1 }, plan: planTokens(h.budget.remaining).plan };
     }),
+    completeRecording: vi.fn(async (_lease, _tokens, persist: (tx: typeof h.db) => Promise<unknown>) => persist(h.db)),
     settleRecording: vi.fn(async () => undefined),
   };
 });

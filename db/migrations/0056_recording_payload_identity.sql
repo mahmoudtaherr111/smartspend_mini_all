@@ -1,0 +1,1 @@
+ALTER TABLE `recording_requests` ADD `payload_digest` varchar(64);

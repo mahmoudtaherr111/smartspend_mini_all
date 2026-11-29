@@ -18,6 +18,7 @@ import {
   commitmentQuestions,
   commitmentScheduleItems,
   expenses,
+  ledgerCommitmentJobs,
   installmentPlans,
   scheduledCashflows,
   subscriptionCatalog,
@@ -37,6 +38,7 @@ import {
   canPayCashflow,
   createCashflow,
   settle,
+  settleMatchedPayment,
   suggestPayments,
   toScheduleRow,
   unsettle,
@@ -757,94 +759,100 @@ export async function linksForExpenses(user: CoachUser, expenseIds: number[]): P
  * link, and the save stands.
  */
 export async function matchSavedExpenses(user: CoachUser, expenseIds: number[]): Promise<CommitmentLinkResult[]> {
+  if (!expenseIds.length) return [];
+  const queued = and(eq(ledgerCommitmentJobs.userId, user.userId), eq(ledgerCommitmentJobs.userType, user.userType),
+    inArray(ledgerCommitmentJobs.expenseId, expenseIds));
   try {
-    if (!expenseIds.length) return [];
-    const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
-    const autoLink = settings.commitments_auto_link_enabled !== "false";
-    const payments = await db.select().from(expenses).where(and(
-      eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), inArray(expenses.id, expenseIds),
-    ));
-    const rows = await loadCommitments(user);
-    const active = rows.filter((row) => row.status === "active");
-    if (!payments.length || !active.length) return payments.map((payment) => ({ expenseId: payment.id, status: "none" as const }));
-    const settled = await settlementsOf(user, active.map((row) => row.id));
-    const hints = await db.select().from(commitmentHints).where(and(eq(commitmentHints.userId, user.userId), eq(commitmentHints.userType, user.userType)));
-    const catalog = await catalogFor(active.map((row) => row.catalogSlug));
-    // A payment's reading may name its commitment. Read only the owner's log rows.
-    const readings = await loadReadingLogItems(user, payments.map((payment) => payment.classificationLogId));
-    const results: CommitmentLinkResult[] = [];
-    for (const payment of payments) {
-      if (settled.some((item) => item.expenseId === payment.id)) {
-        results.push({ expenseId: payment.id, status: "none" });
-        continue;
-      }
-      const day = businessDateKey(payment.date);
-      const candidates: MatchCommitment[] = [];
-      for (const row of active) {
-        if (!canPayCashflow({ kind: row.kind, direction: row.direction, contactId: row.contactId ?? null }, payment)) continue;
-        const open = occurrences([row], settled, addDays(day, -400), addDays(day, 400), businessDateKey())
-          .filter((item) => item.status !== "paid" && item.status !== "skipped")
-          .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated }));
-        if (!open.length) continue;
-        const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
-        candidates.push({
-          id: row.id, title: row.title, kind: row.kind, contactId: row.contactId ?? null, beneficiaryName: row.beneficiaryName,
-          provider: row.provider, open,
-          aliases: brand ? [brand.name, brand.nameAr, ...brand.matchTokens] : [],
-          hints: hints.filter((hint) => hint.cashflowId === row.id).map((hint) => ({ kind: hint.kind, value: hint.value, weight: hint.weight })),
-        });
-      }
-      const magnitude = Math.abs(Number(payment.amount));
-      const read = payment.classificationLogId && readings.has(payment.classificationLogId)
-        ? readingItemFor(readings.get(payment.classificationLogId), { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
-        : null;
-      const decision = decideMatch({
-        id: payment.id, amount: magnitude, text: `${payment.description ?? ""} ${payment.rawText ?? ""}`,
-        contactId: payment.contactId ?? null, day, sender: senderOf(payment.parsedMetadata),
-        ...(read?.reading.commitmentId ? { namedCashflowId: read.reading.commitmentId } : {}),
-      }, candidates);
-      const titleOf = (id: number) => active.find((row) => row.id === id)?.title ?? "";
-      if (decision.status === "linked" && autoLink) {
-        const settlementIds: number[] = [];
-        for (const allocation of decision.allocations) {
-          const done = await settle(user, { cashflowId: allocation.cashflowId, dueDay: allocation.dueDay, expenseId: payment.id, amount: allocation.amount, matchedBy: "auto" });
-          settlementIds.push(done.id);
-        }
-        await afterLink(user, decision.cashflowId, payment.id).catch((err) => log.warn({ err, event: "commitments.learn_failed", userId: user.userId }, "Learning from a link failed"));
-        const row = active.find((item) => item.id === decision.cashflowId)!;
-        const after = await settlementsOf(user, [row.id]);
-        const [from, to] = span(row, businessDateKey());
-        const list = occurrences([row], after, from, to, businessDateKey());
-        const linked = list.find((item) => item.dueDay === decision.allocations.at(-1)!.dueDay);
-        results.push({
-          expenseId: payment.id, status: "linked", cashflowId: row.id, title: row.title, dueDays: decision.allocations.map((item) => item.dueDay),
-          number: linked?.number ?? null, total: linked?.total ?? null, remainingAmount: progressOf(row, list, businessDateKey()).remainingAmount, settlementIds,
-        });
-        continue;
-      }
-      const ask = decision.status === "linked"
-        ? [{ cashflowId: decision.cashflowId, dueDay: decision.allocations[0].dueDay, amount: decision.allocations[0].amount }]
-        : decision.status === "ask" ? decision.candidates : [];
-      if (!ask.length) {
-        results.push({ expenseId: payment.id, status: "none" });
-        continue;
-      }
-      const candidatesOut = ask.map((item) => ({ ...item, title: titleOf(item.cashflowId) }));
-      await db.insert(commitmentQuestions).values({
-        userId: user.userId, userType: user.userType, kind: "link", dedupeKey: `link:${payment.id}`, expenseId: payment.id,
-        candidates: candidatesOut,
-      // Asked once: a sweep that meets the payment again leaves an answered question as it is.
-      }).onDuplicateKeyUpdate({ set: { kind: "link" } });
-      const [question] = await db.select({ id: commitmentQuestions.id }).from(commitmentQuestions).where(and(
-        eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.dedupeKey, `link:${payment.id}`),
-      )).limit(1);
-      results.push({ expenseId: payment.id, status: "ask", questionId: question?.id, candidates: candidatesOut });
-    }
+    const results = await matchPayments(user, expenseIds);
+    await db.delete(ledgerCommitmentJobs).where(queued);
     return results;
   } catch (err) {
     log.warn({ err, event: "commitments.match_failed", userId: user.userId }, "Matching saved payments failed");
-    return expenseIds.map((expenseId) => ({ expenseId, status: "none" as const }));
+    await db.update(ledgerCommitmentJobs).set({ nextAttemptAt: new Date(Date.now() + 120_000) }).where(queued).catch(() => undefined);
+    return expenseIds.map(expenseId => ({ expenseId, status: "none" as const }));
   }
+}
+
+async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<CommitmentLinkResult[]> {
+  const settings = await getSystemSettings();
+  const autoLink = settings.commitments_auto_link_enabled !== "false";
+  const payments = await db.select().from(expenses).where(and(
+    eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), inArray(expenses.id, expenseIds),
+  ));
+  const rows = await loadCommitments(user);
+  const active = rows.filter((row) => row.status === "active");
+  if (!payments.length || !active.length) return payments.map((payment) => ({ expenseId: payment.id, status: "none" as const }));
+  const settled = await settlementsOf(user, active.map((row) => row.id));
+  const hints = await db.select().from(commitmentHints).where(and(eq(commitmentHints.userId, user.userId), eq(commitmentHints.userType, user.userType)));
+  const catalog = await catalogFor(active.map((row) => row.catalogSlug));
+  // A payment's reading may name its commitment. Read only the owner's log rows.
+  const readings = await loadReadingLogItems(user, payments.map((payment) => payment.classificationLogId));
+  const results: CommitmentLinkResult[] = [];
+  for (const payment of payments) {
+    if (settled.some((item) => item.expenseId === payment.id)) {
+      results.push({ expenseId: payment.id, status: "none" });
+      continue;
+    }
+    const day = businessDateKey(payment.date);
+    const candidates: MatchCommitment[] = [];
+    for (const row of active) {
+      if (!canPayCashflow({ kind: row.kind, direction: row.direction, contactId: row.contactId ?? null }, payment)) continue;
+      const open = occurrences([row], settled, addDays(day, -400), addDays(day, 400), businessDateKey())
+        .filter((item) => item.status !== "paid" && item.status !== "skipped")
+        .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated }));
+      if (!open.length) continue;
+      const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
+      candidates.push({
+        id: row.id, title: row.title, kind: row.kind, contactId: row.contactId ?? null, beneficiaryName: row.beneficiaryName,
+        provider: row.provider, open,
+        aliases: brand ? [brand.name, brand.nameAr, ...brand.matchTokens] : [],
+        hints: hints.filter((hint) => hint.cashflowId === row.id).map((hint) => ({ kind: hint.kind, value: hint.value, weight: hint.weight })),
+      });
+    }
+    const magnitude = Math.abs(Number(payment.amount));
+    const appliedReading = (payment.parsedMetadata as { reading?: { superseded?: boolean } } | null)?.reading;
+    const read = appliedReading && !appliedReading.superseded && payment.classificationLogId && readings.has(payment.classificationLogId)
+      ? readingItemFor(readings.get(payment.classificationLogId), { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
+      : null;
+    const decision = decideMatch({
+      id: payment.id, amount: magnitude, text: `${payment.description ?? ""} ${payment.rawText ?? ""}`,
+      contactId: payment.contactId ?? null, day, sender: senderOf(payment.parsedMetadata),
+      ...(read?.reading.commitmentId ? { namedCashflowId: read.reading.commitmentId } : {}),
+    }, candidates);
+    const titleOf = (id: number) => active.find((row) => row.id === id)?.title ?? "";
+    if (decision.status === "linked" && autoLink) {
+      const settlementIds = await settleMatchedPayment(user, decision.cashflowId, payment.id, decision.allocations);
+      await afterLink(user, decision.cashflowId, payment.id).catch((err) => log.warn({ err, event: "commitments.learn_failed", userId: user.userId }, "Learning from a link failed"));
+      const row = active.find((item) => item.id === decision.cashflowId)!;
+      const after = await settlementsOf(user, [row.id]);
+      const [from, to] = span(row, businessDateKey());
+      const list = occurrences([row], after, from, to, businessDateKey());
+      const linked = list.find((item) => item.dueDay === decision.allocations.at(-1)!.dueDay);
+      results.push({
+        expenseId: payment.id, status: "linked", cashflowId: row.id, title: row.title, dueDays: decision.allocations.map((item) => item.dueDay),
+        number: linked?.number ?? null, total: linked?.total ?? null, remainingAmount: progressOf(row, list, businessDateKey()).remainingAmount, settlementIds,
+      });
+      continue;
+    }
+    const ask = decision.status === "linked"
+      ? [{ cashflowId: decision.cashflowId, dueDay: decision.allocations[0].dueDay, amount: decision.allocations[0].amount }]
+      : decision.status === "ask" ? decision.candidates : [];
+    if (!ask.length) {
+      results.push({ expenseId: payment.id, status: "none" });
+      continue;
+    }
+    const candidatesOut = ask.map((item) => ({ ...item, title: titleOf(item.cashflowId) }));
+    await db.insert(commitmentQuestions).values({
+      userId: user.userId, userType: user.userType, kind: "link", dedupeKey: `link:${payment.id}`, expenseId: payment.id,
+      candidates: candidatesOut,
+    // Asked once: a sweep that meets the payment again leaves an answered question as it is.
+    }).onDuplicateKeyUpdate({ set: { kind: "link" } });
+    const [question] = await db.select({ id: commitmentQuestions.id }).from(commitmentQuestions).where(and(
+      eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.dedupeKey, `link:${payment.id}`),
+    )).limit(1);
+    results.push({ expenseId: payment.id, status: "ask", questionId: question?.id, candidates: candidatesOut });
+  }
+  return results;
 }
 
 /**

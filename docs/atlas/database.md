@@ -15,7 +15,7 @@ Foreign-key constraints declared in the schema: **0**. Every relationship below 
 | `A` | Identity & Config | Forever | MySQL; small; cached aggressively in Redis with explicit invalidation | 31 |
 | `B` | Core Ledger | Forever | MySQL; narrow hot table; covering indexes; never auto-deleted | 2 |
 | `C` | Derived / Rollup | Forever (cheap) | MySQL; tiny; rebuildable from B at any time | 17 |
-| `D` | Operational / Ephemeral | Minutes -> days | Redis primary, MySQL as durable fallback/audit | 12 |
+| `D` | Operational / Ephemeral | Minutes -> days | Redis primary, MySQL as durable fallback/audit | 13 |
 | `E` | Telemetry / Logs | 30–365 days | MySQL; chunk-pruned on a schedule, rolled up before deletion | 20 |
 | `F` | AI Memory | Forever (items), rebuildable (vectors) | Text/metadata in MySQL; vectors in vector store or quantized binary | 6 |
 | `G` | Conversation | 90 days raw | MySQL raw for a window, then summarized and pruned | 2 |
@@ -107,8 +107,9 @@ Sessions, challenges, OTPs, pending actions
 | `capture_ai_reservations` | `captureAiReservations` | 10 | 3 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/lib/capture/admission.ts` | `api/jobs/data-retention-job.ts`, `api/lib/capture/admission.ts`, `api/services/user-purge-service.ts` |
 | `commitment_questions` | `commitmentQuestions` | 13 | 2 | `user_id` + `user_type` | `cashflow → scheduled_cashflows`, `expense → expenses`, `localUser → local_users`, `oauthUser → users` | `api/services/coach/commitments.ts` | `api/services/coach/commitments.ts`, `api/services/user-purge-service.ts` |
 | `in_app_notifications` | `inAppNotifications` | 8 | 2 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/profile-router.ts`, `api/services/admin-alerts.ts` | `api/lib/capture/care.ts`, `api/lib/capture/intake.ts`, `api/notification-engine.ts`, `api/profile-router.ts`, `api/services/admin-alerts.ts`, `api/services/coach/plans.ts`, `api/services/coach/reminders.ts`, `api/services/user-purge-service.ts`, `api/support-router.ts` |
+| `ledger_commitment_jobs` | `ledgerCommitmentJobs` | 4 | 2 | `user_id` + `user_type` | `expense → expenses`, `localUser → local_users`, `oauthUser → users` | `api/services/coach/reminders.ts` | `api/services/coach/commitments.ts`, `api/services/ledger-writer.ts`, `api/services/user-purge-service.ts` |
 | `pending_clarifications` | `pendingClarifications` | 9 | 3 | `user_id` + `user_type` | `expense → expenses`, `localUser → local_users`, `oauthUser → users` | `api/admin-router.ts`, `api/expense-router.ts`, `api/services/action-runtime/chat-recording.ts`, `api/services/voice/app-calls.ts`, `api/services/voice/brain/tools/reports.ts` | `api/admin-router.ts`, `api/chat-router.ts`, `api/expense-router.ts`, `api/jobs/data-retention-job.ts`, `api/services/action-runtime/chat-recording.ts`, `api/services/recording/read-sentence.ts`, `api/services/user-purge-service.ts`, `api/services/voice/app-calls.ts` |
-| `recording_requests` | `recordingRequests` | 14 | 3 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/recording/admission.ts` | `api/jobs/data-retention-job.ts`, `api/services/recording/admission.ts`, `api/services/user-purge-service.ts` |
+| `recording_requests` | `recordingRequests` | 15 | 3 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/services/recording/admission.ts` | `api/jobs/data-retention-job.ts`, `api/services/recording/admission.ts`, `api/services/user-purge-service.ts` |
 | `sessions` | `sessions` | 9 | 3 | `user_id` + `user_type` | `localUser → local_users`, `oauthUser → users` | `api/admin-console-router.ts`, `api/admin-router.ts`, `api/lib/access-control.ts`, `api/lib/session-validation.ts`, `api/session-router.ts` | `api/lib/access-control.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts` |
 | `whatsapp_otp_codes` | `whatsappOtpCodes` | 7 | 1 | — | — | `api/services/phone-challenge.ts` | `api/services/phone-challenge.ts` |
 
@@ -293,6 +294,9 @@ chat_messages and conversation threads
 | `in_app_notifications` | `oauthUser` | one | `users` | `user_id` |
 | `installment_plans` | `localUser` | one | `local_users` | `user_id` |
 | `installment_plans` | `oauthUser` | one | `users` | `user_id` |
+| `ledger_commitment_jobs` | `expense` | one | `expenses` | `expense_id` |
+| `ledger_commitment_jobs` | `localUser` | one | `local_users` | `user_id` |
+| `ledger_commitment_jobs` | `oauthUser` | one | `users` | `user_id` |
 | `local_users` | `adClicks` | many | `ad_clicks` | — |
 | `local_users` | `aiActionAuditLogs` | many | `ai_action_audit_logs` | — |
 | `local_users` | `aiActionMemory` | many | `ai_action_memory` | — |
