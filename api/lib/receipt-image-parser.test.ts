@@ -145,12 +145,12 @@ describe("receipt-image-parser", () => {
     expect(createLedgerEntry).not.toHaveBeenCalled();
   });
 
-  it("reserves the second call from the image budget after the paid vision call", async () => {
+  it("refuses before paying for the image when the balance cannot also cover reading it", async () => {
     vi.mocked(assertAiBudget).mockResolvedValueOnce({ used: 49_000, limit: 50_000, remaining: 1000, plan: "pro", perRequestMax: 1500 });
-    generateContent.mockResolvedValueOnce(visionResponse());
 
     await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(trackAiTokens.mock.calls.map(([, tokens, channel]) => [tokens, channel])).toEqual([[300, "image"]]);
+    expect(generateContent).not.toHaveBeenCalled();
+    expect(trackAiTokens).not.toHaveBeenCalled();
     expect(executeLlmChain).not.toHaveBeenCalled();
     expect(createLedgerEntry).not.toHaveBeenCalled();
   });

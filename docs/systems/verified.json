@@ -254,7 +254,7 @@
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
         "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
-        "api/image-router.ts": "752c311867d3",
+        "api/image-router.ts": "6660ef3129e6",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
         "api/lib/amount-linker.ts": "23fb47c27442",
@@ -331,9 +331,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 b892328a",
-      "arabic": "430ba2d56578",
-      "arabicChecked": "2026-11-29 b892328a"
+      "checked": "2026-11-29 8c2c8a88",
+      "arabic": "67a49e8b6d1c",
+      "arabicChecked": "2026-11-29 8c2c8a88"
     },
     "insights": {
       "files": {

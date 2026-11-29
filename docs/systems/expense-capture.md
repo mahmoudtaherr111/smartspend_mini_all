@@ -20,6 +20,8 @@ when it is unsure, and the writes that put items in the ledger.
 - Vision extracts literal receipt text, an Egyptian-pound total and the text that supports it. The same
   Understanding reader classifies the evidence and reconciles it with the total. Mixed or inconsistent baskets
   stay in review; the first item's purpose cannot label the total. Old OCR hints are accepted on the wire.
+  Before the image is paid for, the balance must cover both calls: the image and one reading's reservation
+  (`ordinaryReadingReserve`).
 - The bank reader owns the event identity, amount and direction. A free-text answer about purpose uses
   Understanding to classify that owned payment. A deliberate category selection bypasses model inference.
 - The shared writer applies the ledger movement, stores the item and updates its downstream effects. A confirmed

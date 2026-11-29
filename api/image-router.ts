@@ -5,6 +5,7 @@ import { env } from "./lib/env";
 import {
   loadSystemConfig,
   assertAiBudget,
+  assertAiBudgetRemaining,
   clampOutputTokens,
   trackAiTokens,
   asPlan,
@@ -21,7 +22,7 @@ import {
 import { verifyImageMagicBytes } from "./lib/image-magic-bytes";
 import { mapModelName } from "./lib/model-mapper";
 import { recordGeminiCall, recordModelCalls } from "./lib/ai-ledger";
-import { budgetReading } from "./services/recording/read-sentence";
+import { budgetReading, ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { loadReadingContext } from "./lib/understanding/context";
 import { understand, UnderstandingUnavailableError } from "./lib/understanding/engine";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
@@ -121,6 +122,9 @@ export const imageRouter = router({
         budget.remaining,
         estimated,
       );
+      // Both calls before paying for the first: the image, then reading its text as a recording. Without this the
+      // image was paid for and the reading could still be refused for lack of balance.
+      assertAiBudgetRemaining(budget, estimated + maxTokens + ordinaryReadingReserve(cfg, budget.perRequestMax));
 
       const image = {
         imageBase64: input.imageBase64,
