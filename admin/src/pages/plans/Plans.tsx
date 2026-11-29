@@ -43,7 +43,7 @@ const AI_LIMITS: Row[] = [
   { kind: "number", label: "أطول رد في فهم الجملة", key: (plan) => `${plan}_max_per_request`, unit: "توكن" },
   { kind: "number", label: "طلبات ذكاء في الدقيقة", hint: "حماية من حد بيبعت طلبات ورا بعض.", key: (plan) => `burst_limit_per_minute_${plan}`, unit: "طلب" },
   { kind: "number", label: "رسايل الشات في اليوم", key: (plan) => `chatbot_daily_limit_${plan}`, unit: "رسالة" },
-  { kind: "number", label: "أطول رد في الشات", key: (plan) => `chatbot_max_tokens_${plan}`, unit: "توكن" },
+  { kind: "number", label: "أطول رد في الشات", hint: "ده السقف الفعلي للرد، لحد 1,200 توكن (سقف الأمان). 0 = حد الباقة الافتراضي.", key: (plan) => `chatbot_max_tokens_${plan}`, unit: "توكن" },
   { kind: "number", label: "أطول رد في قراية الفاتورة", hint: "0 = الميزة مقفولة.", key: (plan) => `image_max_tokens_${plan}`, unit: "توكن" },
   { kind: "number", label: "أطول رد في تحليل الهدف", key: (plan) => `goal_max_tokens_${plan}`, unit: "توكن" },
   { kind: "number", label: "أطول رد في اقتراحات البيزنس", key: (plan) => `business_max_tokens_${plan}`, unit: "توكن" },

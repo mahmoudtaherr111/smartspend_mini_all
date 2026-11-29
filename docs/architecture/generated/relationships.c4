@@ -1206,6 +1206,7 @@ model {
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.chat_messages
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.local_users

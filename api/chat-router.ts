@@ -35,6 +35,7 @@ import {
 } from "./lib/settings-cache";
 import { eq, and, desc, sql, gte, lt } from "drizzle-orm";
 import { businessDayRange } from "./lib/app-time";
+import { planNumber } from "../contracts/plan-features";
 import {
   AI_RESPONSE_SCHEMA_VERSION,
   embeddingApiCallsFromCacheHits,
@@ -177,9 +178,9 @@ async function loadChatConfig(plan: string): Promise<{
     baseUrl: first?.baseUrl ?? GEMINI_OPENAI_BASE,
     model: first?.model ?? "",
     maxTokens: {
-      free: parseInt(s.chatbot_max_tokens_free || "1000"),
-      pro: parseInt(s.chatbot_max_tokens_pro || "3000"),
-      ultra: parseInt(s.chatbot_max_tokens_ultra || "5000"),
+      free: planNumber(s, "free", "chatbot_max_tokens"),
+      pro: planNumber(s, "pro", "chatbot_max_tokens"),
+      ultra: planNumber(s, "ultra", "chatbot_max_tokens"),
     },
     dailyLimits: {
       free: parseInt(s.chatbot_daily_limit_free || "20"),
@@ -646,6 +647,8 @@ export const chatRouter = router({
         intentKind: routedIntent.kind,
         role: user.role,
         settings: config.settings,
+        // The console's «أطول رد في الشات» is the cap, under the chat's hard ceiling.
+        replyCap: config.maxTokens[plan],
       });
       const rollout = resolveAIRollout({
         userId: user.id,
@@ -694,7 +697,7 @@ export const chatRouter = router({
               message: mixedRead.question, conversationId: base.conversationId,
             }, {
               apiKey: config.apiKey, baseUrl: config.baseUrl, model: config.model, protocol: config.protocol,
-              fallbacks: config.fallbacks, maxTokens: Math.min(chatPolicy.maxOutputTokens, config.maxTokens[plan] || chatPolicy.maxOutputTokens),
+              fallbacks: config.fallbacks, maxTokens: chatPolicy.maxOutputTokens,
             });
             if (result.llmUsage) {
               await recordAiLedger({
@@ -1102,10 +1105,7 @@ export const chatRouter = router({
       }
 
       let kernelFailed = false;
-      const effectiveMaxTokens = Math.min(
-        chatPolicy.maxOutputTokens,
-        config.maxTokens[plan] || chatPolicy.maxOutputTokens,
-      );
+      const effectiveMaxTokens = chatPolicy.maxOutputTokens;
       const kernelPrimary = aiKernelActive
         ? await runAIKernelActive(kernelRequest, {
             apiKey: config.apiKey,

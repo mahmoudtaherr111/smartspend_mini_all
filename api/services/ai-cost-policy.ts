@@ -39,6 +39,16 @@ export interface AICostPolicyInput {
   intentKind?: AIIntentKind | string | null;
   role?: string | null;
   settings?: Record<string, unknown>;
+  /**
+   * The admin's own reply cap for this channel and plan (the chat's `chatbot_max_tokens_<plan>`): it replaces the
+   * built-in output budget, held only under the channel's hard ceiling (`replyCeiling`).
+   */
+  replyCap?: number;
+}
+
+/** The most a reply may take on a channel whatever the admin sets: the console shows it beside the setting. */
+export function replyCeiling(channel: AICostChannel): number {
+  return HARD_CAPS[channel].maxOutputTokens;
 }
 
 export interface AICostPolicy extends TokenBudget {
@@ -438,14 +448,16 @@ export function resolveAICostPolicy(input: AICostPolicyInput): AICostPolicy {
       base.maxInputTokens,
       caps.maxInputTokens,
     ),
-    maxOutputTokens: overrideBudgetValue(
-      input.settings,
-      channel,
-      plan,
-      "max_output",
-      base.maxOutputTokens,
-      caps.maxOutputTokens,
-    ),
+    maxOutputTokens: input.replyCap !== undefined && Number.isFinite(input.replyCap) && input.replyCap > 0
+      ? clamp(Math.floor(input.replyCap), 1, caps.maxOutputTokens)
+      : overrideBudgetValue(
+          input.settings,
+          channel,
+          plan,
+          "max_output",
+          base.maxOutputTokens,
+          caps.maxOutputTokens,
+        ),
     maxFactTokens: overrideBudgetValue(
       input.settings,
       channel,

@@ -274,8 +274,9 @@ an expense and a budget an action created, newest first, each once).
 ## Known issues
 Checked against the code; each one names where it lives.
 1. **Gap.** No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the
-   chat. The model id skips `mapModelName` (golden rule 9), the `chatbot_max_tokens_<plan>` settings are read but do
-   not limit replies, and the retry time in the daily-limit error is counted to the server's midnight.
+   chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to
+   the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of
+   `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).
 2. **Debt.** The Qdrant, quantized on-disk and in-memory vector stores exported by `api/services/ai-memory/index.ts` are
    used only by tests, and embedding calls do not reach the AI cost ledger (the providers report no token counts; Google's
    free tier does not bill them).

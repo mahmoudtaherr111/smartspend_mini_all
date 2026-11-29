@@ -46,7 +46,8 @@ export const PLAN_NUMBER_DEFAULTS = {
   goals_active_limit: { free: 3, pro: 0, ultra: 0 },
   burst_limit_per_minute: { free: 20, pro: 60, ultra: 100 },
   chatbot_daily_limit: { free: 20, pro: 200, ultra: 999999 },
-  chatbot_max_tokens: { free: 1000, pro: 3000, ultra: 5000 },
+  // What a chat reply really took before the console's value became the cap (the cost policy's 350/600/900).
+  chatbot_max_tokens: { free: 350, pro: 600, ultra: 900 },
   image_max_tokens: { free: 0, pro: 1500, ultra: 2500 },
   goal_max_tokens: { free: 300, pro: 1800, ultra: 3500 },
   business_max_tokens: { free: 1024, pro: 2048, ultra: 4096 },

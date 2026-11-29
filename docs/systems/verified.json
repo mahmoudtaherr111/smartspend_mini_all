@@ -79,7 +79,7 @@
     "ai-center": {
       "files": {
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "4eee012bf959",
+        "api/chat-router.ts": "67bc9c6b72ac",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -133,9 +133,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-11-29 26f8bf03",
-      "arabic": "6a1fdc321b8e",
-      "arabicChecked": "2026-11-29 26f8bf03"
+      "checked": "2026-11-29 fa5cb2a5",
+      "arabic": "59463355797a",
+      "arabicChecked": "2026-11-29 fa5cb2a5"
     },
     "ai-platform": {
       "files": {
@@ -160,11 +160,11 @@
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
-        "api/services/ai-cost-policy.ts": "3185b204f24e"
+        "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-11-29 74b40f09",
-      "arabic": "aaaf5d3352fa",
-      "arabicChecked": "2026-11-29 74b40f09"
+      "checked": "2026-11-29 fa5cb2a5",
+      "arabic": "1fedae1d8fbf",
+      "arabicChecked": "2026-11-29 fa5cb2a5"
     },
     "bank-messages": {
       "files": {
@@ -526,7 +526,7 @@
         "contracts/expense-save.ts": "253785b79850",
         "contracts/ledger-movement.ts": "5bde6df7b14d",
         "contracts/notification-types.ts": "65ab2d76c494",
-        "contracts/plan-features.ts": "7d5d4dadb7aa",
+        "contracts/plan-features.ts": "04847a094680",
         "contracts/plans.ts": "371c028a6907",
         "contracts/profile-fields.ts": "5bf4f78b90e6",
         "contracts/taxonomy.ts": "a3dce5fc7e33",
@@ -538,9 +538,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-29 1b68638c",
+      "checked": "2026-11-29 fa5cb2a5",
       "arabic": "afa1a3775bc1",
-      "arabicChecked": "2026-11-29 1b68638c"
+      "arabicChecked": "2026-11-29 fa5cb2a5"
     },
     "voice-calls": {
       "files": {

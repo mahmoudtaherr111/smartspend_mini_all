@@ -144,6 +144,8 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   counts is the chat, receipts, goals, reports and business suggestions. An admin's reset
   (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id; for the rest
   of that month only later rows count. Ids, not times, mark it, since the ledger's clock and the server's may differ.
+- A chat reply's cap is the admin's `chatbot_max_tokens_<plan>` (350, 600 and 900 by default), under the chat's hard
+  ceiling (`replyCeiling` in `api/services/ai-cost-policy.ts`).
 - A recording's reply cap is `recordingOutputCap`: Free and Pro share the larger of their two caps, Ultra keeps its own.
 - The per-request ceiling is the admin's `<plan>_max_per_request` (or the report, image, goal and `business_max_tokens_<plan>` settings),
   and then a hard ceiling per plan and channel in the code that the admin's value can only lower (including a 2,048-token ceiling on Free for `business` so turning `feature_business_free` on in the console works).
