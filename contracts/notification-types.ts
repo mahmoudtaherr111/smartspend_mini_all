@@ -43,6 +43,7 @@ export function notificationType(type: string): NotificationTypeInfo {
 const LEGACY_DESTINATIONS: Record<string, string> = {
   "/": NOTIFICATION_CENTER_PATH,
   "/#budget": STATS_BUDGETS,
+  "/admin": NOTIFICATION_CENTER_PATH,
   "/settings/security?highlight=1": NOTIFICATION_TYPES.biometric_suggestion.destination,
   "/settings?tab=passkeys": NOTIFICATION_TYPES.biometric_suggestion.destination,
 };
@@ -54,6 +55,9 @@ const LEGACY_DESTINATIONS: Record<string, string> = {
 export function resolveNotificationTarget(actionUrl: string | null | undefined): string {
   const raw = String(actionUrl ?? "").trim();
   if (!raw.startsWith("/") || raw.startsWith("//")) return NOTIFICATION_CENTER_PATH;
+  if (raw === "/admin" || raw.startsWith("/admin/") || raw.startsWith("/admin?")) {
+    return NOTIFICATION_CENTER_PATH;
+  }
   return LEGACY_DESTINATIONS[raw] ?? raw;
 }
 

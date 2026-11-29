@@ -96,7 +96,7 @@ export function extractEnv(files: string[], contextFor: ContextFor, warnings: st
 
   for (const file of files) {
     const ctx = contextFor(file);
-    const isFrontend = file.startsWith("src/");
+    const isFrontend = file.startsWith("src/") || file.startsWith("admin/");
     const envLocals = envLocalsFor(ctx);
     for (const access of ctx.sf.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression)) {
       const owner = access.getExpression().getText();

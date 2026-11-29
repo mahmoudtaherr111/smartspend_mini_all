@@ -2,12 +2,13 @@
  * ─── SmartSpend Backend — Standalone Server ───────────────────────────────────
  *
  * Use this entry point when deploying the backend SEPARATELY from the frontend.
- * The frontend (src/) should be deployed independently and set VITE_API_URL to
- * point to this server's public URL (e.g. https://api.smartspend.app).
+ * Both the isolated PWA (src/) and the standalone Admin Dashboard (admin/)
+ * should be deployed independently and set VITE_API_URL to point to this server.
  *
- * This file is a clean standalone wrapper around the unified Hono app in boot.ts.
- * It mounts all routes, webhooks, SSE, crons, and attaches the WebSocket server
- * for live voice calls.
+ * This file mounts the pure API Hono app via createApp({ serveWebApp: false }):
+ * no static HTML/PWA fallback, no PWA script CSP hashing, and JSON 404 on
+ * unmatched routes, while attaching all API routes, webhooks, SSE, crons,
+ * and the /api/voice/v2 WebSocket handler.
  *
  * Usage:
  *   npm run backend:dev   → development with hot-reload via tsx watch
@@ -19,9 +20,11 @@ import "dotenv/config";
 import { serve } from "@hono/node-server";
 import { createVoiceUpgradeHandler } from "./services/voice/gateway";
 import { createVoiceAppCalls } from "./services/voice/app-calls";
-import { app, isAllowedWebSocketOrigin } from "./boot";
+import { createApp, isAllowedWebSocketOrigin } from "./boot";
 import { appRouter } from "./router";
 import { env } from "./lib/env";
+
+const app = createApp({ serveWebApp: false });
 
 // Prevent DoS from unhandled promise rejections / uncaught exceptions crashing the process
 process.on("uncaughtException", (err) => {

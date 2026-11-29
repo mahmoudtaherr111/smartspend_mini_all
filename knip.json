@@ -2,6 +2,9 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "src/components/ui/**/*.{ts,tsx}",
+    "admin/src/main.tsx",
+    "admin/vite.config.ts",
+    "admin/src/components/ui/**/*.{ts,tsx}",
     "api/router.ts",
     "api/qa/**/*.ts",
     "api/scripts/**/*.ts",
@@ -11,7 +14,7 @@
     "tests/e2e/**/*.spec.ts"
   ],
   "project": [
-    "{api,src,db,contracts,scripts,tests}/**/*.{ts,tsx,mts,mjs,cjs}"
+    "{api,src,admin,db,contracts,scripts,tests}/**/*.{ts,tsx,mts,mjs,cjs}"
   ],
   "vitest": {
     "config": [

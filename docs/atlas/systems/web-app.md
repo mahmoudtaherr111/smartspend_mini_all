@@ -32,7 +32,6 @@ flowchart LR
   ext_capacitor{{"Capacitor native shell"}}
   ext_firebase{{"Firebase"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
-  sys_admin[["Admin console, support and growth tools (system)"]]
   sys_ai_center[["AI Center (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
@@ -53,7 +52,6 @@ flowchart LR
   mod_web_pages --> mod_web_shell
   mod_web_pages --> mod_web_ui_kit
   mod_web_pages --> sys_accounts
-  mod_web_pages --> sys_admin
   mod_web_pages --> sys_ai_center
   mod_web_pages --> sys_expense_capture
   mod_web_pages --> sys_money
@@ -84,9 +82,9 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `web-growth` — Ads and SEO UI | The ad banner and SEO meta tags. | 2 |
-| `web-hooks` — Web hooks | React hooks for auth, admin, plan and ads data, push notifications, PWA lifecycle, biometrics, navigation, keyboard and haptics. | 21 |
+| `web-hooks` — Web hooks | React hooks for auth, admin, plan and ads data, push notifications, PWA lifecycle, biometrics, navigation, keyboard and haptics. | 20 |
 | `web-lib` — Web utilities | Client utilities (back-button handling, biometric auth, client rules engine, image compression, financial taxonomy, query persistence, transaction display), src/types and loose files at the root of src/. | 11 |
-| `web-pages` — Web pages | Route-level page components lazy-loaded by src/App.tsx. | 17 |
+| `web-pages` — Web pages | Route-level page components lazy-loaded by src/App.tsx. | 16 |
 | `web-shared` — Shared web components | Shell components at the root of src/components: sidebar, notification bell, onboarding card, product tour and loading skeleton. | 5 |
 | `web-shell` — Web app shell | Entry point, providers, layout, route guards and PWA or native integration. | 24 |
 | `web-ui-kit` — UI primitives | shadcn and Radix UI primitives in src/components/ui/. | 55 |
@@ -114,9 +112,9 @@ _None._
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Live voice assistant](voice-calls.md).
+Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Live voice assistant](voice-calls.md).
 
 ## Environment variables
 
@@ -139,7 +137,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/web-app.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>123 files and declarations</summary>
+<details><summary>122 files and declarations</summary>
 
 - `src/App.tsx`
 - `src/components/NotificationBell.tsx`
@@ -214,7 +212,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `src/components/ui/toggle.tsx`
 - `src/components/ui/tooltip.tsx`
 - `src/hooks/use-mobile.ts`
-- `src/hooks/useAdmin.ts`
 - `src/hooks/useAds.ts`
 - `src/hooks/useAppResume.ts`
 - `src/hooks/useAuth.ts`

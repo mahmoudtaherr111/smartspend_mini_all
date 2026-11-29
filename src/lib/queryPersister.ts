@@ -23,8 +23,8 @@ export type OfflineIdentity = QueryCacheUser & {
    * does not watch the shell render as free for the length of a mobile round
    * trip. This is presentation state only: every paid route still runs through
    * `proProcedure` / `ultraProcedure` on the server, so a tampered snapshot
-   * buys nothing but a redraw. `role` is deliberately NOT stored — the admin
-   * surface stays behind a verified session (see `AdminRoute`).
+   * buys nothing but a redraw. `role` is deliberately NOT stored — the
+   * standalone Admin Dashboard lives outside the consumer PWA.
    */
   plan?: "free" | "pro" | "ultra";
   savedAt: number;

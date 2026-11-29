@@ -408,9 +408,9 @@
     {
       "id": "web-admin",
       "title": "Admin UI",
-      "description": "Admin console tabs: ads, audit log, raw SMS, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.",
+      "description": "Standalone Admin Dashboard (admin/ -> dist/admin): dashboard, users, support, ads, audit log, capture catalog/numbers, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.",
       "paths": [
-        "src/components/admin/**"
+        "admin/src/**"
       ]
     },
     {

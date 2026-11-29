@@ -141,7 +141,7 @@
       "clusters": ["web-admin"],
       "routers": ["admin", "ads", "seo", "support", "analytics"],
       "procedures": ["export.allUsers"],
-      "pages": ["Admin", "Support"]
+      "pages": ["Support"]
     },
     {
       "id": "ai-platform",

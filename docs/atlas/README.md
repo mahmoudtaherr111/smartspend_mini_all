@@ -35,12 +35,12 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | HTTP routes (outside tRPC) | 5 |
 | WebSocket upgrade prefixes | 2 |
 | Scheduled jobs | 18 |
-| Browser routes | 18 |
-| Lazy-loaded pages | 17 |
-| Runtime source files | 516 |
+| Browser routes | 17 |
+| Lazy-loaded pages | 16 |
+| Runtime source files | 536 |
 | Clusters | 46 |
 | External systems in use | 18 |
-| Validated server env vars | 51 |
+| Validated server env vars | 53 |
 | Systems | 13 |
 
 ## Generator warnings

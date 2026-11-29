@@ -1,6 +1,7 @@
 type OriginConfig = {
   APP_URL?: string;
   FRONTEND_URL?: string;
+  ADMIN_URL?: string;
   ALLOWED_ORIGINS?: string;
   NODE_ENV?: string;
   PORT?: string;
@@ -37,6 +38,7 @@ export function createOriginPolicy(config: OriginConfig) {
   const origins = [
     config.APP_URL,
     config.FRONTEND_URL,
+    config.ADMIN_URL,
     ...(config.ALLOWED_ORIGINS?.split(",") ?? []),
   ]
     .map((value) => value?.trim())
@@ -48,7 +50,7 @@ export function createOriginPolicy(config: OriginConfig) {
   // blank page even though the HTML itself is served successfully.
   const localPorts =
     config.NODE_ENV === "development"
-      ? new Set(["3000", "5173", config.PORT || "3000"])
+      ? new Set(["3000", "5173", "5174", config.PORT || "3000"])
       : new Set([config.PORT || "3000"]);
   for (const port of localPorts) {
     for (const host of ["localhost", "127.0.0.1", "[::1]"]) {

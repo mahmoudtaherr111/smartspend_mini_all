@@ -16,7 +16,7 @@ is off, so nothing is captured until the closed beta.
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Capture catalog | `api/lib/capture/catalog.ts`, tables `capture_sources` and `subscription_catalog`; `capture.sources` in `api/capture-router.ts`; `captureAdmin.*` in `api/capture-admin-router.ts`; the console's رسايل البنوك section (`src/components/admin/capture/AdminCaptureTab.tsx#AdminCaptureTab`) | Which banks, wallets and apps are read, and which subscriptions card charges are recognised as ([decision 0024](../decisions/0024-capture-catalog.md)) |
+| Capture catalog | `api/lib/capture/catalog.ts`, tables `capture_sources` and `subscription_catalog`; `capture.sources` in `api/capture-router.ts`; `captureAdmin.*` in `api/capture-admin-router.ts`; the console's رسايل البنوك section (`admin/src/components/capture/AdminCaptureTab.tsx#AdminCaptureTab`) | Which banks, wallets and apps are read, and which subscriptions card charges are recognised as ([decision 0024](../decisions/0024-capture-catalog.md)) |
 | Intake routes | `api/capture-v1-routes.ts` (`POST /api/capture/v1/signals`, `GET /api/capture/v1/config`, `POST /api/capture/v1/actions`), shapes in `contracts/capture-intake.ts` | What phones call with a device token: send signals, read the config, answer a notification's button |
 | Intake | `api/lib/capture/intake.ts` (`gateSignal`, `ingestSignals`, `suggestLedgerEntry`, `buildNotice`, `answerSignal`) | The server's filter, what is kept of a signal, where it would be filed, the notice, and the answer through the ledger writer |
 | Devices and consent | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`; `capture.registerDevice`, `capture.devices`, `capture.revokeDevice`, `capture.status`, `capture.setConsent` | The device tokens and what the user agreed to |
@@ -25,7 +25,7 @@ is off, so nothing is captured until the closed beta.
 | Model reader | `api/lib/capture/ai-reader.ts#readMessageWithModel` | Layer two: the model the admin chose for bank messages reads one message, behind a switch, the plan budget and a daily cost cap ([below](#the-model-reader-not-connected-yet)) |
 | Reply contract | `api/lib/sms-ai-contract.ts` | What the model is asked, the reply schema, the checks a reply must pass, and `SmsParseResult`, a reply in the ledger's terms |
 | Redaction | `api/lib/anonymizer.ts#redactWithFindings` | Removes card and account digits, IBANs, phones, references, e-mails, codes and people's names before the text leaves for a model |
-| Admin controls | the `sms` purpose in the AI providers screen (`contracts/ai-models.ts`); `sms_ai_enabled` and `sms_ai_daily_cost_cap_usd` in `src/components/admin/settings/AdminSmsAiSection.tsx`; `capture_enabled` in `system_settings` | Which provider and model read messages, the switch that stops the model, the daily cost cap in USD, and the switch that opens capture |
+| Admin controls | the `sms` purpose in the AI providers screen (`contracts/ai-models.ts`); `sms_ai_enabled` and `sms_ai_daily_cost_cap_usd` in `admin/src/components/settings/AdminSmsAiSection.tsx`; `capture_enabled` in `system_settings` | Which provider and model read messages, the switch that stops the model, the daily cost cap in USD, and the switch that opens capture |
 | Capture on Android | `mobile/packages/bank_capture` (Kotlin: `BankNotificationListener`, `CaptureGate`, `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver`; the Pigeon contract in `mobile/packages/bank_capture/pigeons/bank_capture_api.dart`) | Reads bank, wallet and messaging-app notifications, drops codes and personal messages, keeps the rest encrypted until sent, sends them with the device token and shows the server's notice with its buttons ([below](#on-the-phone)) |
 | The app's screens | `mobile/app/lib/src/features/capture/` (`CaptureConnector`, `CaptureReviewScreen`), the card in `mobile/app/lib/src/features/more/bank_capture_card.dart` | Turning capture on (consent, a device token, the native side connected), notification access, what waits to be sent, and the transactions waiting for the person |
 
@@ -180,7 +180,7 @@ sources (slug, kind, names, packages, sender ids) and a `version`, so a phone ke
    counts one more for its pair in `capture_user_pairs`; after three in a row `capture.autoOffers` lists the pair and
    `capture.setAuto` records the user's answer. A payment that waits for an answer is a notification only for the first
    `capture_daily_question_notices` (2) of the Cairo day; the rest are answered `review` without a notice and wait in
-   the app. The admin edits these in the settings' capture section (`src/components/admin/settings/AdminCaptureSection.tsx`).
+   the app. The admin edits these in the settings' capture section (`admin/src/components/settings/AdminCaptureSection.tsx`).
 
 7. **The monthly limit** (the owner's decision, decision 0028): `capture_monthly_limit_<plan>` (`contracts/plan-features.ts`,
    50 on Free, none on Pro and Ultra, edited in the admin's plans tab) counts the new payments of a Cairo month in
@@ -319,10 +319,10 @@ EGP equivalent in the text, which is not used as pounds.
 | --- | --- | --- |
 | What is kept, ignored or refused, and the notice | `api/lib/capture/intake.ts` | `api/lib/capture/intake.test.ts` |
 | What the model reads, retries and leaves for the phone | `api/lib/capture/ai-queue.ts`; the route in `api/capture-v1-routes.ts`; `NoticeWorker` in `CaptureWork.kt` | `api/lib/capture/ai-queue.test.ts`, `tests/capture-intake.test.ts` |
-| The breaker, the bulk undo and the numbers | `api/lib/capture/operations.ts`, `captureAdmin.funnel` and `captureAdmin.bulkUndo` in `api/capture-admin-router.ts`, the console's «الأرقام» tab | `api/lib/capture/operations.test.ts`, `tests/capture-intake.test.ts`, `src/components/admin/capture/AdminCaptureNumbers.test.tsx` |
+| The breaker, the bulk undo and the numbers | `api/lib/capture/operations.ts`, `captureAdmin.funnel` and `captureAdmin.bulkUndo` in `api/capture-admin-router.ts`, the console's «الأرقام» tab | `api/lib/capture/operations.test.ts`, `tests/capture-intake.test.ts`, `admin/src/components/capture/AdminCaptureNumbers.test.tsx` |
 | Who capture is open to, old builds, phones and daily signals, what a user ignores | `api/lib/capture/access.ts`, `api/lib/capture/markers.ts`, the settings in the admin's capture section and plan tabs | `api/lib/capture/access.test.ts`, `tests/capture-intake.test.ts` |
 | Phone health, the upgrade notice, wallet suggestions, deleting the user's data | `api/lib/capture/care.ts`, `releaseHeldEvents` in `api/lib/capture/intake.ts`, `CaptureHealth.kt`, `mobile/app/lib/src/features/capture/capture_settings_screen.dart` | `tests/capture-intake.test.ts`, `mobile/app/test/capture_test.dart` |
-| What redaction keeps for the model, admin alerts, the support timeline | `api/lib/capture/keep-merchants.ts`, `notifyAdmins`, `checkModelQueue` and `captureTimeline` in `api/lib/capture/operations.ts` | `api/lib/capture/keep-merchants.test.ts`, `tests/capture-intake.test.ts`, `src/components/admin/capture/AdminCaptureNumbers.test.tsx` |
+| What redaction keeps for the model, admin alerts, the support timeline | `api/lib/capture/keep-merchants.ts`, `notifyAdmins`, `checkModelQueue` and `captureTimeline` in `api/lib/capture/operations.ts` | `api/lib/capture/keep-merchants.test.ts`, `tests/capture-intake.test.ts`, `admin/src/components/capture/AdminCaptureNumbers.test.tsx` |
 | When signals are one payment | `api/lib/capture/events.ts` (`matchSignal`, `MATCH_WINDOWS`) | `api/lib/capture/events.test.ts` |
 | What is recorded without a question, and the memory | `mayRecordAlone` in `api/lib/capture/intake.ts`, `api/lib/capture/memory.ts`; the settings in the admin's capture section | `api/lib/capture/intake.test.ts`, `tests/capture-intake.test.ts` |
 | The routes, the device token and the answer | `api/capture-v1-routes.ts`, `api/lib/capture/devices.ts`, `api/capture-router.ts` | `tests/capture-intake.test.ts` (`npm run test:db`) |
@@ -332,7 +332,7 @@ EGP equivalent in the text, which is not used as pounds.
 | What the model is asked and what is accepted back | `api/lib/sms-ai-contract.ts` (prompt, schema, checks, `SmsParseResult`); change `SMS_PROMPT_VERSION` with it | `api/lib/sms-ai-contract.test.ts` |
 | What is removed before a model sees the text | `api/lib/anonymizer.ts`; the condensing in `api/lib/capture/ai-reader.ts` | `api/lib/anonymizer.test.ts`, `api/lib/capture/ai-reader.test.ts` |
 | The banks, wallets, apps and subscriptions shipped with the app | `api/lib/capture/seed-sources.ts`, `api/lib/capture/seed-subscriptions.ts` (confirm every package on Google Play and every sender id from a real message) | `api/lib/capture/catalog.test.ts` |
-| Them in production, without a deploy | the console's رسايل البنوك section | `src/components/admin/capture/AdminCaptureTab.test.tsx` |
+| Them in production, without a deploy | the console's رسايل البنوك section | `admin/src/components/capture/AdminCaptureTab.test.tsx` |
 
 ## Rules for changes here
 1. Never log message text (golden rule 10 in the root `AGENTS.md`): the model reader logs an event with the user, the

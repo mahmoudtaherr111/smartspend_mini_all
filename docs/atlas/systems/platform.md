@@ -367,6 +367,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `ENABLE_CRONS` | yes | `api/boot.ts` |
 | `ENABLE_WHATSAPP` | yes | `api/boot.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
+| `FRONTEND_URL` | yes | `api/boot.ts` |
 | `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/business-router.ts`, `api/chat-router.ts`, `api/expense-router.ts`, `api/goals-router.ts`, `api/image-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_MODEL_FREE` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_MODEL_PRO` | yes | `api/ai-router.ts`, `api/goals-router.ts`, `api/image-router.ts`, `api/lib/system-settings-registry.ts` |
@@ -391,6 +392,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `S3_ENDPOINT` | no | `api/services/storage/s3-driver.ts` |
 | `SENTRY_DSN` | yes | `api/lib/error-reporting.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE` | yes | `api/lib/error-reporting.ts` |
+| `SERVE_WEB_APP` | yes | `api/boot.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |

@@ -187,7 +187,7 @@ const RULES: RuleDefinition[] = [
     fix: "Call the API through trpc.<router>.<procedure>; move code both sides need into contracts/.",
     check: (graph) =>
       graph.modules
-        .filter((module) => module.file.startsWith("src/"))
+        .filter((module) => module.file.startsWith("src/") || module.file.startsWith("admin/"))
         .flatMap((module) => [
           ...module.imports.filter((target) => /^(api|db)\//.test(target)).map((target) => `${module.file} -> ${target}`),
           ...module.typeImports

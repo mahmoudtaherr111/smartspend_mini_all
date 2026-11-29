@@ -40,10 +40,10 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `site-guide` | Site guide | 5 | — | `ai-kernel`, `voice` | — |
 | `storage` | File storage | 5 | — | — | `object-storage` |
 | `ai-insights` | AI insights and reports | 8 | `classification`, `contracts`, `database`, `platform` | `ai-actions`, `api-routers`, `jobs`, `voice` | `gemini` |
-| `web-shell` | Web app shell | 24 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit`, `web-voice-call` | `web-account`, `web-admin`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared`, `web-voice-call` | `capacitor`, `firebase` |
-| `web-pages` | Web pages | 17 | `contracts`, `web-account`, `web-admin`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `web-shell` | — |
-| `web-ui-kit` | UI primitives | 55 | `web-hooks`, `web-lib` | `web-account`, `web-admin`, `web-ai`, `web-capture`, `web-finance`, `web-insights`, `web-pages`, `web-shared`, `web-shell`, `web-voice-call` | — |
-| `web-admin` | Admin UI | 25 | `contracts`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages` | `fireworks`, `openrouter` |
+| `web-shell` | Web app shell | 24 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit`, `web-voice-call` | `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared`, `web-voice-call` | `capacitor`, `firebase` |
+| `web-pages` | Web pages | 16 | `contracts`, `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `web-shell` | — |
+| `web-ui-kit` | UI primitives | 55 | `web-hooks`, `web-lib` | `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-insights`, `web-pages`, `web-shared`, `web-shell`, `web-voice-call` | — |
+| `web-admin` | Admin UI | 47 | `contracts` | — | `fireworks`, `openrouter` |
 | `web-voice-call` | Live voice call UI | 13 | `contracts`, `web-ai`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages`, `web-shell` | `capacitor` |
 | `web-ai` | AI Center UI | 3 | `web-hooks`, `web-insights`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages`, `web-voice-call` | — |
 | `web-capture` | Expense entry UI | 4 | `contracts`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages` | — |
@@ -52,8 +52,8 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `web-account` | Account UI | 14 | `contracts`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages`, `web-shared`, `web-shell` | `turnstile` |
 | `web-growth` | Ads and SEO UI | 2 | `web-hooks`, `web-shell` | `web-pages`, `web-shell` | — |
 | `web-shared` | Shared web components | 5 | `contracts`, `web-account`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages`, `web-shell` | — |
-| `web-hooks` | Web hooks | 21 | `web-lib`, `web-shell` | `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-insights`, `web-pages`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `capacitor`, `firebase` |
-| `web-lib` | Web utilities | 11 | `contracts` | `web-account`, `web-admin`, `web-ai`, `web-capture`, `web-finance`, `web-hooks`, `web-pages`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `capacitor` |
+| `web-hooks` | Web hooks | 20 | `web-lib`, `web-shell` | `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-growth`, `web-insights`, `web-pages`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `capacitor`, `firebase` |
+| `web-lib` | Web utilities | 11 | `contracts` | `web-account`, `web-ai`, `web-capture`, `web-finance`, `web-hooks`, `web-pages`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `capacitor` |
 
 ## External systems
 
@@ -62,14 +62,14 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `capacitor` | Capacitor native shell | native-runtime | `web-hooks`, `web-lib`, `web-shell`, `web-voice-call` | `src/hooks/useHaptics.ts`, `src/hooks/useNativeThemeSync.ts`, `src/hooks/useVirtualKeyboard.ts`, `src/lib/back-button-manager.ts`, `src/lib/voice/call-controller.ts`, `src/pwa/register-sw.ts` |
 | `deepseek` | DeepSeek API | ai-provider | `ai-providers` | `api/lib/llm-provider-chain.ts` |
 | `firebase` | Firebase | push | `notifications`, `web-hooks`, `web-shell` | `api/services/firebase.ts`, `src/hooks/usePushNotifications.ts`, `src/pwa/firebase.ts` |
-| `fireworks` | Fireworks AI | ai-provider | `ai-providers`, `api-routers`, `jobs`, `web-admin` | `api/chat-router.ts`, `api/jobs/monthly-report-job.ts`, `api/lib/fireworks-client.ts`, `api/lib/llm-provider-chain.ts`, `src/components/admin/settings/AdminPlansTab.tsx` |
+| `fireworks` | Fireworks AI | ai-provider | `ai-providers`, `api-routers`, `jobs`, `web-admin` | `admin/src/components/settings/AdminPlansTab.tsx`, `api/chat-router.ts`, `api/jobs/monthly-report-job.ts`, `api/lib/fireworks-client.ts`, `api/lib/llm-provider-chain.ts` |
 | `gemini` | Google Gemini API | ai-provider | `ai-insights`, `ai-providers`, `api-routers`, `capture-ai-reader`, `classification`, `receipt-parsing`, `voice` | `api/admin-router.ts`, `api/ai-router.ts`, `api/business-router.ts`, `api/chat-router.ts`, `api/goals-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/classifier-contract.ts`, `api/lib/embedding-provider.ts`, `api/lib/llm-router.ts`, `api/lib/narrative-decomposer.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/sms-ai-contract.ts`, `api/services/batch-ai-service.ts`, `api/services/voice/engine/gemini-live.ts`, `api/services/voice/text-model.ts` |
 | `google-oauth` | Google OAuth 2.0 | identity | `api-routers`, `auth` | `api/auth-router.ts`, `api/lib/google-id-token.ts` |
 | `groq` | Groq | ai-provider | `ai-providers`, `api-routers` | `api/ai-router.ts`, `api/lib/groq-client.ts`, `api/lib/llm-provider-chain.ts` |
 | `mysql` | MySQL | datastore | `database` | `api/queries/connection.ts` |
 | `nvidia` | NVIDIA NIM | ai-provider | `ai-providers` | `api/lib/llm-provider-chain.ts`, `api/lib/nvidia-client.ts` |
 | `object-storage` | S3-compatible object storage (R2/S3) | datastore | `storage` | `api/services/storage/s3-driver.ts` |
-| `openrouter` | OpenRouter | ai-provider | `ai-providers`, `web-admin` | `api/lib/llm-provider-chain.ts`, `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
+| `openrouter` | OpenRouter | ai-provider | `ai-providers`, `web-admin` | `admin/src/components/ai-center/tabs/AiProviderManagerTab.tsx`, `api/lib/llm-provider-chain.ts` |
 | `paymob` | Paymob (Accept) | payments | `billing` | `api/lib/paymob.ts` |
 | `qdrant` | Qdrant vector store | datastore | `ai-memory` | `api/services/ai-memory/qdrant-vector-store.ts` |
 | `redis` | Redis | datastore | `platform` | `api/lib/redis-client.ts` |
@@ -392,7 +392,7 @@ Where captured bank and wallet notifications come in (decision 0028): the device
 | `api/lib/capture/keep-merchants.ts` | `security` | — | — | — |
 | `api/lib/capture/markers.ts` | `arabic-nlp`, `database`, `security` | — | `capture_markers` | `capture_markers` |
 | `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory`, `capture_user_pairs` | `capture_memory`, `capture_user_pairs` |
-| `api/lib/capture/operations.ts` | `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage`, `local_users`, `users` | `in_app_notifications`, `system_settings` |
+| `api/lib/capture/operations.ts` | `contracts`, `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage`, `local_users`, `users` | `in_app_notifications`, `system_settings` |
 
 ### `capture-ai-reader` — Message model reader
 
@@ -642,7 +642,6 @@ Route-level page components lazy-loaded by src/App.tsx.
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `src/pages/AICenter.tsx` | `web-ai`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit`, `web-voice-call` | — | — | — |
-| `src/pages/Admin.tsx` | `web-admin`, `web-growth`, `web-hooks`, `web-shell`, `web-ui-kit` | — | — | — |
 | `src/pages/AuthCallback.tsx` | — | — | — | — |
 | `src/pages/Home.tsx` | `web-account`, `web-capture`, `web-finance`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | — | — | — |
 | `src/pages/Landing.tsx` | `web-growth`, `web-ui-kit` | — | — | — |
@@ -723,35 +722,57 @@ shadcn and Radix UI primitives in src/components/ui/.
 
 ### `web-admin` — Admin UI
 
-Admin console tabs: ads, audit log, raw SMS, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.
+Standalone Admin Dashboard (admin/ -> dist/admin): dashboard, users, support, ads, audit log, capture catalog/numbers, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `src/components/admin/AdminAdsTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/AdminAuditTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/AdminRulesTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/AdminSettingsTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/AdminUserMobileCard.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/AdminWhatsAppTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ClarificationsTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/NotificationsTab.tsx` | `web-lib`, `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/AiCommandCenter.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/modals/AiModelEditDialog.tsx` | `contracts`, `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/modals/TokenAnatomyModal.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` | `contracts`, `web-shell`, `web-ui-kit` | `openrouter` | — | — |
-| `src/components/admin/ai-center/tabs/AiRuleSandboxTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/tabs/AiTelemetryTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/tabs/AiUserQuotaInspectorTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/ai-center/tabs/ClassificationQualityTab.tsx` | `web-lib`, `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/capture/AdminCaptureNumbers.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/capture/AdminCaptureTab.tsx` | `contracts`, `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminCaptureSection.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminCodesTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminKeysTab.tsx` | `web-shell`, `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminPlansTab.tsx` | `contracts`, `web-ui-kit` | `fireworks` | — | — |
-| `src/components/admin/settings/AdminSettingsShared.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminSmsAiSection.tsx` | `web-ui-kit` | — | — | — |
-| `src/components/admin/settings/AdminVoiceCallSection.tsx` | `contracts`, `web-shell`, `web-ui-kit` | — | — | — |
+| `admin/src/App.tsx` | — | — | — | — |
+| `admin/src/components/AdminAdsTab.tsx` | — | — | — | — |
+| `admin/src/components/AdminAuditTab.tsx` | — | — | — | — |
+| `admin/src/components/AdminRulesTab.tsx` | — | — | — | — |
+| `admin/src/components/AdminSettingsTab.tsx` | — | — | — | — |
+| `admin/src/components/AdminUserMobileCard.tsx` | — | — | — | — |
+| `admin/src/components/AdminWhatsAppTab.tsx` | — | — | — | — |
+| `admin/src/components/ClarificationsTab.tsx` | — | — | — | — |
+| `admin/src/components/NotificationsTab.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/AiCommandCenter.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/modals/AiModelEditDialog.tsx` | `contracts` | — | — | — |
+| `admin/src/components/ai-center/modals/TokenAnatomyModal.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/tabs/AiProviderManagerTab.tsx` | `contracts` | `openrouter` | — | — |
+| `admin/src/components/ai-center/tabs/AiRuleSandboxTab.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/tabs/AiTelemetryTab.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/tabs/AiUserQuotaInspectorTab.tsx` | — | — | — | — |
+| `admin/src/components/ai-center/tabs/ClassificationQualityTab.tsx` | — | — | — | — |
+| `admin/src/components/capture/AdminCaptureNumbers.tsx` | — | — | — | — |
+| `admin/src/components/capture/AdminCaptureTab.tsx` | `contracts` | — | — | — |
+| `admin/src/components/settings/AdminCaptureSection.tsx` | — | — | — | — |
+| `admin/src/components/settings/AdminCodesTab.tsx` | — | — | — | — |
+| `admin/src/components/settings/AdminKeysTab.tsx` | — | — | — | — |
+| `admin/src/components/settings/AdminPlansTab.tsx` | `contracts` | `fireworks` | — | — |
+| `admin/src/components/settings/AdminSettingsShared.tsx` | — | — | — | — |
+| `admin/src/components/settings/AdminSmsAiSection.tsx` | — | — | — | — |
+| `admin/src/components/settings/AdminVoiceCallSection.tsx` | `contracts` | — | — | — |
+| `admin/src/components/ui/badge.tsx` | — | — | — | — |
+| `admin/src/components/ui/button.tsx` | — | — | — | — |
+| `admin/src/components/ui/card.tsx` | — | — | — | — |
+| `admin/src/components/ui/dialog.tsx` | — | — | — | — |
+| `admin/src/components/ui/input.tsx` | — | — | — | — |
+| `admin/src/components/ui/label.tsx` | — | — | — | — |
+| `admin/src/components/ui/select.tsx` | — | — | — | — |
+| `admin/src/components/ui/sheet.tsx` | — | — | — | — |
+| `admin/src/components/ui/skeleton.tsx` | — | — | — | — |
+| `admin/src/components/ui/sonner.tsx` | — | — | — | — |
+| `admin/src/components/ui/switch.tsx` | — | — | — | — |
+| `admin/src/components/ui/tabs.tsx` | — | — | — | — |
+| `admin/src/components/ui/textarea.tsx` | — | — | — | — |
+| `admin/src/components/ui/tooltip.tsx` | — | — | — | — |
+| `admin/src/hooks/useAdmin.ts` | — | — | — | — |
+| `admin/src/hooks/useAdminAuth.ts` | — | — | — | — |
+| `admin/src/lib/utils.ts` | `contracts` | — | — | — |
+| `admin/src/main.tsx` | — | — | — | — |
+| `admin/src/pages/AdminDashboard.tsx` | — | — | — | — |
+| `admin/src/pages/AdminLogin.tsx` | — | — | — | — |
+| `admin/src/providers/trpc.ts` | — | — | — | — |
 
 ### `web-voice-call` — Live voice call UI
 
@@ -879,7 +900,6 @@ React hooks for auth, admin, plan and ads data, push notifications, PWA lifecycl
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `src/hooks/use-mobile.ts` | — | — | — | — |
-| `src/hooks/useAdmin.ts` | `web-shell` | — | — | — |
 | `src/hooks/useAds.ts` | `web-shell` | — | — | — |
 | `src/hooks/useAppResume.ts` | — | — | — | — |
 | `src/hooks/useAuth.ts` | `web-lib`, `web-shell` | — | — | — |

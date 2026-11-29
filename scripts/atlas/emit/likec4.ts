@@ -119,7 +119,7 @@ function modelFile(blocks: Array<string | null>): string {
 
 /** Web clusters live in the web container, shared contracts in their own area, the rest in the API. */
 function clusterContainer(rule: ClusterRule): string {
-  if (rule.paths.every((glob) => glob.startsWith("src/"))) return CONTAINERS.webModules;
+  if (rule.paths.every((glob) => glob.startsWith("src/") || glob.startsWith("admin/"))) return CONTAINERS.webModules;
   if (rule.paths.every((glob) => glob.startsWith("contracts/"))) return CONTAINERS.shared;
   return CONTAINERS.apiModules;
 }

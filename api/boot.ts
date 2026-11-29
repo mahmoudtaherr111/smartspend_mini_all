@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { Hono, type Context as HonoContext } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
@@ -251,449 +252,463 @@ installProviderHealthReporter();
 // Tests that import this module never reach the database.
 if (env.NODE_ENV !== "test") void refreshGatewayCache();
 
-const app = new Hono();
-
-// HTTPS redirection and security headers come from api/lib/security-headers.ts, which
-// tests/security/r7-security-headers.test.ts exercises. Logging and compression run between them.
-const isProduction = env.NODE_ENV === "production";
-app.use("*", httpsRedirect(isProduction));
-
-app.use("*", logger());
-app.use("*", compress());
-
-// The built page's inline scripts are allowed by hash, read once: a deploy starts a new process.
-app.use("*", securityHeaders(isProduction, isProduction ? builtIndexScriptHashes() : []));
-
-let warnedAboutUntrustedProxy = false;
-if (env.NODE_ENV === "production" && env.TRUST_PROXY !== "true") {
-  console.warn(
-    "[Boot] TRUST_PROXY is disabled. If this deployment is behind nginx/Cloudflare, set TRUST_PROXY=true or IP rate limits will see the proxy address.",
-  );
-}
-app.use("*", async (c, next) => {
-  if (
-    env.NODE_ENV === "production" &&
-    env.TRUST_PROXY !== "true" &&
-    !warnedAboutUntrustedProxy &&
-    (c.req.header("x-forwarded-for") ||
-      c.req.header("x-real-ip") ||
-      c.req.header("cf-connecting-ip"))
-  ) {
-    warnedAboutUntrustedProxy = true;
-    console.error(
-      "[Security] Forwarded client-IP headers detected while TRUST_PROXY is disabled. Configure trusted proxy forwarding before relying on per-IP limits.",
-    );
-  }
-  await next();
-});
-
-// ─── CORS: supports monorepo mode (APP_URL) and separate-deploy mode (FRONTEND_URL) ───
+// ─── CORS: supports monorepo mode (APP_URL), separate-deploy frontend (FRONTEND_URL), and standalone admin (ADMIN_URL) ───
 const originPolicy = createOriginPolicy(env);
 export const allowedOrigins = originPolicy.webOrigins;
 export const isAllowedWebSocketOrigin = originPolicy.isAllowedWebSocketOrigin;
-applyOriginSecurity(app, originPolicy);
+const isProduction = env.NODE_ENV === "production";
 
-// Error handling
-app.onError((err, c) => {
-  if (err instanceof HTTPException) return err.getResponse();
-  // Through the logger, which writes an error without the values it carries (golden rule 10).
-  createLogger("http").error({ err, event: "http.unhandled_error", method: c.req.method, path: c.req.path }, "Unhandled route error");
-  const isProd = env.NODE_ENV === "production";
-  const message = isProd
-    ? "حدث خطأ داخلي في الخادم. برجاء المحاولة لاحقاً."
-    : err.message || "Internal Server Error";
-  return c.json({ error: message }, 500);
-});
+export function createApp(options: { serveWebApp?: boolean } = {}) {
+  const serveWebApp = Boolean(options.serveWebApp);
+  const app = new Hono();
 
-// The built index.html does not change while the process runs (a deploy starts a new one), so it is read once.
-let indexHtml: Promise<string> | null = null;
+  // HTTPS redirection and security headers come from api/lib/security-headers.ts, which
+  // tests/security/r7-security-headers.test.ts exercises. Logging and compression run between them.
+  app.use("*", httpsRedirect(isProduction));
 
-app.notFound(async (c) => {
-  if (env.NODE_ENV === "production" && !c.req.path.startsWith("/api/")) {
-    try {
-      if (!indexHtml) {
-        const fs = await import("fs");
-        const path = await import("path");
-        indexHtml = fs.promises.readFile(path.resolve("./dist/public/index.html"), "utf-8");
-        indexHtml.catch(() => {
-          indexHtml = null;
-        });
-      }
-      const html = await indexHtml;
-      c.header("Cache-Control", "public, max-age=0, must-revalidate");
-      return c.html(html);
-    } catch (e) {
-      console.error("Failed to serve index.html fallback", e);
+  app.use("*", logger());
+  app.use("*", compress());
+
+  // Only hash ./dist/public/index.html when this process actually serves the isolated PWA.
+  app.use("*", securityHeaders(isProduction, isProduction && serveWebApp ? builtIndexScriptHashes() : []));
+
+  let warnedAboutUntrustedProxy = false;
+  if (env.NODE_ENV === "production" && env.TRUST_PROXY !== "true") {
+    console.warn(
+      "[Boot] TRUST_PROXY is disabled. If this deployment is behind nginx/Cloudflare, set TRUST_PROXY=true or IP rate limits will see the proxy address.",
+    );
+  }
+  app.use("*", async (c, next) => {
+    if (
+      env.NODE_ENV === "production" &&
+      env.TRUST_PROXY !== "true" &&
+      !warnedAboutUntrustedProxy &&
+      (c.req.header("x-forwarded-for") ||
+        c.req.header("x-real-ip") ||
+        c.req.header("cf-connecting-ip"))
+    ) {
+      warnedAboutUntrustedProxy = true;
+      console.error(
+        "[Security] Forwarded client-IP headers detected while TRUST_PROXY is disabled. Configure trusted proxy forwarding before relying on per-IP limits.",
+      );
     }
+    await next();
+  });
+
+  applyOriginSecurity(app, originPolicy);
+
+  // Error handling
+  app.onError((err, c) => {
+    if (err instanceof HTTPException) return err.getResponse();
+    // Through the logger, which writes an error without the values it carries (golden rule 10).
+    createLogger("http").error({ err, event: "http.unhandled_error", method: c.req.method, path: c.req.path }, "Unhandled route error");
+    const isProd = env.NODE_ENV === "production";
+    const message = isProd
+      ? "حدث خطأ داخلي في الخادم. برجاء المحاولة لاحقاً."
+      : err.message || "Internal Server Error";
+    return c.json({ error: message }, 500);
+  });
+
+  // The built index.html does not change while the process runs (a deploy starts a new one), so it is read once.
+  let indexHtml: Promise<string> | null = null;
+
+  app.notFound(async (c) => {
+    if (serveWebApp && env.NODE_ENV === "production" && !c.req.path.startsWith("/api/")) {
+      try {
+        if (!indexHtml) {
+          indexHtml = fs.promises.readFile(path.resolve("./dist/public/index.html"), "utf-8");
+          indexHtml.catch(() => {
+            indexHtml = null;
+          });
+        }
+        const html = await indexHtml;
+        c.header("Cache-Control", "public, max-age=0, must-revalidate");
+        return c.html(html);
+      } catch (e) {
+        console.error("Failed to serve index.html fallback", e);
+      }
+    }
+    console.warn("404 Not Found:", c.req.url);
+    return c.json({ error: "Not Found" }, 404);
+  });
+
+  function readCookie(
+    cookieHeader: string | undefined,
+    name: string,
+  ): string | undefined {
+    if (!cookieHeader) return undefined;
+    const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : undefined;
   }
-  console.warn("404 Not Found:", c.req.url);
-  return c.json({ error: "Not Found" }, 404);
-});
 
-function readCookie(
-  cookieHeader: string | undefined,
-  name: string,
-): string | undefined {
-  if (!cookieHeader) return undefined;
-  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : undefined;
-}
-
-function secureCookieSuffix(origin?: string) {
-  return env.NODE_ENV === "production" || origin?.startsWith("https://")
-    ? "; Secure"
-    : "";
-}
-
-function stateMatches(
-  expected: string | undefined,
-  received: string | undefined,
-): boolean {
-  if (!expected || !received) return false;
-  const expectedBuffer = Buffer.from(expected);
-  const receivedBuffer = Buffer.from(received);
-  return (
-    expectedBuffer.length === receivedBuffer.length &&
-    timingSafeEqual(expectedBuffer, receivedBuffer)
-  );
-}
-
-// State is established in a browser navigation so its HttpOnly cookie is
-// present on the callback. This prevents OAuth login-CSRF account swapping.
-app.get("/api/auth/google/start", (c) => {
-  const state = createOAuthState();
-  const host = c.req.header("x-forwarded-host") || c.req.header("host");
-  const proto =
-    c.req.header("x-forwarded-proto") ||
-    new URL(c.req.url).protocol.slice(0, -1);
-  const requestOrigin = `${proto}://${host}`;
-  if (!originPolicy.isAllowedWebOrigin(requestOrigin)) {
-    return c.json({ error: "عنوان تسجيل الدخول غير مسموح به" }, 403);
+  function secureCookieSuffix(origin?: string) {
+    return env.NODE_ENV === "production" || origin?.startsWith("https://")
+      ? "; Secure"
+      : "";
   }
-  const dynamicRedirectUri = `${requestOrigin}/api/auth/google/callback`;
-  const googleUrl = buildGoogleAuthorizationUrl(state, dynamicRedirectUri);
-  if (!googleUrl)
-    return c.json({ error: "Google OAuth is not configured" }, 503);
-  c.header(
-    "Set-Cookie",
-    `oauth_state=${encodeURIComponent(state)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${secureCookieSuffix(requestOrigin)}`,
-  );
-  if (dynamicRedirectUri) {
+
+  function stateMatches(
+    expected: string | undefined,
+    received: string | undefined,
+  ): boolean {
+    if (!expected || !received) return false;
+    const expectedBuffer = Buffer.from(expected);
+    const receivedBuffer = Buffer.from(received);
+    return (
+      expectedBuffer.length === receivedBuffer.length &&
+      timingSafeEqual(expectedBuffer, receivedBuffer)
+    );
+  }
+
+  const frontendBase = env.FRONTEND_URL ? new URL(env.FRONTEND_URL).origin : "";
+
+  // State is established in a browser navigation so its HttpOnly cookie is
+  // present on the callback. This prevents OAuth login-CSRF account swapping.
+  app.get("/api/auth/google/start", (c) => {
+    const state = createOAuthState();
+    const host = c.req.header("x-forwarded-host") || c.req.header("host");
+    const proto =
+      c.req.header("x-forwarded-proto") ||
+      new URL(c.req.url).protocol.slice(0, -1);
+    const requestOrigin = `${proto}://${host}`;
+    if (!originPolicy.isAllowedWebOrigin(requestOrigin)) {
+      return c.json({ error: "عنوان تسجيل الدخول غير مسموح به" }, 403);
+    }
+    const dynamicRedirectUri = `${requestOrigin}/api/auth/google/callback`;
+    const googleUrl = buildGoogleAuthorizationUrl(state, dynamicRedirectUri);
+    if (!googleUrl)
+      return c.json({ error: "Google OAuth is not configured" }, 503);
     c.header(
       "Set-Cookie",
-      `oauth_redirect_uri=${encodeURIComponent(dynamicRedirectUri)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${secureCookieSuffix(requestOrigin)}`,
-      { append: true },
+      `oauth_state=${encodeURIComponent(state)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${secureCookieSuffix(requestOrigin)}`,
     );
-  }
-  return c.redirect(googleUrl);
-});
+    if (dynamicRedirectUri) {
+      c.header(
+        "Set-Cookie",
+        `oauth_redirect_uri=${encodeURIComponent(dynamicRedirectUri)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${secureCookieSuffix(requestOrigin)}`,
+        { append: true },
+      );
+    }
+    return c.redirect(googleUrl);
+  });
 
-// Google OAuth callback (server-side redirect)
-app.get("/api/auth/google/callback", async (c) => {
-  const code = c.req.query("code");
-  if (!code) return c.json({ error: "No code provided" }, 400);
-  const stateCookie = readCookie(c.req.header("cookie"), "oauth_state");
-  if (!stateMatches(stateCookie, c.req.query("state"))) {
-    console.warn("Google OAuth callback rejected due to invalid state");
-    return c.redirect(`/login?error=auth_failed`);
-  }
+  // Google OAuth callback (server-side redirect)
+  app.get("/api/auth/google/callback", async (c) => {
+    const code = c.req.query("code");
+    if (!code) return c.json({ error: "No code provided" }, 400);
+    const stateCookie = readCookie(c.req.header("cookie"), "oauth_state");
+    if (!stateMatches(stateCookie, c.req.query("state"))) {
+      console.warn("Google OAuth callback rejected due to invalid state");
+      return c.redirect(`${frontendBase}/login?error=auth_failed`);
+    }
 
-  const redirectUriCookie = readCookie(
-    c.req.header("cookie"),
-    "oauth_redirect_uri",
-  );
-
-  try {
-    const caller = appRouter.createCaller(
-      await createContext({ req: c.req, directIp: directPeerAddress(c) }),
+    const redirectUriCookie = readCookie(
+      c.req.header("cookie"),
+      "oauth_redirect_uri",
     );
-    const result = await caller.auth.googleCallback({
-      code,
-      redirectUri: redirectUriCookie,
-      state: c.req.query("state"),
-    });
-
-    // Set cookie and redirect to frontend
-    c.header(
-      "Set-Cookie",
-      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secureCookieSuffix(redirectUriCookie)}`,
-    );
-    c.header(
-      "Set-Cookie",
-      `oauth_state=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secureCookieSuffix(redirectUriCookie)}`,
-      { append: true },
-    );
-    c.header(
-      "Set-Cookie",
-      `oauth_redirect_uri=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secureCookieSuffix(redirectUriCookie)}`,
-      { append: true },
-    );
-    return c.redirect(`/dashboard`);
-  } catch (error) {
-    return c.redirect(`/login?error=auth_failed`);
-  }
-});
-
-// tRPC endpoint
-app.use(
-  "/api/trpc/*",
-  trpcServer({
-    router: appRouter,
-    createContext: async (opts, c) =>
-      createContext({ ...opts, directIp: directPeerAddress(c) }),
-  }),
-);
-
-// Counted in Redis across replicas; the per-address map this replaces was never pruned.
-const otpStreamsPerIp = createRateLimiter(5, 5 * 60 * 1000);
-const CHALLENGE_POLL_MS = 3_000;
-const STREAM_PING_MS = 15_000;
-
-// ─── The sign-up page follows its phone challenge here ───
-// By challenge, never by phone number: the stream used to answer for any number and to put the sender's number
-// in its "fraud" event. The watch token can follow one challenge and do nothing else; the ticket that spends it
-// never appears in a URL (api/services/phone-challenge.ts). The bot's event arrives at once when this stream
-// reached the process that holds WhatsApp; on any other replica the database says the same a few seconds later.
-app.get("/api/sse/otp", async (c) => {
-  const watch = c.req.query("challenge") ?? "";
-  const challenge = watch ? await readPhoneChallenge(watch, "watch") : null;
-  if (!challenge) return c.text("Unknown or expired challenge", 404);
-
-  const clientIp = getClientIp(c.req.raw, directPeerAddress(c)) || "unknown";
-  try {
-    await otpStreamsPerIp.hit(`otp-sse:${clientIp}`);
-  } catch {
-    return c.text("Too many SSE connections", 429);
-  }
-
-  return streamSSE(c, async (stream) => {
-    let finished = false;
-    const finish = async (status: "verified" | "wrong_sender" | "expired") => {
-      if (finished) return;
-      finished = true;
-      await stream.writeSSE({ data: JSON.stringify({ status }) });
-    };
-    const eventName = `challenge:${challenge.id}`;
-    const listener = (event: { status: "verified" | "wrong_sender" }) => void finish(event.status);
-    otpEvents.on(eventName, listener);
 
     try {
-      if (challenge.verified) await finish("verified");
-      let lastPing = Date.now();
-      while (!finished && !c.req.raw.signal.aborted) {
-        await stream.sleep(CHALLENGE_POLL_MS);
-        if (finished || c.req.raw.signal.aborted) break;
-        // Gone means expired or already spent; either way this page has nothing left to wait for.
-        const current = await readPhoneChallenge(watch, "watch");
-        if (!current) await finish("expired");
-        else if (current.verified) await finish("verified");
-        else if (Date.now() - lastPing >= STREAM_PING_MS) {
-          lastPing = Date.now();
-          await stream.writeSSE({ event: "ping", data: "ping" });
-        }
-      }
-    } finally {
-      otpEvents.off(eventName, listener);
+      const caller = appRouter.createCaller(
+        await createContext({ req: c.req, directIp: directPeerAddress(c) }),
+      );
+      const result = await caller.auth.googleCallback({
+        code,
+        redirectUri: redirectUriCookie,
+        state: c.req.query("state"),
+      });
+
+      // Set cookie and redirect to frontend
+      c.header(
+        "Set-Cookie",
+        `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secureCookieSuffix(redirectUriCookie)}`,
+      );
+      c.header(
+        "Set-Cookie",
+        `oauth_state=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secureCookieSuffix(redirectUriCookie)}`,
+        { append: true },
+      );
+      c.header(
+        "Set-Cookie",
+        `oauth_redirect_uri=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secureCookieSuffix(redirectUriCookie)}`,
+        { append: true },
+      );
+      return c.redirect(`${frontendBase}/dashboard`);
+    } catch (error) {
+      return c.redirect(`${frontendBase}/login?error=auth_failed`);
     }
   });
-});
 
-// ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
-registerCaptureRoutes(app);
-
-app.post("/api/webhooks/paymob", async (c) => {
-  const hmacParam = c.req.query("hmac");
-  const raw = await c.req.text();
-  let parsed: any = {};
-  try {
-    parsed = JSON.parse(raw || "{}");
-  } catch {
-    parsed = { raw };
-  }
-  // The callback carries the payer's card metadata and billing details. Log what identifies the transaction,
-  // never the object: rule 10, and a webhook log is exactly where card data should not collect.
-  paymobLog.info(
-    {
-      event: "paymob.webhook.received",
-      transactionId: parsed?.obj?.id ?? null,
-      success: parsed?.obj?.success ?? null,
-      pending: parsed?.obj?.pending ?? null,
-      amountCents: parsed?.obj?.amount_cents ?? null,
-      signed: Boolean(hmacParam),
-    },
-    "Paymob callback received",
-  );
-
-  const secret = env.PAYMOB_HMAC_SECRET;
-  if (
-    env.NODE_ENV === "production" &&
-    !isPaymobWebhookVerificationConfigured()
-  ) {
-    paymobLog.error(
-      { event: "paymob.webhook.unconfigured" },
-      "Paymob callback rejected: PAYMOB_HMAC_SECRET is not configured",
-    );
-    return c.json({ error: "Webhook verification is unavailable" }, 503);
-  }
-  if (secret) {
-    if (!hmacParam) {
-      paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: no signature");
-      return c.json({ error: "Missing signature" }, 401);
-    }
-    const obj = parsed.obj;
-    if (!obj) {
-      return c.json({ error: "Invalid payload: obj missing" }, 400);
-    }
-
-    // Concatenate standard Paymob HMAC fields in exact order
-    const fields = [
-      obj.amount_cents,
-      obj.created_at,
-      obj.currency,
-      obj.error_occured,
-      obj.has_parent_transaction,
-      obj.id,
-      obj.integration_id,
-      obj.is_3d_secure,
-      obj.is_auth,
-      obj.is_capture,
-      obj.is_voided,
-      obj.is_refunded,
-      obj.owner,
-      obj.pending,
-      obj.source_data?.pan,
-      obj.source_data?.sub_type,
-      obj.source_data?.type,
-      obj.success,
-    ];
-
-    // Convert values to strings matching Paymob's serialization
-    const hmacSource = fields
-      .map((val) => {
-        if (val === undefined || val === null) return "";
-        if (typeof val === "boolean") return val ? "true" : "false";
-        return String(val);
-      })
-      .join("");
-
-    const calculatedHmac = createHmac("sha512", secret)
-      .update(hmacSource)
-      .digest("hex");
-    const calculatedBuffer = Buffer.from(calculatedHmac, "hex");
-    const receivedBuffer = Buffer.from(hmacParam, "hex");
-    if (
-      calculatedBuffer.length !== receivedBuffer.length ||
-      !timingSafeEqual(calculatedBuffer, receivedBuffer)
-    ) {
-      paymobLog.warn({ event: "paymob.webhook.bad_signature" }, "Paymob callback rejected: signature mismatch");
-      return c.json({ error: "Invalid signature" }, 401);
-    }
-  }
-
-  // Handle successful transaction
-  const obj = parsed.obj;
-  if (obj && obj.success === true && !obj.pending) {
-    const extraData =
-      obj.payment_key_claims?.extra?.extras ||
-      obj.payment_key_claims?.extra ||
-      obj.extra_data ||
-      obj.order?.extra_data ||
-      {};
-    const userId = Number(extraData.userId);
-    const userType = extraData.userType;
-    const plan = extraData.plan;
-    const expectedAmountCents = isBillingPlan(plan)
-      ? getBillingPlan(plan).amountCents
-      : null;
-    const paidCents = Number(obj.amount_cents);
-
-    if (
-      userId &&
-      (userType === "oauth" || userType === "local") &&
-      isBillingPlan(plan)
-    ) {
-      if (!hasExactPlanAmount(plan, obj.amount_cents)) {
-        paymobLog.warn(
-          { event: "paymob.webhook.amount_mismatch", plan, expectedAmountCents, paidCents, transactionId: obj.id },
-          "Paymob callback rejected: the amount does not match the plan",
-        );
-        return c.json({ error: "Amount mismatch" }, 400);
-      }
-
-      paymobLog.info(
-        { event: "paymob.webhook.grant", userId, userType, plan, transactionId: obj.id },
-        "Granting the plan from a Paymob callback",
-      );
-      try {
-        await grantProSubscription({
-          userId,
-          userType,
-          plan,
-          paymentMethod:
-            obj.payment_key_claims?.extra?.payment_method || "paymob",
-          transactionId: String(obj.id),
-        });
-      } catch (err) {
-        paymobLog.error({ err, event: "paymob.webhook.grant_failed", userId, userType, plan }, "Granting the plan failed");
-        return c.json({ error: "Failed to update subscription" }, 500);
-      }
-    } else {
-      // Which fields were there, not what they said: the metadata is whatever the payment page was given.
-      paymobLog.warn(
-        { event: "paymob.webhook.bad_metadata", fields: Object.keys(extraData ?? {}), transactionId: obj.id },
-        "Paymob callback rejected: missing or invalid user metadata",
-      );
-      return c.json({ error: "Invalid payment metadata" }, 400);
-    }
-  }
-
-  return c.json({ ok: true });
-});
-
-// Health check
-app.get("/health", (c) =>
-  c.json({ status: "ok", timestamp: new Date().toISOString() }),
-);
-
-// Serve frontend static assets & run server in production mode
-const isDirectBootEntry = !process.argv[1] || process.argv[1].includes("boot");
-if (env.NODE_ENV === "production" && isDirectBootEntry) {
-  const { serve } = await import("@hono/node-server");
-  const { serveStatic } = await import("@hono/node-server/serve-static");
-
+  // tRPC endpoint
   app.use(
-    "/*",
-    serveStatic({
-      root: "./dist/public",
-      precompressed: true,
-      onFound: (filePath, c) => {
-        const reqPath = c.req.path;
-        const isHtmlOrWorkerOrManifest =
-          filePath.endsWith(".html") ||
-          filePath.endsWith(".webmanifest") ||
-          filePath.endsWith("sw.js") ||
-          reqPath === "/" ||
-          reqPath === "/manifest.webmanifest" ||
-          reqPath === "/sw.js" ||
-          reqPath === "/index.html";
-
-        const cc = reqPath.startsWith("/assets/")
-          ? "public, max-age=31536000, immutable"
-          : isHtmlOrWorkerOrManifest
-            ? "public, max-age=0, must-revalidate"
-            : "public, max-age=86400";
-
-        c.header("Cache-Control", cc);
-        if (c.res) {
-          c.res.headers.set("Cache-Control", cc);
-        }
-      },
+    "/api/trpc/*",
+    trpcServer({
+      router: appRouter,
+      createContext: async (opts, c) =>
+        createContext({ ...opts, directIp: directPeerAddress(c) }),
     }),
   );
 
+  // Counted in Redis across replicas; the per-address map this replaces was never pruned.
+  const otpStreamsPerIp = createRateLimiter(5, 5 * 60 * 1000);
+  const CHALLENGE_POLL_MS = 3_000;
+  const STREAM_PING_MS = 15_000;
+
+  // ─── The sign-up page follows its phone challenge here ───
+  // By challenge, never by phone number: the stream used to answer for any number and to put the sender's number
+  // in its "fraud" event. The watch token can follow one challenge and do nothing else; the ticket that spends it
+  // never appears in a URL (api/services/phone-challenge.ts). The bot's event arrives at once when this stream
+  // reached the process that holds WhatsApp; on any other replica the database says the same a few seconds later.
+  app.get("/api/sse/otp", async (c) => {
+    const watch = c.req.query("challenge") ?? "";
+    const challenge = watch ? await readPhoneChallenge(watch, "watch") : null;
+    if (!challenge) return c.text("Unknown or expired challenge", 404);
+
+    const clientIp = getClientIp(c.req.raw, directPeerAddress(c)) || "unknown";
+    try {
+      await otpStreamsPerIp.hit(`otp-sse:${clientIp}`);
+    } catch {
+      return c.text("Too many SSE connections", 429);
+    }
+
+    return streamSSE(c, async (stream) => {
+      let finished = false;
+      const finish = async (status: "verified" | "wrong_sender" | "expired") => {
+        if (finished) return;
+        finished = true;
+        await stream.writeSSE({ data: JSON.stringify({ status }) });
+      };
+      const eventName = `challenge:${challenge.id}`;
+      const listener = (event: { status: "verified" | "wrong_sender" }) => void finish(event.status);
+      otpEvents.on(eventName, listener);
+
+      try {
+        if (challenge.verified) await finish("verified");
+        let lastPing = Date.now();
+        while (!finished && !c.req.raw.signal.aborted) {
+          await stream.sleep(CHALLENGE_POLL_MS);
+          if (finished || c.req.raw.signal.aborted) break;
+          // Gone means expired or already spent; either way this page has nothing left to wait for.
+          const current = await readPhoneChallenge(watch, "watch");
+          if (!current) await finish("expired");
+          else if (current.verified) await finish("verified");
+          else if (Date.now() - lastPing >= STREAM_PING_MS) {
+            lastPing = Date.now();
+            await stream.writeSSE({ event: "ping", data: "ping" });
+          }
+        }
+      } finally {
+        otpEvents.off(eventName, listener);
+      }
+    });
+  });
+
+  // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
+  registerCaptureRoutes(app);
+
+  app.post("/api/webhooks/paymob", async (c) => {
+    const hmacParam = c.req.query("hmac");
+    const raw = await c.req.text();
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(raw || "{}");
+    } catch {
+      parsed = { raw };
+    }
+    // The callback carries the payer's card metadata and billing details. Log what identifies the transaction,
+    // never the object: rule 10, and a webhook log is exactly where card data should not collect.
+    paymobLog.info(
+      {
+        event: "paymob.webhook.received",
+        transactionId: parsed?.obj?.id ?? null,
+        success: parsed?.obj?.success ?? null,
+        pending: parsed?.obj?.pending ?? null,
+        amountCents: parsed?.obj?.amount_cents ?? null,
+        signed: Boolean(hmacParam),
+      },
+      "Paymob callback received",
+    );
+
+    const secret = env.PAYMOB_HMAC_SECRET;
+    if (
+      env.NODE_ENV === "production" &&
+      !isPaymobWebhookVerificationConfigured()
+    ) {
+      paymobLog.error(
+        { event: "paymob.webhook.unconfigured" },
+        "Paymob callback rejected: PAYMOB_HMAC_SECRET is not configured",
+      );
+      return c.json({ error: "Webhook verification is unavailable" }, 503);
+    }
+    if (secret) {
+      if (!hmacParam) {
+        paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: no signature");
+        return c.json({ error: "Missing signature" }, 401);
+      }
+      const obj = parsed.obj;
+      if (!obj) {
+        return c.json({ error: "Invalid payload: obj missing" }, 400);
+      }
+
+      // Concatenate standard Paymob HMAC fields in exact order
+      const fields = [
+        obj.amount_cents,
+        obj.created_at,
+        obj.currency,
+        obj.error_occured,
+        obj.has_parent_transaction,
+        obj.id,
+        obj.integration_id,
+        obj.is_3d_secure,
+        obj.is_auth,
+        obj.is_capture,
+        obj.is_voided,
+        obj.is_refunded,
+        obj.owner,
+        obj.pending,
+        obj.source_data?.pan,
+        obj.source_data?.sub_type,
+        obj.source_data?.type,
+        obj.success,
+      ];
+
+      // Convert values to strings matching Paymob's serialization
+      const hmacSource = fields
+        .map((val) => {
+          if (val === undefined || val === null) return "";
+          if (typeof val === "boolean") return val ? "true" : "false";
+          return String(val);
+        })
+        .join("");
+
+      const calculatedHmac = createHmac("sha512", secret)
+        .update(hmacSource)
+        .digest("hex");
+      const calculatedBuffer = Buffer.from(calculatedHmac, "hex");
+      const receivedBuffer = Buffer.from(hmacParam, "hex");
+      if (
+        calculatedBuffer.length !== receivedBuffer.length ||
+        !timingSafeEqual(calculatedBuffer, receivedBuffer)
+      ) {
+        paymobLog.warn({ event: "paymob.webhook.bad_signature" }, "Paymob callback rejected: signature mismatch");
+        return c.json({ error: "Invalid signature" }, 401);
+      }
+    }
+
+    // Handle successful transaction
+    const obj = parsed.obj;
+    if (obj && obj.success === true && !obj.pending) {
+      const extraData =
+        obj.payment_key_claims?.extra?.extras ||
+        obj.payment_key_claims?.extra ||
+        obj.extra_data ||
+        obj.order?.extra_data ||
+        {};
+      const userId = Number(extraData.userId);
+      const userType = extraData.userType;
+      const plan = extraData.plan;
+      const expectedAmountCents = isBillingPlan(plan)
+        ? getBillingPlan(plan).amountCents
+        : null;
+      const paidCents = Number(obj.amount_cents);
+
+      if (
+        userId &&
+        (userType === "oauth" || userType === "local") &&
+        isBillingPlan(plan)
+      ) {
+        if (!hasExactPlanAmount(plan, obj.amount_cents)) {
+          paymobLog.warn(
+            { event: "paymob.webhook.amount_mismatch", plan, expectedAmountCents, paidCents, transactionId: obj.id },
+            "Paymob callback rejected: the amount does not match the plan",
+          );
+          return c.json({ error: "Amount mismatch" }, 400);
+        }
+
+        paymobLog.info(
+          { event: "paymob.webhook.grant", userId, userType, plan, transactionId: obj.id },
+          "Granting the plan from a Paymob callback",
+        );
+        try {
+          await grantProSubscription({
+            userId,
+            userType,
+            plan,
+            paymentMethod:
+              obj.payment_key_claims?.extra?.payment_method || "paymob",
+            transactionId: String(obj.id),
+          });
+        } catch (err) {
+          paymobLog.error({ err, event: "paymob.webhook.grant_failed", userId, userType, plan }, "Granting the plan failed");
+          return c.json({ error: "Failed to update subscription" }, 500);
+        }
+      } else {
+        // Which fields were there, not what they said: the metadata is whatever the payment page was given.
+        paymobLog.warn(
+          { event: "paymob.webhook.bad_metadata", fields: Object.keys(extraData ?? {}), transactionId: obj.id },
+          "Paymob callback rejected: missing or invalid user metadata",
+        );
+        return c.json({ error: "Invalid payment metadata" }, 400);
+      }
+    }
+
+    return c.json({ ok: true });
+  });
+
+  // Health check
+  app.get("/health", (c) =>
+    c.json({ status: "ok", timestamp: new Date().toISOString() }),
+  );
+
+  if (serveWebApp) {
+    app.use(
+      "/*",
+      serveStatic({
+        root: "./dist/public",
+        precompressed: true,
+        onFound: (filePath, c) => {
+          const reqPath = c.req.path;
+          const isHtmlOrWorkerOrManifest =
+            filePath.endsWith(".html") ||
+            filePath.endsWith(".webmanifest") ||
+            filePath.endsWith("sw.js") ||
+            reqPath === "/" ||
+            reqPath === "/manifest.webmanifest" ||
+            reqPath === "/sw.js" ||
+            reqPath === "/index.html";
+
+          const cc = reqPath.startsWith("/assets/")
+            ? "public, max-age=31536000, immutable"
+            : isHtmlOrWorkerOrManifest
+              ? "public, max-age=0, must-revalidate"
+              : "public, max-age=86400";
+
+          c.header("Cache-Control", cc);
+          if (c.res) {
+            c.res.headers.set("Cache-Control", cc);
+          }
+        },
+      }),
+    );
+  }
+
+  return app;
+}
+
+// Serve frontend static assets ONLY when SERVE_WEB_APP=true and dist/public/index.html exists
+const isDirectBootEntry = !process.argv[1] || process.argv[1].includes("boot");
+const canServeWebApp =
+  isProduction &&
+  env.SERVE_WEB_APP === "true" &&
+  fs.existsSync(path.resolve("./dist/public/index.html"));
+
+const app = createApp({ serveWebApp: isDirectBootEntry && canServeWebApp });
+
+if (isProduction && isDirectBootEntry) {
+  const { serve } = await import("@hono/node-server");
+
   const port = parseInt(env.PORT) || 3000;
   console.log(
-    `🚀 SmartSpend Monorepo Server running on http://localhost:${port}`,
+    `🚀 SmartSpend ${canServeWebApp ? "Monorepo" : "API"} Server running on http://localhost:${port}`,
   );
   const server = serve({ fetch: app.fetch, port, hostname: "0.0.0.0" });
 

@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(templateRoot, "src"),
+      "@admin": path.resolve(templateRoot, "admin/src"),
       "@contracts": path.resolve(templateRoot, "contracts"),
       "@assets": path.resolve(templateRoot, "attached_assets"),
     },
@@ -19,6 +20,7 @@ export default defineConfig({
     environment: "node",
     environmentMatchGlobs: [
       ["src/**", "jsdom"],
+      ["admin/**", "jsdom"],
       ["api/**", "node"],
       ["tests/**", "node"],
     ],
@@ -27,6 +29,8 @@ export default defineConfig({
       "api/**/*.spec.ts",
       "src/**/*.test.ts",
       "src/**/*.test.tsx",
+      "admin/**/*.test.ts",
+      "admin/**/*.test.tsx",
       "tests/**/*.test.ts",
       "tests/**/*.test.tsx",
       "tests/**/*.spec.ts",

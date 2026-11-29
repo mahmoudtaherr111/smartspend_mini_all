@@ -12,10 +12,6 @@ Solid arrows: calls and uses. Thick arrows: writes a table. Dotted arrows: reads
 
 ```mermaid
 flowchart LR
-  subgraph g_screens["Screens"]
-    screens_admin["Screens of Admin console, support and growth tools"]
-    screens_web_app["Screens of Web and mobile app shell"]
-  end
   subgraph g_api["API, routes and jobs"]
     job_capture_ai_sweep["Job · capture-ai-sweep"]
     job_capture_breaker["Job · capture-breaker"]
@@ -100,8 +96,6 @@ flowchart LR
   router_captureAdmin --> sys_platform
   router_captureAdmin ==> tbl_capture_sources
   router_captureAdmin ==> tbl_subscription_catalog
-  screens_admin --> router_captureAdmin
-  screens_web_app --> router_captureAdmin
 ```
 
 ## Code modules
@@ -133,16 +127,16 @@ flowchart LR
 | `capture.status` | query | `authedProcedure` | — | — | — |
 | `capture.unignore` | mutation | `authedProcedure` | — | — | — |
 | `capture.walletOffers` | query | `authedProcedure` | — | — | — |
-| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | `Admin`, `More` |
-| `captureAdmin.funnel` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | `Admin`, `More` |
-| `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `Admin`, `More` |
-| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `Admin`, `More` |
-| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | `Admin`, `More` |
-| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | `Admin`, `More` |
-| `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `captureAdmin.timeline` | query | `adminProcedure` | — | — | `Admin`, `More` |
+| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | — | — | — |
+| `captureAdmin.catalog` | query | `adminProcedure` | `capture_sources`, `subscription_catalog` | — | — |
+| `captureAdmin.funnel` | query | `adminProcedure` | — | — | — |
+| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | — |
+| `captureAdmin.saveSource` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
+| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | — |
+| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | `capture_sources` | `capture_sources` | — |
+| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | `subscription_catalog` | `subscription_catalog` | — |
+| `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | — |
+| `captureAdmin.timeline` | query | `adminProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -187,12 +181,13 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
 
 ## Environment variables
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `ADMIN_URL` | yes | `api/lib/capture/operations.ts` |
 | `GEMINI_API_KEY` | yes | `api/lib/capture/ai-reader.ts` |
 | `JWT_SECRET` | yes | `api/lib/capture/memory.ts` |
 

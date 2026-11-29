@@ -15,7 +15,6 @@ flowchart LR
   subgraph g_screens["Screens"]
     page_NotificationsPage["NotificationsPage screen"]
     screens_accounts["Screens of Accounts, sign-in and security"]
-    screens_admin["Screens of Admin console, support and growth tools"]
     screens_money["Screens of Money: expenses, wallets, budgets, goals and businesses"]
     screens_web_app["Screens of Web and mobile app shell"]
   end
@@ -74,9 +73,7 @@ flowchart LR
   router_profile ==> tbl_in_app_notifications
   router_profile ==> tbl_push_subscriptions
   screens_accounts --> router_profile
-  screens_admin --> router_adminWhatsapp
   screens_money --> router_profile
-  screens_web_app --> router_adminWhatsapp
   screens_web_app --> router_profile
 ```
 
@@ -91,15 +88,15 @@ flowchart LR
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `adminWhatsapp.broadcastMessage` | mutation | `adminProcedure` | `local_users` | — | `Admin`, `More` |
-| `adminWhatsapp.clearQueue` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.getSettings` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.getStatus` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.getUsers` | query | `adminProcedure` | `local_users`, `users` | — | `Admin`, `More` |
-| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.startService` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.stopService` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `adminWhatsapp.toggleOtpVerification` | mutation | `adminProcedure` | — | `system_settings` | `Admin`, `More` |
+| `adminWhatsapp.broadcastMessage` | mutation | `adminProcedure` | `local_users` | — | — |
+| `adminWhatsapp.clearQueue` | mutation | `adminProcedure` | — | — | — |
+| `adminWhatsapp.getSettings` | query | `adminProcedure` | — | — | — |
+| `adminWhatsapp.getStatus` | query | `adminProcedure` | — | — | — |
+| `adminWhatsapp.getUsers` | query | `adminProcedure` | `local_users`, `users` | — | — |
+| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | — | — | — |
+| `adminWhatsapp.startService` | mutation | `adminProcedure` | — | — | — |
+| `adminWhatsapp.stopService` | mutation | `adminProcedure` | — | — | — |
+| `adminWhatsapp.toggleOtpVerification` | mutation | `adminProcedure` | — | `system_settings` | — |
 | `profile.getInAppNotifications` | query | `authedProcedure` | `in_app_notifications` | — | `App shell`, `NotificationsPage` |
 | `profile.markAllInAppNotificationsRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |
 | `profile.markInAppNotificationRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |

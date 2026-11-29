@@ -247,8 +247,8 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | `auth.googleCallback` | mutation | `strictPublicProcedure` | `users` | `users` | — |
 | `auth.googleUrl` | query | `publicProcedure` | — | — | `Login` |
-| `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `Admin`, `App shell`, `Home`, `More`, `Settings`, `Support` |
-| `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `Admin`, `App shell`, `Home`, `More`, `Settings`, `Support` |
+| `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home`, `More`, `Settings`, `Support` |
+| `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `App shell`, `Home`, `More`, `Settings`, `Support` |
 | `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `users` | `users` | — |
 | `localAuth.deleteUser` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
@@ -257,8 +257,8 @@ flowchart LR
 | `localAuth.getVerificationSettings` | query | `publicProcedure` | — | — | `Login` |
 | `localAuth.listUsers` | query | `adminProcedure` | `expenses`, `local_users` | — | — |
 | `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `Login` |
-| `localAuth.logout` | mutation | `publicProcedure` | — | — | `AICenter`, `Admin`, `App shell`, `Home`, `More`, `Settings`, `Support` |
-| `localAuth.me` | query | `publicProcedure` | `local_users` | — | `AICenter`, `Admin`, `App shell`, `Home`, `More`, `Settings`, `Support` |
+| `localAuth.logout` | mutation | `publicProcedure` | — | — | `AICenter`, `App shell`, `Home`, `More`, `Settings`, `Support` |
+| `localAuth.me` | query | `publicProcedure` | `local_users` | — | `AICenter`, `App shell`, `Home`, `More`, `Settings`, `Support` |
 | `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `Login` |
 | `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | — | — |
@@ -372,6 +372,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
+| `ADMIN_URL` | yes | `api/lib/origin-policy.ts` |
 | `ALLOWED_ORIGINS` | yes | `api/lib/origin-policy.ts` |
 | `APP_URL` | yes | `api/lib/origin-policy.ts` |
 | `FRONTEND_URL` | yes | `api/lib/origin-policy.ts` |

@@ -66,6 +66,8 @@ export function resolveSpecifier(fromFile: string, specifier: string): string | 
     base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
   } else if (specifier.startsWith("@/")) {
     base = `src/${specifier.slice(2)}`;
+  } else if (specifier.startsWith("@admin/")) {
+    base = `admin/src/${specifier.slice("@admin/".length)}`;
   } else if (specifier.startsWith("@contracts/")) {
     base = `contracts/${specifier.slice("@contracts/".length)}`;
   } else if (specifier.startsWith("@db/")) {
@@ -388,5 +390,5 @@ export function isRuntimeFile(file: string): boolean {
   ) {
     return false;
   }
-  return ["api/", "src/", "db/", "contracts/"].some((prefix) => file.startsWith(prefix));
+  return ["api/", "src/", "admin/src/", "db/", "contracts/"].some((prefix) => file.startsWith(prefix));
 }

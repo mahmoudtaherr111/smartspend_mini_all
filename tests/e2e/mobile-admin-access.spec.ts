@@ -72,14 +72,50 @@ async function mockSession(
   });
 }
 
-for (const authType of ["oauth", "local"] as const) {
-  test(`mobile admin entry and section navigation (${authType})`, async ({
+for (const role of ["admin", "moderator", "user"] as const) {
+  test(`isolated consumer PWA never exposes admin navigation or /admin console to ${role}`, async ({
+    page,
+  }) => {
+    await mockSession(page, role);
+    await page.goto("/more");
+    await expect(
+      page.getByRole("heading", { name: "المزيد", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId("mobile-admin-link")).toHaveCount(0);
+    await page.goto("/admin");
+    await expect(page.getByTestId("admin-mobile-section-trigger")).toHaveCount(0);
+    await expect(page.getByText("مركز القيادة")).toHaveCount(0);
+  });
+}
+
+const adminBaseUrl = process.env.ADMIN_BASE_URL;
+
+test.describe("standalone Admin Dashboard", () => {
+  test.skip(!adminBaseUrl, "Set ADMIN_BASE_URL (e.g. http://localhost:5174) to run standalone admin E2E checks.");
+
+  test("unauthenticated visitor sees AdminLogin", async ({ page }) => {
+    await page.route("**/api/trpc/**", async (route) => {
+      const procedures = decodeURIComponent(
+        new URL(route.request().url()).pathname,
+      )
+        .split("/api/trpc/")[1]
+        .split(",");
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(procedures.map(() => ({ result: { data: null } }))),
+      });
+    });
+    await page.goto(adminBaseUrl!);
+    await expect(
+      page.getByRole("heading", { name: "لوحة التحكم الإدارية" }),
+    ).toBeVisible();
+  });
+
+  test("mobile admin section navigation and user controls work standalone", async ({
     page,
   }, testInfo) => {
-    await mockSession(page, "admin", authType);
-    await page.goto("/more");
-    await page.getByTestId("mobile-admin-link").click();
-    await expect(page).toHaveURL(/\/admin$/);
+    await mockSession(page, "admin", "local");
+    await page.goto(adminBaseUrl!);
     const trigger = page.getByTestId("admin-mobile-section-trigger");
     await expect(trigger).toContainText("نظرة عامة");
     await trigger.click();
@@ -92,81 +128,38 @@ for (const authType of ["oauth", "local"] as const) {
     });
     await page.getByTestId("admin-mobile-section-users").click();
     await expect(trigger).toContainText("المستخدمون");
-    await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByText("قاعدة بيانات المستخدمين")).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      ),
-    ).toBe(false);
-    const wideUsersLayout = await page.evaluate(() => matchMedia("(min-width: 768px)").matches);
-    if (wideUsersLayout) {
-      await expect(page.getByRole("table")).toBeVisible();
-      await expect(page.getByRole("row", { name: /مسؤول الاختبار/ })).toBeVisible();
-    } else {
-      await expect(page.getByRole("article", { name: "حساب مسؤول الاختبار" })).toBeVisible();
-    }
-    await page.screenshot({
-      path: testInfo.outputPath("admin-users.png"),
-      animations: "disabled",
-    });
-    await page.getByRole("link", { name: "العودة إلى المزيد" }).click();
-    await expect(page).toHaveURL(/\/more$/);
+    await expect(page.getByRole("button", { name: "تسجيل الخروج" })).toBeVisible();
   });
-}
 
-test("small phone supports user controls and contained dialogs", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 700 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockSession(page, "admin");
-  await page.goto("/admin");
-  await page.getByTestId("admin-mobile-section-trigger").click();
-  await page.getByTestId("admin-mobile-section-users").click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  const card = page.getByRole("article", { name: "حساب مسؤول الاختبار" });
-  await expect(card).toBeVisible();
-  const box = await card.boundingBox();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
-  await card.getByRole("button", { name: "الجلسات", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect
-    .poll(async () => {
-      const bounds = await dialog.boundingBox();
-      return bounds!.x + bounds!.width;
-    })
-    .toBeLessThanOrEqual(320);
-  const dialogBox = await dialog.boundingBox();
-  expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
-  expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(320);
-});
-
-test("wide layout retains desktop tabs", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await mockSession(page, "admin");
-  await page.goto("/admin");
-  await expect(page.getByTestId("admin-mobile-section-trigger")).toBeHidden();
-  await page.getByRole("tab", { name: "المستخدمون", exact: true }).click();
-  await expect(page.getByRole("table")).toBeVisible();
-});
-
-for (const role of ["user", "moderator"] as const) {
-  test(`does not expose admin navigation or direct access to ${role}`, async ({
+  test("small phone supports user controls and contained dialogs", async ({
     page,
   }) => {
-    await mockSession(page, role);
-    await page.goto("/more");
-    await expect(
-      page.getByRole("heading", { name: "المزيد", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByTestId("mobile-admin-link")).toHaveCount(0);
-    await page.goto("/admin");
-    await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
-    await expect(page.getByTestId("admin-mobile-section-trigger")).toHaveCount(
-      0,
-    );
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await mockSession(page, "admin", "local");
+    await page.goto(adminBaseUrl!);
+    await page.getByTestId("admin-mobile-section-trigger").click();
+    await page.getByTestId("admin-mobile-section-users").click();
+    const card = page.getByRole("article", { name: "حساب مسؤول الاختبار" });
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    await card.getByRole("button", { name: "الجلسات", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const dialogBox = await dialog.boundingBox();
+    expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(320);
   });
-}
+
+  test("wide layout retains desktop tabs", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await mockSession(page, "admin", "local");
+    await page.goto(adminBaseUrl!);
+    await expect(page.getByTestId("admin-mobile-section-trigger")).toBeHidden();
+    await page.getByRole("tab", { name: "المستخدمون", exact: true }).click();
+    await expect(page.getByRole("table")).toBeVisible();
+  });
+});

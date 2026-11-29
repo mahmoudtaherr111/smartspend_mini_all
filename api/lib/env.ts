@@ -44,6 +44,10 @@ const envSchema = z.object({
   // FRONTEND_URL: when frontend is deployed separately (e.g. https://app.smartspend.app)
   // If not set, falls back to APP_URL for backward-compat monorepo mode
   FRONTEND_URL: z.string().optional(),
+  // ADMIN_URL: standalone Admin Dashboard origin (e.g. https://admin.smartspend.app)
+  ADMIN_URL: z.string().optional(),
+  // Isolated PWA static serving from api/boot.ts is opt-in only.
+  SERVE_WEB_APP: z.enum(["true", "false"]).default("false"),
   // Extra exact browser origins, comma-separated; never wildcard tunnel domains.
   ALLOWED_ORIGINS: z.string().optional(),
 

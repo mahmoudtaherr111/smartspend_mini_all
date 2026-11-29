@@ -618,7 +618,7 @@ describeWithDatabase("capture from a phone, confirmed by the user", () => {
     it("tells the admins when the breaker stops a bank", async () => {
       expect(await notifyAdmins("اختبار", "تنبيه")).toBeGreaterThanOrEqual(1);
       const [note] = await adminNotices();
-      expect(note).toMatchObject({ title: "اختبار", actionUrl: "/admin" });
+      expect(note).toMatchObject({ title: "اختبار", actionUrl: "/notifications" });
     });
 
     it("shows a user's phones, consents and payments without any message text", async () => {

@@ -13,7 +13,6 @@ Solid arrows: calls and uses. Thick arrows: writes a table. Dotted arrows: reads
 ```mermaid
 flowchart LR
   subgraph g_screens["Screens"]
-    page_Admin["Admin screen"]
     page_Support["Support screen"]
     screens_accounts["Screens of Accounts, sign-in and security"]
     screens_billing["Screens of Plans and payments"]
@@ -56,16 +55,9 @@ flowchart LR
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
-  sys_web_app[["Web and mobile app shell (system)"]]
   mod_web_admin --> ext_fireworks
   mod_web_admin --> ext_openrouter
   mod_web_admin --> sys_platform
-  mod_web_admin --> sys_web_app
-  page_Admin --> router_admin
-  page_Admin --> router_ads
-  page_Admin --> router_export
-  page_Admin --> router_seo
-  page_Admin --> router_support
   page_Support --> router_seo
   page_Support --> router_support
   router_admin --> sys_accounts
@@ -102,10 +94,8 @@ flowchart LR
   screens_accounts --> router_seo
   screens_billing --> router_seo
   screens_money --> router_seo
-  screens_web_app --> router_admin
   screens_web_app --> router_ads
   screens_web_app --> router_analytics
-  screens_web_app --> router_export
   screens_web_app --> router_seo
   screens_web_app --> router_support
 ```
@@ -114,92 +104,92 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `web-admin` — Admin UI | Admin console tabs: ads, audit log, raw SMS, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration. | 25 |
+| `web-admin` — Admin UI | Standalone Admin Dashboard (admin/ -> dist/admin): dashboard, users, support, ads, audit log, capture catalog/numbers, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration. | 47 |
 
 ## API procedures
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `admin.addAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | `Admin`, `More` |
+| `admin.addAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
 | `admin.checkProviderHealth` | mutation | `adminProcedure` | `ai_providers` | `ai_providers` | — |
-| `admin.clearAllApiKeyErrors` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.createDiscountCode` | mutation | `adminProcedure` | `discount_codes` | `discount_codes` | `Admin`, `More` |
-| `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `Admin`, `More` |
-| `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | `Admin`, `More` |
-| `admin.deleteDiscountCode` | mutation | `adminProcedure` | — | `discount_codes` | `Admin`, `More` |
-| `admin.deleteLearnedRule` | mutation | `adminProcedure` | — | `user_dictionaries` | `Admin`, `More` |
-| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `Admin`, `More` |
-| `admin.deleteUser` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.discoverProviderModels` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.getAIClassificationStats` | query | `adminProcedure` | `classification_logs` | — | `Admin`, `More` |
-| `admin.getAICostOverview` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.getActivityLog` | query | `adminProcedure` | `local_users`, `sessions`, `users` | — | `Admin`, `More` |
-| `admin.getAiModels` | query | `adminProcedure` | `ai_models` | — | `Admin`, `More` |
-| `admin.getAiProviders` | query | `adminProcedure` | `ai_providers` | — | `Admin`, `More` |
-| `admin.getAiTelemetryOverview` | query | `adminProcedure` | `ai_token_ledgers` | — | `Admin`, `More` |
+| `admin.clearAllApiKeyErrors` | mutation | `adminProcedure` | — | — | — |
+| `admin.createDiscountCode` | mutation | `adminProcedure` | `discount_codes` | `discount_codes` | — |
+| `admin.createNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
+| `admin.deleteAiProvider` | mutation | `adminProcedure` | — | `ai_models`, `ai_providers` | — |
+| `admin.deleteDiscountCode` | mutation | `adminProcedure` | — | `discount_codes` | — |
+| `admin.deleteLearnedRule` | mutation | `adminProcedure` | — | `user_dictionaries` | — |
+| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
+| `admin.deleteUser` | mutation | `adminProcedure` | — | — | — |
+| `admin.discoverProviderModels` | mutation | `adminProcedure` | — | — | — |
+| `admin.getAIClassificationStats` | query | `adminProcedure` | `classification_logs` | — | — |
+| `admin.getAICostOverview` | query | `adminProcedure` | — | — | — |
+| `admin.getActivityLog` | query | `adminProcedure` | `local_users`, `sessions`, `users` | — | — |
+| `admin.getAiModels` | query | `adminProcedure` | `ai_models` | — | — |
+| `admin.getAiProviders` | query | `adminProcedure` | `ai_providers` | — | — |
+| `admin.getAiTelemetryOverview` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
 | `admin.getAiTokenLedger` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
-| `admin.getApiKeyErrors` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.getAvailableModels` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.getClassificationLogs` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | `Admin`, `More` |
-| `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | `Admin`, `More` |
-| `admin.getDashboardStats` | query | `adminProcedure` | `expense_daily_rollups`, `local_users`, `sessions`, `support_tickets`, `users` | — | `Admin`, `More` |
-| `admin.getDiscountCodes` | query | `adminProcedure` | `discount_codes` | — | `Admin`, `More` |
-| `admin.getFounderMetrics` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `sessions`, `support_tickets`, `users` | — | `Admin`, `More` |
-| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_dictionaries`, `users` | — | `Admin`, `More` |
-| `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | `Admin`, `More` |
-| `admin.getNotificationStats` | query | `adminProcedure` | `push_subscriptions` | — | `Admin`, `More` |
-| `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | `Admin`, `More` |
-| `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | `Admin`, `More` |
+| `admin.getApiKeyErrors` | query | `adminProcedure` | — | — | — |
+| `admin.getAvailableModels` | query | `adminProcedure` | — | — | — |
+| `admin.getClassificationLogs` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | — |
+| `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | — |
+| `admin.getDashboardStats` | query | `adminProcedure` | `expense_daily_rollups`, `local_users`, `sessions`, `support_tickets`, `users` | — | — |
+| `admin.getDiscountCodes` | query | `adminProcedure` | `discount_codes` | — | — |
+| `admin.getFounderMetrics` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `sessions`, `support_tickets`, `users` | — | — |
+| `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_dictionaries`, `users` | — | — |
+| `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | — |
+| `admin.getNotificationStats` | query | `adminProcedure` | `push_subscriptions` | — | — |
+| `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | — |
+| `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | — |
 | `admin.getPipelineVersionStats` | query | `adminProcedure` | `classification_logs` | — | — |
-| `admin.getSettings` | query | `adminProcedure` | — | — | `Admin`, `More` |
+| `admin.getSettings` | query | `adminProcedure` | — | — | — |
 | `admin.getStorageRuntimeMetrics` | query | `adminProcedure` | — | — | — |
-| `admin.getUserAiQuota` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | `Admin`, `More` |
-| `admin.getUserSessions` | query | `adminProcedure` | `sessions` | — | `Admin`, `More` |
-| `admin.getUserSmartProfile` | query | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.getVoiceUsageStats` | query | `adminProcedure` | `voice_usage` | — | `Admin`, `More` |
-| `admin.listAllUsers` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | `Admin`, `More` |
-| `admin.listSubscriptionsAdmin` | query | `adminProcedure` | `pro_subscriptions` | — | `Admin`, `More` |
+| `admin.getUserAiQuota` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | — |
+| `admin.getUserSessions` | query | `adminProcedure` | `sessions` | — | — |
+| `admin.getUserSmartProfile` | query | `adminProcedure` | — | — | — |
+| `admin.getVoiceUsageStats` | query | `adminProcedure` | `voice_usage` | — | — |
+| `admin.listAllUsers` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
+| `admin.listSubscriptionsAdmin` | query | `adminProcedure` | `pro_subscriptions` | — | — |
 | `admin.resetUserTokens` | mutation | `adminProcedure` | — | `local_users`, `users` | — |
-| `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | `Admin`, `More` |
-| `admin.revokeSession` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.saveAiModels` | mutation | `adminProcedure` | `ai_models` | `ai_models` | `Admin`, `More` |
+| `admin.resolveApiKeyError` | mutation | `adminProcedure` | — | — | — |
+| `admin.resolveClarification` | mutation | `adminProcedure` | — | `pending_clarifications` | — |
+| `admin.revokeSession` | mutation | `adminProcedure` | — | — | — |
+| `admin.saveAiModels` | mutation | `adminProcedure` | `ai_models` | `ai_models` | — |
 | `admin.sendPushNotification` | mutation | `adminProcedure` | `local_users`, `push_subscriptions`, `users` | — | — |
 | `admin.setUserTokenLimit` | mutation | `adminProcedure` | `system_settings` | `system_settings` | — |
-| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `Admin`, `More` |
-| `admin.triggerActivityCheck` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.triggerBackupDemo` | mutation | `adminProcedure` | `ads`, `discount_codes`, `onboarding_questions` | — | `Admin`, `More` |
-| `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | `Admin`, `More` |
-| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | `Admin`, `More` |
-| `admin.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | `Admin`, `More` |
+| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
+| `admin.triggerActivityCheck` | mutation | `adminProcedure` | — | — | — |
+| `admin.triggerBackupDemo` | mutation | `adminProcedure` | `ads`, `discount_codes`, `onboarding_questions` | — | — |
+| `admin.updateAiProvider` | mutation | `adminProcedure` | — | `ai_providers` | — |
+| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | — | `notification_templates` | — |
+| `admin.updateSettings` | mutation | `adminProcedure` | — | `system_settings` | — |
 | `admin.updateUserPlan` | mutation | `adminProcedure` | — | — | — |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.updateUserRole` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
-| `admin.validateApiKey` | mutation | `adminProcedure` | — | — | `Admin`, `More` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | — | — | — |
+| `admin.updateUserRole` | mutation | `adminProcedure` | — | — | — |
+| `admin.validateApiKey` | mutation | `adminProcedure` | — | — | — |
 | `ads.click` | mutation | `authedProcedure` | — | `ad_clicks`, `ads` | `App shell` |
-| `ads.create` | mutation | `adminProcedure` | — | `ads` | `Admin`, `More` |
-| `ads.delete` | mutation | `adminProcedure` | — | `ad_clicks`, `ads` | `Admin`, `More` |
+| `ads.create` | mutation | `adminProcedure` | — | `ads` | — |
+| `ads.delete` | mutation | `adminProcedure` | — | `ad_clicks`, `ads` | — |
 | `ads.impression` | mutation | `publicProcedure` | — | `ads` | — |
 | `ads.list` | query | `publicProcedure` | `ads` | — | `App shell` |
-| `ads.stats` | query | `adminProcedure` | `ads` | — | `Admin`, `More` |
-| `ads.update` | mutation | `adminProcedure` | — | `ads` | `Admin`, `More` |
+| `ads.stats` | query | `adminProcedure` | `ads` | — | — |
+| `ads.update` | mutation | `adminProcedure` | — | `ads` | — |
 | `analytics.getAllUserStats` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
 | `analytics.getDashboardStats` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
 | `analytics.getMyAnalytics` | query | `authedProcedure` | `user_analytics` | — | — |
 | `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | `App shell` |
-| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | `Admin`, `More` |
+| `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | — |
 | `seo.delete` | mutation | `adminProcedure` | — | `seo_pages` | — |
-| `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | `Admin`, `Landing`, `More`, `PlanPage`, `Privacy`, `Pro`, `Settings`, `Support`, `Terms`, `UltraLounge`, `WalletsPage` |
+| `seo.getPage` | query | `publicProcedure` | `seo_pages` | — | `Landing`, `More`, `PlanPage`, `Privacy`, `Pro`, `Settings`, `Support`, `Terms`, `UltraLounge`, `WalletsPage` |
 | `seo.list` | query | `adminProcedure` | `seo_pages` | — | — |
 | `seo.sitemap` | query | `publicProcedure` | `seo_pages` | — | — |
 | `seo.upsert` | mutation | `adminProcedure` | `seo_pages` | `seo_pages` | — |
 | `support.assign` | mutation | `adminProcedure` | `support_tickets` | `support_tickets` | — |
-| `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | `Admin`, `More` |
+| `support.close` | mutation | `authedProcedure` | `support_tickets` | `support_tickets` | — |
 | `support.create` | mutation | `authedProcedure` | — | `support_tickets` | `More`, `Support` |
 | `support.getById` | query | `authedProcedure` | `support_tickets` | — | — |
-| `support.listAll` | query | `adminProcedure` | `local_users`, `support_tickets`, `users` | — | `Admin`, `More` |
+| `support.listAll` | query | `adminProcedure` | `local_users`, `support_tickets`, `users` | — | — |
 | `support.listMine` | query | `authedProcedure` | `support_tickets` | — | `More`, `Support` |
-| `support.respond` | mutation | `adminProcedure` | `support_tickets` | `support_tickets` | `Admin`, `More` |
+| `support.respond` | mutation | `adminProcedure` | `support_tickets` | `support_tickets` | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -245,20 +235,69 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [Plans and payments](billing.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
-_None._
+| Variable | Validated in api/lib/env.ts | Read by |
+| --- | --- | --- |
+| `VITE_API_URL` | frontend | `admin/src/providers/trpc.ts` |
 
 ## Source its explanation describes
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/admin.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>34 files and declarations</summary>
+<details><summary>55 files and declarations</summary>
 
+- `admin/src/App.tsx`
+- `admin/src/components/AdminAdsTab.tsx`
+- `admin/src/components/AdminAuditTab.tsx`
+- `admin/src/components/AdminRulesTab.tsx`
+- `admin/src/components/AdminSettingsTab.tsx`
+- `admin/src/components/AdminUserMobileCard.tsx`
+- `admin/src/components/AdminWhatsAppTab.tsx`
+- `admin/src/components/ClarificationsTab.tsx`
+- `admin/src/components/NotificationsTab.tsx`
+- `admin/src/components/ai-center/AiCommandCenter.tsx`
+- `admin/src/components/ai-center/modals/AiModelEditDialog.tsx`
+- `admin/src/components/ai-center/modals/TokenAnatomyModal.tsx`
+- `admin/src/components/ai-center/tabs/AiProviderManagerTab.tsx`
+- `admin/src/components/ai-center/tabs/AiRuleSandboxTab.tsx`
+- `admin/src/components/ai-center/tabs/AiTelemetryTab.tsx`
+- `admin/src/components/ai-center/tabs/AiUserQuotaInspectorTab.tsx`
+- `admin/src/components/ai-center/tabs/ClassificationQualityTab.tsx`
+- `admin/src/components/capture/AdminCaptureNumbers.tsx`
+- `admin/src/components/capture/AdminCaptureTab.tsx`
+- `admin/src/components/settings/AdminCaptureSection.tsx`
+- `admin/src/components/settings/AdminCodesTab.tsx`
+- `admin/src/components/settings/AdminKeysTab.tsx`
+- `admin/src/components/settings/AdminPlansTab.tsx`
+- `admin/src/components/settings/AdminSettingsShared.tsx`
+- `admin/src/components/settings/AdminSmsAiSection.tsx`
+- `admin/src/components/settings/AdminVoiceCallSection.tsx`
+- `admin/src/components/ui/badge.tsx`
+- `admin/src/components/ui/button.tsx`
+- `admin/src/components/ui/card.tsx`
+- `admin/src/components/ui/dialog.tsx`
+- `admin/src/components/ui/input.tsx`
+- `admin/src/components/ui/label.tsx`
+- `admin/src/components/ui/select.tsx`
+- `admin/src/components/ui/sheet.tsx`
+- `admin/src/components/ui/skeleton.tsx`
+- `admin/src/components/ui/sonner.tsx`
+- `admin/src/components/ui/switch.tsx`
+- `admin/src/components/ui/tabs.tsx`
+- `admin/src/components/ui/textarea.tsx`
+- `admin/src/components/ui/tooltip.tsx`
+- `admin/src/hooks/useAdmin.ts`
+- `admin/src/hooks/useAdminAuth.ts`
+- `admin/src/lib/utils.ts`
+- `admin/src/main.tsx`
+- `admin/src/pages/AdminDashboard.tsx`
+- `admin/src/pages/AdminLogin.tsx`
+- `admin/src/providers/trpc.ts`
 - `api/admin-router.ts`
 - `api/ads-router.ts`
 - `api/analytics-router.ts`
@@ -266,32 +305,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/export-router.ts#rest-of-file`
 - `api/seo-router.ts`
 - `api/support-router.ts`
-- `src/components/admin/AdminAdsTab.tsx`
-- `src/components/admin/AdminAuditTab.tsx`
-- `src/components/admin/AdminRulesTab.tsx`
-- `src/components/admin/AdminSettingsTab.tsx`
-- `src/components/admin/AdminUserMobileCard.tsx`
-- `src/components/admin/AdminWhatsAppTab.tsx`
-- `src/components/admin/ClarificationsTab.tsx`
-- `src/components/admin/NotificationsTab.tsx`
-- `src/components/admin/ai-center/AiCommandCenter.tsx`
-- `src/components/admin/ai-center/modals/AiModelEditDialog.tsx`
-- `src/components/admin/ai-center/modals/TokenAnatomyModal.tsx`
-- `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx`
-- `src/components/admin/ai-center/tabs/AiRuleSandboxTab.tsx`
-- `src/components/admin/ai-center/tabs/AiTelemetryTab.tsx`
-- `src/components/admin/ai-center/tabs/AiUserQuotaInspectorTab.tsx`
-- `src/components/admin/ai-center/tabs/ClassificationQualityTab.tsx`
-- `src/components/admin/capture/AdminCaptureNumbers.tsx`
-- `src/components/admin/capture/AdminCaptureTab.tsx`
-- `src/components/admin/settings/AdminCaptureSection.tsx`
-- `src/components/admin/settings/AdminCodesTab.tsx`
-- `src/components/admin/settings/AdminKeysTab.tsx`
-- `src/components/admin/settings/AdminPlansTab.tsx`
-- `src/components/admin/settings/AdminSettingsShared.tsx`
-- `src/components/admin/settings/AdminSmsAiSection.tsx`
-- `src/components/admin/settings/AdminVoiceCallSection.tsx`
-- `src/pages/Admin.tsx`
 - `src/pages/Support.tsx`
 
 </details>

@@ -12,8 +12,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Server | `api/boot.ts` | The Hono app: middleware, Google OAuth start and callback, the OTP stream, the Paymob webhook, `/api/trpc/*`, `/health`, the static files and the live-call WebSocket (`/api/voice/v2`) in production, and the cron registrations |
-| Standalone entry | `api/server.ts` | The same app served on its own, for deploying the API apart from the web app |
+| Server | `api/boot.ts` | Exports `createApp({ serveWebApp })` with the Hono app: middleware, Google OAuth start and callback, the OTP stream, the Paymob webhook, `/api/trpc/*`, `/health`, opt-in static files (`SERVE_WEB_APP=true`) and the live-call WebSocket (`/api/voice/v2`) in production, and the cron registrations |
+| Standalone entry | `api/server.ts` | Pure API server (`createApp({ serveWebApp: false })`), for deploying the API apart from the PWA and Admin Dashboard |
 | Request context | `api/context.ts` | Resolves `ctx.user` from the Bearer header, the `smartspend_token`/`local_session` cookie or the `google_session` cookie, and the client IP |
 | Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role and plan checks |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
@@ -33,7 +33,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 ## A request, end to end
 1. HTTPS redirect (production), request log, compression, security headers, the forwarded-IP warning when
    `TRUST_PROXY` is off, then the origin policy: CORS and WebSocket origins come from `APP_URL`,
-   `FRONTEND_URL` and `ALLOWED_ORIGINS`, never a wildcard.
+   `FRONTEND_URL`, `ADMIN_URL` and `ALLOWED_ORIGINS`, never a wildcard.
 2. `/api/trpc/*` builds the context. A Bearer header wins over cookies; the token's SHA-256 hash is looked up
    in the Redis principal cache first and only then in `sessions` plus the user table
    ([accounts](accounts.md)).
@@ -154,8 +154,9 @@ Checked against the code; each one names where it lives.
 3. **Debt.** `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
 4. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
    update can silently turn into zeroes.
-5. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
-   entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for the standalone deployment. Both
+5. **Debt.** `api/boot.ts` starts the production HTTP server and voice WebSocket when it is the entry and
+   `NODE_ENV=production` (with static PWA serving opt-in via `SERVE_WEB_APP=true`); `api/server.ts` mounts
+   `createApp({ serveWebApp: false })` and repeats the HTTP/voice-socket startup for the pure API deployment. Both
    route the voice socket (`/api/voice/v2`) through the one
    `createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, so only its options and the paths their
    `upgrade` listeners pass on have to be kept in step by hand.

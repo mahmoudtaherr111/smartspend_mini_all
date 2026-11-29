@@ -65,7 +65,6 @@ const Settings = lazy(() => import("@/pages/Settings"));
 const WalletsPage = lazy(() => import("@/pages/WalletsPage"));
 const AuthCallback = lazy(() => import("@/pages/AuthCallback"));
 const Support = lazy(() => import("@/pages/Support"));
-const Admin = lazy(() => import("@/pages/Admin"));
 const Pro = lazy(() => import("@/pages/Pro"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const Terms = lazy(() => import("@/pages/Terms"));
@@ -117,16 +116,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <PageLoadingSkeleton />;
   }
   if (!user) return <Navigate to="/login" replace />;
-  return <>{children}</>;
-}
-
-function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { user, isVerified, isAdmin } = useAuth();
-  // The optimistic identity snapshot never carries a role, so the admin shell
-  // waits for the real session rather than reading a value off the device.
-  if (!isVerified) return <PageLoadingSkeleton />;
-  if (!user) return <Navigate to="/login" replace />;
-  if (!isAdmin) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -187,17 +176,14 @@ function Layout({ children }: { children: React.ReactNode }) {
   const contentMode = getAppContentMode(location.pathname);
   const isWorkspace = contentMode === "workspace";
   const isSettingsDetail = location.pathname.startsWith("/settings/");
-  const isAdminPage = location.pathname === "/admin";
   const showAppChrome = Boolean(
     user ||
-    (isAuthLoading &&
-      (hasBottomNav(location.pathname) ||
-        location.pathname.startsWith("/admin"))),
+    (isAuthLoading && hasBottomNav(location.pathname)),
   );
 
   const routeContent = (
     <>
-      {user && !isWorkspace && !isAdminPage && <AdBanner />}
+      {user && !isWorkspace && <AdBanner />}
       {children}
     </>
   );
@@ -213,7 +199,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           <div
             className={cn(
               "lg:hidden items-center justify-between px-4 py-3 pt-safe bg-white/70 dark:bg-slate-950/60 backdrop-blur-xl text-slate-900 dark:text-white border-b border-slate-200/50 dark:border-white/5 shrink-0 z-40",
-              isSettingsDetail || isAdminPage ? "hidden" : "flex",
+              isSettingsDetail ? "hidden" : "flex",
             )}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -396,16 +382,6 @@ function AnimatedRoutes() {
               <Support />
             </PageTransition>
           </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <AdminRoute>
-            <PageTransition>
-              <Admin />
-            </PageTransition>
-          </AdminRoute>
         }
       />
       <Route

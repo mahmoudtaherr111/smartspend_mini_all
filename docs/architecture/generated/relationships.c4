@@ -5,9 +5,7 @@ model {
   smartspend.api.http.all_trpc_all -[calls]-> smartspend.api.trpc
   smartspend.api.http.all_trpc_all -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.api-core
-  smartspend.api.http.get_auth_google_callback -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_auth_google_start -[uses]-> smartspend.api.modules.api-routers
-  smartspend.api.http.get_auth_google_start -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_sse_otp -[uses]-> smartspend.api.modules.auth
   smartspend.api.http.get_sse_otp -[uses]-> smartspend.api.modules.security
   smartspend.api.http.get_sse_otp -[uses]-> smartspend.api.modules.whatsapp
@@ -1211,9 +1209,6 @@ model {
   smartspend.web.modules.web-account -[imports]-> smartspend.web.modules.web-ui-kit
   smartspend.web.modules.web-account -[uses]-> turnstile
   smartspend.web.modules.web-admin -[imports]-> smartspend.shared.contracts
-  smartspend.web.modules.web-admin -[imports]-> smartspend.web.modules.web-lib
-  smartspend.web.modules.web-admin -[imports]-> smartspend.web.modules.web-shell
-  smartspend.web.modules.web-admin -[imports]-> smartspend.web.modules.web-ui-kit
   smartspend.web.modules.web-admin -[uses]-> fireworks
   smartspend.web.modules.web-admin -[uses]-> openrouter
   smartspend.web.modules.web-ai -[imports]-> smartspend.web.modules.web-hooks
@@ -1244,7 +1239,6 @@ model {
   smartspend.web.modules.web-lib -[uses]-> capacitor
   smartspend.web.modules.web-pages -[imports]-> smartspend.shared.contracts
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-account
-  smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-admin
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-ai
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-capture
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-finance
@@ -1299,88 +1293,6 @@ model {
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.localAuth.logout
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.localAuth.me
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.voice.eligibility
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.addAiProvider
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.clearAllApiKeyErrors
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.createDiscountCode
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.createNotificationTemplate
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.deleteAiProvider
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.deleteDiscountCode
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.deleteLearnedRule
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.deleteNotificationTemplate
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.deleteUser
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.discoverProviderModels
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAIClassificationStats
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAICostOverview
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getActivityLog
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAiModels
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAiProviders
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAiTelemetryOverview
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getApiKeyErrors
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getAvailableModels
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getClassificationLogs
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getClassificationQuality
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getDashboardStats
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getDiscountCodes
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getFounderMetrics
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getLearnedRules
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getNotificationLogs
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getNotificationStats
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getNotificationTemplates
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getPendingClarifications
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getSettings
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getUserAiQuota
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getUserSessions
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getUserSmartProfile
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.getVoiceUsageStats
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.listAllUsers
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.listSubscriptionsAdmin
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.resolveApiKeyError
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.resolveClarification
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.revokeSession
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.saveAiModels
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.toggleNotificationTemplate
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.triggerActivityCheck
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.triggerBackupDemo
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.updateAiProvider
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.updateNotificationTemplate
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.updateSettings
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.updateUserPlanV2
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.updateUserRole
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.admin.validateApiKey
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.broadcastMessage
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.clearQueue
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.getSettings
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.getStatus
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.getUsers
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.sendDirectMessage
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.startService
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.stopService
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.adminWhatsapp.toggleOtpVerification
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.ads.create
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.ads.delete
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.ads.stats
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.ads.update
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.ai.parseExpense
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.auth.logout
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.auth.me
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.bulkUndo
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.catalog
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.funnel
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.restoreSeed
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.saveSource
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.saveSubscription
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.setSourceStatus
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.setSubscriptionStatus
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.syncSeed
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.captureAdmin.timeline
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.export.allUsers
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.localAuth.logout
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.localAuth.me
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.seo.getPage
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.support.close
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.support.listAll
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.support.respond
-  smartspend.web.pages.Admin -[calls]-> smartspend.api.trpc.voice.adminStats
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.getUserLimits
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.parseExpense
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.parseVoiceExpense
@@ -1429,69 +1341,7 @@ model {
   smartspend.web.pages.Login -[calls]-> smartspend.api.trpc.localAuth.register
   smartspend.web.pages.Login -[calls]-> smartspend.api.trpc.webauthn.generateAuthenticationOptions
   smartspend.web.pages.Login -[calls]-> smartspend.api.trpc.webauthn.verifyAuthentication
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.addAiProvider
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.clearAllApiKeyErrors
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.createDiscountCode
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.createNotificationTemplate
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.deleteAiProvider
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.deleteDiscountCode
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.deleteLearnedRule
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.deleteNotificationTemplate
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.deleteUser
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.discoverProviderModels
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAIClassificationStats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAICostOverview
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getActivityLog
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAiModels
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAiProviders
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAiTelemetryOverview
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getApiKeyErrors
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getAvailableModels
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getClassificationLogs
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getClassificationQuality
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getDashboardStats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getDiscountCodes
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getFounderMetrics
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getLearnedRules
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getNotificationLogs
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getNotificationStats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getNotificationTemplates
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getPendingClarifications
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getSettings
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getUserAiQuota
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getUserSessions
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getUserSmartProfile
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.getVoiceUsageStats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.listAllUsers
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.listSubscriptionsAdmin
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.resolveApiKeyError
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.resolveClarification
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.revokeSession
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.saveAiModels
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.toggleNotificationTemplate
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.triggerActivityCheck
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.triggerBackupDemo
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.updateAiProvider
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.updateNotificationTemplate
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.updateSettings
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.updateUserPlanV2
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.updateUserRole
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.admin.validateApiKey
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.broadcastMessage
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.clearQueue
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.getSettings
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.getStatus
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.getUsers
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.sendDirectMessage
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.startService
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.stopService
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.adminWhatsapp.toggleOtpVerification
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ads.create
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ads.delete
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ads.stats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ads.update
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ai.getUserLimits
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.ai.parseExpense
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.auth.logout
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.auth.me
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.business.addCategory
@@ -1501,16 +1351,6 @@ model {
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.business.removeCategory
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.business.suggestCategories
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.business.update
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.bulkUndo
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.catalog
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.funnel
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.restoreSeed
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.saveSource
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.saveSubscription
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.setSourceStatus
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.setSubscriptionStatus
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.syncSeed
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.captureAdmin.timeline
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.coach.addCashflow
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.coach.cancelReminder
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.coach.endPlan
@@ -1521,7 +1361,6 @@ model {
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.coach.settle
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.coach.unsettle
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.expense.getMonthlyStats
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.export.allUsers
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.export.myExpenses
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.localAuth.logout
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.localAuth.me
@@ -1545,12 +1384,8 @@ model {
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.referral.applyCode
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.referral.myCode
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.seo.getPage
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.support.close
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.support.create
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.support.listAll
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.support.listMine
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.support.respond
-  smartspend.web.pages.More -[calls]-> smartspend.api.trpc.voice.adminStats
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.wallet.createWallet
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.wallet.deleteWallet
   smartspend.web.pages.More -[calls]-> smartspend.api.trpc.wallet.getWalletTransactions

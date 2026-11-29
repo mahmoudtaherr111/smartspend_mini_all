@@ -74,7 +74,7 @@ export const seoRouter = router({
     const pages = await db
       .select({ path: seoPages.path, updatedAt: seoPages.updatedAt })
       .from(seoPages);
-    const staticRoutes = ["/", "/login", "/support", "/admin", "/pro"];
+    const staticRoutes = ["/", "/login", "/support", "/pro"];
     const allPaths = [...staticRoutes, ...pages.map((p) => p.path)];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>

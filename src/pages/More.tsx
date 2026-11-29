@@ -6,7 +6,6 @@ import {
   ChevronRight,
   CircleHelp,
   CreditCard,
-  Gauge,
   LogOut,
   ListChecks,
   Palette,
@@ -113,7 +112,6 @@ const sections: MoreSection[] = [
 ];
 
 function preloadDestination(href: string) {
-  if (href === "/admin") return import("@/pages/Admin");
   if (href === "/wallets") return import("@/pages/WalletsPage");
   if (href === "/plan") return import("@/pages/PlanPage");
   if (href === "/pro") return import("@/pages/Pro");
@@ -123,7 +121,7 @@ function preloadDestination(href: string) {
 }
 
 export default function More() {
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const { dir, t } = useLanguage();
   const ForwardChevron = dir === "rtl" ? ChevronLeft : ChevronRight;
 
@@ -226,29 +224,6 @@ export default function More() {
               </span>
               <ForwardChevron className="h-5 w-5 shrink-0 text-muted-foreground" />
             </Link>
-
-            {isAdmin && (
-              <Link
-                to="/admin"
-                data-testid="mobile-admin-link"
-                onPointerEnter={() => void preloadDestination("/admin")}
-                onFocus={() => void preloadDestination("/admin")}
-                className="active-press flex min-h-[72px] items-center gap-3 px-4 py-3 border-t border-slate-200/70 dark:border-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                  <Gauge className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-amber-700 dark:text-amber-400">
-                    {t("more.item.admin")}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {t("more.item.adminDesc")}
-                  </span>
-                </span>
-                <ForwardChevron className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-              </Link>
-            )}
 
             <div className="border-t border-slate-200/70 dark:border-slate-800 p-2">
               <SignOutDialog

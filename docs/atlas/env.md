@@ -8,6 +8,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 
 | Variable | Required | Default | Read by |
 | --- | --- | --- | --- |
+| `ADMIN_URL` | no | — | `api/lib/capture/operations.ts`, `api/lib/origin-policy.ts` |
 | `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` | no | — | `api/lib/redis-client.ts` |
 | `AI_GATEWAY_SECRET` | no | — | `api/lib/provider-key-crypto.ts` |
 | `AI_GATEWAY_SECRET_PREVIOUS` | no | — | `api/lib/provider-key-crypto.ts` |
@@ -22,7 +23,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `FIREBASE_PRIVATE_KEY` | no | — | `api/services/firebase.ts` |
 | `FIREBASE_PROJECT_ID` | no | — | `api/services/firebase.ts` |
 | `FIREWORKS_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
-| `FRONTEND_URL` | no | — | `api/lib/origin-policy.ts` |
+| `FRONTEND_URL` | no | — | `api/boot.ts`, `api/lib/origin-policy.ts` |
 | `GEMINI_API_KEY` | yes | — | `api/admin-router.ts`, `api/ai-router.ts`, `api/business-router.ts`, `api/chat-router.ts`, `api/expense-router.ts`, `api/goals-router.ts`, `api/image-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/capture/ai-reader.ts`, `api/lib/embedding-provider.ts`, `api/lib/system-settings-registry.ts`, `api/services/batch-ai-service.ts`, `api/services/voice/gateway/index.ts`, `api/services/voice/text-model.ts` |
 | `GEMINI_MODEL_FREE` | no | `gemini-3.1-flash-lite` | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_MODEL_PRO` | no | `gemini-3.5-flash` | `api/ai-router.ts`, `api/goals-router.ts`, `api/image-router.ts`, `api/lib/system-settings-registry.ts` |
@@ -51,6 +52,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `REDIS_URL` | no | — | `api/lib/redis-client.ts` |
 | `SENTRY_DSN` | no | — | `api/lib/error-reporting.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE` | no | `0.1` | `api/lib/error-reporting.ts` |
+| `SERVE_WEB_APP` | no | `false` | `api/boot.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | no | `100` | `api/queries/connection.ts` |
 | `TRUSTED_PROXY_HEADER` | no | `x-forwarded-for` | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | no | — | `api/lib/get-client-ip.ts` |
@@ -89,7 +91,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `BASE_URL` | `src/lib/voice/audio-io.ts` |
 | `DEV` | `src/components/ai/AIChatbot.tsx`, `src/components/expenses/ExpenseForm.tsx`, `src/components/insights/AIInsights.tsx`, `src/main.tsx` |
 | `PROD` | `src/pwa/register-sw.ts` |
-| `VITE_API_URL` | `src/lib/voice/call-controller.ts`, `src/providers/trpc.ts` |
+| `VITE_API_URL` | `admin/src/providers/trpc.ts`, `src/lib/voice/call-controller.ts`, `src/providers/trpc.ts` |
 | `VITE_FIREBASE_API_KEY` | `src/pwa/firebase.ts` |
 | `VITE_FIREBASE_APP_ID` | `src/pwa/firebase.ts` |
 | `VITE_FIREBASE_AUTH_DOMAIN` | `src/pwa/firebase.ts` |

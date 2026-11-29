@@ -36,7 +36,7 @@ export default defineConfig([
   {
     // React rules only where React runs. Server code and Playwright fixtures call functions named use* that are
     // not React hooks (Baileys' useMultiFileAuthState, Playwright's use).
-    files: ["src/**/*.{ts,tsx}", "tests/**/*.tsx"],
+    files: ["src/**/*.{ts,tsx}", "admin/**/*.{ts,tsx}", "tests/**/*.tsx"],
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
 ]);

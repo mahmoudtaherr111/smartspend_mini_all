@@ -1,6 +1,7 @@
 # Admin console, support and growth tools
 
-The admin console at `/admin` (users and plans, support tickets, subscriptions, AI providers and costs,
+The standalone admin console (`admin/`, built independently to `dist/admin` and isolated from the consumer PWA)
+(users and plans, support tickets, subscriptions, AI providers and costs,
 clarifications, WhatsApp, ads, learned rules, sessions, notifications, settings), the user's
 support page, the ads shown in the app, the SEO metadata of public pages and the usage events the app records.
 
@@ -9,9 +10,9 @@ support page, the ads shown in the app, the SEO metadata of public pages and the
 - Folder rules while editing: `api/AGENTS.md`, `src/AGENTS.md`
 
 ## Who gets in
-- `AdminRoute` in `src/App.tsx` waits for the verified session before deciding, sends a signed-out visitor to
-  `/login` and anyone who is not an admin to `/dashboard`. The identity snapshot kept on the device carries no
-  role, so the console never opens on a value read from the browser.
+- `useAdminAuth` in `admin/src/hooks/useAdminAuth.ts` and `AdminApp` in `admin/src/App.tsx` wait for the verified
+  session (`localAuth.me` / `auth.me`), show `admin/src/pages/AdminLogin.tsx` when signed out, and refuse any
+  non-admin account with a sign-out action. The consumer PWA (`src/`) has no `/admin` route, link, or bundle chunk.
 - Every procedure of the console uses `adminProcedure` from `api/middleware.ts`. `api/admin-access.test.ts`
   refuses users and moderators even on an Ultra plan, `api/admin-router.security.test.ts` walks the whole
   router and checks that answers carry no password hashes or session tokens, and
@@ -23,12 +24,12 @@ support page, the ads shown in the app, the SEO metadata of public pages and the
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Console | `src/pages/Admin.tsx` | The tabs below; overview, users, support and subscriptions are drawn in this file |
-| Admin queries | `src/hooks/useAdmin.ts` | The dashboard, user list, role, plan, delete and revoke calls the console shares |
+| Console | `admin/src/pages/AdminDashboard.tsx` | The tabs below; overview, users, support and subscriptions are drawn in this file |
+| Admin queries | `admin/src/hooks/useAdmin.ts` | The dashboard, user list, role, plan, delete and revoke calls the console shares |
 | Admin API | `api/admin-router.ts` | Users, sessions, settings, AI providers and telemetry, discount codes, learned rules, raw messages, notification templates |
-| Tab components | `src/components/admin/` | Audit, settings, rules, ads, WhatsApp, clarifications, bank messages and notifications |
-| AI command center | `src/components/admin/ai-center/AiCommandCenter.tsx` | Classification quality and telemetry, providers, one user's quota, and a sandbox |
-| Settings screens | `src/components/admin/settings/` | Plan limits, API keys, discount codes |
+| Tab components | `admin/src/components/` | Audit, settings, rules, ads, WhatsApp, clarifications, bank messages and notifications |
+| AI command center | `admin/src/components/ai-center/AiCommandCenter.tsx` | Classification quality and telemetry, providers, one user's quota, and a sandbox |
+| Settings screens | `admin/src/components/settings/` | Plan limits, API keys, discount codes |
 | Support | `api/support-router.ts`, `src/pages/Support.tsx` | Tickets from users, answers from admins |
 | Ads | `api/ads-router.ts`, `src/hooks/useAds.ts`, `src/components/ads/AdBanner.tsx` | Campaigns, the banner in the app, clicks |
 | SEO | `api/seo-router.ts`, `src/components/seo/SEOMeta.tsx` | The title and description of a public page, and a sitemap |
@@ -47,10 +48,10 @@ support page, the ads shown in the app, the SEO metadata of public pages and the
 | WhatsApp | Connection and QR code, direct messages, broadcasts, the verification switch ([notifications](notifications.md)) | `adminWhatsapp.*` |
 | Ads | Campaigns with placement, target plan, dates, clicks and impressions | `ads.stats`, `ads.create`, `ads.update`, `ads.delete` |
 | Rules | Words users taught the classifier (`user_dictionaries`), with the owner's name and delete | `admin.getLearnedRules`, `admin.deleteLearnedRule` |
-| Bank messages (رسايل البنوك) | Three inner tabs (`src/components/admin/capture/AdminCaptureTab.tsx`): the banks, wallets and apps whose notifications are read and the subscriptions recognised in card charges, both editable without a deploy ([bank messages](bank-messages.md#who-is-read-the-capture-catalog)); and the numbers (`src/components/admin/capture/AdminCaptureNumbers.tsx`): what became of the captured payments per bank and kind over 1, 7 or 30 days with the undo rate of those recorded on their own, the banks the breaker stopped, the model queue, the bulk undo of one bank's recordings in a period, counted first and confirmed once more, and one user's capture for support (phones and their health, consents, latest payments and model jobs, no message text). Admins also get in-app alerts when the breaker stops a bank or the model's queue waits more than five minutes | `captureAdmin.*` |
+| Bank messages (رسايل البنوك) | Three inner tabs (`admin/src/components/capture/AdminCaptureTab.tsx`): the banks, wallets and apps whose notifications are read and the subscriptions recognised in card charges, both editable without a deploy ([bank messages](bank-messages.md#who-is-read-the-capture-catalog)); and the numbers (`admin/src/components/capture/AdminCaptureNumbers.tsx`): what became of the captured payments per bank and kind over 1, 7 or 30 days with the undo rate of those recorded on their own, the banks the breaker stopped, the model queue, the bulk undo of one bank's recordings in a period, counted first and confirmed once more, and one user's capture for support (phones and their health, consents, latest payments and model jobs, no message text). Admins also get in-app alerts when the breaker stops a bank or the model's queue waits more than five minutes | `captureAdmin.*` |
 | Audit | The latest sessions with the user's name, IP and device; revoke one | `admin.getActivityLog`, `admin.revokeSession` |
 | Notifications | Templates with create, edit, switch and delete; the activity check on demand; the send log and device statistics; a user search to target one person | the notification procedures of `admin`, `admin.listAllUsers` |
-| Settings | Every setting of `api/lib/system-settings-registry.ts` with secrets masked; per plan, in one tab each for Free, Pro and Ultra, the limits (tokens, daily entries, voice, offline items, active goals, payments recorded from bank messages a month and the phones that may send them, AI calls a minute, receipt and goal token caps, reports) and the feature switches of `contracts/plan-features.ts`; chat and voice-call limits per plan; the voice call's kill switch, models, daily cost caps, the coach call's rollout percent and test accounts, Ultra Thinking's model, thinking level and plans, the capacity caps (live calls at once per model and per user), and calls dashboard ([voice calls](voice-calls.md#in-the-admin-console)); the switch that stops the bank-message model and its daily cost cap in USD (`src/components/admin/settings/AdminSmsAiSection.tsx`, [bank messages](bank-messages.md)); capture from phones (`src/components/admin/settings/AdminCaptureSection.tsx`): the switch that opens it, the closed beta's users, the platforms, the signals a user may send a day, the bank and kind pairs recorded on their own for everyone, the banks paused from that, the transfer amount always asked about and the daily question notifications; a note that the parse model is chosen in the providers tab (the per-plan token-range routing editor is gone, [AI platform](ai-platform.md)); API keys with a live check; discount codes; a settings "backup" | `admin.getSettings`, `admin.updateSettings`, `admin.getAvailableModels`, `admin.validateApiKey`, `admin.getDiscountCodes`, `admin.createDiscountCode`, `admin.deleteDiscountCode`, `admin.triggerBackupDemo`, `voice.adminStats` |
+| Settings | Every setting of `api/lib/system-settings-registry.ts` with secrets masked; per plan, in one tab each for Free, Pro and Ultra, the limits (tokens, daily entries, voice, offline items, active goals, payments recorded from bank messages a month and the phones that may send them, AI calls a minute, receipt and goal token caps, reports) and the feature switches of `contracts/plan-features.ts`; chat and voice-call limits per plan; the voice call's kill switch, models, daily cost caps, the coach call's rollout percent and test accounts, Ultra Thinking's model, thinking level and plans, the capacity caps (live calls at once per model and per user), and calls dashboard ([voice calls](voice-calls.md#in-the-admin-console)); the switch that stops the bank-message model and its daily cost cap in USD (`admin/src/components/settings/AdminSmsAiSection.tsx`, [bank messages](bank-messages.md)); capture from phones (`admin/src/components/settings/AdminCaptureSection.tsx`): the switch that opens it, the closed beta's users, the platforms, the signals a user may send a day, the bank and kind pairs recorded on their own for everyone, the banks paused from that, the transfer amount always asked about and the daily question notifications; a note that the parse model is chosen in the providers tab (the per-plan token-range routing editor is gone, [AI platform](ai-platform.md)); API keys with a live check; discount codes; a settings "backup" | `admin.getSettings`, `admin.updateSettings`, `admin.getAvailableModels`, `admin.validateApiKey`, `admin.getDiscountCodes`, `admin.createDiscountCode`, `admin.deleteDiscountCode`, `admin.triggerBackupDemo`, `voice.adminStats` |
 
 ## How the important actions work
 - **Settings.** `admin.getSettings` starts from the registry defaults, overlays the saved values and replaces
@@ -73,7 +74,7 @@ support page, the ads shown in the app, the SEO metadata of public pages and the
   `ai_providers.healthStatus`: grey until the breaker has seen the provider, and red for a key nothing opens. `admin.validateApiKey` proves a key the cheapest way there is — by listing the
   models it can reach — and works for any provider, not a fixed list. Discovery lists every model the key reaches,
   with a search box; only the ones the admin ticks are saved, with no purpose and the provider's published price when
-  one is known (`contracts/ai-models.ts`). "تعديل" on a saved model (`src/components/admin/ai-center/modals/AiModelEditDialog.tsx`)
+  one is known (`contracts/ai-models.ts`). "تعديل" on a saved model (`admin/src/components/ai-center/modals/AiModelEditDialog.tsx`)
   sets what it serves (classification, chat, reports, embeddings, reading bank messages), its plans, whether it is the
   default, whether it is active, and its price per million tokens, which the [AI cost ledger](ai-platform.md#how-a-call-is-recorded)
   charges; a model without a price is marked so. The models table names each purpose by its label. Only the models
@@ -102,7 +103,7 @@ support page, the ads shown in the app, the SEO metadata of public pages and the
 | Who may call an admin procedure | the builder in `api/admin-router.ts` | `api/admin-access.test.ts`, `api/admin-router.security.test.ts` |
 | What an admin answer may contain | `api/lib/admin-safe-fields.ts` | `api/admin-router.security.test.ts` |
 | A setting the console can edit | `api/lib/system-settings-registry.ts` | `api/lib/system-settings-registry.test.ts` |
-| A tab | `src/pages/Admin.tsx` and its component in `src/components/admin/` | |
+| A tab | `admin/src/pages/AdminDashboard.tsx` and its component in `admin/src/components/` | |
 | Support tickets | `api/support-router.ts`, `src/pages/Support.tsx` | `api/admin-router.security.test.ts` |
 | Ads, SEO, events | `api/ads-router.ts`, `api/seo-router.ts`, `api/analytics-router.ts` | |
 
@@ -125,7 +126,7 @@ Checked against the code; each one names where it lives.
    settings, deleting an account or sending a message leaves no trail.
 2. **Debt.** Opening the AI tab fetches `admin.getAICostOverview`, `admin.getAIClassificationStats`,
    `admin.getClassificationLogs` and `admin.getVoiceUsageStats` and displays none of them: the panel that would
-   show them, `src/pages/Admin.tsx#ClassificationDashboard`, is never mounted. The classification quality itself is
+   show them, `admin/src/pages/AdminDashboard.tsx#ClassificationDashboard`, is never mounted. The classification quality itself is
    shown by the command center's quality card (`admin.getClassificationQuality`).
 3. **Gap.** The backup button returns settings with secrets masked, discount codes, onboarding questions and ads to the
    browser; nothing backs up the database.
@@ -133,7 +134,7 @@ Checked against the code; each one names where it lives.
    reply box is drawn for moderators too, though they cannot reach the console and `support.respond` refuses
    them, and `support.assign` has no screen.
 5. **Gap.** Nothing serves the sitemap: `seo.sitemap` is a tRPC query, there is no HTTP route and no file for it, and it
-   would list `/admin` and a hard-coded `https://smartspend.app`. No screen edits SEO pages either
+   uses a hard-coded `https://smartspend.app` (with `/admin` excluded from `staticRoutes`). No screen edits SEO pages either
    (`seo.upsert`, `seo.list` and `seo.delete` have no caller).
 6. **Bug.** Nothing calls `ads.impression`, so the impressions and the click-through rate in the ads tab stay at zero.
 7. **Gap.** Procedures without a screen: `admin.sendPushNotification`, `admin.checkProviderHealth`,

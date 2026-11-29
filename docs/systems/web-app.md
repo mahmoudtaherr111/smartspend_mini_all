@@ -41,11 +41,11 @@ public pages (landing, privacy, terms and the not-found page).
 | `/support` | signed in | Support tickets ([admin](admin.md)) |
 | `/more`, `/settings/*` | signed in | The settings menu and its sections; `/settings` redirects to `/more` |
 | `/ultra` | signed in | The Ultra lounge |
-| `/admin` | admin only, after the session is verified | The console ([admin](admin.md)) |
 | anything else | open | Not found |
 
-`ProtectedRoute`, `AdminRoute` and `PublicOnlyRoute` all wait for the verified session before taking access
+`ProtectedRoute` and `PublicOnlyRoute` all wait for the verified session before taking access
 away: the identity snapshot replayed from the device carries a name, avatar and plan, never a role.
+The standalone admin console (`admin/`, built independently to `dist/admin`) is isolated from this PWA shell.
 
 ## Booting fast, and coming back
 - The device keeps an identity snapshot and a per-account query cache in IndexedDB, so a returning user sees

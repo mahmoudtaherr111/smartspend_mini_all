@@ -56,7 +56,7 @@ describe("exact trusted origin policy", () => {
       PORT: "3001",
     });
     for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
-      for (const port of [3000, 3001, 5173]) {
+      for (const port of [3000, 3001, 5173, 5174]) {
         expect(policy.isAllowedOrigin(`http://${host}:${port}`)).toBe(true);
       }
     }
@@ -73,17 +73,22 @@ describe("exact trusted origin policy", () => {
     expect(productionPolicy.isAllowedOrigin("http://localhost:5173")).toBe(
       false,
     );
+    expect(productionPolicy.isAllowedOrigin("http://localhost:5174")).toBe(
+      false,
+    );
   });
-  it("supports an explicit separate frontend and additional exact origins", () => {
+  it("supports an explicit separate frontend, admin dashboard, and additional exact origins", () => {
     const policy = createOriginPolicy({
       APP_URL: `${tunnel}/`,
       FRONTEND_URL: "https://app.example.invalid",
+      ADMIN_URL: "https://admin.example.invalid/",
       ALLOWED_ORIGINS:
         " http://192.0.2.1:3000,https://staging.example.invalid/ ",
     });
     expect(policy.webOrigins).toEqual([
       tunnel,
       "https://app.example.invalid",
+      "https://admin.example.invalid",
       "http://192.0.2.1:3000",
       "https://staging.example.invalid",
       "http://localhost:3000",

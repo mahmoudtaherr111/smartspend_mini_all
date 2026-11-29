@@ -241,10 +241,10 @@ model {
       }
     }
     web-admin = module 'Admin UI' {
-      description 'Admin console tabs: ads, audit log, raw SMS, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.'
+      description 'Standalone Admin Dashboard (admin/ -> dist/admin): dashboard, users, support, ads, audit log, capture catalog/numbers, learned rules, settings, WhatsApp, clarifications, notifications and the AI Center administration.'
       metadata {
-        files '25'
-        paths 'src/components/admin/**'
+        files '47'
+        paths 'admin/src/**'
       }
     }
     web-ai = module 'AI Center UI' {
@@ -278,7 +278,7 @@ model {
     web-hooks = module 'Web hooks' {
       description 'React hooks for auth, admin, plan and ads data, push notifications, PWA lifecycle, biometrics, navigation, keyboard and haptics.'
       metadata {
-        files '21'
+        files '20'
         paths 'src/hooks/**'
       }
     }
@@ -299,7 +299,7 @@ model {
     web-pages = module 'Web pages' {
       description 'Route-level page components lazy-loaded by src/App.tsx.'
       metadata {
-        files '17'
+        files '16'
         paths 'src/pages/**'
       }
     }

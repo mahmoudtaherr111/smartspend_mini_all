@@ -18,7 +18,6 @@ import {
   Brain,
   Calendar,
   Settings,
-  Shield,
   HelpCircle,
   LogOut,
   Menu,
@@ -64,7 +63,7 @@ const bottomItems: SidebarItem[] = [
 ];
 
 export function Sidebar({ isOpen, onToggle }: SidebarProps) {
-  const { user, isAdmin, isPro, hasUltraAccess, logout } = useAuth();
+  const { user, isPro, hasUltraAccess, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { dir, t } = useLanguage();
   const location = useLocation();
@@ -254,31 +253,6 @@ export function Sidebar({ isOpen, onToggle }: SidebarProps) {
               {t("more.item.wallets")}
             </span>
           </Link>
-
-          {/* Administrator-only link */}
-          {isAdmin && (
-            <>
-              <div className="pt-3 pb-1">
-                <p className="text-[10px] font-bold text-white/40 px-3 uppercase tracking-wider">
-                  {t("more.item.admin")}
-                </p>
-              </div>
-              <Link
-                to="/admin"
-                onClick={onToggle}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 min-h-[40px] rounded-xl transition-all duration-200 group relative select-none",
-                  "hover:bg-white/10 active:scale-98",
-                  location.pathname === "/admin"
-                    ? "bg-amber-500/15 text-amber-400 font-bold border-s-2 border-amber-500 shadow-xs"
-                    : "text-white/70 hover:text-white",
-                )}
-              >
-                <Shield className="w-4 h-4 shrink-0 text-amber-400" />
-                <span className="text-xs font-semibold">{t("more.item.admin")}</span>
-              </Link>
-            </>
-          )}
         </nav>
 
         {/* Pinned Bottom Footer (Always Visible above Safe Area) */}

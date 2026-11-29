@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "description": "SmartSpend AI R3 per-target deployment separation manifest",
+  "targets": {
+    "app_store": {
+      "name": "App Store (iOS)",
+      "activeProject": {
+        "framework": "flutter",
+        "bundleId": "com.smartspend.app",
+        "source": [
+          "mobile/app/",
+          "mobile/packages/smartspend_api/",
+          "mobile/packages/smartspend_ui/",
+          "mobile/packages/bank_capture/",
+          "mobile/packages/device_lock/"
+        ],
+        "buildCommand": "cd mobile && flutter pub get && cd app && flutter build ipa --release --dart-define=SMARTSPEND_ENV=production --dart-define=SMARTSPEND_API_URL=https://api.smartspend.app",
+        "outputDeliverable": "mobile/app/build/ios/ipa/*.ipa",
+        "shipped": [
+          "mobile/app/lib/",
+          "mobile/app/ios/Runner/",
+          "mobile/packages/smartspend_api/",
+          "mobile/packages/smartspend_ui/",
+          "mobile/packages/bank_capture/",
+          "mobile/packages/device_lock/"
+        ],
+        "excluded": [
+          "src/",
+          "admin/",
+          "api/",
+          "db/",
+          "dist/",
+          "ios/",
+          "android/",
+          "mobile/app/android/"
+        ],
+        "envAndDefines": {
+          "required": ["SMARTSPEND_ENV=production", "SMARTSPEND_API_URL"],
+          "optional": ["GOOGLE_SERVER_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID", "TURNSTILE_SITE_KEY"]
+        }
+      },
+      "retiredProjects": [
+        {
+          "path": "ios/",
+          "framework": "capacitor",
+          "bundleId": "com.smartspend.app",
+          "status": "retired_excluded_from_store_release",
+          "decision": "docs/decisions/0022-flutter-mobile-app.md",
+          "notes": "Legacy Capacitor iOS shell is excluded from App Store releases. Synced web assets in ios/App/App/public/ are stripped of Admin-*.js via npm run pwa:build && npm run cap:sync."
+        }
+      ]
+    },
+    "play_store": {
+      "name": "Play Store (Android)",
+      "activeProject": {
+        "framework": "flutter",
+        "applicationId": "com.smartspend.app",
+        "source": [
+          "mobile/app/",
+          "mobile/packages/smartspend_api/",
+          "mobile/packages/smartspend_ui/",
+          "mobile/packages/bank_capture/",
+          "mobile/packages/device_lock/"
+        ],
+        "buildCommand": "cd mobile && flutter pub get && cd app && flutter build appbundle --release --dart-define=SMARTSPEND_ENV=production --dart-define=SMARTSPEND_API_URL=https://api.smartspend.app",
+        "outputDeliverable": "mobile/app/build/app/outputs/bundle/release/app-release.aab",
+        "shipped": [
+          "mobile/app/lib/",
+          "mobile/app/android/",
+          "mobile/packages/smartspend_api/",
+          "mobile/packages/smartspend_ui/",
+          "mobile/packages/bank_capture/",
+          "mobile/packages/device_lock/"
+        ],
+        "excluded": [
+          "src/",
+          "admin/",
+          "api/",
+          "db/",
+          "dist/",
+          "android/",
+          "ios/",
+          "mobile/app/ios/"
+        ],
+        "envAndDefines": {
+          "required": ["SMARTSPEND_ENV=production", "SMARTSPEND_API_URL"],
+          "optional": ["GOOGLE_SERVER_CLIENT_ID", "TURNSTILE_SITE_KEY"],
+          "releaseSigning": "Configure Android release keystore in mobile/app/android/app/build.gradle.kts before store upload"
+        }
+      },
+      "retiredProjects": [
+        {
+          "path": "android/",
+          "framework": "capacitor",
+          "applicationId": "com.smartspend.app",
+          "status": "retired_excluded_from_store_release",
+          "decision": "docs/decisions/0022-flutter-mobile-app.md",
+          "notes": "Legacy Capacitor Android shell is excluded from Play Store releases. Synced web assets in android/app/src/main/assets/public/ are stripped of Admin-*.js via npm run pwa:build && npm run cap:sync."
+        }
+      ]
+    },
+    "backend": {
+      "name": "Backend Server",
+      "deployedByDefault": true,
+      "source": ["api/", "contracts/", "db/"],
+      "entrypoint": "api/server.ts",
+      "buildCommand": "npm run backend:build",
+      "dockerTarget": "backend",
+      "startCommand": "npm run backend:start",
+      "outputDeliverable": "dist/server/server.js",
+      "shipped": [
+        "dist/server/server.js",
+        "package.json",
+        "node_modules/",
+        "db/migrations/"
+      ],
+      "excluded": [
+        "src/",
+        "admin/",
+        "public/",
+        "dist/public/",
+        "dist/admin/",
+        "mobile/",
+        "android/",
+        "ios/"
+      ],
+      "envAndDefines": {
+        "required": [
+          "NODE_ENV=production",
+          "PORT",
+          "DATABASE_URL",
+          "JWT_SECRET",
+          "GEMINI_API_KEY",
+          "GOOGLE_CLIENT_ID",
+          "GOOGLE_CLIENT_SECRET"
+        ],
+        "optional": [
+          "APP_URL",
+          "FRONTEND_URL",
+          "ADMIN_URL",
+          "ALLOWED_ORIGINS",
+          "SERVE_WEB_APP=false",
+          "REDIS_URL",
+          "ENABLE_CRONS",
+          "ENABLE_WHATSAPP",
+          "AI_GATEWAY_SECRET",
+          "RATE_LIMIT_KEY_SECRET",
+          "PAYMOB_API_KEY",
+          "PAYMOB_INTEGRATION_ID",
+          "PAYMOB_IFRAME_ID",
+          "PAYMOB_HMAC_SECRET",
+          "TURNSTILE_SECRET_KEY",
+          "SENTRY_DSN"
+        ]
+      }
+    },
+    "admin": {
+      "name": "Standalone Admin Dashboard",
+      "deployedByDefault": true,
+      "source": [
+        "admin/",
+        "contracts/",
+        "api/router.ts"
+      ],
+      "buildCommand": "npm run admin:build",
+      "devCommand": "npm run admin:dev",
+      "dockerTarget": "admin",
+      "outputDeliverable": "dist/admin/",
+      "shipped": [
+        "dist/admin/index.html",
+        "dist/admin/assets/"
+      ],
+      "excluded": [
+        "src/",
+        "public/",
+        "dist/public/",
+        "manifest.webmanifest",
+        "sw.js",
+        "@capacitor/*",
+        "api/boot.ts",
+        "api/server.ts",
+        "db/",
+        "mobile/",
+        "android/",
+        "ios/"
+      ],
+      "envAndDefines": {
+        "buildTime": ["VITE_API_URL", "VITE_ADMIN_BASE"]
+      }
+    },
+    "pwa": {
+      "name": "Isolated Consumer PWA",
+      "deployedByDefault": false,
+      "source": ["src/", "public/", "index.html", "contracts/"],
+      "buildCommand": "npm run pwa:build",
+      "devCommand": "npm run pwa:dev",
+      "dockerTarget": "pwa",
+      "outputDeliverable": "dist/public/",
+      "shipped": [
+        "dist/public/index.html",
+        "dist/public/sw.js",
+        "dist/public/manifest.webmanifest",
+        "dist/public/assets/"
+      ],
+      "excluded": [
+        "admin/",
+        "dist/admin/",
+        "Admin-*.js",
+        "api/boot.ts",
+        "api/server.ts",
+        "db/",
+        "mobile/"
+      ],
+      "envAndDefines": {
+        "buildTime": [
+          "VITE_API_URL",
+          "VITE_CDN_URL",
+          "VITE_TURNSTILE_SITE_KEY",
+          "VITE_VAPID_PUBLIC_KEY",
+          "VITE_FIREBASE_API_KEY",
+          "VITE_FIREBASE_AUTH_DOMAIN",
+          "VITE_FIREBASE_PROJECT_ID",
+          "VITE_FIREBASE_STORAGE_BUCKET",
+          "VITE_FIREBASE_MESSAGING_SENDER_ID",
+          "VITE_FIREBASE_APP_ID",
+          "VITE_FIREBASE_VAPID_KEY"
+        ]
+      }
+    }
+  }
+}

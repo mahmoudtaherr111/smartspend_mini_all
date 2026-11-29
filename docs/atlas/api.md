@@ -60,88 +60,88 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `admin.addAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
+| `admin.addAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
 | `admin.checkProviderHealth` | mutation | `adminProcedure` | no | `ai_providers` | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
-| `admin.clearAllApiKeyErrors` | mutation | `adminProcedure` | no | — | — | `api/lib/error-logger.ts` | `src/pages/Admin.tsx` |
-| `admin.createDiscountCode` | mutation | `adminProcedure` | yes | `discount_codes` | `discount_codes` | — | `src/components/admin/settings/AdminCodesTab.tsx` |
-| `admin.createNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.deleteAiProvider` | mutation | `adminProcedure` | yes | — | `ai_models`, `ai_providers` | `api/lib/ai-gateway.ts` | `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
-| `admin.deleteDiscountCode` | mutation | `adminProcedure` | yes | — | `discount_codes` | — | `src/components/admin/settings/AdminCodesTab.tsx` |
-| `admin.deleteLearnedRule` | mutation | `adminProcedure` | yes | — | `user_dictionaries` | — | `src/components/admin/AdminRulesTab.tsx` |
-| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.deleteUser` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/services/user-purge-service.ts` | `src/hooks/useAdmin.ts` |
-| `admin.discoverProviderModels` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts` | `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
-| `admin.getAIClassificationStats` | query | `adminProcedure` | no | `classification_logs` | — | — | `src/hooks/useAdmin.ts` |
-| `admin.getAICostOverview` | query | `adminProcedure` | yes | — | — | `api/services/ai-cost-analytics.ts` | `src/pages/Admin.tsx` |
-| `admin.getActivityLog` | query | `adminProcedure` | yes | `local_users`, `sessions`, `users` | — | — | `src/components/admin/AdminAuditTab.tsx`, `src/hooks/useAdmin.ts` |
-| `admin.getAiModels` | query | `adminProcedure` | no | `ai_models` | — | — | `src/components/admin/ai-center/modals/AiModelEditDialog.tsx`, `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
-| `admin.getAiProviders` | query | `adminProcedure` | no | `ai_providers` | — | `api/lib/provider-key-crypto.ts` | `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
-| `admin.getAiTelemetryOverview` | query | `adminProcedure` | no | `ai_token_ledgers` | — | `api/lib/ai-gateway.ts` | `src/components/admin/ai-center/tabs/AiTelemetryTab.tsx` |
+| `admin.clearAllApiKeyErrors` | mutation | `adminProcedure` | no | — | — | `api/lib/error-logger.ts` | — |
+| `admin.createDiscountCode` | mutation | `adminProcedure` | yes | `discount_codes` | `discount_codes` | — | — |
+| `admin.createNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | — |
+| `admin.deleteAiProvider` | mutation | `adminProcedure` | yes | — | `ai_models`, `ai_providers` | `api/lib/ai-gateway.ts` | — |
+| `admin.deleteDiscountCode` | mutation | `adminProcedure` | yes | — | `discount_codes` | — | — |
+| `admin.deleteLearnedRule` | mutation | `adminProcedure` | yes | — | `user_dictionaries` | — | — |
+| `admin.deleteNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | — |
+| `admin.deleteUser` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/services/user-purge-service.ts` | — |
+| `admin.discoverProviderModels` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts` | — |
+| `admin.getAIClassificationStats` | query | `adminProcedure` | no | `classification_logs` | — | — | — |
+| `admin.getAICostOverview` | query | `adminProcedure` | yes | — | — | `api/services/ai-cost-analytics.ts` | — |
+| `admin.getActivityLog` | query | `adminProcedure` | yes | `local_users`, `sessions`, `users` | — | — | — |
+| `admin.getAiModels` | query | `adminProcedure` | no | `ai_models` | — | — | — |
+| `admin.getAiProviders` | query | `adminProcedure` | no | `ai_providers` | — | `api/lib/provider-key-crypto.ts` | — |
+| `admin.getAiTelemetryOverview` | query | `adminProcedure` | no | `ai_token_ledgers` | — | `api/lib/ai-gateway.ts` | — |
 | `admin.getAiTokenLedger` | query | `adminProcedure` | yes | `ai_token_ledgers` | — | — | — |
-| `admin.getApiKeyErrors` | query | `adminProcedure` | yes | — | — | `api/lib/error-logger.ts` | `src/pages/Admin.tsx` |
-| `admin.getAvailableModels` | query | `adminProcedure` | no | — | — | `api/lib/env.ts`, `api/lib/settings-cache.ts` | `src/components/admin/AdminSettingsTab.tsx` |
-| `admin.getClassificationLogs` | query | `adminProcedure` | yes | `classification_logs`, `local_users`, `users` | — | — | `src/hooks/useAdmin.ts` |
-| `admin.getClassificationQuality` | query | `adminProcedure` | yes | `classification_logs` | — | — | `src/components/admin/ai-center/tabs/ClassificationQualityTab.tsx` |
-| `admin.getDashboardStats` | query | `adminProcedure` | no | `expense_daily_rollups`, `local_users`, `sessions`, `support_tickets`, `users` | — | `api/lib/app-time.ts` | `src/hooks/useAdmin.ts` |
-| `admin.getDiscountCodes` | query | `adminProcedure` | no | `discount_codes` | — | — | `src/components/admin/settings/AdminCodesTab.tsx` |
-| `admin.getFounderMetrics` | query | `adminProcedure` | no | `local_users`, `pro_subscriptions`, `sessions`, `support_tickets`, `users` | — | `api/lib/app-time.ts` | `src/pages/Admin.tsx` |
-| `admin.getLearnedRules` | query | `adminProcedure` | yes | `local_users`, `user_dictionaries`, `users` | — | — | `src/components/admin/AdminRulesTab.tsx` |
-| `admin.getNotificationLogs` | query | `adminProcedure` | no | `notification_logs` | — | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.getNotificationStats` | query | `adminProcedure` | no | `push_subscriptions` | — | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.getNotificationTemplates` | query | `adminProcedure` | no | `notification_templates` | — | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.getPendingClarifications` | query | `adminProcedure` | no | `pending_clarifications` | — | — | `src/components/admin/ClarificationsTab.tsx` |
+| `admin.getApiKeyErrors` | query | `adminProcedure` | yes | — | — | `api/lib/error-logger.ts` | — |
+| `admin.getAvailableModels` | query | `adminProcedure` | no | — | — | `api/lib/env.ts`, `api/lib/settings-cache.ts` | — |
+| `admin.getClassificationLogs` | query | `adminProcedure` | yes | `classification_logs`, `local_users`, `users` | — | — | — |
+| `admin.getClassificationQuality` | query | `adminProcedure` | yes | `classification_logs` | — | — | — |
+| `admin.getDashboardStats` | query | `adminProcedure` | no | `expense_daily_rollups`, `local_users`, `sessions`, `support_tickets`, `users` | — | `api/lib/app-time.ts` | — |
+| `admin.getDiscountCodes` | query | `adminProcedure` | no | `discount_codes` | — | — | — |
+| `admin.getFounderMetrics` | query | `adminProcedure` | no | `local_users`, `pro_subscriptions`, `sessions`, `support_tickets`, `users` | — | `api/lib/app-time.ts` | — |
+| `admin.getLearnedRules` | query | `adminProcedure` | yes | `local_users`, `user_dictionaries`, `users` | — | — | — |
+| `admin.getNotificationLogs` | query | `adminProcedure` | no | `notification_logs` | — | — | — |
+| `admin.getNotificationStats` | query | `adminProcedure` | no | `push_subscriptions` | — | — | — |
+| `admin.getNotificationTemplates` | query | `adminProcedure` | no | `notification_templates` | — | — | — |
+| `admin.getPendingClarifications` | query | `adminProcedure` | no | `pending_clarifications` | — | — | — |
 | `admin.getPipelineVersionStats` | query | `adminProcedure` | no | `classification_logs` | — | `api/lib/smart-pipeline.ts` | — |
-| `admin.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | `src/components/admin/AdminSettingsTab.tsx` |
+| `admin.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | — |
 | `admin.getStorageRuntimeMetrics` | query | `adminProcedure` | no | — | — | `api/lib/redis-client.ts` | — |
-| `admin.getUserAiQuota` | query | `adminProcedure` | yes | `ai_token_ledgers`, `local_users`, `users` | — | `api/lib/ai-gateway.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/settings-cache.ts` | `src/components/admin/ai-center/tabs/AiUserQuotaInspectorTab.tsx` |
-| `admin.getUserSessions` | query | `adminProcedure` | yes | `sessions` | — | — | `src/hooks/useAdmin.ts`, `src/pages/Admin.tsx` |
-| `admin.getUserSmartProfile` | query | `adminProcedure` | yes | — | — | `api/services/user-profile-service.ts` | `src/pages/Admin.tsx` |
-| `admin.getVoiceUsageStats` | query | `adminProcedure` | no | `voice_usage` | — | — | `src/hooks/useAdmin.ts` |
-| `admin.listAllUsers` | query | `adminProcedure` | yes | `expenses`, `local_users`, `users` | — | — | `src/components/admin/NotificationsTab.tsx`, `src/hooks/useAdmin.ts` |
-| `admin.listSubscriptionsAdmin` | query | `adminProcedure` | yes | `pro_subscriptions` | — | — | `src/pages/Admin.tsx` |
+| `admin.getUserAiQuota` | query | `adminProcedure` | yes | `ai_token_ledgers`, `local_users`, `users` | — | `api/lib/ai-gateway.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/settings-cache.ts` | — |
+| `admin.getUserSessions` | query | `adminProcedure` | yes | `sessions` | — | — | — |
+| `admin.getUserSmartProfile` | query | `adminProcedure` | yes | — | — | `api/services/user-profile-service.ts` | — |
+| `admin.getVoiceUsageStats` | query | `adminProcedure` | no | `voice_usage` | — | — | — |
+| `admin.listAllUsers` | query | `adminProcedure` | yes | `expenses`, `local_users`, `users` | — | — | — |
+| `admin.listSubscriptionsAdmin` | query | `adminProcedure` | yes | `pro_subscriptions` | — | — | — |
 | `admin.resetUserTokens` | mutation | `adminProcedure` | yes | — | `local_users`, `users` | — | — |
-| `admin.resolveApiKeyError` | mutation | `adminProcedure` | yes | — | — | `api/lib/error-logger.ts` | `src/pages/Admin.tsx` |
-| `admin.resolveClarification` | mutation | `adminProcedure` | yes | — | `pending_clarifications` | — | `src/components/admin/ClarificationsTab.tsx` |
-| `admin.revokeSession` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | `src/components/admin/AdminAuditTab.tsx`, `src/hooks/useAdmin.ts` |
-| `admin.saveAiModels` | mutation | `adminProcedure` | yes | `ai_models` | `ai_models` | `api/lib/ai-gateway.ts` | `src/components/admin/ai-center/modals/AiModelEditDialog.tsx`, `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
+| `admin.resolveApiKeyError` | mutation | `adminProcedure` | yes | — | — | `api/lib/error-logger.ts` | — |
+| `admin.resolveClarification` | mutation | `adminProcedure` | yes | — | `pending_clarifications` | — | — |
+| `admin.revokeSession` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | — |
+| `admin.saveAiModels` | mutation | `adminProcedure` | yes | `ai_models` | `ai_models` | `api/lib/ai-gateway.ts` | — |
 | `admin.sendPushNotification` | mutation | `adminProcedure` | yes | `local_users`, `push_subscriptions`, `users` | — | `api/notification-engine.ts`, `contracts/notification-types.ts` | — |
 | `admin.setUserTokenLimit` | mutation | `adminProcedure` | yes | `system_settings` | `system_settings` | `api/lib/settings-cache.ts` | — |
-| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.triggerActivityCheck` | mutation | `adminProcedure` | no | — | — | `api/notification-engine.ts` | `src/components/admin/NotificationsTab.tsx` |
-| `admin.triggerBackupDemo` | mutation | `adminProcedure` | no | `ads`, `discount_codes`, `onboarding_questions` | — | `api/lib/settings-cache.ts` | `src/components/admin/AdminSettingsTab.tsx` |
-| `admin.updateAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | `src/components/admin/ai-center/tabs/AiProviderManagerTab.tsx` |
-| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | `src/components/admin/NotificationsTab.tsx` |
-| `admin.updateSettings` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | `src/components/admin/AdminSettingsTab.tsx` |
+| `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | — |
+| `admin.triggerActivityCheck` | mutation | `adminProcedure` | no | — | — | `api/notification-engine.ts` | — |
+| `admin.triggerBackupDemo` | mutation | `adminProcedure` | no | `ads`, `discount_codes`, `onboarding_questions` | — | `api/lib/settings-cache.ts` | — |
+| `admin.updateAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
+| `admin.updateNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | — | — |
+| `admin.updateSettings` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | — |
 | `admin.updateUserPlan` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | — |
-| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | `src/hooks/useAdmin.ts` |
-| `admin.updateUserRole` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | `src/hooks/useAdmin.ts` |
-| `admin.validateApiKey` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts`, `api/lib/error-logger.ts`, `api/lib/llm-provider-chain.ts` | `src/components/admin/settings/AdminKeysTab.tsx` |
+| `admin.updateUserPlanV2` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | — |
+| `admin.updateUserRole` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | — |
+| `admin.validateApiKey` | mutation | `adminProcedure` | yes | — | — | `api/lib/ai-gateway.ts`, `api/lib/error-logger.ts`, `api/lib/llm-provider-chain.ts` | — |
 
 ### `adminWhatsapp` — `api/admin-whatsapp-router.ts`
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `adminWhatsapp.broadcastMessage` | mutation | `adminProcedure` | yes | `local_users` | — | `api/lib/log.ts`, `api/services/whatsapp-service.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.clearQueue` | mutation | `adminProcedure` | no | — | — | — | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.getStatus` | query | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.getUsers` | query | `adminProcedure` | no | `local_users`, `users` | — | — | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | yes | — | — | `api/services/whatsapp-service.ts` | `src/components/admin/AdminWhatsAppTab.tsx`, `src/pages/Admin.tsx` |
-| `adminWhatsapp.startService` | mutation | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.stopService` | mutation | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
-| `adminWhatsapp.toggleOtpVerification` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/settings-cache.ts` | `src/components/admin/AdminWhatsAppTab.tsx` |
+| `adminWhatsapp.broadcastMessage` | mutation | `adminProcedure` | yes | `local_users` | — | `api/lib/log.ts`, `api/services/whatsapp-service.ts` | — |
+| `adminWhatsapp.clearQueue` | mutation | `adminProcedure` | no | — | — | — | — |
+| `adminWhatsapp.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts` | — |
+| `adminWhatsapp.getStatus` | query | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | — |
+| `adminWhatsapp.getUsers` | query | `adminProcedure` | no | `local_users`, `users` | — | — | — |
+| `adminWhatsapp.sendDirectMessage` | mutation | `adminProcedure` | yes | — | — | `api/services/whatsapp-service.ts` | — |
+| `adminWhatsapp.startService` | mutation | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | — |
+| `adminWhatsapp.stopService` | mutation | `adminProcedure` | no | — | — | `api/services/whatsapp-service.ts` | — |
+| `adminWhatsapp.toggleOtpVerification` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/settings-cache.ts` | — |
 
 ### `ads` — `api/ads-router.ts`
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ads.click` | mutation | `authedProcedure` | yes | — | `ad_clicks`, `ads` | — | `src/hooks/useAds.ts` |
-| `ads.create` | mutation | `adminProcedure` | yes | — | `ads` | — | `src/components/admin/AdminAdsTab.tsx` |
-| `ads.delete` | mutation | `adminProcedure` | yes | — | `ad_clicks`, `ads` | — | `src/components/admin/AdminAdsTab.tsx` |
+| `ads.create` | mutation | `adminProcedure` | yes | — | `ads` | — | — |
+| `ads.delete` | mutation | `adminProcedure` | yes | — | `ad_clicks`, `ads` | — | — |
 | `ads.impression` | mutation | `publicProcedure` | yes | — | `ads` | — | — |
 | `ads.list` | query | `publicProcedure` | yes | `ads` | — | — | `src/hooks/useAds.ts` |
-| `ads.stats` | query | `adminProcedure` | no | `ads` | — | — | `src/components/admin/AdminAdsTab.tsx` |
-| `ads.update` | mutation | `adminProcedure` | yes | — | `ads` | — | `src/components/admin/AdminAdsTab.tsx` |
+| `ads.stats` | query | `adminProcedure` | no | `ads` | — | — | — |
+| `ads.update` | mutation | `adminProcedure` | yes | — | `ads` | — | — |
 
 ### `ai` — `api/ai-router.ts`
 
@@ -153,7 +153,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `ai.getCachedMonthlyInsights` | query | `authedProcedure` | yes | `ai_summaries` | — | — | `src/components/insights/AIInsights.tsx` |
 | `ai.getUserLimits` | query | `authedProcedure` | no | `voice_usage` | — | `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts`, `api/services/entitlements/voice.ts`, `contracts/plan-features.ts` | `src/components/expenses/ExpenseForm.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `ai.learnWord` | mutation | `authedProcedure` | yes | — | `user_dictionaries` | — | — |
-| `ai.parseExpense` | mutation | `aiProcedure` | yes | `business_categories`, `pending_clarifications`, `user_businesses`, `user_dictionaries` | `classification_logs`, `local_users`, `pending_clarifications`, `users` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/entity-extractor.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/person-resolver.ts`, `api/lib/settings-cache.ts`, `api/lib/smart-pipeline.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/parser-trace.ts`, `api/services/personal-context-builder.ts`, `api/services/user-profile-service.ts` | `src/components/admin/ai-center/tabs/AiRuleSandboxTab.tsx`, `src/components/expenses/ExpenseForm.tsx` |
+| `ai.parseExpense` | mutation | `aiProcedure` | yes | `business_categories`, `pending_clarifications`, `user_businesses`, `user_dictionaries` | `classification_logs`, `local_users`, `pending_clarifications`, `users` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/entity-extractor.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/person-resolver.ts`, `api/lib/settings-cache.ts`, `api/lib/smart-pipeline.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/parser-trace.ts`, `api/services/personal-context-builder.ts`, `api/services/user-profile-service.ts` | `src/components/expenses/ExpenseForm.tsx` |
 | `ai.parseVoiceExpense` | mutation | `aiProcedure` | yes | `business_categories`, `pending_clarifications`, `user_businesses`, `user_dictionaries`, `voice_usage` | `classification_logs`, `local_users`, `pending_clarifications`, `users`, `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/entity-extractor.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/person-resolver.ts`, `api/lib/settings-cache.ts`, `api/lib/smart-pipeline.ts`, `api/lib/voice-intake-gate.ts`, `api/services/ai-cost-policy.ts`, `api/services/entitlements/voice.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/parser-trace.ts`, `api/services/personal-context-builder.ts`, `api/services/user-profile-service.ts` | `src/components/expenses/ExpenseForm.tsx` |
 | `ai.speechToText` | mutation | `aiProcedure` | yes | `voice_usage` | `local_users`, `users`, `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/lib/voice-intake-gate.ts`, `api/services/entitlements/voice.ts` | — |
 
@@ -225,16 +225,16 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | `src/components/admin/capture/AdminCaptureNumbers.tsx` |
-| `captureAdmin.catalog` | query | `adminProcedure` | no | `capture_sources`, `subscription_catalog` | — | `api/lib/capture/catalog.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.funnel` | query | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | `src/components/admin/capture/AdminCaptureNumbers.tsx` |
-| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | yes | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | `api/lib/capture/catalog.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.saveSource` | mutation | `adminProcedure` | yes | `capture_sources` | `capture_sources` | `api/lib/capture/catalog.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | yes | `subscription_catalog` | `subscription_catalog` | `api/lib/capture/catalog.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | yes | `capture_sources` | `capture_sources` | `api/lib/capture/catalog.ts`, `contracts/capture.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | yes | `subscription_catalog` | `subscription_catalog` | `api/lib/capture/catalog.ts`, `contracts/capture.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.syncSeed` | mutation | `adminProcedure` | no | — | — | `api/lib/capture/catalog.ts` | `src/components/admin/capture/AdminCaptureTab.tsx` |
-| `captureAdmin.timeline` | query | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | `src/components/admin/capture/AdminCaptureNumbers.tsx` |
+| `captureAdmin.bulkUndo` | mutation | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | — |
+| `captureAdmin.catalog` | query | `adminProcedure` | no | `capture_sources`, `subscription_catalog` | — | `api/lib/capture/catalog.ts` | — |
+| `captureAdmin.funnel` | query | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | — |
+| `captureAdmin.restoreSeed` | mutation | `adminProcedure` | yes | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` | `api/lib/capture/catalog.ts` | — |
+| `captureAdmin.saveSource` | mutation | `adminProcedure` | yes | `capture_sources` | `capture_sources` | `api/lib/capture/catalog.ts` | — |
+| `captureAdmin.saveSubscription` | mutation | `adminProcedure` | yes | `subscription_catalog` | `subscription_catalog` | `api/lib/capture/catalog.ts` | — |
+| `captureAdmin.setSourceStatus` | mutation | `adminProcedure` | yes | `capture_sources` | `capture_sources` | `api/lib/capture/catalog.ts`, `contracts/capture.ts` | — |
+| `captureAdmin.setSubscriptionStatus` | mutation | `adminProcedure` | yes | `subscription_catalog` | `subscription_catalog` | `api/lib/capture/catalog.ts`, `contracts/capture.ts` | — |
+| `captureAdmin.syncSeed` | mutation | `adminProcedure` | no | — | — | `api/lib/capture/catalog.ts` | — |
+| `captureAdmin.timeline` | query | `adminProcedure` | yes | — | — | `api/lib/capture/operations.ts` | — |
 
 ### `chat` — `api/chat-router.ts`
 
@@ -296,7 +296,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `export.allUsers` | mutation | `adminProcedure` | yes | `local_users`, `users` | — | — | `src/pages/Admin.tsx` |
+| `export.allUsers` | mutation | `adminProcedure` | yes | `local_users`, `users` | — | — | — |
 | `export.monthlyReportHtml` | mutation | `proReportProcedure` | yes | — | — | `api/services/pro-report-engine.ts` | `src/components/insights/AIInsights.tsx` |
 | `export.myExpenses` | mutation | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts` | `src/components/expenses/ExportExpensesCard.tsx` |
 
@@ -405,18 +405,18 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `support.assign` | mutation | `adminProcedure` | yes | `support_tickets` | `support_tickets` | — | — |
-| `support.close` | mutation | `authedProcedure` | yes | `support_tickets` | `support_tickets` | — | `src/pages/Admin.tsx` |
+| `support.close` | mutation | `authedProcedure` | yes | `support_tickets` | `support_tickets` | — | — |
 | `support.create` | mutation | `authedProcedure` | yes | — | `support_tickets` | — | `src/pages/Support.tsx` |
 | `support.getById` | query | `authedProcedure` | yes | `support_tickets` | — | — | — |
-| `support.listAll` | query | `adminProcedure` | yes | `local_users`, `support_tickets`, `users` | — | — | `src/pages/Admin.tsx` |
+| `support.listAll` | query | `adminProcedure` | yes | `local_users`, `support_tickets`, `users` | — | — | — |
 | `support.listMine` | query | `authedProcedure` | no | `support_tickets` | — | — | `src/pages/Support.tsx` |
-| `support.respond` | mutation | `adminProcedure` | yes | `support_tickets` | `support_tickets` | — | `src/pages/Admin.tsx` |
+| `support.respond` | mutation | `adminProcedure` | yes | `support_tickets` | `support_tickets` | — | — |
 
 ### `voice` — `api/voice-router.ts`
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `voice.adminStats` | query | `adminProcedure` | yes | — | — | `api/services/voice/admin-stats.ts` | `src/components/admin/settings/AdminVoiceCallSection.tsx` |
+| `voice.adminStats` | query | `adminProcedure` | yes | — | — | `api/services/voice/admin-stats.ts` | — |
 | `voice.eligibility` | query | `authedProcedure` | no | — | — | `api/services/entitlements/voice.ts`, `api/services/voice/brain/voices.ts` | `src/components/voice/VoiceCallHost.tsx`, `src/hooks/useVoiceCallEntry.ts` |
 | `voice.listCalls` | query | `authedProcedure` | no | `voice_calls` | — | — | `src/components/voice/VoiceCallHost.tsx` |
 | `voice.startCall` | mutation | `authedProcedure` | yes | — | — | `api/services/voice/gateway/start-call.ts` | — |
@@ -446,4 +446,4 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 These are not referenced by the web app. Some may be called by other clients (Android app, iOS shortcuts) or server-side through `createCaller`; the rest are candidates for removal.
 
-`admin.checkProviderHealth`, `admin.getAiTokenLedger`, `admin.getPipelineVersionStats`, `admin.getStorageRuntimeMetrics`, `admin.resetUserTokens`, `admin.sendPushNotification`, `admin.setUserTokenLimit`, `admin.updateUserPlan`, `ads.impression`, `ai.generateYearlyInsights`, `ai.learnWord`, `ai.speechToText`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `analytics.getMyAnalytics`, `auth.googleCallback`, `auth.signInWithGoogle`, `budget.update`, `business.linkContact`, `business.types`, `business.updateCategory`, `capture.answer`, `capture.answerWalletOffer`, `capture.autoOffers`, `capture.deleteMyData`, `capture.devices`, `capture.ignore`, `capture.ignored`, `capture.pending`, `capture.registerDevice`, `capture.revokeDevice`, `capture.setAuto`, `capture.setConsent`, `capture.sources`, `capture.status`, `capture.unignore`, `capture.walletOffers`, `coach.updateCashflow`, `expense.createCategory`, `expense.getById`, `expense.getCategoryList`, `expense.getYearlyStats`, `goals.delete`, `goals.setStatus`, `localAuth.deleteUser`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.updateRole`, `localAuth.verifyOtp`, `pro.listSubscriptions`, `profile.confirmPhoneChange`, `profile.getMyProfile`, `profile.getQuestions`, `profile.refreshInferences`, `profile.requestPhoneChange`, `profile.updateProfile`, `referral.listAll`, `referral.myReferrals`, `seo.delete`, `seo.list`, `seo.sitemap`, `seo.upsert`, `session.listAll`, `session.listMine`, `session.revokeMine`, `session.stats`, `session.trackEvent`, `support.assign`, `support.getById`, `voice.startCall`, `wallet.updateWallet`
+`admin.addAiProvider`, `admin.checkProviderHealth`, `admin.clearAllApiKeyErrors`, `admin.createDiscountCode`, `admin.createNotificationTemplate`, `admin.deleteAiProvider`, `admin.deleteDiscountCode`, `admin.deleteLearnedRule`, `admin.deleteNotificationTemplate`, `admin.deleteUser`, `admin.discoverProviderModels`, `admin.getAIClassificationStats`, `admin.getAICostOverview`, `admin.getActivityLog`, `admin.getAiModels`, `admin.getAiProviders`, `admin.getAiTelemetryOverview`, `admin.getAiTokenLedger`, `admin.getApiKeyErrors`, `admin.getAvailableModels`, `admin.getClassificationLogs`, `admin.getClassificationQuality`, `admin.getDashboardStats`, `admin.getDiscountCodes`, `admin.getFounderMetrics`, `admin.getLearnedRules`, `admin.getNotificationLogs`, `admin.getNotificationStats`, `admin.getNotificationTemplates`, `admin.getPendingClarifications`, `admin.getPipelineVersionStats`, `admin.getSettings`, `admin.getStorageRuntimeMetrics`, `admin.getUserAiQuota`, `admin.getUserSessions`, `admin.getUserSmartProfile`, `admin.getVoiceUsageStats`, `admin.listAllUsers`, `admin.listSubscriptionsAdmin`, `admin.resetUserTokens`, `admin.resolveApiKeyError`, `admin.resolveClarification`, `admin.revokeSession`, `admin.saveAiModels`, `admin.sendPushNotification`, `admin.setUserTokenLimit`, `admin.toggleNotificationTemplate`, `admin.triggerActivityCheck`, `admin.triggerBackupDemo`, `admin.updateAiProvider`, `admin.updateNotificationTemplate`, `admin.updateSettings`, `admin.updateUserPlan`, `admin.updateUserPlanV2`, `admin.updateUserRole`, `admin.validateApiKey`, `adminWhatsapp.broadcastMessage`, `adminWhatsapp.clearQueue`, `adminWhatsapp.getSettings`, `adminWhatsapp.getStatus`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `adminWhatsapp.startService`, `adminWhatsapp.stopService`, `adminWhatsapp.toggleOtpVerification`, `ads.create`, `ads.delete`, `ads.impression`, `ads.stats`, `ads.update`, `ai.generateYearlyInsights`, `ai.learnWord`, `ai.speechToText`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `analytics.getMyAnalytics`, `auth.googleCallback`, `auth.signInWithGoogle`, `budget.update`, `business.linkContact`, `business.types`, `business.updateCategory`, `capture.answer`, `capture.answerWalletOffer`, `capture.autoOffers`, `capture.deleteMyData`, `capture.devices`, `capture.ignore`, `capture.ignored`, `capture.pending`, `capture.registerDevice`, `capture.revokeDevice`, `capture.setAuto`, `capture.setConsent`, `capture.sources`, `capture.status`, `capture.unignore`, `capture.walletOffers`, `captureAdmin.bulkUndo`, `captureAdmin.catalog`, `captureAdmin.funnel`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.saveSubscription`, `captureAdmin.setSourceStatus`, `captureAdmin.setSubscriptionStatus`, `captureAdmin.syncSeed`, `captureAdmin.timeline`, `coach.updateCashflow`, `expense.createCategory`, `expense.getById`, `expense.getCategoryList`, `expense.getYearlyStats`, `export.allUsers`, `goals.delete`, `goals.setStatus`, `localAuth.deleteUser`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.updateRole`, `localAuth.verifyOtp`, `pro.listSubscriptions`, `profile.confirmPhoneChange`, `profile.getMyProfile`, `profile.getQuestions`, `profile.refreshInferences`, `profile.requestPhoneChange`, `profile.updateProfile`, `referral.listAll`, `referral.myReferrals`, `seo.delete`, `seo.list`, `seo.sitemap`, `seo.upsert`, `session.listAll`, `session.listMine`, `session.revokeMine`, `session.stats`, `session.trackEvent`, `support.assign`, `support.close`, `support.getById`, `support.listAll`, `support.respond`, `voice.adminStats`, `voice.startCall`, `wallet.updateWallet`

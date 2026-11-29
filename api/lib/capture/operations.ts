@@ -20,9 +20,11 @@ import {
 } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { deleteLedgerEntry } from "../../services/ledger-writer";
+import { env } from "../env";
 import { createLogger } from "../log";
 import { stateGet, stateSet } from "../redis-client";
 import { getSystemSettings, invalidateSettingsCache } from "../settings-cache";
+import { NOTIFICATION_CENTER_PATH } from "../../../contracts/notification-types";
 import { autoPolicyOf, releaseQuota } from "./intake";
 
 const log = createLogger("capture-operations");
@@ -91,7 +93,8 @@ export async function notifyAdmins(title: string, body: string, dedupeKey?: stri
     ...(await db.select({ userId: users.id }).from(users).where(eq(users.role, "admin"))).map((row) => ({ userId: row.userId, userType: "oauth" })),
     ...(await db.select({ userId: localUsers.id }).from(localUsers).where(eq(localUsers.role, "admin"))).map((row) => ({ userId: row.userId, userType: "local" })),
   ];
-  if (admins.length > 0) await db.insert(inAppNotifications).values(admins.map((admin) => ({ ...admin, title, body, actionUrl: "/admin" })));
+  const actionUrl = env.ADMIN_URL || NOTIFICATION_CENTER_PATH;
+  if (admins.length > 0) await db.insert(inAppNotifications).values(admins.map((admin) => ({ ...admin, title, body, actionUrl })));
   return admins.length;
 }
 

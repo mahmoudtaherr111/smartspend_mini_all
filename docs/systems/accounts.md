@@ -161,7 +161,7 @@ Every HTTP request passes, in the order `api/boot.ts` mounts them:
    `'unsafe-inline'` for Vite.
 2. `applyOriginSecurity`: a browser origin that is not allowed is refused before any handler runs, then CORS with
    credentials and a CSRF check for allowed origins. Allowed origins are exactly `APP_URL`, `FRONTEND_URL`,
-   `ALLOWED_ORIGINS`, the local ports and the Capacitor shells (`createOriginPolicy`).
+   `ADMIN_URL`, `ALLOWED_ORIGINS`, the local ports and the Capacitor shells (`createOriginPolicy`).
 
 Then, per procedure:
 - **Client IP** (`getClientIp`): the socket address, or the one header named in `TRUSTED_PROXY_HEADER` when

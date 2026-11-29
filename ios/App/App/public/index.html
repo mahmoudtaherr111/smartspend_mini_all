@@ -254,13 +254,21 @@
             document.documentElement.style.backgroundColor = "#f8fafc";
             document.documentElement.style.colorScheme = "light";
           }
+          var savedLang = localStorage.getItem("smartspend_lang");
+          if (savedLang === "en") {
+            document.documentElement.lang = "en";
+            document.documentElement.dir = "ltr";
+          } else {
+            document.documentElement.lang = "ar";
+            document.documentElement.dir = "rtl";
+          }
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-B7tkEWyI.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/vendor-DRhwetAP.js">
-    <link rel="modulepreload" crossorigin href="/assets/charts-Dz9u2w1y.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-BL-oF9C3.css">
+    <script type="module" crossorigin src="/assets/index-_mLMKg5h.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-CLEO_Feb.js">
+    <link rel="modulepreload" crossorigin href="/assets/charts-oYkVE900.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-hNIGzPMF.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
   <body>
     <div id="root">

@@ -46,4 +46,19 @@ describe("where a notification takes the user", () => {
     expect(notificationKindOf("/settings/security?highlight=1")).toBe("security");
     expect(notificationKindOf("/")).toBe("general");
   });
+
+  it("remaps legacy /admin destinations to the consumer notification center", () => {
+    expect(resolveNotificationTarget("/admin")).toBe(NOTIFICATION_CENTER_PATH);
+    expect(resolveNotificationTarget("/admin/users")).toBe(NOTIFICATION_CENTER_PATH);
+    expect(resolveNotificationTarget("/admin?tab=capture")).toBe(NOTIFICATION_CENTER_PATH);
+  });
+
+  it("rejects external or protocol-relative admin URLs", () => {
+    expect(resolveNotificationTarget("https://admin.smartspend.app")).toBe(NOTIFICATION_CENTER_PATH);
+    expect(resolveNotificationTarget("//evil.example/admin")).toBe(NOTIFICATION_CENTER_PATH);
+  });
+
+  it("keeps valid consumer app routes with query and hash", () => {
+    expect(resolveNotificationTarget("/dashboard?tab=stats#budget")).toBe("/dashboard?tab=stats#budget");
+  });
 });
