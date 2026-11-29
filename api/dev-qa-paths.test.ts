@@ -16,7 +16,7 @@ describe("dev-only browser QA paths", () => {
 
     expect(router).toContain("devQaBypassDailyLimit: z.boolean().optional()");
     expect(router).toContain('process.env.NODE_ENV !== "production"');
-    expect(router).toContain("!devQaBypassDailyLimit && todayCount >= dailyLimit");
+    expect(router).toContain("!devQaBypassDailyLimit && dailyLimit > 0 && todayCount >= dailyLimit");
   });
 
   it("keeps expense and report QA helpers development-only while OAuth never consumes URL tokens", () => {
