@@ -183,9 +183,9 @@ async function loadChatConfig(plan: string): Promise<{
       ultra: planNumber(s, "ultra", "chatbot_max_tokens"),
     },
     dailyLimits: {
-      free: parseInt(s.chatbot_daily_limit_free || "20"),
-      pro: parseInt(s.chatbot_daily_limit_pro || "200"),
-      ultra: parseInt(s.chatbot_daily_limit_ultra || "999999"),
+      free: planNumber(s, "free", "chatbot_daily_limit"),
+      pro: planNumber(s, "pro", "chatbot_daily_limit"),
+      ultra: planNumber(s, "ultra", "chatbot_daily_limit"),
     },
     maxHistory: parseInt(s.chatbot_max_history || "10"),
     enabled: {
@@ -728,12 +728,13 @@ export const chatRouter = router({
 
       // 2. Check daily limit
       const todayCount = await getTodayMessageCount(user.id, user.type);
-      const dailyLimit = config.dailyLimits[plan] || 20;
+      // 0 = no daily limit, as for every count limit (`contracts/plan-features.ts`).
+      const dailyLimit = config.dailyLimits[plan] ?? 0;
       const devQaBypassDailyLimit =
         input.devQaBypassDailyLimit === true &&
         process.env.NODE_ENV !== "production";
 
-      if (!devQaBypassDailyLimit && todayCount >= dailyLimit) {
+      if (!devQaBypassDailyLimit && dailyLimit > 0 && todayCount >= dailyLimit) {
         const today = businessDayRange();
         const retryAfterSeconds = Math.max(
           60,

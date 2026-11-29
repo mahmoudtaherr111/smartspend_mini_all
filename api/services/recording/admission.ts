@@ -39,7 +39,8 @@ export function recordingLimits(settings: Record<string, string>, owner: Owner) 
   const daily = { free: 10, pro: 100, ultra: 500 }[plan];
   const override = parseSafeInt(settings[`user_token_limit_${owner.type}_${owner.id}`], -1);
   return {
-    daily: parseSafeInt(settings[`${plan}_daily_limit`], daily) || 10,
+    // 0 = no daily limit, as for every count limit (`contracts/plan-features.ts`).
+    daily: parseSafeInt(settings[`${plan}_daily_limit`], daily),
     monthly: parseSafeInt(settings[`recording_monthly_request_limit_${plan}`], daily * 30),
     tokens: override >= 0 ? override : parseSafeInt(settings[`recording_monthly_token_limit_${plan}`], resolvePlanTokenLimit(settings, plan)),
   };
@@ -154,7 +155,7 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
     const usage = await monthUsage(tx, owner, month, day);
     if (!existing) {
       const dailyUsage = usage.daily + await requestsWithoutReservation(tx, owner, now);
-      if (dailyUsage >= limits.daily) {
+      if (limits.daily > 0 && dailyUsage >= limits.daily) {
         throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.` });
       }
       if (limits.monthly > 0 && usage.requests >= limits.monthly) {

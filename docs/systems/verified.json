@@ -79,7 +79,7 @@
     "ai-center": {
       "files": {
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "0bb7f4f8a6bb",
+        "api/chat-router.ts": "f0ab80eaac96",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -133,9 +133,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-11-29 4217bae2",
-      "arabic": "59463355797a",
-      "arabicChecked": "2026-11-29 4217bae2"
+      "checked": "2026-11-29 b892328a",
+      "arabic": "3160710dcf3f",
+      "arabicChecked": "2026-11-29 b892328a"
     },
     "ai-platform": {
       "files": {
@@ -319,7 +319,7 @@
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "cfe0895cfa32",
+        "api/services/recording/admission.ts": "bd63553a8ae3",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "04e409708787",
         "api/services/recording/read-sentence.ts": "67f6a9fcce57",
@@ -331,9 +331,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 74b40f09",
-      "arabic": "a09676dc544a",
-      "arabicChecked": "2026-11-29 74b40f09"
+      "checked": "2026-11-29 b892328a",
+      "arabic": "430ba2d56578",
+      "arabicChecked": "2026-11-29 b892328a"
     },
     "insights": {
       "files": {
