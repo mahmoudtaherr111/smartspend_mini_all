@@ -27,12 +27,21 @@ describe("SSRF guard (assertSafePublicHttpsUrl)", () => {
       "::ffff:127.0.0.1",
       "::ffff:169.254.169.254",
       "::ffff:10.0.0.5",
+      "::127.0.0.1",
+      "::169.254.169.254",
+      "::ffff:0:127.0.0.1",
+      "64:ff9b::169.254.169.254",
+      "64:ff9b::127.0.0.1",
+      "64:ff9b:1::1",
+      "2002:a9fe:a9fe::1",
+      "2001::1",
+      "fec0::1",
     ];
     for (const ip of blocked) {
       expect(isPrivateOrReservedIp(ip), `expected ${ip} to be blocked`).toBe(true);
     }
 
-    const allowed = ["1.1.1.1", "8.8.8.8", "104.21.10.2", "2606:4700:4700::1111"];
+    const allowed = ["1.1.1.1", "8.8.8.8", "104.21.10.2", "2606:4700:4700::1111", "64:ff9b::1.1.1.1"];
     for (const ip of allowed) {
       expect(isPrivateOrReservedIp(ip), `expected ${ip} to be public`).toBe(false);
     }

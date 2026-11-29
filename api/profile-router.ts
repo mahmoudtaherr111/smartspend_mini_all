@@ -608,6 +608,8 @@ export const profileRouter = router({
     .mutation(async ({ ctx, input }) => {
       const fcmToken = input.fcmToken?.trim() || undefined;
       const endpoint = input.endpoint?.trim() || undefined;
+      const p256dh = input.p256dh?.trim() || undefined;
+      const auth = input.auth?.trim() || undefined;
       if (!fcmToken && !endpoint) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -615,7 +617,7 @@ export const profileRouter = router({
         });
       }
       if (endpoint) {
-        if (!input.p256dh?.trim() || !input.auth?.trim()) {
+        if (!p256dh || !auth) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Web push subscriptions require p256dh and auth keys",
@@ -631,58 +633,71 @@ export const profileRouter = router({
         }
       }
 
-      let existing: (typeof pushSubscriptions.$inferSelect)[] = [];
+      const [existingByEndpoint] = endpoint
+        ? await db
+            .select()
+            .from(pushSubscriptions)
+            .where(eq(pushSubscriptions.endpoint, endpoint))
+            .limit(1)
+        : [];
 
-      if (fcmToken) {
-        existing = await db
-          .select()
-          .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.fcmToken, fcmToken))
-          .limit(1);
-      } else if (endpoint) {
-        existing = await db
-          .select()
-          .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.endpoint, endpoint))
-          .limit(1);
+      const [existingByFcm] = fcmToken
+        ? await db
+            .select()
+            .from(pushSubscriptions)
+            .where(eq(pushSubscriptions.fcmToken, fcmToken))
+            .limit(1)
+        : [];
+
+      const assertCanClaimRow = (row: typeof pushSubscriptions.$inferSelect) => {
+        const isSameOwner =
+          row.userId === ctx.user.id && row.userType === ctx.user.type;
+        if (isSameOwner) return;
+        // For web push endpoints, require matching client-held encryption keys to prove
+        // browser possession before reassigning ownership (prevents cross-user hijack).
+        if (
+          row.endpoint &&
+          (!p256dh || !auth || row.p256dh !== p256dh || row.auth !== auth)
+        ) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Push subscription endpoint belongs to another session",
+          });
+        }
+      };
+
+      if (existingByEndpoint) assertCanClaimRow(existingByEndpoint);
+      if (existingByFcm && existingByFcm.id !== existingByEndpoint?.id) {
+        assertCanClaimRow(existingByFcm);
       }
 
-      if (existing.length === 0) {
+      const target = existingByEndpoint ?? existingByFcm;
+
+      if (!target) {
         await db.insert(pushSubscriptions).values({
           userId: ctx.user.id as number,
           userType: ctx.user.type,
           endpoint: endpoint || null,
-          p256dh: input.p256dh?.trim() || null,
-          auth: input.auth?.trim() || null,
+          p256dh: p256dh || null,
+          auth: auth || null,
           fcmToken: fcmToken || null,
           deviceType: input.deviceType || "web",
         });
       } else {
-        const currentSub = existing[0];
         const isSameOwner =
-          currentSub.userId === ctx.user.id &&
-          currentSub.userType === ctx.user.type;
-        if (!isSameOwner) {
-          // For web push endpoints, require matching client-held encryption keys to prove
-          // browser possession before reassigning ownership (prevents cross-user hijack).
-          if (
-            endpoint &&
-            (currentSub.p256dh !== input.p256dh?.trim() ||
-              currentSub.auth !== input.auth?.trim())
-          ) {
-            throw new TRPCError({
-              code: "FORBIDDEN",
-              message: "Push subscription endpoint belongs to another session",
-            });
-          }
+          target.userId === ctx.user.id &&
+          target.userType === ctx.user.type;
+        if (!isSameOwner || (endpoint && (target.p256dh !== p256dh || target.auth !== auth))) {
           await db
             .update(pushSubscriptions)
             .set({
               userId: ctx.user.id as number,
               userType: ctx.user.type,
-              deviceType: input.deviceType || currentSub.deviceType,
+              p256dh: p256dh ?? target.p256dh,
+              auth: auth ?? target.auth,
+              deviceType: input.deviceType || target.deviceType,
             })
-            .where(eq(pushSubscriptions.id, currentSub.id));
+            .where(eq(pushSubscriptions.id, target.id));
         }
       }
       return { success: true };

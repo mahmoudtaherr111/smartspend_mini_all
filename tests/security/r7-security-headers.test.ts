@@ -20,7 +20,7 @@ function appWith(isProduction: boolean) {
 describe("R7 Security: Security Headers & Transport Layer Security", () => {
   it("api/boot.ts mounts both middlewares on the live app", () => {
     const boot = fs.readFileSync(path.resolve(__dirname, "../../api/boot.ts"), "utf8");
-    expect(boot).toContain("httpsRedirect(isProduction)");
+    expect(boot).toContain("httpsRedirect(isProduction, allowedRedirectHosts)");
     expect(boot).toContain("isProduction ? builtIndexScriptHashes() : []");
     expect(boot).toContain("securityHeaders(isProduction, indexScriptHashes)");
   });

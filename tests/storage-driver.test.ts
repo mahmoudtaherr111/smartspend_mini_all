@@ -135,4 +135,64 @@ describe("S3StorageDriver SigV4 & Fail-Closed Guarantees", () => {
       driver.upload("avatars/u2.webp", Buffer.from("fail")),
     ).rejects.toThrow(/403/);
   });
+
+  it("RFC 3986 encodes %, ?, #, spaces, and parentheses without URIError or key truncation", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(new Response("", { status: 200 }));
+
+    const driver = new S3StorageDriver({
+      bucket: "smartspend-assets",
+      endpoint: "https://acct.r2.cloudflarestorage.com",
+      region: "auto",
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+      secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      publicUrl: "https://assets.smartspend.ai",
+    });
+
+    const percentUrl = await driver.upload("receipts/100%off.png", Buffer.from("img"));
+    expect(percentUrl).toBe("https://assets.smartspend.ai/receipts/100%25off.png");
+    const firstCallUrl = fetchSpy.mock.calls[0][0] as URL;
+    expect(firstCallUrl.pathname).toBe("/smartspend-assets/receipts/100%25off.png");
+    expect(firstCallUrl.search).toBe("");
+
+    const specialUrl = await driver.upload("receipts/invoice(1)?v=2#frag!.png", Buffer.from("img"));
+    expect(specialUrl).toBe(
+      "https://assets.smartspend.ai/receipts/invoice%281%29%3Fv%3D2%23frag%21.png",
+    );
+    const secondCallUrl = fetchSpy.mock.calls[1][0] as URL;
+    expect(secondCallUrl.pathname).toBe(
+      "/smartspend-assets/receipts/invoice%281%29%3Fv%3D2%23frag%21.png",
+    );
+    expect(secondCallUrl.search).toBe("");
+    expect(secondCallUrl.hash).toBe("");
+  });
+
+  it("honors explicit empty credential overrides even when process.env R2 vars are set", async () => {
+    const prevEndpoint = process.env.R2_ENDPOINT;
+    const prevKey = process.env.R2_ACCESS_KEY_ID;
+    const prevSecret = process.env.R2_SECRET_ACCESS_KEY;
+    process.env.R2_ENDPOINT = "https://env.r2.cloudflarestorage.com";
+    process.env.R2_ACCESS_KEY_ID = "ENVKEY";
+    process.env.R2_SECRET_ACCESS_KEY = "ENVSECRET";
+    try {
+      const driver = new S3StorageDriver({
+        bucket: "test-bucket",
+        endpoint: "",
+        accessKeyId: "",
+        secretAccessKey: "",
+      });
+      await expect(driver.upload("avatars/a.webp", Buffer.from("img"))).rejects.toThrow(
+        /not configured/i,
+      );
+    } finally {
+      if (prevEndpoint === undefined) delete process.env.R2_ENDPOINT;
+      else process.env.R2_ENDPOINT = prevEndpoint;
+      if (prevKey === undefined) delete process.env.R2_ACCESS_KEY_ID;
+      else process.env.R2_ACCESS_KEY_ID = prevKey;
+      if (prevSecret === undefined) delete process.env.R2_SECRET_ACCESS_KEY;
+      else process.env.R2_SECRET_ACCESS_KEY = prevSecret;
+    }
+  });
 });

@@ -19,10 +19,10 @@
         "api/lib/origin-policy.ts": "8450ca2b0f3a",
         "api/lib/ownership-guard.ts": "979e241c9c4a",
         "api/lib/rate-limit.ts": "347538d282a7",
-        "api/lib/security-headers.ts": "7af22d702e3b",
+        "api/lib/security-headers.ts": "0d5120745607",
         "api/lib/security-logger.ts": "23e02f6971e7",
         "api/lib/session-validation.ts": "ac2005332694",
-        "api/lib/ssrf-guard.ts": "ed15200631ff",
+        "api/lib/ssrf-guard.ts": "163ef0b8e9dc",
         "api/local-auth-router.ts": "494c6a750527",
         "api/local-auth-utils.ts": "f17d28e30127",
         "api/profile-router.ts#profile.confirmPhoneChange": "d49e0d210176",
@@ -55,14 +55,14 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-11-29 cb6bec19",
+      "checked": "2026-11-29 aac8078d",
       "arabic": "706926ad3521",
       "arabicChecked": "2026-11-29 cb6bec19"
     },
     "admin": {
       "files": {
         "api/admin-console-router.ts": "03aa67840495",
-        "api/admin-router.ts": "499088ee1694",
+        "api/admin-router.ts": "4dfcef83da91",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "5c77cfe36acb",
         "api/analytics-router.ts": "5fd34da40d33",
@@ -73,7 +73,7 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-28 220062fb",
+      "checked": "2026-11-29 aac8078d",
       "arabic": "bdf1a91d2396",
       "arabicChecked": "2026-11-28 220062fb"
     },
@@ -142,7 +142,7 @@
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
         "api/ai-router.ts#rest-of-file": "1f40c07011c3",
-        "api/lib/ai-gateway.ts": "2f7d88d36085",
+        "api/lib/ai-gateway.ts": "14af02734a33",
         "api/lib/ai-ledger.ts": "ccf8de3f1eb5",
         "api/lib/ai-pricing.ts": "23f9d247a58d",
         "api/lib/ai-provider-registry.ts": "da1562b6acdf",
@@ -162,9 +162,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "3185b204f24e"
       },
-      "checked": "2026-11-29 cb6bec19",
-      "arabic": "45de01dfd64e",
-      "arabicChecked": "2026-11-29 cb6bec19"
+      "checked": "2026-11-29 aac8078d",
+      "arabic": "68dca1744ec0",
+      "arabicChecked": "2026-11-29 aac8078d"
     },
     "bank-messages": {
       "files": {
@@ -218,7 +218,7 @@
       "files": {
         "api/boot.ts#POST /api/webhooks/apple-asn": "b2a2cb4a2c4f",
         "api/boot.ts#POST /api/webhooks/google-play": "0d1b18ecc8a9",
-        "api/boot.ts#POST /api/webhooks/paymob": "ff920e09d60d",
+        "api/boot.ts#POST /api/webhooks/paymob": "a2a247160b33",
         "api/boot.ts#job:daily-subscription-expiry": "3559570d054c",
         "api/jobs/subscription-expiry-job.ts": "e14ed390535e",
         "api/lib/paymob.ts": "026fedc0cf46",
@@ -233,7 +233,7 @@
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-11-29 cb6bec19",
+      "checked": "2026-11-29 aac8078d",
       "arabic": "e6ef92050835",
       "arabicChecked": "2026-11-29 cb6bec19"
     },
@@ -470,12 +470,12 @@
         "api/profile-router.ts#profile.getInAppNotifications": "ff2aee79554d",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
-        "api/profile-router.ts#profile.savePushSubscription": "19e704016acb",
+        "api/profile-router.ts#profile.savePushSubscription": "717c1a6edb36",
         "api/profile-router.ts#rest-of-file": "7b6f18e3a8df",
         "api/services/firebase.ts": "2181d9177c35",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-11-29 cb6bec19",
+      "checked": "2026-11-29 aac8078d",
       "arabic": "dfbf4f9eb719",
       "arabicChecked": "2026-11-29 cb6bec19"
     },
@@ -489,8 +489,8 @@
         "api/boot.ts#GET /sitemap.xml": "4c2af6ff5731",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "bd14bbef4f5f",
-        "api/context.ts": "6ede196364de",
+        "api/boot.ts#rest-of-file": "a37a4d774cf2",
+        "api/context.ts": "4f0f981c6d35",
         "api/jobs/data-retention-job.ts": "228376a325ea",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
         "api/lib/cache-keys.ts": "89dc693d0c12",
@@ -513,8 +513,8 @@
         "api/services/server-status.ts": "d606a837f009",
         "api/services/storage/avatar-service.ts": "d0562e7ea889",
         "api/services/storage/index.ts": "f1351d7807f4",
-        "api/services/storage/local-driver.ts": "617b624a85ea",
-        "api/services/storage/s3-driver.ts": "6e3cf4d98ed0",
+        "api/services/storage/local-driver.ts": "8b6018101876",
+        "api/services/storage/s3-driver.ts": "2a912b062033",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/ai-models.ts": "9aadc5f8e728",
@@ -538,9 +538,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-29 cb6bec19",
-      "arabic": "11da6a3e6f78",
-      "arabicChecked": "2026-11-29 cb6bec19"
+      "checked": "2026-11-29 aac8078d",
+      "arabic": "b5c78be917d8",
+      "arabicChecked": "2026-11-29 aac8078d"
     },
     "voice-calls": {
       "files": {
@@ -636,7 +636,7 @@
         "src/components/ui/calendar.tsx": "d88f751e926d",
         "src/components/ui/card.tsx": "cad966e36079",
         "src/components/ui/carousel.tsx": "53e9ec9c62ab",
-        "src/components/ui/chart.tsx": "b3d83e3b0759",
+        "src/components/ui/chart.tsx": "fcc4116b30cd",
         "src/components/ui/checkbox.tsx": "5b0ba1897bda",
         "src/components/ui/collapsible.tsx": "95b5b9ea89a4",
         "src/components/ui/command.tsx": "c69e234423a5",
@@ -728,7 +728,7 @@
         "src/pwa/launch-handler.ts": "d67a8f34d738",
         "src/pwa/register-sw.ts": "04cff3e23190"
       },
-      "checked": "2026-11-29 cb6bec19",
+      "checked": "2026-11-29 aac8078d",
       "arabic": "a0d6f3696b09",
       "arabicChecked": "2026-11-25 2778d740"
     }

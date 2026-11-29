@@ -65,7 +65,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `admin.addAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
+| `admin.addAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/ssrf-guard.ts` | — |
 | `admin.checkProviderHealth` | mutation | `adminProcedure` | no | `ai_providers` | `ai_providers` | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
 | `admin.clearAllApiKeyErrors` | mutation | `adminProcedure` | no | — | — | `api/lib/admin-audit.ts`, `api/lib/error-logger.ts` | — |
 | `admin.createNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts` | — |
@@ -115,7 +115,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `admin.toggleNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts` | — |
 | `admin.triggerActivityCheck` | mutation | `adminProcedure` | no | — | — | `api/notification-engine.ts` | — |
 | `admin.triggerBackupDemo` | mutation | `adminProcedure` | no | `ads`, `onboarding_questions` | — | `api/lib/settings-cache.ts` | — |
-| `admin.updateAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
+| `admin.updateAiProvider` | mutation | `adminProcedure` | yes | — | `ai_providers` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/ssrf-guard.ts` | — |
 | `admin.updateNotificationTemplate` | mutation | `adminProcedure` | yes | — | `notification_templates` | `api/lib/admin-audit.ts` | — |
 | `admin.updateSettings` | mutation | `adminProcedure` | yes | — | `system_settings` | `api/lib/admin-audit.ts`, `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | — |
 | `admin.updateUserPlan` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts`, `api/lib/admin-audit.ts` | — |

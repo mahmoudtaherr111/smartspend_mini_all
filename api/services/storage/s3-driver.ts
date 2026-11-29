@@ -22,11 +22,15 @@ function hmacSha256(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data, "utf8").digest();
 }
 
-function encodeS3Path(pathname: string): string {
-  return pathname
-    .split("/")
-    .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
-    .join("/");
+function encodeRfc3986Segment(segment: string): string {
+  return encodeURIComponent(segment).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function encodeS3Key(cleanKey: string): string {
+  return cleanKey.split("/").map(encodeRfc3986Segment).join("/");
 }
 
 /**
@@ -38,12 +42,12 @@ export class S3StorageDriver implements StorageDriver {
 
   constructor(config?: Partial<S3Config>) {
     this.config = {
-      bucket: config?.bucket || process.env.R2_BUCKET_NAME || process.env.S3_BUCKET || "smartspend-assets",
-      endpoint: config?.endpoint || process.env.R2_ENDPOINT || process.env.S3_ENDPOINT,
-      region: config?.region || process.env.R2_REGION || process.env.AWS_REGION || "auto",
-      accessKeyId: config?.accessKeyId || process.env.R2_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: config?.secretAccessKey || process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY,
-      publicUrl: config?.publicUrl || process.env.R2_PUBLIC_URL || process.env.STORAGE_PUBLIC_URL || "https://assets.smartspend.ai",
+      bucket: config?.bucket ?? process.env.R2_BUCKET_NAME ?? process.env.S3_BUCKET ?? "smartspend-assets",
+      endpoint: config?.endpoint ?? process.env.R2_ENDPOINT ?? process.env.S3_ENDPOINT,
+      region: config?.region ?? process.env.R2_REGION ?? process.env.AWS_REGION ?? "auto",
+      accessKeyId: config?.accessKeyId ?? process.env.R2_ACCESS_KEY_ID ?? process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: config?.secretAccessKey ?? process.env.R2_SECRET_ACCESS_KEY ?? process.env.AWS_SECRET_ACCESS_KEY,
+      publicUrl: config?.publicUrl ?? process.env.R2_PUBLIC_URL ?? process.env.STORAGE_PUBLIC_URL ?? "https://assets.smartspend.ai",
     };
   }
 
@@ -81,6 +85,7 @@ export class S3StorageDriver implements StorageDriver {
   private signedHeaders(
     method: "PUT" | "GET" | "DELETE" | "HEAD",
     url: URL,
+    canonicalPath: string,
     payload: Uint8Array | string,
     extraHeaders: Record<string, string> = {},
   ): Record<string, string> {
@@ -96,7 +101,7 @@ export class S3StorageDriver implements StorageDriver {
       "x-amz-date": amzDate,
     };
     for (const [k, v] of Object.entries(extraHeaders)) {
-      headersLower[k.toLowerCase()] = v.trim();
+      headersLower[k.toLowerCase()] = v.trim().replace(/\s+/g, " ");
     }
 
     const sortedKeys = Object.keys(headersLower).sort();
@@ -104,7 +109,7 @@ export class S3StorageDriver implements StorageDriver {
     const signedHeaderList = sortedKeys.join(";");
     const canonicalRequest = [
       method,
-      encodeS3Path(url.pathname),
+      canonicalPath,
       "",
       canonicalHeaders,
       signedHeaderList,
@@ -133,9 +138,17 @@ export class S3StorageDriver implements StorageDriver {
     };
   }
 
-  private objectUrl(key: string): URL {
+  private objectTarget(key: string): { url: URL; canonicalPath: string } {
     const { endpoint } = this.assertConfigured();
-    return new URL(`${endpoint}/${this.config.bucket}/${this.cleanKey(key)}`);
+    const baseUrl = new URL(endpoint);
+    const basePath = baseUrl.pathname.replace(/\/+$/, "");
+    const encodedBucket = encodeRfc3986Segment(this.config.bucket);
+    const encodedKey = encodeS3Key(this.cleanKey(key));
+    const canonicalPath = `${basePath}/${encodedBucket}/${encodedKey}`;
+    return {
+      url: new URL(`${baseUrl.origin}${canonicalPath}`),
+      canonicalPath,
+    };
   }
 
   async upload(
@@ -149,9 +162,9 @@ export class S3StorageDriver implements StorageDriver {
       );
     }
 
-    const url = this.objectUrl(key);
+    const { url, canonicalPath } = this.objectTarget(key);
     const body = new Uint8Array(data);
-    const headers = this.signedHeaders("PUT", url, body, {
+    const headers = this.signedHeaders("PUT", url, canonicalPath, body, {
       "Content-Type": options?.contentType || "application/octet-stream",
       "Content-Length": String(body.length),
     });
@@ -174,8 +187,8 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   async download(key: string): Promise<Buffer | null> {
-    const url = this.objectUrl(key);
-    const headers = this.signedHeaders("GET", url, "");
+    const { url, canonicalPath } = this.objectTarget(key);
+    const headers = this.signedHeaders("GET", url, canonicalPath, "");
     const response = await fetch(url, {
       method: "GET",
       headers,
@@ -191,8 +204,8 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   async delete(key: string): Promise<void> {
-    const url = this.objectUrl(key);
-    const headers = this.signedHeaders("DELETE", url, "");
+    const { url, canonicalPath } = this.objectTarget(key);
+    const headers = this.signedHeaders("DELETE", url, canonicalPath, "");
     const response = await fetch(url, {
       method: "DELETE",
       headers,
@@ -206,13 +219,13 @@ export class S3StorageDriver implements StorageDriver {
   }
 
   getUrl(key: string): string {
-    const cleanKey = this.cleanKey(key);
-    return `${this.config.publicUrl?.replace(/\/+$/, "")}/${cleanKey}`;
+    const encodedKey = encodeS3Key(this.cleanKey(key));
+    return `${this.config.publicUrl?.replace(/\/+$/, "")}/${encodedKey}`;
   }
 
   async exists(key: string): Promise<boolean> {
-    const url = this.objectUrl(key);
-    const headers = this.signedHeaders("HEAD", url, "");
+    const { url, canonicalPath } = this.objectTarget(key);
+    const headers = this.signedHeaders("HEAD", url, canonicalPath, "");
     const response = await fetch(url, {
       method: "HEAD",
       headers,

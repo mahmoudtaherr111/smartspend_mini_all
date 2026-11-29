@@ -109,11 +109,11 @@ export async function createContext(
   let user: UnifiedUser | null = null;
 
   // 1. Try Local/WebAuthn/Bearer Auth FIRST (Authorization header takes precedence over cookie)
-  const authHeader = getAuthHeader(req);
-  const hasBearerHeader = Boolean(authHeader?.startsWith("Bearer "));
+  const authHeader = getAuthHeader(req)?.trim();
+  const hasBearerHeader = Boolean(authHeader && /^Bearer(?:\s|$)/i.test(authHeader));
   let token: string | undefined;
   if (hasBearerHeader) {
-    token = authHeader!.slice(7).trim();
+    token = authHeader!.replace(/^Bearer\s*/i, "").trim();
   } else {
     // If Authorization header is missing, check smartspend_token cookie (R8 Secure Cookie Migration)
     const localCookieToken =

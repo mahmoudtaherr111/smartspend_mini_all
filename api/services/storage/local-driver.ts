@@ -33,7 +33,8 @@ export class LocalStorageDriver implements StorageDriver {
     const safeKey = this.normalizeKey(key);
     const baseResolved = path.resolve(this.baseDir);
     const resolved = path.resolve(baseResolved, safeKey);
-    if (!resolved.startsWith(baseResolved + path.sep)) {
+    const rel = path.relative(baseResolved, resolved);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
       throw new Error("Resolved storage path escapes base directory");
     }
     return resolved;

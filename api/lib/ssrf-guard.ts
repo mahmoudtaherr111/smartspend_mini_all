@@ -72,6 +72,14 @@ function expandIpv6Hex(rawIp: string): number[] | null {
   return groups;
 }
 
+function ipv4FromTwoGroups(hi: number, lo: number): string {
+  const a = (hi >> 8) & 0xff;
+  const b = hi & 0xff;
+  const c = (lo >> 8) & 0xff;
+  const d = lo & 0xff;
+  return `${a}.${b}.${c}.${d}`;
+}
+
 /** Returns true if an IPv4 or IPv6 address is loopback, private, link-local, metadata, or reserved. */
 export function isPrivateOrReservedIp(rawIp: string): boolean {
   const trimmed = rawIp.trim().replace(/^\[|\]$/g, "");
@@ -82,26 +90,39 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
   if (version === 6) {
     const groups = expandIpv6Hex(trimmed);
     if (!groups) return true;
-    const allZero = groups.every((g) => g === 0);
-    if (allZero) return true; // ::
-    if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) return true; // ::1
+    // ::/96 (covers ::, ::1, and deprecated IPv4-compatible ::a.b.c.d)
+    if (groups.slice(0, 6).every((g) => g === 0)) return true;
     // IPv4-mapped ::ffff:a.b.c.d
     if (
       groups.slice(0, 5).every((g) => g === 0) &&
       groups[5] === 0xffff
     ) {
-      const a = (groups[6] >> 8) & 0xff;
-      const b = groups[6] & 0xff;
-      const c = (groups[7] >> 8) & 0xff;
-      const d = groups[7] & 0xff;
-      return isPrivateIpv4(`${a}.${b}.${c}.${d}`);
+      return isPrivateIpv4(ipv4FromTwoGroups(groups[6], groups[7]));
+    }
+    // IPv4-translated ::ffff:0:a.b.c.d
+    if (
+      groups.slice(0, 4).every((g) => g === 0) &&
+      groups[4] === 0xffff &&
+      groups[5] === 0
+    ) {
+      return true;
+    }
+    // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
+    if (groups[0] === 0x0064 && groups[1] === 0xff9b) {
+      if (groups[2] === 1) return true;
+      if (groups.slice(2, 6).every((g) => g === 0)) {
+        return isPrivateIpv4(ipv4FromTwoGroups(groups[6], groups[7]));
+      }
     }
     const first = groups[0];
     if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
     if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((first & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
     if ((first & 0xff00) === 0xff00) return true; // ff00::/8 multicast
     if (first === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) return true; // 100::/64 discard
+    if (first === 0x2001 && groups[1] === 0x0000) return true; // 2001::/32 Teredo tunneling
     if (first === 0x2001 && groups[1] === 0x0db8) return true; // 2001:db8::/32 documentation
+    if (first === 0x2002) return true; // 2002::/16 6to4 tunneling
     return false;
   }
   return true;

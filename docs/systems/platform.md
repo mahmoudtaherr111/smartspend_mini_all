@@ -34,7 +34,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Error reporting | `api/lib/error-reporting.ts` | Sentry, when `SENTRY_DSN` is set, under the same rule: console breadcrumbs are dropped, query strings, request bodies, cookies and credentials are removed, and a failed query's values are cut before an event leaves. Traces and profiles cover `SENTRY_TRACES_SAMPLE_RATE` of requests (10% by default); errors are always sent |
 
 ## A request, end to end
-1. HTTPS redirect (production), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
+1. HTTPS redirect (production, enforcing syntax and the configured host allowlist derived from `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS`), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
    `TRUST_PROXY` is off, then the origin policy: CORS and WebSocket origins come from `APP_URL`,
    `FRONTEND_URL` and `ALLOWED_ORIGINS`, never a wildcard.
 2. `/api/trpc/*` builds the context. A Bearer header wins over cookies; the token's SHA-256 hash is looked up

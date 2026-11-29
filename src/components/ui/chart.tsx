@@ -47,7 +47,7 @@ function ChartContainer({
   >["children"];
 }) {
   const uniqueId = React.useId();
-  const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`;
+  const chartId = `chart-${id || uniqueId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -70,8 +70,10 @@ function ChartContainer({
 }
 
 const SAFE_CSS_IDENT = /^[a-zA-Z0-9_-]+$/;
-const SAFE_CSS_COLOR =
-  /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{2,32}|(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\([0-9a-zA-Z.,%\s/+-]+\)|var\(--[a-zA-Z0-9_-]+(?:,\s*[^;{}<>()]+)?\))$/;
+const CSS_VAR_EXPR =
+  /var\(\s*--[a-zA-Z0-9_-]+(?:\s*,\s*(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{2,32}|[0-9.,%\s/+-]+))?\s*\)/g;
+const SAFE_CSS_COLOR_BASE =
+  /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{2,32}|(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color-mix)\([0-9a-zA-Z.,%\s/+-]+\))$/;
 
 function sanitizeCssIdent(value: string): string | null {
   return SAFE_CSS_IDENT.test(value) ? value : null;
@@ -79,10 +81,16 @@ function sanitizeCssIdent(value: string): string | null {
 
 function sanitizeCssColor(value: string): string | null {
   const trimmed = value.trim();
-  if (!trimmed || /[;{}<>'"\\]|url\(|expression\(/i.test(trimmed)) {
+  if (!trimmed || /[;{}<>'"\\]|\/\*|\*\/|url\(|expression\(|@import/i.test(trimmed)) {
     return null;
   }
-  return SAFE_CSS_COLOR.test(trimmed) ? trimmed : null;
+  const hasVar = CSS_VAR_EXPR.test(trimmed);
+  CSS_VAR_EXPR.lastIndex = 0;
+  const withoutVars = trimmed.replace(CSS_VAR_EXPR, "0");
+  if (hasVar && withoutVars === "0") {
+    return trimmed;
+  }
+  return SAFE_CSS_COLOR_BASE.test(withoutVars) ? trimmed : null;
 }
 
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {

@@ -158,5 +158,37 @@ describe("the Paymob webhook", () => {
         expect(grantProSubscription).not.toHaveBeenCalled();
       }
     });
+
+    it("refuses oversized chunked streams (> 64 KiB without Content-Length) with 413", async () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("x".repeat(40 * 1024)));
+          controller.enqueue(new TextEncoder().encode("y".repeat(40 * 1024)));
+          controller.close();
+        },
+      });
+      const response = await app.request(`/api/webhooks/paymob?hmac=${"a".repeat(128)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: stream,
+        // @ts-expect-error duplex is required by Node fetch for streaming request bodies
+        duplex: "half",
+      });
+      expect(response.status).toBe(413);
+      expect(grantProSubscription).not.toHaveBeenCalled();
+    });
+
+    it("rejects signed transactions with non-positive or fractional userId with 400", async () => {
+      for (const badUserId of [1.5, -5, 0]) {
+        const obj = paidTransaction({
+          payment_key_claims: {
+            extra: { userId: badUserId, userType: "local", plan: "pro_monthly" },
+          },
+        });
+        const response = await callback(obj, sign(obj));
+        expect(response.status).toBe(400);
+        expect(grantProSubscription).not.toHaveBeenCalled();
+      }
+    });
   });
 });

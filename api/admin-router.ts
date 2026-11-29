@@ -45,6 +45,7 @@ import {
   resolveBillingPeriod,
 } from "./lib/ai-gateway";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
+import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 import {
   eq,
   sql,
@@ -2215,12 +2216,21 @@ export const adminRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const cleanBaseUrl = input.baseUrl.trim();
+      try {
+        await assertSafePublicHttpsUrl(cleanBaseUrl);
+      } catch (err: unknown) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: err instanceof Error ? err.message : "Invalid provider base URL",
+        });
+      }
       const encrypted = sealProviderKey(input.apiKey);
       const [newRow] = await db.insert(aiProviders).values({
         slug: input.slug.toLowerCase().trim(),
         displayName: input.displayName.trim(),
         protocol: input.protocol,
-        baseUrl: input.baseUrl.trim(),
+        baseUrl: cleanBaseUrl,
         apiKeyEncrypted: encrypted,
         priority: input.priority,
         isActive: true,
@@ -2251,7 +2261,18 @@ export const adminRouter = router({
       const updateData: Record<string, any> = {};
       if (input.displayName !== undefined) updateData.displayName = input.displayName.trim();
       if (input.protocol !== undefined) updateData.protocol = input.protocol;
-      if (input.baseUrl !== undefined) updateData.baseUrl = input.baseUrl.trim();
+      if (input.baseUrl !== undefined) {
+        const cleanBaseUrl = input.baseUrl.trim();
+        try {
+          await assertSafePublicHttpsUrl(cleanBaseUrl);
+        } catch (err: unknown) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: err instanceof Error ? err.message : "Invalid provider base URL",
+          });
+        }
+        updateData.baseUrl = cleanBaseUrl;
+      }
       if (input.apiKey !== undefined) updateData.apiKeyEncrypted = sealProviderKey(input.apiKey);
       if (input.priority !== undefined) updateData.priority = input.priority;
       if (input.isActive !== undefined) updateData.isActive = input.isActive;

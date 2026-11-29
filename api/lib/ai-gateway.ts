@@ -23,7 +23,7 @@ import { aiCallCost, invalidateAiPricing } from "./ai-pricing";
 import { AI_CONFIG_GENERATION } from "./cache-keys";
 import { watchGeneration } from "./shared-generation";
 import { recordAiLedger } from "./ai-ledger";
-import { assertSafePublicHttpsUrl } from "./ssrf-guard";
+import { assertSafePublicHttpsUrl, validatePublicHttpsUrlSyntax } from "./ssrf-guard";
 import { keyRing, needsReseal, openProviderKey, sealProviderKey, type OpenedKey } from "./provider-key-crypto";
 import { defaultGeminiModelForPlan, geminiFallbackChain, mapModelName } from "./model-mapper";
 import { estimateTokensFromText } from "./ai-usage-policy";
@@ -670,8 +670,9 @@ export async function executeAiGateway(params: GatewayExecutionParams): Promise<
     reasoningTokens = result.reasoningTokens;
     cachedTokens = result.cachedTokens;
   } else {
-    // OpenAI Compatible standard (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together, Ollama)
-    const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    // OpenAI Compatible standard (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together)
+    const validatedBase = validatePublicHttpsUrlSyntax(baseUrl);
+    const url = `${validatedBase.toString().replace(/\/+$/, "")}/chat/completions`;
     const payloadMessages: ChatMessage[] = [];
 
     if (params.systemPrompt) {
@@ -704,6 +705,7 @@ export async function executeAiGateway(params: GatewayExecutionParams): Promise<
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: controller.signal,
     }).finally(() => clearTimeout(timeout));
 

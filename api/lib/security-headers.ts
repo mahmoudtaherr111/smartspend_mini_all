@@ -38,7 +38,7 @@ export function httpsRedirect(
 ): MiddlewareHandler {
   return async (c, next) => {
     if (isProduction) {
-      const proto = c.req.header("x-forwarded-proto");
+      const proto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
       const host = c.req.header("host")?.trim();
       if (proto === "http" && host) {
         const normalizedHost = host.toLowerCase();
