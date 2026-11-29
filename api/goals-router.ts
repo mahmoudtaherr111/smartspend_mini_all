@@ -4,7 +4,6 @@ import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
 import { financialGoals, expenses, userBudgets } from "../db/schema";
 import { eq, and, desc, gte, lt, sql } from "drizzle-orm";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { env } from "./lib/env";
 import {
   assertAiBudget,
@@ -15,7 +14,6 @@ import {
   asPlan,
   capRequestOutputTokens,
 } from "./lib/ai-usage-policy";
-import { mapModelName } from "./lib/model-mapper";
 import {
   getSmartProfile,
   summarizeProfileForAI,
@@ -25,7 +23,9 @@ import { businessMonthRange } from "./lib/app-time";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { getSystemSettings } from "./lib/settings-cache";
 import { isPlanFeatureEnabled, planNumber } from "../contracts/plan-features";
-import { recordGeminiCall } from "./lib/ai-ledger";
+import { recordModelCalls } from "./lib/ai-ledger";
+import { resolveFeatureRoutes } from "./lib/feature-routes";
+import { executeLlmChain, LlmChainError } from "./lib/llm-router";
 import { spendingRowSql } from "./services/ledger-semantics";
 
 const FREE_DESCRIPTION_MAX = 120;
@@ -203,8 +203,8 @@ export const goalsRouter = router({
       const estimated = estimateTokensFromText(promptText) + 600;
       const budget = await assertAiBudget(ctx.user, "goal", estimated);
       const cfg = await loadSystemConfig();
-      const apiKey = cfg.ai_api_key || env.GEMINI_API_KEY;
-      const modelName = mapModelName(cfg.ai_model_pro || env.GEMINI_MODEL_PRO);
+      // The console's models for «تحليل الأهداف», then the server's Gemini key with the default model.
+      const routes = await resolveFeatureRoutes("goal", ctx.user.plan, cfg.ai_model_pro || env.GEMINI_MODEL_PRO, cfg);
       const maxOut = clampOutputTokens(
         capRequestOutputTokens(
           asPlan(ctx.user.plan),
@@ -215,23 +215,20 @@ export const goalsRouter = router({
         estimated,
       );
 
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        systemInstruction: `أنت مستشار أهداف مالية Pro في SmartSpend.
-أعد JSON: plan (خطة 4-6 خطوات), weekly_actions (مصفوفة), alerts (تنبيهات), progress_percent (0-100), insight (فقرة واحدة).`,
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: maxOut,
-          responseMimeType: "application/json",
-        },
+      const result = await executeLlmChain(routes, {
+        systemPrompt: `أنت مستشار أهداف مالية Pro في SmartSpend.
+أعد JSON فقط: plan (خطة 4-6 خطوات), weekly_actions (مصفوفة), alerts (تنبيهات), progress_percent (0-100), insight (فقرة واحدة).`,
+        userPrompt: promptText,
+        temperature: 0.5,
+        maxOutputTokens: maxOut,
+      }).catch((err: unknown) => {
+        if (err instanceof LlmChainError) recordModelCalls(ctx.user, "goal", err.attempts, { tokens: 0 });
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نحلل الهدف دلوقتي. جرّب كمان شوية.", cause: err });
       });
-
-      const result = await model.generateContent(promptText);
-      const raw = result.response.text();
-      const tokens = result.response.usageMetadata?.totalTokenCount || 0;
-      await trackGoalTokens(ctx.user.id, ctx.user.type, tokens, modelName);
-      recordGeminiCall(ctx.user, "goal", modelName, result.response.usageMetadata);
+      const raw = result.text;
+      const tokens = result.attemptTotals.totalTokens;
+      await trackGoalTokens(ctx.user.id, ctx.user.type, tokens, result.route.model);
+      recordModelCalls(ctx.user, "goal", result.attempts, { model: result.route.model, tokens, providerSlug: result.route.slug });
 
       let aiPlan: Record<string, unknown> = {};
       try {

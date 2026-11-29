@@ -63,7 +63,7 @@
         "api/admin-console-router.ts": "a782d039d2d7",
         "api/admin-router.ts": "2305f57f40a0",
         "api/ads-router.ts": "4b92bd623916",
-        "api/ai-setup-router.ts": "6bbd32eca8b5",
+        "api/ai-setup-router.ts": "434f99f3228f",
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
@@ -72,9 +72,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-29 74b40f09",
-      "arabic": "bfd0b8095ac2",
-      "arabicChecked": "2026-11-29 74b40f09"
+      "checked": "2026-11-29 a4d94e5b",
+      "arabic": "601ade14b1e9",
+      "arabicChecked": "2026-11-29 a4d94e5b"
     },
     "ai-center": {
       "files": {
@@ -149,6 +149,7 @@
         "api/lib/anthropic-client.ts": "17aa68662180",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
+        "api/lib/feature-routes.ts": "6c6bdbef21af",
         "api/lib/feature-switches.ts": "071303b18449",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
@@ -162,9 +163,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-11-29 4217bae2",
-      "arabic": "c216ae7dddd2",
-      "arabicChecked": "2026-11-29 4217bae2"
+      "checked": "2026-11-29 a4d94e5b",
+      "arabic": "fdaef30fbcf8",
+      "arabicChecked": "2026-11-29 a4d94e5b"
     },
     "bank-messages": {
       "files": {
@@ -254,7 +255,7 @@
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
         "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
-        "api/image-router.ts": "6660ef3129e6",
+        "api/image-router.ts": "0c9d8c5bc1e3",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
         "api/lib/amount-linker.ts": "23fb47c27442",
@@ -331,9 +332,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 8c2c8a88",
-      "arabic": "67a49e8b6d1c",
-      "arabicChecked": "2026-11-29 8c2c8a88"
+      "checked": "2026-11-29 a4d94e5b",
+      "arabic": "7088b4b4fc9c",
+      "arabicChecked": "2026-11-29 a4d94e5b"
     },
     "insights": {
       "files": {
@@ -378,7 +379,7 @@
         "api/boot.ts#job:nightly-rollup-reconciliation": "7a5700744f08",
         "api/boot.ts#job:taxonomy-migration": "5864e301b433",
         "api/budget-router.ts": "04420cf16c5b",
-        "api/business-router.ts": "d98881f0f0ed",
+        "api/business-router.ts": "f5e9845c53d9",
         "api/coach-router.ts": "d4bc2f825796",
         "api/commitments-router.ts": "c099a7a19411",
         "api/expense-router.ts#expense.createInstallmentPlan": "d0e4ac52ce8b",
@@ -398,7 +399,7 @@
         "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
         "api/export-router.ts#export.myExpenses": "468905af1048",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
-        "api/goals-router.ts": "504b451d0fcb",
+        "api/goals-router.ts": "49003869c097",
         "api/jobs/rollup-reconciliation-job.ts": "07b3be75e8b0",
         "api/jobs/taxonomy-migration-job.ts": "aec1ca26e20f",
         "api/lib/seasons.ts": "205240329d13",
@@ -449,9 +450,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-29 1b68638c",
-      "arabic": "739dfd7dba54",
-      "arabicChecked": "2026-11-29 1b68638c"
+      "checked": "2026-11-29 a4d94e5b",
+      "arabic": "66ab50bb79d6",
+      "arabicChecked": "2026-11-29 a4d94e5b"
     },
     "notifications": {
       "files": {
@@ -517,7 +518,7 @@
         "api/services/storage/s3-driver.ts": "93478c2f095d",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
-        "contracts/ai-models.ts": "9aadc5f8e728",
+        "contracts/ai-models.ts": "b162ab13e98d",
         "contracts/capture-intake.ts": "a034a66af1ac",
         "contracts/capture.ts": "fabd04c9d7ac",
         "contracts/categories.ts": "9d45d59db95d",
@@ -538,9 +539,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-29 3cf35b46",
+      "checked": "2026-11-29 a4d94e5b",
       "arabic": "23236c302b00",
-      "arabicChecked": "2026-11-29 3cf35b46"
+      "arabicChecked": "2026-11-29 a4d94e5b"
     },
     "voice-calls": {
       "files": {

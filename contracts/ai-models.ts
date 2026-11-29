@@ -11,6 +11,10 @@ export const AI_ROUTED_PURPOSES = [
   { id: "embedding", label: "البحث بالمعنى (Embeddings)" },
   // Only the models assigned here read bank messages; with none, the server's Gemini key does (decision 0025).
   { id: "sms", label: "قراءة رسايل البنوك والمحافظ" },
+  // Reading an image needs a Gemini model today: the first Gemini model here reads receipts.
+  { id: "ocr", label: "قراءة صور الإيصالات (Gemini بس)" },
+  { id: "goal", label: "تحليل الأهداف" },
+  { id: "business", label: "اقتراحات فئات النشاط التجاري" },
 ] as const;
 
 export type AiRoutedPurpose = (typeof AI_ROUTED_PURPOSES)[number]["id"];

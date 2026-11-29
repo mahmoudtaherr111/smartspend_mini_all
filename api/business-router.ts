@@ -10,12 +10,11 @@ import {
   expenses,
 } from "../db/schema";
 import { eq, and, sql } from "drizzle-orm";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getSystemSettings } from "./lib/settings-cache";
-import { env } from "./lib/env";
-import { recordGeminiCall } from "./lib/ai-ledger";
-import { mapModelName } from "./lib/model-mapper";
-import { assertAiBudget } from "./lib/ai-usage-policy";
+import { recordModelCalls } from "./lib/ai-ledger";
+import { resolveFeatureRoutes } from "./lib/feature-routes";
+import { executeLlmChain } from "./lib/llm-router";
+import { assertAiBudget, clampOutputTokens, trackAiTokens } from "./lib/ai-usage-policy";
 
 const BUSINESS_TYPES = [
   { id: "restaurant", label: "مطاعم ومأكولات", icon: "🍤" },
@@ -37,11 +36,6 @@ const SUGGESTION_PROMPT = `أنت مساعد ذكي لتصنيف مصاريف ا
 
 رد بـ JSON فقط:
 {"categories":[{"name":"...","type":"expense","keywords":["...","..."],"matchExamples":["...","..."],"icon":"...","color":"#..."}]}`;
-
-async function getApiKey(): Promise<string> {
-  const settings = await getSystemSettings();
-  return settings.ai_api_key || settings.ai_api_key_2 || env.GEMINI_API_KEY || "";
-}
 
 export const businessRouter = router({
   get: businessProcedure
@@ -114,23 +108,15 @@ export const businessRouter = router({
       businessType: z.string().min(1).max(100),
     }))
     .mutation(async ({ ctx, input }) => {
-      const apiKey = await getApiKey();
-      if (!apiKey) {
+      const budget = await assertAiBudget(ctx.user, "business", 500);
+      const cfg = await getSystemSettings();
+      // The console's models for «اقتراحات النشاط التجاري», then the server's Gemini key with the default model.
+      const routes = await resolveFeatureRoutes("business", ctx.user.plan, "flash", cfg);
+      if (!routes.length) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "مفتاح AI غير متاح" });
       }
-
-      await assertAiBudget(ctx.user, "business", 500);
-      const modelName = mapModelName("flash");
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        systemInstruction: SUGGESTION_PROMPT,
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 2048,
-          responseMimeType: "application/json",
-        },
-      });
+      // The plan's «أطول رد في اقتراحات البيزنس» (business_max_tokens_<plan>), within what is left this month.
+      const maxOut = clampOutputTokens(budget.perRequestMax, budget.remaining, 500);
 
       const sanitizeForPrompt = (input: string): string => {
         return input
@@ -143,9 +129,15 @@ export const businessRouter = router({
       const userPrompt = `اسم المشروع: ${sanitizeForPrompt(input.businessName)}\nنوع المشروع: ${sanitizeForPrompt(input.businessType)}\nوصف المشروع: ${sanitizeForPrompt(input.description)}\n\nاقترح الفئات المناسبة:`;
 
       try {
-        const result = await model.generateContent(userPrompt);
-        recordGeminiCall(ctx.user, "business", modelName, result.response.usageMetadata);
-        const text = result.response.text();
+        const result = await executeLlmChain(routes, {
+          systemPrompt: SUGGESTION_PROMPT,
+          userPrompt,
+          temperature: 0.3,
+          maxOutputTokens: maxOut,
+        });
+        recordModelCalls(ctx.user, "business", result.attempts, { model: result.route.model, tokens: result.attemptTotals.totalTokens, providerSlug: result.route.slug });
+        await trackAiTokens(ctx.user, result.attemptTotals.totalTokens, "business", result.route.model);
+        const text = result.text.replace(/```json?/g, "").replace(/```/g, "").trim();
         const parsed = JSON.parse(text);
 
         if (!parsed.categories || !Array.isArray(parsed.categories)) {
@@ -167,6 +159,7 @@ export const businessRouter = router({
       } catch (err) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
+          cause: err,
           message: "فشل في توليد الفئات. حاول مرة أخرى.",
         });
       }

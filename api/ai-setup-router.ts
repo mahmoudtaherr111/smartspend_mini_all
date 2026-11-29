@@ -19,7 +19,7 @@ import { DEFAULT_EMBEDDING_MODEL } from "./lib/embedding-provider";
 import { env } from "./lib/env";
 import { asLlmProtocol, executeLlmChain, LlmChainError } from "./lib/llm-router";
 import { buildProviderChain } from "./lib/llm-provider-chain";
-import { defaultGeminiModelForPlan } from "./lib/model-mapper";
+import { defaultGeminiModelForPlan, mapModelName } from "./lib/model-mapper";
 import { builtinRouting } from "./lib/understanding/routes";
 import { openProviderKey } from "./lib/provider-key-crypto";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -47,9 +47,13 @@ const modelInput = z.object({
 const price = (value: string | number | null) => Number(value ?? 0);
 
 /** What answers when the admin assigned nothing to a purpose: the server's own Gemini key, if there is one. */
-function fallbackModels(purposeId: string, planTier: (typeof AI_PLAN_TIERS)[number]): string[] {
+function fallbackModels(purposeId: string, planTier: (typeof AI_PLAN_TIERS)[number], settings: Record<string, string>): string[] {
   if (purposeId === "sms") return [...CAPTURE_DEFAULT_MODELS];
   if (purposeId === "embedding") return [DEFAULT_EMBEDDING_MODEL];
+  // The defaults the features pass to `resolveFeatureRoutes`.
+  if (purposeId === "goal") return [mapModelName(settings.ai_model_pro || env.GEMINI_MODEL_PRO)];
+  if (purposeId === "ocr") return [mapModelName(settings.ai_model_pro || env.GEMINI_MODEL_PRO || "gemini-3.8-flash")];
+  if (purposeId === "business") return [mapModelName("flash")];
   return [defaultGeminiModelForPlan(planTier)];
 }
 
@@ -107,7 +111,7 @@ export const aiSetupRouter = router({
         label: item.label,
         tiers: AI_PLAN_TIERS.map((planTier) => {
           const modelIds = (lists.get(`${item.id}:${planTier}`) ?? []).map((model) => model.id);
-          if (item.id !== "classification") return { tier: planTier, modelIds, fallback: serverKey ? fallbackModels(item.id, planTier) : [], inheritsPro: false, builtins: [] as string[] };
+          if (item.id !== "classification") return { tier: planTier, modelIds, fallback: serverKey ? fallbackModels(item.id, planTier, settings) : [], inheritsPro: false, builtins: [] as string[] };
           // A recording on Free uses Pro's models until Free has its own (api/lib/understanding/routes.ts#classificationTier).
           const inheritsPro = planTier === "free" && modelIds.length === 0;
           const builtins = classificationBuiltins(inheritsPro ? "pro" : planTier, settings);

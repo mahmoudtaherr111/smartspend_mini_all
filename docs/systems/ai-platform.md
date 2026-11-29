@@ -86,6 +86,9 @@ own settings ([insights](insights.md)). Speech-to-text does not read connectors:
 models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
 voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
 `stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.
+Goal analysis, business suggestions and receipt images ask the console's models for `goal`, `business` and `ocr`
+(`api/lib/feature-routes.ts#resolveFeatureRoutes`, receipts the first Gemini one), then Gemini on the server's key
+with the feature's default model.
 Classification keeps the console's order route by route (`keepAdminOrder` in `buildProviderChain`), and Free uses
 its own classification models once it has some, else Pro's (`api/lib/understanding/routes.ts#classificationTier`).
 

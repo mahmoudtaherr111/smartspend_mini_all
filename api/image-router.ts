@@ -20,9 +20,9 @@ import {
   validatedReceiptEvidence,
 } from "./lib/receipt-image-parser";
 import { verifyImageMagicBytes } from "./lib/image-magic-bytes";
-import { mapModelName } from "./lib/model-mapper";
 import { recordGeminiCall, recordModelCalls } from "./lib/ai-ledger";
 import { budgetReading, ordinaryReadingReserve } from "./services/recording/read-sentence";
+import { resolveFeatureRoutes } from "./lib/feature-routes";
 import { loadReadingContext } from "./lib/understanding/context";
 import { understand, UnderstandingUnavailableError } from "./lib/understanding/engine";
 import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
@@ -113,10 +113,13 @@ export const imageRouter = router({
       const cfg = await loadSystemConfig();
       const estimated = 900;
       const budget = await assertAiBudget(ctx.user, "image", estimated, cfg);
-      const apiKey = cfg.ai_api_key || env.GEMINI_API_KEY;
-      const modelName = mapModelName(
-        cfg.ai_model_pro || env.GEMINI_MODEL_PRO || "gemini-3.8-flash",
-      );
+      // The console's first Gemini model for «قراءة صور الإيصالات» (reading an image needs Gemini today), else the
+      // server's Gemini key with the default model.
+      const ocrRoutes = await resolveFeatureRoutes("ocr", ctx.user.plan, cfg.ai_model_pro || env.GEMINI_MODEL_PRO || "gemini-3.8-flash", cfg);
+      const vision = ocrRoutes.find((route) => route.protocol === "gemini");
+      if (!vision) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "قراءة الإيصالات مش متاحة دلوقتي." });
+      const apiKey = vision.apiKey;
+      const modelName = vision.model;
       const maxTokens = clampOutputTokens(
         budget.perRequestMax,
         budget.remaining,

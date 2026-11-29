@@ -191,6 +191,7 @@
         "api/lib/deepseek-client.ts",
         "api/lib/model-mapper.ts",
         "api/lib/speech-routes.ts",
+        "api/lib/feature-routes.ts",
         "api/lib/provider-health.ts"
       ]
     },

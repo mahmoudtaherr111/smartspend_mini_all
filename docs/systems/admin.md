@@ -81,7 +81,8 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   `contracts/plan-features.ts` (including `feature_ads_<plan>`). «الحدود»: monthly tokens, daily parses, the reply caps of parsing, chat, receipts,
   goals and business category suggestions (`business_max_tokens_<plan>`), AI calls a minute, voice-note seconds a month and per note, the wait between monthly analyses and their length,
   active goals, active commitments, offline items, payments recorded from bank messages and the phones that may send them.
-  «إعداد الذكاء» (`aiSetup.overview`) shows, for classification, the server's own providers that follow the admin's
+  «إعداد الذكاء» (`aiSetup.overview`) also lists receipts (`ocr`, the first Gemini model reads the image), goal analysis and
+  business suggestions as purposes, each with the default model its feature falls back to. It shows, for classification, the server's own providers that follow the admin's
   models or answer without them, and says when Free uses Pro's models because it has none of its own.
   Under the AI limits, «التوكنز دي تكفي كام تسجيل ذكي؟» (`admin/src/pages/plans/RecordingReach.tsx`, `adminConsole.recordingReach`)
   turns each plan's monthly recording tokens into a number of recordings as the admin types, and says when they end

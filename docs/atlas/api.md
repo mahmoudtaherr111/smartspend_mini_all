@@ -245,7 +245,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `business.get` | query | `businessProcedure` | yes | `business_categories`, `user_businesses`, `user_contacts` | — | — | `src/components/settings/BusinessSettingsView.tsx`, `src/pages/Home.tsx` |
 | `business.linkContact` | mutation | `businessProcedure` | yes | `user_businesses`, `user_contacts` | `user_contacts` | — | — |
 | `business.removeCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |
-| `business.suggestCategories` | mutation | `businessAiProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts` | `src/components/settings/BusinessSettingsView.tsx` |
+| `business.suggestCategories` | mutation | `businessAiProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/feature-routes.ts`, `api/lib/llm-router.ts`, `api/lib/settings-cache.ts` | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.types` | query | `businessProcedure` | no | — | — | — | — |
 | `business.update` | mutation | `businessProcedure` | yes | `user_businesses` | `user_businesses` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.updateCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | — |
@@ -385,7 +385,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `goals.analyze` | mutation | `goalAnalysisProcedure` | yes | `expenses`, `financial_goals` | `financial_goals` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/user-profile-service.ts` | `src/components/goals/FinancialGoalsPanel.tsx` |
+| `goals.analyze` | mutation | `goalAnalysisProcedure` | yes | `expenses`, `financial_goals` | `financial_goals` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/env.ts`, `api/lib/feature-routes.ts`, `api/lib/llm-router.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/user-profile-service.ts` | `src/components/goals/FinancialGoalsPanel.tsx` |
 | `goals.create` | mutation | `authedProcedure` | yes | `financial_goals` | `financial_goals` | `api/lib/settings-cache.ts`, `api/services/finance-semantic-layer/index.ts`, `contracts/constants.ts`, `contracts/plan-features.ts` | `src/components/goals/FinancialGoalsPanel.tsx` |
 | `goals.delete` | mutation | `authedProcedure` | yes | — | `financial_goals`, `user_budgets` | `api/services/finance-semantic-layer/index.ts` | — |
 | `goals.list` | query | `authedProcedure` | no | `financial_goals` | — | `api/lib/settings-cache.ts`, `contracts/plan-features.ts` | `src/components/goals/FinancialGoalsPanel.tsx` |
@@ -395,7 +395,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `image.parseReceipt` | mutation | `receiptsProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/model-mapper.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/understanding/context.ts`, `api/lib/understanding/engine.ts`, `api/lib/understanding/routes.ts`, `api/services/ledger-writer.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
+| `image.parseReceipt` | mutation | `receiptsProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/feature-routes.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/understanding/context.ts`, `api/lib/understanding/engine.ts`, `api/lib/understanding/routes.ts`, `api/services/ledger-writer.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
 
 ### `localAuth` — `api/local-auth-router.ts`
 

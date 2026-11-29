@@ -339,7 +339,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - `goals.create`: a title, a description of up to 120 characters, a target amount and date. The number of active
   goals is the plan's `goals_active_limit_<plan>` (3 on Free by default, 0 = no limit); the assistant's goal action
   applies the same limit.
-- `goals.analyze` (the plan switch `feature_goal_analysis_<plan>`, Pro and Ultra by default): asks Gemini (`ai_model_pro`, through `mapModelName`, after `assertAiBudget`) for a plan,
+- `goals.analyze` (the plan switch `feature_goal_analysis_<plan>`, Pro and Ultra by default): asks the console's models for «تحليل الأهداف», then Gemini with `ai_model_pro` (`api/lib/feature-routes.ts#resolveFeatureRoutes`, after `assertAiBudget`) for a plan,
   weekly actions, alerts and progress from the goal, this month's spending and the profile summary, records the
   tokens and saves the plan on the goal.
 - `goals.setStatus` (active, completed, paused) and `goals.delete`, which also unlinks the goal's budgets.
@@ -349,7 +349,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 ## Business mode
 A plan feature (`feature_business_<plan>`, Pro and Ultra by default; `businessProcedure`). A user has one active business with categories that Understanding considers in
 business mode:
-- `business.suggestCategories` asks Gemini (`ai_api_key` or `ai_api_key_2` from `getSystemSettings()`, else `GEMINI_API_KEY`) for categories with Egyptian keywords and examples from the business
+- `business.suggestCategories` asks the console's models for «اقتراحات فئات النشاط التجاري», then Gemini on the server's key (`resolveFeatureRoutes`, after `assertAiBudget`, reply capped by `business_max_tokens_<plan>`) for categories with Egyptian keywords and examples from the business
   description;
 - `business.create`, `business.update`, `business.addCategory`, `business.updateCategory`, `business.removeCategory`
   (a soft delete) and `business.linkContact` change the categories the classification cache key carries, so the
@@ -429,8 +429,7 @@ Checked against the code; each one names where it lives.
    snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
 3. **Gap.** The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP
    (`src/components/goals/FinancialGoalsPanel.tsx`).
-4. **Gap.** `business.suggestCategories` calls a fixed Gemini model without `mapModelName` or a budget check (its cost does reach the AI cost ledger);
-    `business.get` returns the user's first business even when it is inactive.
+4. **Gap.** `business.get` returns the user's first business even when it is inactive.
 5. **Gap.** `expense.getYearlyStats` has no screen.
 6. **Gap.** Refunds the old bank-message intake recorded netted their category only when the merchant was one the
     engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before

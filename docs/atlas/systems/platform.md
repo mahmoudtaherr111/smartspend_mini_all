@@ -443,9 +443,9 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `DATABASE_URL` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
-| `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/business-router.ts`, `api/chat-router.ts`, `api/goals-router.ts`, `api/image-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
+| `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/chat-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
 | `GEMINI_MODEL_FREE` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
-| `GEMINI_MODEL_PRO` | yes | `api/ai-router.ts`, `api/goals-router.ts`, `api/image-router.ts` |
+| `GEMINI_MODEL_PRO` | yes | `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/goals-router.ts`, `api/image-router.ts` |
 | `GEMINI_MODEL_REPORTS` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GOOGLE_CLIENT_ID` | yes | `api/auth-router.ts` |
 | `GOOGLE_CLIENT_SECRET` | yes | `api/auth-router.ts` |
