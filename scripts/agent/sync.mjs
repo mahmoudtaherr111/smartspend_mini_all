@@ -30,11 +30,20 @@ const count = (range) => Number(tryGit(["rev-list", "--count", range], { cwd: ro
 const runHook = (name) =>
   spawnSync(process.execPath, [path.join(root, "scripts", "agent", "git-hook.mjs"), name], { cwd: root, stdio: "inherit", env });
 
+function fastForwardLocalMain() {
+  const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root });
+  if (branch === "main") return;
+  // Keep local `refs/heads/main` in sync with `origin/main` so new branches/worktrees never start stale.
+  // Fails harmlessly if `main` is checked out in another worktree or has local-only commits.
+  spawnSync("git", ["fetch", "--quiet", "origin", "main:main"], { cwd: root, stdio: "ignore", env });
+}
+
 function fetchOrigin() {
   if (run(["fetch", "--quiet", "origin"]).status !== 0) {
     console.error("git fetch origin failed. Check the network and your GitHub credentials, then try again.");
     process.exit(1);
   }
+  fastForwardLocalMain();
 }
 
 /** Merges origin/main into HEAD and returns how many commits arrived; exits when the merge stops. */
@@ -103,6 +112,7 @@ function ship() {
     // Without the installed pre-push hook, run its knowledge check here.
     if (!gitHooksInstalled(root) && runHook("pre-push").status !== 0) process.exit(1);
     if (run(["push", "origin", "HEAD:main"]).status === 0) {
+      fastForwardLocalMain();
       console.log(`\nShipped: main is now ${tryGit(["rev-parse", "--short", "HEAD"], { cwd: root })}.`);
       return;
     }

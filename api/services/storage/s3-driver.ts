@@ -1,4 +1,9 @@
+import { createHash, createHmac } from "node:crypto";
+import { createLogger } from "../../lib/log";
 import { StorageDriver, StorageUploadOptions } from "./types";
+
+const log = createLogger("storage:s3");
+const S3_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface S3Config {
   bucket: string;
@@ -9,9 +14,24 @@ export interface S3Config {
   publicUrl?: string;
 }
 
+function sha256Hex(payload: Uint8Array | string): string {
+  return createHash("sha256").update(payload).digest("hex");
+}
+
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return createHmac("sha256", key).update(data, "utf8").digest();
+}
+
+function encodeS3Path(pathname: string): string {
+  return pathname
+    .split("/")
+    .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
+    .join("/");
+}
+
 /**
- * S3-compatible storage driver (recommended for Cloudflare R2 - §3.13 / Phase 7).
- * Provides zero-egress fee blob storage for avatars and document exports.
+ * S3-compatible storage driver (Cloudflare R2 / AWS S3) signed with AWS Signature Version 4.
+ * Fails closed when credentials are missing or when remote operations fail.
  */
 export class S3StorageDriver implements StorageDriver {
   private config: S3Config;
@@ -27,6 +47,97 @@ export class S3StorageDriver implements StorageDriver {
     };
   }
 
+  private assertConfigured(): {
+    endpoint: string;
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  } {
+    if (!this.config.endpoint || !this.config.accessKeyId || !this.config.secretAccessKey) {
+      throw new Error(
+        "S3StorageDriver is not configured: endpoint, accessKeyId, and secretAccessKey are required",
+      );
+    }
+    return {
+      endpoint: this.config.endpoint.replace(/\/+$/, ""),
+      region: this.config.region || "auto",
+      accessKeyId: this.config.accessKeyId,
+      secretAccessKey: this.config.secretAccessKey,
+    };
+  }
+
+  private cleanKey(key: string): string {
+    const clean = key.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (
+      !clean ||
+      clean.includes("\0") ||
+      clean.split("/").some((s) => s === "." || s === ".." || s.includes("..") || /^\.+$/.test(s))
+    ) {
+      throw new Error("Invalid S3 object key");
+    }
+    return clean;
+  }
+
+  private signedHeaders(
+    method: "PUT" | "GET" | "DELETE" | "HEAD",
+    url: URL,
+    payload: Uint8Array | string,
+    extraHeaders: Record<string, string> = {},
+  ): Record<string, string> {
+    const { region, accessKeyId, secretAccessKey } = this.assertConfigured();
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+    const dateStamp = amzDate.slice(0, 8);
+    const payloadHash = sha256Hex(payload);
+
+    const headersLower: Record<string, string> = {
+      host: url.host,
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+    };
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      headersLower[k.toLowerCase()] = v.trim();
+    }
+
+    const sortedKeys = Object.keys(headersLower).sort();
+    const canonicalHeaders = sortedKeys.map((k) => `${k}:${headersLower[k]}\n`).join("");
+    const signedHeaderList = sortedKeys.join(";");
+    const canonicalRequest = [
+      method,
+      encodeS3Path(url.pathname),
+      "",
+      canonicalHeaders,
+      signedHeaderList,
+      payloadHash,
+    ].join("\n");
+
+    const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      amzDate,
+      credentialScope,
+      sha256Hex(canonicalRequest),
+    ].join("\n");
+
+    const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
+    const kRegion = hmacSha256(kDate, region);
+    const kService = hmacSha256(kRegion, "s3");
+    const kSigning = hmacSha256(kService, "aws4_request");
+    const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+
+    return {
+      ...extraHeaders,
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaderList}, Signature=${signature}`,
+    };
+  }
+
+  private objectUrl(key: string): URL {
+    const { endpoint } = this.assertConfigured();
+    return new URL(`${endpoint}/${this.config.bucket}/${this.cleanKey(key)}`);
+  }
+
   async upload(
     key: string,
     data: Buffer | Uint8Array,
@@ -38,73 +149,80 @@ export class S3StorageDriver implements StorageDriver {
       );
     }
 
-    if (!this.config.endpoint || !this.config.accessKeyId || !this.config.secretAccessKey) {
-      console.warn(
-        `[S3StorageDriver] Cloud credentials not configured. Mocking upload for key: ${key}`,
-      );
-      return this.getUrl(key);
-    }
+    const url = this.objectUrl(key);
+    const body = new Uint8Array(data);
+    const headers = this.signedHeaders("PUT", url, body, {
+      "Content-Type": options?.contentType || "application/octet-stream",
+      "Content-Length": String(body.length),
+    });
 
-    // Direct fetch to S3 / R2 endpoint with headers
-    const url = `${this.config.endpoint.replace(/\/+$/, "")}/${this.config.bucket}/${key.replace(/^\/+/, "")}`;
-    try {
-      const response = await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Content-Type": options?.contentType || "application/octet-stream",
-          "Content-Length": String(data.length),
-        },
-        body: new Uint8Array(data),
-      });
+    const response = await fetch(url, {
+      method: "PUT",
+      headers,
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+    });
 
-      if (!response.ok) {
-        throw new Error(`S3 upload failed with status ${response.status}: ${await response.text()}`);
-      }
-    } catch (err: any) {
-      console.warn(`[S3StorageDriver] Upload attempt failed (${err.message}). Returning public URL.`);
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      log.error({ event: "s3.upload.failed", status: response.status, key }, "S3 upload failed");
+      throw new Error(`S3 upload failed with status ${response.status}: ${errText.slice(0, 300)}`);
     }
 
     return this.getUrl(key);
   }
 
   async download(key: string): Promise<Buffer | null> {
-    const url = `${this.config.endpoint?.replace(/\/+$/, "")}/${this.config.bucket}/${key.replace(/^\/+/, "")}`;
-    try {
-      const response = await fetch(url);
-      if (!response.ok) {
-        if (response.status === 404) return null;
-        throw new Error(`S3 download failed with status ${response.status}`);
-      }
-      const arrayBuffer = await response.arrayBuffer();
-      return Buffer.from(arrayBuffer);
-    } catch {
-      return null;
+    const url = this.objectUrl(key);
+    const headers = this.signedHeaders("GET", url, "");
+    const response = await fetch(url, {
+      method: "GET",
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`S3 download failed with status ${response.status}`);
     }
+    const arrayBuffer = await response.arrayBuffer();
+    return Buffer.from(arrayBuffer);
   }
 
   async delete(key: string): Promise<void> {
-    if (!this.config.endpoint) return;
-    const url = `${this.config.endpoint.replace(/\/+$/, "")}/${this.config.bucket}/${key.replace(/^\/+/, "")}`;
-    try {
-      await fetch(url, { method: "DELETE" });
-    } catch (err: any) {
-      console.warn(`[S3StorageDriver] Delete failed for ${key}:`, err.message);
+    const url = this.objectUrl(key);
+    const headers = this.signedHeaders("DELETE", url, "");
+    const response = await fetch(url, {
+      method: "DELETE",
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok && response.status !== 404) {
+      log.error({ event: "s3.delete.failed", status: response.status, key }, "S3 delete failed");
+      throw new Error(`S3 delete failed with status ${response.status}`);
     }
   }
 
   getUrl(key: string): string {
-    const cleanKey = key.replace(/^\/+/, "");
+    const cleanKey = this.cleanKey(key);
     return `${this.config.publicUrl?.replace(/\/+$/, "")}/${cleanKey}`;
   }
 
   async exists(key: string): Promise<boolean> {
-    if (!this.config.endpoint) return false;
-    const url = `${this.config.endpoint.replace(/\/+$/, "")}/${this.config.bucket}/${key.replace(/^\/+/, "")}`;
-    try {
-      const response = await fetch(url, { method: "HEAD" });
-      return response.ok;
-    } catch {
-      return false;
+    const url = this.objectUrl(key);
+    const headers = this.signedHeaders("HEAD", url, "");
+    const response = await fetch(url, {
+      method: "HEAD",
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(S3_REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 404) return false;
+    if (!response.ok) {
+      throw new Error(`S3 exists check failed with status ${response.status}`);
     }
+    return true;
   }
 }

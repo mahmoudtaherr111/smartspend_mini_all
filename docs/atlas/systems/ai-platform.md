@@ -41,6 +41,7 @@ flowchart LR
   ext_groq{{"Groq"}}
   ext_nvidia{{"NVIDIA NIM"}}
   ext_openrouter{{"OpenRouter"}}
+  sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
@@ -58,6 +59,7 @@ flowchart LR
   mod_ai_providers --> ext_nvidia
   mod_ai_providers --> ext_openrouter
   mod_ai_providers --> mod_ai_governance
+  mod_ai_providers --> sys_accounts
   mod_ai_providers --> sys_platform
   mod_ai_providers -.-> tbl_ai_models
   mod_ai_providers ==> tbl_ai_providers
@@ -120,7 +122,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Recording spending](expense-capture.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 

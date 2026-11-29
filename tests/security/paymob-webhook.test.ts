@@ -127,5 +127,36 @@ describe("the Paymob webhook", () => {
       expect(response.status).toBe(200);
       expect(grantProSubscription).not.toHaveBeenCalled();
     });
+
+    it("refuses oversized payloads (> 64 KiB) with 413", async () => {
+      const response = await app.request(`/api/webhooks/paymob?hmac=${"a".repeat(128)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "x".repeat(70 * 1024),
+      });
+      expect(response.status).toBe(413);
+      expect(grantProSubscription).not.toHaveBeenCalled();
+    });
+
+    it("refuses non-hex HMAC query parameters with 401", async () => {
+      const obj = paidTransaction();
+      const response = await callback(obj, "z".repeat(128));
+      expect(response.status).toBe(401);
+      expect(grantProSubscription).not.toHaveBeenCalled();
+    });
+
+    it("ignores signed non-EGP, voided, refunded, or errored transactions without granting", async () => {
+      for (const overrides of [
+        { currency: "USD" },
+        { is_voided: true },
+        { is_refunded: true },
+        { error_occured: true },
+      ]) {
+        const obj = paidTransaction(overrides);
+        const response = await callback(obj, sign(obj));
+        expect(response.status).toBe(200);
+        expect(grantProSubscription).not.toHaveBeenCalled();
+      }
+    });
   });
 });

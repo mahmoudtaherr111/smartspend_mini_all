@@ -51,6 +51,7 @@ export function getBillingPlan(plan: BillingPlan) {
 export function hasExactPlanAmount(plan: BillingPlan, amountCents: unknown): boolean {
   const configuredPlan = getBillingPlan(plan);
   return Boolean(configuredPlan)
-    && Number.isInteger(Number(amountCents))
-    && Number(amountCents) === configuredPlan.amountCents;
+    && typeof amountCents === "number"
+    && Number.isSafeInteger(amountCents)
+    && amountCents === configuredPlan.amountCents;
 }

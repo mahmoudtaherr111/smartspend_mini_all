@@ -64,8 +64,9 @@ runs; a stored template still holding the previous default title and body is upd
 - With the web Firebase configuration (`VITE_FIREBASE_*`), the browser gets a Firebase token; otherwise it subscribes to
   Web Push with `VITE_VAPID_PUBLIC_KEY`, the server's public key built into the app. With neither, the app does not offer
   push (the prompt and Settings read `isSupported` from `src/hooks/usePushNotifications.ts`), and no key is written in the
-  code. `profile.savePushSubscription` stores the token or subscription with the
-  device type, and moves an existing one to the user who is signed in.
+  code. `profile.savePushSubscription` validates Web Push endpoints as public HTTPS URLs (`assertSafePublicHttpsUrl`),
+  requires `p256dh` and `auth` keys for Web Push endpoints, stores the token or subscription with the device type, and
+  only reassigns an existing Web Push endpoint across accounts when the client supplies matching encryption keys.
 - The service worker (`src/sw.js`) reads both payload shapes, shows the notification with its tag and direction, and
   tells an open app to refresh the bell; a tap focuses the app (or opens it) at the resolved destination. The
   Firebase token is requested with the app's own service worker. The prompt does not appear in a session where the

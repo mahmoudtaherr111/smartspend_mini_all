@@ -181,6 +181,7 @@ model {
   smartspend.api.modules.ai-memory -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-providers -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-providers -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.ai-providers -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.ai-providers -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.ai-providers -[reads]-> smartspend.mysql.ai_models
   smartspend.api.modules.ai-providers -[reads]-> smartspend.mysql.ai_providers
@@ -634,6 +635,7 @@ model {
   smartspend.api.modules.security -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.security -[uses]-> turnstile
   smartspend.api.modules.security -[writes]-> smartspend.mysql.admin_audit_logs
+  smartspend.api.modules.storage -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.storage -[uses]-> smartspend.object-storage
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-providers
@@ -1469,6 +1471,7 @@ model {
   smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.profile.savePushSubscription -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.savePushSubscription -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.trpc.profile.submitOnboardingAnswer -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.profile.updateContact -[reads]-> smartspend.mysql.user_contacts

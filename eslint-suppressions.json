@@ -406,7 +406,7 @@
   },
   "api/profile-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -545,14 +545,6 @@
       "count": 2
     }
   },
-  "api/services/storage/s3-driver.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 3
-    }
-  },
   "api/services/user-profile-service.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
@@ -647,11 +639,6 @@
   "scripts/qa-mobile-audit.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    }
-  },
-  "scripts/set_single_admin.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
     }
   },
   "scripts/test_groq_key.ts": {
@@ -1112,7 +1099,7 @@
   },
   "tests/migration-0021.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 6
     }
   },
   "tests/security/r6-bola-idor.test.ts": {

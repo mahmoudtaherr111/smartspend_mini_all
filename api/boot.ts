@@ -534,9 +534,19 @@ app.use(
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
 
+const PAYMOB_MAX_BODY_BYTES = 64 * 1024;
+const PAYMOB_HMAC_HEX = /^[0-9a-f]{128}$/i;
+
 app.post("/api/webhooks/paymob", async (c) => {
+  const contentLength = Number(c.req.header("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > PAYMOB_MAX_BODY_BYTES) {
+    return c.json({ error: "Payload too large" }, 413);
+  }
   const hmacParam = c.req.query("hmac");
   const raw = await c.req.text();
+  if (Buffer.byteLength(raw, "utf8") > PAYMOB_MAX_BODY_BYTES) {
+    return c.json({ error: "Payload too large" }, 413);
+  }
   let parsed: any = {};
   try {
     parsed = JSON.parse(raw || "{}");
@@ -567,9 +577,9 @@ app.post("/api/webhooks/paymob", async (c) => {
     );
     return c.json({ error: "Webhook verification is unavailable" }, 503);
   }
-  if (!hmacParam) {
-    paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: no signature");
-    return c.json({ error: "Missing signature" }, 401);
+  if (!hmacParam || !PAYMOB_HMAC_HEX.test(hmacParam)) {
+    paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: missing or malformed signature");
+    return c.json({ error: "Invalid signature" }, 401);
   }
   const obj = parsed.obj;
   if (!obj) {
@@ -620,8 +630,15 @@ app.post("/api/webhooks/paymob", async (c) => {
     return c.json({ error: "Invalid signature" }, 401);
   }
 
-  // Handle successful transaction
-  if (obj.success === true && !obj.pending) {
+  // Handle settled, non-voided, non-refunded EGP transaction only
+  if (
+    obj.success === true &&
+    obj.pending === false &&
+    obj.is_voided !== true &&
+    obj.is_refunded !== true &&
+    obj.error_occured !== true &&
+    String(obj.currency ?? "").toUpperCase() === "EGP"
+  ) {
     const extraData =
       obj.payment_key_claims?.extra?.extras ||
       obj.payment_key_claims?.extra ||

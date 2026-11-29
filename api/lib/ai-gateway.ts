@@ -23,6 +23,7 @@ import { aiCallCost, invalidateAiPricing } from "./ai-pricing";
 import { AI_CONFIG_GENERATION } from "./cache-keys";
 import { watchGeneration } from "./shared-generation";
 import { recordAiLedger } from "./ai-ledger";
+import { assertSafePublicHttpsUrl } from "./ssrf-guard";
 import { keyRing, needsReseal, openProviderKey, sealProviderKey, type OpenedKey } from "./provider-key-crypto";
 import { defaultGeminiModelForPlan, geminiFallbackChain, mapModelName } from "./model-mapper";
 import { estimateTokensFromText } from "./ai-usage-policy";
@@ -473,9 +474,10 @@ export async function discoverRemoteModels(
   apiKey: string,
   protocol: string = "openai",
 ): Promise<DiscoveredModel[]> {
-  const cleanUrl = baseUrl.replace(/\/+$/, "");
-
   if (protocol === "anthropic") {
+    if (baseUrl) {
+      await assertSafePublicHttpsUrl(baseUrl);
+    }
     const models = await listClaudeModels(apiKey, baseUrl).catch((error: unknown) => {
       // The same "(status)" shape as the other providers, which the console reads the status from.
       const status = (error as { status?: number }).status ?? 0;
@@ -490,8 +492,11 @@ export async function discoverRemoteModels(
   }
 
   if (protocol === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
-    const res = await fetch(url);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) throw new Error(`Gemini API Error (${res.status}): ${await res.text()}`);
     const data = await res.json();
     return (data.models || [])
@@ -504,13 +509,17 @@ export async function discoverRemoteModels(
       }));
   }
 
-  // Standard OpenAI Compatible (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together, Ollama)
+  // Standard OpenAI Compatible (OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together)
+  const validated = await assertSafePublicHttpsUrl(baseUrl);
+  const cleanUrl = validated.toString().replace(/\/+$/, "");
   const url = `${cleanUrl}/models`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {

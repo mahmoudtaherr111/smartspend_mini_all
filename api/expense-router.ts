@@ -781,7 +781,7 @@ type ReadingEnrichment = { movementKind?: MovementKind; walletId?: number; parse
  * client sent none, and keeps the reading in `parsed_metadata.reading`. A `reading` the client put in its metadata is
  * dropped. A wallet that is no longer the user's is left out rather than failing the save.
  */
-async function enrichFromReadings(owner: { userId: number; userType: string }, items: ReadableSave[]): Promise<ReadingEnrichment[]> {
+async function enrichFromReadings(owner: { userId: number; userType: "oauth" | "local" }, items: ReadableSave[]): Promise<ReadingEnrichment[]> {
   const logs = await loadReadingLogItems(owner, items.map((item) => item.classificationLogId));
   const matched = items.map((item) => {
     const found = item.classificationLogId && logs.has(item.classificationLogId)
@@ -1044,7 +1044,7 @@ const partialPlanSchema = z.object({
 
 export async function commitPartialReadingInTx(
   tx: LedgerTx,
-  owner: { userId: number; userType: string },
+  owner: { userId: number; userType: "oauth" | "local" },
   classificationLogId: number,
   chatConversationId?: number,
 ) {

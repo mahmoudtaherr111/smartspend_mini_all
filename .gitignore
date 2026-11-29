@@ -5,6 +5,7 @@ dist
 .env*
 *.env*
 !.env.example
+!.env.*.example
 
 # Credentials & Key Stores
 *.pem
@@ -81,3 +82,9 @@ GoogleService-Info.plist
 
 # Files the local storage driver writes (api/services/storage/local-driver.ts): avatars, fetched service logos.
 storage/uploads/
+
+# Playwright, MCP browser traces & VitePWA dev outputs
+.playwright-mcp/
+playwright-report/
+test-results/
+dev-dist/

@@ -28,8 +28,8 @@ account of the same person.
 | Passkeys | `api/webauthn-router.ts` | Register a passkey while signed in, sign in with it |
 | Sessions | `api/context.ts#createContext`, `api/lib/session-validation.ts`, `api/session-router.ts` | Resolving the caller from a token, the Redis cache, revocation |
 | Login protection | `api/lib/login-protection.ts`, `api/lib/security-logger.ts` | Failure limits and backoff for phone logins, security events |
-| Request security | `api/lib/security-headers.ts`, `api/lib/http-origin-security.ts`, `api/lib/origin-policy.ts`, `api/lib/get-client-ip.ts`, `api/lib/rate-limit.ts` | HTTPS, headers, allowed origins, client IP, rate limits |
-| Data guards | `api/lib/ownership-guard.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/anonymizer.ts`, `api/lib/admin-safe-fields.ts` | Referenced ids belong to the caller, uploads are real images, sensitive text is redacted, admin answers leave out credentials |
+| Request security | `api/lib/security-headers.ts`, `api/lib/ssrf-guard.ts`, `api/lib/http-origin-security.ts`, `api/lib/origin-policy.ts`, `api/lib/get-client-ip.ts`, `api/lib/rate-limit.ts` | HTTPS (with host-header validation), headers, outbound public-HTTPS SSRF guard, allowed origins, client IP, rate limits |
+| Data guards | `api/lib/ownership-guard.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/anonymizer.ts`, `api/lib/admin-safe-fields.ts` | Referenced ids belong to the caller (requiring both `userId` and `userType`), uploads are real images, sensitive text is redacted, admin answers leave out credentials |
 | Bot protection | `api/services/turnstile-service.ts` | The Cloudflare Turnstile check before a verification code |
 | Account deletion | `api/services/user-purge-service.ts#purgeUserData` | Removes every row a user owns |
 

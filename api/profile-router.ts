@@ -53,6 +53,7 @@ import { verificationMessage } from "./lib/whatsapp/templates";
 import { createRateLimiter } from "./lib/rate-limit";
 import { invalidatePrincipal } from "./lib/access-control";
 import { validateBusinessOwnership } from "./lib/ownership-guard";
+import { assertSafePublicHttpsUrl } from "./lib/ssrf-guard";
 
 /** A phone-number change: the code sent to the new number, then a one-time grant once it is confirmed. */
 /** One code a minute per account, counted across replicas, as for sign-up codes per number. */
@@ -597,27 +598,52 @@ export const profileRouter = router({
   savePushSubscription: authedProcedure
     .input(
       z.object({
-        endpoint: z.string().optional(),
-        p256dh: z.string().optional(),
-        auth: z.string().optional(),
-        fcmToken: z.string().optional(),
-        deviceType: z.string().optional().default("web"),
+        endpoint: z.string().max(2048).optional(),
+        p256dh: z.string().max(512).optional(),
+        auth: z.string().max(512).optional(),
+        fcmToken: z.string().max(512).optional(),
+        deviceType: z.string().max(32).optional().default("web"),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      let existing: any[] = [];
-      
-      if (input.fcmToken) {
+      const fcmToken = input.fcmToken?.trim() || undefined;
+      const endpoint = input.endpoint?.trim() || undefined;
+      if (!fcmToken && !endpoint) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Missing push subscription endpoint or device token",
+        });
+      }
+      if (endpoint) {
+        if (!input.p256dh?.trim() || !input.auth?.trim()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Web push subscriptions require p256dh and auth keys",
+          });
+        }
+        try {
+          await assertSafePublicHttpsUrl(endpoint);
+        } catch {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Invalid push subscription endpoint",
+          });
+        }
+      }
+
+      let existing: (typeof pushSubscriptions.$inferSelect)[] = [];
+
+      if (fcmToken) {
         existing = await db
           .select()
           .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.fcmToken, input.fcmToken))
+          .where(eq(pushSubscriptions.fcmToken, fcmToken))
           .limit(1);
-      } else if (input.endpoint) {
+      } else if (endpoint) {
         existing = await db
           .select()
           .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.endpoint, input.endpoint))
+          .where(eq(pushSubscriptions.endpoint, endpoint))
           .limit(1);
       }
 
@@ -625,15 +651,30 @@ export const profileRouter = router({
         await db.insert(pushSubscriptions).values({
           userId: ctx.user.id as number,
           userType: ctx.user.type,
-          endpoint: input.endpoint || null,
-          p256dh: input.p256dh || null,
-          auth: input.auth || null,
-          fcmToken: input.fcmToken || null,
+          endpoint: endpoint || null,
+          p256dh: input.p256dh?.trim() || null,
+          auth: input.auth?.trim() || null,
+          fcmToken: fcmToken || null,
           deviceType: input.deviceType || "web",
         });
       } else {
         const currentSub = existing[0];
-        if (currentSub.userId !== ctx.user.id || currentSub.userType !== ctx.user.type) {
+        const isSameOwner =
+          currentSub.userId === ctx.user.id &&
+          currentSub.userType === ctx.user.type;
+        if (!isSameOwner) {
+          // For web push endpoints, require matching client-held encryption keys to prove
+          // browser possession before reassigning ownership (prevents cross-user hijack).
+          if (
+            endpoint &&
+            (currentSub.p256dh !== input.p256dh?.trim() ||
+              currentSub.auth !== input.auth?.trim())
+          ) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "Push subscription endpoint belongs to another session",
+            });
+          }
           await db
             .update(pushSubscriptions)
             .set({

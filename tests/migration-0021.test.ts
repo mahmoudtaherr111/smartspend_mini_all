@@ -1,26 +1,19 @@
 import { describe, it, expect } from "vitest";
 import mysql from "mysql2/promise";
-import * as dotenv from "dotenv";
 import * as fs from "fs";
 import * as path from "path";
 
-dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: true });
+const runDbIntegration = process.env.RUN_DB_INTEGRATION === "1";
 
-describe("Migration 0021 Execution & Verification", () => {
+describe.runIf(runDbIntegration)("Migration 0021 Execution & Verification", () => {
   it("applies 0021_storage_lifecycle_overhaul.sql cleanly to MySQL", async () => {
     const dbUrl = process.env.DATABASE_URL;
     expect(dbUrl).toBeDefined();
 
-    let connection: mysql.Connection | null = null;
-    try {
-      connection = await mysql.createConnection({
-        uri: dbUrl,
-        multipleStatements: true,
-      });
-    } catch (e: any) {
-      console.warn("Could not connect to live DB:", e.message);
-      return;
-    }
+    const connection = await mysql.createConnection({
+      uri: dbUrl,
+      multipleStatements: true,
+    });
 
     try {
       const migrationFiles = [

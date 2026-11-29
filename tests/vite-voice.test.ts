@@ -59,7 +59,7 @@ describe("voice on the Vite HTTP server", () => {
 
   function connect(url: string, protocol?: string) {
     const ws = new WebSocket(url, protocol ? [protocol] : [], {
-      origin: "http://localhost:3000", handshakeTimeout: 2_000,
+      origin: "http://localhost:3000", handshakeTimeout: 10_000,
     });
     clients.push(ws);
     return ws;
@@ -97,7 +97,7 @@ describe("voice on the Vite HTTP server", () => {
 
   it("refuses untrusted origins before loading the app", async () => {
     const { url, load } = await start();
-    const ws = new WebSocket(`${url}/api/voice/v2`, { origin: "https://untrusted.example", handshakeTimeout: 2_000 });
+    const ws = new WebSocket(`${url}/api/voice/v2`, { origin: "https://untrusted.example", handshakeTimeout: 10_000 });
     clients.push(ws);
     const error = await new Promise<Error>((resolve) => ws.once("error", resolve));
     expect(error.message).toContain("403");

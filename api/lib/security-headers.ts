@@ -29,14 +29,33 @@ export function builtIndexScriptHashes(indexPath = path.resolve("./dist/public/i
   }
 }
 
+const SAFE_HOST_HEADER = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])(?::\d{1,5})?$/i;
+
 /** Behind a proxy that reports `x-forwarded-proto: http`, redirects to the same URL over HTTPS (production only). */
-export function httpsRedirect(isProduction: boolean): MiddlewareHandler {
+export function httpsRedirect(
+  isProduction: boolean,
+  allowedHosts?: ReadonlySet<string>,
+): MiddlewareHandler {
   return async (c, next) => {
     if (isProduction) {
       const proto = c.req.header("x-forwarded-proto");
-      const host = c.req.header("host");
+      const host = c.req.header("host")?.trim();
       if (proto === "http" && host) {
-        return c.redirect(`https://${host}${c.req.url.replace(/^http:\/\/[^/]+/, "")}`, 301);
+        const normalizedHost = host.toLowerCase();
+        if (
+          !SAFE_HOST_HEADER.test(normalizedHost) ||
+          (allowedHosts && allowedHosts.size > 0 && !allowedHosts.has(normalizedHost))
+        ) {
+          return c.text("Invalid host header", 400);
+        }
+        let pathAndQuery = "/";
+        try {
+          const parsed = new URL(c.req.url);
+          pathAndQuery = `${parsed.pathname}${parsed.search}`;
+        } catch {
+          pathAndQuery = "/";
+        }
+        return c.redirect(`https://${normalizedHost}${pathAndQuery}`, 301);
       }
     }
     await next();

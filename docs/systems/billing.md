@@ -54,12 +54,14 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
 4. Paymob calls `POST /api/webhooks/paymob`:
    - the log gets the transaction id, its success and pending flags, the amount and whether it was signed — never
      the payload, which carries the payer's card metadata and billing details (golden rule 10);
+   - payloads larger than 64 KiB are refused with 413;
    - without `PAYMOB_HMAC_SECRET` every callback is refused with 503, in every environment, so no callback is believed
      unless its signature can be checked;
-   - the `hmac` query value must equal the HMAC-SHA512 of Paymob's transaction fields, compared in
-     constant time;
-   - a successful transaction that is not pending must carry a valid user and plan in its extras and exactly the plan's
-     amount, or it is refused; other callbacks are acknowledged and ignored.
+   - the `hmac` query value must be a 128-character hex string equal to the HMAC-SHA512 of Paymob's transaction fields,
+     compared in constant time;
+   - only a settled EGP transaction (`success === true`, `pending === false`, not voided, not refunded, no error) that
+     carries a valid user and plan in its extras and the plan's exact integer amount in piastres grants the plan; other
+     callbacks are acknowledged and ignored.
 5. `grantProSubscription`, in one transaction: a transaction id that was already recorded returns the earlier result;
    otherwise the new period starts at the end of a subscription that is still running, or now, and lasts a month or a
    year. It is stored as an active `pro_subscriptions` row, the user's plan is set, the auth version is bumped so

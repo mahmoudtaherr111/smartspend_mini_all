@@ -3,6 +3,12 @@ import { userWallets, userBusinesses, financialGoals, userContacts } from "../..
 import { and, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
+export type OwnerUserType = "oauth" | "local";
+
+function isValidUserType(value: unknown): value is OwnerUserType {
+  return value === "oauth" || value === "local";
+}
+
 /**
  * Validates that a wallet belongs to the specified user.
  * Returns true if the entity exists and belongs to the user, false otherwise.
@@ -10,17 +16,20 @@ import { TRPCError } from "@trpc/server";
 export async function validateWalletOwnership(
   userId: number,
   walletId: number,
-  userType?: string,
+  userType: OwnerUserType,
 ): Promise<boolean> {
   if (!walletId || typeof walletId !== "number" || walletId <= 0) return false;
-  const conditions = [eq(userWallets.id, walletId), eq(userWallets.userId, userId)];
-  if (userType) {
-    conditions.push(eq(userWallets.userType, userType));
-  }
+  if (!isValidUserType(userType)) return false;
   const [wallet] = await db
     .select({ id: userWallets.id })
     .from(userWallets)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(userWallets.id, walletId),
+        eq(userWallets.userId, userId),
+        eq(userWallets.userType, userType),
+      ),
+    )
     .limit(1);
   return Boolean(wallet);
 }
@@ -32,17 +41,20 @@ export async function validateWalletOwnership(
 export async function validateBusinessOwnership(
   userId: number,
   businessId: number,
-  userType?: string,
+  userType: OwnerUserType,
 ): Promise<boolean> {
   if (!businessId || typeof businessId !== "number" || businessId <= 0) return false;
-  const conditions = [eq(userBusinesses.id, businessId), eq(userBusinesses.userId, userId)];
-  if (userType) {
-    conditions.push(eq(userBusinesses.userType, userType));
-  }
+  if (!isValidUserType(userType)) return false;
   const [business] = await db
     .select({ id: userBusinesses.id })
     .from(userBusinesses)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(userBusinesses.id, businessId),
+        eq(userBusinesses.userId, userId),
+        eq(userBusinesses.userType, userType),
+      ),
+    )
     .limit(1);
   return Boolean(business);
 }
@@ -54,17 +66,20 @@ export async function validateBusinessOwnership(
 export async function validateGoalOwnership(
   userId: number,
   goalId: number,
-  userType?: string,
+  userType: OwnerUserType,
 ): Promise<boolean> {
   if (!goalId || typeof goalId !== "number" || goalId <= 0) return false;
-  const conditions = [eq(financialGoals.id, goalId), eq(financialGoals.userId, userId)];
-  if (userType) {
-    conditions.push(eq(financialGoals.userType, userType));
-  }
+  if (!isValidUserType(userType)) return false;
   const [goal] = await db
     .select({ id: financialGoals.id })
     .from(financialGoals)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(financialGoals.id, goalId),
+        eq(financialGoals.userId, userId),
+        eq(financialGoals.userType, userType),
+      ),
+    )
     .limit(1);
   return Boolean(goal);
 }
@@ -76,24 +91,27 @@ export async function validateGoalOwnership(
 export async function validateContactOwnership(
   userId: number,
   contactId: number,
-  userType?: string,
+  userType: OwnerUserType,
 ): Promise<boolean> {
   if (!contactId || typeof contactId !== "number" || contactId <= 0) return false;
-  const conditions = [eq(userContacts.id, contactId), eq(userContacts.userId, userId)];
-  if (userType) {
-    conditions.push(eq(userContacts.userType, userType));
-  }
+  if (!isValidUserType(userType)) return false;
   const [contact] = await db
     .select({ id: userContacts.id })
     .from(userContacts)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(userContacts.id, contactId),
+        eq(userContacts.userId, userId),
+        eq(userContacts.userType, userType),
+      ),
+    )
     .limit(1);
   return Boolean(contact);
 }
 
 export type AssertEntityOwnershipParams = {
   userId: number;
-  userType?: string;
+  userType: OwnerUserType;
   walletId?: number | null;
   businessId?: number | null;
   linkedGoalId?: number | null;
@@ -106,6 +124,12 @@ export type AssertEntityOwnershipParams = {
  */
 export async function assertEntityOwnership(params: AssertEntityOwnershipParams): Promise<void> {
   const { userId, userType, walletId, businessId, linkedGoalId, contactId } = params;
+  if (!isValidUserType(userType)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Unauthorized entity access",
+    });
+  }
 
   if (walletId && walletId > 0) {
     const isOwner = await validateWalletOwnership(userId, walletId, userType);
@@ -154,7 +178,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
  */
 export async function assertBatchEntityOwnership(
   userId: number,
-  userType: string | undefined,
+  userType: OwnerUserType,
   entities: {
     walletIds?: number[];
     businessIds?: number[];
@@ -162,14 +186,25 @@ export async function assertBatchEntityOwnership(
     goalIds?: number[];
   },
 ): Promise<void> {
+  if (!isValidUserType(userType)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Unauthorized entity access",
+    });
+  }
+
   const explicitWalletIds = [...new Set((entities.walletIds || []).filter((id) => id > 0))];
   if (explicitWalletIds.length > 0) {
-    const conditions = [inArray(userWallets.id, explicitWalletIds), eq(userWallets.userId, userId)];
-    if (userType) conditions.push(eq(userWallets.userType, userType));
     const foundWallets = await db
       .select({ id: userWallets.id })
       .from(userWallets)
-      .where(and(...conditions));
+      .where(
+        and(
+          inArray(userWallets.id, explicitWalletIds),
+          eq(userWallets.userId, userId),
+          eq(userWallets.userType, userType),
+        ),
+      );
     const validSet = new Set(foundWallets.map((w) => w.id));
     for (const reqId of explicitWalletIds) {
       if (!validSet.has(reqId)) {
@@ -183,12 +218,16 @@ export async function assertBatchEntityOwnership(
 
   const explicitBusinessIds = [...new Set((entities.businessIds || []).filter((id) => id > 0))];
   if (explicitBusinessIds.length > 0) {
-    const conditions = [inArray(userBusinesses.id, explicitBusinessIds), eq(userBusinesses.userId, userId)];
-    if (userType) conditions.push(eq(userBusinesses.userType, userType));
     const foundBusinesses = await db
       .select({ id: userBusinesses.id })
       .from(userBusinesses)
-      .where(and(...conditions));
+      .where(
+        and(
+          inArray(userBusinesses.id, explicitBusinessIds),
+          eq(userBusinesses.userId, userId),
+          eq(userBusinesses.userType, userType),
+        ),
+      );
     const validSet = new Set(foundBusinesses.map((b) => b.id));
     for (const reqId of explicitBusinessIds) {
       if (!validSet.has(reqId)) {
@@ -202,12 +241,16 @@ export async function assertBatchEntityOwnership(
 
   const explicitContactIds = [...new Set((entities.contactIds || []).filter((id) => id > 0))];
   if (explicitContactIds.length > 0) {
-    const conditions = [inArray(userContacts.id, explicitContactIds), eq(userContacts.userId, userId)];
-    if (userType) conditions.push(eq(userContacts.userType, userType));
     const foundContacts = await db
       .select({ id: userContacts.id })
       .from(userContacts)
-      .where(and(...conditions));
+      .where(
+        and(
+          inArray(userContacts.id, explicitContactIds),
+          eq(userContacts.userId, userId),
+          eq(userContacts.userType, userType),
+        ),
+      );
     const validSet = new Set(foundContacts.map((c) => c.id));
     for (const reqId of explicitContactIds) {
       if (!validSet.has(reqId)) {
@@ -221,12 +264,16 @@ export async function assertBatchEntityOwnership(
 
   const explicitGoalIds = [...new Set((entities.goalIds || []).filter((id) => id > 0))];
   if (explicitGoalIds.length > 0) {
-    const conditions = [inArray(financialGoals.id, explicitGoalIds), eq(financialGoals.userId, userId)];
-    if (userType) conditions.push(eq(financialGoals.userType, userType));
     const foundGoals = await db
       .select({ id: financialGoals.id })
       .from(financialGoals)
-      .where(and(...conditions));
+      .where(
+        and(
+          inArray(financialGoals.id, explicitGoalIds),
+          eq(financialGoals.userId, userId),
+          eq(financialGoals.userType, userType),
+        ),
+      );
     const validSet = new Set(foundGoals.map((g) => g.id));
     for (const reqId of explicitGoalIds) {
       if (!validSet.has(reqId)) {

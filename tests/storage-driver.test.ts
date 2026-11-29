@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LocalStorageDriver } from "../api/services/storage/local-driver";
+import { S3StorageDriver } from "../api/services/storage/s3-driver";
 import { storeUserAvatar } from "../api/services/storage/avatar-service";
 import { setStorageDriver } from "../api/services/storage";
 import path from "path";
@@ -66,5 +67,72 @@ describe("Object Storage Abstraction (P7)", () => {
     await expect(
       storeUserAvatar(102, "local", hugeAvatar),
     ).rejects.toThrow(/exceeds maximum upload limit/);
+  });
+
+  it("blocks path traversal keys including nested dot-dot bypasses", async () => {
+    const badKeys = [
+      "../outside.txt",
+      "avatars/../../outside.txt",
+      "....//....//etc/passwd",
+      "avatars/test\0.png",
+      "..",
+      "",
+    ];
+    for (const key of badKeys) {
+      await expect(driver.upload(key, Buffer.from("x"))).rejects.toThrow();
+      await expect(driver.download(key)).rejects.toThrow();
+      await expect(driver.delete(key)).rejects.toThrow();
+    }
+  });
+});
+
+describe("S3StorageDriver SigV4 & Fail-Closed Guarantees", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("throws instead of returning a fake URL when credentials are missing", async () => {
+    const driver = new S3StorageDriver({
+      bucket: "test-bucket",
+      endpoint: "",
+      accessKeyId: "",
+      secretAccessKey: "",
+    });
+    await expect(driver.upload("avatars/a.webp", Buffer.from("img"))).rejects.toThrow(
+      /not configured/i,
+    );
+  });
+
+  it("signs PUT requests with AWS4-HMAC-SHA256 and fails closed on non-OK status", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(new Response("AccessDenied", { status: 403 }));
+
+    const driver = new S3StorageDriver({
+      bucket: "smartspend-assets",
+      endpoint: "https://acct.r2.cloudflarestorage.com",
+      region: "auto",
+      accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+      secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      publicUrl: "https://assets.smartspend.ai",
+    });
+
+    const url = await driver.upload("avatars/u1.webp", Buffer.from("hello"), {
+      contentType: "image/webp",
+    });
+    expect(url).toBe("https://assets.smartspend.ai/avatars/u1.webp");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [, init] = fetchSpy.mock.calls[0];
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Authorization).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=[^,]+, Signature=[0-9a-f]{64}$/,
+    );
+    expect(headers["x-amz-date"]).toMatch(/^\d{8}T\d{6}Z$/);
+    expect(headers["x-amz-content-sha256"]).toMatch(/^[0-9a-f]{64}$/);
+
+    await expect(
+      driver.upload("avatars/u2.webp", Buffer.from("fail")),
+    ).rejects.toThrow(/403/);
   });
 });

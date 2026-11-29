@@ -293,6 +293,7 @@ flowchart LR
   mod_platform ==> tbl_scheduled_job_runs
   mod_platform ==> tbl_user_analytics
   mod_storage --> ext_object_storage
+  mod_storage --> mod_platform
   router_appConfig --> mod_platform
   router_appConfig --> sys_ai_platform
 ```

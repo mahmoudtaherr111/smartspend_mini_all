@@ -1,9 +1,9 @@
 import fs from "fs";
 import path from "path";
 import bcrypt from "bcryptjs";
-import mysql from "mysql2/promise";
+import mysql, { type ResultSetHeader, type RowDataPacket } from "mysql2/promise";
 
-// Read .env manually
+// Read .env manually if present (without overriding explicit env vars)
 const envPath = path.resolve(process.cwd(), ".env");
 if (fs.existsSync(envPath)) {
   const envContent = fs.readFileSync(envPath, "utf-8");
@@ -22,76 +22,87 @@ if (fs.existsSync(envPath)) {
 }
 
 async function main() {
-  console.log("==================================================");
-  console.log("       SETTING SINGLE ADMIN USER IN DB           ");
-  console.log("==================================================\n");
+  if (
+    process.env.ALLOW_ADMIN_RESET !== "1" ||
+    !process.argv.includes("--confirm-demote-all-admins")
+  ) {
+    console.error(
+      "Refusing to run destructive admin reset. Set ALLOW_ADMIN_RESET=1 and pass --confirm-demote-all-admins.",
+    );
+    process.exit(1);
+  }
 
-  const adminPhone = "01555883166";
-  const adminName = "محمود طاهر";
-  const rawPassword = "123456";
+  const adminPhone = (process.env.ADMIN_PHONE || "").trim();
+  const adminName = (process.env.ADMIN_NAME || "").trim();
+  const rawPassword = process.env.ADMIN_PASSWORD || "";
+
+  if (!adminPhone || !adminName || rawPassword.length < 12) {
+    console.error(
+      "Required env vars: ADMIN_PHONE, ADMIN_NAME, and ADMIN_PASSWORD (minimum 12 characters).",
+    );
+    process.exit(1);
+  }
 
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl) {
-    console.error("❌ DATABASE_URL is not set in environment or .env file.");
+    console.error("DATABASE_URL is not set in environment or .env file.");
     process.exit(1);
   }
 
+  const connection = await mysql.createConnection(dbUrl);
   try {
-    const connection = await mysql.createConnection(dbUrl);
-    console.log("✅ Connected to MySQL database.");
-
     // 1. Demote all existing admin users in `users` (Google OAuth) table to 'user'
-    const [resUsers] = await connection.execute<any>(
-      "UPDATE `users` SET `role` = 'user' WHERE `role` = 'admin'"
+    const [resUsers] = await connection.execute<ResultSetHeader>(
+      "UPDATE `users` SET `role` = 'user' WHERE `role` = 'admin'",
     );
-    console.log(`Updated OAuth users table: ${resUsers.affectedRows} users demoted from admin to user.`);
+    console.log(`OAuth users demoted: ${resUsers.affectedRows}`);
 
     // 2. Demote all existing admin users in `local_users` table to 'user'
-    const [resLocal] = await connection.execute<any>(
-      "UPDATE `local_users` SET `role` = 'user' WHERE `role` = 'admin'"
+    const [resLocal] = await connection.execute<ResultSetHeader>(
+      "UPDATE `local_users` SET `role` = 'user' WHERE `role` = 'admin'",
     );
-    console.log(`Updated local_users table: ${resLocal.affectedRows} users demoted from admin to user.`);
+    console.log(`Local users demoted: ${resLocal.affectedRows}`);
 
-    // 3. Hash password '123456'
+    // 3. Hash admin password
     const hashedPassword = await bcrypt.hash(rawPassword, 12);
 
-    // 4. Check if user with phone '01555883166' already exists
-    const [existing] = await connection.execute<any[]>(
-      "SELECT `id`, `name`, `phone`, `role` FROM `local_users` WHERE `phone` = ? LIMIT 1",
-      [adminPhone]
+    // 4. Upsert sole admin by phone
+    const [existing] = await connection.execute<RowDataPacket[]>(
+      "SELECT `id` FROM `local_users` WHERE `phone` = ? LIMIT 1",
+      [adminPhone],
     );
 
     if (existing.length > 0) {
-      const user = existing[0];
-      console.log(`Found existing user with ID ${user.id} (${user.name}). Updating to Admin...`);
+      const userId = existing[0].id as number;
       await connection.execute(
         "UPDATE `local_users` SET `name` = ?, `password` = ?, `role` = 'admin', `plan` = 'ultra' WHERE `id` = ?",
-        [adminName, hashedPassword, user.id]
+        [adminName, hashedPassword, userId],
       );
-      console.log(`✅ User ID ${user.id} updated successfully: Name='${adminName}', Role='admin', Plan='ultra'.`);
+      console.log(`Updated existing user ID ${userId} to sole admin.`);
     } else {
-      console.log(`User with phone ${adminPhone} not found. Creating new Admin user...`);
-      const [insertRes] = await connection.execute<any>(
+      const [insertRes] = await connection.execute<ResultSetHeader>(
         "INSERT INTO `local_users` (`name`, `phone`, `password`, `role`, `plan`) VALUES (?, ?, ?, 'admin', 'ultra')",
-        [adminName, adminPhone, hashedPassword]
+        [adminName, adminPhone, hashedPassword],
       );
-      console.log(`✅ Created new Admin user with ID ${insertRes.insertId}: Name='${adminName}', Phone='${adminPhone}', Role='admin', Plan='ultra'.`);
+      console.log(`Created new sole admin user ID ${insertRes.insertId}.`);
     }
 
-    // 5. Verify database state
-    const [allAdminsOAuth] = await connection.execute<any[]>("SELECT `id`, `name`, `email`, `role` FROM `users` WHERE `role` = 'admin'");
-    const [allAdminsLocal] = await connection.execute<any[]>("SELECT `id`, `name`, `phone`, `role`, `plan` FROM `local_users` WHERE `role` = 'admin'");
+    // 5. Verify counts only (never log phone/email PII)
+    const [allAdminsOAuth] = await connection.execute<RowDataPacket[]>(
+      "SELECT `id` FROM `users` WHERE `role` = 'admin'",
+    );
+    const [allAdminsLocal] = await connection.execute<RowDataPacket[]>(
+      "SELECT `id` FROM `local_users` WHERE `role` = 'admin'",
+    );
 
-    console.log("\n--- VERIFICATION OF ALL ADMIN USERS IN DB ---");
     console.log("OAuth Admins Count:", allAdminsOAuth.length);
     console.log("Local Admins Count:", allAdminsLocal.length);
-    console.log("Sole Admin Details:", allAdminsLocal[0] || "None");
-
+  } finally {
     await connection.end();
-  } catch (err: any) {
-    console.error("❌ Database Error:", err.message);
-    process.exit(1);
   }
 }
 
-main().catch(console.error);
+main().catch((err: unknown) => {
+  console.error("Admin reset failed:", err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

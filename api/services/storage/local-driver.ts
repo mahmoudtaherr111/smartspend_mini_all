@@ -14,9 +14,29 @@ export class LocalStorageDriver implements StorageDriver {
     this.publicBaseUrl = publicBaseUrl;
   }
 
+  private normalizeKey(key: string): string {
+    if (!key || typeof key !== "string" || key.includes("\0")) {
+      throw new Error("Invalid storage key");
+    }
+    const normalized = key.replace(/\\/g, "/").replace(/^\/+/, "");
+    const segments = normalized.split("/").filter(Boolean);
+    if (
+      segments.length === 0 ||
+      segments.some((seg) => seg === "." || seg === ".." || seg.includes("..") || /^\.+$/.test(seg))
+    ) {
+      throw new Error("Path traversal in storage key is not permitted");
+    }
+    return segments.join("/");
+  }
+
   private resolvePath(key: string): string {
-    const safeKey = key.replace(/\.\./g, "").replace(/^[/\\]+/, "");
-    return path.join(this.baseDir, safeKey);
+    const safeKey = this.normalizeKey(key);
+    const baseResolved = path.resolve(this.baseDir);
+    const resolved = path.resolve(baseResolved, safeKey);
+    if (!resolved.startsWith(baseResolved + path.sep)) {
+      throw new Error("Resolved storage path escapes base directory");
+    }
+    return resolved;
   }
 
   async upload(
@@ -57,7 +77,7 @@ export class LocalStorageDriver implements StorageDriver {
   }
 
   getUrl(key: string): string {
-    const safeKey = key.replace(/\\/g, "/").replace(/^\/+/, "");
+    const safeKey = this.normalizeKey(key);
     return `${this.publicBaseUrl}/${safeKey}`;
   }
 

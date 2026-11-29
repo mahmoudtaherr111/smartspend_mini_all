@@ -18,7 +18,7 @@ import path from "node:path";
 import { GENERATED_PATHS, git, lines, repoRoot, runTsx, stateDir, statusPath, tryGit, tsxAvailable } from "./lib.mjs";
 
 /** Files whose change can change the generated atlas. */
-const ATLAS_INPUT = /^(api|src|db|contracts)\/|^docs\/architecture\/(clusters|externals)\.json$|^scripts\/atlas\//;
+const ATLAS_INPUT = /^(api|src|admin|db|contracts)\/|^docs\/architecture\/(clusters|externals)\.json$|^scripts\/atlas\//;
 /** Folder notes such as db/AGENTS.md sit beside the code but never change the atlas. */
 const isAtlasInput = (name) => ATLAS_INPUT.test(name) && !name.endsWith(".md");
 const isGenerated = (name) => GENERATED_PATHS.some((dir) => name.startsWith(`${dir}/`));
@@ -81,6 +81,7 @@ function detectAgent() {
   const byBranch = [
     ["codex/", "codex"],
     ["claude/", "claude-code"],
+    ["antigravity/", "antigravity"],
     ["cursor/", "cursor"],
     ["opencode/", "opencode"],
   ].find(([prefix]) => branch.startsWith(prefix));
@@ -163,16 +164,13 @@ function prePush() {
   }
   const run = runTsx(root, "scripts/agent/finish.ts", ["--check"], { timeout: 300_000 });
   if (run.status === 0) return 0;
-  if (run.status === 1) {
-    process.stdout.write(run.stdout);
-    console.log(
-      "\n[knowledge] Push refused: fix the rules above (npm run agent:finish), commit, and push again." +
-        "\nA person can skip this check for one push with SMARTSPEND_SKIP_PREPUSH=1.",
-    );
-    return 1;
-  }
-  console.log("[knowledge] The knowledge check could not run, so the push goes ahead. Run npm run agent:finish to see why.");
-  return 0;
+  if (run.stdout) process.stdout.write(run.stdout);
+  if (run.stderr) process.stderr.write(run.stderr);
+  console.log(
+    "\n[knowledge] Push refused: fix the rules above (npm run agent:finish), commit, and push again." +
+      "\nA person can skip this check for one push with SMARTSPEND_SKIP_PREPUSH=1.",
+  );
+  return 1;
 }
 
 const handlers = {

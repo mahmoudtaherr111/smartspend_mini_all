@@ -28,7 +28,7 @@ type ChatRecordingReply = {
   artifacts: Artifact[];
   awaitingReadAnswer?: boolean;
 };
-const identity = (user: { id: number; type: string }) => ({ userId: user.id, userType: user.type });
+const identity = <T extends string>(user: { id: number; type: T }) => ({ userId: user.id, userType: user.type });
 const actionOwner = (user: ChatRecorder) => and(eq(aiPendingActions.userId, user.id), eq(aiPendingActions.userType, user.type));
 const conversationOwner = (id: number, user: ChatRecorder) => and(
   eq(chatConversations.id, id), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type),
