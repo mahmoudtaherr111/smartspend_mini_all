@@ -56,21 +56,43 @@ describe("resolveUnderstandingRoutes", () => {
     expect(builtinRouting("free", { ai_api_key: "a", ai_api_key_2: "b" }).keys).toMatchObject({ gemini: "a", geminiSecondary: "b" });
   });
 
-  it("gives Free and Pro the same admin routes and built-in fallbacks", async () => {
+  it("gives Free Pro's admin routes and built-in fallbacks while the admin gave Free none of its own", async () => {
     const route = adminRoute("openrouter", "qwen/qwen3-235b", 0);
-    gateway.resolveAdminRoutes.mockResolvedValue({ preferred: route, routes: [route] });
+    gateway.resolveAdminRoutes.mockImplementation(async (_purpose: string, tier: string) =>
+      tier === "pro" ? { preferred: route, routes: [route] } : { preferred: null, routes: [] });
     const settings = { ai_api_key: "gem-key", ai_model_free: "gemini-3.1-flash-lite", ai_model_pro: "gemini-3.5-flash-lite" };
 
     const free = await resolveUnderstandingRoutes("free", settings);
     const pro = await resolveUnderstandingRoutes("pro", settings);
     const unknown = await resolveUnderstandingRoutes("enterprise", settings);
 
-    expect(gateway.resolveAdminRoutes.mock.calls).toEqual(Array.from({ length: 3 }, () => ["classification", "pro"]));
     expect(free).toEqual(pro);
     expect(unknown).toEqual(pro);
     gateway.resolveAdminRoutes.mockResolvedValue({ preferred: null, routes: [] });
     const freeBuiltIn = await resolveUnderstandingRoutes("free", settings);
     expect(freeBuiltIn).toEqual(await resolveUnderstandingRoutes("pro", settings));
     expect(freeBuiltIn[0]).toMatchObject({ slug: "gemini", model: "gemini-3.5-flash-lite" });
+  });
+
+  it("uses Free's own models once the admin gave Free some", async () => {
+    const freeRoute = adminRoute("groq", "qwen/qwen3-32b", 0);
+    const proRoute = adminRoute("openrouter", "qwen/qwen3-235b", 0);
+    gateway.resolveAdminRoutes.mockImplementation(async (_purpose: string, tier: string) =>
+      tier === "free" ? { preferred: freeRoute, routes: [freeRoute] } : { preferred: proRoute, routes: [proRoute] });
+
+    const chain = await resolveUnderstandingRoutes("free", { ai_api_key: "gem-key" });
+
+    expect(gateway.resolveAdminRoutes).toHaveBeenCalledWith("classification", "free");
+    expect(gateway.resolveAdminRoutes).not.toHaveBeenCalledWith("classification", "pro");
+    expect(chain[0]).toMatchObject({ slug: "groq", model: "qwen/qwen3-32b" });
+  });
+
+  it("keeps the console's order even when one provider's models are not next to each other", async () => {
+    const routes = [adminRoute("gemini", "gemini-3.5-flash-lite", 0), adminRoute("anthropic", "claude-haiku-5-5", 1), adminRoute("gemini", "gemini-3.1-flash-lite", 2)];
+    gateway.resolveAdminRoutes.mockResolvedValue({ preferred: routes[0], routes });
+
+    const chain = await resolveUnderstandingRoutes("pro", { ai_api_key: "gem-key" });
+
+    expect(chain.slice(0, 3).map((route) => route.model)).toEqual(["gemini-3.5-flash-lite", "claude-haiku-5-5", "gemini-3.1-flash-lite"]);
   });
 });

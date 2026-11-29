@@ -18,7 +18,9 @@ import { CAPTURE_DEFAULT_MODELS } from "./lib/capture/model-reader";
 import { DEFAULT_EMBEDDING_MODEL } from "./lib/embedding-provider";
 import { env } from "./lib/env";
 import { asLlmProtocol, executeLlmChain, LlmChainError } from "./lib/llm-router";
+import { buildProviderChain } from "./lib/llm-provider-chain";
 import { defaultGeminiModelForPlan } from "./lib/model-mapper";
+import { builtinRouting } from "./lib/understanding/routes";
 import { openProviderKey } from "./lib/provider-key-crypto";
 import { getSystemSettings } from "./lib/settings-cache";
 import { adminProcedure, router } from "./middleware";
@@ -49,6 +51,16 @@ function fallbackModels(purposeId: string, planTier: (typeof AI_PLAN_TIERS)[numb
   if (purposeId === "sms") return [...CAPTURE_DEFAULT_MODELS];
   if (purposeId === "embedding") return [DEFAULT_EMBEDDING_MODEL];
   return [defaultGeminiModelForPlan(planTier)];
+}
+
+/**
+ * The server's own providers that follow the admin's classification models (or answer alone without them), in the
+ * order a reading tries them: every provider whose key is in the settings or the server's environment.
+ */
+function classificationBuiltins(planTier: (typeof AI_PLAN_TIERS)[number], settings: Record<string, string>): string[] {
+  const builtin = builtinRouting(planTier, settings);
+  return buildProviderChain({ preferred: "gemini", preferredModel: builtin.model, plan: planTier, keys: builtin.keys })
+    .map((route) => `${route.slug === "gemini-secondary" ? "gemini (key 2)" : route.slug} · ${route.model}`);
 }
 
 export const aiSetupRouter = router({
@@ -93,11 +105,14 @@ export const aiSetupRouter = router({
       routes: AI_ROUTED_PURPOSES.map((item) => ({
         purpose: item.id,
         label: item.label,
-        tiers: AI_PLAN_TIERS.map((planTier) => ({
-          tier: planTier,
-          modelIds: (lists.get(`${item.id}:${planTier}`) ?? []).map((model) => model.id),
-          fallback: serverKey ? fallbackModels(item.id, planTier) : [],
-        })),
+        tiers: AI_PLAN_TIERS.map((planTier) => {
+          const modelIds = (lists.get(`${item.id}:${planTier}`) ?? []).map((model) => model.id);
+          if (item.id !== "classification") return { tier: planTier, modelIds, fallback: serverKey ? fallbackModels(item.id, planTier) : [], inheritsPro: false, builtins: [] as string[] };
+          // A recording on Free uses Pro's models until Free has its own (api/lib/understanding/routes.ts#classificationTier).
+          const inheritsPro = planTier === "free" && modelIds.length === 0;
+          const builtins = classificationBuiltins(inheritsPro ? "pro" : planTier, settings);
+          return { tier: planTier, modelIds, fallback: builtins, inheritsPro, builtins };
+        }),
       })),
       serverKey,
       publishedRates: PUBLISHED_RATES,

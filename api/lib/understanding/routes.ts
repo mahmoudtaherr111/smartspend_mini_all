@@ -1,8 +1,9 @@
 /**
  * Which models may read a sentence, in order.
  *
- * The admin's models for purpose `classification` at the shared Free/Pro quality tier or Ultra lead (the providers tab
- * of the console); the built-in providers that have a key follow, so an install with an empty
+ * The admin's models for purpose `classification` lead, in the console's order: Ultra's, Pro's, and Free's once the
+ * admin gave Free models of its own (until then Free shares Pro's). The built-in providers that have a key follow, so
+ * an install with an empty
  * providers table still reads sentences and a provider outage moves to the next one. The
  * engine never names a vendor: it takes whatever this returns.
  *
@@ -34,26 +35,40 @@ export function builtinRouting(tier: AiTier, settings: Record<string, string>) {
   };
 }
 
-export async function resolveUnderstandingRoutes(plan: string, settings: Record<string, string>): Promise<LlmRoute[]> {
-  const tier = recordingQualityTier(plan);
-  const admin = await resolveAdminRoutes("classification", tier).catch((err: unknown) => {
+/**
+ * The plan whose classification routes a recording uses: Ultra its own, Pro its own, and Free its own once the admin
+ * gave Free models of its own; until then Free shares Pro's, so a free user's recording is read as well as a paying
+ * user's. Usage and limits still belong to the person's real plan.
+ */
+export async function classificationTier(plan: string): Promise<{ tier: AiTier; admin: Awaited<ReturnType<typeof resolveAdminRoutes>> }> {
+  const read = (tier: AiTier) => resolveAdminRoutes("classification", tier).catch((err: unknown) => {
     // The console's routes are unreadable (the database or the key ring): the built-ins still answer.
     log.warn({ err, event: "understanding.admin_routes_failed", tier }, "Admin routes unavailable for understanding");
     return { preferred: null, routes: [] };
   });
+  const own: AiTier = plan === "ultra" ? "ultra" : plan === "pro" ? "pro" : "free";
+  const admin = await read(own);
+  if (own !== "free" || admin.routes.length) return { tier: own, admin };
+  return { tier: recordingQualityTier(plan), admin: await read(recordingQualityTier(plan)) };
+}
+
+export async function resolveUnderstandingRoutes(plan: string, settings: Record<string, string>): Promise<LlmRoute[]> {
+  const { tier, admin } = await classificationTier(plan);
   const builtin = builtinRouting(tier, settings);
   return buildProviderChain({
     preferred: admin.preferred?.slug || "gemini",
     preferredModel: admin.preferred?.model || builtin.model,
     plan: tier,
     keys: builtin.keys,
-    dbRoutes: admin.routes.map((route) => ({
+    keepAdminOrder: true,
+    // `resolveAdminRoutes` returns the console's order; the index keeps it whatever priorities the rows carry.
+    dbRoutes: admin.routes.map((route, index) => ({
       slug: route.slug,
       protocol: asLlmProtocol(route.protocol),
       baseUrl: route.baseUrl,
       apiKey: route.apiKey,
       model: route.model,
-      priority: route.priority,
+      priority: index,
       providerId: route.providerId,
       suppressReasoning: route.suppressReasoning,
     })),

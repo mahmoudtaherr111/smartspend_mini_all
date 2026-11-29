@@ -107,7 +107,11 @@ function Routes({ data, onEdit }: { data: Overview; onEdit: (form: ModelForm) =>
               {route.tiers.map((slot) => (
                 <div key={slot.tier} className="rounded-lg bg-muted/40 p-3">
                   <div className="mb-2 text-sm font-semibold">{PLAN[slot.tier] ?? slot.tier}</div>
-                  {slot.modelIds.length === 0 ? (
+                  {slot.inheritsPro ? (
+                    <p className="text-sm text-muted-foreground">مفيش موديل للمجانية هنا، فبتستخدم موديلات Pro لحد ما تضيف لها موديلات.</p>
+                  ) : slot.modelIds.length === 0 && slot.builtins.length ? (
+                    <p className="text-sm text-muted-foreground">مفيش موديل هنا، فبيرد بمفاتيح السيرفر بالترتيب ده: <span dir="ltr">{slot.builtins.join("، ")}</span>.</p>
+                  ) : slot.modelIds.length === 0 ? (
                     slot.fallback.length ? (
                       <p className="text-sm text-muted-foreground">مفيش موديل هنا، فبيرد Gemini بمفتاح السيرفر: <span dir="ltr">{slot.fallback.join("، ")}</span>.</p>
                     ) : (
@@ -142,6 +146,9 @@ function Routes({ data, onEdit }: { data: Overview; onEdit: (form: ModelForm) =>
                         );
                       })}
                     </ol>
+                  )}
+                  {slot.modelIds.length > 0 && slot.builtins.length > 0 && (
+                    <p className="mt-2 text-xs text-muted-foreground">لو ماردّوش، بيرد بمفاتيح السيرفر بالترتيب ده: <span dir="ltr">{slot.builtins.join("، ")}</span>.</p>
                   )}
                 </div>
               ))}

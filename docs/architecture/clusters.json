@@ -190,6 +190,7 @@
         "api/lib/nvidia-client.ts",
         "api/lib/deepseek-client.ts",
         "api/lib/model-mapper.ts",
+        "api/lib/speech-routes.ts",
         "api/lib/provider-health.ts"
       ]
     },

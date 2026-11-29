@@ -63,7 +63,7 @@
         "api/admin-console-router.ts": "a782d039d2d7",
         "api/admin-router.ts": "2305f57f40a0",
         "api/ads-router.ts": "4b92bd623916",
-        "api/ai-setup-router.ts": "5c77cfe36acb",
+        "api/ai-setup-router.ts": "6bbd32eca8b5",
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
@@ -72,9 +72,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-29 2b64faef",
-      "arabic": "1ff3bacfc6b2",
-      "arabicChecked": "2026-11-29 2b64faef"
+      "checked": "2026-11-29 74b40f09",
+      "arabic": "bfd0b8095ac2",
+      "arabicChecked": "2026-11-29 74b40f09"
     },
     "ai-center": {
       "files": {
@@ -140,7 +140,7 @@
     "ai-platform": {
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
-        "api/ai-router.ts#rest-of-file": "32ea5e6c9805",
+        "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/lib/ai-gateway.ts": "8c9597ab30f2",
         "api/lib/ai-ledger.ts": "ccf8de3f1eb5",
         "api/lib/ai-pricing.ts": "23f9d247a58d",
@@ -152,18 +152,19 @@
         "api/lib/feature-switches.ts": "2bc21c37fb32",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
-        "api/lib/llm-provider-chain.ts": "cd32d9dd86d3",
+        "api/lib/llm-provider-chain.ts": "73c91fb708b3",
         "api/lib/llm-router.ts": "569b4b995fec",
         "api/lib/model-mapper.ts": "bd0773702045",
         "api/lib/nvidia-client.ts": "63815969f5a6",
         "api/lib/provider-health.ts": "56a6f6eb8217",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
+        "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "3185b204f24e"
       },
-      "checked": "2026-11-29 2b64faef",
-      "arabic": "e253c724ee42",
-      "arabicChecked": "2026-11-29 2b64faef"
+      "checked": "2026-11-29 74b40f09",
+      "arabic": "aaaf5d3352fa",
+      "arabicChecked": "2026-11-29 74b40f09"
     },
     "bank-messages": {
       "files": {
@@ -240,9 +241,9 @@
       "files": {
         "api/ai-router.ts#ai.learnWord": "ef6a568c333e",
         "api/ai-router.ts#ai.parseExpense": "81849be9d2fe",
-        "api/ai-router.ts#ai.parseVoiceExpense": "3dab47ba887f",
-        "api/ai-router.ts#ai.speechToText": "a7448c0e2eb7",
-        "api/ai-router.ts#rest-of-file": "32ea5e6c9805",
+        "api/ai-router.ts#ai.parseVoiceExpense": "27813ab0558b",
+        "api/ai-router.ts#ai.speechToText": "c13336ce6a18",
+        "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:classification-log-cleanup": "4b85025f200f",
         "api/expense-router.ts#expense.answerClarification": "8bf4fb499fb0",
         "api/expense-router.ts#expense.batchCreate": "43fbb5d5f500",
@@ -314,7 +315,7 @@
         "api/lib/understanding/policy.ts": "6a3df571e1e2",
         "api/lib/understanding/prompt.ts": "74c113e09bf9",
         "api/lib/understanding/reading-context.ts": "d778e3ad9500",
-        "api/lib/understanding/routes.ts": "7fb6e8bcbfa1",
+        "api/lib/understanding/routes.ts": "652f02656886",
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
@@ -330,9 +331,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 2b64faef",
-      "arabic": "11417756f592",
-      "arabicChecked": "2026-11-29 2b64faef"
+      "checked": "2026-11-29 74b40f09",
+      "arabic": "a09676dc544a",
+      "arabicChecked": "2026-11-29 74b40f09"
     },
     "insights": {
       "files": {
@@ -340,7 +341,7 @@
         "api/ai-router.ts#ai.generateMonthlyInsights": "68cf9244b0a4",
         "api/ai-router.ts#ai.generateYearlyInsights": "935b893e6244",
         "api/ai-router.ts#ai.getCachedMonthlyInsights": "95b28ed6f694",
-        "api/ai-router.ts#rest-of-file": "32ea5e6c9805",
+        "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:monthly-behavior-snapshots": "1a1a7ff4d857",
         "api/boot.ts#job:monthly-report-generation": "60a67c71d204",
         "api/export-router.ts#export.monthlyReportHtml": "335e0925b0ca",
@@ -365,9 +366,9 @@
         "api/services/user-profile-service.ts": "e980f3bcb7ae",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-11-29 cb6bec19",
+      "checked": "2026-11-29 74b40f09",
       "arabic": "7c1b67e4785b",
-      "arabicChecked": "2026-11-29 cb6bec19"
+      "arabicChecked": "2026-11-29 74b40f09"
     },
     "money": {
       "files": {

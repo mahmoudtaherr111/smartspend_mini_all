@@ -112,6 +112,11 @@ export interface ChainRequest {
   keys: ChainKeys;
   /** Rows from `ai_providers`, already decrypted, or omitted when there are none. */
   dbRoutes?: LlmRoute[];
+  /**
+   * The admin's routes lead in exactly the order the console shows (their `priority`), instead of every route of the
+   * first one's provider moving up together. The built-ins still follow them.
+   */
+  keepAdminOrder?: boolean;
 }
 
 interface BuiltinSpec {
@@ -192,7 +197,15 @@ export function buildProviderChain(req: ChainRequest): LlmRoute[] {
     .filter((r) => r.slug === req.preferred)
     .sort((a, b) => a.priority - b.priority);
 
-  if (preferredDbRoutes.length > 0) {
+  if (req.keepAdminOrder && dbRoutes.length > 0) {
+    // The console's order, route by route: the admin may put another provider between two models of one provider.
+    [...dbRoutes]
+      .sort((a, b) => a.priority - b.priority)
+      .forEach((dbRoute, index) => {
+        routes.push({ ...dbRoute, priority: index });
+        claimed.add(key(dbRoute.slug, dbRoute.model));
+      });
+  } else if (preferredDbRoutes.length > 0) {
     // What the admin configured for this provider, in their own priority order.
     preferredDbRoutes.forEach((dbRoute, index) => {
       routes.push({ ...dbRoute, priority: index });

@@ -83,7 +83,11 @@ Qwen's instruction). A provider that is out of quota, failing or slow rests for 
 refused key, and the next answers. The chat also takes its model from the admin's "chat" routes first, a Claude
 connector included ([AI Center](ai-center.md)), and the monthly report from the admin's "report" routes before its
 own settings ([insights](insights.md)). Speech-to-text does not read connectors: it uses the server's keys and the
-models of the console's «تحويل الصوت لكلام» tab.
+models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
+voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
+`stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.
+Classification keeps the console's order route by route (`keepAdminOrder` in `buildProviderChain`), and Free uses
+its own classification models once it has some, else Pro's (`api/lib/understanding/routes.ts#classificationTier`).
 
 ## Provider keys
 - The admin console saves a provider's key sealed with AES-256-GCM under SHA-256 of `AI_GATEWAY_SECRET`, or of

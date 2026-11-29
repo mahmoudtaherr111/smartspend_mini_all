@@ -52,6 +52,10 @@ import {
   type AiPlanName,
   type AiProviderName,
 } from "./lib/model-mapper";
+import { resolveSpeechRoutes, type SpeechRoute } from "./lib/speech-routes";
+import { createLogger } from "./lib/log";
+
+const speechLog = createLogger("speech");
 import { callFireworksAPI } from "./lib/fireworks-client";
 import { callNvidiaAPI } from "./lib/nvidia-client";
 import { resolveAdminRoutes } from "./lib/ai-gateway";
@@ -647,35 +651,8 @@ export const aiRouter = router({
         estimateSpeechTokens(input.audioBase64, voiceVerdict.billableSeconds),
       );
 
-      // STT Plan Configuration
-      const plan = ctx.user.plan === "ultra" ? "pro" : ctx.user.plan || "free";
-
-      const sttProvider = cfg[`${plan}_stt_provider`] || "gemini";
-      const sttModelSetting =
-        cfg[`${plan}_stt_model`] || cfg.stt_model || "gemini-1.5-flash";
-      const sttKeySlot = cfg[`${plan}_stt_key_slot`] || "key1";
-
-      const sttModel = mapModelName(sttModelSetting);
-      const fallbackModel = mapModelName(
-        cfg.stt_fallback_model || "gemini-2.0-flash",
-      );
-
-      // Resolve keys dynamically:
-      const getSTTKey = (modelName: string, slotPreference?: string) => {
-        if (isGroqModel(modelName)) {
-          return cfg.groq_api_key || process.env.GROQ_API_KEY || "";
-        }
-        // Gemini:
-        const slot = slotPreference || sttKeySlot;
-        // The second slot uses the console's second speech key, then the second general key.
-        if (slot === "key2" && (cfg.stt_api_key_2 || cfg.ai_api_key_2)) return cfg.stt_api_key_2 || cfg.ai_api_key_2;
-        if (
-          cfg.stt_api_key &&
-          cfg.stt_api_key !== "YOUR_GEMINI_API_KEY_HERE"
-        )
-          return cfg.stt_api_key;
-        return cfg.ai_api_key || env.GEMINI_API_KEY || "";
-      };
+      // The console's speech settings for this plan, then its fallback model (api/lib/speech-routes.ts).
+      const speechRoutes = resolveSpeechRoutes(cfg, ctx.user.plan);
 
       const cleanMimeType = input.mimeType.split(";")[0];
       const sttMode = cfg.stt_processing_mode || "standard";
@@ -688,66 +665,13 @@ export const aiRouter = router({
       let result = null;
       let lastError = "Unknown error";
 
-      try {
-        const key = getSTTKey(sttModel);
-        result = await runSTTPipeline(
-          pureBase64,
-          cleanMimeType,
-          key,
-          sttModel,
-          sttMode,
-        );
-      } catch (e: any) {
-        lastError = e.message;
-        console.warn("STT with primary model failed:", e.message);
-      }
-
-      if (!result) {
+      for (const route of speechRoutes) {
         try {
-          const key = getSTTKey(fallbackModel);
-          result = await runSTTPipeline(
-            pureBase64,
-            cleanMimeType,
-            key,
-            fallbackModel,
-            sttMode,
-          );
+          result = await runSTTPipeline(pureBase64, cleanMimeType, route.apiKey, route.model, sttMode);
+          break;
         } catch (e: any) {
           lastError = e.message;
-          console.warn("STT with fallback model failed:", e.message);
-        }
-      }
-
-      if (!result && cfg.ai_api_key_2) {
-        try {
-          const key = getSTTKey(fallbackModel, "key2");
-          result = await runSTTPipeline(
-            pureBase64,
-            cleanMimeType,
-            key,
-            fallbackModel,
-            sttMode,
-          );
-        } catch (e: any) {
-          lastError = e.message;
-          console.warn("STT with secondary key failed:", e.message);
-        }
-      }
-
-      if (!result) {
-        try {
-          const ultimateModel = "gemini-2.0-flash";
-          const key = getSTTKey(ultimateModel, "key1");
-          result = await runSTTPipeline(
-            pureBase64,
-            cleanMimeType,
-            key,
-            ultimateModel,
-            sttMode,
-          );
-        } catch (e: any) {
-          lastError = e.message;
-          console.warn("STT ultimate fallback failed:", e.message);
+          speechLog.warn({ event: "speech.route_failed", provider: route.provider, model: route.model }, "Speech route failed");
         }
       }
 
@@ -880,26 +804,19 @@ export const aiRouter = router({
         { recordingBudget: { limit: recordingLimits(cfg, ctx.user).tokens, used: 0 } },
       );
 
-      const sttModelSetting = cfg.pro_stt_model || cfg.stt_model || "gemini-1.5-flash";
-      const sttModel = mapModelName(sttModelSetting);
-      const getSTTKey = (targetModel: string) => {
-        if (isGroqModel(targetModel)) {
-          return cfg.groq_api_key || env.GROQ_API_KEY || "";
-        }
-        return cfg.ai_api_key || env.GEMINI_API_KEY || "";
-      };
+      // The same speech settings as `ai.speechToText`: this plan's service, model and key, then the fallback model.
+      const speechRoutes = resolveSpeechRoutes(cfg, ctx.user.plan);
       const speechAdmission = await reserveRecording(
-        ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * 2, plan: null }), new Date(startTime), payload,
+        ctx.user, key, cfg, () => ({ reservedTokens: speechAttemptBudget * Math.max(1, speechRoutes.length), plan: null }), new Date(startTime), payload,
       );
       if (speechAdmission.reply) return speechAdmission.reply;
       const speechLease = speechAdmission.lease;
       let speechTokens = 0;
       let speechAttempts = 0;
 
-      const transcribe = async (model: string) => {
-        const providerSlug = isGroqModel(model) ? "groq" : "gemini";
+      const transcribe = async (route: SpeechRoute) => {
+        const { model, apiKey, provider: providerSlug } = route;
         const started = Date.now();
-        const apiKey = getSTTKey(model);
         if (!apiKey) throw new Error("STT provider unavailable");
         const attempt = ++speechAttempts;
         const usage = { userId: ctx.user.id, userType: ctx.user.type, channel: "speech", providerSlug, modelId: model };
@@ -920,12 +837,19 @@ export const aiRouter = router({
         }
       };
 
-      const sttResult = await transcribe(sttModel)
-        .catch(() => transcribe("gemini-2.0-flash"))
-        .catch(async () => {
-          await settleRecording(speechLease, speechTokens);
-          throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
-        });
+      let sttResult: Awaited<ReturnType<typeof transcribe>> | null = null;
+      for (const route of speechRoutes) {
+        try {
+          sttResult = await transcribe(route);
+          break;
+        } catch {
+          // The next route; every paid attempt is already on the ledger.
+        }
+      }
+      if (!sttResult) {
+        await settleRecording(speechLease, speechTokens);
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
+      }
 
       const transcribedText = sttResult.text;
 

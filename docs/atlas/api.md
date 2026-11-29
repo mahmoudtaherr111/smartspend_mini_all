@@ -187,15 +187,15 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `ai.getUserLimits` | query | `authedProcedure` | no | `voice_usage` | — | `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts`, `api/services/entitlements/voice.ts`, `api/services/recording/admission.ts`, `contracts/plan-features.ts` | `src/components/expenses/ExpenseForm.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `ai.learnWord` | mutation | `authedProcedure` | yes | — | `user_dictionaries` | — | — |
 | `ai.parseExpense` | mutation | `aiProcedure` | yes | — | — | `api/services/recording/admission.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
-| `ai.parseVoiceExpense` | mutation | `aiProcedure` | yes | `voice_usage` | `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/lib/voice-intake-gate.ts`, `api/services/ai-cost-policy.ts`, `api/services/entitlements/voice.ts`, `api/services/recording/admission.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
-| `ai.speechToText` | mutation | `aiProcedure` | yes | `voice_usage` | `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/env.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/lib/voice-intake-gate.ts`, `api/services/entitlements/voice.ts` | — |
+| `ai.parseVoiceExpense` | mutation | `aiProcedure` | yes | `voice_usage` | `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/lib/speech-routes.ts`, `api/lib/voice-intake-gate.ts`, `api/services/ai-cost-policy.ts`, `api/services/entitlements/voice.ts`, `api/services/recording/admission.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
+| `ai.speechToText` | mutation | `aiProcedure` | yes | `voice_usage` | `voice_usage` | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/lib/speech-routes.ts`, `api/lib/voice-intake-gate.ts`, `api/services/entitlements/voice.ts` | — |
 
 ### `aiSetup` — `api/ai-setup-router.ts`
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `aiSetup.discover` | mutation | `adminProcedure` | yes | `ai_providers` | — | `api/lib/ai-gateway.ts`, `api/lib/provider-key-crypto.ts` | — |
-| `aiSetup.overview` | query | `adminProcedure` | no | `ai_models`, `ai_providers` | — | `api/lib/ai-gateway.ts`, `api/lib/capture/model-reader.ts`, `api/lib/embedding-provider.ts`, `api/lib/env.ts`, `api/lib/llm-router.ts`, `api/lib/model-mapper.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/settings-cache.ts`, `contracts/ai-models.ts` | — |
+| `aiSetup.overview` | query | `adminProcedure` | no | `ai_models`, `ai_providers` | — | `api/lib/ai-gateway.ts`, `api/lib/capture/model-reader.ts`, `api/lib/embedding-provider.ts`, `api/lib/env.ts`, `api/lib/llm-provider-chain.ts`, `api/lib/llm-router.ts`, `api/lib/model-mapper.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/settings-cache.ts`, `api/lib/understanding/routes.ts`, `contracts/ai-models.ts` | — |
 | `aiSetup.removeModel` | mutation | `adminProcedure` | yes | — | `ai_models` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts` | — |
 | `aiSetup.reorder` | mutation | `adminProcedure` | yes | `ai_models`, `ai_providers` | `ai_models` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts` | — |
 | `aiSetup.saveModel` | mutation | `adminProcedure` | yes | `ai_models`, `ai_providers` | `ai_models` | `api/lib/admin-audit.ts`, `api/lib/ai-gateway.ts` | — |

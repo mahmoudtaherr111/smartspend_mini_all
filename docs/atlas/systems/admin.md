@@ -100,6 +100,7 @@ flowchart LR
   router_aiSetup --> sys_accounts
   router_aiSetup --> sys_ai_platform
   router_aiSetup --> sys_bank_messages
+  router_aiSetup --> sys_expense_capture
   router_aiSetup --> sys_platform
   router_aiSetup -.-> tbl_ai_providers
   router_aiSetup ==> tbl_ai_models

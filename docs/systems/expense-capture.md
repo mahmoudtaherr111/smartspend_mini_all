@@ -64,8 +64,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   v2 ids by `api/lib/understanding/bridge.ts#v2OfStored`), the stored pairs they saved at least twice, and the
   business's categories in business mode. A part whose query fails is left empty. The pure half
   (`api/lib/understanding/reading-context.ts#assembleContext`) has no database, so the engine imports only that.
-- `api/lib/understanding/routes.ts#resolveUnderstandingRoutes`: the admin's `classification` models for the plan's
-  tier, then the built-in providers that have a key.
+- `api/lib/understanding/routes.ts#resolveUnderstandingRoutes`: the admin's `classification` models for the plan, in
+  the console's order (Free's own once the admin gave it some, else Pro's), then the built-in providers that have a
+  key. A voice note is transcribed by the console's speech settings (`api/lib/speech-routes.ts#resolveSpeechRoutes`).
 - `api/lib/understanding/engine.ts#understand`: one chain call with the static prompt and the schema, `parseReply`,
   the guard, the policy, and the references resolved to ids. An unreadable reply is asked again on the routes that
   remain; when nothing answers it throws `UnderstandingUnavailableError` and never falls back to a local guess.

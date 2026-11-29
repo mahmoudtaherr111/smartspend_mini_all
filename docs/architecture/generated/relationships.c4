@@ -1014,6 +1014,7 @@ model {
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.aiSetup.removeModel -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.removeModel -[uses]-> smartspend.api.modules.security
