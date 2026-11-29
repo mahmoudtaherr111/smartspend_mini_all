@@ -145,7 +145,7 @@
         "api/lib/ai-ledger.ts": "ccf8de3f1eb5",
         "api/lib/ai-pricing.ts": "23f9d247a58d",
         "api/lib/ai-provider-registry.ts": "da1562b6acdf",
-        "api/lib/ai-usage-policy.ts": "43d84b48519d",
+        "api/lib/ai-usage-policy.ts": "2cd9eed5e7b8",
         "api/lib/anthropic-client.ts": "17aa68662180",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
@@ -162,9 +162,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-11-29 fa5cb2a5",
+      "checked": "2026-11-29 3cf35b46",
       "arabic": "1fedae1d8fbf",
-      "arabicChecked": "2026-11-29 fa5cb2a5"
+      "arabicChecked": "2026-11-29 3cf35b46"
     },
     "bank-messages": {
       "files": {
@@ -500,9 +500,9 @@
         "api/lib/error-reporting.ts": "9891f7185094",
         "api/lib/log.ts": "65a6302d6f7d",
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
-        "api/lib/settings-cache.ts": "cf6ddd683871",
+        "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "193e10d39700",
+        "api/lib/system-settings-registry.ts": "a0264bb49f1c",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "49fd2ab76893",
         "api/router.ts": "6c6fc16e39c4",
@@ -538,9 +538,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-29 fa5cb2a5",
-      "arabic": "afa1a3775bc1",
-      "arabicChecked": "2026-11-29 fa5cb2a5"
+      "checked": "2026-11-29 3cf35b46",
+      "arabic": "23236c302b00",
+      "arabicChecked": "2026-11-29 3cf35b46"
     },
     "voice-calls": {
       "files": {

@@ -20,8 +20,8 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-28 220062fb | 2026-11-28 220062fb | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-29 74b40f09 | 2026-11-29 74b40f09 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-29 fa5cb2a5 | 2026-11-29 fa5cb2a5 | 10 | — | — | 3 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-11-29 fa5cb2a5 | 2026-11-29 fa5cb2a5 | 5 | — | — | 1 | 7 |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-29 3cf35b46 | 2026-11-29 3cf35b46 | 10 | — | — | 3 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-11-29 3cf35b46 | 2026-11-29 3cf35b46 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
 

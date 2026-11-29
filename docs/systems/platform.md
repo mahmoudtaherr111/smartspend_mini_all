@@ -109,6 +109,10 @@ storage, the contracts shared with the web app, and the retention job that prune
   by `invalidateSettingsCache()` (golden rule 5), which also bumps the Redis generation `settingsgen`; every other
   process compares it at most every ten seconds and reloads. Every cache in the system, with its key, lifetime and
   what keeps it current: `docs/decisions/0013-caching-as-one-system.md`.
+- `getSystemSettings()` fills every key never saved with its non-empty default from
+  `api/lib/system-settings-registry.ts` (`settingDefaults`), the same defaults the console shows, so the server applies
+  what the admin sees. A default of `""` leaves the key absent for readers with their own fallback (`ai_model_pro`,
+  the speech and report models). A keyed read inside a transaction returns stored rows only.
 
 ## Jobs
 Registered in `api/boot.ts` and only where `ENABLE_CRONS=true`; each takes a MySQL advisory lock named after

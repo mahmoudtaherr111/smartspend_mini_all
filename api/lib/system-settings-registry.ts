@@ -109,10 +109,9 @@ export const SETTINGS: SettingDef[] = [
     key: "ai_model_free",
     default: () => env.GEMINI_MODEL_FREE || "gemini-2.0-flash",
   },
-  {
-    key: "ai_model_pro",
-    default: () => env.GEMINI_MODEL_PRO || "gemini-1.5-flash",
-  },
+  // Empty: each reader keeps its own fallback (recordings the plan's built-in Gemini model, goals and receipts
+  // GEMINI_MODEL_PRO); a default here would replace the first with a dearer model.
+  { key: "ai_model_pro", default: "" },
   { key: "ai_model_ultra", default: "gemini-1.5-pro" },
   {
     key: "ai_model_reports",
@@ -132,9 +131,9 @@ export const SETTINGS: SettingDef[] = [
   { key: "recording_monthly_token_limit_free", default: "50000" },
   { key: "recording_monthly_token_limit_pro", default: "500000" },
   { key: "recording_monthly_token_limit_ultra", default: "2000000" },
-  { key: "free_max_per_request", default: "256" },
-  { key: "pro_max_per_request", default: "512" },
-  { key: "ultra_max_per_request", default: "1024" },
+  { key: "free_max_per_request", default: "384" },
+  { key: "pro_max_per_request", default: "1024" },
+  { key: "ultra_max_per_request", default: "1536" },
 
   // ── Feature toggles ──
   // AI parsing and AI analysis (monthly report, month comparison, yearly analysis) per plan. The server reads a
@@ -155,10 +154,10 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_per_req_pro", default: "180" },
   { key: "voice_per_req_ultra", default: "300" },
   { key: "free_stt_provider", default: "gemini" },
-  { key: "free_stt_model", default: "gemini-3.5-flash" },
+  { key: "free_stt_model", default: "" },
   { key: "free_stt_key_slot", default: "key1" },
   { key: "pro_stt_provider", default: "gemini" },
-  { key: "pro_stt_model", default: "gemini-2.5-flash" },
+  { key: "pro_stt_model", default: "" },
   { key: "pro_stt_key_slot", default: "key1" },
   { key: "stt_api_key", default: "", secret: true },
   { key: "stt_api_key_2", default: "", secret: true },
@@ -168,10 +167,10 @@ export const SETTINGS: SettingDef[] = [
 
   // ── Reports ──
   { key: "report_provider_free", default: "gemini" },
-  { key: "report_model_free", default: "gemini-1.5-flash" },
+  { key: "report_model_free", default: "" },
   { key: "report_key_slot_free", default: "key1" },
   { key: "report_provider_pro", default: "gemini" },
-  { key: "report_model_pro", default: "gemini-1.5-pro" },
+  { key: "report_model_pro", default: "" },
   { key: "report_key_slot_pro", default: "key1" },
   { key: "report_limit_free", default: "30" },
   { key: "report_limit_pro", default: "14" },
@@ -279,7 +278,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "capture_ai_daily_cost_cap_usd", default: "50" },
   { key: "capture_ai_tokens_free", default: "2000000" },
   { key: "capture_ai_concurrency", default: "64" },
-  { key: "whatsapp_otp_enabled", default: "true" },
+  // Off until WhatsApp Cloud is set up: on without it, every phone sign-up fails.
+  { key: "whatsapp_otp_enabled", default: "false" },
   { key: "whatsapp_reports_enabled", default: "true" },
   { key: "whatsapp_marketing_paused", default: "false" },
   // Native mobile store billing switches (Google Play on Android, App Store on iOS).

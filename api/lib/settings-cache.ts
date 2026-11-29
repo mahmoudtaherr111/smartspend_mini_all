@@ -16,6 +16,7 @@ import { db } from "../queries/connection";
 import { systemSettings } from "../../db/schema";
 import { inArray } from "drizzle-orm";
 import { watchGeneration } from "./shared-generation";
+import { settingDefaults } from "./system-settings-registry";
 
 let cachedSettings: Record<string, string> | null = null;
 let cacheExpiresAt = 0;
@@ -38,7 +39,12 @@ export async function getSystemSettings(reader?: Pick<typeof db, "select">, opti
 
   const loadedUnder = await generation.current();
   const rows = await db.select().from(systemSettings);
+  // The registry's defaults for every key never saved, so the server applies exactly what the console shows
+  // (`admin.getSettings` shows the same defaults). Empty defaults stay absent: readers treat "" as unset.
   const settings: Record<string, string> = {};
+  for (const [key, value] of Object.entries(settingDefaults())) {
+    if (value) settings[key] = value;
+  }
   for (const row of rows) {
     if (row.key && row.value) {
       settings[row.key] = row.value;

@@ -188,7 +188,7 @@ export function resolvePlanMaxPerRequest(
 ): number {
   if (channel === "report") {
     const defaults: Record<PlanId, number> = {
-      free: 1_200,
+      free: 1_800,
       pro: 3_500,
       ultra: 8_192,
     };
