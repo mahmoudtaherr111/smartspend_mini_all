@@ -36,7 +36,8 @@ import { recordingChunks, outputTokensFor, understand, UnderstandingUnavailableE
 import type { LlmAttempt, LlmRoute } from "../../lib/llm-router";
 import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerprint } from "../../lib/understanding/prompt";
 import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
-import { toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
+import { assembleContext, toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
+import { businessDateKey } from "../../lib/app-time";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
@@ -104,6 +105,24 @@ function providerReplyHeadroom(route: LlmRoute): number {
   return route.suppressReasoning && /gpt-oss/i.test(route.model) ? 1_024 : 0;
 }
 
+/**
+ * What one reading of this sentence is reserved on one route before the provider answers: the whole prompt (the
+ * monthly balance pays for cached input too), the schema and the most the reply may take.
+ */
+export function readingRouteTokens(sentence: string, context: ReadingContext, settings: Record<string, string>, maxOutputTokens: number): number {
+  const detail = settings.understanding_prompt_detail === "compact" ? "compact" : "full";
+  const system = buildSystemPrompt(detail);
+  const prompt = buildUserPrompt(toPromptContext(context), sentence, detail);
+  const promptTokens = Math.ceil((estimateTokensFromText(system) + estimateTokensFromText(prompt)) * 1.1) + SCHEMA_AND_FRAMING_TOKENS;
+  return promptTokens + outputTokensFor(sentence, maxOutputTokens);
+}
+
+/** A short one-amount sentence and an empty context: the least a reading reserves, which the console compares with the plan's tokens. */
+export function ordinaryReadingReserve(settings: Record<string, string>, maxOutputTokens: number, today = businessDateKey()): number {
+  const context = assembleContext({ today, weekday: "" });
+  return readingRouteTokens("دفعت 85 جنيه أكل", context, settings, maxOutputTokens);
+}
+
 export function budgetReading(text: string, context: ReadingContext, settings: Record<string, string>, routes: LlmRoute[], budget: AiBudget): { routes: LlmRoute[]; maxOutputTokens: number; reservedTokens: number; attemptEstimate: number } {
   const sentence = text.trim();
   const ordered = routes.filter((route) => route.apiKey && route.model).sort((a, b) => a.priority - b.priority);
@@ -122,13 +141,8 @@ export function budgetReading(text: string, context: ReadingContext, settings: R
     return { routes: ordered, maxOutputTokens: budget.perRequestMax, reservedTokens: 0, attemptEstimate: 0 };
   }
 
-  const detail = settings.understanding_prompt_detail === "compact" ? "compact" : "full";
-  const system = buildSystemPrompt(detail);
-  const prompt = buildUserPrompt(toPromptContext(context), sentence, detail);
-  // The user cap applies to the sentence. The monthly balance pays for the full call, including cached input.
-  const promptTokens = Math.ceil((estimateTokensFromText(system) + estimateTokensFromText(prompt)) * 1.1) + SCHEMA_AND_FRAMING_TOKENS;
   const maxOutputTokens = budget.perRequestMax;
-  const perRoute = promptTokens + outputTokensFor(sentence, maxOutputTokens);
+  const perRoute = readingRouteTokens(sentence, context, settings, maxOutputTokens);
   assertAiBudgetRemaining(budget, perRoute + providerReplyHeadroom(ordered[0]));
 
   // An unusable reply can be billable. Only offer fallback routes that fit in the same monthly balance.

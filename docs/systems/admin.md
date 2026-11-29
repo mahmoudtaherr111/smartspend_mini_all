@@ -80,7 +80,14 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   per plan (`<plan>_ai_parse`, `<plan>_ai_analysis`), the chat (`chatbot_enabled_<plan>`) and the switches of
   `contracts/plan-features.ts` (including `feature_ads_<plan>`). «الحدود»: monthly tokens, daily parses, the reply caps of parsing, chat, receipts,
   goals and business category suggestions (`business_max_tokens_<plan>`), AI calls a minute, voice-note seconds a month and per note, the wait between monthly analyses and their length,
-  active goals, active commitments, offline items, payments recorded from bank messages and the phones that may send them. «المكالمة
+  active goals, active commitments, offline items, payments recorded from bank messages and the phones that may send them.
+  Under the AI limits, «التوكنز دي تكفي كام تسجيل ذكي؟» (`admin/src/pages/plans/RecordingReach.tsx`, `adminConsole.recordingReach`)
+  turns each plan's monthly recording tokens into a number of recordings as the admin types, and says when they end
+  before the plan's monthly recording limit and how many tokens would cover it: a reading starts only when what is left
+  covers one reading's reservation (`api/services/recording/read-sentence.ts#ordinaryReadingReserve`, with the saved
+  prompt detail and the plan's reply cap) and is then charged what it used, the average of the last 30 days' finished
+  recordings (`api/services/recording/admission.ts#averageRecordingTokens`) once there are 20 of them, else the
+  reservation itself. «المكالمة
   الصوتية»: the kill switch, per plan whether calls are on, minutes a month, the longest call, the daily cost cap, «تفكير
   أعمق» and the model; the call, coach, thinking-tool, price-tool and memory models; the coach's rollout and test
   accounts; the capacity caps; and `voice.adminStats` for the last day, 7 or 30 days, with no word said in a call.

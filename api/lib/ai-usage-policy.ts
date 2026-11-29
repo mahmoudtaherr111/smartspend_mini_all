@@ -221,6 +221,14 @@ export function resolvePlanMaxPerRequest(
   return parseSafeInt(cfg[`${plan}_max_per_request`], defaults[plan]);
 }
 
+/** The longest reply a recording may take on this plan: Free and Pro share the larger of their caps, Ultra keeps its own. */
+export function recordingOutputCap(cfg: Record<string, string>, plan: PlanId): number {
+  const actualCap = capRequestOutputTokens(plan, "parse", resolvePlanMaxPerRequest(cfg, plan, "parse"));
+  if (plan === "ultra" || actualCap <= 0) return actualCap;
+  const otherPlan = plan === "free" ? "pro" : "free";
+  return Math.max(actualCap, capRequestOutputTokens(otherPlan, "parse", resolvePlanMaxPerRequest(cfg, otherPlan, "parse")));
+}
+
 /** Apply admin cap + hard anti-spike ceiling */
 export function capRequestOutputTokens(
   plan: PlanId,
@@ -282,14 +290,9 @@ export async function getAiBudget(
   const used = options?.recordingBudget?.used ?? await getMonthlyGeneralUsage(user, config);
   const remaining =
     limit > 0 ? Math.max(0, limit - used) : Number.MAX_SAFE_INTEGER;
-  const adminMax = resolvePlanMaxPerRequest(config, plan, channel);
-  const actualCap = capRequestOutputTokens(plan, channel, adminMax);
-  let perRequestMax = actualCap;
-  if (options?.recordingQuality && channel === "parse" && plan !== "ultra" && actualCap > 0) {
-    const otherPlan = plan === "free" ? "pro" : "free";
-    const otherCap = capRequestOutputTokens(otherPlan, channel, resolvePlanMaxPerRequest(config, otherPlan, channel));
-    perRequestMax = Math.max(actualCap, otherCap);
-  }
+  const perRequestMax = options?.recordingQuality && channel === "parse"
+    ? recordingOutputCap(config, plan)
+    : capRequestOutputTokens(plan, channel, resolvePlanMaxPerRequest(config, plan, channel));
   return {
     limit,
     used,

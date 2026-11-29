@@ -18,13 +18,14 @@ import {
   users,
 } from "../db/schema";
 import { ledgerTotalCostUsdSince } from "./lib/ai-ledger";
-import { asPlan, getMonthlyGeneralUsage, parseSafeInt, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
+import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
 import { businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
-import { getRecordingUsage, recordingLimits } from "./services/recording/admission";
+import { averageRecordingTokens, getRecordingUsage, recordingLimits } from "./services/recording/admission";
 import { isAppStoreConfigured, isGooglePlayConfigured } from "./lib/store-billing";
 import { SETTINGS } from "./lib/system-settings-registry";
 import { adminProcedure, moderatorProcedure, router } from "./middleware";
@@ -702,6 +703,26 @@ export const adminConsoleRouter = router({
    * Every setting the server knows (the registry), with its default, so the console can edit any of them. A secret's
    * default is never sent, only whether there is one.
    */
+  /**
+   * What one smart recording costs in tokens, so the plans page can say how many recordings each plan's monthly tokens
+   * allow: the least one reading reserves before the provider answers (with the saved prompt detail and each plan's
+   * reply cap), and what finished recordings were really charged in the last 30 days.
+   */
+  recordingReach: adminProcedure.query(async () => {
+    const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
+    const measured = await averageRecordingTokens(new Date(Date.now() - 30 * 86_400_000));
+    const plans = ["free", "pro", "ultra"] as const;
+    return {
+      promptDetail: settings.understanding_prompt_detail === "compact" ? "compact" as const : "full" as const,
+      reserve: Object.fromEntries(plans.map((plan) =>
+        [plan, ordinaryReadingReserve(settings, recordingOutputCap(settings, plan))])) as Record<(typeof plans)[number], number>,
+      // The limits the server applies to a person with no limit of their own, the code's fallbacks included.
+      limits: Object.fromEntries(plans.map((plan) =>
+        [plan, recordingLimits(settings, { id: 0, type: "local", plan })])) as Record<(typeof plans)[number], ReturnType<typeof recordingLimits>>,
+      measured,
+    };
+  }),
+
   settingsCatalog: adminProcedure.query(() =>
     SETTINGS.map((def) => {
       const value = typeof def.default === "function" ? def.default() : def.default;

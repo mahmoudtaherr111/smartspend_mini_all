@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { classificationLogs, localUsers, recordingRequests, users } from "../../../db/schema";
 import { asPlan, parseSafeInt, resolvePlanTokenLimit } from "../../lib/ai-usage-policy";
 import { businessDateKey, businessDayRange } from "../../lib/app-time";
@@ -64,6 +64,22 @@ async function monthUsage(db: Tx | ReturnType<typeof getDb>, owner: Owner, month
     chargedTokens: Number(row?.chargedTokens ?? 0),
     reservedTokens: Number(row?.reservedTokens ?? 0),
   };
+}
+
+/**
+ * What a finished recording really cost, across every user since `since`: the tokens charged per completed request,
+ * the speech of a voice note included. The console turns a plan's monthly tokens into a number of recordings with it.
+ */
+export async function averageRecordingTokens(since: Date): Promise<{ tokens: number; requests: number }> {
+  const [row] = await getDb().select({
+    tokens: sql<number>`COALESCE(AVG(${recordingRequests.chargedTokens}), 0)`,
+    requests: sql<number>`COUNT(*)`,
+  }).from(recordingRequests).where(and(
+    eq(recordingRequests.status, "done"),
+    gt(recordingRequests.chargedTokens, 0),
+    gte(recordingRequests.createdAt, since),
+  ));
+  return { tokens: Math.round(Number(row?.tokens ?? 0)), requests: Number(row?.requests ?? 0) };
 }
 
 export async function getRecordingUsage(owner: Owner, now = new Date()) {

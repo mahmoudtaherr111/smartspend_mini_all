@@ -140,6 +140,7 @@ models of the console's «تحويل الصوت لكلام» tab.
   counts is the chat, receipts, goals, reports and business suggestions. An admin's reset
   (`admin.resetUserTokens`) stores `user_token_reset_<type>_<id>` as the month and the newest ledger id; for the rest
   of that month only later rows count. Ids, not times, mark it, since the ledger's clock and the server's may differ.
+- A recording's reply cap is `recordingOutputCap`: Free and Pro share the larger of their two caps, Ultra keeps its own.
 - The per-request ceiling is the admin's `<plan>_max_per_request` (or the report, image, goal and `business_max_tokens_<plan>` settings),
   and then a hard ceiling per plan and channel in the code that the admin's value can only lower (including a 2,048-token ceiling on Free for `business` so turning `feature_business_free` on in the console works).
 - The burst guard refuses more than the plan's `burst_limit_per_minute_<plan>` calls of one channel per minute (20, 60

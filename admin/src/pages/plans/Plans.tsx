@@ -4,6 +4,7 @@ import { Button } from "@admin/kit/button";
 import { SettingsEditor } from "../../ui/SettingsEditor";
 import { PageHeader } from "../../ui/states";
 import { PlanMatrix, type Row } from "./PlanMatrix";
+import { RecordingReach } from "./RecordingReach";
 import { VoiceCall } from "./VoiceCall";
 
 const ALL_ON = { free: true, pro: true, ultra: true };
@@ -91,7 +92,8 @@ export function Plans() {
             {open === "features" && <PlanMatrix {...props} title="مميزات كل باقة" rows={FEATURES} note="الميزة المقفولة بتختفي من التطبيق أو بتطلب الترقية." />}
             {open === "limits" && (
               <>
-                <PlanMatrix {...props} title="حدود الذكاء الاصطناعي" rows={AI_LIMITS} note="التوكن حوالي ¾ كلمة. الحدود دي اللي بتحمي التكلفة." />
+                <PlanMatrix {...props} title="حدود الذكاء الاصطناعي" rows={AI_LIMITS} note="الكلام العربي بياخد توكنز أكتر من الإنجليزي: الكلمة حوالي 3 توكنز بتقدير التطبيق. الحدود دي اللي بتحمي التكلفة." />
+                <RecordingReach formData={props.formData} />
                 <PlanMatrix {...props} title="حدود تانية" rows={OTHER_LIMITS} />
               </>
             )}

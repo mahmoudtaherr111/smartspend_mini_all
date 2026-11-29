@@ -895,6 +895,9 @@ model {
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.understanding
+  smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.ai-governance
+  smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.adminConsole.searchPeople -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminConsole.searchPeople -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.adminConsole.settingsCatalog -[uses]-> smartspend.api.modules.platform

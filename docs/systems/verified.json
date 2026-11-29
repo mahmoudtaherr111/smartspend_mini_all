@@ -60,7 +60,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "2f328784b245",
+        "api/admin-console-router.ts": "a782d039d2d7",
         "api/admin-router.ts": "2305f57f40a0",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "5c77cfe36acb",
@@ -72,9 +72,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-29 cb6bec19",
-      "arabic": "94368f5d285b",
-      "arabicChecked": "2026-11-29 cb6bec19"
+      "checked": "2026-11-29 2b64faef",
+      "arabic": "1ff3bacfc6b2",
+      "arabicChecked": "2026-11-29 2b64faef"
     },
     "ai-center": {
       "files": {
@@ -145,7 +145,7 @@
         "api/lib/ai-ledger.ts": "ccf8de3f1eb5",
         "api/lib/ai-pricing.ts": "23f9d247a58d",
         "api/lib/ai-provider-registry.ts": "da1562b6acdf",
-        "api/lib/ai-usage-policy.ts": "718708a3c0ee",
+        "api/lib/ai-usage-policy.ts": "43d84b48519d",
         "api/lib/anthropic-client.ts": "17aa68662180",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
@@ -161,9 +161,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "3185b204f24e"
       },
-      "checked": "2026-11-29 cb6bec19",
-      "arabic": "aecf9e81921a",
-      "arabicChecked": "2026-11-29 cb6bec19"
+      "checked": "2026-11-29 2b64faef",
+      "arabic": "e253c724ee42",
+      "arabicChecked": "2026-11-29 2b64faef"
     },
     "bank-messages": {
       "files": {
@@ -318,10 +318,10 @@
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "47ade427f0d3",
+        "api/services/recording/admission.ts": "cfe0895cfa32",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "04e409708787",
-        "api/services/recording/read-sentence.ts": "80d5aed79d7f",
+        "api/services/recording/read-sentence.ts": "67f6a9fcce57",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "5bc16a4c34f7",
         "api/services/recording/types.ts": "e911683150a6",
@@ -330,9 +330,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 cb6bec19",
-      "arabic": "b685f3b3d471",
-      "arabicChecked": "2026-11-29 1b68638c"
+      "checked": "2026-11-29 2b64faef",
+      "arabic": "11417756f592",
+      "arabicChecked": "2026-11-29 2b64faef"
     },
     "insights": {
       "files": {

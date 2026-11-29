@@ -74,7 +74,8 @@ the reading. The accounting movement and the spending purpose are independent fi
 ### Behind the entry points
 
 - `ai.parseExpense` and `ai.parseVoiceExpense` call `api/services/recording/read-sentence.ts#readSentence`: admission
-  (the plan's parse switch, the daily limit and the token budget, for voice as for text) while the settings and
+  (the plan's parse switch, the daily limit and the token budget, for voice as for text; a reading reserves its whole
+  prompt per route, `readingRouteTokens`, and the console shows what that leaves of each plan's tokens) while the settings and
   `loadReadingContext` load; `understand`; the cost recorded as every parse records it; one slim
   `classification_logs` row whose `finalResult` holds the items with their reading; and, for a question, one
   `pending_clarifications` row found by its own insert id. When no provider can read the sentence the person is
