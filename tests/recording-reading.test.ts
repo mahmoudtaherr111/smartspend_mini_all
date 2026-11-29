@@ -15,6 +15,9 @@ import { chatRouter } from "../api/chat-router";
 import { settleMatchedPayment } from "../api/services/coach/cashflows";
 import { sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
 import { createLedgerEntry } from "../api/services/ledger-writer";
+import { understand } from "../api/lib/understanding/engine";
+import { assembleContext } from "../api/lib/understanding/reading-context";
+import type { LlmRoute } from "../api/lib/llm-router";
 import { seasonRange } from "../api/lib/seasons";
 import type { ParseResponse } from "../api/services/recording/types";
 import { addDays } from "../api/services/coach/schedule";
@@ -325,6 +328,49 @@ describe("chat recording writes", () => {
       invalidateSettingsCache();
     }
   });
+
+  itWithDatabase("routes a natural mixed purchase and its named amount reply through the same chat booking", async () => {
+    const [previous] = await db.select().from(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+    await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const text = "ركبت تاكسي بـ٨٠ وجبت دوا مش فاكر بكام";
+      const missing = "جبت دوا مش فاكر بكام";
+      const missingId = randomUUID();
+      const taxi = { amount: 80, type: "expense", category: "مواصلات", subCategory: "تاكسي",
+        reading: { category: "transport", sub: "ride_apps", kind: "spending", flow: "out" } };
+      const classificationLogId = await readingLog(text, [taxi]);
+      await db.update(classificationLogs).set({ reasoningTraceLight: { chatRecording: true,
+        partialBooking: { businessId: null, missing: [{ clause: missing, itemId: missingId }] },
+      } }).where(and(eq(classificationLogs.id, classificationLogId), eq(classificationLogs.userId, user.userId),
+        eq(classificationLogs.userType, user.userType)));
+      const reader = vi.mocked(readSentence);
+      reader.mockResolvedValueOnce({ decision: "review", partialReady: true, classificationLogId,
+        items: [taxi], trace: { totalTokens: 0 }, model: "fixture",
+      } as ParseResponse);
+      const first = await chat.sendMessage({ message: text, clientTurnId: randomUUID() });
+      expect(first.response).toContain(missing);
+      expect(await myLedger()).toMatchObject([{ amount: "80.00" }]);
+
+      const med = { amount: 120, type: "expense", category: "صحة", subCategory: "صيدلية", readingItemId: missingId,
+        reading: { category: "health", sub: "pharmacy", kind: "spending", flow: "out" } };
+      const replyLog = await readingLog("الدوا كان ١٢٠", [med]);
+      reader.mockResolvedValueOnce({ decision: "auto_save", classificationLogId: replyLog, items: [med],
+        trace: { totalTokens: 0 }, model: "fixture",
+      } as ParseResponse);
+      const answer = { message: "الدوا كان ١٢٠", conversationId: first.conversationId, clientTurnId: randomUUID() };
+      const result = await chat.sendMessage(answer);
+      expect(result.response).toContain("سجّلت عملية.");
+      expect((await chat.sendMessage(answer)).response).toEqual(result.response);
+      expect((await myLedger()).map(row => Number(row.amount)).sort((x, y) => x - y)).toEqual([80, 120]);
+      expect(reader).toHaveBeenCalledTimes(2);
+    } finally {
+      if (previous) await db.update(systemSettings).set({ value: previous.value }).where(eq(systemSettings.key, previous.key));
+      else await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+      invalidateSettingsCache();
+    }
+  });
 });
 
 describe("saving what a reading read (docs/decisions/0052-understanding-engine.md)", () => {
@@ -560,6 +606,82 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     const report = await ledger.getSeasonSpending({ year: 2026, season: "ramadan" });
     expect(report).toMatchObject({ total: 263, count: 2, previous: { total: 263 } });
     expect(report.byCategory).toContainEqual({ category: "صحة", amount: -237, count: 1 });
+  });
+
+  itWithDatabase("writes no draft for a superseded amount, then books the fresh statement exactly once", async () => {
+    await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" })
+      .onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const actual = await vi.importActual<typeof import("../api/services/recording/read-sentence")>("../api/services/recording/read-sentence");
+      const owner = { id: user.userId, type: "local" as const, plan: "free" };
+      const route: LlmRoute = { slug: "fixture", model: "fixture", protocol: "openai", priority: 0, baseUrl: "", apiKey: "fixture" };
+      const fixtureReading = (amount: number) => ({
+        loadContext: async () => assembleContext({ today, weekday: "Sunday" }),
+        resolveRoutes: async () => [route],
+        understand: (input: Parameters<typeof understand>[0]) => understand(input, {
+          execute: async () => ({
+            text: JSON.stringify({
+              events: [{ quote: input.text, amount, kind: "spending", flow: "out", category: "transport",
+                sub: "ride_apps", what: "تاكسي", person: "", person_role: "none", person_relation: "",
+                commitment: "", installments: 0, wallet: "", date: "", doubt: "none" }],
+              ignored: [], numbers: [], ask: "", ask_about: "none",
+            }),
+            route, promptTokens: 1, completionTokens: 1, cachedTokens: 0, totalTokens: 2, latencyMs: 1,
+            attempts: [], attemptTotals: { promptTokens: 1, completionTokens: 1, cachedTokens: 0, totalTokens: 2 },
+            degradedSchema: false,
+          }),
+        }),
+      });
+
+      const blocked = await actual.readSentence({
+        user: owner, text: "دفعت 50 لأ قصدي 150 للتاكسي", channel: "text", requestKey: recordingKey("parse:text", "superseded"),
+      }, fixtureReading(50));
+      expect(blocked).toMatchObject({ decision: "clarify", restateSentence: true, items: [] });
+      expect(blocked.clarificationId).toBeDefined();
+      const rows = () => db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+      expect(await rows()).toHaveLength(0);
+
+      const reader = vi.mocked(readSentence);
+      reader.mockImplementationOnce(input => actual.readSentence(input, fixtureReading(150)));
+      const answer = { clarificationId: blocked.clarificationId!, answer: "دفعت 150 للتاكسي" };
+      const saved = await ledger.answerClarification(answer);
+      expect(reader).toHaveBeenCalledWith(expect.objectContaining({ text: answer.answer }));
+      expect(await ledger.answerClarification(answer)).toMatchObject({ saved: saved.saved, savedCount: 1 });
+      expect(await rows()).toMatchObject([{ amount: "150.00" }]);
+      const [rollup] = await db.select().from(expenseDailyRollups).where(and(
+        eq(expenseDailyRollups.userId, user.userId), eq(expenseDailyRollups.userType, user.userType),
+      ));
+      expect(rollup.expense).toBe("150.00");
+    } finally {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+      invalidateSettingsCache();
+    }
+  });
+
+  itWithDatabase("rejects confirmation of an older stored draft that conflicts with the spoken amount", async () => {
+    const item = { ...schoolReading(null), reviewReasons: ["amount_outside_quote"] };
+    const [question] = await db.insert(pendingClarifications).values({
+      ...user, originalText: "دفعت 50 للمدرسة", question: "أكد اكتب احفظ", status: "pending",
+      contextData: { recordingEngine: "understanding", awaitingReadingReview: true, items: [item] },
+    });
+    await expect(ledger.answerClarification({ clarificationId: Number(question.insertId), answer: "احفظ" }))
+      .rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    const rows = await db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+    expect(rows).toHaveLength(0);
+  });
+
+  itWithDatabase("does not offer an installment amount when the recording needs a fresh statement", async () => {
+    const commitment = await school();
+    const text = "دفعت قسط مدرسة الأولاد";
+    await expect(commitments.forSentence({ text })).resolves.toMatchObject({ cashflowId: commitment.id, amount: 5000 });
+    await expect(commitments.forSentence({ text: `لو ${text}` })).resolves.toBeNull();
+    await expect(commitments.forSentence({ text: `${text} 120` })).resolves.toBeNull();
+    await db.insert(pendingClarifications).values({
+      ...user, originalText: text, question: "اكتب العملية كاملة", status: "pending",
+      contextData: { recordingEngine: "understanding", restateSentence: true },
+    });
+    await expect(commitments.forSentence({ text })).resolves.toBeNull();
   });
 
   itWithDatabase("keeps an explicit purpose edit even when both leaves have the same old filing", async () => {

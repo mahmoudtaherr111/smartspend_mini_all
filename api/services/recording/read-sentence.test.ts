@@ -255,7 +255,7 @@ describe("each outcome", () => {
       userId: 31, userType: "local", originalText: "دفعت مصاريف المدرسة 6500", parsedBy: "ai", decision: "auto_save", confidence: 100,
       classificationVersion: READING_LOG_VERSION, inputChannel: "text", needsFollowup: false, modelUsed: "alpha-1", tokensUsed: 1020,
     });
-    expect(READING_LOG_VERSION).toMatch(/^u\d+-p\d+-t[\d.]+$/);
+    expect(READING_LOG_VERSION).toMatch(/^u\d+-p\d+-t[\d.]+-r\d+$/);
     expect(READING_LOG_VERSION.length).toBeLessThanOrEqual(20);
     expect(row.finalResult).toEqual(result.items);
     const trace = row.reasoningTraceLight as Record<string, unknown>;
@@ -295,6 +295,33 @@ describe("each outcome", () => {
     const followUp = await readSentence({ user, text: "t", channel: "text", openClarification: false }, deps(ask));
     expect(followUp).toMatchObject({ decision: "clarify", clarificationQuestion: "؟" });
     expect(followUp.clarificationId).toBeUndefined();
+    expect(clarificationRow()).toBeUndefined();
+  });
+
+  it("keeps blocked amounts out of draft and save responses on text and voice", async () => {
+    for (const channel of ["text", "voice"] as const) {
+      const text = "لو دفعت 300 نت";
+      const result = await readSentence({ user, text, channel }, deps(understanding({
+        outcome: "ask", question: "اكتب العملية كاملة", restateSentence: true, events: [
+          ev({ quote: text, amount: 300, flags: ["non_transaction_evidence"] }),
+        ],
+        reasons: ["financial_evidence_required", "non_transaction_evidence"],
+      })));
+      expect(result).toMatchObject({ decision: "clarify", restateSentence: true, items: [] });
+      const question = h.inserts.findLast(row => row.table === pendingClarifications)?.values;
+      expect(question).toMatchObject({ originalText: text, contextData: { restateSentence: true, items: [] } });
+      const log = h.inserts.findLast(row => row.table === classificationLogs)?.values;
+      expect(log?.finalResult).toEqual([]);
+    }
+  });
+
+  it("returns an explanation without creating a pending question when nothing happened", async () => {
+    const result = await readSentence({ user, text: "لسه هدفع 500", channel: "text" }, deps(understanding({
+      outcome: "ask", question: "دي حاجة لسه هتحصل", restateSentence: true, events: [],
+      reasons: ["nothing:planned"],
+    })));
+    expect(result).toMatchObject({ decision: "clarify", noticeOnly: true, items: [] });
+    expect(result.clarificationId).toBeUndefined();
     expect(clarificationRow()).toBeUndefined();
   });
 

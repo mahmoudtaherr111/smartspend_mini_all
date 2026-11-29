@@ -22,7 +22,7 @@ import { MAX_EVENTS, parseReply, READING_CONTRACT_VERSION, READING_SCHEMA, type 
 import { guardReading, type GuardedEvent } from "./guard";
 import { foldForMatch, numberMentions } from "./numbers";
 import { mentionsForeignCurrency, EGP_RESTATEMENT } from "./currency";
-import { decide, DEFAULT_POLICY, type PolicySettings } from "./policy";
+import { decide, DEFAULT_POLICY, RECORDING_POLICY_VERSION, type PolicySettings } from "./policy";
 import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, PROMPT_VERSION } from "./prompt";
 import { numberSetting, toGuardContext, toPolicyFacts, toPromptContext, type ReadingContext } from "./reading-context";
 
@@ -67,6 +67,7 @@ export interface Understanding {
   outcome: "save" | "show" | "ask";
   question?: string;
   askAbout?: AskAbout;
+  restateSentence?: true;
   events: UnderstoodEvent[];
   ignored: Reading["ignored"];
   numbers: Reading["numbers"];
@@ -75,7 +76,7 @@ export interface Understanding {
   /** "none": answered without a model, because there was nothing to read. */
   source: "model" | "none";
   usage: UnderstandingUsage;
-  versions: { contract: string; prompt: string; taxonomy: string };
+  versions: { contract: string; prompt: string; taxonomy: string; policy?: string };
   /** Parse repairs and provider-reply problems, for the trace. Never content. */
   problems: string[];
 }
@@ -95,7 +96,7 @@ export class UnderstandingUnavailableError extends Error {
   }
 }
 
-export const VERSIONS = { contract: READING_CONTRACT_VERSION, prompt: PROMPT_VERSION, taxonomy: TAXONOMY_VERSION } as const;
+export const VERSIONS = { contract: READING_CONTRACT_VERSION, prompt: PROMPT_VERSION, taxonomy: TAXONOMY_VERSION, policy: RECORDING_POLICY_VERSION } as const;
 
 /** Keep whole sentences. Decimal points and short pauses never split a financial clause. */
 export function recordingChunks(text: string): string[] {
@@ -205,7 +206,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
     const numbers: Reading["numbers"] = [];
     const unresolved = () => ({
       ...answeredWithoutModel("محتاجين نقسم الحكاية عشان المبالغ تفضل مع عملياتها. ابعت كل مجموعة لوحدها، ولسه ما سجّلناش حاجة.", "long_reading_unresolved"),
-      source: "model" as const, usage,
+      source: "model" as const, usage, restateSentence: true as const,
     });
     for (const chunk of chunks) {
       let part: Understanding;
@@ -311,7 +312,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
     // Keep the entire sentence together so a mixed-currency purchase cannot be partly saved.
     if (guarded.events.some(event => event.amount > 0) && mentionsForeignCurrency(text)) {
       return {
-        outcome: "ask", question: EGP_RESTATEMENT, askAbout: "amount",
+        outcome: "ask", question: EGP_RESTATEMENT, askAbout: "amount", restateSentence: true,
         events: [], ignored: guarded.ignored, numbers: guarded.numbers, reasons: ["foreign_currency"],
         source: "model", usage, versions: { ...VERSIONS }, problems,
       };
@@ -340,6 +341,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
       outcome: verdict.outcome,
       ...(verdict.question !== undefined ? { question: verdict.question } : {}),
       ...(verdict.askAbout !== undefined ? { askAbout: verdict.askAbout } : {}),
+      ...(verdict.restateSentence ? { restateSentence: true } : {}),
       events,
       ignored: guarded.ignored,
       numbers: guarded.numbers,

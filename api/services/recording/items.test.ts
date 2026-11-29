@@ -86,7 +86,7 @@ describe("toParsedItem", () => {
 
 describe("toParsedItems", () => {
   it("leaves out events without an amount", () => {
-    const items = toParsedItems({ events: [event(), event({ amount: 0, reasons: ["amount_missing"] })], reasons: ["amount_missing"] }, ctx);
+    const items = toParsedItems({ outcome: "show", events: [event(), event({ amount: 0, reasons: ["amount_missing"] })], reasons: ["amount_missing"] }, ctx);
     expect(items[0]).toMatchObject({ needsReview: true, reviewReasons: ["amount_missing"] });
     expect(items).toHaveLength(1);
   });
@@ -151,6 +151,18 @@ describe("splitMissingAmounts", () => {
       expect(splitMissingAmounts(reading({ reasons: ["amount_missing", reason] }), context)).toBeNull();
     },
   );
+
+  it("allows the independently witnessed split when the model asks for just the missing amount", () => {
+    const result = splitMissingAmounts(reading({
+      askAbout: "amount", question: "الدوا كان بكام؟", reasons: ["amount_missing", "model_asked"],
+    }), context);
+    expect(result?.ready.map(item => item.amount)).toEqual([ready.amount]);
+    expect(result?.missing).toEqual([missing.quote]);
+  });
+
+  it("never exposes an unsuccessful reading's proposed amounts as ledger items", () => {
+    expect(toParsedItems({ outcome: "ask", events: [ready], reasons: ["financial_evidence_required"] }, ctx)).toEqual([]);
+  });
 
   it("keeps the whole reading together when a ready or missing event needs a second decision", () => {
     const doubtfulReady = { ...ready, doubt: "category", flags: ["model_doubt:category"], reasons: ["model_doubt:category"] } satisfies UnderstoodEvent;

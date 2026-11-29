@@ -53,6 +53,7 @@ import {
 import { loadReadingLogItems } from "./services/recording/reading-log";
 import { readSentence } from "./services/recording/read-sentence";
 import { recordingKey, recordingPayloadDigest } from "./services/recording/admission";
+import { needsRecordingRestatement } from "./lib/understanding/policy";
 import { labelsFromColumns, matchLogItem, movementKindFor, readingItemFor, storedReadingItemId, readingOf, savedAsRead, savedPurposeLabels, withReadingMetadata } from "./services/recording/saved-reading";
 import type { PurposeLabels } from "./services/recording/types";
 
@@ -191,6 +192,7 @@ type ClarifiedItem = {
   person_relationship?: string;
   /** What the understanding engine read, on items it produced. */
   reading?: unknown;
+  reviewReasons?: string[];
   readingItemId?: string;
 };
 
@@ -238,6 +240,11 @@ export async function saveClarifiedItems(
   },
 ): Promise<SavedEntry[]> {
   const owner = { userId: options.userId, userType: options.userType };
+  if (options.fromReading && items.some(item =>
+    needsRecordingRestatement([...(item.reviewReasons ?? []), ...(readingOf(item.reading)?.flags ?? [])]),
+  )) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "التسجيل محتاج كلام جديد أوضح. اكتب العملية كاملة بالمبلغ." });
+  }
   const saved: SavedEntry[] = [];
   for (const item of items) {
     const references = await resolveExpenseReferences(

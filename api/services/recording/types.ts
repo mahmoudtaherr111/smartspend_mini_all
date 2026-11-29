@@ -64,7 +64,7 @@ export interface UnderstandingTrace {
   financeContextSource: "none";
   hallucinationRisk: "low" | "medium" | "high";
   routing: null;
-  versions: { contract: string; prompt: string; taxonomy: string };
+  versions: { contract: string; prompt: string; taxonomy: string; policy?: string };
   stt?: { model: string; tokensUsed: number; durationSeconds: number };
 }
 
@@ -77,7 +77,9 @@ export interface ParseResponse {
   decision: ParseDecision;
   overallConfidence: number;
   clarificationQuestion?: string;
-  /** The next reply replaces the sentence (an EGP restatement), instead of supplying a missing detail. */
+  /** There is no financial event to finish and no pending question was opened. */
+  noticeOnly?: true;
+  /** The next reply replaces the sentence instead of supplying a detail to the original. */
   restateSentence?: boolean;
   clarificationId?: number;
   processingTimeMs: number;

@@ -10,12 +10,12 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | **none** | — | — | 2 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-11-29 26f8bf03 | 2026-11-29 26f8bf03 | **none** | — | — | 2 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-11-28 220062fb | 2026-11-28 220062fb | 8 | — | — | 5 | 1 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-11-28 220062fb | 2026-11-28 220062fb | 10 | — | — | 4 | 2 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-11-28 220062fb | 2026-11-28 220062fb | 6 | — | — | 2 | 2 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-11-29 26f8bf03 | 2026-11-29 26f8bf03 | 10 | — | — | 4 | 2 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-11-29 26f8bf03 | 2026-11-29 26f8bf03 | 6 | — | — | 2 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 9 | — | 2 | 3 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 11 | — | 1 | 10 | 1 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-11-29 26f8bf03 | 2026-11-29 26f8bf03 | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-28 220062fb | 2026-11-28 220062fb | 4 | — | — | 3 | 1 |
@@ -50,7 +50,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 ### Gaps (50)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
-- Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require review. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
+- Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
 - `ai.learnWord`, `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a corrected category is learned by `expense.update` through `recordCorrection`, not by `ai.learnWord`), and The website has no receipt capture. (People a recording names become contacts when the entry is saved, as for typed text; voice seconds are counted per Cairo calendar month, `voiceMonth` in `api/services/entitlements/voice.ts`.)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)

@@ -148,6 +148,11 @@ export async function parseReceiptWithVision(
 }
 
 const cents = (amount: number): number => Math.round(amount * 100);
+const RECEIPT_TOTAL_ONLY = new Set([
+  "financial_evidence_required", "number_unaccounted", "number_role_unverified", "total_mismatch", "total_incomplete",
+  "events_dropped", "action_unaccounted", "overlapping_events", "duplicate_event",
+  "amount_outside_quote", "amount_not_in_text", "amount_has_non_money_role", "derivation_unverified",
+]);
 
 /** The reader gets the literal OCR, with the final total independently tied to its printed span. */
 export function validatedReceiptEvidence(vision: VisionReceiptResult): { receipt: ReceiptParseResult; text: string } | null {
@@ -169,7 +174,11 @@ export function validatedReceiptEvidence(vision: VisionReceiptResult): { receipt
 /** A receipt is one transaction. Components must account for its total before they can file the full amount. */
 export function reconcileReceiptReading(receipt: ReceiptParseResult, reading: Understanding): ReceiptParseResult | null {
   const events = reading.events;
-  if (reading.outcome === "ask" || !events.length) return null;
+  if (!events.length) return null;
+  // Vision already tied the receipt total to a printed span. If the text reader
+  // could not reconcile the components, offer only that independent total for review.
+  if (reading.outcome === "ask" && (!reading.reasons.includes("financial_evidence_required") ||
+      !reading.reasons.every(reason => RECEIPT_TOTAL_ONLY.has(reason)))) return null;
   const kind = receipt.type === "expense" ? "spending" : "income";
   if (events.some((event) => event.kind !== kind)) return null;
 

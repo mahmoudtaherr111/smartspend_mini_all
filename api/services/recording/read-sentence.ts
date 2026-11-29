@@ -35,6 +35,7 @@ import { READING_CONTRACT_VERSION, READING_SCHEMA } from "../../lib/understandin
 import { recordingChunks, outputTokensFor, understand, UnderstandingUnavailableError, type Understanding, type UnderstandingUsage } from "../../lib/understanding/engine";
 import type { LlmAttempt, LlmRoute } from "../../lib/llm-router";
 import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerprint } from "../../lib/understanding/prompt";
+import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
 import { toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
@@ -92,8 +93,8 @@ export interface ReadSentenceDeps {
   resolveRoutes?: typeof resolveUnderstandingRoutes;
 }
 
-/** `u<contract>-p<prompt>-t<taxonomy>`: exactly what read the sentence, in the log's version column. */
-export const READING_LOG_VERSION = `u${READING_CONTRACT_VERSION}-${promptFingerprint()}`;
+/** The model contract, prompt, taxonomy and decision policy in the log's version column. */
+export const READING_LOG_VERSION = `u${READING_CONTRACT_VERSION}-${promptFingerprint()}-r${RECORDING_POLICY_VERSION}`;
 
 const planOf = (user: SentenceUser) => user.plan || "free";
 
@@ -381,7 +382,8 @@ async function readWithReservation(
   const decision = decisionOf(understanding.outcome, input.skipClarification);
   const overallConfidence = overallConfidenceOf(decision, items);
   const question = decision === "clarify" ? understanding.question || "ممكن توضح أكتر؟" : undefined;
-  const restateSentence = understanding.reasons.includes("foreign_currency");
+  const noticeOnly = understanding.reasons.some(reason => reason.startsWith("nothing:"));
+  const restateSentence = understanding.restateSentence;
   const processingTimeMs = Date.now() - startedAt;
 
   await recordSpend(user, input, spendOf(understanding.usage), { decision, itemCount: items.length, source: understanding.source });
@@ -434,7 +436,7 @@ async function readWithReservation(
     if (!classificationLogId) throw new Error("Recording insert did not return an id");
 
     let clarificationId: number | undefined;
-    if (question && input.openClarification !== false) {
+    if (question && !noticeOnly && input.openClarification !== false) {
       const [pending] = await tx
         .insert(pendingClarifications)
         .values({
@@ -466,6 +468,7 @@ async function readWithReservation(
       decision,
       overallConfidence,
       ...(question !== undefined ? { clarificationQuestion: question } : {}),
+      ...(noticeOnly ? { noticeOnly: true } : {}),
       ...(restateSentence ? { restateSentence: true } : {}),
       ...(clarificationId !== undefined ? { clarificationId } : {}),
       processingTimeMs,

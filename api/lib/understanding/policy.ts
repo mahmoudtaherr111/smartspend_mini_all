@@ -3,8 +3,9 @@
  *
  * There is no confidence number here. An event is clean when every check of the guard
  * passed and the model raised no doubt; a clean event of a familiar kind and an ordinary
- * size is saved, with what was saved said out loud and an undo. Anything else is shown
- * first. A question is asked only when nothing can be recorded without the answer.
+ * size is saved, with what was saved said out loud and an undo. A supported proposal can
+ * be shown for review. Conflicting financial evidence needs a fresh statement before it
+ * can become a proposal.
  *
  * The rules are settings (`understanding_*`), so what counts as "ordinary" is tuned from
  * measurements, not from a deploy.
@@ -12,7 +13,9 @@
  * Why: docs/decisions/0052-understanding-engine.md.
  */
 import type { AskAbout, IgnoredReason } from "./contract";
-import type { GuardedEvent, GuardedReading } from "./guard";
+import type { EventFlag, GuardedEvent, GuardedReading, ReplyFlag } from "./guard";
+
+export const RECORDING_POLICY_VERSION = "2";
 
 export type Outcome = "save" | "show" | "ask";
 
@@ -51,6 +54,8 @@ export interface Verdict {
   /** The question, when the outcome is `ask`. */
   question?: string;
   askAbout?: AskAbout;
+  /** Replaces the original sentence when answered, including on another channel. */
+  restateSentence?: true;
   /** Parallel to the reading's events. */
   events: EventVerdict[];
   /** Reasons that belong to the whole reading. */
@@ -80,14 +85,77 @@ function eventReasons(event: GuardedEvent, facts: PolicyFacts, settings: PolicyS
   return reasons;
 }
 
+const INCOMPLETE_GROUP = new Set<ReplyFlag>([
+  "total_mismatch", "total_incomplete", "events_dropped", "action_unaccounted", "number_unaccounted",
+  "number_role_unverified", "ignored_quote_unverified", "overlapping_events",
+]);
+const AMOUNT_CONFLICT = new Set<EventFlag>([
+  "amount_not_in_text", "amount_outside_quote", "amount_has_non_money_role",
+  "amount_out_of_range", "derivation_unverified", "superseded_amount",
+]);
+const NOT_A_TRANSACTION = new Set<EventFlag>([
+  "local_negation_disagrees", "reported_quote", "non_transaction_evidence", "quote_not_in_text",
+]);
+
+const RESTATEMENT_REASONS = new Set<string>([
+  ...INCOMPLETE_GROUP, ...AMOUNT_CONFLICT, ...NOT_A_TRANSACTION,
+  "personal_share_missing", "duplicate_event", "flow_impossible", "nature_conflicts_with_evidence",
+  "kind_category_mismatch", "date_invalid", "date_unverified", "person_unverified",
+  "model_doubt:flow", "model_doubt:kind", "model_doubt:date", "model_doubt:amount", "model_doubt:split",
+]);
+
+/** Previously stored drafts use the same no-confirm boundary as today's readings. */
+export function needsRecordingRestatement(reasons: readonly string[]): boolean {
+  return reasons.some(reason => RESTATEMENT_REASONS.has(reason));
+}
+
+function requiredRestatement(reading: GuardedReading): { question: string; askAbout?: AskAbout } | undefined {
+  const flags = new Set(reading.events.flatMap((event) => event.flags));
+  if (reading.flags.includes("total_mismatch") || reading.flags.includes("total_incomplete") ||
+      reading.flags.includes("overlapping_events") || flags.has("duplicate_event")) {
+    return { question: "المبالغ أو البنود مش راكبة مع بعض. اكتب العملية كاملة من جديد، وكل بند ومبلغه الفعلي.", askAbout: "amount" };
+  }
+  if ([...NOT_A_TRANSACTION].some(flag => flags.has(flag))) {
+    return { question: "مش واضح إن دي عملية حصلت ليك. لو فيه حركة تمت، اكتب العملية كاملة والغرض والمبلغ." };
+  }
+  if (flags.has("personal_share_missing")) {
+    return { question: "اكتب العملية كاملة بالمبلغ اللي دفعته من حصتك.", askAbout: "amount" };
+  }
+  if (flags.has("flow_impossible") || flags.has("nature_conflicts_with_evidence") ||
+      flags.has("kind_category_mismatch") || flags.has("model_doubt:flow") || flags.has("model_doubt:kind")) {
+    return { question: "اكتب العملية كاملة، وهل الفلوس خرجت منك ولا دخلت لك، وإيه السبب؟", askAbout: "flow" };
+  }
+  if (flags.has("date_invalid") || flags.has("date_unverified") || flags.has("model_doubt:date")) {
+    return { question: "تاريخ العملية مش واضح. اكتب العملية كاملة باليوم والمبلغ." };
+  }
+  if (flags.has("person_unverified")) {
+    return { question: "اسم الشخص مش واضح. اكتب العملية كاملة واسم الشخص لو هو طرف فيها.", askAbout: "person" };
+  }
+  if ([...AMOUNT_CONFLICT].some(flag => flags.has(flag)) ||
+      reading.events.some(event => event.amount > 0 && event.doubt === "amount")) {
+    return { question: "مبلغ العملية مش واضح. اكتب العملية كاملة بالمبلغ اللي اتدفع فعلاً.", askAbout: "amount" };
+  }
+  if (reading.flags.some(flag => INCOMPLETE_GROUP.has(flag)) || flags.has("model_doubt:split")) {
+    return { question: "في جزء من الكلام أو رقم لسه مش واضح. اكتب العملية كاملة، وكل بند ومبلغه.", askAbout: "amount" };
+  }
+}
+
 export function decide(reading: GuardedReading, facts: PolicyFacts, settings: PolicySettings = DEFAULT_POLICY): Verdict {
   const saveable = reading.events.filter((event) => event.amount > 0);
+  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings) }));
+  const restatement = requiredRestatement(reading);
+  if (restatement) {
+    return {
+      outcome: "ask", ...restatement, restateSentence: true, events,
+      reasons: [...new Set(["financial_evidence_required", ...reading.flags, ...reading.events.flatMap(event => event.flags)])],
+    };
+  }
 
   // Nothing to record: say why, or pass on the model's one question.
   if (saveable.length === 0) {
     const missingAmount = reading.events.find((event) => !(event.amount > 0));
     if (reading.ask) {
-      return { outcome: "ask", question: reading.ask, askAbout: reading.askAbout, events: [], reasons: ["model_asked"] };
+      return { outcome: "ask", question: reading.ask, askAbout: reading.askAbout, events, reasons: ["model_asked"] };
     }
     if (missingAmount) {
       const what = missingAmount.what || missingAmount.quote;
@@ -95,15 +163,14 @@ export function decide(reading: GuardedReading, facts: PolicyFacts, settings: Po
         outcome: "ask",
         question: what ? `«${what}» كان بكام؟` : "المبلغ كان كام؟",
         askAbout: "amount",
-        events: [],
+        events,
         reasons: ["amount_missing"],
       };
     }
     const why = reading.ignored[0]?.why ?? "empty";
-    return { outcome: "ask", question: NOTHING_TO_RECORD[why], askAbout: "none", events: [], reasons: [`nothing:${why}`] };
+    return { outcome: "ask", question: NOTHING_TO_RECORD[why], askAbout: "none", restateSentence: true, events, reasons: [`nothing:${why}`] };
   }
 
-  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings) }));
   const reasons: string[] = [...reading.flags];
   if (reading.events.some((event) => !(event.amount > 0))) reasons.push("amount_missing");
   if (reading.ask) reasons.push("model_asked");

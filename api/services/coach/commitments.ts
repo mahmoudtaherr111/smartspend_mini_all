@@ -20,6 +20,7 @@ import {
   expenses,
   ledgerCommitmentJobs,
   installmentPlans,
+  pendingClarifications,
   scheduledCashflows,
   subscriptionCatalog,
   userContacts,
@@ -49,6 +50,8 @@ import {
 } from "./cashflows";
 import { logoOf } from "../../lib/capture/brand-logos";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
+import { isOwnRecordedNarration } from "../ai-kernel/recording-intent";
+import { numberMentions } from "../../lib/understanding/numbers";
 import { addDays, isCalendarDay, occurrences, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
 const log = createLogger("commitments");
@@ -860,6 +863,15 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
  * date, so the app offers one button that records and links it. Null when no single commitment is named strongly.
  */
 export async function commitmentForSentence(user: CoachUser, text: string) {
+  // This shortcut supplies an amount from the schedule. A contradicted reading
+  // or an amount the user already stated must go through normal confirmation.
+  if (!isOwnRecordedNarration(text) || numberMentions(text).length) return null;
+  const [mustRestate] = await db.select({ id: pendingClarifications.id }).from(pendingClarifications).where(and(
+    eq(pendingClarifications.userId, user.userId), eq(pendingClarifications.userType, user.userType),
+    eq(pendingClarifications.status, "pending"), eq(pendingClarifications.originalText, text),
+    sql`JSON_UNQUOTE(JSON_EXTRACT(${pendingClarifications.contextData}, '$.restateSentence')) = 'true'`,
+  )).limit(1);
+  if (mustRestate) return null;
   const rows = (await loadCommitments(user)).filter((row) => row.status === "active");
   if (!rows.length) return null;
   const words = new Set(matchTokens(text));

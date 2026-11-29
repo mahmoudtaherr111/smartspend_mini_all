@@ -108,7 +108,7 @@ describe("understand", () => {
       stored: { category: "فواتير", subCategory: "إنترنت", type: "expense" },
     });
     expect(result.usage).toMatchObject({ servedBy: "alpha", model: "alpha-model", promptTokens: 100, completionTokens: 50, totalTokens: 150, degradedSchema: false });
-    expect(result.versions).toEqual({ contract: expect.any(String), prompt: expect.any(String), taxonomy: expect.any(String) });
+    expect(result.versions).toEqual({ contract: expect.any(String), prompt: expect.any(String), taxonomy: expect.any(String), policy: expect.any(String) });
 
     const [routes, req] = execute.mock.calls[0];
     expect(routes).toEqual([A, B, C]);
@@ -117,23 +117,23 @@ describe("understand", () => {
     expect(req.userPrompt.split("\n").at(-1)).toBe("SENTENCE: «دفعت 300 نت»");
   });
 
-  it("shows a reading that leaves a number of the sentence unaccounted for", async () => {
+  it("asks for a reading that leaves an amount unaccounted for", async () => {
     const execute = scripted(() => response(A, replyOf([
       ev({ quote: "دفعت 100 مواصلات", amount: 100, category: "transport", sub: "other", what: "مواصلات" }),
     ])));
     const result = await understand(input("دفعت 100 مواصلات و 150 اكل"), { execute });
-    expect(result.outcome).toBe("show");
+    expect(result).toMatchObject({ outcome: "ask", restateSentence: true });
     expect(result.reasons).toContain("number_unaccounted");
   });
 
-  it("requires review for partially dropped model replies even if no number is missing", async () => {
+  it("requires a fresh statement for partially dropped model replies", async () => {
     const execute = scripted(() => response(A, replyOf([
       ev({ quote: "دفعت 300 نت", amount: 300, category: "bills", sub: "internet_landline" }),
       null,
       { quote: "دفعت 300 نت", amount: 300, category: "bills", sub: "internet_landline", flow: "out" },
     ])));
     const result = await understand(input("دفعت 300 نت"), { execute });
-    expect(result.outcome).toBe("show");
+    expect(result).toMatchObject({ outcome: "ask", restateSentence: true });
     expect(result.events).toHaveLength(1);
     expect(result.reasons).toContain("events_dropped");
   });

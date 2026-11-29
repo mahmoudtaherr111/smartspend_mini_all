@@ -82,7 +82,8 @@ export function toParsedItem(event: UnderstoodEvent, ctx: ItemContext, sentenceR
   return item;
 }
 
-export function toParsedItems(understanding: Pick<Understanding, "events" | "reasons">, ctx: ItemContext): RecordedItem[] {
+export function toParsedItems(understanding: Pick<Understanding, "outcome" | "events" | "reasons">, ctx: ItemContext): RecordedItem[] {
+  if (understanding.outcome === "ask") return [];
   return understanding.events.filter((event) => event.amount > 0).map((event) => toParsedItem(event, ctx, understanding.reasons));
 }
 
@@ -113,7 +114,8 @@ export function splitMissingAmounts(
   if (
     understanding.outcome !== "show" || understanding.source !== "model" ||
     understanding.usage.degradedSchema || understanding.problems.length ||
-    !understanding.reasons.includes("amount_missing") || understanding.reasons.some((reason) => reason !== "amount_missing") ||
+    !understanding.reasons.includes("amount_missing") ||
+    understanding.reasons.some(reason => reason !== "amount_missing" && !(reason === "model_asked" && understanding.askAbout === "amount")) ||
     (understanding.askAbout !== undefined && understanding.askAbout !== "amount") ||
     (understanding.question && understanding.askAbout !== "amount")
   ) return null;

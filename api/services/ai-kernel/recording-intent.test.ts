@@ -8,6 +8,8 @@ describe("chat recording intent", () => {
     "صرفت ٣٥ جنيه ع الفطار",
     "امبارح انا دفعت ١٥٠ للنت واشتريت عيش",
     "حولت ٥٠٠ من البنك للمحفظة",
+    "دفعت ٨٠ للتاكسي وجبت دوا مش فاكر بكام",
+    "ركبت تاكسي بـ٨٠ واشتريت دوا مش فاكرة كان بكام",
   ])("recognizes a completed narration: %s", (text) => {
     expect(isOwnRecordedNarration(text)).toBe(true);
   });
@@ -24,6 +26,9 @@ describe("chat recording intent", () => {
     "هدفع مية",
     "فاكر دفعت امبارح ١٠٠؟",
     "دفعت ٥٠ وقولي صرفت كام",
+    "لو ركبت تاكسي بـ٨٠",
+    "ركبت تاكسي ببلاش",
+    "دفعت ٨٠ للتاكسي ومش فاكر بكام صرفت النهارده؟",
   ])("keeps references out of automatic recording: %s", (text) => {
     expect(isOwnRecordedNarration(text)).toBe(false);
   });
@@ -51,5 +56,12 @@ describe("chat recording intent", () => {
     expect(isRecordingClarificationReply("تمام", question)).toBe(false);
     expect(isRecordingClarificationReply("احفظ", question)).toBe(false);
     expect(isRecordingClarificationReply("احفظ", "لو التفاصيل صح اكتب «احفظ»")).toBe(true);
+  });
+
+  it("checks that a named amount answers the open item and asks for a full corrected statement when needed", () => {
+    expect(isRecordingClarificationReply("الدوا كان ١٢٠", "«جبت دوا مش فاكر بكام» كان بكام؟")).toBe(true);
+    expect(isRecordingClarificationReply("الدوا كان ١٢٠", "«دفعت تاكسي» كان بكام؟")).toBe(false);
+    expect(isRecordingClarificationReply("١٢٠", "اكتب العملية كاملة بالمبلغ الفعلي.")).toBe(false);
+    expect(isRecordingClarificationReply("دفعت ١٢٠ للدوا", "اكتب العملية كاملة بالمبلغ الفعلي.")).toBe(true);
   });
 });

@@ -221,7 +221,7 @@ describe("the guard", () => {
     expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", askAbout: "amount" });
   });
 
-  it("requires review when a completed refund or repayment has the opposite meaning", () => {
+  it("requires a fresh statement when a completed refund or repayment has the opposite meaning", () => {
     const refund = "طلب العدسات متسجل عندي من قبل، ومحل النضارات رجّع للكارت ٢٣٧ جنيه من تمنها";
     const spending = event({ quote: refund, amount: 237, category: "health", sub: "optical" });
     const debt = "رجّعت لنهلة صبري تلتمية وسبعين من السلفة اللي واخداها منها";
@@ -229,7 +229,7 @@ describe("the guard", () => {
     for (const wrong of [spending, loan]) {
       const guarded = flagsOf(wrong.quote, [wrong]);
       expect(guarded.events[0].flags, wrong.quote).toContain("nature_conflicts_with_evidence");
-      expect(decide(guarded, facts).outcome).toBe("show");
+      expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
     }
 
     for (const correct of [{ ...spending, kind: "refund" as const, flow: "in" as const }, { ...loan, flow: "out" as const }]) {
@@ -259,6 +259,15 @@ describe("the guard", () => {
     expect(guarded.flags).toEqual([]);
   });
 
+  it("does not let an ignored label hide a second stated payment", () => {
+    const sentence = "دفعت 100 مواصلات ودفعت 150 أكل";
+    const guarded = flagsOf(sentence, [event({ quote: "دفعت 100 مواصلات", amount: 100 })], {
+      ignored: [{ quote: "دفعت 150 أكل", why: "chatter" }],
+    });
+    expect(guarded.flags).toContain("ignored_quote_unverified");
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
+  });
+
   it("cannot borrow an amount from another clause or one the model ignored", () => {
     const first = "دفعت 100 مواصلات";
     const second = "دفعت 150 للأكل";
@@ -268,7 +277,7 @@ describe("the guard", () => {
     const borrowed = flagsOf(`${first} و${ignored}`, [event({ quote: `${first} و${ignored}`, amount: 150 })],
       { ignored: [{ quote: ignored, why: "negated" }] });
     expect(borrowed.events[0].flags).toContain("amount_has_non_money_role");
-    expect(decide(borrowed, facts).outcome).toBe("show");
+    expect(decide(borrowed, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
   });
 
   it("requires role and ignored claims to account for a particular occurrence", () => {
@@ -286,10 +295,10 @@ describe("the guard", () => {
     expect(decide(repeated, facts).outcome).toBe("save");
   });
 
-  it("shows an omitted action even when it has no amount", () => {
+  it("asks for the group again when an action is missing", () => {
     const guarded = flagsOf("دفعت 100 مواصلات واشتريت شاحن", [event({ quote: "دفعت 100 مواصلات", amount: 100 })]);
     expect(guarded.flags).toContain("action_unaccounted");
-    expect(decide(guarded, facts).outcome).toBe("show");
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
   });
 
   it("checks an explicit total against the items and never treats it as an extra item", () => {
@@ -298,19 +307,29 @@ describe("the guard", () => {
 
     const mismatched = flagsOf("450 لحمة و250 فاكهة والإجمالي 800", parts);
     expect(mismatched.flags).toContain("total_mismatch");
+    expect(decide(mismatched, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
     const extra = flagsOf("450 لحمة و250 فاكهة والإجمالي 700", [...parts, event({ quote: "الإجمالي 700", amount: 700 })]);
     expect(extra.events[2].flags).toContain("amount_has_non_money_role");
-    expect(decide(extra, facts).outcome).toBe("show");
+    expect(decide(extra, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
     expect(decide(flagsOf("الإجمالي 700 لحمة", [event({ quote: "الإجمالي 700 لحمة", amount: 700 })]), facts).outcome).toBe("save");
   });
 
-  it("shows a per-unit price recorded as the amount, even if the model forgot to label it", () => {
+  it("asks when a unit price is offered as the payment", () => {
     const sentence = "اشتريت 3 كيلو تفاح الكيلو ب 40";
     const guarded = flagsOf(sentence, [event({ quote: sentence, amount: 40 })]);
     expect(guarded.events[0].flags).toContain("amount_has_non_money_role");
-    expect(decide(guarded, facts).outcome).toBe("show");
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
     const derived = flagsOf(sentence, [event({ quote: sentence, amount: 120 })]);
     expect(derived.events[0].flags).toContain("amount_derived");
+  });
+
+  it("keeps a stated total with all its components even when one happens to equal the total", () => {
+    const guarded = flagsOf("دفعت 80 تاكسي وجبت دوا مش فاكر بكام والإجمالي 80", [
+      event({ quote: "دفعت 80 تاكسي", amount: 80 }),
+      event({ quote: "جبت دوا مش فاكر بكام", amount: 0, doubt: "amount" }),
+    ], { numbers: [{ text: "الإجمالي 80", role: "total" }] });
+    expect(guarded.flags).toContain("total_incomplete");
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
   });
 
   it("does not let a bus line or phone model stand in for a different stated price", () => {
@@ -318,7 +337,7 @@ describe("the guard", () => {
       ["ركبت اتوبيس 15 ودفعت 10", 15, 10],
       ["اشتريت آيفون 15 ب 18000", 15, 18000],
     ] as const) {
-      expect(decide(flagsOf(sentence, [event({ quote: sentence, amount: label })]), facts).outcome).toBe("show");
+      expect(decide(flagsOf(sentence, [event({ quote: sentence, amount: label })]), facts)).toMatchObject({ outcome: "ask", restateSentence: true });
       expect(decide(flagsOf(sentence, [event({ quote: sentence, amount: price })]), facts).outcome).toBe("save");
     }
   });
@@ -327,6 +346,62 @@ describe("the guard", () => {
     const guarded = flagsOf("الحساب 900 وقسمناه على 3", [event({ quote: "الحساب 900 وقسمناه على 3", amount: 300, category: "dining", sub: "restaurant" })]);
     expect(guarded.events[0].flags).toContain("amount_derived");
     expect(guarded.flags).toEqual([]);
+  });
+
+  it.each([
+    ["٨٠ جنيه", "٨٠ جنيه"],
+    ["لو دفعت 80 للمواصلات", "دفعت 80 للمواصلات"],
+    ["السمسار قال لي دفعت 80 عربون", "دفعت 80 عربون"],
+    ["التطبيق مبيّن إن المتاح من ليميت كارت المشتريات ٣٢ ألف", "التطبيق مبيّن إن المتاح من ليميت كارت المشتريات ٣٢ ألف", 32000],
+    ["أخويا دفع 80 من جيبه", "أخويا دفع 80 من جيبه"],
+  ])("does not offer a draft from non-transaction evidence %s", (sentence, quote, amount = 80) => {
+    const guarded = flagsOf(String(sentence), [event({ quote: String(quote), amount: Number(amount) })]);
+    expect(guarded.events[0].flags).toContain("non_transaction_evidence");
+    expect(decide(guarded, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
+  });
+
+  it.each([
+    ["دفعت 50 لأ قصدي 150 للتاكسي", 150, 50],
+    ["دفعت 150 مش 50 للتاكسي", 150, 50],
+    ["دفعت 50 بدل 150 للتاكسي", 50, 150],
+  ] as const)("uses only the asserted amount in %s", (sentence, valid, rejected) => {
+    const current = flagsOf(sentence, [event({ quote: sentence, amount: valid })]);
+    expect(current.flags).toEqual([]);
+    expect(decide(current, facts).outcome).toBe("save");
+    const old = flagsOf(sentence, [event({ quote: sentence, amount: rejected })]);
+    expect(old.events[0].flags).toContain("superseded_amount");
+    expect(decide(old, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
+  });
+
+  it("asks for the user's unstated share even when the group amount is explicit", () => {
+    const quote = "جمعنا 1750 عربون للكل وأنا دفعت حصتي مع البنات بس مش فاكرة كانت كام";
+    const guarded = flagsOf(quote, [event({ quote, amount: 1750 })]);
+    expect(guarded.events[0].flags).toContain("personal_share_missing");
+    const result = decide(guarded, facts);
+    expect(result).toMatchObject({ outcome: "ask", restateSentence: true, askAbout: "amount" });
+    expect(result.question).toContain("حصتك");
+  });
+
+  it("verifies a stated loan direction independently of the model's kind and flow", () => {
+    for (const [quote, kind, flow] of [
+      ["سلفت أحمد 300", "loan", "out"],
+      ["استلفت من أحمد 300", "loan", "in"],
+    ] as const) {
+      const good = event({ quote, amount: 300, kind, flow, category: "debts", sub: "people", person: "أحمد" });
+      expect(decide(flagsOf(quote, [good]), facts).outcome).toBe("save");
+      const inverted = { ...good, flow: flow === "out" ? "in" as const : "out" as const };
+      expect(decide(flagsOf(quote, [inverted]), facts)).toMatchObject({ outcome: "ask", restateSentence: true, askAbout: "flow" });
+    }
+  });
+
+  it("rejects arithmetic between unrelated amounts and overlapping event evidence", () => {
+    const sentence = "دفعت 100 مواصلات ودفعت 50 أكل";
+    const arithmetic = flagsOf(sentence, [event({ quote: sentence, amount: 150 })]);
+    expect(arithmetic.events[0].flags).toContain("derivation_unverified");
+    expect(decide(arithmetic, facts).outcome).toBe("ask");
+    const overlap = flagsOf(sentence, [event({ quote: sentence, amount: 100 }), event({ quote: "دفعت 50 أكل", amount: 50 })]);
+    expect(overlap.flags).toContain("overlapping_events");
+    expect(decide(overlap, facts)).toMatchObject({ outcome: "ask", restateSentence: true });
   });
 
   it("catches a quote that is not the user's", () => {
@@ -372,7 +447,7 @@ describe("the guard", () => {
     ];
     for (const guarded of cases) {
       expect(guarded.events[0].flags).toContain("date_unverified");
-      expect(decide(guarded, facts, policy).outcome).toBe("show");
+      expect(decide(guarded, facts, policy)).toMatchObject({ outcome: "ask", restateSentence: true });
     }
     expect(decide(flagsOf("أول امبارح دفعت 300 نت", [{ ...item, date: "2026-11-09" }]), facts, policy).outcome).toBe("save");
     expect(decide(flagsOf("دفعت 300 نت ٢٠٢٦-١١-٠٨", [{ ...item, date: "2026-11-08" }]), facts, policy).outcome).toBe("save");
@@ -392,9 +467,9 @@ describe("save, show or ask", () => {
     expect(verdict.outcome).toBe("save");
   });
 
-  it("shows anything flagged, and never saves when a number is unaccounted for", () => {
+  it("asks when the full set of events is unsupported", () => {
     const verdict = decide(clean("دفعت 100 مواصلات و 150 اكل", [event({ quote: "دفعت 100 مواصلات", amount: 100, category: "transport", sub: "other" })]), facts);
-    expect(verdict.outcome).toBe("show");
+    expect(verdict).toMatchObject({ outcome: "ask", restateSentence: true });
     expect(verdict.reasons).toContain("number_unaccounted");
   });
 

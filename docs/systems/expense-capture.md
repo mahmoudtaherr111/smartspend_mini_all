@@ -50,8 +50,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   kind of money, an impossible flow, a reference that was not offered, a date in the future, the local negation
   detector disagreeing, and, for the reply, a number of the sentence nothing accounts for.
 - `api/lib/understanding/policy.ts#decide`: save, show or ask, with no confidence number. A clean ordinary event is
-  saved; any flag, a large amount in a category the user never saved, an entry dated on another day or a loan to
-  someone the user has not named is shown first; a question is asked only when nothing can be recorded.
+  saved. A large amount in a category the user never saved, an entry dated on another day or a loan to someone the
+  user has not named is shown first when the evidence still supports the proposed movement. Conflicting evidence
+  requires a fresh statement without any savable draft.
 - `api/lib/understanding/prompt.ts`: the static system prompt built from the taxonomy's guide lines and worked
   examples, and the per-request prompt with today's date, the user's people, commitments, wallets and own words, and
   the sentence fenced and last.
@@ -88,7 +89,7 @@ the reading. The accounting movement and the spending purpose are independent fi
 - Commitments: `matchSavedExpenses` passes the reading's commitment to `decideMatch` as `namedCashflowId`, which
   names that commitment as strongly as its title does. Every other rule of decision 0051 holds: the commitment must
   be payable, the amount exact, no rival named, the date open, and an instalment kind still needs its cue word.
-- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A flagged reading lists the proposed entries and waits for an explicit «احفظ» before writing them. Confirmation reuses the stored proposal.
+- `expense.answerClarification`: a missing detail is added to the sentence. An EGP restatement or a corrected proposal replaces the sentence. A clean reading saves once. A supported review lists the entries and requires explicit «احفظ». A contradiction asks for a fresh statement, and the answer replaces the original words. Older flagged proposals that contradict financial evidence also require a new reading.
 - An answer to a clarification opened by the former reader goes through the same service, preserving prior
   relationship answers. A historical classification log without a reading stays a historical filing.
 
@@ -110,7 +111,7 @@ Checked against the code; each one names where it lives.
 1. **Gap.** Conversational corrections and references still need speaker-level acceptance data, particularly an
    omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated
    as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading
-   require review. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
+   require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
 2. **Gap.** `ai.learnWord`, `expense.createCategory` and `expense.getCategoryList` have no caller in the web app (a
    corrected category is learned by `expense.update` through `recordCorrection`, not by `ai.learnWord`), and
    The website has no receipt capture. (People a recording names become contacts
@@ -146,13 +147,13 @@ Both prompt profiles classify a supermarket bill with one total and unrelated pr
 
 The understanding reader gives each complete item its own server-issued id. The review card and Flutter outbox carry that id when saving, including after a retry. Saves match the owner's recorded items before applying their wallet, commitment or purpose. Clients that only send amounts still use the original unambiguous-match rule.
 
-When a compatible client requests partial booking, automatic saving is enabled and the only missing information is the price of independent purchases, the reader stores a plan in the owner's reading log. Overlapping quotes, missing context, other financial uncertainty or a shared commitment keep the reading together for review. The client persists the log id before requesting `expense.commitPartialReading`. Its transaction books the complete items, opens separate questions for the unpriced clauses and stores the result for replay. An answer continues with the pending clause. A global mismatch or a foreign currency stays a review or a question for the whole reading.
+When a compatible client requests partial booking, automatic saving is enabled and the only missing information is the price of independent purchases, the reader stores a plan in the owner's reading log. Overlapping quotes, missing context, other financial uncertainty or a shared commitment keep the reading together for review. The client persists the log id before requesting `expense.commitPartialReading`. Its transaction books the complete items, opens separate questions for the unpriced clauses and stores the result for replay. An answer continues with the pending clause. A global mismatch or a foreign currency requires a fresh statement for the whole reading.
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
 
 The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge.
 
-The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech is marked for review, even when the amount and most other fields match.
+The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech requires a fresh statement, even when the amount and most other fields match.
 
 ### Recovering a recording after a lost reply
 
@@ -164,3 +165,18 @@ The reading log, any new clarification and the replay result commit under the sa
 that has lost its lease cannot publish a question or log. When finalization fails, the known cost of the failed attempt
 is still charged. A repeated identical answer to a resolved form clarification returns the original saved items.
 An answer that changes the content of that resolved question returns a conflict and directs the user to edit the entry.
+
+### Evidence required to confirm a proposal
+
+The guard accounts for actual payment verbs and their amounts. Clear amount corrections such as «٥٠ لأ قصدي
+١٥٠» remove the replaced amount from consideration. Arithmetic qualifies for review when the words support a
+unit price and quantity or an explicit division. Unsupported computations, conflicting dates or directions,
+incomplete groups and statements about events that did not happen ask for new evidence. The response contains
+no ledger items while a fresh statement is required. A normal missing amount can still get its own question
+while an independent, fully supported purchase is booked on a compatible client.
+
+When a model correctly identifies a question, a future transaction or chatter with no action to finish, the app
+gets an explanation without a pending record. The receipt path can return its independently verified printed
+total for manual review when the components cannot be reconciled. A mismatched movement or currency still
+requires a new receipt or manual filing. The policy version is stored with the prompt, taxonomy and model
+contract in each new reading.

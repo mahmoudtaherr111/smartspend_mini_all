@@ -444,6 +444,7 @@ model {
   smartspend.api.modules.classification -[writes]-> smartspend.mysql.user_correction_rules
   smartspend.api.modules.classification-qa -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ai-insights
+  smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ai-kernel
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.finance-semantic-layer
@@ -465,6 +466,7 @@ model {
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.installment_plans
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.ledger_commitment_jobs
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.local_users
+  smartspend.api.modules.coaching -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.subscription_catalog
   smartspend.api.modules.coaching -[reads]-> smartspend.mysql.user_contacts

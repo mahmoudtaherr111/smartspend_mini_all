@@ -219,13 +219,19 @@ async function recordDraft(
       },
     };
   }
-  const text = waiting ? `${waiting.words} (${words})` : words;
+  const supplement = waiting && !waiting.restateSentence ? waiting.words : undefined;
+  const text = supplement ? `${supplement} (${words})` : words;
 
   const parsed = business
     ? await ctx.app.parseExpense(ctx.identity, text, {
         businessId: business.id,
       })
     : await ctx.app.parseExpense(ctx.identity, text);
+  if (parsed.noticeOnly) {
+    return {
+      response: { ok: false, error: "no_transaction", say: parsed.clarificationQuestion ?? "مفيش عملية للتسجيل." },
+    };
+  }
   // The parser opens a question on the home screen; the call asks it itself and closes it once recorded.
   if (parsed.clarificationId)
     ctx.openClarifications.push(parsed.clarificationId);
@@ -247,7 +253,7 @@ async function recordDraft(
     ...extractSpokenNumbers(
       ctx.drafts.wordsSince(ctx.now().getTime() - 45_000),
     ),
-    ...(waiting ? extractSpokenNumbers(waiting.words) : []),
+    ...(supplement ? extractSpokenNumbers(supplement) : []),
   ].map((n) => n.value);
   const unheard = heard.length
     ? amounts.filter(

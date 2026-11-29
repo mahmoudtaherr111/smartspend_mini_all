@@ -535,3 +535,7 @@ payment clears its pending job and releases its settlements.
 
 Season totals and the previous-year comparison use signed net spending, so a category whose refunds exceed its
 purchases is still included in the total and listed with its negative net.
+
+The one-tap commitment suggestion for a recording clarification requires a completed first-person payment with
+no stated amount. An existing question requesting a fresh statement suppresses the shortcut. The schedule cannot
+fill a contradicted amount or stand in for a planned payment.

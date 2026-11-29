@@ -65,6 +65,7 @@ export function createVoiceAppCalls(router: {
           ...personToSave(item),
         })),
         clarificationQuestion: result.clarificationQuestion,
+        noticeOnly: result.noticeOnly,
         clarificationId: result.clarificationId,
         classificationLogId: result.classificationLogId,
       };
@@ -236,7 +237,7 @@ export function createVoiceAppCalls(router: {
 
     async waitingEntry(identity, clarificationId) {
       const [row] = await db
-        .select({ words: pendingClarifications.originalText })
+        .select({ words: pendingClarifications.originalText, context: pendingClarifications.contextData })
         .from(pendingClarifications)
         .where(and(
           eq(pendingClarifications.id, clarificationId),
@@ -245,7 +246,9 @@ export function createVoiceAppCalls(router: {
           eq(pendingClarifications.status, "pending"),
         ))
         .limit(1);
-      return row ? { words: String(row.words ?? "") } : null;
+      if (!row) return null;
+      const restate = (row.context as { restateSentence?: boolean } | null)?.restateSentence === true;
+      return { words: String(row.words ?? ""), ...(restate ? { restateSentence: true as const } : {}) };
     },
   };
 }

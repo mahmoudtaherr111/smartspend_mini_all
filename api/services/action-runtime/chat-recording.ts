@@ -293,7 +293,7 @@ export async function runChatRecordingTurn(
         ids = (await saveLoggedChatReading(tx, owner, recordingLogId, false)).map(({ id }) => id);
       } else if (read.decision !== "clarify" && recordingLogId && read.items.length) {
         reviewItems = read.items;
-      } else if (read.clarificationQuestion) {
+      } else if (read.clarificationQuestion && !read.noticeOnly) {
         const [question] = await tx.insert(pendingClarifications).values({
           ...owner, originalText: intent.sentence, question: read.clarificationQuestion,
           contextData: { recordingEngine: "understanding", chatConversationId: conversationId, source: "ai_parsed",
@@ -326,6 +326,7 @@ export async function runChatRecordingTurn(
     const response = [
       ids.length ? recordedMessage(ids.length) : "",
       review ? "راجع التفاصيل وأكّد لو هي صح." : "",
+      read?.noticeOnly ? read.clarificationQuestion ?? "" : "",
       nextQuestions[0]?.question ?? "",
     ].filter(Boolean).join("\n") || "مفيش عملية اتسجلت.";
     const artifacts = actions.map(actionConfirmationArtifact);

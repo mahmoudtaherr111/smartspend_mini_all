@@ -304,3 +304,8 @@ Wallet facts now identify credit availability separately and exclude known credi
 Cache keys distinguish financial cutover mode; changing wallet policy invalidates the owner's finance facts. The
 ledger lookup/list layer annotates a captured principal/fee display bundle without nesting or changing the existing
 flat row shape. Loan standing and cashflow matching use validated economic nature rather than category wording.
+
+A recording reply that asks for a fresh statement replaces its original text when the user answers. When there is
+no financial event to finish, chat shows the reader's explanation without creating a pending recording question.
+A completed narration can include a missing-price aside. A short named amount answers the pending item only
+when its subject matches the question.

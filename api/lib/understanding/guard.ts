@@ -4,8 +4,8 @@
  * It reads no words for meaning. It asks questions with one answer: is this amount a number
  * the person said; is this quote their words; does this category exist and allow this kind of
  * money; is this commitment one of theirs; is every number in the sentence accounted for. A
- * failed check does not correct the reading: it puts a named flag on it, and a flagged event
- * is shown to the person instead of being saved behind their back (`policy.ts`).
+ * failed check puts a named flag on the reading. The policy either requests new evidence or
+ * presents an otherwise supported event for review.
  *
  * Why: docs/decisions/0052-understanding-engine.md.
  */
@@ -15,14 +15,17 @@ import { arabicIndicToAscii } from "../arabic-number-parser";
 import { detectNegation } from "../negation-detector";
 import type { ReadEvent, Reading } from "./contract";
 import { businessDateKey } from "../app-time";
-import { foldForMatch, normalizeNumbersForMatching, numberMentionSpans, quoteIsFromText, sourceOfAmount } from "./numbers";
+import { foldForMatch, normalizeNumbersForMatching, numberMentionSpans, quoteIsFromText, sourceOfAmount, type AmountSource } from "./numbers";
 
 export type EventFlag =
   | "amount_missing"
+  | "personal_share_missing"
   | "amount_not_in_text"
   | "amount_outside_quote"
   | "amount_has_non_money_role"
   | "amount_derived"
+  | "derivation_unverified"
+  | "superseded_amount"
   | "amount_out_of_range"
   | "quote_not_in_text"
   | "taxonomy_invalid"
@@ -37,11 +40,12 @@ export type EventFlag =
   | "date_unverified"
   | "local_negation_disagrees"
   | "reported_quote"
+  | "non_transaction_evidence"
   | "duplicate_event"
   | `model_doubt:${string}`;
 
 export type ReplyFlag = "number_unaccounted" | "ignored_quote_unverified" | "number_role_unverified"
-  | "total_mismatch" | "events_dropped" | "action_unaccounted";
+  | "total_mismatch" | "total_incomplete" | "events_dropped" | "action_unaccounted" | "overlapping_events";
 
 export interface GuardedEvent extends ReadEvent {
   flags: EventFlag[];
@@ -80,6 +84,7 @@ const FORCED_FLOW: Partial<Record<MovementKind, "in" | "out">> = {
 
 type Span = { start: number; end: number };
 type Mention = Span & { value: number };
+type LocalNumberRole = "total" | "unit_price" | "quantity" | "date" | "label";
 const DAY_MS = 86_400_000;
 const cents = (amount: number): number => Math.round(amount * 100);
 const contains = (outer: Span, inner: Span): boolean => outer.start <= inner.start && inner.end <= outer.end;
@@ -90,6 +95,16 @@ const PAYMENT_VERB = /(?:^| )(?:[وف])?(?:دفعت|صرفت|سددت|حولت|�
 const PURCHASE_MONEY_BACK = /(?:^| )(?:و?رجع|و?رد) (?:لي )?(?:(?:علي |ع |في )(?:الكارت|البطاقه|الحساب)|لل(?:كارت|بطاقه|حساب))(?= ).* من (?:تمن|ثمن)/u;
 const REPAY_OWN_LOAN = /(?:^| )و?(?:رجعت|رديت|سددت) ل[^ ]+(?: |$).* من (?:السلفه|الدين|القرض) اللي (?:واخد(?:ه|ها|اها)|اخدت(?:ه|ها)|استلفت(?:ه|ها)) من(?:ه|ها|هم)(?: |$)/u;
 const WRITTEN_DAY = /(?<!\d)(\d{4}|\d{1,2})([-/])(\d{1,2})\2(\d{4}|\d{1,2})(?!\d)/g;
+const COMPLETED_MOVEMENT = /^(?:(?:انا|النهارده|امبارح|امس|اليوم) )*(?:[وف])?(استلفت|سلفت|دفعت|صرفت|سددت|حولت|قبضت|استلمت)(?: |$)/u;
+const NON_TRANSACTION_START = /^(?:(?:انا|لسه) )*(?:[وف])?(?:لو|اذا|نفترض|هدفع|هصرف|هشتري|هسدد|هحول|هقبض|هجيب|هل|كام|صرفت كام|دفعت كام)(?: |$)/u;
+const AVAILABLE_BALANCE = /^(?:التطبيق (?:مبين|بيبين|بيقول) ان )?(?:الرصيد المتاح|الحد المتاح|المتاح من (?:الحد|ليميت|الليميت)|ليميت كارت المشتريات)(?: |$)/u;
+const OTHER_PAYER = /^(?:اخويا|اختي|امي|ابويا|صاحبي|صاحبتي|جوزي|مراتي|زميلي) (?:دفع|دفعت|صرف|صرفت|حول|حولت|اشتري|اشترت) .*(?:^| )(?:من جيبه|من جيبها)(?: |$)/u;
+const NON_TRANSACTION_PREFIX = /(?:^| )(?:[وف]?(?:لو|اذا|نفترض)|(?:قال|قالت|بيقول|بتقول|كتب|كتبت)(?: لي| لنا)?) *$/u;
+const ONLY_AMOUNT = /^\d+(?:\.\d+)?(?: (?:جنيه|جنيهات|قرش|قروش|ج|egp))?$/iu;
+const ALREADY_RECORDED = /(?:^| )(?:متسجل|متسجله|اتسجل|اتسجلت|سجلته|سجلتها)(?: |$)/u;
+const UNSTATED_SHARE = /(?:^| )(?:حصتي|نصيبي)(?: [^ ]+){0,5} مش (?:فاكر|فاكره|عارف|عارفه)(?: (?:كانت|كان|هي|هو))? (?:بكام|كام)(?: |$)/u;
+const REPLACES_AMOUNT = /^ *(?:لا(?: لا| قصدي| اقصد)?|قصدي|اقصد|استني قصدي|لا استني) *(?:ب *)?$/u;
+const REJECTS_NEXT_AMOUNT = /^ *(?:مش|بدل(?: من)?) *(?:ب *)?$/u;
 
 /** Exact text evidence, allowing an Arabic conjunction attached to the first word of a clause. */
 function spansOf(needle: string, text: string): Span[] {
@@ -106,7 +121,7 @@ function spansOf(needle: string, text: string): Span[] {
 }
 
 /** Clear surface cues for a number that must never be treated as a stated amount. */
-function localNumberRole(text: string, mention: Mention): "total" | "unit_price" | "quantity" | "date" | "label" | undefined {
+function localNumberRole(text: string, mention: Mention): LocalNumberRole | undefined {
   const before = text.slice(0, mention.start);
   const after = text.slice(mention.end);
   if (/(?:^| )و?(?:الاجمالي|اجمالي|المجموع|التوتال|total)(?: كان| ب)? *$/i.test(before)) return "total";
@@ -115,6 +130,29 @@ function localNumberRole(text: string, mention: Mention): "total" | "unit_price"
   if (/^ *(?:كيلو(?:هات)?|جرام|لتر|متر|قطع|قطعتين|اشخاص|افراد|مرات|شهور|اقساط)(?: |$)/.test(after)) return "quantity";
   if (Number.isInteger(mention.value) && mention.value >= 1 && mention.value <= 31 && /(?:^| )و?يوم +$/.test(before)) return "date";
   if (Number.isInteger(mention.value) && /(?:^| )(?:[ولبف])?(?:ال)?(?:اتوبيس|اوتوبيس|ايفون|iphone|موديل|طراز) +$/i.test(before)) return "label";
+}
+
+/** Corrections bind adjacent amounts. This never replaces a quantity, date or numbered label. */
+function supersededAmounts(text: string, mentions: Mention[], roles: Array<LocalNumberRole | undefined>, ignored: Set<number>): Set<number> {
+  const superseded = new Set<number>();
+  for (let index = 1; index < mentions.length; index++) {
+    if (roles[index - 1] || roles[index] || ignored.has(index - 1) || ignored.has(index)) continue;
+    const between = text.slice(mentions[index - 1].end, mentions[index].start);
+    if (REPLACES_AMOUNT.test(between)) superseded.add(index - 1);
+    else if (REJECTS_NEXT_AMOUNT.test(between)) superseded.add(index);
+  }
+  return superseded;
+}
+
+/** Arithmetic only counts when the words connect the operands. A coincidental equation is no evidence. */
+function supportsDerivation(source: Extract<AmountSource, { kind: "derived" }>, statement: string, roles: Array<LocalNumberRole | undefined>): boolean {
+  if (source.how === "product") {
+    return roles.includes("quantity") && roles.includes("unit_price") && roles.length === 2;
+  }
+  if (source.how === "quotient") {
+    return /(?:^| )و?(?:قسمناه|قسمناها|قسمنا|قسمته|قسمتها|اتقسم) علي \d+(?: |$)/u.test(statement);
+  }
+  return false;
 }
 
 function dateEvidence(text: string, today: string, todayMs: number): string | undefined {
@@ -157,8 +195,20 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
   const ignoredSpans: Span[] = [];
 
   for (const ignored of reading.ignored) {
-    const spans = spansOf(evidenceText(ignored.quote), text);
+    const statement = evidenceText(ignored.quote);
+    const spans = spansOf(statement, text);
     if (spans.length !== 1 || (ignored.why === "negated" && !detectNegation(ignored.quote).negated)) {
+      replyFlags.add("ignored_quote_unverified");
+      continue;
+    }
+    const span = spans[0];
+    const reportedWords = reported.some(quote => contains(quote, span)) ||
+      NON_TRANSACTION_PREFIX.test(text.slice(0, span.start));
+    const statesActualPayment = COMPLETED_MOVEMENT.test(statement) &&
+      mentions.some(mention => contains(span, mention)) &&
+      !reportedWords && !/[؟?]/u.test(ignored.quote) && !ALREADY_RECORDED.test(statement) &&
+      !detectNegation(ignored.quote).negated;
+    if (statesActualPayment) {
       replyFlags.add("ignored_quote_unverified");
       continue;
     }
@@ -177,8 +227,9 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
   if (mentions.filter((_, index) => !ignoredNumbers.has(index)).length === 1) {
     roles.forEach((role, index) => { if (role === "label") roles[index] = undefined; });
   }
+  const superseded = supersededAmounts(text, mentions, roles, ignoredNumbers);
   const explicitTotals = roles.flatMap((role, index) => role === "total" && !ignoredNumbers.has(index) ? [index] : []);
-  const independentPrices = roles.filter((role, index) => !role && !ignoredNumbers.has(index)).length;
+  const independentPrices = roles.filter((role, index) => !role && !ignoredNumbers.has(index) && !superseded.has(index)).length;
   const totals = new Set(independentPrices > 1 ? explicitTotals : []);
   const roleNumbers = new Map<number, Reading["numbers"][number]["role"]>();
 
@@ -191,6 +242,7 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
         if (roleNumbers.has(at) || ignoredNumbers.has(at) || cents(mention.value) !== cents(value.value) ||
             !spans.some((span) => span.start + value.start === mention.start)) return false;
         const role = roles[at];
+        if (superseded.has(at)) return entry.role === "label";
         if (role) return role === entry.role || (role === "quantity" && entry.role === "count");
         if (entry.role === "total") return reading.events.length > 1;
         if (PAYMENT_VERB.test(text.slice(0, mention.start))) return false;
@@ -206,7 +258,7 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     if (!values.length) replyFlags.add("number_role_unverified");
   }
 
-  const nonAmounts = new Set([...ignoredNumbers, ...roleNumbers.keys(), ...totals]);
+  const nonAmounts = new Set([...ignoredNumbers, ...superseded, ...roleNumbers.keys(), ...totals]);
   roles.forEach((role, index) => { if (role && role !== "total") nonAmounts.add(index); });
 
   const coveredSpans = [...quoteSpans.flat(), ...ignoredSpans];
@@ -224,12 +276,16 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     const flags: EventFlag[] = [];
     const next: GuardedEvent = { ...event, flags };
     const spans = quoteSpans[eventIndex];
+    const statement = evidenceText(event.quote);
     if (reported.some(quote => spans.some(span => span.start < quote.end && quote.start < span.end))) {
       flags.push("reported_quote");
     }
 
     // ── Money ──
-    if (!(event.amount > 0)) {
+    if (event.amount > 0 && UNSTATED_SHARE.test(statement)) {
+      next.amount = 0;
+      flags.push("amount_missing", "personal_share_missing");
+    } else if (!(event.amount > 0)) {
       flags.push("amount_missing");
     } else {
       const scoped = mentions.flatMap((mention, index) => spans.some((span) => contains(span, mention)) ? [index] : []);
@@ -242,7 +298,7 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
       if (source.kind === "absent" && !hasRoleValue && usable.length < scoped.length) {
         evidenceIndexes = scoped.filter((index) => {
           const role = roles[index] ?? roleNumbers.get(index);
-          return !ignoredNumbers.has(index) && (!role || role === "quantity" || role === "count" || role === "unit_price" || role === "total");
+          return !ignoredNumbers.has(index) && !superseded.has(index) && (!role || role === "quantity" || role === "count" || role === "unit_price" || role === "total");
         });
         source = sourceOfAmount(event.amount, evidenceIndexes.map((index) => mentions[index].value), new Set());
       }
@@ -250,9 +306,16 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
         const index = evidenceIndexes[source.index];
         taken.add(index);
         explained.add(index);
-      } else if (source.kind === "derived") {
+      } else if (scoped.some((index) => superseded.has(index) && matchesAmount(mentions[index]))) {
+        flags.push("superseded_amount");
+      } else if (source.kind === "derived" && supportsDerivation(source, statement, source.indexes.map((index) => roles[evidenceIndexes[index]]))) {
         flags.push("amount_derived");
-        source.indexes.forEach((index) => explained.add(evidenceIndexes[index]));
+        source.indexes.forEach((position) => {
+          explained.add(evidenceIndexes[position]);
+          taken.add(evidenceIndexes[position]);
+        });
+      } else if (source.kind === "derived") {
+        flags.push("derivation_unverified");
       } else if (hasRoleValue) {
         flags.push("amount_has_non_money_role");
       } else if (mentions.some(matchesAmount)) {
@@ -268,7 +331,7 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     }
 
     // ── The user's own words ──
-    if (!spans.length && !quoteIsFromText(event.quote, sentence)) flags.push("quote_not_in_text");
+    if (!spans.length) flags.push("quote_not_in_text");
 
     // ── Purpose and nature ──
     const category = taxonomyCategory(event.category);
@@ -284,9 +347,18 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     const forced = FORCED_FLOW[event.kind];
     if (forced && forced !== event.flow) flags.push("flow_impossible");
     if (spans.length === 1) {
-      const statement = text.slice(spans[0].start, spans[0].end);
+      // An excerpt may omit a leading "if" or "will" even though it keeps the verb and price.
+      const prefix = text.slice(0, spans[0].start);
+      if (ONLY_AMOUNT.test(text) || NON_TRANSACTION_PREFIX.test(prefix) || NON_TRANSACTION_START.test(statement) ||
+          AVAILABLE_BALANCE.test(statement) || OTHER_PAYER.test(statement)) {
+        flags.push("non_transaction_evidence");
+      }
+      const completion = COMPLETED_MOVEMENT.exec(statement)?.[1];
+      const loanVerb = completion === "سلفت" || completion === "استلفت";
+      const explicitFlow = completion === "قبضت" || completion === "استلمت" || completion === "استلفت" ? "in" : "out";
       if ((PURCHASE_MONEY_BACK.test(statement) && event.kind !== "refund") ||
-          (REPAY_OWN_LOAN.test(statement) && (event.kind !== "loan" || event.flow !== "out"))) {
+          (REPAY_OWN_LOAN.test(statement) && (event.kind !== "loan" || event.flow !== "out")) ||
+          (completion && event.flow !== explicitFlow) || (loanVerb && event.kind !== "loan")) {
         flags.push("nature_conflicts_with_evidence");
       }
     }
@@ -327,9 +399,21 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     return next;
   });
 
+  // A single quote cannot prove several independent entries.
+  for (let index = 0; index < quoteSpans.length; index++) {
+    if (quoteSpans[index].length !== 1) continue;
+    const [span] = quoteSpans[index];
+    if (quoteSpans.slice(0, index).some(other => other.length === 1 && other[0].start < span.end && span.start < other[0].end)) {
+      replyFlags.add("overlapping_events");
+    }
+  }
+
   // ── Every number the person said is accounted for ──
   // An announced total is a cross-check, never an extra item alongside its component amounts.
   const sum = events.reduce((acc, event) => acc + cents(event.amount), 0);
+  if ((totals.size || explicitTotals.length) && events.length > 1 && events.some(event => event.amount <= 0)) {
+    replyFlags.add("total_incomplete");
+  }
   if (totals.size && (totals.size !== 1 || [...totals].some((index) => cents(mentions[index].value) !== sum))) {
     replyFlags.add("total_mismatch");
   }

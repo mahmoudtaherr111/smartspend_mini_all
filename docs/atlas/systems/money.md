@@ -61,6 +61,7 @@ flowchart LR
     tbl_installment_plans[("installment_plans")]
     tbl_ledger_commitment_jobs[("ledger_commitment_jobs")]
     tbl_local_users[("local_users")]
+    tbl_pending_clarifications[("pending_clarifications")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_system_settings[("system_settings")]
@@ -94,6 +95,7 @@ flowchart LR
   mod_coaching --> sys_platform
   mod_coaching -.-> tbl_expenses
   mod_coaching -.-> tbl_local_users
+  mod_coaching -.-> tbl_pending_clarifications
   mod_coaching -.-> tbl_subscription_catalog
   mod_coaching -.-> tbl_user_contacts
   mod_coaching -.-> tbl_user_wallets
@@ -328,6 +330,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
 | `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
+| `pending_clarifications` | D | — | `coaching` |
 | `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans` |
 | `subscription_catalog` | A | — | `coaching` |
 | `system_settings` | A | `ledger` | `ledger` |

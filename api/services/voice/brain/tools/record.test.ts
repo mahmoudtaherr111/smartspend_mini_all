@@ -240,6 +240,20 @@ describe("record_draft", () => {
     expect(ctx.drafts.latestPending()).toBeUndefined();
   });
 
+  it("uses the fresh statement alone when a pending question requests a restatement", async () => {
+    const { ctx, app, saved } = context({
+      decision: "auto_save",
+      items: [{ amount: 150, type: "expense", category: "مواصلات" }],
+    });
+    vi.mocked(app.waitingEntry).mockResolvedValueOnce({ words: "التاكسي ٥٠", restateSentence: true });
+    const words = "دفعت ١٥٠ تاكسي";
+    ctx.drafts.heardUser(words);
+    await recordDraftTool.run({ clarification_id: 44, words, items: [{ amount: 150, what: "تاكسي" }] }, ctx);
+    expect(app.parseExpense).toHaveBeenCalledWith(ctx.identity, words);
+    expect(ctx.drafts.latestPending()).toBeDefined();
+    expect(saved).toHaveLength(0);
+  });
+
   it("passes the parser's question on, and closes it once the expense is recorded", async () => {
     const clarify = context({
       decision: "clarify",
@@ -257,6 +271,16 @@ describe("record_draft", () => {
       question: "مين أحمد؟",
     });
     expect(clarify.ctx.openClarifications).toEqual([33]);
+  });
+
+  it("reports a statement with no financial event without opening a draft or question", async () => {
+    const { ctx } = context({
+      decision: "clarify", items: [], noticeOnly: true, clarificationQuestion: "مفيش عملية للتسجيل.",
+    });
+    const result = await recordDraftTool.run({ words: "التاكسي كان بخمسين" }, ctx);
+    expect(result.response).toMatchObject({ ok: false, error: "no_transaction", say: "مفيش عملية للتسجيل." });
+    expect(ctx.openClarifications).toEqual([]);
+    expect(ctx.drafts.latestPending()).toBeUndefined();
   });
 });
 

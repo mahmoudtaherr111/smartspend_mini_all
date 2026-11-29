@@ -81,7 +81,7 @@
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
         "api/chat-router.ts": "4eee012bf959",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
-        "api/services/action-runtime/chat-recording.ts": "f547d2ec9ec5",
+        "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
         "api/services/action-runtime/extended-actions.ts": "f96dff072795",
         "api/services/action-runtime/goal-create.ts": "f3335e61e751",
@@ -95,7 +95,7 @@
         "api/services/ai-kernel/data-need-compiler.ts": "6cef352b4fb5",
         "api/services/ai-kernel/index.ts": "8db19bbe8d0e",
         "api/services/ai-kernel/intent-router.ts": "4e034212c0a2",
-        "api/services/ai-kernel/recording-intent.ts": "bf498fba8e3b",
+        "api/services/ai-kernel/recording-intent.ts": "3d43c5b8e78b",
         "api/services/ai-kernel/response-normalizer.ts": "f377c8f16290",
         "api/services/ai-kernel/retrieval-policy.ts": "a62a9621df27",
         "api/services/ai-kernel/types.ts": "152c3885727c",
@@ -133,9 +133,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-11-28 220062fb",
-      "arabic": "e6d4546f511d",
-      "arabicChecked": "2026-11-28 220062fb"
+      "checked": "2026-11-29 26f8bf03",
+      "arabic": "6a1fdc321b8e",
+      "arabicChecked": "2026-11-29 26f8bf03"
     },
     "ai-platform": {
       "files": {
@@ -252,7 +252,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "3e152ba6babb",
+        "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
         "api/image-router.ts": "752c311867d3",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -295,7 +295,7 @@
         "api/lib/pipeline-person.ts": "e8d44e297e5a",
         "api/lib/post-classifier-verifier.ts": "64e8bebff98d",
         "api/lib/real-user-sim.ts": "569dd5235fe1",
-        "api/lib/receipt-image-parser.ts": "82fd7cb0f8b8",
+        "api/lib/receipt-image-parser.ts": "515e02eed87d",
         "api/lib/refund-context.ts": "655d8c4d3225",
         "api/lib/relationship-normalizer.ts": "be8cc3a84254",
         "api/lib/rule-engine.ts": "2e45d76c66a7",
@@ -308,10 +308,10 @@
         "api/lib/understanding/context.ts": "5a766f01b6d1",
         "api/lib/understanding/contract.ts": "49d3f12627cb",
         "api/lib/understanding/currency.ts": "d747d23ecbab",
-        "api/lib/understanding/engine.ts": "1c6c3ad20b8c",
-        "api/lib/understanding/guard.ts": "e91ba74b02c9",
+        "api/lib/understanding/engine.ts": "c63c54520342",
+        "api/lib/understanding/guard.ts": "e001fd74901b",
         "api/lib/understanding/numbers.ts": "00318130d0ae",
-        "api/lib/understanding/policy.ts": "cf598e12bf88",
+        "api/lib/understanding/policy.ts": "6a3df571e1e2",
         "api/lib/understanding/prompt.ts": "74c113e09bf9",
         "api/lib/understanding/reading-context.ts": "d778e3ad9500",
         "api/lib/understanding/routes.ts": "7fb6e8bcbfa1",
@@ -320,19 +320,19 @@
         "api/services/parser-trace.ts": "aa8b5bad3877",
         "api/services/recording/admission.ts": "47ade427f0d3",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
-        "api/services/recording/items.ts": "3ee78a874d5c",
-        "api/services/recording/read-sentence.ts": "5930dcb73ca5",
+        "api/services/recording/items.ts": "04e409708787",
+        "api/services/recording/read-sentence.ts": "80d5aed79d7f",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "54e215e099da",
-        "api/services/recording/types.ts": "6c67fdbbd520",
+        "api/services/recording/types.ts": "e911683150a6",
         "api/taxonomy-router.ts": "74e9e9052726",
         "src/components/expenses/ExpenseForm.tsx": "8503cf84aaa8",
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-29 9da4fdad",
-      "arabic": "4c5e2356a5fb",
-      "arabicChecked": "2026-11-29 9da4fdad"
+      "checked": "2026-11-29 26f8bf03",
+      "arabic": "a514ec214ae8",
+      "arabicChecked": "2026-11-29 26f8bf03"
     },
     "insights": {
       "files": {
@@ -394,7 +394,7 @@
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "3e152ba6babb",
+        "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
         "api/export-router.ts#export.myExpenses": "468905af1048",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/goals-router.ts": "504b451d0fcb",
@@ -409,7 +409,7 @@
         "api/profile-router.ts#rest-of-file": "ff32189c58d5",
         "api/services/budget-status.ts": "9061fa8b2aee",
         "api/services/coach/cashflows.ts": "9de9c84370b5",
-        "api/services/coach/commitments.ts": "e3a5ff4af816",
+        "api/services/coach/commitments.ts": "adbcd7b21b50",
         "api/services/coach/matcher.ts": "dc7be0432db5",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/reminders.ts": "cb1f64ca3b94",
@@ -448,9 +448,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-29 9da4fdad",
-      "arabic": "0c552c249767",
-      "arabicChecked": "2026-11-29 9da4fdad"
+      "checked": "2026-11-29 26f8bf03",
+      "arabic": "985118936be5",
+      "arabicChecked": "2026-11-29 26f8bf03"
     },
     "notifications": {
       "files": {
@@ -548,7 +548,7 @@
         "api/server.ts#ws:/api/voice/v2": "fe2eec327770",
         "api/services/entitlements/voice.ts": "29ffd71b4434",
         "api/services/voice/admin-stats.ts": "377835dae587",
-        "api/services/voice/app-calls.ts": "80ca3b8cae99",
+        "api/services/voice/app-calls.ts": "4b7de89d94ca",
         "api/services/voice/brain/claims.ts": "3e99516a76c8",
         "api/services/voice/brain/coach-instructions.ts": "c49809c539f8",
         "api/services/voice/brain/drafts.ts": "577f3baed851",
@@ -566,10 +566,10 @@
         "api/services/voice/brain/tools/market-price.ts": "5bed0aca7f26",
         "api/services/voice/brain/tools/memory.ts": "31b87da806da",
         "api/services/voice/brain/tools/money-query.ts": "e9663b127858",
-        "api/services/voice/brain/tools/record.ts": "1fe8b2349305",
+        "api/services/voice/brain/tools/record.ts": "6437d013abee",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/think.ts": "5224961b8aad",
-        "api/services/voice/brain/tools/types.ts": "867222e3fc35",
+        "api/services/voice/brain/tools/types.ts": "07f1e9be26cc",
         "api/services/voice/brain/validator.ts": "dc280d45a1ca",
         "api/services/voice/brain/voices.ts": "7fa9ca3bf8ae",
         "api/services/voice/engine/gemini-live.ts": "73eb5ad104db",
@@ -601,9 +601,9 @@
         "src/lib/voice/pcm-player.ts": "dec5be50ba1a",
         "src/lib/voice/speech-detector.ts": "69cc55d954de"
       },
-      "checked": "2026-11-28 220062fb",
-      "arabic": "a6c78202dcb0",
-      "arabicChecked": "2026-11-28 220062fb"
+      "checked": "2026-11-29 26f8bf03",
+      "arabic": "d9ab8ed4ba1c",
+      "arabicChecked": "2026-11-29 26f8bf03"
     },
     "web-app": {
       "files": {
