@@ -161,7 +161,7 @@ When a compatible client requests partial booking, automatic saving is enabled a
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
 
-The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge.
+The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
 
 The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech requires a fresh statement, even when the amount and most other fields match.
 

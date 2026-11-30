@@ -76,7 +76,7 @@ vi.mock("./admission", async (importOriginal) => {
 
 import { recordAiLedger, recordModelCalls } from "../../lib/ai-ledger";
 import { assertAiBudget, estimateTokensFromText, getAiBudget, trackAiTokens } from "../../lib/ai-usage-policy";
-import { readSentence, READING_LOG_VERSION, UNAVAILABLE_MESSAGE, type ReadSentenceDeps } from "./read-sentence";
+import { chargeableTokens, readSentence, READING_LOG_VERSION, UNAVAILABLE_MESSAGE, type ReadSentenceDeps } from "./read-sentence";
 import { settleRecording } from "./admission";
 
 const user = { id: 31, type: "local" as const, plan: "free" };
@@ -134,6 +134,18 @@ beforeEach(() => {
   vi.mocked(recordAiLedger).mockClear();
   vi.mocked(settleRecording).mockClear();
   vi.mocked(trackAiTokens).mockClear();
+});
+
+describe("what a reading takes from the monthly recording tokens", () => {
+  it("counts input served from the provider's cache at a tenth, or at the admin's weight", () => {
+    // 9,000 input tokens of which 6,000 came from the cache, and 100 out.
+    expect(chargeableTokens(9_100, 6_000, {})).toBe(3_700);
+    expect(chargeableTokens(9_100, 6_000, { recording_cached_token_weight: "1" })).toBe(9_100);
+    expect(chargeableTokens(9_100, 6_000, { recording_cached_token_weight: "0" })).toBe(3_100);
+    expect(chargeableTokens(9_100, 6_000, { recording_cached_token_weight: "abc" })).toBe(3_700);
+    expect(chargeableTokens(9_100, 6_000, { recording_cached_token_weight: "7" })).toBe(9_100);
+    expect(chargeableTokens(100, 500, {})).toBe(10);
+  });
 });
 
 describe("admission", () => {

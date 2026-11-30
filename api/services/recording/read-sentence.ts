@@ -236,8 +236,24 @@ const spendOf = (usage: UnderstandingUsage): Spend => ({
   latencyMs: usage.latencyMs,
 });
 
-function chargeReadingAttempts(user: SentenceUser, spend: Pick<Spend, "attempts" | "totalTokens">, reservedTokens: number, attemptEstimate: number) {
-  let charged = spend.totalTokens;
+const CACHED_TOKEN_WEIGHT = 0.1;
+
+/**
+ * What a reading takes from the person's monthly recording tokens: input the provider served from its cache counts at
+ * `recording_cached_token_weight` of its size (default 0.1, about what every provider charges for cached input), so
+ * the instructions repeated on every recording do not eat the allowance at full size when they cost a tenth.
+ */
+export function chargeableTokens(totalTokens: number, cachedTokens: number, settings: Record<string, string>): number {
+  const stored = Number(settings.recording_cached_token_weight);
+  const weight = settings.recording_cached_token_weight !== undefined && settings.recording_cached_token_weight !== "" && Number.isFinite(stored)
+    ? Math.min(1, Math.max(0, stored))
+    : CACHED_TOKEN_WEIGHT;
+  const cached = Math.min(Math.max(0, cachedTokens), Math.max(0, totalTokens));
+  return Math.max(0, Math.round(totalTokens - cached * (1 - weight)));
+}
+
+function chargeReadingAttempts(user: SentenceUser, spend: Pick<Spend, "attempts" | "totalTokens" | "cachedTokens">, settings: Record<string, string>, reservedTokens: number, attemptEstimate: number) {
+  let charged = chargeableTokens(spend.totalTokens, spend.cachedTokens, settings);
   for (const attempt of spend.attempts) {
     if (attempt.totalTokens || attempt.promptTokens || attempt.completionTokens || attempt.latencyMs <= 0 ||
         (attempt.failure !== "timeout" && attempt.failure !== "network")) continue;
@@ -368,7 +384,7 @@ async function readWithReservation(
     const failed = err instanceof UnderstandingUnavailableError ? err : null;
     const attempts = failed?.attempts ?? [];
     const tokens = failed?.tokens ?? { promptTokens: 0, completionTokens: 0, cachedTokens: 0, totalTokens: 0 };
-    if (lease && failed) checkpoint(lease, chargeReadingAttempts(user, { attempts, totalTokens: tokens.totalTokens }, reservedTokens, attemptEstimate));
+    if (lease && failed) checkpoint(lease, chargeReadingAttempts(user, { attempts, totalTokens: tokens.totalTokens, cachedTokens: tokens.cachedTokens }, settings, reservedTokens, attemptEstimate));
     await recordSpend(user, input, {
       attempts, model: attempts.at(-1)?.model ?? null, servedBy: attempts.at(-1)?.slug ?? null, ...tokens, latencyMs: Date.now() - startedAt,
     }, { outcome: "unavailable" });
@@ -383,7 +399,7 @@ async function readWithReservation(
     );
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: UNAVAILABLE_MESSAGE, cause: err });
   }
-  const chargedTokens = lease ? chargeReadingAttempts(user, understanding.usage, reservedTokens, attemptEstimate) : 0;
+  const chargedTokens = lease ? chargeReadingAttempts(user, understanding.usage, settings, reservedTokens, attemptEstimate) : 0;
   if (lease) checkpoint(lease, chargedTokens);
 
   const itemContext = { people: context.people, businessId };

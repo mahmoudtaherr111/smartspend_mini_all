@@ -226,6 +226,12 @@ function PromptSettings({ formData, updateField }: { formData: Record<string, st
           </span>
         </label>
       )}
+      <label className="block space-y-1 text-sm">
+        <span className="font-semibold">توكنز الكاش بتتحسب على المستخدم بنسبة</span>
+        <Input dir="ltr" inputMode="decimal" className="w-24" value={formData.recording_cached_token_weight ?? "0.1"}
+          onChange={(e) => updateField("recording_cached_token_weight", e.target.value.replace(/[^\d.]/g, "").slice(0, 5))} />
+        <span className="block text-xs text-muted-foreground">من توكنز التسجيل الذكي في الشهر. 0.1 = التوكن اللي اتقرا من الكاش بيتحسب عُشر توكن، قد تكلفته تقريبًا. 1 = بيتحسب كامل.</span>
+      </label>
       {status.isLoading ? <p className="text-xs text-muted-foreground">بنحسب…</p> : models.length === 0 ? (
         <p className="text-xs text-muted-foreground">مفيش تسجيلات في آخر 24 ساعة.</p>
       ) : (

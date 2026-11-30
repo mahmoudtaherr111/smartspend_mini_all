@@ -72,9 +72,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-30 22caa5ff",
-      "arabic": "90972884a623",
-      "arabicChecked": "2026-11-30 22caa5ff"
+      "checked": "2026-11-30 392b2eb4",
+      "arabic": "9faac6ab58c5",
+      "arabicChecked": "2026-11-30 392b2eb4"
     },
     "ai-center": {
       "files": {
@@ -324,7 +324,7 @@
         "api/services/recording/admission.ts": "bd63553a8ae3",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "04e409708787",
-        "api/services/recording/read-sentence.ts": "67f6a9fcce57",
+        "api/services/recording/read-sentence.ts": "d07270697a34",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "5bc16a4c34f7",
         "api/services/recording/types.ts": "e911683150a6",
@@ -333,9 +333,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-30 22caa5ff",
-      "arabic": "878f863c8490",
-      "arabicChecked": "2026-11-30 22caa5ff"
+      "checked": "2026-11-30 392b2eb4",
+      "arabic": "f245e18a8b6a",
+      "arabicChecked": "2026-11-30 392b2eb4"
     },
     "insights": {
       "files": {
@@ -504,7 +504,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "19373b6d01db",
+        "api/lib/system-settings-registry.ts": "e9c6e911b581",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "49fd2ab76893",
         "api/router.ts": "6c6fc16e39c4",
@@ -540,9 +540,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-30 22caa5ff",
-      "arabic": "72dab57897c6",
-      "arabicChecked": "2026-11-30 22caa5ff"
+      "checked": "2026-11-30 392b2eb4",
+      "arabic": "237c44b1a635",
+      "arabicChecked": "2026-11-30 392b2eb4"
     },
     "voice-calls": {
       "files": {

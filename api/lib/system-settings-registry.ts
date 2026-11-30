@@ -213,6 +213,9 @@ export const SETTINGS: SettingDef[] = [
   // the first). See `promptCache` in api/lib/llm-router.ts and api/lib/prompt-cache.ts.
   { key: "understanding_prompt_cache", default: "true" },
   { key: "understanding_prompt_cache_min_per_hour", default: "10" },
+  // How much of a recording's input served from a provider's cache counts against the person's monthly recording
+  // tokens: 0.1 counts a cached token as a tenth, about what it costs; 1 counts it in full.
+  { key: "recording_cached_token_weight", default: "0.1" },
 
   // ── Prompt settings ──
   { key: "ai_response_length", default: "medium" },
