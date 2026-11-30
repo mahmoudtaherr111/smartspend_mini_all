@@ -4,11 +4,14 @@
 //
 //   SMARTSPEND_RENDER_DIR=E:/smartspend_V1_fixed/.agents/mobile-program/renders flutter test test/render
 //
+// SMARTSPEND_RENDER_PLATFORM=both adds the iPhone pictures beside the Android ones (see `_platforms`).
+//
 // Without SMARTSPEND_RENDER_DIR every case is skipped, so CI never runs it.
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +27,7 @@ import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
+import 'package:smartspend_app/src/features/plans/store_purchases.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../support/sample_calendar.dart';
@@ -37,6 +41,19 @@ final _only = Platform.environment['SMARTSPEND_RENDER_ONLY'];
 
 /// A phone size in logical pixels: a small Android phone and a large one.
 const _sizes = [('small', Size(360, 800)), ('large', Size(412, 915))];
+
+/// The same for iPhones: an iPhone SE and a Pro Max.
+const _iosSizes = [('small', Size(375, 667)), ('large', Size(430, 932))];
+
+/// SMARTSPEND_RENDER_PLATFORM=ios draws the screens as an iPhone runs them (Cupertino page transitions, adaptive
+/// widgets, iPhone sizes), `both` draws each screen on Android and on iOS side by side as `<screen>/<platform>-…`.
+/// Unset, Android only, named as before.
+final _platformChoice = Platform.environment['SMARTSPEND_RENDER_PLATFORM'];
+final _platforms = switch (_platformChoice) {
+  'ios' => [('ios', TargetPlatform.iOS)],
+  'both' => [('android', TargetPlatform.android), ('ios', TargetPlatform.iOS)],
+  _ => [('android', TargetPlatform.android)],
+};
 const _themes = [('dark', Brightness.dark), ('light', Brightness.light)];
 const _languages = [('ar', AppLanguage.arabic), ('en', AppLanguage.english)];
 const _scales = [('x1', 1.0), ('x2', 2.0)];
@@ -375,7 +392,10 @@ void _commitmentsApi(FakeApi api) {
 }
 
 Reach _push(String path) => (tester, _) async {
-  unawaited(GoRouter.of(tester.element(find.byType(NavigationBar))).push(path));
+  // Any page under the router: iOS has its own tab bar, not Material's NavigationBar.
+  unawaited(
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push(path),
+  );
   await tester.pumpAndSettle();
 };
 
@@ -471,6 +491,7 @@ Future<void> _open(
           initialPreferencesProvider.overrideWithValue(
             DevicePreferences(language: language),
           ),
+          storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
         ],
         child: LogoImageScope(
           imageFor: _logoImage,
@@ -525,30 +546,36 @@ void main() {
     final only = _only;
     if (only != null && !only.split(',').contains(screen)) continue;
     testWidgets('renders $screen', skip: _outDir == null, (tester) async {
-      for (final (sizeName, size) in _sizes) {
-        for (final (themeName, brightness) in _themes) {
-          for (final (languageName, language) in _languages) {
-            for (final (scaleName, scale) in _scales) {
-              final name = '$sizeName-$themeName-$languageName-$scaleName';
-              if (_quick && !_quickCases.contains(name)) continue;
-              tester.view
-                ..physicalSize = size * 2
-                ..devicePixelRatio = 2;
-              tester.platformDispatcher
-                ..platformBrightnessTestValue = brightness
-                ..textScaleFactorTestValue = scale;
-              await _open(
-                tester,
-                signedIn: signedIn,
-                language: language,
-                prepareApi: prepareApi,
-              );
-              await reach(tester, language);
-              await _save(tester, '$screen/$name');
+      for (final (platformName, platform) in _platforms) {
+        debugDefaultTargetPlatformOverride = platform;
+        final prefix = _platformChoice == null ? '' : '$platformName-';
+        for (final (sizeName, size)
+            in platform == TargetPlatform.iOS ? _iosSizes : _sizes) {
+          for (final (themeName, brightness) in _themes) {
+            for (final (languageName, language) in _languages) {
+              for (final (scaleName, scale) in _scales) {
+                final name = '$sizeName-$themeName-$languageName-$scaleName';
+                if (_quick && !_quickCases.contains(name)) continue;
+                tester.view
+                  ..physicalSize = size * 2
+                  ..devicePixelRatio = 2;
+                tester.platformDispatcher
+                  ..platformBrightnessTestValue = brightness
+                  ..textScaleFactorTestValue = scale;
+                await _open(
+                  tester,
+                  signedIn: signedIn,
+                  language: language,
+                  prepareApi: prepareApi,
+                );
+                await reach(tester, language);
+                await _save(tester, '$screen/$prefix$name');
+              }
             }
           }
         }
       }
+      debugDefaultTargetPlatformOverride = null;
       tester.view.reset();
       tester.platformDispatcher.clearAllTestValues();
     });

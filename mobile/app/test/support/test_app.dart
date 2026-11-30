@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/src/internals.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
@@ -24,6 +25,7 @@ import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_app/src/features/ledger/voice/voice_providers.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
+import 'package:smartspend_app/src/features/plans/store_purchases.dart';
 
 import 'device_fakes.dart';
 
@@ -321,6 +323,8 @@ final class TestApp {
           deviceLockProvider.overrideWithValue(deviceLock),
           preferencesStoreProvider.overrideWithValue(preferences),
           initialPreferencesProvider.overrideWithValue(preferences.preferences),
+          // The store plugin has no host in tests; on iOS it fails as soon as the app starts listening.
+          storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
           ...overrides,
         ],
         child: const SmartSpendApp(),
@@ -421,4 +425,26 @@ class FakeDeviceLock implements DeviceLock {
   @override
   Future<void> setScreenProtected(bool enabled) async =>
       screenProtected = enabled;
+}
+
+/// A store that sells nothing: the tests that buy pass their own.
+final class NoStorePurchases implements StorePurchases {
+  const NoStorePurchases();
+
+  @override
+  Future<List<ProductDetails>> products(List<String> ids) async => const [];
+
+  @override
+  Future<PurchaseOutcome> buy(
+    ProductDetails product,
+    String accountToken,
+  ) async => PurchaseOutcome.failed;
+
+  @override
+  Future<bool> restore() async => false;
+
+  @override
+  StreamSubscription<void>? observeBackgroundUpdates(
+    void Function() onVerified,
+  ) => null;
 }
