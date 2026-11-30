@@ -89,7 +89,12 @@ Future<T?> showSmartSpendSheet<T>({
           ),
           blurSigma: 28,
           tintOpacity: isDark ? 0.80 : 0.86,
-          child: sheetContent,
+          // The glass tint is a coloured box above the sheet's own Material, which would hide the
+          // ink of every ListTile, switch row and InkWell inside: they draw on this one instead.
+          child: Material(
+            type: MaterialType.transparency,
+            child: sheetContent,
+          ),
         );
       }
 
