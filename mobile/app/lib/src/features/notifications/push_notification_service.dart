@@ -113,6 +113,9 @@ class PushNotificationService {
       final token = _fcmToken;
       if (token != null && token.isNotEmpty) {
         await _registerTokenWithBackend(token);
+      } else {
+        // The token was deleted when the last account left ([forget]): FCM makes a new one.
+        await _fetchToken();
       }
       return;
     }
@@ -136,6 +139,23 @@ class PushNotificationService {
     }
 
     await _fetchToken();
+  }
+
+  /// Stops this phone receiving the account's pushes when the account leaves it (signing out, or the server ending
+  /// the session, for example from another device). The server keeps the subscription row, and nothing removes it
+  /// by id, so the FCM token itself is deleted: the server's next push finds it unregistered and drops the row
+  /// (`api/notification-engine.ts`). Without this the phone kept showing the account's notifications, amounts
+  /// included, on its lock screen. The next sign-in registers a new token.
+  Future<void> forget() async {
+    _fcmToken = null;
+    try {
+      if (Firebase.apps.isEmpty) return;
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (e) {
+      if (kDebugMode) {
+        print('PushNotificationService forget note: $e');
+      }
+    }
   }
 
   Future<void> _listen() async {

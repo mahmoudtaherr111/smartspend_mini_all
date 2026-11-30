@@ -271,6 +271,8 @@ void main() {
     expect(logout.token, 'stored-token');
     expect(app.store.token, isNull);
     expect(google.signOuts, 1);
+    // The account's notifications stop reaching this phone.
+    expect(app.push.forgets, 1);
     expect(find.text('أهلاً بيك في SmartSpend'), findsOneWidget);
     expect(find.text('الجلسة خلصت. سجّل دخولك تاني.'), findsNothing);
   });

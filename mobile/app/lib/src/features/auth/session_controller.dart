@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../capture/shared_text_receiver.dart';
 import '../ledger/ledger_providers.dart';
 import '../lock/app_lock.dart';
+import '../notifications/push_notification_service.dart';
 import 'auth_api.dart';
 import 'google_identity.dart';
 
@@ -126,6 +127,8 @@ class SessionController extends Notifier<SessionState> {
     StaggeredReveal.resetSession();
     state = const SignedOut(expired: true);
     await ref.read(sessionStoreProvider).clear();
+    // The session may have been ended from another device, a lost phone's for example: its pushes stop too.
+    unawaited(_forgetPush());
   }
 
   /// Ends the session on the server, then on this phone. The token is forgotten even when the server cannot be
@@ -140,6 +143,8 @@ class SessionController extends Notifier<SessionState> {
       // Signing out on this phone does not wait for the network.
     }
     await ref.read(sessionStoreProvider).clear();
+    // The account's notifications stop reaching this phone.
+    unawaited(_forgetPush());
     // Bank message capture stops with the account: its token, waiting messages and what it saw are forgotten, so
     // another account on this phone never sends them (decision 0028). An expired session does not do this.
     try {
@@ -163,5 +168,13 @@ class SessionController extends Notifier<SessionState> {
     StaggeredReveal.resetSession();
     state = const SignedOut();
     unawaited(ref.read(googleIdentityProvider).signOut());
+  }
+
+  Future<void> _forgetPush() async {
+    try {
+      await ref.read(pushNotificationServiceProvider).forget();
+    } on Object {
+      // A phone without push has nothing to forget.
+    }
   }
 }

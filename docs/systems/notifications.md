@@ -85,7 +85,10 @@ runs; a stored template still holding the previous default title and body is upd
   opened the app) and then asks for the FCM token, so a late or failed token loses none of them. On iOS FCM has no
   token before APNs gives one: it waits for the APNs token a few times (1, 2, 4 and 8 seconds) and otherwise takes the
   FCM token when `onTokenRefresh` brings it. `profile.savePushSubscription` stores the token for the account; another
-  sign-in on the same phone saves it again for the account now signed in.
+  sign-in on the same phone saves it again for the account now signed in. When the account leaves the phone (signing
+  out, or the server ending the session, for example from another device) `forget` deletes the FCM token: no
+  procedure removes a subscription, so the server's next push finds the token unregistered and drops the row, and the
+  phone stops showing that account's notifications. The next sign-in asks FCM for a new token.
 - A tap opens the destination of the data (`url`, `route`, else the type) as an app route (`resolveTargetRoute`).
 - In the foreground neither Android nor iOS shows the notification (the app sets no iOS presentation options), so
   `PushNoticeListener` in `mobile/app/lib/src/app.dart` shows its title and body as a notice and refreshes the bell:
