@@ -290,8 +290,11 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   subscriptions under اشتراكات, a debt or gam3eya as its financial movement (`movementKind` loan or gam3eya), a card
   as a card payment.
 - **Paying from the app** (`payDue`, `commitments.pay`): writes the payment through the ledger writer filed as above
-  (with the outbox item's `clientRequestId` when a sentence asked for it) and settles the date in the same request;
-  `record: false` declares it paid off the records. `commitments.link` and `commitments.unlink` link or unlink a
+  (with the outbox item's `clientRequestId` when a sentence asked for it) and settles the date in the same
+  transaction, so a payment the date refuses (already paid, more than it owes) leaves no ledger row. The app's pay
+  sheet sends one `clientRequestId` per sheet, and a «دفعته» answer to a due question sends `ask:<question key>`: a
+  payment sent again under its key returns the one the first try recorded (linked again if that link was undone).
+  `record: false` declares it paid off the records; declaring a date that is already declared returns that declaration. `commitments.link` and `commitments.unlink` link or unlink a
   recorded payment; unlinking never touches the ledger row.
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the

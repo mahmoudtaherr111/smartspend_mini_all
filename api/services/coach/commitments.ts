@@ -30,7 +30,10 @@ import { getSystemSettings } from "../../lib/settings-cache";
 import { planNumber } from "../../../contracts/plan-features";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
-import { createLedgerEntry, isDuplicateEntryError, updateLedgerEntry } from "../ledger-writer";
+import {
+  afterLedgerWrite, bumpStreakInTx, insertLedgerEntriesInTx, isDuplicateEntryError, ledgerEntriesByRequestId,
+  updateLedgerEntry,
+} from "../ledger-writer";
 import { loadReadingLogItems } from "../recording/reading-log";
 import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
@@ -656,17 +659,30 @@ export async function commitmentsMonth(user: CoachUser, month: string) {
 
 /**
  * "دفعته": records the payment in the ledger, filed where the commitment says, and links it to the date in one
- * request; or, with `record` false, says it was paid off the records (someone else paid it).
+ * transaction, so a payment the date refuses (already paid, more than it owes) leaves nothing in the ledger; or, with
+ * `record` false, says it was paid off the records (someone else paid it). A `clientRequestId` makes it safe to send
+ * again: a retry after a lost answer returns the payment the first try recorded. A date already declared paid off
+ * the records returns that declaration.
  */
 export async function payDue(user: CoachUser, input: {
   cashflowId: number; dueDay: string; amount?: number | null; record?: boolean; walletId?: number | null; clientRequestId?: string | null; date?: string | null;
 }): Promise<{ expenseId: number | null; settlementId: number }> {
   const row = await ownedRow(user, input.cashflowId);
+  const owner = { userId: user.userId, userType: user.userType };
+  const key = input.clientRequestId?.trim() || null;
+  if (key && input.record !== false) {
+    const [made] = await ledgerEntriesByRequestId(owner, [key]);
+    if (made) return paidBy(user, row.id, input.dueDay, made.id);
+  }
   const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)]);
   const settled = await settlementsOf(user, [row.id]);
   const [occurrence] = occurrences([{ ...schedule, status: "active", trackedFrom: null }], settled, input.dueDay, input.dueDay, input.dueDay)
     .filter((item) => item.dueDay === input.dueDay);
   if (!occurrence) throw bad("اليوم ده مش من مواعيد الالتزام ده.");
+  if (input.record === false) {
+    const declared = settled.find((item) => item.cashflowId === row.id && item.dueDay === input.dueDay && item.expenseId === null);
+    if (declared) return { expenseId: null, settlementId: declared.id };
+  }
   const amount = input.amount && input.amount > 0 ? input.amount : occurrence.remaining;
   if (!amount || amount <= 0) throw bad("اكتب دفعت كام.");
   if (input.record === false) {
@@ -677,13 +693,39 @@ export async function payDue(user: CoachUser, input: {
   const direction = row.direction === "in" ? "incoming" as const : "outgoing" as const;
   const when = input.date && isCalendarDay(input.date) ? new Date(`${input.date}T12:00:00Z`) : new Date();
   const label = occurrence.number && occurrence.total ? ` · ${occurrence.number} من ${occurrence.total}` : "";
-  const { id: expenseId } = await createLedgerEntry({ userId: user.userId, userType: user.userType }, {
-    type: filing.type, amount, direction: filing.type === "transfer" ? direction : undefined, movementKind: filing.movementKind,
-    category: filing.category, subCategory: filing.subCategory, description: `${row.title}${label}`, source: "manual", date: when,
-    contactId: row.contactId ?? null, walletId: input.walletId ?? null, clientRequestId: input.clientRequestId ?? null,
-  });
-  if (!expenseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نسجل الدفعة. جرّب تاني." });
-  const result = await settle(user, { cashflowId: row.id, dueDay: input.dueDay, expenseId, amount, matchedBy: "user" });
+  let paid: { expenseId: number; settlementId: number };
+  try {
+    paid = await db.transaction(async (tx) => {
+      const [expenseId] = await insertLedgerEntriesInTx(tx, owner, [{
+        type: filing.type, amount, direction: filing.type === "transfer" ? direction : undefined, movementKind: filing.movementKind,
+        category: filing.category, subCategory: filing.subCategory, description: `${row.title}${label}`, source: "manual", date: when,
+        contactId: row.contactId ?? null, walletId: input.walletId ?? null, clientRequestId: key,
+      }]);
+      if (!expenseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نسجل الدفعة. جرّب تاني." });
+      await bumpStreakInTx(tx, owner);
+      const settlement = await settleInTx(tx, user, { cashflowId: row.id, dueDay: input.dueDay, expenseId, amount, matchedBy: "user" });
+      return { expenseId, settlementId: settlement.id };
+    });
+  } catch (err) {
+    // Two tries of one payment at the same moment: the second meets the key's unique index and returns the first.
+    if (key && isDuplicateEntryError(err)) {
+      const [made] = await ledgerEntriesByRequestId(owner, [key]);
+      if (made) return paidBy(user, row.id, input.dueDay, made.id);
+    }
+    throw err;
+  }
+  await afterLedgerWrite(owner, { spending: filing.type === "expense" });
+  return paid;
+}
+
+/** The answer to a payment sent again: the date it paid, linked again if that link was undone meanwhile. */
+async function paidBy(user: CoachUser, cashflowId: number, dueDay: string, expenseId: number): Promise<{ expenseId: number; settlementId: number }> {
+  const [link] = await db.select({ id: cashflowSettlements.id }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    eq(cashflowSettlements.cashflowId, cashflowId), eq(cashflowSettlements.dueDay, dueDay), eq(cashflowSettlements.expenseId, expenseId),
+  )).limit(1);
+  if (link) return { expenseId, settlementId: link.id };
+  const result = await settle(user, { cashflowId, dueDay, expenseId, amount: null, matchedBy: "user" });
   return { expenseId, settlementId: result.id };
 }
 
@@ -1015,7 +1057,8 @@ export async function answerQuestion(user: CoachUser, input: { key: string; answ
         return { status: "linked" as const, settlementId: result.id, expenseId: exact[0].id };
       }
     }
-    const result = await payDue(user, { cashflowId, dueDay, amount: input.amount ?? null, record: true });
+    // The question's own key: «دفعته» sent again after a lost answer finds the payment the first one recorded.
+    const result = await payDue(user, { cashflowId, dueDay, amount: input.amount ?? null, record: true, clientRequestId: `ask:${input.key}` });
     await markAnswered("answered", { cashflowId, dueDay });
     return { status: "recorded" as const, settlementId: result.settlementId, expenseId: result.expenseId };
   }

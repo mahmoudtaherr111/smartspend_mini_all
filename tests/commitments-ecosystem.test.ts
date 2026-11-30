@@ -216,3 +216,49 @@ describe("a save whose answer was lost is one commitment, not two", () => {
     expect(await owned()).toHaveLength(0);
   });
 });
+
+describe("paying a date records one payment, or none when the date refuses it", () => {
+  const payments = () => db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+  const sub = () => commitments.create({ shape: "recurring", kind: "subscription", title: "شاهد", amount: 120, startDay: addDays(today, 2) });
+
+  itWithDatabase("leaves nothing in the ledger when the amount is more than the date owes", async () => {
+    const { id } = await sub();
+    await expect(commitments.pay({ cashflowId: id, dueDay: addDays(today, 2), amount: 300120 })).rejects.toThrow();
+    expect(await payments()).toHaveLength(0);
+    await expect(commitments.pay({ cashflowId: id, dueDay: addDays(today, 2) })).resolves.toMatchObject({ expenseId: expect.any(Number) });
+    expect(await payments()).toHaveLength(1);
+  });
+
+  itWithDatabase("returns the first payment when the same key comes again, also after its link was undone", async () => {
+    const { id } = await sub();
+    const input = { cashflowId: id, dueDay: addDays(today, 2), clientRequestId: "test-pay-retry-01" };
+    const first = await commitments.pay(input);
+    expect(await commitments.pay(input)).toEqual(first);
+    expect(await payments()).toHaveLength(1);
+    await commitments.unlink({ settlementId: first.settlementId });
+    const again = await commitments.pay(input);
+    expect(again.expenseId).toBe(first.expenseId);
+    expect(await payments()).toHaveLength(1);
+  });
+
+  itWithDatabase("makes one payment when two tries of one tap arrive at the same moment", async () => {
+    const { id } = await sub();
+    const input = { cashflowId: id, dueDay: addDays(today, 2), clientRequestId: "test-pay-race-01" };
+    const [a, b] = await Promise.all([commitments.pay(input), commitments.pay(input)]);
+    expect(a.expenseId).toBe(b.expenseId);
+    expect(await payments()).toHaveLength(1);
+  });
+
+  itWithDatabase("answers «دفعته» and «اتدفع بره التسجيل» sent twice with the same result", async () => {
+    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: today });
+    const key = `due:${gym.id}:${today}`;
+    const first = await commitments.answer({ key, answer: "paid" });
+    const second = await commitments.answer({ key, answer: "paid" });
+    expect(second).toMatchObject({ expenseId: first.expenseId, settlementId: first.settlementId });
+    expect(await payments()).toHaveLength(1);
+
+    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, startDay: today });
+    const declared = await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "paid_off_records" });
+    expect(await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "paid_off_records" })).toMatchObject({ settlementId: declared.settlementId });
+  });
+});
