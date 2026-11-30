@@ -136,7 +136,10 @@ stored in `whatsapp_otp_codes`, so replicas share their state. Meta sends the co
 - `mobile/` is the Flutter app. `.github/workflows/android-release.yml` (a `v*.*.*` tag or a manual run) builds the
   store bundle and APKs, which request no SMS permission, and the SMS build (`--android-project-arg=smartspend.sms=true`,
   artifact `smartspend-sms-apk`) for sideloading until Google Play approves the SMS declaration. Both call
-  `https://api.smartspend.app`.
+  `https://api.smartspend.app`. Both release workflows, Android and iOS, take the store version from the `v*` tag (or
+  a manual input, then `mobile/app/pubspec.yaml`) and the build number from the run, so a store build is never older
+  than `CAPTURE_MIN_CLIENT_VERSION` in `api/capture-v1-routes.ts`, which refuses bank messages from older builds
+  (`tests/knowledge/release-version.test.ts`).
 
 ## Bank-message capture in production
 Decision 0049; the system is [bank and wallet messages](../systems/bank-messages.md).

@@ -201,6 +201,8 @@ payment not brought back, a refund in its purchase's category, the wallet and it
 the memory, undo, the breaker and the bulk undo, access, consent, fees, own transfers, questions and samples.
 `tests/cashflow-cutover-job.test.ts` checks the automatic cutover. `CaptureGateTest` runs the phone's cases in Kotlin;
 `mobile/app/test/capture_test.dart` the app's screens and switches, and when the app asks the native side to send.
+`tests/knowledge/release-version.test.ts` keeps the app's version and both release workflows at or above
+`CAPTURE_MIN_CLIENT_VERSION`, so a store build's messages are never refused as too old.
 
 ## Known issues
 Checked against the code; each one names where it lives.
@@ -214,11 +216,6 @@ Checked against the code; each one names where it lives.
    which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
-7. **Gap.** The app's version is 0.1.0 (`mobile/app/pubspec.yaml`), below `CAPTURE_MIN_CLIENT_VERSION` (1.0.0 in
-   `api/capture-v1-routes.ts`), so the signals and actions routes answer 426 to a build that sends it: every Android
-   build, since the Android release takes its version from `mobile/app/pubspec.yaml`, and an iOS build unless its tag
-   or `marketing_version` input is 1.0.0 or newer (`.github/workflows/ios-release.yml`). The phone keeps its queue and the card asks for an
-   update until a build of 1.0.0 or newer is installed.
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.

@@ -5,6 +5,17 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: "App version override (e.g. 2.1.0; leave empty to use the tag, then mobile/app/pubspec.yaml)"
+        required: false
+        type: string
+        default: ""
+      build_number:
+        description: "versionCode (leave empty to use the GitHub run number)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -109,16 +120,61 @@ jobs:
           print("Wrote dart-defines keys:", sorted(defines.keys()))
           PY
 
+      # The store version, resolved as the iOS release does: the input, then the `v*` tag, then pubspec.yaml; the
+      # versionCode is the input or the run number. The capture routes refuse a build older than
+      # CAPTURE_MIN_CLIENT_VERSION (api/capture-v1-routes.ts), so every store build carries a real version
+      # (tests/knowledge/release-version.test.ts).
+      - name: Resolve version
+        id: version
+        shell: bash
+        working-directory: .
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          PUBSPEC_VERSION=$(grep -E '^version:' mobile/app/pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/')
+          TAG_VERSION=""
+          if [[ "$EVENT_NAME" == "push" && "$GITHUB_REF_NAME" == v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          VERSION_NAME="${INPUT_VERSION_NAME:-${TAG_VERSION:-$PUBSPEC_VERSION}}"
+          BUILD_NUMBER="${INPUT_BUILD_NUMBER:-$RUN_NUMBER}"
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The app version must look like 1.2.3 (got: $VERSION_NAME)."
+            exit 1
+          fi
+          if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::The build number must be a whole number (got: $BUILD_NUMBER)."
+            exit 1
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Android version: $VERSION_NAME (versionCode $BUILD_NUMBER)"
+
       - name: Build Android AppBundle (AAB)
         working-directory: mobile/app
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           flutter build appbundle --release \
+            --build-name="$VERSION_NAME" \
+            --build-number="$BUILD_NUMBER" \
             --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
 
       - name: Build Split Release APKs
         working-directory: mobile/app
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           flutter build apk --release --split-per-abi \
+            --build-name="$VERSION_NAME" \
+            --build-number="$BUILD_NUMBER" \
             --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
 
       - name: Upload Release AAB Artifact
@@ -139,9 +195,14 @@ jobs:
       # among them: for sideloading and testing until Google Play approves the SMS declaration.
       - name: Build SMS APK
         working-directory: mobile/app
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           rm -f build/app/outputs/flutter-apk/*.apk
           flutter build apk --release \
+            --build-name="$VERSION_NAME" \
+            --build-number="$BUILD_NUMBER" \
             --android-project-arg=smartspend.sms=true \
             --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
           mkdir -p build/sms-apk
