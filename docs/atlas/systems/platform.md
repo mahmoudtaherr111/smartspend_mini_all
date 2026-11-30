@@ -226,7 +226,6 @@ flowchart LR
   mod_api_routers ==> tbl_whatsapp_messages
   mod_database --> ext_mysql
   mod_database --> mod_platform
-  mod_jobs --> ext_fireworks
   mod_jobs --> mod_api_routers
   mod_jobs --> mod_contracts
   mod_jobs --> mod_platform
@@ -413,7 +412,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | System | Kind | Modules |
 | --- | --- | --- |
-| Fireworks AI | ai-provider | `api-routers`, `jobs` |
+| Fireworks AI | ai-provider | `api-routers` |
 | Google Gemini API | ai-provider | `api-routers` |
 | Google OAuth 2.0 | identity | `api-routers` |
 | Groq | ai-provider | `api-routers` |

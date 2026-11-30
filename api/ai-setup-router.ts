@@ -248,12 +248,13 @@ export const aiSetupRouter = router({
       }
       return { ok: true as const, latencyMs: result.latencyMs, reply: reply.slice(0, 120), promptTokens: result.promptTokens, completionTokens: result.completionTokens, costUsd: cost.usd };
     } catch (error) {
-      const attempt = error instanceof LlmChainError ? error.attempts[0] : undefined;
+      // The last attempt is what finally failed: a refused structure is asked for again more loosely first.
+      const attempt = error instanceof LlmChainError ? error.attempts.at(-1) : undefined;
       const words: Record<string, string> = {
         auth: "المفتاح مرفوض أو مالوش صلاحية على الموديل ده.",
         rate_limited: "الخدمة قالت استنى شوية (حد الطلبات أو الرصيد).",
         timeout: "الخدمة ماردتش في 20 ثانية.",
-        unsupported_schema: "الخدمة رفضت الطلب. غالباً اسم الموديل غلط.",
+        unsupported_schema: "الخدمة رفضت الطلب: يا إما شكل الطلب مش مناسب للموديل ده، يا إما اسم الموديل مش معروف عندها. التفاصيل تحت.",
         server: "الخدمة عندها مشكلة دلوقتي.",
         network: "ماقدرناش نوصل للخدمة.",
         empty_response: "الخدمة ردت من غير إجابة.",

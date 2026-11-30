@@ -16,7 +16,8 @@
  *   3. FAILURE CLASSIFICATION. "Rate limited" and "your key is wrong" need opposite
  *      responses; both used to be `catch (err)`. A bad key opens the breaker, a 429
  *      moves to the next provider without holding it against this one, and a schema
- *      the provider cannot parse retries once WITHOUT the schema rather than failing.
+ *      the provider cannot parse is asked for more loosely (json_schema, then
+ *      json_object, then nothing) rather than failing.
  *
  * Deliberately not here: prompt building, taxonomy, parsing, or anything that knows what
  * a transaction is. This file moves strings to a provider and back.
@@ -74,10 +75,12 @@ export interface LlmRequest {
   userPrompt: string;
   maxOutputTokens: number;
   /**
-   * Ask a Gemini 3 model for the least thinking it allows. For a reply of a few dozen tokens
+   * Ask for the least thinking the model allows. For a reply of a few dozen tokens
    * (classification), thinking only adds latency and cost, and its tokens come out of
-   * `maxOutputTokens`, so a small cap ends in MAX_TOKENS. A model that refuses the setting is
-   * asked once more without it.
+   * `maxOutputTokens`, so a small cap ends in MAX_TOKENS. Gemini 3 gets `thinkingLevel`; on the
+   * OpenAI-compatible hosts whose dialect is known (OpenAI, DeepSeek, OpenRouter, Groq's reasoning
+   * models) thinking is turned off or kept low, with headroom where it cannot be turned off
+   * (`applyThinkingSuppression`). A model that refuses the setting is asked once more without it.
    */
   lowThinking?: boolean | "minimal";
   temperature?: number;
@@ -218,7 +221,10 @@ export interface LlmAttempt {
    * under-reports by exactly the amount the failover cost.
    */
   promptTokens?: number;
+  /** Output tokens, thinking included: budgets read this. */
   completionTokens?: number;
+  /** The part of `completionTokens` the model spent thinking, when the provider reports it. */
+  reasoningTokens?: number;
   /** Prompt tokens the provider served from its own cache. Not new spend. */
   cachedTokens?: number;
   /** Prompt tokens written to the provider's cache on this call, billed above the input rate (Claude, GPT-5.6+). */
@@ -397,9 +403,10 @@ function recordFailure(
   breakers.set(key, state);
 }
 
-/** Test seam. */
+/** Test seam. Also forgets which structure each route was found to accept. */
 export function resetCircuitBreakers(): void {
   breakers.clear();
+  schemaModes.clear();
 }
 
 export function circuitSnapshot(now = Date.now()): Array<{
@@ -472,10 +479,13 @@ export function classifyThrownError(err: unknown): { kind: FailureKind; message:
 
 interface Usage {
   promptTokens: number;
+  /** Output, thinking included. */
   completionTokens: number;
   cachedTokens: number;
   totalTokens: number;
   cacheWriteTokens?: number;
+  /** The part of `completionTokens` spent thinking. */
+  reasoningTokens?: number;
 }
 
 const NO_USAGE: Usage = {
@@ -514,6 +524,20 @@ const ALWAYS_REASONS = /gpt-oss/i;
 const REASONING_HEADROOM_TOKENS = 700;
 
 /**
+ * OpenAI's reasoning models: the o-series and GPT-5 onwards, optionally written with OpenRouter's `openai/` prefix.
+ * On OpenAI's own host they refuse `max_tokens` and any `temperature` but the default, and take `reasoning_effort`.
+ */
+export function isOpenAiReasoningModel(model: string): boolean {
+  return /^(?:openai\/)?(?:o\d|gpt-(?:[5-9]|\d{2,}))/i.test(model);
+}
+
+/** The base URL's host is this domain or one under it. */
+function onHost(route: LlmRoute, domain: string): boolean {
+  const host = hostOf(route.baseUrl).toLowerCase();
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+/**
  * How to ask a provider not to think out loud.
  *
  * There is no standard for this, and sending one vendor's extension to another is not
@@ -523,17 +547,31 @@ const REASONING_HEADROOM_TOKENS = 700;
  * OpenAI shape does not have — returning, as far as the caller could tell, nothing.
  *
  * Keyed on the base URL rather than the slug, because the slug is admin-chosen text and
- * the endpoint is what determines the dialect.
+ * the endpoint is what determines the dialect. On the hosts whose dialect is known, a short
+ * structured call (`lowThinking`) turns thinking off even when the admin did not mark the model
+ * as reasoning; elsewhere only the admin's mark sends anything, since a strict host refuses a
+ * field it does not know. OpenAI's own host is handled with its token cap (`callOpenAICompatible`).
  */
-function applyThinkingSuppression(body: Record<string, unknown>, route: LlmRoute): void {
-  if (!route.suppressReasoning) return;
-  if (/(^|\.)deepseek\.com/i.test(hostOf(route.baseUrl))) {
-    body.thinking = { type: "disabled" };
+function applyThinkingSuppression(body: Record<string, unknown>, route: LlmRoute, req: LlmRequest): void {
+  if (hostOf(route.baseUrl) === "api.openai.com") return;
+  const wanted = Boolean(route.suppressReasoning || req.lowThinking);
+  if (onHost(route, "deepseek.com")) {
+    if (wanted) body.thinking = { type: "disabled" };
+    return;
+  }
+  // OpenRouter translates its own switch for every model behind it. A model whose reasoning is mandatory answers 400,
+  // and is then asked for the least of it, kept out of the reply (`relaxRefusedField`).
+  if (onHost(route, "openrouter.ai")) {
+    if (wanted) body.reasoning = { effort: "none" };
     return;
   }
   // Groq answers 400 to `chat_template_kwargs`. Qwen there turns thinking off with `reasoning_effort: "none"`;
   // its other reasoning models only accept low to high, so their reasoning is kept out of `content` instead.
-  if (/(^|\.)groq\.com$/i.test(hostOf(route.baseUrl))) {
+  // Groq also refuses reasoning fields on a model that does not reason, so without the admin's mark only the
+  // models known to reason get them.
+  if (onHost(route, "groq.com")) {
+    const knownToReason = /qwen3/i.test(route.model) || ALWAYS_REASONS.test(route.model);
+    if (!route.suppressReasoning && !(req.lowThinking && knownToReason)) return;
     if (/qwen/i.test(route.model)) body.reasoning_effort = "none";
     else if (ALWAYS_REASONS.test(route.model)) {
       // gpt-oss cannot turn reasoning off and refuses `reasoning_format`: it is asked for the least, kept out of the
@@ -544,7 +582,7 @@ function applyThinkingSuppression(body: Record<string, unknown>, route: LlmRoute
     } else body.reasoning_format = "hidden";
     return;
   }
-  body.chat_template_kwargs = { thinking: false };
+  if (route.suppressReasoning) body.chat_template_kwargs = { thinking: false };
 }
 
 function hostOf(baseUrl: string): string {
@@ -581,30 +619,47 @@ async function openAiCacheFields(route: LlmRoute, req: LlmRequest): Promise<Reco
 async function callOpenAICompatible(
   route: LlmRoute,
   req: LlmRequest,
-  withSchema: boolean,
+  mode: SchemaMode,
 ): Promise<AdapterResult> {
   const url = `${route.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const body: Record<string, unknown> = {
-    model: route.model,
-    messages: [
-      { role: "system", content: req.systemPrompt },
-      { role: "user", content: req.userPrompt },
-    ],
-    max_tokens: req.maxOutputTokens,
-    temperature: req.temperature ?? 0.1,
-  };
+  const plainMessages = () => [
+    { role: "system", content: req.systemPrompt },
+    { role: "user", content: req.userPrompt },
+  ];
+  const onOpenAi = hostOf(route.baseUrl) === "api.openai.com";
+  const openAiReasoning = onOpenAi && isOpenAiReasoningModel(route.model);
+  const claudeOnOpenRouter = onHost(route, "openrouter.ai") && /^anthropic\//i.test(route.model);
+  const body: Record<string, unknown> = { model: route.model, messages: plainMessages() };
+  if (openAiReasoning) {
+    // OpenAI's reasoning models refuse `max_tokens` and a temperature other than the default, and spend their
+    // reasoning from the same allowance as the reply: a short call asks for little of it and gets room for it.
+    const lowEffort = Boolean(req.lowThinking || route.suppressReasoning);
+    body.max_completion_tokens = req.maxOutputTokens + (lowEffort ? REASONING_HEADROOM_TOKENS : 0);
+    if (lowEffort) body.reasoning_effort = "low";
+  } else {
+    body.max_tokens = req.maxOutputTokens;
+    // Current Claude models refuse a temperature other than the default, behind OpenRouter too.
+    if (!claudeOnOpenRouter) body.temperature = req.temperature ?? 0.1;
+  }
   // Only OpenAI's own host takes these fields; a strict compatible host answers 400 to a field it does not know.
-  const cacheFields = req.promptCache && hostOf(route.baseUrl) === "api.openai.com"
+  const cacheFields = req.promptCache && onOpenAi
     ? await openAiCacheFields(route, req)
     : null;
   if (cacheFields) Object.assign(body, cacheFields);
+  // Claude behind OpenRouter caches only what is marked, at 1.25x input to write and 0.1x to read: marked once busy.
+  if (claudeOnOpenRouter && req.promptCache && await promptCacheBusy(route, req)) {
+    body.messages = [
+      { role: "system", content: [{ type: "text", text: req.systemPrompt, cache_control: { type: "ephemeral" } }] },
+      { role: "user", content: req.userPrompt },
+    ];
+  }
 
-  if (withSchema && req.schema) {
+  if (mode === "json_schema" && req.schema) {
     body.response_format = {
       type: "json_schema",
       json_schema: { name: "result", strict: false, schema: toJsonSchema(req.schema) },
     };
-  } else if (withSchema) {
+  } else if (mode !== "none") {
     body.response_format = { type: "json_object" };
   }
 
@@ -612,7 +667,32 @@ async function callOpenAICompatible(
   // classification request comes back empty however well the model understood it —
   // DeepSeek V4 Flash on NVIDIA spent its entire output budget thinking out loud and
   // returned nothing. Each provider is asked in the dialect it actually implements.
-  applyThinkingSuppression(body, route);
+  applyThinkingSuppression(body, route, req);
+
+  /**
+   * A 400 about one optional field added above: the same call can still be answered without it, or, for a model
+   * whose reasoning cannot be turned off, with the least of it. False when the refusal is about anything else, which
+   * the chain then handles (a looser structure, then the next route). Each change can happen once.
+   */
+  const relaxRefusedField = (detail: string): boolean => {
+    if (body.prompt_cache_key !== undefined && /prompt_cache/i.test(detail)) {
+      delete body.prompt_cache_key;
+      delete body.prompt_cache_options;
+      body.messages = plainMessages();
+      return true;
+    }
+    if (openAiReasoning && body.reasoning_effort !== undefined && /reasoning_effort/i.test(detail)) {
+      delete body.reasoning_effort;
+      return true;
+    }
+    const reasoning = body.reasoning as { effort?: string } | undefined;
+    if (reasoning?.effort === "none" && /reasoning/i.test(detail)) {
+      body.reasoning = { effort: "low", exclude: true };
+      if (typeof body.max_tokens === "number") body.max_tokens += REASONING_HEADROOM_TOKENS;
+      return true;
+    }
+    return false;
+  };
 
   const timeoutMs = route.timeoutMs ?? req.timeoutMs ?? 30_000;
   const controller = new AbortController();
@@ -645,20 +725,13 @@ async function callOpenAICompatible(
     });
     let res = await post();
 
-    if (!res.ok && res.status === 400 && cacheFields) {
-      // A model that refuses the cache fields can still answer the call without them.
+    for (let relaxed = 0; !res.ok && res.status === 400 && relaxed < 3; relaxed++) {
       const detail = await bounded(res.text()).catch(() => "");
-      if (/prompt_cache/i.test(detail)) {
-        delete body.prompt_cache_key;
-        delete body.prompt_cache_options;
-        body.messages = [
-          { role: "system", content: req.systemPrompt },
-          { role: "user", content: req.userPrompt },
-        ];
-        res = await post();
-      } else {
+      if (!relaxRefusedField(detail)) {
         res = new Response(detail, { status: res.status, headers: res.headers });
+        break;
       }
+      res = await post();
     }
 
     if (!res.ok) {
@@ -681,17 +754,21 @@ async function callOpenAICompatible(
         prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
         /** DeepSeek's own name for the part of `prompt_tokens` served from its cache. */
         prompt_cache_hit_tokens?: number;
+        /** The part of `completion_tokens` spent reasoning. */
+        completion_tokens_details?: { reasoning_tokens?: number };
       };
     };
 
     const promptTokens = data.usage?.prompt_tokens || 0;
     const completionTokens = data.usage?.completion_tokens || 0;
+    const reasoningTokens = Math.min(completionTokens, data.usage?.completion_tokens_details?.reasoning_tokens || 0);
     const usage: Usage = {
       promptTokens,
       completionTokens,
       cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens || data.usage?.prompt_cache_hit_tokens || 0,
       totalTokens: data.usage?.total_tokens || promptTokens + completionTokens,
       ...(data.usage?.prompt_tokens_details?.cache_write_tokens ? { cacheWriteTokens: data.usage.prompt_tokens_details.cache_write_tokens } : {}),
+      ...(reasoningTokens ? { reasoningTokens } : {}),
     };
 
     const choice = data.choices?.[0];
@@ -737,8 +814,9 @@ async function callOpenAICompatible(
 async function callGemini(
   route: LlmRoute,
   req: LlmRequest,
-  withSchema: boolean,
+  mode: SchemaMode,
 ): Promise<AdapterResult> {
+  const withSchema = mode === "json_schema";
   const genAI = new GoogleGenerativeAI(route.apiKey);
   const thinkingLevel = req.lowThinking === "minimal" && /^gemini-3\.1-flash-lite(?:-|$)/.test(route.model) ? "MINIMAL" : "LOW";
   // `req.timeoutMs` first: the chain narrows it to whatever is left of the trip budget,
@@ -793,11 +871,13 @@ async function callGemini(
   }
 
   const meta = result.response.usageMetadata;
+  const thoughts = (meta as { thoughtsTokenCount?: number } | undefined)?.thoughtsTokenCount ?? 0;
   const usage: Usage = {
     promptTokens: meta?.promptTokenCount || 0,
-    completionTokens: (meta?.candidatesTokenCount ?? 0) + ((meta as { thoughtsTokenCount?: number } | undefined)?.thoughtsTokenCount ?? 0),
+    completionTokens: (meta?.candidatesTokenCount ?? 0) + thoughts,
     cachedTokens: (meta as { cachedContentTokenCount?: number })?.cachedContentTokenCount || 0,
     totalTokens: meta?.totalTokenCount || 0,
+    ...(thoughts ? { reasoningTokens: thoughts } : {}),
   };
 
   // Gemini spells it MAX_TOKENS; the meaning is the OpenAI shape's `finish_reason:
@@ -852,8 +932,9 @@ async function callGemini(
 async function callAnthropic(
   route: LlmRoute,
   req: LlmRequest,
-  withSchema: boolean,
+  mode: SchemaMode,
 ): Promise<AdapterResult> {
+  const withSchema = mode === "json_schema";
   const timeout = Math.min(route.timeoutMs ?? Infinity, req.timeoutMs ?? 30_000);
   let result: ClaudeResult;
   try {
@@ -883,6 +964,7 @@ async function callAnthropic(
     cachedTokens: result.cachedTokens,
     totalTokens: result.promptTokens + result.completionTokens + result.reasoningTokens,
     ...(result.cacheWriteTokens ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
+    ...(result.reasoningTokens ? { reasoningTokens: result.reasoningTokens } : {}),
   };
   const finishReason = result.stopReason ?? undefined;
   if (finishReason === "max_tokens" || finishReason === "model_context_window_exceeded") {
@@ -1003,7 +1085,37 @@ export function toJsonSchema(schema: StructuredSchema): Record<string, unknown> 
 
 // ─── The chain ──────────────────────────────────────────────────────────────
 
-/** Kinds worth trying somewhere else. An unusable schema is fixed on the same provider. */
+/**
+ * How the reply's structure is asked for, strictest first. Gemini and Claude know only "the schema" and "nothing";
+ * the OpenAI shape has `json_schema`, `json_object` and no `response_format`.
+ */
+export type SchemaMode = "json_schema" | "json_object" | "none";
+
+/**
+ * Per route (`routeKey`), the structure it answered with after refusing a stricter one, so a provider that refuses
+ * `json_schema` costs that 400 once per process instead of on every request. Requests with and without a schema are
+ * remembered apart: a schemaless prompt refused `json_object` (OpenAI wants the word "json" in it) must not cost a
+ * schema caller on the same route its schema. Per process, like the breaker, and cleared with it
+ * (`resetCircuitBreakers`).
+ */
+const schemaModes = new Map<string, SchemaMode>();
+
+const schemaMemoryKey = (route: LlmRoute, req: LlmRequest): string =>
+  `${routeKey(route.slug, route.model)}::${req.schema ? "schema" : "plain"}`;
+
+/** The structures to try on this route, in order, and where to start. */
+function schemaPlan(route: LlmRoute, req: LlmRequest): { modes: SchemaMode[]; start: number } {
+  const modes: SchemaMode[] = route.protocol !== "openai"
+    ? ["json_schema", "none"]
+    : req.schema ? ["json_schema", "json_object", "none"] : ["json_object", "none"];
+  // DeepSeek's API lists only `text` and `json_object` as response formats.
+  let start = route.protocol === "openai" && onHost(route, "deepseek.com") ? modes.indexOf("json_object") : 0;
+  const remembered = schemaModes.get(schemaMemoryKey(route, req));
+  if (remembered) start = Math.max(start, modes.indexOf(remembered));
+  return { modes, start };
+}
+
+/** Kinds worth trying somewhere else. An unusable schema is first asked for more loosely on the same provider. */
 const MOVES_ON: ReadonlySet<FailureKind> = new Set<FailureKind>([
   "rate_limited",
   "auth",
@@ -1088,29 +1200,32 @@ export async function executeLlmChain(
     }
 
     const startedAt = Date.now();
-    let degradedSchema = false;
     // Never let one route outlive the trip budget, whatever its own timeout says.
     const shaped: LlmRequest = {
       ...req,
       timeoutMs: Math.min(route.timeoutMs ?? req.timeoutMs ?? 30_000, remaining),
     };
+    const { modes, start } = schemaPlan(route, req);
 
-    for (let pass = 0; pass < 2; pass++) {
-      const withSchema = pass === 0;
-      if (!withSchema) degradedSchema = true;
+    for (let pass = start; pass < modes.length; pass++) {
+      const mode = modes[pass];
+      // Anything looser than the first structure no longer holds the reply to the schema.
+      const degradedSchema = pass > 0;
 
       try {
         const call = route.protocol === "gemini" ? callGemini : route.protocol === "anthropic" ? callAnthropic : callOpenAICompatible;
         const prompted = req.promptFor ? { ...shaped, ...req.promptFor(route) } : shaped;
-        const result = await call(route, prompted, withSchema);
+        const result = await call(route, prompted, mode);
 
         recordSuccess(route);
+        if (pass > start) schemaModes.set(schemaMemoryKey(route, req), mode);
         const usage: Usage = {
           promptTokens: result.promptTokens,
           completionTokens: result.completionTokens,
           cachedTokens: result.cachedTokens,
           totalTokens: result.totalTokens,
           ...(result.cacheWriteTokens ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
+          ...(result.reasoningTokens ? { reasoningTokens: result.reasoningTokens } : {}),
         };
         bill(usage);
         attempts.push({
@@ -1155,12 +1270,14 @@ export async function executeLlmChain(
         });
 
         // NVIDIA answers 400 to a `response_format` it does not implement, and the
-        // request is otherwise perfectly good. Drop the schema and ask once more —
+        // request is otherwise perfectly good. Ask more loosely on the same route —
         // the post-parse validator is the real guard anyway, so structure was never
         // something we were entitled to assume.
-        if (pe.kind === "unsupported_schema" && withSchema) continue;
+        if (pe.kind === "unsupported_schema" && pass < modes.length - 1) continue;
 
-        if (MOVES_ON.has(pe.kind)) recordFailure(route, pe.kind, pe.message, pe.retryAfterMs);
+        // A route that refuses even an unstructured request counts against its health like any other failure, so
+        // it opens after repeated refusals and the console sees it, instead of costing every request three 400s.
+        if (MOVES_ON.has(pe.kind) || pe.kind === "unsupported_schema") recordFailure(route, pe.kind, pe.message, pe.retryAfterMs);
         break;
       }
     }

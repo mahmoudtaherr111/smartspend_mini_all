@@ -208,6 +208,9 @@ export function recordModelCalls(
   const paid = (attempts ?? []).filter((attempt) => (attempt.promptTokens ?? 0) + (attempt.completionTokens ?? 0) > 0);
   if (paid.length) {
     for (const attempt of paid) {
+      // The router's output includes thinking; the ledger keeps the two apart, and the price adds them back up.
+      const output = attempt.completionTokens ?? 0;
+      const reasoningTokens = Math.min(output, attempt.reasoningTokens ?? 0);
       void recordAiLedger({
         userId: user.id,
         userType: user.type,
@@ -215,7 +218,8 @@ export function recordModelCalls(
         providerSlug: attempt.slug,
         modelId: attempt.model,
         promptTokens: attempt.promptTokens ?? 0,
-        completionTokens: attempt.completionTokens ?? 0,
+        completionTokens: output - reasoningTokens,
+        reasoningTokens,
         cachedTokens: attempt.cachedTokens ?? 0,
         ...(attempt.cacheWriteTokens ? { cacheWriteTokens: attempt.cacheWriteTokens } : {}),
         latencyMs: attempt.latencyMs,
