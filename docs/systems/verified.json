@@ -255,7 +255,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
+        "api/expense-router.ts#rest-of-file": "099d27a34eb7",
         "api/image-router.ts": "0c9d8c5bc1e3",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -333,9 +333,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-11-30 392b2eb4",
-      "arabic": "f245e18a8b6a",
-      "arabicChecked": "2026-11-30 392b2eb4"
+      "checked": "2026-11-30 264c0a12",
+      "arabic": "7197b2dca06a",
+      "arabicChecked": "2026-11-30 264c0a12"
     },
     "insights": {
       "files": {
@@ -397,7 +397,7 @@
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "46aa8c9109f7",
+        "api/expense-router.ts#rest-of-file": "099d27a34eb7",
         "api/export-router.ts#export.myExpenses": "468905af1048",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/goals-router.ts": "49003869c097",
@@ -451,7 +451,7 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-30 f7ac8a01",
+      "checked": "2026-11-30 264c0a12",
       "arabic": "aa9f7ad85a9e",
       "arabicChecked": "2026-11-30 f7ac8a01"
     },

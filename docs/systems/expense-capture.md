@@ -91,6 +91,11 @@ the reading. The accounting movement and the spending purpose are independent fi
   item with the same amount). When the person kept the reading's category, subcategory and type, the row gets the
   reading's ledger kind, its wallet when none was sent, and `parsed_metadata.reading`. A `reading` a client sends is
   dropped: only the log's is used.
+- The review card: the person may change an item's amount, category or date, or leave an item out, before saving
+  (the Flutter app's `ReviewSheet` in `mobile/app/lib/src/features/ledger/record_flow.dart`, as the web's review card).
+  A changed category is learned after the save by `learnFromReview`; a chosen purpose is compared and learned by its
+  stored filing (`reviewedFiling` in `api/expense-router.ts`), whatever display names the client sent. The Flutter app
+  sends a read receipt through the outbox to the same card, so it is saved only after confirmation and once.
 - Commitments: `matchSavedExpenses` uses the saved item's own quoted clause when one exists. The model's
   proposed commitment can trigger a question when its amount fits. Automatic linking needs independent
   evidence from the payment and the checks in decision 0051. A multi-item reading contributes evidence from
