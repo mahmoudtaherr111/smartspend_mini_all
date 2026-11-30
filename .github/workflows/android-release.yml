@@ -71,19 +71,55 @@ jobs:
             echo "No GOOGLE_SERVICES_JSON_B64 secret detected. Building without Firebase config."
           fi
 
+      # The same public identifiers as the iOS build, from repository variables, never secrets: a dart-define ships
+      # inside the app. Without GOOGLE_SERVER_CLIENT_ID there is no Google button, and without TURNSTILE_SITE_KEY a
+      # production server refuses to send a WhatsApp code. tests/knowledge/release-defines.test.ts keeps both release
+      # workflows passing the same keys.
+      - name: Build dart-define flags file
+        shell: bash
+        env:
+          VAR_SMARTSPEND_API_URL: ${{ vars.SMARTSPEND_API_URL }}
+          VAR_VITE_API_URL: ${{ vars.VITE_API_URL }}
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          RAW_API_URL="${VAR_SMARTSPEND_API_URL:-${VAR_VITE_API_URL:-https://api.smartspend.app}}"
+          API_URL="${RAW_API_URL%/}"
+          if [[ "$API_URL" != https://* ]]; then
+            echo "::error::Release Flutter Android builds require an HTTPS API URL (got: $API_URL)."
+            exit 1
+          fi
+          export API_URL
+          python3 - <<'PY'
+          import json, os
+
+          defines = {
+              "SMARTSPEND_ENV": "production",
+              "SMARTSPEND_API_URL": os.environ["API_URL"],
+          }
+          for key in ("GOOGLE_SERVER_CLIENT_ID", "TURNSTILE_SITE_KEY"):
+              val = os.environ.get(key, "").strip()
+              if val:
+                  defines[key] = val
+
+          out_path = os.path.join(os.environ["RUNNER_TEMP"], "dart-defines.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(defines, f, indent=2)
+          print("Wrote dart-defines keys:", sorted(defines.keys()))
+          PY
+
       - name: Build Android AppBundle (AAB)
         working-directory: mobile/app
         run: |
           flutter build appbundle --release \
-            --dart-define=SMARTSPEND_ENV=production \
-            --dart-define=SMARTSPEND_API_URL=https://api.smartspend.app
+            --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
 
       - name: Build Split Release APKs
         working-directory: mobile/app
         run: |
           flutter build apk --release --split-per-abi \
-            --dart-define=SMARTSPEND_ENV=production \
-            --dart-define=SMARTSPEND_API_URL=https://api.smartspend.app
+            --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
 
       - name: Upload Release AAB Artifact
         uses: actions/upload-artifact@v4
@@ -107,8 +143,7 @@ jobs:
           rm -f build/app/outputs/flutter-apk/*.apk
           flutter build apk --release \
             --android-project-arg=smartspend.sms=true \
-            --dart-define=SMARTSPEND_ENV=production \
-            --dart-define=SMARTSPEND_API_URL=https://api.smartspend.app
+            --dart-define-from-file="$RUNNER_TEMP/dart-defines.json"
           mkdir -p build/sms-apk
           cp build/app/outputs/flutter-apk/app-release.apk build/sms-apk/smartspend-sms.apk
 
