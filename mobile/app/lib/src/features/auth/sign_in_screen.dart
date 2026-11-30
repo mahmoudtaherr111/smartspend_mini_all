@@ -139,7 +139,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     return AuthScaffold(
       title: l10n.signInTitle,
-      subtitle: l10n.signInSubtitle,
+      subtitle: google.isAvailable
+          ? l10n.signInSubtitle
+          : l10n.signInSubtitlePhoneOnly,
       children: [
         if (error != null) ...[
           InlineMessage(error),

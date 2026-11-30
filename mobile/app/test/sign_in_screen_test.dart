@@ -218,6 +218,19 @@ void main() {
 
       expect(_googleButton, findsNothing);
       expect(find.text('أو'), findsNothing);
+      // The subtitle offers only what the screen offers.
+      expect(find.textContaining('Google'), findsNothing);
+      expect(find.text('ادخل برقم تليفونك والباسورد.'), findsOneWidget);
+    });
+
+    testWidgets('the subtitle names Google when the button shows', (
+      tester,
+    ) async {
+      final app = TestApp(google: FakeGoogleIdentity());
+      await app.pump(tester);
+
+      expect(_googleButton, findsOneWidget);
+      expect(find.text('ادخل برقم تليفونك أو بحساب Google.'), findsOneWidget);
     });
   });
 
@@ -258,6 +271,8 @@ void main() {
     expect(logout.token, 'stored-token');
     expect(app.store.token, isNull);
     expect(google.signOuts, 1);
+    // The account's notifications stop reaching this phone.
+    expect(app.push.forgets, 1);
     expect(find.text('أهلاً بيك في SmartSpend'), findsOneWidget);
     expect(find.text('الجلسة خلصت. سجّل دخولك تاني.'), findsNothing);
   });

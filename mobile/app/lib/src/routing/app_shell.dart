@@ -33,6 +33,22 @@ class AppShell extends StatelessWidget {
       // Tapping the open tab again takes it back to its first screen.
       initialLocation: index == navigationShell.currentIndex,
     );
+    // System back on another tab's first screen returns to the record tab, as Android's tab apps do; only there
+    // does it leave the app. A screen inside a tab is popped by its own navigator before this is asked.
+    return PopScope(
+      canPop: navigationShell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) navigationShell.goBranch(0);
+      },
+      child: _scaffold(context, l10n, onSelected),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    AppLocalizations l10n,
+    void Function(int) onSelected,
+  ) {
     return Scaffold(
       body: CommitmentPromptHost(child: navigationShell),
       bottomNavigationBar: SmartSpendNavigationBar(

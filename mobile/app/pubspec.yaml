@@ -4,8 +4,11 @@ publish_to: none
 resolution: workspace
 
 # version is the store version (Android versionName, iOS CFBundleShortVersionString); the number after + is the
-# build number (versionCode, CFBundleVersion). `flutter build --build-name/--build-number` override both.
-version: 0.1.0+1
+# build number (versionCode, CFBundleVersion). `flutter build --build-name/--build-number` override both: the release
+# workflows take the version from the `v*` tag and the build number from the run. The capture routes refuse builds
+# older than `CAPTURE_MIN_CLIENT_VERSION` (api/capture-v1-routes.ts), so this is never below it
+# (tests/knowledge/release-version.test.ts).
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.0

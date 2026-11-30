@@ -1,5 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
+import 'package:smartspend_app/src/features/ledger/record_screen.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
+import 'package:smartspend_app/src/features/more/more_screen.dart';
 import 'package:smartspend_app/src/features/notifications/notification_settings_screen.dart';
 import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
@@ -42,6 +47,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('${_push.title}\n${_push.body}'), findsOneWidget);
+  });
+
+  testWidgets('on the record tab the notice shows in the tab notice area', (
+    tester,
+  ) async {
+    final app = TestApp(token: 'session-token', api: _api());
+    await app.pump(tester);
+    app.container.read(routerProvider).go(RecordScreen.path);
+    await tester.pumpAndSettle();
+
+    app.push.receive(_push);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(recordScaffoldMessengerKey),
+        matching: find.text('${_push.title}\n${_push.body}'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('on another tab the notice shows on the shell', (tester) async {
+    final app = TestApp(token: 'session-token', api: _api());
+    await app.pump(tester);
+    app.container.read(routerProvider).go(MoreScreen.path);
+    await tester.pumpAndSettle();
+
+    app.push.receive(_push);
+    await tester.pumpAndSettle();
+
+    final notice = find.text('${_push.title}\n${_push.body}');
+    expect(notice, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(recordScaffoldMessengerKey),
+        matching: notice,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('only the title shows while amounts are hidden', (tester) async {
@@ -126,6 +171,72 @@ void main() {
       await _openSettings(app, tester);
 
       expect(find.text('متابعة'), findsNothing);
+    });
+
+    testWidgets('the alerts switch saves the one preference the server reads', (
+      tester,
+    ) async {
+      var alerts = true;
+      final api = _api()
+        ..answer(
+          'profile.getMyProfile',
+          (_) => {
+            'userId': 42,
+            'preferences': {'alertsEnabled': alerts},
+          },
+        )
+        ..answer('profile.updateSmartProfile', (input) {
+          alerts =
+              ((input! as Map)['preferences'] as Map)['alertsEnabled'] as bool;
+          return {'success': true};
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      await _openSettings(app, tester);
+
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        'تنبيهات الميزانية والتذكيرات',
+      );
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      // Only switches the server acts on are offered.
+      expect(find.byType(SwitchListTile), findsOneWidget);
+
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+
+      expect(api.lastInput('profile.updateSmartProfile'), {
+        'preferences': {'alertsEnabled': false},
+      });
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(find.text('إعدادات الإشعارات اتحفظت'), findsOneWidget);
+    });
+
+    testWidgets('a refused change goes back and says so in words', (
+      tester,
+    ) async {
+      final api = _api()
+        ..answer(
+          'profile.updateSmartProfile',
+          (_) => throw const ApiException(
+            code: 'BAD_REQUEST',
+            httpStatus: 400,
+            message: 'ماقدرناش نكمّل الطلب. جرّب تاني.',
+          ),
+        );
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      await _openSettings(app, tester);
+
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        'تنبيهات الميزانية والتذكيرات',
+      );
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      expect(find.text('ماقدرناش نكمّل الطلب. جرّب تاني.'), findsOneWidget);
     });
   });
 }

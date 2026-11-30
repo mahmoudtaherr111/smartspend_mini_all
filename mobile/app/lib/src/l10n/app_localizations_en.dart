@@ -349,6 +349,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in with your phone number or your Google account.';
 
   @override
+  String get signInSubtitlePhoneOnly =>
+      'Sign in with your phone number and password.';
+
+  @override
   String get phoneLabel => 'Phone number';
 
   @override
@@ -1583,21 +1587,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingDone => 'Thanks for your answers!';
 
   @override
-  String get sessionsTitle => 'Active Sessions & Devices';
+  String get sessionsTitle => 'Signed-in devices';
 
   @override
-  String get sessionsCurrentDevice => 'Current Device';
+  String get sessionsCurrentDevice => 'This phone';
 
   @override
-  String get sessionsRevoke => 'Revoke Session';
+  String get sessionsRevoke => 'Sign out';
 
   @override
-  String get sessionsRevokeConfirm =>
-      'Are you sure you want to revoke this session?';
+  String get sessionsRevokeConfirm => 'Sign out of this device?';
 
   @override
   String get sessionsRevokeCurrentWarning =>
-      'Revoking this session will sign you out of this phone immediately.';
+      'Signing out of this session signs you out of this phone right away.';
 
   @override
   String get notificationsTitle => 'Notifications';
@@ -1630,19 +1633,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSettingsTitle => 'Notification Settings';
 
   @override
-  String get notificationSettingsMaster => 'Enable Notifications';
+  String get notificationSettingsAlerts => 'Budget alerts and reminders';
 
   @override
-  String get notificationSettingsBudget => 'Budget Alerts';
-
-  @override
-  String get notificationSettingsDaily => 'Daily Reminder';
-
-  @override
-  String get notificationSettingsStreak => 'Streak Alerts';
-
-  @override
-  String get notificationSettingsMonthly => 'Monthly Report';
+  String get notificationSettingsAlertsHint =>
+      'When you near a budget\'s limit, and a reminder when you forget to record. When off, you only get messages from the SmartSpend team.';
 
   @override
   String get notificationPermissionOff =>
@@ -3861,28 +3856,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appNotificationSettingsSaved => 'Notification settings saved';
 
   @override
-  String get appAllowNotificationsFromTheApp =>
-      'Allow notifications from the app';
-
-  @override
-  String get appChooseYourNotifications => 'Choose your notifications';
-
-  @override
-  String get appWhenSpendingNearsABudget =>
-      'When spending nears a budget limit';
-
-  @override
-  String get appAQuietEveningReminderTo =>
-      'A quiet evening reminder to record your spending';
-
-  @override
-  String get appBeforeTheDayEndsTo =>
-      'Before the day ends, to keep your streak';
-
-  @override
-  String get appWhenYourMonthlyReportIs => 'When your monthly report is ready';
-
-  @override
   String get appWeCanTCancelRight => 'We can\'t cancel right now.';
 
   @override
@@ -4144,6 +4117,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureAutomaticBody =>
       'Payments are recorded automatically. Missing financial facts wait for clear evidence.';
+
+  @override
+  String get captureAutomaticBodyOff =>
+      'Once it is on, the payments in your bank and wallet messages are recorded on their own; one missing details waits until they show.';
 
   @override
   String get captureStateRecorded => 'Recorded';

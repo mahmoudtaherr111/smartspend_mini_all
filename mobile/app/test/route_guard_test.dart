@@ -108,6 +108,8 @@ void main() {
     expect(_signInScreen, findsOneWidget);
     expect(find.text(_sessionEnded), findsOneWidget);
     expect(app.store.token, isNull);
+    // Ended from elsewhere (a lost phone, say): the account's pushes stop reaching this one.
+    expect(app.push.forgets, 1);
   });
 
   testWidgets('without a network the stored token still opens the tabs', (

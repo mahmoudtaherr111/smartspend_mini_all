@@ -185,6 +185,37 @@ void main() {
     expect(find.text('اتمسح المصروف.'), findsNothing);
   });
 
+  testWidgets('a notice can go to a given messenger below the caller', (
+    tester,
+  ) async {
+    final inner = GlobalKey<ScaffoldMessengerState>();
+    late BuildContext outer;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) {
+            outer = context;
+            return SizedBox(
+              height: 300,
+              child: ScaffoldMessenger(
+                key: inner,
+                child: const Scaffold(body: SizedBox.shrink()),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    showSmartSpendNotice(outer, 'وصل إشعار.', messenger: inner.currentState);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: find.byKey(inner), matching: find.text('وصل إشعار.')),
+      findsOneWidget,
+    );
+  });
+
   group('haptics', () {
     late List<String> played;
 

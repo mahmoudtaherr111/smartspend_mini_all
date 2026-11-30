@@ -188,6 +188,33 @@ void main() {
     expect(app.bankCapture.setup, isNull);
   });
 
+  testWidgets(
+    'automatic capture that is off says what turning it on does, not that it records',
+    (tester) async {
+      _phoneScreen(tester);
+      final api = _api()
+        ..answer(
+          'capture.status',
+          (_) => {
+            'enabled': true,
+            'mode': 'automatic',
+            'consent': {'capture': false, 'aiReading': false},
+            'consentTextVersion': '2026-10-27',
+          },
+        );
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      await _openMore(tester);
+
+      expect(find.text('مش شغّالة'), findsOneWidget);
+      expect(find.textContaining('عملياتك بتتسجل تلقائيًا'), findsNothing);
+      expect(find.textContaining('لما تشغّلها'), findsOneWidget);
+      // Never connected: nothing to renew, the button starts it.
+      expect(find.textContaining('موافقة جديدة'), findsNothing);
+      expect(find.text('شغّل تسجيل رسايل البنك'), findsOneWidget);
+    },
+  );
+
   testWidgets('shows the month against the free limit and what is held', (
     tester,
   ) async {

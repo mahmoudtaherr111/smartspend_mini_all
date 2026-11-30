@@ -212,9 +212,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-11-30 fdfc6396",
-      "arabic": "1625c3c11c19",
-      "arabicChecked": "2026-11-30 fdfc6396"
+      "checked": "2026-11-30 37b35f34",
+      "arabic": "0a6797d0e1c8",
+      "arabicChecked": "2026-11-30 37b35f34"
     },
     "billing": {
       "files": {
@@ -477,9 +477,9 @@
         "api/services/firebase.ts": "2181d9177c35",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-11-30 fdfc6396",
-      "arabic": "86591e6f5925",
-      "arabicChecked": "2026-11-30 fdfc6396"
+      "checked": "2026-11-30 abdf5761",
+      "arabic": "f900abb90628",
+      "arabicChecked": "2026-11-30 abdf5761"
     },
     "platform": {
       "files": {

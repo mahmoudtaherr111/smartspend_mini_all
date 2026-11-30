@@ -4,6 +4,7 @@
  * that reads these invented messages (the repository is public); everything after it is production code.
  */
 import { and, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
@@ -387,12 +388,17 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
   });
 
   describe("who may send, and how much", () => {
-    it("refuses a build older than the oldest allowed", async () => {
-      const old = await app.request("/api/capture/v1/signals", {
-        method: "POST", headers: { "content-type": "application/json", "x-capture-device": token, "x-client-version": "0.1.0" },
-        body: JSON.stringify({ signals: [purchase("signal-old-01")] }),
+    it("refuses a build older than the oldest allowed, and takes the version the app ships with", async () => {
+      const withVersion = (version: string, id: string) => app.request("/api/capture/v1/signals", {
+        method: "POST", headers: { "content-type": "application/json", "x-capture-device": token, "x-client-version": version },
+        body: JSON.stringify({ signals: [purchase(id)] }),
       });
-      expect(old.status).toBe(426);
+      expect((await withVersion("0.9.9", "signal-old-01")).status).toBe(426);
+      // The store builds carry mobile/app/pubspec.yaml's version unless a release tag overrides it.
+      const shipped = /^version:\s*([0-9.]+)/m.exec(readFileSync("mobile/app/pubspec.yaml", "utf8"))?.[1];
+      expect(shipped).toBeTruthy();
+      expect((await withVersion(shipped!, "signal-shipped-01")).status).toBe(200);
+      await settle();
     });
 
     it("is closed to a user outside the beta list, and opens again when the list is empty", async () => {

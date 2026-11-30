@@ -6,16 +6,22 @@ import 'tokens.dart';
 /// Shows a short notice at the bottom of the screen. With [undoLabel] and [onUndo] it offers to take the action
 /// back, which is how reversible actions are confirmed (rule 7.5 of docs/guides/mobile-design.md); a notice with an
 /// undo stays until it is used or dismissed, since people need time to read and reach it (Apple, accessibility).
+///
+/// [messenger] shows it on a given messenger instead of the nearest one above [context]: a screen with its own notice
+/// area (the record tab) is reached this way from code above it. A messenger's own key gives a context above the
+/// messenger, so `ScaffoldMessenger.of` on it would find the outer one.
 ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showSmartSpendNotice(
   BuildContext context,
   String message, {
   String? undoLabel,
   VoidCallback? onUndo,
+  ScaffoldMessengerState? messenger,
 }) {
   final colors = context.smartSpendColors;
-  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+  final target = (messenger ?? ScaffoldMessenger.of(context))
+    ..hideCurrentSnackBar();
   final canUndo = undoLabel != null && onUndo != null;
-  return messenger.showSnackBar(
+  return target.showSnackBar(
     SnackBar(
       content: Text(
         message,

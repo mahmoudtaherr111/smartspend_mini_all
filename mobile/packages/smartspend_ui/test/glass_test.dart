@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -309,6 +310,46 @@ void main() {
       expect(find.text('Native iOS 26 Bar'), findsOneWidget);
       expect(receivedFallback, isA<SmartSpendIosGlassNavigationBar>());
     });
+
+    testWidgets(
+      'keeps every label whole at twice the text size on a small phone',
+      (tester) async {
+        tester.view
+          ..physicalSize = const Size(320, 640)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        const labels = ['تسجيل', 'إحصائيات', 'مركز AI', 'تقويم', 'المزيد'];
+        await tester.pumpWidget(
+          _framed(
+            child: Scaffold(
+              bottomNavigationBar: SmartSpendIosGlassNavigationBar(
+                destinations: [
+                  for (final label in labels)
+                    SmartSpendDestination(
+                      icon: Icons.circle_outlined,
+                      selectedIcon: Icons.circle,
+                      label: label,
+                    ),
+                ],
+                selectedIndex: 0,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        for (final label in labels) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(label),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        }
+      },
+    );
   });
 
   group('showSmartSpendSheet (SafeArea, Scrollable, iOS Liquid Glass)', () {

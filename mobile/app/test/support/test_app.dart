@@ -248,6 +248,9 @@ final class FakePushService implements PushNotificationService {
   bool grantOnRequest = true;
   int requests = 0;
   int initializations = 0;
+
+  /// How many times an account left and its push token was deleted.
+  int forgets = 0;
   final _messages = StreamController<ForegroundPush>.broadcast();
 
   /// A push arriving while the app is in the foreground.
@@ -272,6 +275,9 @@ final class FakePushService implements PushNotificationService {
   @override
   Future<void> initialize({bool askPermission = false}) async =>
       initializations++;
+
+  @override
+  Future<void> forget() async => forgets++;
 }
 
 /// A phone user as `localAuth.me` answers it.
