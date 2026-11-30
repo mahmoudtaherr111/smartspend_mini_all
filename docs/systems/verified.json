@@ -60,7 +60,7 @@
     },
     "admin": {
       "files": {
-        "api/admin-console-router.ts": "6c6cd1315ab1",
+        "api/admin-console-router.ts": "542b46283772",
         "api/admin-router.ts": "2305f57f40a0",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "623ec2ffea0b",
@@ -72,7 +72,7 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-30 5e038ed8",
+      "checked": "2026-11-30 064c51ca",
       "arabic": "3ba244f24b3f",
       "arabicChecked": "2026-11-30 5e038ed8"
     },
