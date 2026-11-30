@@ -1,10 +1,12 @@
 // Manual record sheet (REC-12): Egyptian numeric keypad, Western & Eastern numerals,
 // type switch, category selection, discard protection, and offline enqueueing.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/ledger/manual_record_sheet.dart';
+import 'package:smartspend_app/src/features/ledger/taxonomy_catalog.dart';
 
 import 'support/sample_month.dart';
 import 'support/test_app.dart';
@@ -145,6 +147,51 @@ void main() {
     expect(sent.containsKey('date'), isFalse);
     expect(sent['amount'], 45);
   });
+
+  testWidgets(
+    'opens on the first purpose of the server catalog and saves exactly that, not a local name the server does not know',
+    (tester) async {
+      final api = FakeApi();
+      api.answer('expense.create', (input) => {'id': 1001});
+      api.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(api);
+      await TestApp(
+        token: 'stored-token',
+        api: api,
+        overrides: [
+          taxonomyCatalogProvider.overrideWith(
+            (ref) async => const [
+              TaxonomyPurpose(
+                id: 'food',
+                name: 'أكل',
+                group: 'spending',
+                kinds: ['spending'],
+                subs: [
+                  (id: 'restaurants', name: 'مطاعم'),
+                  (id: 'other', name: 'أكل تاني'),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ).pump(tester);
+
+      final context = tester.element(find.byType(Scaffold).first);
+      unawaited(showManualRecordSheet(context));
+      await tester.pumpAndSettle();
+      expect(find.text('أكل'), findsWidgets);
+      expect(find.text('أكل وشرب'), findsNothing);
+
+      await tester.tap(find.widgetWithText(InkWell, '7'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حفظ العملية'));
+      await tester.pumpAndSettle();
+
+      final sent = jsonEncode(api.lastInput('expense.create'));
+      expect(sent, contains('"food"'));
+      expect(sent, contains('"other"'));
+    },
+  );
 
   testWidgets(
     'discard confirmation dialog shown on attempt to dismiss dirty sheet',

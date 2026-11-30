@@ -64,6 +64,14 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
     _category = 'أكل وشرب';
     _subCategory = 'عام';
     _date = clock.now();
+    // Open on the server's own first purpose when its catalog is at hand, so what the sheet shows is what is saved
+    // (the local list's «أكل وشرب / عام» is not in the server's catalog and used to be filed elsewhere).
+    _adoptCatalogDefault(ref.read(taxonomyCatalogProvider).value);
+    ref.listenManual(taxonomyCatalogProvider, (_, next) {
+      if (mounted && !_categoryChosen) {
+        setState(() => _adoptCatalogDefault(next.value));
+      }
+    });
     _noteController.addListener(_onFieldChanged);
     _noteFocusNode.addListener(_onFieldChanged);
   }
@@ -137,17 +145,34 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
     });
   }
 
+  /// Whether the person picked a category themselves: the catalog default never overrides their choice.
+  bool _categoryChosen = false;
+
+  void _adoptCatalogDefault(List<TaxonomyPurpose>? catalog) {
+    if (catalog == null || _categoryChosen) return;
+    final purposes = purposesForType(catalog, _ledgerType);
+    if (purposes.isEmpty) return;
+    final first = purposes.first;
+    _category = first.name;
+    _purposeCategory = first;
+    _purposeSubId = first.defaultSub.id;
+    _subCategory = first.defaultSub.name;
+  }
+
   void _setType(String newType) {
     if (_type == newType || _saving) return;
     unawaited(SmartSpendHaptics.selection());
     setState(() {
       _type = newType;
+      // Another type has other categories: the earlier pick does not carry over.
+      _categoryChosen = false;
       final ledgerType = newType == 'refund' ? 'expense' : newType;
       final canonical = categoriesForType(ledgerType);
       _category = canonical.isNotEmpty ? canonical.first : 'أكل وشرب';
       _subCategory = defaultSubCategory(_category);
       _purposeCategory = null;
       _purposeSubId = null;
+      _adoptCatalogDefault(ref.read(taxonomyCatalogProvider).value);
     });
   }
 
@@ -195,6 +220,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
     if (picked != null && mounted) {
       unawaited(SmartSpendHaptics.selection());
       setState(() {
+        _categoryChosen = true;
         _category = picked;
         _purposeCategory = purposes[picked];
         _purposeSubId = _purposeCategory?.defaultSub.id;
@@ -460,48 +486,47 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
                     color: colors.surfaceRaised,
                     borderRadius: BorderRadius.circular(SmartSpendRadii.md),
                   ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _TypeTab(
-                          label: l10n.manualRecordTypeExpense,
-                          icon: Icons.arrow_upward_rounded,
-                          selected: _type == 'expense',
-                          color: colors.danger,
-                          onTap: () => _setType('expense'),
-                        ),
-                        _TypeTab(
-                          label: l10n.manualRecordTypeIncome,
-                          icon: Icons.arrow_downward_rounded,
-                          selected: _type == 'income',
-                          color: colors.accent,
-                          onTap: () => _setType('income'),
-                        ),
-                        _TypeTab(
-                          label: l10n.manualRecordTypeTransfer,
-                          icon: Icons.swap_horiz_rounded,
-                          selected: _type == 'transfer',
-                          color: colors.info,
-                          onTap: () => _setType('transfer'),
-                        ),
-                        _TypeTab(
-                          label: l10n.manualRecordTypeInvestment,
-                          icon: Icons.trending_up_rounded,
-                          selected: _type == 'investment',
-                          color: colors.ai,
-                          onTap: () => _setType('investment'),
-                        ),
-                        _TypeTab(
-                          label: l10n.manualRecordTypeRefund,
-                          icon: Icons.replay_rounded,
-                          selected: _type == 'refund',
-                          color: colors.accent,
-                          onTap: () => _setType('refund'),
-                        ),
-                      ],
-                    ),
+                  // Wraps onto a second line on a small phone or at large text instead of hiding types off-screen.
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    runSpacing: SmartSpendSpacing.xs,
+                    children: [
+                      _TypeTab(
+                        label: l10n.manualRecordTypeExpense,
+                        icon: Icons.arrow_upward_rounded,
+                        selected: _type == 'expense',
+                        color: colors.danger,
+                        onTap: () => _setType('expense'),
+                      ),
+                      _TypeTab(
+                        label: l10n.manualRecordTypeIncome,
+                        icon: Icons.arrow_downward_rounded,
+                        selected: _type == 'income',
+                        color: colors.accent,
+                        onTap: () => _setType('income'),
+                      ),
+                      _TypeTab(
+                        label: l10n.manualRecordTypeTransfer,
+                        icon: Icons.swap_horiz_rounded,
+                        selected: _type == 'transfer',
+                        color: colors.info,
+                        onTap: () => _setType('transfer'),
+                      ),
+                      _TypeTab(
+                        label: l10n.manualRecordTypeInvestment,
+                        icon: Icons.trending_up_rounded,
+                        selected: _type == 'investment',
+                        color: colors.ai,
+                        onTap: () => _setType('investment'),
+                      ),
+                      _TypeTab(
+                        label: l10n.manualRecordTypeRefund,
+                        icon: Icons.replay_rounded,
+                        selected: _type == 'refund',
+                        color: colors.accent,
+                        onTap: () => _setType('refund'),
+                      ),
+                    ],
                   ),
                 ),
               ),
