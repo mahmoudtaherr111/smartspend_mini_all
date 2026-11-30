@@ -537,4 +537,27 @@ class DeviceLockHostApi {
       isNullValid: true,
     );
   }
+
+  /// Keeps these folders, and everything in them, out of the phone's backups. iOS marks each one
+  /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
+  /// backup at all (`android:allowBackup="false"`).
+  Future<void> excludeFromBackup(List<String> paths) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.device_lock.DeviceLockHostApi.excludeFromBackup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[paths],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }

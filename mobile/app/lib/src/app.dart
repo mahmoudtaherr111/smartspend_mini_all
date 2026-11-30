@@ -6,11 +6,13 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'core/preferences.dart';
 import 'features/auth/session_controller.dart';
+import 'features/capture/capture_controller.dart';
 import 'features/commitments/logo_cache.dart';
 import 'features/infrastructure/app_update_screen.dart';
 import 'features/infrastructure/remote_config.dart';
 import 'features/limits/limits_api.dart';
 import 'features/lock/lock_screen.dart';
+import 'features/notifications/push_notice_listener.dart';
 import 'features/notifications/push_notification_service.dart';
 import 'features/plans/plan_providers.dart';
 import 'features/plans/store_purchases.dart';
@@ -28,6 +30,7 @@ class SmartSpendApp extends ConsumerStatefulWidget {
 class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
   bool _pushInitScheduled = false;
   StreamSubscription<void>? _storeSub;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
@@ -35,12 +38,21 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     final session = ref.read(sessionProvider);
     _schedulePushInitIfSignedIn(session);
     _syncStoreListener(session);
+    _lifecycle = AppLifecycleListener(onResume: _sendCapturedMessages);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_storeSub?.cancel());
     super.dispose();
+  }
+
+  /// Bank messages the phone captured and could not send yet go out when the app starts or comes back: on iOS
+  /// nothing else sends what the Shortcuts automation queued.
+  void _sendCapturedMessages() {
+    if (!mounted || ref.read(sessionProvider) is! SignedIn) return;
+    unawaited(ref.read(captureConnectorProvider).sendWaiting());
   }
 
   void _syncStoreListener(SessionState session) {
@@ -63,7 +75,8 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     _pushInitScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(pushNotificationServiceProvider).initialize();
+      unawaited(ref.read(pushNotificationServiceProvider).initialize());
+      _sendCapturedMessages();
     });
   }
 
@@ -102,7 +115,9 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
           final config = ref.watch(updateRequiredProvider);
           return config == null
               ? RemoteConfigRefresher(
-                  child: LogoCacheScope(child: LockGate(child: child!)),
+                  child: PushNoticeListener(
+                    child: LogoCacheScope(child: LockGate(child: child!)),
+                  ),
                 )
               : AppUpdateScreen(
                   minimumVersion: config.minVersion,

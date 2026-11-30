@@ -125,4 +125,9 @@ abstract class DeviceLockHostApi {
   /// Prevents screenshots and screen recording on sensitive screens (SEC-F2).
   /// Android sets WindowManager.LayoutParams.FLAG_SECURE; iOS covers the screen when captured/recorded.
   void setScreenProtected(bool enabled);
+
+  /// Keeps these folders, and everything in them, out of the phone's backups. iOS marks each one
+  /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
+  /// backup at all (`android:allowBackup="false"`).
+  void excludeFromBackup(List<String> paths);
 }

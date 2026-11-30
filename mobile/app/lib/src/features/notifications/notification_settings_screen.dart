@@ -29,6 +29,51 @@ class _NotificationSettingsScreenState
   bool _saving = false;
   bool _initialized = false;
 
+  /// What the phone allows; the switch can read on while the phone has never been asked, or was told no.
+  PushPermission? _permission;
+  bool _asking = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // The person may come back from the phone's settings with notifications turned on.
+    _lifecycle = AppLifecycleListener(onResume: _readPermission);
+    _readPermission();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _readPermission() async {
+    final permission = await ref
+        .read(pushNotificationServiceProvider)
+        .permission();
+    if (mounted) setState(() => _permission = permission);
+  }
+
+  /// The switch reads on but the phone does not let the app notify: ask the phone (iOS, and Android 13 and newer).
+  Future<void> _askPermission() async {
+    setState(() => _asking = true);
+    final granted = await ref
+        .read(pushNotificationServiceProvider)
+        .requestPermission();
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      if (granted) _permission = PushPermission.granted;
+    });
+    if (!granted) {
+      showSmartSpendNotice(
+        context,
+        AppLocalizations.of(context).notificationPermissionStillOff,
+      );
+    }
+  }
+
   Future<void> _save({VoidCallback? onRollback}) async {
     final l10n = AppLocalizations.of(context);
     setState(() => _saving = true);
@@ -72,10 +117,21 @@ class _NotificationSettingsScreenState
 
   Future<void> _onMasterChanged(bool val) async {
     if (val) {
-      final granted = await ref
-          .read(pushNotificationServiceProvider)
-          .requestPermission();
-      if (!granted || !mounted) return;
+      // A build without push has nothing to ask; the choice is still kept for the account.
+      if (_permission != PushPermission.unavailable) {
+        final granted = await ref
+            .read(pushNotificationServiceProvider)
+            .requestPermission();
+        if (!mounted) return;
+        if (!granted) {
+          showSmartSpendNotice(
+            context,
+            AppLocalizations.of(context).notificationPermissionStillOff,
+          );
+          return;
+        }
+        _permission = PushPermission.granted;
+      }
       final prev = _masterEnabled;
       setState(() => _masterEnabled = true);
       await _save(onRollback: () => _masterEnabled = prev);
@@ -135,6 +191,19 @@ class _NotificationSettingsScreenState
                 onChanged: _saving ? null : _onMasterChanged,
               ),
             ),
+            if (_masterEnabled && _permission == PushPermission.notGranted) ...[
+              const SizedBox(height: SmartSpendSpacing.md),
+              InlineMessage(
+                l10n.notificationPermissionOff,
+                tone: MessageTone.warning,
+              ),
+              const SizedBox(height: SmartSpendSpacing.sm),
+              SmartSpendButton(
+                label: l10n.notificationPermissionContinue,
+                busy: _asking,
+                onPressed: _askPermission,
+              ),
+            ],
             const SizedBox(height: SmartSpendSpacing.lg),
             if (_masterEnabled) ...[
               GroupedSection(

@@ -23,16 +23,28 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     static let lastCaptureAt = "smartspend.capture.lastCaptureAt"
     static let lastUploadAt = "smartspend.capture.lastUploadAt"
     static let lastError = "smartspend.capture.lastError"
+    // Text the App Intent hands to the app while capture is not connected (`SmartSpendShareBridge` in the Runner).
+    static let pendingSharedText = "pendingSharedText"
   }
 
   private let uploadQueue = DispatchQueue(label: "com.smartspend.bank_capture.ios.upload")
   private var isUploading = false
+  private var becameActiveObserver: NSObjectProtocol?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
+    let instance = BankCapturePlugin()
     BankCaptureHostApiSetup.setUp(
       binaryMessenger: registrar.messenger(),
-      api: BankCapturePlugin()
+      api: instance
     )
+    // Nothing runs in the background on iOS: what the App Intent queued goes out when the app becomes active.
+    instance.becameActiveObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: nil
+    ) { [weak instance] _ in
+      try? instance?.sendNow()
+    }
   }
 
   func getStatus() throws -> CaptureStatus {
@@ -112,6 +124,9 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
     defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     defaults.removeObject(forKey: StorageKeys.lastError)
+    // A message the App Intent kept for the app belongs to the account that is leaving (signing out calls this).
+    defaults.removeObject(forKey: StorageKeys.pendingSharedText)
+    UserDefaults.standard.removeObject(forKey: StorageKeys.pendingSharedText)
   }
 
   func setLanguage(language: String) throws {
@@ -161,7 +176,6 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
     isUploading = true
     let batch = Array(pending.prefix(20))
-    let remaining = Array(pending.dropFirst(batch.count))
     let lang = defaults.string(forKey: StorageKeys.language) == "en" ? "en" : "ar"
 
     let payload: [String: Any] = [
@@ -179,7 +193,14 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue(token, forHTTPHeaderField: "X-Capture-Device")
+    // This build's version, as Android sends it, so the server can refuse a build too old (426).
+    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+       !version.isEmpty
+    {
+      request.setValue(version, forHTTPHeaderField: "X-Client-Version")
+    }
     request.httpBody = bodyData
+    let sentIds = Set(batch.compactMap { $0["id"] as? String })
 
     let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
       guard let self = self else { return }
@@ -194,10 +215,10 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200...299).contains(statusCode) {
-          self.writePendingSignals(remaining, defaults: defaults)
+          let left = self.removePendingSignals(sentIds, defaults: defaults)
           defaults.set(Int64(Date().timeIntervalSince1970 * 1000), forKey: StorageKeys.lastUploadAt)
           defaults.removeObject(forKey: StorageKeys.lastError)
-          if !remaining.isEmpty {
+          if !left.isEmpty {
             self.uploadQueue.async { [weak self] in
               self?.flushPendingSignals()
             }
@@ -213,6 +234,18 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
         if statusCode == 426 {
           defaults.set("update_required", forKey: StorageKeys.lastError)
+          return
+        }
+
+        if statusCode == 400 || statusCode == 413 {
+          // The batch as a whole is not acceptable: drop it rather than send it forever, as Android does.
+          let left = self.removePendingSignals(sentIds, defaults: defaults)
+          defaults.set("invalid_request", forKey: StorageKeys.lastError)
+          if !left.isEmpty {
+            self.uploadQueue.async { [weak self] in
+              self?.flushPendingSignals()
+            }
+          }
           return
         }
 
@@ -242,6 +275,17 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
       return []
     }
     return list
+  }
+
+  /// Takes the sent signals out of the queue as it is now: the App Intent may have added to it while a batch was on
+  /// its way. Returns what is left.
+  private func removePendingSignals(_ ids: Set<String>, defaults: UserDefaults) -> [[String: Any]] {
+    let left = readPendingSignals(defaults: defaults).filter { signal in
+      guard let id = signal["id"] as? String else { return true }
+      return !ids.contains(id)
+    }
+    writePendingSignals(left, defaults: defaults)
+    return left
   }
 
   private func writePendingSignals(_ list: [[String: Any]], defaults: UserDefaults) {

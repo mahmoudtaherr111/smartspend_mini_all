@@ -1614,6 +1614,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notificationSettingsMonthly => 'التقرير الشهري';
 
   @override
+  String get notificationPermissionOff =>
+      'الإشعارات مقفولة على الموبايل ده. عشان توصلك تنبيهات الميزانية والتذكير، الموبايل هيسألك عن الإشعارات.';
+
+  @override
+  String get notificationPermissionContinue => 'متابعة';
+
+  @override
+  String get notificationPermissionStillOff =>
+      'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.';
+
+  @override
   String get helpCenterTitle => 'مركز المساعدة والدعم';
 
   @override

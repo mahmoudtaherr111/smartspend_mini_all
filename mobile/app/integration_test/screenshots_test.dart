@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
@@ -68,6 +69,7 @@ void main() {
         key: UniqueKey(),
         overrides: [
           appConfigProvider.overrideWithValue(AppConfig.fromEnvironment()),
+          installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
           sessionStoreProvider.overrideWithValue(MemorySessionStore(token)),
           httpClientProvider.overrideWithValue(api.client),
           // A fresh outbox for every opening, and no retry timers left behind.

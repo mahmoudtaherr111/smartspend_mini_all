@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 /// Shared handoff storage between the iOS Share Extension, `smartspend://share?text=...`
 /// URLs, Shortcuts fallback, and Flutter's `SharedTextReceiver` (`com.smartspend.app/share`).
@@ -71,6 +72,7 @@ enum SmartSpendShareBridge {
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var shareChannel: FlutterMethodChannel?
+  private var becameActiveObserver: NSObjectProtocol?
 
   override func application(
     _ application: UIApplication,
@@ -78,6 +80,19 @@ enum SmartSpendShareBridge {
   ) -> Bool {
     if let url = launchOptions?[.url] as? URL {
       SmartSpendShareBridge.handleIncomingUrl(url)
+    }
+    // Every push sets the icon's badge to 1 (`api/notification-engine.ts`) and nothing else lowers it, so opening
+    // the app clears it.
+    becameActiveObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      if #available(iOS 16.0, *) {
+        UNUserNotificationCenter.current().setBadgeCount(0, withCompletionHandler: nil)
+      } else {
+        UIApplication.shared.applicationIconBadgeNumber = 0
+      }
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

@@ -491,6 +491,12 @@ interface DeviceLockHostApi {
    * Android sets WindowManager.LayoutParams.FLAG_SECURE; iOS covers the screen when captured/recorded.
    */
   fun setScreenProtected(enabled: Boolean)
+  /**
+   * Keeps these folders, and everything in them, out of the phone's backups. iOS marks each one
+   * `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
+   * backup at all (`android:allowBackup="false"`).
+   */
+  fun excludeFromBackup(paths: List<String>)
 
   companion object {
     /** The codec used by DeviceLockHostApi. */
@@ -631,6 +637,24 @@ interface DeviceLockHostApi {
             val enabledArg = args[0] as Boolean
             val wrapped: List<Any?> = try {
               api.setScreenProtected(enabledArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              DeviceLockApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.device_lock.DeviceLockHostApi.excludeFromBackup$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathsArg = args[0] as List<String>
+            val wrapped: List<Any?> = try {
+              api.excludeFromBackup(pathsArg)
               listOf(null)
             } catch (exception: Throwable) {
               DeviceLockApiPigeonUtils.wrapError(exception)

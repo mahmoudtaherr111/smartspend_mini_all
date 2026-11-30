@@ -107,6 +107,12 @@ struct RecordBankMessageIntent: AppIntent {
     request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue(token, forHTTPHeaderField: "X-Capture-Device")
+    // This build's version, as Android sends it, so the server can refuse a build too old (426).
+    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+       !version.isEmpty
+    {
+      request.setValue(version, forHTTPHeaderField: "X-Client-Version")
+    }
     request.httpBody = bodyData
 
     do {
@@ -116,6 +122,20 @@ struct RecordBankMessageIntent: AppIntent {
       if (200...299).contains(statusCode) {
         defaults.set(Int64(Date().timeIntervalSince1970 * 1000), forKey: StorageKeys.lastUploadAt)
         defaults.removeObject(forKey: StorageKeys.lastError)
+        // The server's notice says what became of the message ("اتسجلت · CIB", then what and where), as Android
+        // shows it in its notification.
+        let first = Self.firstResult(from: data)
+        if let notice = first?["notice"] as? [String: Any],
+           let body = (notice["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !body.isEmpty
+        {
+          let title = (notice["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+          let text = title.isEmpty ? body : title + "\n" + body
+          return .result(dialog: IntentDialog(stringLiteral: text))
+        }
+        if let result = first?["result"] as? String, result == "ignored" || result == "rejected" {
+          return .result(dialog: "مالقيناش في الرسالة دي عملية نسجّلها.")
+        }
         return .result(dialog: "تم إرسال الرسالة إلى SmartSpend AI بنجاح.")
       }
 
@@ -198,6 +218,16 @@ struct RecordBankMessageIntent: AppIntent {
       return []
     }
     return parsed
+  }
+
+  /// The first entry of `results` in a signals answer (`contracts/capture-intake.ts`).
+  private static func firstResult(from data: Data) -> [String: Any]? {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let results = json["results"] as? [[String: Any]]
+    else {
+      return nil
+    }
+    return results.first
   }
 
   private static func parseErrorCode(from data: Data) -> String? {

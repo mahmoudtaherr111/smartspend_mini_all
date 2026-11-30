@@ -1620,6 +1620,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSettingsMonthly => 'Monthly Report';
 
   @override
+  String get notificationPermissionOff =>
+      'Notifications are off on this phone. To get budget alerts and reminders, your phone will ask about notifications.';
+
+  @override
+  String get notificationPermissionContinue => 'Continue';
+
+  @override
+  String get notificationPermissionStillOff =>
+      'Notifications are still off. Turn them on for SmartSpend in the phone\'s settings.';
+
+  @override
   String get helpCenterTitle => 'Help & Support';
 
   @override

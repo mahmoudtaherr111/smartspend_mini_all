@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/auth/auth_api.dart';
@@ -63,6 +64,7 @@ Widget _buildTestHarness({
           userAgent: 'SmartSpend-Mobile (test)',
         ),
       ),
+      installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
       sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
       ledgerStoreProvider.overrideWithValue(MemoryLedgerStore()),
       preferencesStoreProvider.overrideWithValue(MemoryPreferencesStore()),

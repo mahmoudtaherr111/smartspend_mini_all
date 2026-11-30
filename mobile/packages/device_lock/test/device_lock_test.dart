@@ -105,4 +105,14 @@ void main() {
 
     expect((sent.single! as List<Object?>)[0], true);
   });
+
+  test('excludeFromBackup() hands the folders to the native side', () async {
+    final sent = answer('excludeFromBackup', null);
+
+    await DeviceLock().excludeFromBackup(['/app/Library/Application Support']);
+
+    expect((sent.single! as List<Object?>)[0], [
+      '/app/Library/Application Support',
+    ]);
+  });
 }

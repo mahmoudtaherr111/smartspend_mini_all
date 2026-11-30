@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
@@ -76,6 +77,7 @@ Future<_FakeBankCapture> _pumpApp(
             userAgent: 'SmartSpend-Mobile (test)',
           ),
         ),
+        installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
         sessionStoreProvider.overrideWithValue(
           MemorySessionStore('session-token'),
         ),
