@@ -86,6 +86,21 @@
         "--host"
       ],
       "port": 3000
+    },
+    {
+      "name": "api-for-emulator",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "ENABLE_CRONS=false",
+        "PORT=3020",
+        "DATABASE_URL=mysql://root:try@127.0.0.1:3399/smartspend_try",
+        "REDIS_URL=redis://127.0.0.1:6390",
+        "tsx",
+        "--env-file=.env",
+        "api/server.ts"
+      ],
+      "port": 3020
     }
   ]
 }

@@ -1751,7 +1751,7 @@ export const chatRouter = router({
     // Could be loaded from system settings in the future
     return [
       { label: "📊 ملخص الشهر", prompt: "إيه ملخص مصاريفي الشهر ده؟" },
-      { label: "💰 صرفت كام النهاردة", prompt: "كم صرفت النهاردة؟" },
+      { label: "💰 صرفت كام النهاردة", prompt: "صرفت كام النهاردة؟" },
       {
         label: "📈 مقارنة بالشهر اللي فات",
         prompt: "قارن مصاريفي الشهر ده بالشهر اللي فات",
@@ -1769,7 +1769,7 @@ export const chatRouter = router({
         prompt: "وصلت كام في أهداف الادخار بتاعتي؟",
       },
       {
-        label: "💼 تحليل الكاش فلو",
+        label: "💼 داخل وخارج الشهر ده",
         prompt:
           "إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟",
       },

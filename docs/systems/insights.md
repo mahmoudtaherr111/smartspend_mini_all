@@ -72,8 +72,11 @@ printable HTML file that the browser downloads.
 - `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
   (spending, income, net flow, transaction counts and the difference) without a model. Each period is labelled with
   its Cairo business days (`businessDateKey`), so a month reads 1st to last, not from the UTC eve of its first day.
-- `ai.generateYearlyInsights` does the same for a calendar year: totals, daily average, the peak month, active months,
-  the month distribution and the top categories. No screen calls it.
+- `ai.generateYearlyInsights` does the same for a calendar year in Cairo business days (`YYYY-01-01` to
+  `YYYY-12-31`, read by the period resolver as Cairo days): totals, daily average, the peak month, active months, the
+  month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it
+  (`mobile/app/lib/src/features/ai/`); it calls no model.
+- The monthly report's alert on one category says what share of the month's spending it took, not of a budget.
 
 ## The WhatsApp monthly report
 `monthly-report-generation` runs `runMonthlyReportJob` at 02:00 on the 1st of each month on replicas with
@@ -188,7 +191,7 @@ Checked against the code; each one names where it lives.
    prefer a snapshot.
 7. **Debt.** Unused code: `buildProReportPrompt` and
    `analyzeAndLogBehavior` have no caller; `profile.getQuestions` and the `onboarding_questions` table it reads are
-   not part of the question flow; `ai.generateYearlyInsights` has no screen; `profile.refreshInferences` is called
+   not part of the question flow; `profile.refreshInferences` is called
    by no screen.
 
 ## Related systems

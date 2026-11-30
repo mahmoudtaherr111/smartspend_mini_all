@@ -1197,7 +1197,7 @@ export const aiRouter = router({
       const alerts: string[] = [];
       if (topCategory && topCategoryPercent > 60) {
         alerts.push(
-          `⚠️ ${topCategory[0]} واخد ${topCategoryPercent}% من ميزانيتك - اعتماد عالي على بند واحد`,
+          `⚠️ ${topCategory[0]} واخد ${topCategoryPercent}% من مصاريفك الشهر ده: بند واحد شايل أغلب الصرف`,
         );
       }
       if (monthlyChange > 20 && prevTotal > 0)
@@ -2174,8 +2174,9 @@ ${personalizedSummaryForAI}
         userType: ctx.user.type,
         salaryDay,
       };
-      const startDate = new Date(year, 0, 1);
-      const endDate = new Date(year, 11, 31, 23, 59, 59, 999);
+      // Cairo business days (golden rule 6): server-local Date objects shifted the year's months by one.
+      const startDate = `${year}-01-01`;
+      const endDate = `${year}-12-31`;
 
       const [summary, monthlyChart, categoryBreakdown] = await Promise.all([
         getFinanceSummary(financeCtx, { period: "custom", startDate, endDate }),
@@ -2197,6 +2198,12 @@ ${personalizedSummaryForAI}
 
       const roundMoney = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
       const formatMoney = (value: number) => `${roundMoney(value).toLocaleString("en-US")} جنيه`;
+      const MONTH_NAMES = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+      // "2026-03" → "مارس"; any other label is kept as the chart gave it.
+      const monthName = (label: string) => {
+        const match = /^\d{4}-(\d{2})$/.exec(label);
+        return match ? MONTH_NAMES[Number(match[1]) - 1] ?? label : label;
+      };
       const monthlyPoints = monthlyChart.points;
       const peakMonth = monthlyPoints.reduce(
         (best, point) => (Number(point.value) > Number(best.value) ? point : best),
@@ -2205,27 +2212,27 @@ ${personalizedSummaryForAI}
       const activeMonths = monthlyPoints.filter((point) => Number(point.value) > 0).length;
       const topCategory = categoryBreakdown.items[0];
       const monthlyLine = monthlyPoints
-        .map((point) => `${point.label}: ${roundMoney(Number(point.value) || 0)}`)
+        .map((point) => `${monthName(point.label)}: ${roundMoney(Number(point.value) || 0)}`)
         .join(" | ");
       const categoryLine =
         categoryBreakdown.items.length > 0
           ? categoryBreakdown.items
               .map((item) => `${item.name}: ${roundMoney(item.amount)} (${item.percent}%)`)
               .join(" | ")
-          : "لا توجد فئات مصروفات مسجلة";
+          : "مفيش فئات مصروفات متسجلة";
 
       const insights = [
         `ملخص سنة ${year}:`,
-        `- إجمالي المصروفات: ${formatMoney(summary.totalExpense)} من ${summary.expenseCount} عملية مصروفات.`,
-        `- إجمالي الدخل: ${formatMoney(summary.totalIncome)}، والصافي: ${formatMoney(summary.netFlow)}.`,
-        `- متوسط الصرف اليومي: ${formatMoney(summary.dailyAverageExpense)}.`,
-        `- أعلى شهر في الصرف: ${peakMonth.label} بقيمة ${formatMoney(Number(peakMonth.value) || 0)}.`,
-        `- عدد الشهور التي فيها مصروفات: ${activeMonths} من 12.`,
+        `- صرفت ${formatMoney(summary.totalExpense)} في ${summary.expenseCount} عملية.`,
+        `- دخلك ${formatMoney(summary.totalIncome)}، والصافي ${formatMoney(summary.netFlow)}.`,
+        `- في المتوسط صرفت ${formatMoney(summary.dailyAverageExpense)} في اليوم.`,
+        `- أكتر شهر صرفت فيه: ${monthName(peakMonth.label)}، ${formatMoney(Number(peakMonth.value) || 0)}.`,
+        `- صرفت في ${activeMonths} شهور من 12.`,
         topCategory
-          ? `- أعلى فئة: ${topCategory.name} بقيمة ${formatMoney(topCategory.amount)} (${topCategory.percent}%).`
-          : "- لا توجد فئات كافية لاستخراج أعلى فئة.",
-        `- توزيع الشهور: ${monthlyLine || "لا توجد بيانات شهرية"}.`,
-        `- أعلى الفئات: ${categoryLine}.`,
+          ? `- أكتر فئة: ${topCategory.name}، ${formatMoney(topCategory.amount)} (${topCategory.percent}%).`
+          : "- لسه مفيش فئات كفاية نعرف منها أكتر فئة.",
+        `- الصرف كل شهر: ${monthlyLine || "مفيش أرقام للشهور لسه"}.`,
+        `- أكتر الفئات: ${categoryLine}.`,
       ].join("\n");
 
       const numericAccuracy = validateNumbersAgainstFacts(insights, {

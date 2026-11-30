@@ -79,7 +79,7 @@
     "ai-center": {
       "files": {
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "f0ab80eaac96",
+        "api/chat-router.ts": "bbbb93398866",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -133,7 +133,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-11-29 b892328a",
+      "checked": "2026-11-30 de04ce8b",
       "arabic": "3160710dcf3f",
       "arabicChecked": "2026-11-29 b892328a"
     },
@@ -340,8 +340,8 @@
     "insights": {
       "files": {
         "api/ai-router.ts#ai.compareMonths": "c66fc3390521",
-        "api/ai-router.ts#ai.generateMonthlyInsights": "68cf9244b0a4",
-        "api/ai-router.ts#ai.generateYearlyInsights": "935b893e6244",
+        "api/ai-router.ts#ai.generateMonthlyInsights": "e5483eb95b04",
+        "api/ai-router.ts#ai.generateYearlyInsights": "ddc77a5af3ff",
         "api/ai-router.ts#ai.getCachedMonthlyInsights": "95b28ed6f694",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:monthly-behavior-snapshots": "1a1a7ff4d857",
@@ -368,9 +368,9 @@
         "api/services/user-profile-service.ts": "e980f3bcb7ae",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-11-30 f7ac8a01",
-      "arabic": "e2bc14a731ff",
-      "arabicChecked": "2026-11-30 f7ac8a01"
+      "checked": "2026-11-30 de04ce8b",
+      "arabic": "97632df0de0b",
+      "arabicChecked": "2026-11-30 de04ce8b"
     },
     "money": {
       "files": {
