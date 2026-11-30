@@ -4,11 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
-import '../calendar/calendar_providers.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
-import '../stats/stats_providers.dart';
-import '../wallets/wallet_providers.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
 
@@ -69,6 +66,28 @@ final isAssistantTypingProvider =
       IsAssistantTypingNotifier.new,
     );
 
+/// Why a chat message got no answer (AI-01). The text goes back into the composer in every case.
+final class ChatSendFailure {
+  const ChatSendFailure.empty()
+    : kind = ChatSendFailureKind.empty,
+      message = null;
+  const ChatSendFailure.offline()
+    : kind = ChatSendFailureKind.offline,
+      message = null;
+  const ChatSendFailure.dailyLimit()
+    : kind = ChatSendFailureKind.dailyLimit,
+      message = null;
+
+  /// The server refused or failed; [message] is its Egyptian Arabic text, safe to show, when it gave one.
+  const ChatSendFailure.server(this.message)
+    : kind = ChatSendFailureKind.server;
+
+  final ChatSendFailureKind kind;
+  final String? message;
+}
+
+enum ChatSendFailureKind { empty, offline, dailyLimit, server }
+
 /// Messages in the active conversation thread (AI-01).
 class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
   ({String text, int? conversationId, String id})? _retryTurn;
@@ -98,16 +117,17 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
   }
 
   /// Sends a message, adding it optimistically, displaying typing indicator,
-  /// and handling daily limit / offline cases (AI-01).
-  Future<bool> sendMessage(String text) async {
+  /// and handling daily limit / offline cases (AI-01). Null when the answer arrived; otherwise why it did not, so
+  /// the screen can say so instead of silently putting the text back.
+  Future<ChatSendFailure?> sendMessage(String text) async {
     final cleanText = text.trim();
-    if (cleanText.isEmpty) return false;
+    if (cleanText.isEmpty) return const ChatSendFailure.empty();
 
     // Check connectivity
     final isOnline = ref.read(connectivityProvider).asData?.value ?? true;
     if (!isOnline) {
       ref.read(chatDraftProvider.notifier).set(cleanText);
-      return false;
+      return const ChatSendFailure.offline();
     }
 
     final currentMessages = state.value ?? [];
@@ -181,7 +201,7 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
       _retryTurn = null;
       ref.read(chatDraftProvider.notifier).clear();
       ref.read(isAssistantTypingProvider.notifier).set(false);
-      return true;
+      return null;
     } on ApiException catch (e) {
       ref.read(isAssistantTypingProvider.notifier).set(false);
       // Roll back optimistic user bubble so no stuck bubble or duplicate send occurs
@@ -190,14 +210,20 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
       if (e.code == 'TOO_MANY_REQUESTS') {
         // Daily limit reached: keep draft and show server's message + upgrade path
         ref.read(dailyLimitErrorProvider.notifier).set(e.message);
+        return const ChatSendFailure.dailyLimit();
       }
-      return false;
+      return ChatSendFailure.server(e.message);
+    } on ApiNetworkException {
+      ref.read(isAssistantTypingProvider.notifier).set(false);
+      state = AsyncValue.data(currentMessages);
+      ref.read(chatDraftProvider.notifier).set(cleanText);
+      return const ChatSendFailure.offline();
     } catch (_) {
       ref.read(isAssistantTypingProvider.notifier).set(false);
       // Roll back optimistic user bubble
       state = AsyncValue.data(currentMessages);
       ref.read(chatDraftProvider.notifier).set(cleanText);
-      return false;
+      return const ChatSendFailure.server(null);
     }
   }
 
@@ -221,15 +247,17 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
       if (artifact['type'] != 'action_confirmation') continue;
       final payload = artifact['payload'];
       if (payload is! Map<String, Object?> ||
-          payload['actionName'] != 'action.undo')
+          payload['actionName'] != 'action.undo') {
         continue;
+      }
       final draft = AiActionDraft.fromJson(payload);
       final messages = state.value ?? [];
       if (draft.actionId == 0 ||
           messages.any(
             (message) => message.actionDraft?.actionId == draft.actionId,
-          ))
+          )) {
         return;
+      }
       final now = DateTime.now();
       state = AsyncValue.data([
         ...messages,
@@ -265,7 +293,7 @@ final chatConversationsProvider = FutureProvider<List<ChatConversation>>((
 });
 
 /// Quick questions suggestion chips (AI-04).
-final quickQuestionsProvider = FutureProvider<List<String>>((ref) async {
+final quickQuestionsProvider = FutureProvider<List<QuickQuestion>>((ref) async {
   return ref.watch(aiApiProvider).getQuickActions();
 });
 
@@ -292,15 +320,14 @@ final reportMonthsBackProvider =
       ReportMonthsBackNotifier.new,
     );
 
-/// Cached and generated monthly report insights (AI-06).
-final monthlyReportFamily = FutureProvider.family<MonthlyInsights, String>((
+/// The month's saved report (AI-06), or null when none was made yet. Making one calls a model and costs money, so
+/// it happens only when the person asks for it, as on the website, never by opening the tab or stepping through
+/// months.
+final monthlyReportFamily = FutureProvider.family<MonthlyInsights?, String>((
   ref,
   month,
 ) async {
-  final api = ref.watch(aiApiProvider);
-  final cached = await api.getCachedMonthlyInsights(month);
-  if (cached != null) return cached;
-  return api.generateMonthlyInsights(month: month);
+  return ref.watch(aiApiProvider).getCachedMonthlyInsights(month);
 });
 
 /// Month-over-month comparison provider (AI-07).
@@ -333,22 +360,10 @@ final pastVoiceCallsProvider = FutureProvider<List<VoiceCallItem>>((ref) async {
   return ref.watch(aiApiProvider).listVoiceCalls();
 });
 
-/// Refreshes all ledger screens when an AI action executes (AI-02).
-void refreshLedgerViews(Ref ref) {
-  ref.invalidate(monthSummaryProvider);
-  ref.invalidate(recentEntriesProvider);
-  ref.invalidate(allEntriesProvider);
-  ref.invalidate(walletsProvider);
-  ref.invalidate(monthStatsProvider);
-  ref.invalidate(coachOverviewProvider);
-}
+/// Refreshes every ledger screen after the assistant changed the ledger (AI-02), through the ledger's own list so
+/// the statistics of each month, budgets, debts, calendar and wallets all follow. A shorter copy of that list left
+/// `monthStatsByMonthProvider` cached, so the stats tab kept showing the month as it was before the change.
+void refreshLedgerViews(Ref ref) => invalidateLedgerContainer(ref.container);
 
-/// Refreshes all ledger screens from a WidgetRef context (AI-02).
-void refreshLedgerViewsFromWidget(WidgetRef ref) {
-  ref.invalidate(monthSummaryProvider);
-  ref.invalidate(recentEntriesProvider);
-  ref.invalidate(allEntriesProvider);
-  ref.invalidate(walletsProvider);
-  ref.invalidate(monthStatsProvider);
-  ref.invalidate(coachOverviewProvider);
-}
+/// The same as [refreshLedgerViews] from a widget.
+void refreshLedgerViewsFromWidget(WidgetRef ref) => refreshLedger(ref);

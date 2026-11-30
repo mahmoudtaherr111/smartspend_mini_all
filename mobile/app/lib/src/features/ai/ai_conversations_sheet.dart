@@ -79,10 +79,11 @@ class AiConversationsSheet extends ConsumerWidget {
                       const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final conv = conversations[index];
+                    // The server's instant read as a Cairo day, against Cairo's today.
                     final date = conv.lastMessageAt == null
                         ? ''
                         : DateWords.of(context)
-                              .day(conv.lastMessageAt!, now: now);
+                              .day(cairoNow(conv.lastMessageAt), now: now);
 
                     return GroupedRow(
                       icon: Icons.chat_outlined,
@@ -92,10 +93,7 @@ class AiConversationsSheet extends ConsumerWidget {
                       title: conv.title.isNotEmpty
                           ? conv.title
                           : l10n.aiConversation,
-                      subtitle: l10n.aiP0P1Messages(
-                        date,
-                        '${conv.messageCount}',
-                      ),
+                      subtitle: l10n.aiP0P1Messages(date, conv.messageCount),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline_rounded),
                         color: colors.mutedForeground,

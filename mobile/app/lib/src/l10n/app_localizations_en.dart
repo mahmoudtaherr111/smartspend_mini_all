@@ -2783,6 +2783,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String monYourSavedIncomeP0(String p0) {
+    return 'Your saved monthly income: $p0.';
+  }
+
+  @override
   String get aiWeCanTRunThe => 'We can\'t run the yearly analysis right now.';
 
   @override
@@ -2891,6 +2896,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'We need internet to answer you. Your draft is saved.';
 
   @override
+  String get aiNoAnswer => 'The assistant didn\'t answer this time. Try again.';
+
+  @override
   String get aiYouReOfflineYourDraft =>
       'You\'re offline. Your draft is saved; send it when you\'re back.';
 
@@ -2944,10 +2952,37 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiBiggestChangesByCategory => 'Biggest changes by category:';
+  String aiCompareSpentLess(String p0, String p1, String p2, String p3) {
+    return 'You spent $p1 in $p0, $p3 less than in $p2.';
+  }
 
   @override
-  String get aiCategory => 'Category';
+  String aiCompareSpentMore(String p0, String p1, String p2, String p3) {
+    return 'You spent $p1 in $p0, $p3 more than in $p2.';
+  }
+
+  @override
+  String aiCompareSpentSame(String p0, String p1, String p2) {
+    return 'You spent the same in $p0 as in $p1: $p2.';
+  }
+
+  @override
+  String get aiCompareNothing =>
+      'Nothing was recorded in these two months. Record your spending and compare again.';
+
+  @override
+  String aiCompareBoth(String p0, String p1, String p2, String p3) {
+    return '$p0: $p1 · $p2: $p3';
+  }
+
+  @override
+  String get aiCompareSpending => 'Spending';
+
+  @override
+  String get aiCompareIncome => 'Income';
+
+  @override
+  String get aiCompareNet => 'Net (income minus spending)';
 
   @override
   String get aiNewChat => 'New chat';
@@ -2965,8 +3000,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiConversation => 'Conversation';
 
   @override
-  String aiP0P1Messages(String p0, String p1) {
-    return '$p0 • $p1 messages';
+  String aiP0P1Messages(String p0, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+      zero: 'no messages',
+    );
+    return '$p0 • $_temp0';
   }
 
   @override
@@ -3016,6 +3058,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiWeCouldnTUpdateThe => 'We couldn\'t update the report.';
+
+  @override
+  String aiReportNotMadeTitle(String p0) {
+    return 'The $p0 report isn\'t made yet';
+  }
+
+  @override
+  String get aiReportNotMadeBody =>
+      'The report reads the month\'s transactions and tells you what happened and what to do next. It takes a few seconds.';
+
+  @override
+  String get aiMakeTheReport => 'Make the report';
 
   @override
   String get aiExportTheReport => 'Export the report';

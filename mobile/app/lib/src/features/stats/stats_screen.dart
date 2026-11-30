@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +8,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../account/money_preferences_screen.dart';
 import '../budgets/budget_providers.dart';
 import '../budgets/budgets_screen.dart';
 import '../contacts/contacts_screen.dart';
@@ -46,8 +46,10 @@ class StatsScreen extends ConsumerWidget {
         }
         ref.invalidate(monthStatsProvider);
         ref.invalidate(debtsOverviewProvider);
+        ref.invalidate(budgetsProvider);
         ref.invalidate(budgetComparisonProvider);
         ref.invalidate(smartProfileSummaryProvider);
+        ref.invalidate(yearlyStatsProvider);
         await ref.read(monthStatsProvider.future);
       } catch (_) {
         if (context.mounted) {
@@ -174,7 +176,8 @@ class StatsScreen extends ConsumerWidget {
     final habits = <String>[
       if (stats.topDay != null && stats.topDayAmount != null)
         l10n.statsTopDay(
-          words.day(stats.topDay!, now: clock.now()),
+          // «النهارده» and «امبارح» are counted from Cairo's date, not the phone's clock (mobile rule 8).
+          words.day(stats.topDay!, now: ref.watch(cairoTodayProvider)),
           moneyText(context, stats.topDayAmount!),
         ),
       if (stats.mostRecurring != null && (stats.mostRecurringCount ?? 0) > 1)
@@ -318,6 +321,17 @@ class _SpendingPersonalitySection extends StatelessWidget {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
 
+    // A handful of entries say nothing about a person: no label until there is enough to stand on, only what to do.
+    if (stats.count < minimumEntries) {
+      return GroupedCard(
+        title: AppLocalizations.of(context).monHowYouSpend,
+        child: Text(
+          AppLocalizations.of(context).monRecordMoreThisMonthTo,
+          style: textTheme.bodyMedium?.copyWith(color: colors.mutedForeground),
+        ),
+      );
+    }
+
     final explanation = _behaviorExplanation(context, stats.spendingBehavior);
 
     return GroupedCard(
@@ -362,19 +376,13 @@ class _SpendingPersonalitySection extends StatelessWidget {
             explanation,
             style: textTheme.bodyMedium?.copyWith(color: colors.foreground),
           ),
-          if (stats.count < 5) ...[
-            const SizedBox(height: SmartSpendSpacing.xs),
-            Text(
-              AppLocalizations.of(context).monRecordMoreThisMonthTo,
-              style: textTheme.bodySmall?.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
+
+  /// Entries in the month before a spending personality is named.
+  static const minimumEntries = 5;
 
   static String _behaviorExplanation(
     BuildContext context,
@@ -757,11 +765,15 @@ class _YearlyReviewSection extends ConsumerWidget {
     if (yearly == null || yearly.count == 0) return const SizedBox.shrink();
 
     final colors = context.smartSpendColors;
+    final words = DateWords.of(context);
+    // The server names months in Arabic; the interface names them in its own language from the month's key.
+    String monthLabel(String key, String serverName) =>
+        key.isEmpty ? serverName : words.monthName(key);
 
     final topMonth = yearly.topMonth;
     final title = topMonth != null
         ? AppLocalizations.of(context).monThisYearYourHighestMonth(
-            topMonth.name,
+            monthLabel(topMonth.monthKey, topMonth.name),
             moneyText(context, topMonth.amount),
           )
         : AppLocalizations.of(context).monYourSpendingInP0(year);
@@ -769,7 +781,7 @@ class _YearlyReviewSection extends ConsumerWidget {
     final points = [
       for (final m in yearly.monthlyData)
         LineDataPoint(
-          label: m.month,
+          label: monthLabel(m.monthKey, m.month),
           value: m.hasData ? m.amount : null,
           amountFormatted: m.hasData ? moneyText(context, m.amount) : null,
         ),
@@ -795,42 +807,27 @@ class _SmartProfileSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profileAsync = ref.watch(smartProfileSummaryProvider);
-    final profile = profileAsync.value;
+    final l10n = AppLocalizations.of(context);
+    final profile = ref.watch(smartProfileSummaryProvider).value;
+    final income = profile?.monthlyIncome;
 
-    final colors = context.smartSpendColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    return GroupedCard(
-      title: AppLocalizations.of(context).monYourSmartProfileAndPrivacy,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.privacy_tip_outlined, size: 20, color: colors.accent),
-              const SizedBox(width: SmartSpendSpacing.sm),
-              Expanded(
-                child: Text(
-                  AppLocalizations.of(context).monWhatTheAppLearnedAbout,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (profile != null && profile.salaryDay != null) ...[
-            const SizedBox(height: SmartSpendSpacing.xs),
-            Text(
-              AppLocalizations.of(context)
-                  .monYourSavedPaydayDayP0('${profile.salaryDay}'),
-              style: textTheme.bodySmall?.copyWith(color: colors.foreground),
-            ),
-          ],
-        ],
-      ),
+    // What the app learned (payday, income) opens where it is corrected, so «تقدر تغيره من هنا» is true.
+    return GroupedSection(
+      children: [
+        GroupedRow(
+          icon: Icons.privacy_tip_outlined,
+          tint: context.smartSpendColors.accent,
+          title: l10n.monYourSmartProfileAndPrivacy,
+          subtitle: [
+            l10n.monWhatTheAppLearnedAbout,
+            if (profile?.salaryDay case final int day)
+              l10n.monYourSavedPaydayDayP0('$day'),
+            if (income != null && income > 0)
+              l10n.monYourSavedIncomeP0(moneyText(context, income)),
+          ].join('\n'),
+          onTap: () => context.push(MoneyPreferencesScreen.path),
+        ),
+      ],
     );
   }
 }

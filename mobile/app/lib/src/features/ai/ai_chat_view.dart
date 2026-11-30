@@ -57,33 +57,47 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     });
   }
 
-  Future<void> _handleSend() async {
-    final text = _textController.text.trim();
-    if (text.isEmpty) return;
+  /// The admin stopped the chat (`appConfig.get`): nothing can be sent until it is back.
+  bool get _chatStopped =>
+      ref.read(remoteConfigProvider).value?.aiOff.contains('chat') ?? false;
+
+  Future<void> _handleSend([String? prompt]) async {
+    final text = (prompt ?? _textController.text).trim();
+    if (text.isEmpty || _chatStopped) return;
+    final l10n = AppLocalizations.of(context);
 
     final isOnline = ref.read(connectivityProvider).asData?.value ?? true;
     if (!isOnline) {
-      showSmartSpendNotice(
-        context,
-        AppLocalizations.of(context).aiWeNeedInternetToAnswer,
-      );
+      showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       return;
     }
 
-    _textController.clear();
+    final typed = prompt == null;
+    if (typed) _textController.clear();
     _scrollToBottom();
 
-    final success = await ref
+    final failure = await ref
         .read(chatMessagesProvider.notifier)
         .sendMessage(text);
-    if (success) {
+    if (!mounted) return;
+    if (failure == null) {
       _scrollToBottom();
-    } else {
-      // Re-populate text from draft if failed
-      final draft = ref.read(chatDraftProvider);
-      if (draft.isNotEmpty && _textController.text.isEmpty) {
-        _textController.text = draft;
-      }
+      return;
+    }
+    // A typed message goes back into the composer; a suggested one was never typed.
+    final draft = ref.read(chatDraftProvider);
+    if (typed && draft.isNotEmpty && _textController.text.isEmpty) {
+      _textController.text = draft;
+    } else if (!typed) {
+      ref.read(chatDraftProvider.notifier).set(_textController.text);
+    }
+    switch (failure.kind) {
+      case ChatSendFailureKind.offline:
+        showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
+      case ChatSendFailureKind.server:
+        showSmartSpendNotice(context, failure.message ?? l10n.aiNoAnswer);
+      case ChatSendFailureKind.dailyLimit || ChatSendFailureKind.empty:
+        break;
     }
   }
 
@@ -94,6 +108,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     final dailyLimitError = ref.watch(dailyLimitErrorProvider);
     final isOnline = ref.watch(connectivityProvider).asData?.value ?? true;
     final quickQuestionsAsync = ref.watch(quickQuestionsProvider);
+    final chatStopped =
+        ref.watch(remoteConfigProvider).value?.aiOff.contains('chat') ?? false;
 
     return Column(
       children: [
@@ -123,8 +139,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
             ),
           ),
 
-        if (ref.watch(remoteConfigProvider).value?.aiOff.contains('chat') ??
-            false)
+        if (chatStopped)
           Padding(
             padding: const EdgeInsets.fromLTRB(
               SmartSpendSpacing.screen,
@@ -157,7 +172,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
               ),
             ),
             data: (messages) {
-              final showQuickQuestions = messages.isEmpty && isOnline;
+              final showQuickQuestions =
+                  messages.isEmpty && isOnline && !chatStopped;
 
               return ListView.builder(
                 controller: _scrollController,
@@ -198,6 +214,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                 child: TextField(
                   controller: _textController,
                   focusNode: _focusNode,
+                  enabled: !chatStopped,
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.send,
@@ -218,7 +235,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                   width: 48,
                   height: 48,
                 ),
-                onPressed: isTyping ? null : _handleSend,
+                onPressed: isTyping || chatStopped ? null : _handleSend,
                 icon: const Icon(Icons.arrow_upward_rounded),
               ),
             ],
@@ -246,7 +263,9 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     );
   }
 
-  Widget _buildQuickQuestionsHeader(AsyncValue<List<String>> questionsAsync) {
+  Widget _buildQuickQuestionsHeader(
+    AsyncValue<List<QuickQuestion>> questionsAsync,
+  ) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final opening = _opening();
@@ -275,14 +294,6 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                 ? textTheme.bodyMedium?.copyWith(color: colors.mutedForeground)
                 : textTheme.bodyLarge,
           ),
-          if (questionsAsync.value?.isNotEmpty ?? false) ...[
-            const SizedBox(height: SmartSpendSpacing.lg),
-            Text(
-              AppLocalizations.of(context).aiTryAsking,
-              style: textTheme.labelLarge,
-            ),
-            const SizedBox(height: SmartSpendSpacing.sm),
-          ],
           // A question that makes the answers better is asked here, where its use is plain.
           if (ref.watch(nextPersonalQuestionProvider).value != null) ...[
             const SizedBox(height: SmartSpendSpacing.md),
@@ -298,23 +309,34 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
               ],
             ),
           ],
-          questionsAsync.when(
-            loading: () => const SizedBox.shrink(),
-            error: (err, stack) => const SizedBox.shrink(),
-            data: (questions) => Wrap(
-              spacing: SmartSpendSpacing.sm,
-              runSpacing: SmartSpendSpacing.sm,
-              children: [
-                for (final q in [?opening?.question, ...questions])
-                  ActionChip(
-                    label: Text(q),
-                    onPressed: () {
-                      _textController.text = q;
-                      _handleSend();
-                    },
-                  ),
-              ],
+          // «جرّب تسأل:» sits right above the questions it introduces.
+          if (opening != null ||
+              (questionsAsync.value?.isNotEmpty ?? false)) ...[
+            const SizedBox(height: SmartSpendSpacing.lg),
+            Text(
+              AppLocalizations.of(context).aiTryAsking,
+              style: textTheme.labelLarge,
             ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+          ],
+          Wrap(
+            spacing: SmartSpendSpacing.sm,
+            runSpacing: SmartSpendSpacing.sm,
+            children: [
+              // The chip shows the short label; the assistant is asked the full question behind it.
+              for (final question in [
+                if (opening != null)
+                  QuickQuestion(
+                    label: opening.question,
+                    prompt: opening.question,
+                  ),
+                ...?questionsAsync.value,
+              ])
+                ActionChip(
+                  label: Text(question.label),
+                  onPressed: () => _handleSend(question.prompt),
+                ),
+            ],
           ),
         ],
       ),
@@ -382,10 +404,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                   for (final reply in msg.clarification!.replies)
                     ActionChip(
                       label: Text(reply),
-                      onPressed: () {
-                        _textController.text = reply;
-                        _handleSend();
-                      },
+                      onPressed: () => _handleSend(reply),
                     ),
                 ],
               ),
@@ -421,7 +440,10 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   Widget _buildFormattedLine(String line, bool isUser) {
     final trimmed = line.trim();
     if (trimmed.isEmpty) return const SizedBox(height: SmartSpendSpacing.sm);
-    final direction = Directionality.of(context);
+    final direction = AiMarkdownBody.lineDirection(
+      trimmed,
+      Directionality.of(context),
+    );
 
     final headingMatch = RegExp(r'^(#{1,4})\s+(.+)$').firstMatch(trimmed);
     if (headingMatch != null) {
@@ -513,11 +535,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     return spans;
   }
 
-  String _isolateLatin(String text) {
-    return text.replaceAllMapped(RegExp(r'[A-Za-z][A-Za-z0-9_.\-]*'), (match) {
-      return inlineName(match.group(0)!);
-    });
-  }
+  String _isolateLatin(String text) => AiMarkdownBody.isolateLatin(text);
 
   Color _textColor(bool isUser) {
     final colors = context.smartSpendColors;
@@ -637,7 +655,7 @@ class AiMarkdownBody extends StatelessWidget {
   Widget _buildLine(BuildContext context, String line) {
     final trimmed = line.trim();
     if (trimmed.isEmpty) return const SizedBox(height: SmartSpendSpacing.xs);
-    final direction = Directionality.of(context);
+    final direction = lineDirection(trimmed, Directionality.of(context));
     final textTheme = Theme.of(context).textTheme;
     final colors = context.smartSpendColors;
 
@@ -745,8 +763,22 @@ class AiMarkdownBody extends StatelessWidget {
     return spans;
   }
 
-  static String _isolateLatin(String text) =>
-      text.replaceAllMapped(RegExp(r'[A-Za-z][A-Za-z0-9_.\-]*'), (match) {
-        return inlineName(match.group(0)!);
-      });
+  static String _isolateLatin(String text) => isolateLatin(text);
+
+  /// Keeps each run of Latin words in one left-to-right piece inside Arabic text («دفعت Uber Eats 250»). Isolating
+  /// word by word reversed a Latin phrase in a right-to-left line: "how much did I spend" read "spend I did much how".
+  static String isolateLatin(String text) => text.replaceAllMapped(
+    RegExp(r"[A-Za-z][A-Za-z0-9_.'\-]*(?: +[A-Za-z][A-Za-z0-9_.'\-]*)*"),
+    (match) => inlineName(match.group(0)!),
+  );
+
+  /// A line is laid out in its own language (design rule 2.6): right to left when it has Arabic letters, left to
+  /// right when it has only Latin ones, and as the interface otherwise.
+  static TextDirection lineDirection(String line, TextDirection interface) {
+    if (line.runes.any((rune) => rune >= 0x0600 && rune <= 0x06FF)) {
+      return TextDirection.rtl;
+    }
+    if (RegExp(r'[A-Za-z]').hasMatch(line)) return TextDirection.ltr;
+    return interface;
+  }
 }

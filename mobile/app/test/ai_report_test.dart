@@ -104,6 +104,61 @@ void main() {
       expect(find.text('فواتير'), findsOneWidget);
     });
 
+    testWidgets(
+      'a month without a report costs no model call until the person asks for one',
+      (tester) async {
+        final fakeApi = FakeApi();
+        var made = false;
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => made
+              ? {
+                  'exists': true,
+                  'insights': {'response_text': 'صرفت الشهر ده 1,170 ج.م.'},
+                }
+              : {'exists': false, 'insights': null},
+        );
+        fakeApi.answer('ai.generateMonthlyInsights', (_) {
+          made = true;
+          return {
+            'insights': {'response_text': 'صرفت الشهر ده 1,170 ج.م.'},
+          };
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Opening the tab, and stepping back a month, only read saved reports.
+        expect(find.text('تقرير أكتوبر لسه ما اتعملش'), findsOneWidget);
+        await tester.tap(find.byTooltip('الشهر اللي فات'));
+        await tester.pumpAndSettle();
+        expect(find.text('تقرير سبتمبر لسه ما اتعملش'), findsOneWidget);
+        expect(fakeApi.paths, isNot(contains('ai.generateMonthlyInsights')));
+
+        await tester.tap(find.text('اعمل التقرير'));
+        await tester.pumpAndSettle();
+        expect(
+          fakeApi.paths.where((p) => p == 'ai.generateMonthlyInsights'),
+          hasLength(1),
+        );
+        expect(fakeApi.lastInput('ai.generateMonthlyInsights'), {
+          'month': '2026-09',
+          'forceRefresh': false,
+        });
+        expect(find.textContaining('صرفت الشهر ده'), findsOneWidget);
+      },
+    );
+
     testWidgets('export button prompts upgrade for free user', (tester) async {
       final fakeApi = FakeApi();
 
@@ -158,45 +213,67 @@ void main() {
       expect(find.text('قارن شهرين'), findsOneWidget);
     });
 
-    testWidgets('renders comparison results when months differ', (
-      tester,
-    ) async {
-      final fakeApi = FakeApi();
+    testWidgets(
+      'asks the server with month1 and month2 and shows both months in figures',
+      (tester) async {
+        final fakeApi = FakeApi();
+        // The server's real answer (`api/ai-router.ts`, compareMonths): its zod input names month1 and month2, so the
+        // old firstMonth/secondMonth were refused as a bad request and the tab only ever said it could not compare.
+        fakeApi.answer('ai.compareMonths', (input) {
+          final months = input! as Map<String, Object?>;
+          if (months['month1'] == null || months['month2'] == null) {
+            throw const TrpcFailure('BAD_REQUEST', 400, 'Invalid input');
+          }
+          return {
+            'comparison': 'مقارنة ${months['month1']} مع ${months['month2']}:',
+            'model': 'semantic-deterministic',
+            'data': {
+              'month1': {
+                'totalExpense': 1170,
+                'totalIncome': 15000,
+                'netFlow': 13830,
+                'transactionCount': 4,
+              },
+              'month2': {
+                'totalExpense': 1500,
+                'totalIncome': 0,
+                'netFlow': -1500,
+                'transactionCount': 2,
+              },
+              'expenseDifference': -330,
+            },
+          };
+        });
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: _testOverrides(fakeApi, [
-            monthComparisonFamily(('2026-10', '2026-09')).overrideWith((
-              ref,
-            ) async {
-              return const MonthComparison(
-                firstMonth: '2026-10',
-                secondMonth: '2026-09',
-                responseText: 'زادت مصاريفك بنسبة 15% مقارنة بالشهر السابق.',
-                changes: [
-                  {'category': 'مطاعم', 'change': '+300 جنيه'},
-                ],
-              );
-            }),
-          ]),
-          child: MaterialApp(
-            locale: const Locale('ar'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(body: AiCompareView()),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(body: AiCompareView()),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final compareBtn = find.text('بدء المقارنة');
-      if (compareBtn.evaluate().isNotEmpty) {
-        await tester.tap(compareBtn);
+        );
         await tester.pumpAndSettle();
-      }
 
-      expect(find.text('قارن شهرين'), findsOneWidget);
-    });
+        expect(fakeApi.lastInput('ai.compareMonths'), {
+          'month1': '2026-10',
+          'month2': '2026-09',
+        });
+        expect(
+          find.text('صرفت في أكتوبر 1,170 ج.م، أقل من سبتمبر بـ 330 ج.م.'),
+          findsOneWidget,
+        );
+        expect(find.text('المصاريف'), findsOneWidget);
+        expect(
+          find.text('أكتوبر: 1,170 ج.م · سبتمبر: 1,500 ج.م'),
+          findsOneWidget,
+        );
+        expect(find.text('ما عرفناش نقارن.'), findsNothing);
+      },
+    );
   });
 
   group('AiYearlyInsightsView Tests (AI-11)', () {

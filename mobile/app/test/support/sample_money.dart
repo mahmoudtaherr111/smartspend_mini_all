@@ -119,19 +119,33 @@ void answerSampleMoney(FakeApi api) {
   );
   api.answer(
     'chat.getQuickActions',
-    (_) => {
-      'actions': ['صرفت كام الشهر ده؟', 'إيه أكبر بند صرف؟'],
-    },
+    // The server's shapes (`api/chat-router.ts` getQuickActions, `api/ai-router.ts` compareMonths).
+    (_) => [
+      {'label': '📊 ملخص الشهر', 'prompt': 'إيه ملخص مصاريفي الشهر ده؟'},
+      {
+        'label': '🏷️ أعلى الفئات',
+        'prompt': 'إيه أعلى 3 فئات صرف عليها الشهر ده؟',
+      },
+    ],
   );
   api.answer(
     'ai.compareMonths',
     (_) => {
-      'response_text': 'الشهر ده صرفت أقل بـ 900 ج.م، والأكل هو اللي نزل.',
-      'total_diff': -900,
-      'changes': [
-        {'category': 'أكل وشرب', 'diff': -700},
-        {'category': 'مواصلات', 'diff': 200},
-      ],
+      'comparison': 'مقارنة الشهرين.',
+      'data': {
+        'month1': {
+          'totalExpense': 12430,
+          'totalIncome': 18000,
+          'netFlow': 5570,
+          'transactionCount': 41,
+        },
+        'month2': {
+          'totalExpense': 13330,
+          'totalIncome': 18000,
+          'netFlow': 4670,
+          'transactionCount': 44,
+        },
+      },
     },
   );
   api.answer(

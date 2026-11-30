@@ -1493,6 +1493,14 @@
       }
     }
   },
+  "monYourSavedIncomeP0": "دخلك الشهري المحفوظ: {p0}.",
+  "@monYourSavedIncomeP0": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
   "aiWeCanTRunThe": "ما عرفناش نعمل التحليل السنوي دلوقتي.",
   "aiConfirmIt": "أكد العملية",
   "aiDone": "اتعملت",
@@ -1547,6 +1555,7 @@
   "aiCalls": "المكالمات",
   "aiYearlyReport": "السنة",
   "aiWeNeedInternetToAnswer": "محتاجين نت علشان نرد عليك. اللي كتبته محفوظ.",
+  "aiNoAnswer": "المساعد ما ردّش المرة دي. جرّب تاني.",
   "aiYouReOfflineYourDraft": "إنت من غير نت. اللي كتبته محفوظ، وابعته لما النت يرجع.",
   "aiUpgradeToPro": "اشترك في Pro",
   "aiWeCanTLoadYour": "مش قادرين نجيب رسايلك.",
@@ -1573,21 +1582,58 @@
       }
     }
   },
-  "aiBiggestChangesByCategory": "أكبر تغييرات في الفئات:",
-  "aiCategory": "فئة",
+  "aiCompareSpentLess": "صرفت في {p0} {p1}، أقل من {p2} بـ {p3}.",
+  "@aiCompareSpentLess": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"},
+      "p2": {"type": "String"},
+      "p3": {"type": "String"}
+    }
+  },
+  "aiCompareSpentMore": "صرفت في {p0} {p1}، أكتر من {p2} بـ {p3}.",
+  "@aiCompareSpentMore": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"},
+      "p2": {"type": "String"},
+      "p3": {"type": "String"}
+    }
+  },
+  "aiCompareSpentSame": "صرفت في {p0} زي {p1} بالظبط: {p2}.",
+  "@aiCompareSpentSame": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"},
+      "p2": {"type": "String"}
+    }
+  },
+  "aiCompareNothing": "مفيش عمليات متسجلة في الشهرين دول. سجّل مصاريفك وارجع قارن.",
+  "aiCompareBoth": "{p0}: {p1} · {p2}: {p3}",
+  "@aiCompareBoth": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"},
+      "p2": {"type": "String"},
+      "p3": {"type": "String"}
+    }
+  },
+  "aiCompareSpending": "المصاريف",
+  "aiCompareIncome": "الدخل",
+  "aiCompareNet": "الصافي (الدخل ناقص المصاريف)",
   "aiNewChat": "محادثة جديدة",
   "aiWeCanTLoadYour2": "مش قادرين نجيب محادثاتك.",
   "aiNoPastConversations": "مفيش محادثات قبل كده",
   "aiStartANewChatWith": "ابدأ محادثة جديدة مع المساعد",
   "aiConversation": "محادثة",
-  "aiP0P1Messages": "{p0} • {p1} رسالة",
+  "aiP0P1Messages": "{p0} • {count, plural, =0{مفيش رسايل} =1{رسالة واحدة} =2{رسالتين} few{{count} رسايل} other{{count} رسالة}}",
   "@aiP0P1Messages": {
     "placeholders": {
       "p0": {
         "type": "String"
       },
-      "p1": {
-        "type": "String"
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -1612,6 +1658,16 @@
   "aiClearAllMemories": "امسح كل الذاكرة",
   "aiDeleteEverythingSavedTheAssistant": "تمسح كل اللي اتحفظ؟ المساعد هيبدأ يتعلمك من الأول.",
   "aiWeCouldnTUpdateThe": "ما عرفناش نحدث التقرير.",
+  "aiReportNotMadeTitle": "تقرير {p0} لسه ما اتعملش",
+  "@aiReportNotMadeTitle": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "aiReportNotMadeBody": "التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.",
+  "aiMakeTheReport": "اعمل التقرير",
   "aiExportTheReport": "صدّر التقرير",
   "aiWeCouldnTExportThe": "ما عرفناش نصدر التقرير.",
   "aiPreviousMonth": "الشهر اللي فات",

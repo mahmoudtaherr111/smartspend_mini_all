@@ -2758,6 +2758,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String monYourSavedIncomeP0(String p0) {
+    return 'دخلك الشهري المحفوظ: $p0.';
+  }
+
+  @override
   String get aiWeCanTRunThe => 'ما عرفناش نعمل التحليل السنوي دلوقتي.';
 
   @override
@@ -2864,6 +2869,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'محتاجين نت علشان نرد عليك. اللي كتبته محفوظ.';
 
   @override
+  String get aiNoAnswer => 'المساعد ما ردّش المرة دي. جرّب تاني.';
+
+  @override
   String get aiYouReOfflineYourDraft =>
       'إنت من غير نت. اللي كتبته محفوظ، وابعته لما النت يرجع.';
 
@@ -2917,10 +2925,37 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get aiBiggestChangesByCategory => 'أكبر تغييرات في الفئات:';
+  String aiCompareSpentLess(String p0, String p1, String p2, String p3) {
+    return 'صرفت في $p0 $p1، أقل من $p2 بـ $p3.';
+  }
 
   @override
-  String get aiCategory => 'فئة';
+  String aiCompareSpentMore(String p0, String p1, String p2, String p3) {
+    return 'صرفت في $p0 $p1، أكتر من $p2 بـ $p3.';
+  }
+
+  @override
+  String aiCompareSpentSame(String p0, String p1, String p2) {
+    return 'صرفت في $p0 زي $p1 بالظبط: $p2.';
+  }
+
+  @override
+  String get aiCompareNothing =>
+      'مفيش عمليات متسجلة في الشهرين دول. سجّل مصاريفك وارجع قارن.';
+
+  @override
+  String aiCompareBoth(String p0, String p1, String p2, String p3) {
+    return '$p0: $p1 · $p2: $p3';
+  }
+
+  @override
+  String get aiCompareSpending => 'المصاريف';
+
+  @override
+  String get aiCompareIncome => 'الدخل';
+
+  @override
+  String get aiCompareNet => 'الصافي (الدخل ناقص المصاريف)';
 
   @override
   String get aiNewChat => 'محادثة جديدة';
@@ -2938,8 +2973,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiConversation => 'محادثة';
 
   @override
-  String aiP0P1Messages(String p0, String p1) {
-    return '$p0 • $p1 رسالة';
+  String aiP0P1Messages(String p0, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+      two: 'رسالتين',
+      one: 'رسالة واحدة',
+      zero: 'مفيش رسايل',
+    );
+    return '$p0 • $_temp0';
   }
 
   @override
@@ -2987,6 +3031,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiWeCouldnTUpdateThe => 'ما عرفناش نحدث التقرير.';
+
+  @override
+  String aiReportNotMadeTitle(String p0) {
+    return 'تقرير $p0 لسه ما اتعملش';
+  }
+
+  @override
+  String get aiReportNotMadeBody =>
+      'التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.';
+
+  @override
+  String get aiMakeTheReport => 'اعمل التقرير';
 
   @override
   String get aiExportTheReport => 'صدّر التقرير';

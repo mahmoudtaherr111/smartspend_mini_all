@@ -178,6 +178,7 @@ final class MonthStats {
   /// Nothing recorded in the month.
   bool get isEmpty => count == 0 && expense == 0 && income == 0;
 
+  /// Everything [MonthStats.fromJson] reads, so a month cached for offline use shows the same cards.
   Map<String, Object?> toJson() => {
     'totalExpense': expense,
     'totalIncome': income,
@@ -187,9 +188,23 @@ final class MonthStats {
     'comparativeAnalysis': {
       'previousMonth': {'totalExpense': previousExpense},
     },
+    'dayTrend': [
+      for (final day in dayTrend)
+        {'date': day.date, 'amount': day.amount, 'income': day.income},
+    ],
+    'dayOfWeekTrend': [
+      for (final day in dayOfWeekTrend)
+        {'name': day.name, 'amount': day.amount},
+    ],
+    'automatedExpense': automatedExpense,
+    'automatedIncome': automatedIncome,
+    'netFlow': netFlow,
     'behavioralInsights': {
       'expenseChangePercent': changePercent,
       'comparisonType': comparison.name,
+      'spendingBehavior': ?spendingBehavior,
+      'spendingBehaviorLabelAr': ?spendingBehaviorLabelAr,
+      'spendingBehaviorLabelEn': ?spendingBehaviorLabelEn,
       if (topDay != null || topDayAmount != null)
         'topSpendingDay': {
           'date': topDay?.toIso8601String(),
@@ -350,8 +365,8 @@ final class YearlyStatsData {
   final int count;
   final List<YearlyMonthPoint> monthlyData;
 
-  /// Top spending month name and amount, if any.
-  ({String name, num amount})? get topMonth {
+  /// Top spending month: the server's Arabic name, its key ("2026-10") for the interface's own words, and amount.
+  ({String name, String monthKey, num amount})? get topMonth {
     YearlyMonthPoint? top;
     for (final m in monthlyData) {
       if (!m.hasData) continue;
@@ -360,7 +375,7 @@ final class YearlyStatsData {
       }
     }
     if (top == null || top.amount <= 0) return null;
-    return (name: top.month, amount: top.amount);
+    return (name: top.month, monthKey: top.monthKey, amount: top.amount);
   }
 }
 

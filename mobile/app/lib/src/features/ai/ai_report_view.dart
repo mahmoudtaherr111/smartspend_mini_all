@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -28,18 +29,22 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
   bool _isRefreshing = false;
   bool _isExporting = false;
 
-  Future<void> _handleRefresh(String month) async {
+  /// Makes the month's report, or a fresh one with [force]: the only place a report calls the model.
+  Future<void> _handleRefresh(String month, {bool force = true}) async {
+    if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
       await ref
           .read(aiApiProvider)
-          .generateMonthlyInsights(month: month, forceRefresh: true);
+          .generateMonthlyInsights(month: month, forceRefresh: force);
       ref.invalidate(monthlyReportFamily(month));
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         showSmartSpendNotice(
           context,
-          AppLocalizations.of(context).aiWeCouldnTUpdateThe,
+          error is ApiException
+              ? error.message
+              : AppLocalizations.of(context).aiWeCouldnTUpdateThe,
         );
       }
     } finally {
@@ -125,11 +130,36 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
                   onRetry: () => ref.invalidate(monthlyReportFamily(month)),
                 ),
               ],
-              data: (data) => _reportContent(data, month),
+              data: (data) => data == null
+                  ? [_notMadeYet(month)]
+                  : _reportContent(data, month),
             ),
           ],
         );
       },
+    );
+  }
+
+  /// No report for [month] yet: say what it is and make it on request, with the button busy while it is written.
+  Widget _notMadeYet(String month) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EmptyState(
+          icon: Icons.auto_awesome_outlined,
+          title: l10n.aiReportNotMadeTitle(
+            DateWords.of(context).monthName(month),
+          ),
+          message: l10n.aiReportNotMadeBody,
+        ),
+        SmartSpendButton(
+          label: l10n.aiMakeTheReport,
+          icon: Icons.auto_awesome_rounded,
+          busy: _isRefreshing,
+          onPressed: () => _handleRefresh(month, force: false),
+        ),
+      ],
     );
   }
 

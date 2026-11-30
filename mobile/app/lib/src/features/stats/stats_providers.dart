@@ -5,6 +5,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
+import '../budgets/budget_providers.dart';
 import '../ledger/ledger_api.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
@@ -283,7 +284,8 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
   }
 }
 
-/// Debts and loans balance overview (STA-05).
+/// Debts and loans balance overview (STA-05). A failure stays an error, so the section never claims "no debts yet"
+/// when the server simply did not answer: the card hides instead and comes back on the next refresh.
 final debtsOverviewProvider = FutureProvider<DebtsOverview>((ref) async {
   final scope = ref.watch(_statsSessionScopeProvider);
   if (!scope.signedIn) {
@@ -294,24 +296,19 @@ final debtsOverviewProvider = FutureProvider<DebtsOverview>((ref) async {
       net: 0,
     );
   }
-  final client = ref.watch(trpcClientProvider);
-  try {
-    final res = await client.query(Procedures.expense.getDebtBalances);
-    if (res is Map<String, Object?>) {
-      return DebtsOverview.fromJson(res);
-    }
-  } catch (_) {
-    // Non-fatal, return empty debts overview
-  }
-  return const DebtsOverview(
-    balances: [],
-    totalLent: 0,
-    totalBorrowed: 0,
-    net: 0,
+  final res = await ref
+      .watch(trpcClientProvider)
+      .query(Procedures.expense.getDebtBalances);
+  return DebtsOverview.fromJson(
+    res is Map<String, Object?> ? res : const <String, Object?>{},
   );
 });
 
-/// Spending vs budget or income comparison (STA-04, GAP-15).
+/// Spending against the person's overall budget, or, without one, against their income (STA-04, GAP-15).
+///
+/// A budget describes only the cycle running now (`budget.list` takes no month), so it is compared only while the
+/// tab shows the current month; an earlier month is compared with income. A budget on one category is never taken
+/// for the overall one (`BudgetStatus.isOverall`), and a failure stays an error instead of a wrong fallback.
 final budgetComparisonProvider = FutureProvider<BudgetComparisonData>((
   ref,
 ) async {
@@ -326,87 +323,49 @@ final budgetComparisonProvider = FutureProvider<BudgetComparisonData>((
       fallbackKind: BudgetFallbackKind.none,
     );
   }
-  final client = ref.watch(trpcClientProvider);
   final stats = await ref.watch(monthStatsProvider.future);
   final spent = stats.expense;
 
-  // 1. Check budget.list for overall budget
-  try {
-    final budgetRes = await client.query(Procedures.budget.list);
-    if (budgetRes is Map<String, Object?> && budgetRes['budgets'] is List) {
-      final list = budgetRes['budgets'] as List<Object?>;
-      Map<String, Object?>? generalBudget;
-      for (final item in list) {
-        if (item is Map<String, Object?>) {
-          final cat = item['category'] as String?;
-          if (cat == null || cat.isEmpty || cat == 'all' || cat == 'الكل') {
-            generalBudget = item;
-            break;
-          }
-        }
-      }
-
-      if (generalBudget != null) {
-        final limit = readAmount(generalBudget['monthlyLimit']) ?? 0;
-        final currentSpent = readAmount(generalBudget['currentSpent']) ?? spent;
-        final percentage = limit > 0
-            ? ((currentSpent / limit) * 100).round()
-            : 0;
-        return BudgetComparisonData(
-          allocated: limit,
-          spent: currentSpent,
-          remaining: limit > currentSpent ? limit - currentSpent : 0,
-          percentage: percentage,
-          isExceeded: currentSpent > limit,
-          fallbackKind: BudgetFallbackKind.budget,
-          title: generalBudget['title'] as String?,
-        );
-      }
+  if (ref.watch(statsMonthOffsetProvider) == 0) {
+    final budgets = await ref.watch(budgetsProvider.future);
+    final overall = budgets
+        .where((budget) => budget.isOverall && budget.isActive)
+        .firstOrNull;
+    if (overall != null) {
+      return BudgetComparisonData(
+        allocated: overall.monthlyLimit,
+        spent: overall.currentSpent,
+        remaining: overall.remaining,
+        percentage: overall.percentage,
+        isExceeded: overall.isExceeded,
+        fallbackKind: BudgetFallbackKind.budget,
+        title: overall.title.isEmpty ? null : overall.title,
+      );
     }
-  } catch (_) {}
-
-  // 2. GAP-15 Fallback: Profile monthly income
-  try {
-    final profileRes = await client.query(Procedures.profile.getSmartProfile);
-    if (profileRes is Map<String, Object?>) {
-      final summary = SmartProfileSummary.fromJson(profileRes);
-      if (summary.monthlyIncome != null && summary.monthlyIncome! > 0) {
-        final income = summary.monthlyIncome!;
-        final percentage = ((spent / income) * 100).round();
-        return BudgetComparisonData(
-          allocated: income,
-          spent: spent,
-          remaining: income > spent ? income - spent : 0,
-          percentage: percentage,
-          isExceeded: spent > income,
-          fallbackKind: BudgetFallbackKind.profileIncome,
-        );
-      }
-    }
-  } catch (_) {}
-
-  // 3. Fallback: Month's income
-  if (stats.income > 0) {
-    final income = stats.income;
-    final percentage = ((spent / income) * 100).round();
-    return BudgetComparisonData(
-      allocated: income,
-      spent: spent,
-      remaining: income > spent ? income - spent : 0,
-      percentage: percentage,
-      isExceeded: spent > income,
-      fallbackKind: BudgetFallbackKind.monthIncome,
-    );
   }
 
-  // 4. No budget and no income
+  final profile = await ref.watch(smartProfileSummaryProvider.future);
+  final profileIncome = profile.monthlyIncome ?? 0;
+  final (num allocated, BudgetFallbackKind kind) = profileIncome > 0
+      ? (profileIncome, BudgetFallbackKind.profileIncome)
+      : (stats.income, BudgetFallbackKind.monthIncome);
+  if (allocated <= 0) {
+    return BudgetComparisonData(
+      allocated: 0,
+      spent: spent,
+      remaining: 0,
+      percentage: 0,
+      isExceeded: false,
+      fallbackKind: BudgetFallbackKind.none,
+    );
+  }
   return BudgetComparisonData(
-    allocated: 0,
+    allocated: allocated,
     spent: spent,
-    remaining: 0,
-    percentage: 0,
-    isExceeded: false,
-    fallbackKind: BudgetFallbackKind.none,
+    remaining: allocated > spent ? allocated - spent : 0,
+    percentage: ((spent / allocated) * 100).round(),
+    isExceeded: spent > allocated,
+    fallbackKind: kind,
   );
 });
 
@@ -426,23 +385,12 @@ final yearlyStatsProvider = FutureProvider.family<YearlyStatsData, String>((
       monthlyData: [],
     );
   }
-  final client = ref.watch(trpcClientProvider);
-  try {
-    final res = await client.query(
-      Procedures.expense.getYearlyStats,
-      input: {'year': year},
-    );
-    if (res is Map<String, Object?>) {
-      return YearlyStatsData.fromJson(year, res);
-    }
-  } catch (_) {}
-  return YearlyStatsData(
-    year: year,
-    totalExpense: 0,
-    totalIncome: 0,
-    netFlow: 0,
-    count: 0,
-    monthlyData: [],
+  final res = await ref
+      .watch(trpcClientProvider)
+      .query(Procedures.expense.getYearlyStats, input: {'year': year});
+  return YearlyStatsData.fromJson(
+    year,
+    res is Map<String, Object?> ? res : const <String, Object?>{},
   );
 });
 
@@ -454,12 +402,10 @@ final smartProfileSummaryProvider = FutureProvider<SmartProfileSummary>((
   if (!scope.signedIn) {
     return const SmartProfileSummary(profileCompleted: false);
   }
-  final client = ref.watch(trpcClientProvider);
-  try {
-    final res = await client.query(Procedures.profile.getSmartProfile);
-    if (res is Map<String, Object?>) {
-      return SmartProfileSummary.fromJson(res);
-    }
-  } catch (_) {}
-  return const SmartProfileSummary(profileCompleted: false);
+  final res = await ref
+      .watch(trpcClientProvider)
+      .query(Procedures.profile.getSmartProfile);
+  return SmartProfileSummary.fromJson(
+    res is Map<String, Object?> ? res : const <String, Object?>{},
+  );
 });

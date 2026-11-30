@@ -124,38 +124,74 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
 
   List<Widget> _comparisonResults(MonthComparison comparison) {
     final l10n = AppLocalizations.of(context);
-    final colors = context.smartSpendColors;
     final words = DateWords.of(context);
+    final title = l10n.aiComparisonP0AndP1(
+      words.month(comparison.firstMonth),
+      words.month(comparison.secondMonth),
+    );
+    final first = comparison.first;
+    final second = comparison.second;
+    if (first == null || second == null) {
+      // Without figures the server's own sentences are shown; with neither there is nothing true to say.
+      if (comparison.responseText.trim().isEmpty) {
+        return [InlineMessage(l10n.aiWeCouldnTCompareThem)];
+      }
+      return [
+        GroupedCard(
+          title: title,
+          child: AiMarkdownBody(text: comparison.responseText),
+        ),
+        const SizedBox(height: SmartSpendSpacing.lg),
+      ];
+    }
+    final firstName = words.monthName(comparison.firstMonth);
+    final secondName = words.monthName(comparison.secondMonth);
+    final difference = first.expense - second.expense;
+    final finding = first.count == 0 && second.count == 0
+        ? l10n.aiCompareNothing
+        : difference == 0
+        ? l10n.aiCompareSpentSame(
+            firstName,
+            secondName,
+            moneyText(context, first.expense),
+          )
+        : (difference < 0 ? l10n.aiCompareSpentLess : l10n.aiCompareSpentMore)(
+            firstName,
+            moneyText(context, first.expense),
+            secondName,
+            moneyText(context, difference.abs()),
+          );
+    String both(num a, num b) => l10n.aiCompareBoth(
+      firstName,
+      moneyText(context, a),
+      secondName,
+      moneyText(context, b),
+    );
     return [
       GroupedCard(
-        title: l10n.aiComparisonP0AndP1(
-          words.month(comparison.secondMonth),
-          words.month(comparison.firstMonth),
-        ),
-        child: AiMarkdownBody(text: comparison.responseText),
+        title: title,
+        child: Text(finding, style: Theme.of(context).textTheme.bodyLarge),
       ),
-      if (comparison.changes.isNotEmpty) ...[
-        const SizedBox(height: SmartSpendSpacing.md),
-        GroupedSection(
-          title: l10n.aiBiggestChangesByCategory,
-          children: [
-            for (final change in comparison.changes)
-              Builder(
-                builder: (context) {
-                  final diff = (change['diff'] as num?)?.toDouble() ?? 0;
-                  return GroupedRow(
-                    icon: diff > 0
-                        ? Icons.arrow_upward_rounded
-                        : Icons.arrow_downward_rounded,
-                    tint: diff > 0 ? colors.danger : colors.accent,
-                    title: (change['category'] as String?) ?? l10n.aiCategory,
-                    value: AmountText(diff.abs()),
-                  );
-                },
-              ),
-          ],
-        ),
-      ],
+      const SizedBox(height: SmartSpendSpacing.md),
+      GroupedSection(
+        children: [
+          GroupedRow(
+            icon: Icons.arrow_upward_rounded,
+            title: l10n.aiCompareSpending,
+            subtitle: both(first.expense, second.expense),
+          ),
+          GroupedRow(
+            icon: Icons.arrow_downward_rounded,
+            title: l10n.aiCompareIncome,
+            subtitle: both(first.income, second.income),
+          ),
+          GroupedRow(
+            icon: Icons.account_balance_wallet_outlined,
+            title: l10n.aiCompareNet,
+            subtitle: both(first.net, second.net),
+          ),
+        ],
+      ),
       const SizedBox(height: SmartSpendSpacing.lg),
     ];
   }
