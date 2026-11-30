@@ -60,9 +60,12 @@ class CalendarMonthOffset extends Notifier<int> {
   @override
   int build() => 0;
 
+  /// How far ahead the calendar goes: a year, so an annual renewal or the next installments show on its grid.
+  static const monthsAhead = 12;
+
   void previous() => state++;
   void next() {
-    if (state > 0) state--;
+    if (state > -monthsAhead) state--;
   }
 
   void reset() => state = 0;

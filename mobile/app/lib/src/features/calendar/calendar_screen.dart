@@ -91,7 +91,8 @@ class CalendarScreen extends ConsumerWidget {
               nextTooltip: l10n.statsNextMonth,
               onPrevious: () =>
                   ref.read(calendarMonthOffsetProvider.notifier).previous(),
-              onNext: offset == 0
+              // Months ahead show the commitment dates to come; their spending is simply empty.
+              onNext: offset <= -CalendarMonthOffset.monthsAhead
                   ? null
                   : () => ref.read(calendarMonthOffsetProvider.notifier).next(),
             ),

@@ -169,6 +169,37 @@ void main() {
     });
   });
 
+  testWidgets(
+    'the calendar goes up to a year ahead, asking for the commitment dates of the months to come',
+    (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final api = FakeApi();
+      answerSampleCommitments(api);
+      await _openCalendar(tester, api);
+
+      final next = find.ancestor(
+        of: find.byTooltip('الشهر اللي بعده'),
+        matching: find.byType(IconButton),
+      );
+      for (var month = 0; month < 12; month++) {
+        expect(tester.widget<IconButton>(next).onPressed, isNotNull);
+        await tester.tap(next);
+        await tester.pumpAndSettle();
+      }
+      // Twelve months on, the button stops.
+      expect(tester.widget<IconButton>(next).onPressed, isNull);
+      final asked = [
+        for (final call in api.calls)
+          if (call.path == 'commitments.month')
+            (call.input! as Map<String, Object?>)['month'],
+      ];
+      expect(asked.last, isNot(asked.first));
+    },
+  );
+
   testWidgets('Adding from the calendar opens the commitment types', (
     tester,
   ) async {
