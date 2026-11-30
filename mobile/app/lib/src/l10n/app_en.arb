@@ -139,6 +139,7 @@
   "captureAnswerFailed": "We couldn't save your answer. Try again.",
   "signInTitle": "Welcome to SmartSpend",
   "signInSubtitle": "Sign in with your phone number or your Google account.",
+  "signInSubtitlePhoneOnly": "Sign in with your phone number and password.",
   "phoneLabel": "Phone number",
   "passwordLabel": "Password",
   "showPassword": "Show password",

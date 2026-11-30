@@ -348,6 +348,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get signInSubtitle => 'ادخل برقم تليفونك أو بحساب Google.';
 
   @override
+  String get signInSubtitlePhoneOnly => 'ادخل برقم تليفونك والباسورد.';
+
+  @override
   String get phoneLabel => 'رقم التليفون';
 
   @override

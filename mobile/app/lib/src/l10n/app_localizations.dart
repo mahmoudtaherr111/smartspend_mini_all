@@ -626,6 +626,12 @@ abstract class AppLocalizations {
   /// **'ادخل برقم تليفونك أو بحساب Google.'**
   String get signInSubtitle;
 
+  /// Sign-in subtitle when this build offers no Google button.
+  ///
+  /// In ar, this message translates to:
+  /// **'ادخل برقم تليفونك والباسورد.'**
+  String get signInSubtitlePhoneOnly;
+
   /// No description provided for @phoneLabel.
   ///
   /// In ar, this message translates to:

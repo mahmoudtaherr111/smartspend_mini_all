@@ -182,6 +182,10 @@
   "captureAnswerFailed": "ماقدرناش نحفظ ردك. جرّب تاني.",
   "signInTitle": "أهلاً بيك في SmartSpend",
   "signInSubtitle": "ادخل برقم تليفونك أو بحساب Google.",
+  "signInSubtitlePhoneOnly": "ادخل برقم تليفونك والباسورد.",
+  "@signInSubtitlePhoneOnly": {
+    "description": "Sign-in subtitle when this build offers no Google button."
+  },
   "phoneLabel": "رقم التليفون",
   "passwordLabel": "الباسورد",
   "showPassword": "اظهر الباسورد",

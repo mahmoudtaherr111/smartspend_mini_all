@@ -218,6 +218,19 @@ void main() {
 
       expect(_googleButton, findsNothing);
       expect(find.text('أو'), findsNothing);
+      // The subtitle offers only what the screen offers.
+      expect(find.textContaining('Google'), findsNothing);
+      expect(find.text('ادخل برقم تليفونك والباسورد.'), findsOneWidget);
+    });
+
+    testWidgets('the subtitle names Google when the button shows', (
+      tester,
+    ) async {
+      final app = TestApp(google: FakeGoogleIdentity());
+      await app.pump(tester);
+
+      expect(_googleButton, findsOneWidget);
+      expect(find.text('ادخل برقم تليفونك أو بحساب Google.'), findsOneWidget);
     });
   });
 

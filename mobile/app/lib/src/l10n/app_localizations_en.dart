@@ -349,6 +349,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in with your phone number or your Google account.';
 
   @override
+  String get signInSubtitlePhoneOnly =>
+      'Sign in with your phone number and password.';
+
+  @override
   String get phoneLabel => 'Phone number';
 
   @override
