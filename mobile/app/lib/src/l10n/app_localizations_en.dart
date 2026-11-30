@@ -1609,19 +1609,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationSettingsTitle => 'Notification Settings';
 
   @override
-  String get notificationSettingsMaster => 'Enable Notifications';
+  String get notificationSettingsAlerts => 'Budget alerts and reminders';
 
   @override
-  String get notificationSettingsBudget => 'Budget Alerts';
-
-  @override
-  String get notificationSettingsDaily => 'Daily Reminder';
-
-  @override
-  String get notificationSettingsStreak => 'Streak Alerts';
-
-  @override
-  String get notificationSettingsMonthly => 'Monthly Report';
+  String get notificationSettingsAlertsHint =>
+      'When you near a budget\'s limit, and a reminder when you forget to record. When off, you only get messages from the SmartSpend team.';
 
   @override
   String get notificationPermissionOff =>
@@ -3796,28 +3788,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appNotificationSettingsSaved => 'Notification settings saved';
-
-  @override
-  String get appAllowNotificationsFromTheApp =>
-      'Allow notifications from the app';
-
-  @override
-  String get appChooseYourNotifications => 'Choose your notifications';
-
-  @override
-  String get appWhenSpendingNearsABudget =>
-      'When spending nears a budget limit';
-
-  @override
-  String get appAQuietEveningReminderTo =>
-      'A quiet evening reminder to record your spending';
-
-  @override
-  String get appBeforeTheDayEndsTo =>
-      'Before the day ends, to keep your streak';
-
-  @override
-  String get appWhenYourMonthlyReportIs => 'When your monthly report is ready';
 
   @override
   String get appWeCanTCancelRight => 'We can\'t cancel right now.';

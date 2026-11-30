@@ -93,9 +93,10 @@ runs; a stored template still holding the previous default title and body is upd
 - In the foreground neither Android nor iOS shows the notification (the app sets no iOS presentation options), so
   `PushNoticeListener` in `mobile/app/lib/src/app.dart` shows its title and body as a notice and refreshes the bell:
   only the title while amounts are hidden, nothing while the app lock covers the screen.
-- Settings › Notifications asks the phone for permission when its switch reads on but the phone has not allowed
-  notifications (iOS, and Android 13 and newer): an explanation and «متابعة», and when the phone still says no, how to
-  turn them on in the phone's settings. It reads the permission again when the app comes back to the foreground.
+- Settings › Notifications in the app holds what the web's does: one switch, «تنبيهات الميزانية والتذكيرات», saved as
+  `preferences.alertsEnabled` (the one preference the engine reads), and, when the phone has not allowed
+  notifications (iOS, and Android 13 and newer), an explanation and «متابعة», then how to turn them on in the phone's
+  settings if it still says no. It reads the permission again when the app comes back to the foreground.
 - iOS clears the icon's badge whenever the app becomes active (`AppDelegate.swift`).
 - Delivery depends on the Firebase configuration of the build and the phone's permission; the tests use a fake
   service (`mobile/app/test/push_notifications_test.dart`), and delivery itself is checked on a phone.

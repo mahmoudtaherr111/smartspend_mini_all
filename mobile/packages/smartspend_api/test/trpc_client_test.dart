@@ -159,6 +159,32 @@ void main() {
       );
     });
 
+    test('never show the server list of refused input', () async {
+      final client = clientAnswering(
+        (_) => _json({
+          'error': {
+            'message':
+                '[{"code": "invalid_type", "expected": "string", "path": []}]',
+            'code': -32600,
+            'data': {
+              'code': 'BAD_REQUEST',
+              'httpStatus': 400,
+              'path': 'profile.updateSmartProfile',
+            },
+          },
+        }, 400),
+      );
+
+      await expectLater(
+        client.mutate(_create, input: {}),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.code, 'code', 'BAD_REQUEST')
+              .having((e) => e.message, 'message', friendlyHttpMessage(400)),
+        ),
+      );
+    });
+
     test('read the wait the server asks for on rate limits', () async {
       final client = clientAnswering(
         (_) => _json({

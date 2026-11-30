@@ -119,6 +119,17 @@ final class TrpcClient {
     }
   }
 
+  /// The server's message when a person can read it. Input the server's validation refuses comes back as its list of
+  /// issues in JSON, which must never reach the screen.
+  static String? _readable(Object? message) {
+    if (message is! String) return null;
+    final text = message.trim();
+    if (text.isEmpty || text.startsWith('[') || text.startsWith('{')) {
+      return null;
+    }
+    return message;
+  }
+
   static ApiException _errorFrom(
     ApiProcedure procedure,
     int status,
@@ -134,9 +145,7 @@ final class TrpcClient {
       return ApiException(
         code: details['code'] as String? ?? 'HTTP_$status',
         httpStatus: details['httpStatus'] as int? ?? status,
-        message: message is String && message.isNotEmpty
-            ? message
-            : friendlyHttpMessage(status),
+        message: _readable(message) ?? friendlyHttpMessage(status),
         path: details['path'] as String? ?? procedure.path,
         retryAfter: retryAfterSeconds is num
             ? Duration(milliseconds: (retryAfterSeconds * 1000).round())

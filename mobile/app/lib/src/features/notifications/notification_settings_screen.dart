@@ -8,7 +8,11 @@ import '../../l10n/app_localizations.dart';
 import '../account/account_providers.dart';
 import 'push_notification_service.dart';
 
-/// Screen for managing push and in-app notification preferences (NOT-03, GAP-35).
+/// Notification settings (NOT-03): whether this phone may show them, and the one choice the server keeps.
+///
+/// The server reads a single preference, `preferences.alertsEnabled` (`api/notification-engine.ts`): off, the
+/// account gets only messages the SmartSpend team sends. The web's settings offer the same switch. Switches the
+/// server never reads would promise what nothing does, so there are none.
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -21,15 +25,10 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
-  bool _masterEnabled = true;
-  bool _budgetEnabled = true;
-  bool _dailyEnabled = true;
-  bool _streakEnabled = true;
-  bool _monthlyEnabled = true;
-  bool _saving = false;
-  bool _initialized = false;
+  /// The switch while a change is on its way; null shows what the server holds.
+  bool? _alertsPending;
 
-  /// What the phone allows; the switch can read on while the phone has never been asked, or was told no.
+  /// What the phone allows; it can be off while the account's alerts are on.
   PushPermission? _permission;
   bool _asking = false;
   late final AppLifecycleListener _lifecycle;
@@ -55,7 +54,7 @@ class _NotificationSettingsScreenState
     if (mounted) setState(() => _permission = permission);
   }
 
-  /// The switch reads on but the phone does not let the app notify: ask the phone (iOS, and Android 13 and newer).
+  /// The phone does not let the app notify: ask it (iOS, and Android 13 and newer).
   Future<void> _askPermission() async {
     setState(() => _asking = true);
     final granted = await ref
@@ -74,97 +73,38 @@ class _NotificationSettingsScreenState
     }
   }
 
-  Future<void> _save({VoidCallback? onRollback}) async {
+  Future<void> _setAlerts(bool value) async {
     final l10n = AppLocalizations.of(context);
-    setState(() => _saving = true);
+    setState(() => _alertsPending = value);
     try {
-      final client = ref.read(trpcClientProvider);
-      await client.mutate(
-        Procedures.profile.updateSmartProfile,
-        input: {
-          'preferences': {
-            'notifications': {
-              'master': _masterEnabled,
-              'budget': _budgetEnabled,
-              'daily': _dailyEnabled,
-              'streak': _streakEnabled,
-              'monthly': _monthlyEnabled,
+      await ref
+          .read(trpcClientProvider)
+          .mutate(
+            Procedures.profile.updateSmartProfile,
+            input: {
+              'preferences': {'alertsEnabled': value},
             },
-          },
-        },
-      );
+          );
       ref.invalidate(userProfileProvider);
+      await ref.read(userProfileProvider.future);
       if (mounted) {
-        showSmartSpendNotice(
-          context,
-          AppLocalizations.of(context).appNotificationSettingsSaved,
-        );
+        showSmartSpendNotice(context, l10n.appNotificationSettingsSaved);
       }
     } on ApiException catch (e) {
-      if (mounted) {
-        if (onRollback != null) setState(onRollback);
-        showSmartSpendNotice(context, e.message);
-      }
+      if (mounted) showSmartSpendNotice(context, e.message);
     } on Object {
-      if (mounted) {
-        if (onRollback != null) setState(onRollback);
-        showSmartSpendNotice(context, l10n.genericActionFailed);
-      }
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
     } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _onMasterChanged(bool val) async {
-    if (val) {
-      // A build without push has nothing to ask; the choice is still kept for the account.
-      if (_permission != PushPermission.unavailable) {
-        final granted = await ref
-            .read(pushNotificationServiceProvider)
-            .requestPermission();
-        if (!mounted) return;
-        if (!granted) {
-          showSmartSpendNotice(
-            context,
-            AppLocalizations.of(context).notificationPermissionStillOff,
-          );
-          return;
-        }
-        _permission = PushPermission.granted;
-      }
-      final prev = _masterEnabled;
-      setState(() => _masterEnabled = true);
-      await _save(onRollback: () => _masterEnabled = prev);
-    } else {
-      final prev = _masterEnabled;
-      setState(() => _masterEnabled = false);
-      await _save(onRollback: () => _masterEnabled = prev);
+      if (mounted) setState(() => _alertsPending = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = context.smartSpendColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    final profileAsync = ref.watch(userProfileProvider);
-
-    profileAsync.whenData((profile) {
-      if (!_initialized) {
-        final notifs =
-            profile.rawPreferences['notifications'] is Map<String, Object?>
-            ? profile.rawPreferences['notifications']! as Map<String, Object?>
-            : const <String, Object?>{};
-
-        _masterEnabled = notifs['master'] as bool? ?? true;
-        _budgetEnabled = notifs['budget'] as bool? ?? true;
-        _dailyEnabled = notifs['daily'] as bool? ?? true;
-        _streakEnabled = notifs['streak'] as bool? ?? true;
-        _monthlyEnabled = notifs['monthly'] as bool? ?? true;
-        _initialized = true;
-      }
-    });
+    final profile = ref.watch(userProfileProvider);
+    final stored = profile.value?.rawPreferences['alertsEnabled'] != false;
+    final saving = _alertsPending != null;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.notificationSettingsTitle)),
@@ -173,26 +113,7 @@ class _NotificationSettingsScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                side: BorderSide(color: colors.border),
-              ),
-              child: SwitchListTile(
-                title: Text(
-                  l10n.notificationSettingsMaster,
-                  style: textTheme.titleMedium,
-                ),
-                subtitle: Text(
-                  AppLocalizations.of(context).appAllowNotificationsFromTheApp,
-                ),
-                value: _masterEnabled,
-                onChanged: _saving ? null : _onMasterChanged,
-              ),
-            ),
-            if (_masterEnabled && _permission == PushPermission.notGranted) ...[
-              const SizedBox(height: SmartSpendSpacing.md),
+            if (_permission == PushPermission.notGranted) ...[
               InlineMessage(
                 l10n.notificationPermissionOff,
                 tone: MessageTone.warning,
@@ -203,75 +124,20 @@ class _NotificationSettingsScreenState
                 busy: _asking,
                 onPressed: _askPermission,
               ),
+              const SizedBox(height: SmartSpendSpacing.lg),
             ],
-            const SizedBox(height: SmartSpendSpacing.lg),
-            if (_masterEnabled) ...[
-              GroupedSection(
-                title: AppLocalizations.of(context).appChooseYourNotifications,
-                children: [
-                  SwitchListTile(
-                    secondary: const Icon(Icons.savings_outlined),
-                    title: Text(l10n.notificationSettingsBudget),
-                    subtitle: Text(
-                      AppLocalizations.of(context).appWhenSpendingNearsABudget,
-                    ),
-                    value: _budgetEnabled,
-                    onChanged: _saving
-                        ? null
-                        : (val) {
-                            final prev = _budgetEnabled;
-                            setState(() => _budgetEnabled = val);
-                            _save(onRollback: () => _budgetEnabled = prev);
-                          },
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.alarm_rounded),
-                    title: Text(l10n.notificationSettingsDaily),
-                    subtitle: Text(
-                      AppLocalizations.of(context).appAQuietEveningReminderTo,
-                    ),
-                    value: _dailyEnabled,
-                    onChanged: _saving
-                        ? null
-                        : (val) {
-                            final prev = _dailyEnabled;
-                            setState(() => _dailyEnabled = val);
-                            _save(onRollback: () => _dailyEnabled = prev);
-                          },
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.local_fire_department_outlined),
-                    title: Text(l10n.notificationSettingsStreak),
-                    subtitle: Text(
-                      AppLocalizations.of(context).appBeforeTheDayEndsTo,
-                    ),
-                    value: _streakEnabled,
-                    onChanged: _saving
-                        ? null
-                        : (val) {
-                            final prev = _streakEnabled;
-                            setState(() => _streakEnabled = val);
-                            _save(onRollback: () => _streakEnabled = prev);
-                          },
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.assessment_outlined),
-                    title: Text(l10n.notificationSettingsMonthly),
-                    subtitle: Text(
-                      AppLocalizations.of(context).appWhenYourMonthlyReportIs,
-                    ),
-                    value: _monthlyEnabled,
-                    onChanged: _saving
-                        ? null
-                        : (val) {
-                            final prev = _monthlyEnabled;
-                            setState(() => _monthlyEnabled = val);
-                            _save(onRollback: () => _monthlyEnabled = prev);
-                          },
-                  ),
-                ],
-              ),
-            ],
+            GroupedSection(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.savings_outlined),
+                  title: Text(l10n.notificationSettingsAlerts),
+                  subtitle: Text(l10n.notificationSettingsAlertsHint),
+                  value: _alertsPending ?? stored,
+                  // Read from the server first, so the switch never shows a default as a choice.
+                  onChanged: profile.hasValue && !saving ? _setAlerts : null,
+                ),
+              ],
+            ),
           ],
         ),
       ),

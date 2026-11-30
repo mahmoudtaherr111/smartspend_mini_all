@@ -2768,35 +2768,17 @@ abstract class AppLocalizations {
   /// **'إعدادات الإشعارات'**
   String get notificationSettingsTitle;
 
-  /// No description provided for @notificationSettingsMaster.
+  /// No description provided for @notificationSettingsAlerts.
   ///
   /// In ar, this message translates to:
-  /// **'الإشعارات'**
-  String get notificationSettingsMaster;
+  /// **'تنبيهات الميزانية والتذكيرات'**
+  String get notificationSettingsAlerts;
 
-  /// No description provided for @notificationSettingsBudget.
+  /// No description provided for @notificationSettingsAlertsHint.
   ///
   /// In ar, this message translates to:
-  /// **'تنبيهات الميزانية'**
-  String get notificationSettingsBudget;
-
-  /// No description provided for @notificationSettingsDaily.
-  ///
-  /// In ar, this message translates to:
-  /// **'تذكير التسجيل كل يوم'**
-  String get notificationSettingsDaily;
-
-  /// No description provided for @notificationSettingsStreak.
-  ///
-  /// In ar, this message translates to:
-  /// **'تنبيهات أيام التسجيل'**
-  String get notificationSettingsStreak;
-
-  /// No description provided for @notificationSettingsMonthly.
-  ///
-  /// In ar, this message translates to:
-  /// **'التقرير الشهري'**
-  String get notificationSettingsMonthly;
+  /// **'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.'**
+  String get notificationSettingsAlertsHint;
 
   /// No description provided for @notificationPermissionOff.
   ///
@@ -6643,42 +6625,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إعدادات الإشعارات اتحفظت'**
   String get appNotificationSettingsSaved;
-
-  /// No description provided for @appAllowNotificationsFromTheApp.
-  ///
-  /// In ar, this message translates to:
-  /// **'اسمح بالإشعارات من التطبيق'**
-  String get appAllowNotificationsFromTheApp;
-
-  /// No description provided for @appChooseYourNotifications.
-  ///
-  /// In ar, this message translates to:
-  /// **'اختار إشعاراتك'**
-  String get appChooseYourNotifications;
-
-  /// No description provided for @appWhenSpendingNearsABudget.
-  ///
-  /// In ar, this message translates to:
-  /// **'لما مصاريفك تقرب من سقف الميزانية'**
-  String get appWhenSpendingNearsABudget;
-
-  /// No description provided for @appAQuietEveningReminderTo.
-  ///
-  /// In ar, this message translates to:
-  /// **'تذكير هادي بالليل تسجل مصاريفك'**
-  String get appAQuietEveningReminderTo;
-
-  /// No description provided for @appBeforeTheDayEndsTo.
-  ///
-  /// In ar, this message translates to:
-  /// **'قبل ما اليوم يخلص علشان تحافظ على سلسلة التسجيل'**
-  String get appBeforeTheDayEndsTo;
-
-  /// No description provided for @appWhenYourMonthlyReportIs.
-  ///
-  /// In ar, this message translates to:
-  /// **'لما تقريرك الشهري يجهز'**
-  String get appWhenYourMonthlyReportIs;
 
   /// No description provided for @appWeCanTCancelRight.
   ///

@@ -1599,19 +1599,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notificationSettingsTitle => 'إعدادات الإشعارات';
 
   @override
-  String get notificationSettingsMaster => 'الإشعارات';
+  String get notificationSettingsAlerts => 'تنبيهات الميزانية والتذكيرات';
 
   @override
-  String get notificationSettingsBudget => 'تنبيهات الميزانية';
-
-  @override
-  String get notificationSettingsDaily => 'تذكير التسجيل كل يوم';
-
-  @override
-  String get notificationSettingsStreak => 'تنبيهات أيام التسجيل';
-
-  @override
-  String get notificationSettingsMonthly => 'التقرير الشهري';
+  String get notificationSettingsAlertsHint =>
+      'لما تقرب من سقف ميزانية، وتذكير لو نسيت تسجّل. لو قفلتها مش هيوصلك غير رسايل فريق SmartSpend.';
 
   @override
   String get notificationPermissionOff =>
@@ -3753,25 +3745,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get appNotificationSettingsSaved => 'إعدادات الإشعارات اتحفظت';
-
-  @override
-  String get appAllowNotificationsFromTheApp => 'اسمح بالإشعارات من التطبيق';
-
-  @override
-  String get appChooseYourNotifications => 'اختار إشعاراتك';
-
-  @override
-  String get appWhenSpendingNearsABudget => 'لما مصاريفك تقرب من سقف الميزانية';
-
-  @override
-  String get appAQuietEveningReminderTo => 'تذكير هادي بالليل تسجل مصاريفك';
-
-  @override
-  String get appBeforeTheDayEndsTo =>
-      'قبل ما اليوم يخلص علشان تحافظ على سلسلة التسجيل';
-
-  @override
-  String get appWhenYourMonthlyReportIs => 'لما تقريرك الشهري يجهز';
 
   @override
   String get appWeCanTCancelRight => 'مش قادرين نلغي دلوقتي.';
