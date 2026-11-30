@@ -412,7 +412,7 @@
         "api/profile-router.ts#rest-of-file": "ff32189c58d5",
         "api/services/budget-status.ts": "9061fa8b2aee",
         "api/services/coach/cashflows.ts": "0c9d0df5bf02",
-        "api/services/coach/commitments.ts": "a096ab38daea",
+        "api/services/coach/commitments.ts": "8ccd5ce8c354",
         "api/services/coach/matcher.ts": "ad5c5db11ee5",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/reminders.ts": "48b511a6e20c",
@@ -451,9 +451,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-30 f7ac8a01",
-      "arabic": "aa9f7ad85a9e",
-      "arabicChecked": "2026-11-30 f7ac8a01"
+      "checked": "2026-11-30 dab80246",
+      "arabic": "d5af4531da6b",
+      "arabicChecked": "2026-11-30 dab80246"
     },
     "notifications": {
       "files": {
