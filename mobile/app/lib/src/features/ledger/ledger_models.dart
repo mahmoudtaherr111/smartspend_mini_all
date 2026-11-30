@@ -156,6 +156,31 @@ final class ParsedItem {
     if (readingItemId != null) 'readingItemId': readingItemId,
   };
 
+  /// The item as the person corrected it on the review card. A new filing drops the reading's purpose labels,
+  /// which described the old one, and keeps [readingItemId], so the server learns the correction from the
+  /// matching clause (`learnFromReview` in `api/expense-router.ts`).
+  ParsedItem corrected({
+    num? amount,
+    ({String category, String subCategory, SpendingPurpose? purpose})? filing,
+    String? date,
+  }) => ParsedItem(
+    amount: amount ?? this.amount,
+    type: type,
+    category: filing?.category ?? category,
+    subCategory: filing == null ? subCategory : filing.subCategory,
+    description: description,
+    date: date ?? this.date,
+    direction: direction,
+    personName: personName,
+    personRelationship: personRelationship,
+    walletId: walletId,
+    source: source,
+    reviewReasons: reviewReasons,
+    purposeLabels: filing == null ? purposeLabels : null,
+    purpose: filing == null ? purpose : filing.purpose,
+    readingItemId: readingItemId,
+  );
+
   /// Whether `expense.create` would accept it (`api/expense-router.ts`: a positive amount and a category).
   bool get isSavable => amount > 0 && category.trim().isNotEmpty;
 
@@ -236,6 +261,17 @@ final class ParseResult {
 
   /// The server has a separate, idempotent booking for the complete items.
   final bool partialReady;
+
+  /// The same reading with the items the person kept and corrected on the review card.
+  ParseResult withItems(List<ParsedItem> corrected) => ParseResult(
+    decision: decision,
+    items: corrected,
+    clarificationQuestion: clarificationQuestion,
+    clarificationId: clarificationId,
+    classificationLogId: classificationLogId,
+    alertMessage: alertMessage,
+    partialReady: partialReady,
+  );
 
   /// The same keys [ParseResult.fromJson] reads, so a parse can wait in the outbox for the person.
   Map<String, Object?> toJson() => {

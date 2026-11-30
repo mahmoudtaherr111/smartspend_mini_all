@@ -992,6 +992,54 @@ abstract class AppLocalizations {
   /// **'بتاريخ يوم الحفظ'**
   String get reviewDateAtSave;
 
+  /// No description provided for @reviewTapToFix.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو حاجة غلط، دوس عليها وصلّحها قبل ما نحفظ. التصنيف اللي تختاره هنفتكره للجمل اللي شبهها.'**
+  String get reviewTapToFix;
+
+  /// No description provided for @reviewFixTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'صلّح العملية'**
+  String get reviewFixTitle;
+
+  /// No description provided for @reviewFixAmount.
+  ///
+  /// In ar, this message translates to:
+  /// **'المبلغ'**
+  String get reviewFixAmount;
+
+  /// No description provided for @reviewFixCategory.
+  ///
+  /// In ar, this message translates to:
+  /// **'التصنيف'**
+  String get reviewFixCategory;
+
+  /// No description provided for @reviewFixSub.
+  ///
+  /// In ar, this message translates to:
+  /// **'التصنيف الفرعي'**
+  String get reviewFixSub;
+
+  /// No description provided for @reviewFixDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'التاريخ'**
+  String get reviewFixDate;
+
+  /// No description provided for @reviewFixDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام'**
+  String get reviewFixDone;
+
+  /// No description provided for @reviewRemoveItem.
+  ///
+  /// In ar, this message translates to:
+  /// **'شيل العملية دي'**
+  String get reviewRemoveItem;
+
   /// No description provided for @reviewDirectionUnknown.
   ///
   /// In ar, this message translates to:
@@ -2387,7 +2435,7 @@ abstract class AppLocalizations {
   /// No description provided for @manualRecordAmountHint.
   ///
   /// In ar, this message translates to:
-  /// **'٠'**
+  /// **'0'**
   String get manualRecordAmountHint;
 
   /// No description provided for @manualRecordTypeExpense.
@@ -4418,6 +4466,18 @@ abstract class AppLocalizations {
   /// **'دوس مطوّل على المايك علشان تسجل'**
   String get monHoldTheMicToRecord;
 
+  /// No description provided for @monHoldLonger.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل كان قصير قوي. دوس مطوّل على المايك واتكلم، وسيبه لما تخلص.'**
+  String get monHoldLonger;
+
+  /// No description provided for @monRecordingStoppedAtLimit.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلت لأطول مدة للتسجيل الواحد، وبعتناه.'**
+  String get monRecordingStoppedAtLimit;
+
   /// No description provided for @monReadingReceiptsNeedsInternet.
   ///
   /// In ar, this message translates to:
@@ -4465,42 +4525,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'بنطلع المبلغ والتفاصيل'**
   String get monFindingTheAmountAndDetails;
-
-  /// No description provided for @monReviewTheReceipt.
-  ///
-  /// In ar, this message translates to:
-  /// **'راجع الفاتورة'**
-  String get monReviewTheReceipt;
-
-  /// No description provided for @monReceiptTotal.
-  ///
-  /// In ar, this message translates to:
-  /// **'إجمالي الفاتورة'**
-  String get monReceiptTotal;
-
-  /// No description provided for @monCategory2.
-  ///
-  /// In ar, this message translates to:
-  /// **'الفئة:'**
-  String get monCategory2;
-
-  /// No description provided for @monDetailsP0.
-  ///
-  /// In ar, this message translates to:
-  /// **'البيان: {p0}'**
-  String monDetailsP0(String p0);
-
-  /// No description provided for @monSave.
-  ///
-  /// In ar, this message translates to:
-  /// **'احفظ'**
-  String get monSave;
-
-  /// No description provided for @monEditInTheBox.
-  ///
-  /// In ar, this message translates to:
-  /// **'عدّل في الخانة'**
-  String get monEditInTheBox;
 
   /// No description provided for @monPhotographTheReceipt.
   ///

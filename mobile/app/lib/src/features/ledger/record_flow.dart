@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -14,6 +15,7 @@ import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/ledger_store.dart';
 import 'offline/outbox.dart';
+import 'taxonomy_catalog.dart';
 
 /// Text to put back in the sentence box: a sentence the person chose to edit from the outbox.
 final composerDraftProvider = NotifierProvider<ComposerDraft, String?>(
@@ -84,8 +86,10 @@ Future<void> _undo(BuildContext context, WidgetRef ref, List<int> ids) async {
   }
 }
 
-/// Shows what the server read from [item] and saves it when the person agrees. Returns false when they chose to
-/// edit or discard the sentence, true when it was saved, and null when it still needs review.
+/// Shows what the server read from [item] and saves it when the person agrees. Each item can be corrected
+/// (amount, category, date) or left out before saving, as on the web's review card; a changed category teaches the
+/// server (`learnFromReview` in `api/expense-router.ts`). Returns false when they chose to edit or discard the
+/// sentence, true when it was saved, and null when it still needs review.
 Future<bool?> reviewAndSave(
   BuildContext context,
   WidgetRef ref,
@@ -95,25 +99,28 @@ Future<bool?> reviewAndSave(
   final parse = item.parse;
   if (parse == null) return null;
   final items = parse.items.where((entry) => entry.isSavable).toList();
-  final choice = await showSmartSpendSheet<bool>(
+  final choice = await showSmartSpendSheet<Object>(
     context: context,
     scrollable: true,
     // The person opened it to check the amounts: they show even while amounts are hidden.
     builder: (sheetContext) => MoneyPrivacy(
       hidden: false,
-      child: _ReviewSheet(
+      child: ReviewSheet(
         items: items,
         alert: parse.alertMessage,
-        title: l10n.reviewTitle,
-        saveLabel: l10n.reviewSave,
         editLabel: item.isVoice ? l10n.discardChangesConfirm : l10n.reviewEdit,
       ),
     ),
   );
-  if (choice != true || !context.mounted) return choice;
+  if (choice == false) return false;
+  if (choice is! List<ParsedItem> || choice.isEmpty || !context.mounted) {
+    return null;
+  }
   try {
-    final ids = await ref.read(outboxProvider.notifier).confirm(item);
-    if (context.mounted) announceSaved(context, ref, items, ids);
+    final ids = await ref
+        .read(outboxProvider.notifier)
+        .confirm(item.copyWith(parse: parse.withItems(choice)));
+    if (context.mounted) announceSaved(context, ref, choice, ids);
     return true;
   } on ApiException catch (error) {
     if (context.mounted) showSmartSpendNotice(context, error.message);
@@ -309,27 +316,48 @@ Future<void> _payNamed(
   showSmartSpendNotice(context, l10n.cmCountedAs('${named.title}$count'));
 }
 
-class _ReviewSheet extends StatelessWidget {
-  const _ReviewSheet({
+/// The review card: what will be saved, each item correctable before it is. Pops the items to save, or false to
+/// edit (or, for a recording or a receipt, discard) what was read.
+class ReviewSheet extends StatefulWidget {
+  const ReviewSheet({
+    super.key,
     required this.items,
-    required this.alert,
-    required this.title,
-    required this.saveLabel,
     required this.editLabel,
+    this.alert,
   });
 
   final List<ParsedItem> items;
   final String? alert;
-  final String title;
-  final String saveLabel;
   final String editLabel;
+
+  @override
+  State<ReviewSheet> createState() => _ReviewSheetState();
+}
+
+class _ReviewSheetState extends State<ReviewSheet> {
+  late final List<ParsedItem> _items = [...widget.items];
+
+  Future<void> _fix(int index) async {
+    final fixed = await showSmartSpendSheet<ParsedItem>(
+      context: context,
+      scrollable: true,
+      builder: (sheetContext) => MoneyPrivacy(
+        hidden: false,
+        child: FixReviewItemSheet(item: _items[index]),
+      ),
+    );
+    if (fixed != null && mounted) {
+      unawaited(SmartSpendHaptics.selection());
+      setState(() => _items[index] = fixed);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final notes = {
-      if (alert case final String note when note.isNotEmpty) note,
-      for (final item in items)
+      if (widget.alert case final String note when note.isNotEmpty) note,
+      for (final item in _items)
         for (final reason in item.reviewReasons) _reviewReason(l10n, reason),
     };
 
@@ -344,20 +372,34 @@ class _ReviewSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          Text(l10n.reviewTitle, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          Text(
+            l10n.reviewTapToFix,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: SmartSpendSpacing.sm),
           if (notes.isNotEmpty) ...[
             InlineMessage(notes.join('\n'), tone: MessageTone.warning),
             const SizedBox(height: SmartSpendSpacing.sm),
           ],
-          for (final item in items) _ReviewRow(item: item),
+          for (final (index, item) in _items.indexed)
+            _ReviewRow(
+              key: ValueKey('review-item-$index'),
+              item: item,
+              onTap: () => _fix(index),
+              onRemove: _items.length > 1
+                  ? () => setState(() => _items.removeAt(index))
+                  : null,
+            ),
           const SizedBox(height: SmartSpendSpacing.lg),
           SmartSpendButton(
-            label: saveLabel,
-            onPressed: () => Navigator.pop(context, true),
+            label: l10n.reviewSave,
+            onPressed: () =>
+                Navigator.pop(context, List<ParsedItem>.of(_items)),
           ),
           SmartSpendButton(
-            label: editLabel,
+            label: widget.editLabel,
             variant: ButtonVariant.quiet,
             onPressed: () => Navigator.pop(context, false),
           ),
@@ -368,9 +410,16 @@ class _ReviewSheet extends StatelessWidget {
 }
 
 class _ReviewRow extends StatelessWidget {
-  const _ReviewRow({required this.item});
+  const _ReviewRow({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.onRemove,
+  });
 
   final ParsedItem item;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -380,9 +429,7 @@ class _ReviewRow extends StatelessWidget {
       'outgoing' || 'expense' => l10n.cfMoneyOut,
       _ => l10n.reviewDirectionUnknown,
     };
-    // Keep the calendar day the server sent, whatever time zone this phone is in.
-    final dayKey = item.date?.split('T').first;
-    final date = dayKey == null ? null : DateTime.tryParse(dayKey);
+    final date = reviewDay(item);
     final purpose = item.purposeLabels?.label(
       arabic: Localizations.localeOf(context).languageCode == 'ar',
     );
@@ -391,15 +438,28 @@ class _ReviewRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TransactionRow(
-          icon: categoryIcon(item.category),
-          iconColor: categoryColor(context, item.category),
-          title: item.description?.trim().isNotEmpty == true
-              ? item.description!
-              : purpose ?? item.categoryLabel,
-          subtitle: purpose ?? item.categoryLabel,
-          amount: item.amount,
-          kind: itemKind(item),
+        Row(
+          children: [
+            Expanded(
+              child: TransactionRow(
+                icon: categoryIcon(item.category),
+                iconColor: categoryColor(context, item.category),
+                title: item.description?.trim().isNotEmpty == true
+                    ? item.description!
+                    : purpose ?? item.categoryLabel,
+                subtitle: purpose ?? item.categoryLabel,
+                amount: item.amount,
+                kind: itemKind(item),
+                onTap: onTap,
+              ),
+            ),
+            if (onRemove != null)
+              IconButton(
+                tooltip: l10n.reviewRemoveItem,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: onRemove,
+              ),
+          ],
         ),
         Padding(
           padding: const EdgeInsetsDirectional.only(
@@ -419,6 +479,207 @@ class _ReviewRow extends StatelessWidget {
     );
   }
 }
+
+/// The calendar day the server sent for [item], whatever time zone this phone is in; null when it is dated on
+/// saving.
+DateTime? reviewDay(ParsedItem item) {
+  final dayKey = item.date?.split('T').first;
+  return dayKey == null ? null : DateTime.tryParse(dayKey);
+}
+
+/// Corrects one item of the review card: its amount, its category from the server's catalog, and its day.
+class FixReviewItemSheet extends ConsumerStatefulWidget {
+  const FixReviewItemSheet({super.key, required this.item});
+
+  final ParsedItem item;
+
+  @override
+  ConsumerState<FixReviewItemSheet> createState() => _FixReviewItemSheetState();
+}
+
+class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
+  late final _amount = TextEditingController(text: _plain(widget.item.amount));
+  TaxonomyPurpose? _purpose;
+  TaxonomyOption? _sub;
+  late DateTime? _day = reviewDay(widget.item);
+  String? _error;
+
+  static String _plain(num amount) =>
+      amount == amount.truncate() ? '${amount.toInt()}' : '$amount';
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  /// The purpose and subcategory the item is filed under now, when the catalog knows them.
+  (TaxonomyPurpose, TaxonomyOption)? _current(List<TaxonomyPurpose> options) {
+    final purpose = widget.item.purpose;
+    if (purpose == null) return null;
+    for (final candidate in options) {
+      if (candidate.id != purpose.category) continue;
+      for (final sub in candidate.subs) {
+        if (sub.id == purpose.sub) return (candidate, sub);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _pickDay() async {
+    final today = clock.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day ?? today,
+      firstDate: DateTime(today.year - 2),
+      lastDate: today,
+    );
+    if (picked != null && mounted) setState(() => _day = picked);
+  }
+
+  void _done(List<TaxonomyPurpose> options) {
+    final l10n = AppLocalizations.of(context);
+    final amount = parseAmount(_amount.text);
+    if (amount == null || amount <= 0) {
+      unawaited(SmartSpendHaptics.warning());
+      setState(() => _error = l10n.manualRecordAmountRequired);
+      return;
+    }
+    final current = _current(options);
+    final purpose = _purpose;
+    final sub = _sub;
+    // Only a different choice is a correction: the same purpose keeps the reading's own filing.
+    final changed =
+        purpose != null &&
+        sub != null &&
+        (current == null ||
+            current.$1.id != purpose.id ||
+            current.$2.id != sub.id);
+    final originalDay = reviewDay(widget.item);
+    final day = _day;
+    final dayChanged =
+        day != null &&
+        (originalDay == null || !DateUtils.isSameDay(originalDay, day));
+    Navigator.pop(
+      context,
+      widget.item.corrected(
+        amount: amount,
+        filing: changed
+            ? (
+                category: purpose.name,
+                subCategory: sub.name,
+                purpose: SpendingPurpose(category: purpose.id, sub: sub.id),
+              )
+            : null,
+        date: dayChanged ? noonUtcOf(day) : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final catalog =
+        ref.watch(taxonomyCatalogProvider).value ?? const <TaxonomyPurpose>[];
+    final options = purposesForType(catalog, widget.item.type).toList();
+    final current = _current(options);
+    final purpose = _purpose ?? current?.$1;
+    final sub = _sub ?? (_purpose == null ? current?.$2 : null);
+    final textTheme = Theme.of(context).textTheme;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        SmartSpendSpacing.screen,
+        0,
+        SmartSpendSpacing.screen,
+        SmartSpendSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.reviewFixTitle, style: textTheme.titleLarge),
+          const SizedBox(height: SmartSpendSpacing.md),
+          TextField(
+            key: const ValueKey('review-fix-amount'),
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: l10n.reviewFixAmount,
+              errorText: _error,
+            ),
+          ),
+          if (options.isNotEmpty) ...[
+            const SizedBox(height: SmartSpendSpacing.md),
+            Text(l10n.reviewFixCategory, style: textTheme.titleSmall),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Wrap(
+              spacing: SmartSpendSpacing.xs,
+              runSpacing: SmartSpendSpacing.xs,
+              children: [
+                for (final option in options)
+                  ChoiceChip(
+                    label: Text(option.name),
+                    selected: option.id == purpose?.id,
+                    onSelected: (_) => setState(() {
+                      _purpose = option;
+                      _sub = option.id == current?.$1.id
+                          ? current?.$2
+                          : option.defaultSub;
+                    }),
+                  ),
+              ],
+            ),
+            if (purpose != null && purpose.subs.length > 1) ...[
+              const SizedBox(height: SmartSpendSpacing.md),
+              Text(l10n.reviewFixSub, style: textTheme.titleSmall),
+              const SizedBox(height: SmartSpendSpacing.xs),
+              Wrap(
+                spacing: SmartSpendSpacing.xs,
+                runSpacing: SmartSpendSpacing.xs,
+                children: [
+                  for (final option in purpose.subs)
+                    ChoiceChip(
+                      label: Text(option.name),
+                      selected: option.id == sub?.id,
+                      onSelected: (_) => setState(() {
+                        _purpose = purpose;
+                        _sub = option;
+                      }),
+                    ),
+                ],
+              ),
+            ],
+          ],
+          const SizedBox(height: SmartSpendSpacing.md),
+          Text(l10n.reviewFixDate, style: textTheme.titleSmall),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          SmartSpendButton(
+            key: const ValueKey('review-fix-date'),
+            icon: Icons.calendar_today_rounded,
+            variant: ButtonVariant.secondary,
+            label: _day == null
+                ? l10n.reviewDateAtSave
+                : DateWords.of(context).date(_day!),
+            onPressed: _pickDay,
+          ),
+          const SizedBox(height: SmartSpendSpacing.lg),
+          SmartSpendButton(
+            label: l10n.reviewFixDone,
+            onPressed: () => _done(options),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [day] at noon UTC, which stays on the same calendar day in Cairo (as the manual and edit sheets send it).
+String noonUtcOf(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}T12:00:00.000Z';
 
 String _reviewReason(AppLocalizations l10n, String reason) => switch (reason) {
   'amount_missing' ||

@@ -482,7 +482,10 @@ class _Filled extends ConsumerWidget {
                 title: l10n.transactionSourceLabel,
                 subtitle: sourceInfo.$2,
               ),
-            if (rawText != null && rawText.isNotEmpty)
+            // A hand-entered transaction has no sentence: its stored text is one the app made up from its fields.
+            if (rawText != null &&
+                rawText.isNotEmpty &&
+                entry.source != 'manual')
               GroupedRow(
                 icon: Icons.format_quote_rounded,
                 title: l10n.transactionSentenceLabel,

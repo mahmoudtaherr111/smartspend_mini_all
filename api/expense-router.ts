@@ -331,6 +331,26 @@ export function reviewCorrection(
   };
 }
 
+type ReviewedSave = {
+  category: string;
+  subCategory?: string | null;
+  type: string;
+  amount: number;
+  readingItemId?: string;
+  purpose?: { category: string; sub: string } | null;
+};
+
+/**
+ * What a review-card save is filed under. A chosen purpose is stored by its filing (`selectPurpose`),
+ * whatever display names the client sent with it (the apps send the catalog's names), so the
+ * correction is compared and learned in the same stored names the reading proposed.
+ */
+export function reviewedFiling<T extends ReviewedSave>(saved: T): T {
+  if (!saved.purpose) return saved;
+  const filing = storedFiling(saved.purpose.category, saved.purpose.sub);
+  return { ...saved, category: filing.category, subCategory: filing.subCategory };
+}
+
 /**
  * Records a category the user changed on the review card as their correction, and marks
  * the parse corrected, so the same sentence is filed their way next time. Never throws.
@@ -339,9 +359,10 @@ async function learnFromReview(
   userId: number,
   userType: string,
   logId: number | null | undefined,
-  saved: { category: string; subCategory?: string | null; type: string; amount: number; readingItemId?: string },
+  input: ReviewedSave,
 ): Promise<void> {
   if (!logId) return;
+  const saved = reviewedFiling(input);
   try {
     const [log] = await getDb()
       .select({ id: classificationLogs.id, originalText: classificationLogs.originalText, finalResult: classificationLogs.finalResult })
@@ -373,6 +394,7 @@ async function learnFromReview(
       type: saved.type,
       amount: saved.amount,
       sourceLogId: log.id,
+      ...(saved.purpose ? { purpose: { ...saved.purpose, version: TAXONOMY_VERSION } } : {}),
     });
   } catch (error) {
     reviewLog.warn({ err: error, event: "review.learn_failed", userId }, "Learning from the review card failed");

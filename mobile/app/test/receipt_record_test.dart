@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_image_service.dart';
-import 'package:smartspend_app/src/features/ledger/receipts/receipt_review_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
+import 'package:smartspend_app/src/features/ledger/record_flow.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -139,10 +139,11 @@ void main() {
     await tester.tap(find.text('الكاميرا'));
     await tester.pumpAndSettle();
 
-    // Review sheet appears
-    expect(find.byType(ReceiptReviewSheet), findsOneWidget);
-    expect(find.text('راجع الفاتورة'), findsOneWidget);
+    // The same review card a typed sentence gets
+    expect(find.byType(ReviewSheet), findsOneWidget);
+    expect(find.text('راجع قبل ما نحفظ'), findsOneWidget);
     expect(find.text('سوبرماركت زهران'), findsOneWidget);
+    expect(fakeApi.paths, isNot(contains('expense.create')));
     expect(find.text('احفظ'), findsOneWidget);
 
     // Tap save
@@ -150,12 +151,15 @@ void main() {
     await tester.pumpAndSettle();
 
     // Sheet dismissed and saved notification shown
-    expect(find.byType(ReceiptReviewSheet), findsNothing);
+    expect(find.byType(ReviewSheet), findsNothing);
     expect(find.byType(SnackBar), findsOneWidget);
+    final saved = fakeApi.lastInput('expense.create')! as Map;
     expect(
-      fakeApi.lastInput('expense.create'),
+      saved,
       containsPair('purpose', {'category': 'groceries', 'sub': 'supermarket'}),
     );
+    expect(saved, containsPair('source', 'image'));
+    expect(saved['clientRequestId'], isA<String>());
   });
 
   testWidgets('unreadable receipt image shows notice offering retake', (
@@ -208,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Review sheet should NOT appear, instead notice offering retake
-    expect(find.byType(ReceiptReviewSheet), findsNothing);
+    expect(find.byType(ReviewSheet), findsNothing);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(
       find.text('الصورة مش واضحة أو مش قادرين نقرا المبلغ. جرّب في نور أحسن.'),

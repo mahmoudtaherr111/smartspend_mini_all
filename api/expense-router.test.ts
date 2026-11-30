@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
-import { clarifiedItemDate, expenseRouter, namedPersonOf, reviewCorrection } from "./expense-router";
+import { clarifiedItemDate, expenseRouter, namedPersonOf, reviewCorrection, reviewedFiling } from "./expense-router";
 import { expandArabicSearchVariants } from "./lib/unified-normalizer";
 import { db } from "./queries/connection";
 import { expenses } from "../db/schema";
@@ -138,6 +138,24 @@ describe("learning from the review card", () => {
       previousCategory: "مواصلات",
       previousSubCategory: "أوبر/كريم",
     });
+  });
+
+  it("compares a chosen purpose by its stored filing, not the names the app sent", () => {
+    const proposed = [{ category: "مواصلات", subCategory: "أوبر/كريم" }];
+    // The app sends the catalog's names with the purpose ids (mobile review card).
+    const kept = reviewedFiling({
+      category: "مواصلات", subCategory: "أوبر وتاكسي", type: "expense", amount: 60,
+      purpose: { category: "transport", sub: "ride_apps" },
+    });
+    expect(kept.subCategory).not.toBe("أوبر وتاكسي");
+    expect(reviewCorrection(proposed, kept)).toBeNull();
+    const changed = reviewedFiling({
+      category: "أكل برّه", subCategory: "أخرى", type: "expense", amount: 60,
+      purpose: { category: "dining", sub: "other" },
+    });
+    expect(changed.category).not.toBe("أكل برّه");
+    expect(reviewCorrection(proposed, changed)).toEqual({ previousCategory: "مواصلات", previousSubCategory: "أوبر/كريم" });
+    expect(reviewedFiling(saved)).toBe(saved);
   });
 
   it("learns nothing when the category was kept", () => {

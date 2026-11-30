@@ -568,6 +568,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reviewDateAtSave => 'Dated when you save';
 
   @override
+  String get reviewTapToFix =>
+      'If something is wrong, tap it and fix it before we save. A category you choose is remembered for similar sentences.';
+
+  @override
+  String get reviewFixTitle => 'Fix this transaction';
+
+  @override
+  String get reviewFixAmount => 'Amount';
+
+  @override
+  String get reviewFixCategory => 'Category';
+
+  @override
+  String get reviewFixSub => 'Subcategory';
+
+  @override
+  String get reviewFixDate => 'Date';
+
+  @override
+  String get reviewFixDone => 'Done';
+
+  @override
+  String get reviewRemoveItem => 'Remove this transaction';
+
+  @override
   String get reviewDirectionUnknown => 'Money direction unclear';
 
   @override
@@ -2518,6 +2543,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get monHoldTheMicToRecord => 'Hold the mic to record';
 
   @override
+  String get monHoldLonger =>
+      'That recording was too short. Hold the mic, speak, and let go when you finish.';
+
+  @override
+  String get monRecordingStoppedAtLimit =>
+      'You reached the longest single recording, so we sent it.';
+
+  @override
   String get monReadingReceiptsNeedsInternet =>
       'Reading receipts needs internet.';
 
@@ -2545,26 +2578,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get monFindingTheAmountAndDetails => 'Finding the amount and details';
-
-  @override
-  String get monReviewTheReceipt => 'Review the receipt';
-
-  @override
-  String get monReceiptTotal => 'Receipt total';
-
-  @override
-  String get monCategory2 => 'Category:';
-
-  @override
-  String monDetailsP0(String p0) {
-    return 'Details: $p0';
-  }
-
-  @override
-  String get monSave => 'Save';
-
-  @override
-  String get monEditInTheBox => 'Edit in the box';
 
   @override
   String get monPhotographTheReceipt => 'Photograph the receipt';

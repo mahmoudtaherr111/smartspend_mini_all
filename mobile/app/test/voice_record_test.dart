@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
+import 'package:smartspend_app/src/features/limits/limits_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import 'support/device_fakes.dart';
 import 'support/sample_month.dart';
 import 'support/test_app.dart';
 
@@ -325,6 +327,140 @@ void main() {
       await tester.tap(find.byKey(const Key('voice-cancel-button')));
       await tester.pumpAndSettle();
       expect(find.byType(VoiceLevelMeter), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a hold released while the microphone is asked for leaves it off',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        recorder: FakeAudioRecorderService(hasPermissionByDefault: false),
+      );
+      await app.pump(tester);
+
+      // The first hold opens the explanation; the finger leaves the mic while it is read.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('متابعة'));
+      await tester.pumpAndSettle();
+
+      expect(app.recorder.isRecording, isFalse);
+      expect(find.byType(VoiceLevelMeter), findsNothing);
+      expect(find.text('دوس مطوّل على المايك علشان تسجل'), findsOneWidget);
+      expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    },
+  );
+
+  testWidgets('a recording under a second is not sent', (tester) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    await app.pump(tester);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    expect(find.byType(UpgradePromptSheet), findsNothing);
+    expect(find.textContaining('التسجيل كان قصير قوي'), findsOneWidget);
+    expect(app.recorder.isRecording, isFalse);
+  });
+
+  testWidgets('a used-up voice month says so before anything is recorded', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    fakeApi.answer(
+      'ai.getUserLimits',
+      (_) => {
+        'voice': {
+          'limit': 300,
+          'used': 300,
+          'remaining': 0,
+          'maxPerRequest': 60,
+        },
+        'offline': {'limit': 3},
+      },
+    );
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    await app.pump(tester);
+    await app.container.read(userLimitsProvider.future);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(UpgradePromptSheet), findsOneWidget);
+    expect(app.recorder.isRecording, isFalse);
+    expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+  });
+
+  testWidgets(
+    'a recording reaching the longest the plan allows is sent, not lost',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'ai.getUserLimits',
+        (_) => {
+          'voice': {
+            'limit': 300,
+            'used': 0,
+            'remaining': 300,
+            'maxPerRequest': 3,
+          },
+          'offline': {'limit': 3},
+        },
+      );
+      fakeApi.answer(
+        'ai.parseVoiceExpense',
+        (_) => {'decision': 'auto_save', 'items': <Object?>[]},
+      );
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await app.container.read(userLimitsProvider.future);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('00:01'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      final sent = fakeApi.lastInput('ai.parseVoiceExpense')! as Map;
+      expect(sent['durationSeconds'], 3);
+      expect(app.recorder.isRecording, isFalse);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        fakeApi.paths.where((path) => path == 'ai.parseVoiceExpense'),
+        hasLength(1),
+      );
     },
   );
 

@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_api.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
+import 'package:smartspend_app/src/features/ledger/taxonomy_catalog.dart';
 import 'package:smartspend_app/src/features/ledger/transactions_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
+import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/test_app.dart';
 
@@ -58,6 +60,43 @@ Map<String, Object?> _item(num amount, String category, {String? sub}) => {
 Future<TestApp> _signedIn(WidgetTester tester, FakeApi api) async {
   api.answer('localAuth.me', (_) => phoneUser());
   final app = TestApp(token: 'session-token', api: api);
+  await app.pump(tester);
+  return app;
+}
+
+/// Signed in with the server's category catalog, as the review card's correction sheet reads it.
+Future<TestApp> _signedInWithCatalog(WidgetTester tester, FakeApi api) async {
+  api.answer('localAuth.me', (_) => phoneUser());
+  final app = TestApp(
+    token: 'session-token',
+    api: api,
+    overrides: [
+      taxonomyCatalogProvider.overrideWith(
+        (ref) async => const [
+          TaxonomyPurpose(
+            id: 'transport',
+            name: 'مواصلات',
+            group: 'spending',
+            kinds: ['spending'],
+            subs: [
+              (id: 'ride_apps', name: 'أوبر وتاكسي'),
+              (id: 'other', name: 'أخرى'),
+            ],
+          ),
+          TaxonomyPurpose(
+            id: 'dining',
+            name: 'أكل برّه',
+            group: 'spending',
+            kinds: ['spending'],
+            subs: [
+              (id: 'restaurant', name: 'مطاعم'),
+              (id: 'other', name: 'أخرى'),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
   await app.pump(tester);
   return app;
 }
@@ -315,6 +354,130 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller?.text,
         'قهوة 50',
       );
+    });
+
+    testWidgets(
+      'a reading is corrected on the review card and saved as corrected',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('review', [
+              {
+                ..._item(60, 'مواصلات', sub: 'أوبر/كريم'),
+                'description': 'taxi',
+                'purpose': {'category': 'transport', 'sub': 'ride_apps'},
+                'readingItemId': 'e1',
+              },
+            ]),
+          )
+          ..answer('expense.create', (_) => {'id': 81});
+        await _signedInWithCatalog(tester, api);
+
+        await _send(tester, 'taxi 60');
+        await tester.tap(find.text(inlineName('taxi')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('صلّح العملية'), findsOneWidget);
+        // The current filing is selected; another category is one tap.
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'مواصلات'))
+              .selected,
+          isTrue,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('review-fix-amount')),
+          '٧٥',
+        );
+        await tester.tap(find.widgetWithText(ChoiceChip, 'أكل برّه'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('تمام'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('صلّح العملية'), findsNothing);
+        expect(api.paths, isNot(contains('expense.create')));
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+
+        final saved = api.lastInput('expense.create')! as Map;
+        expect(saved['amount'], 75);
+        expect(saved['category'], 'أكل برّه');
+        expect(saved['subCategory'], 'أخرى');
+        expect(saved['purpose'], {'category': 'dining', 'sub': 'other'});
+        // What the server needs to learn the correction from the reading.
+        expect(saved['classificationLogId'], 901);
+        expect(saved['readingItemId'], 'e1');
+        final parsedWith =
+            (api.lastInput('ai.parseExpense')! as Map)['clientRequestId'];
+        expect(saved['clientRequestId'], parsedWith);
+      },
+    );
+
+    testWidgets('a correction survives a lost save and is sent as corrected', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer(
+          'ai.parseExpense',
+          (_) => _parsed('review', [_item(60, 'مواصلات')]),
+        )
+        ..answer('expense.create', (_) => {'id': 82});
+      final app = await _signedInWithCatalog(tester, api);
+
+      await _send(tester, 'taxi 60');
+      await tester.tap(find.text('مواصلات').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('review-fix-amount')),
+        '65',
+      );
+      await tester.tap(find.text('تمام'));
+      await tester.pumpAndSettle();
+      api.offline = true;
+      await tester.tap(find.text('احفظ'));
+      await tester.pumpAndSettle();
+
+      final waiting = app.ledgerStore.ledger.outbox.single;
+      expect(waiting.parse!.items.single.amount, 65);
+
+      api.offline = false;
+      await tester.tap(find.text('taxi 60'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('65'), findsWidgets);
+      await tester.tap(find.text('احفظ'));
+      await tester.pumpAndSettle();
+
+      final saved = api.lastInput('expense.create')! as Map;
+      expect(saved['amount'], 65);
+      expect(saved['clientRequestId'], waiting.id);
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+    });
+
+    testWidgets('an item left out on the review card is not saved', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer(
+          'ai.parseExpense',
+          (_) => _parsed('review', [
+            _item(50, 'أكل وشرب', sub: 'قهوة وكافيه'),
+            _item(120, 'مواصلات', sub: 'أوبر/كريم'),
+          ]),
+        )
+        ..answer('expense.create', (_) => {'id': 83});
+      await _signedIn(tester, api);
+
+      await _send(tester, 'قهوة 50 وأوبر 120');
+      await tester.tap(find.byTooltip('شيل العملية دي').last);
+      await tester.pumpAndSettle();
+      // The last one cannot be left out: the person edits or discards the sentence instead.
+      expect(find.byTooltip('شيل العملية دي'), findsNothing);
+      await tester.tap(find.text('احفظ'));
+      await tester.pumpAndSettle();
+
+      expect(api.paths, isNot(contains('expense.batchCreate')));
+      expect(api.lastInput('expense.create'), containsPair('amount', 50));
     });
 
     testWidgets('review shows the date, direction and reasons from the API', (

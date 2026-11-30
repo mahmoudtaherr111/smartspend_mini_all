@@ -207,6 +207,21 @@ class Outbox extends AsyncNotifier<OutboxView> {
         ),
       );
 
+  /// Keeps what was read from a receipt photo (REC-06) for the same review card a sentence gets. Like a voice note,
+  /// it has no typed sentence to put back in the composer, and its save carries this item's id as its request id,
+  /// so a save retried after a lost answer is stored once.
+  Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) =>
+      _submitParsed(
+        OutboxItem(
+          id: ref.read(ledgerApiProvider).newRequestId(),
+          text: label,
+          createdAt: clock.now(),
+          state: OutboxState.sending,
+          parse: ParseResult(decision: ParseDecision.review, items: [item]),
+          isVoice: true,
+        ),
+      );
+
   /// Records a manual transaction directly with known values (REC-12).
   /// Saves immediately when online, or queues into the outbox when offline.
   Future<SubmitOutcome> submitManual({
@@ -299,8 +314,11 @@ class Outbox extends AsyncNotifier<OutboxView> {
     }
   }
 
-  /// Saves a sentence the person reviewed and agreed to. Returns the ids to undo it with.
+  /// Saves a sentence the person reviewed and agreed to, with their corrections. Returns the ids to undo it with.
+  /// The corrected reading is kept first, so a save retried after a lost answer sends what they approved, under the
+  /// same request id.
   Future<List<int>> confirm(OutboxItem item) async {
+    await _replace(item);
     final parse = item.parse;
     final items = [...?parse?.items.where((entry) => entry.isSavable)];
     final ids = await ref

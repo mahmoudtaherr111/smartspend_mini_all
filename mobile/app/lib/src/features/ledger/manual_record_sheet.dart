@@ -47,6 +47,10 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
   TaxonomyPurpose? _purposeCategory;
   String? _purposeSubId;
   late DateTime _date;
+
+  /// Whether the person picked a day. Until then the server dates the entry when it is saved, at the real time in
+  /// Cairo, instead of the phone's day at a made-up noon (mobile rule 8).
+  bool _datePicked = false;
   int? _walletId;
   ContactSummary? _selectedContact;
   final TextEditingController _noteController = TextEditingController();
@@ -271,6 +275,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
       unawaited(SmartSpendHaptics.selection());
       setState(() {
         _date = picked;
+        _datePicked = true;
       });
     }
   }
@@ -323,7 +328,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
         direction: _type == 'refund' ? 'incoming' : null,
         personName: _selectedContact?.name,
         personRelationship: _selectedContact?.relation,
-        date: _date,
+        date: _datePicked ? _date : null,
         walletId: _walletId,
       );
 
@@ -354,12 +359,13 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
           Navigator.of(context).pop(true);
           _showNoticeOnRecordScaffold(l10n.manualRecordSavedNotice);
       }
-    } catch (e) {
+    } on Object {
+      // Never a raw exception on screen: the guide's message, and the sheet keeps what was typed.
       if (mounted) {
         unawaited(SmartSpendHaptics.warning());
         setState(() {
           _saving = false;
-          _error = e.toString();
+          _error = l10n.monWeCouldnTSaveIt;
         });
       }
     }

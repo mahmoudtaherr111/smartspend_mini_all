@@ -193,12 +193,15 @@ class _EntryRow extends StatelessWidget {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final category =
         entry.purposeLabels?.label(arabic: arabic) ?? entry.category;
+    final title = entry.titleFor(arabic: arabic);
+    // A row without its own description is titled by its category: the subtitle does not repeat it.
+    final filing = title == category ? '' : '${inlineName(category)} · ';
     final row = TransactionRow(
       icon: categoryIcon(entry.category),
       iconColor: categoryColor(context, entry.category),
-      title: entry.titleFor(arabic: arabic),
+      title: title,
       subtitle:
-          '${inlineName(category)} · ${inlineName(words.clock(entry.date))}${(entry.bundleFee ?? 0) > 0 ? ' · ${AppLocalizations.of(context).captureFeeLabel}: ${moneyText(context, entry.bundleFee!)}' : ''}',
+          '$filing${inlineName(words.clock(entry.date))}${(entry.bundleFee ?? 0) > 0 ? ' · ${AppLocalizations.of(context).captureFeeLabel}: ${moneyText(context, entry.bundleFee!)}' : ''}',
       amount: entry.displayAmount,
       kind: entryKind(entry),
       heroTag: heroTag,

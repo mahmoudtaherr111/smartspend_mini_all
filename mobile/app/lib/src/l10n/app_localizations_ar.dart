@@ -576,6 +576,31 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reviewDateAtSave => 'بتاريخ يوم الحفظ';
 
   @override
+  String get reviewTapToFix =>
+      'لو حاجة غلط، دوس عليها وصلّحها قبل ما نحفظ. التصنيف اللي تختاره هنفتكره للجمل اللي شبهها.';
+
+  @override
+  String get reviewFixTitle => 'صلّح العملية';
+
+  @override
+  String get reviewFixAmount => 'المبلغ';
+
+  @override
+  String get reviewFixCategory => 'التصنيف';
+
+  @override
+  String get reviewFixSub => 'التصنيف الفرعي';
+
+  @override
+  String get reviewFixDate => 'التاريخ';
+
+  @override
+  String get reviewFixDone => 'تمام';
+
+  @override
+  String get reviewRemoveItem => 'شيل العملية دي';
+
+  @override
   String get reviewDirectionUnknown => 'اتجاه الفلوس مش واضح';
 
   @override
@@ -1399,7 +1424,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get manualRecordTitle => 'تسجيل يدوي';
 
   @override
-  String get manualRecordAmountHint => '٠';
+  String get manualRecordAmountHint => '0';
 
   @override
   String get manualRecordTypeExpense => 'مصروف';
@@ -2501,6 +2526,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get monHoldTheMicToRecord => 'دوس مطوّل على المايك علشان تسجل';
 
   @override
+  String get monHoldLonger =>
+      'التسجيل كان قصير قوي. دوس مطوّل على المايك واتكلم، وسيبه لما تخلص.';
+
+  @override
+  String get monRecordingStoppedAtLimit =>
+      'وصلت لأطول مدة للتسجيل الواحد، وبعتناه.';
+
+  @override
   String get monReadingReceiptsNeedsInternet => 'قراءة الفواتير محتاجة نت.';
 
   @override
@@ -2527,26 +2560,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get monFindingTheAmountAndDetails => 'بنطلع المبلغ والتفاصيل';
-
-  @override
-  String get monReviewTheReceipt => 'راجع الفاتورة';
-
-  @override
-  String get monReceiptTotal => 'إجمالي الفاتورة';
-
-  @override
-  String get monCategory2 => 'الفئة:';
-
-  @override
-  String monDetailsP0(String p0) {
-    return 'البيان: $p0';
-  }
-
-  @override
-  String get monSave => 'احفظ';
-
-  @override
-  String get monEditInTheBox => 'عدّل في الخانة';
 
   @override
   String get monPhotographTheReceipt => 'صوّر الفاتورة';

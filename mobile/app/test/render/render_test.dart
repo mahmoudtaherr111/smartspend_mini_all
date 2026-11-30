@@ -76,6 +76,39 @@ typedef Reach = Future<void> Function(
 
 typedef PrepareApi = void Function(FakeApi api);
 
+/// A two-item reading the server wants the person to check: the review card (REC-02).
+void _reviewApi(FakeApi api) => api.answer(
+  'ai.parseExpense',
+  (_) => {
+    'decision': 'review',
+    'classificationLogId': 1,
+    'items': [
+      {
+        'amount': 60,
+        'type': 'expense',
+        'category': 'مواصلات',
+        'subCategory': 'أوبر/كريم',
+        'description': 'Uber',
+        'purpose': {'category': 'transport', 'sub': 'ride_apps'},
+        'reviewReasons': ['model_doubt:category'],
+      },
+      {
+        'amount': 45,
+        'type': 'expense',
+        'category': 'أكل وشرب',
+        'subCategory': 'قهوة وكافيه',
+        'description': 'قهوة',
+      },
+    ],
+  },
+);
+
+Future<void> _sendSentence(WidgetTester tester, AppLanguage language) async {
+  await tester.enterText(find.byType(TextField), 'قهوة 45 وأوبر 60');
+  await tester.testTextInput.receiveAction(TextInputAction.send);
+  await tester.pumpAndSettle();
+}
+
 final _screens = <(String, bool, PrepareApi?, Reach)>[
   ('sign-in', false, null, (tester, _) async {}),
   ('record', true, null, (tester, _) async {}),
@@ -95,6 +128,17 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
       );
     },
     (tester, _) async {},
+  ),
+  ('review-card', true, _reviewApi, _sendSentence),
+  (
+    'review-fix',
+    true,
+    _reviewApi,
+    (tester, language) async {
+      await _sendSentence(tester, language);
+      await tester.tap(find.text(inlineName('Uber')));
+      await tester.pumpAndSettle();
+    },
   ),
   (
     'transactions',

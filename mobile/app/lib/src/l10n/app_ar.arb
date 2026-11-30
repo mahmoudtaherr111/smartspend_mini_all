@@ -322,6 +322,14 @@
   "reviewSave": "احفظ",
   "reviewEdit": "عدّل الجملة",
   "reviewDateAtSave": "بتاريخ يوم الحفظ",
+  "reviewTapToFix": "لو حاجة غلط، دوس عليها وصلّحها قبل ما نحفظ. التصنيف اللي تختاره هنفتكره للجمل اللي شبهها.",
+  "reviewFixTitle": "صلّح العملية",
+  "reviewFixAmount": "المبلغ",
+  "reviewFixCategory": "التصنيف",
+  "reviewFixSub": "التصنيف الفرعي",
+  "reviewFixDate": "التاريخ",
+  "reviewFixDone": "تمام",
+  "reviewRemoveItem": "شيل العملية دي",
   "reviewDirectionUnknown": "اتجاه الفلوس مش واضح",
   "reviewFilesAs": "هتتسجّل في {category}",
   "@reviewFilesAs": {
@@ -789,7 +797,7 @@
   "discardChangesCancel": "كمّل تعديل",
   "walletOfflinePartial": "المعاملات وملخص الشهر مش متوفرين أوفلاين.",
   "manualRecordTitle": "تسجيل يدوي",
-  "manualRecordAmountHint": "٠",
+  "manualRecordAmountHint": "0",
   "manualRecordTypeExpense": "مصروف",
   "manualRecordTypeIncome": "دخل",
   "manualRecordTypeTransfer": "تحويل",
@@ -1328,6 +1336,8 @@
   "monRecordByVoiceTapTo": "سجّل بصوتك (دوس للبدء)",
   "monRecordByVoiceHold": "سجّل بصوتك (دوس مطوّل)",
   "monHoldTheMicToRecord": "دوس مطوّل على المايك علشان تسجل",
+  "monHoldLonger": "التسجيل كان قصير قوي. دوس مطوّل على المايك واتكلم، وسيبه لما تخلص.",
+  "monRecordingStoppedAtLimit": "وصلت لأطول مدة للتسجيل الواحد، وبعتناه.",
   "monReadingReceiptsNeedsInternet": "قراءة الفواتير محتاجة نت.",
   "monWeCanTOpenThe": "مش قادرين نفتح الكاميرا. اسمح بالوصول من إعدادات الموبايل، أو اختار صورة من المعرض.",
   "monThisPhotoIsTooLarge": "الصورة كبيرة قوي. جرّب صورة تانية أقرب للفاتورة.",
@@ -1336,19 +1346,6 @@
   "monThePhotoIsnTClear2": "الصورة مش واضحة. جرّب صورة أوضح في نور أحسن.",
   "monReadingTheReceipt": "بنقرا الفاتورة...",
   "monFindingTheAmountAndDetails": "بنطلع المبلغ والتفاصيل",
-  "monReviewTheReceipt": "راجع الفاتورة",
-  "monReceiptTotal": "إجمالي الفاتورة",
-  "monCategory2": "الفئة:",
-  "monDetailsP0": "البيان: {p0}",
-  "@monDetailsP0": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      }
-    }
-  },
-  "monSave": "احفظ",
-  "monEditInTheBox": "عدّل في الخانة",
   "monPhotographTheReceipt": "صوّر الفاتورة",
   "monTakeAPhotoOfThe": "صوّر الفاتورة أو اختار صورتها من المعرض، وإحنا هنقراها لك.",
   "monCamera": "الكاميرا",

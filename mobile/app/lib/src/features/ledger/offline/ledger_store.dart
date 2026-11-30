@@ -62,7 +62,8 @@ final class OutboxItem {
   /// What the server read, while it waits for the person's review or answer.
   final ParseResult? parse;
 
-  /// For voice, [text] is a display label. The outbox does not store the audio or transcript.
+  /// For voice and receipts, [text] is a display label with nothing to put back in the composer. The outbox does
+  /// not store the audio, the transcript or the photo.
   final bool isVoice;
 
   OutboxItem copyWith({

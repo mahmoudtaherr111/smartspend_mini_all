@@ -306,11 +306,16 @@ final class TestApp {
     FakeGoogleIdentity? google,
     this.humanCheck,
     this.overrides = const <Override>[],
-  }) : store = MemorySessionStore(token),
+    FakeAudioRecorderService? recorder,
+  }) : recorder = recorder ?? FakeAudioRecorderService(),
+       store = MemorySessionStore(token),
        api = api ?? FakeApi(),
        google = google ?? FakeGoogleIdentity(isAvailable: false);
 
   final List<Override> overrides;
+
+  /// The phone's microphone.
+  final FakeAudioRecorderService recorder;
 
   final MemorySessionStore store;
 
@@ -359,9 +364,7 @@ final class TestApp {
           httpClientProvider.overrideWithValue(api.client),
           googleIdentityProvider.overrideWithValue(google),
           humanCheckProvider.overrideWithValue(humanCheck),
-          audioRecorderServiceProvider.overrideWithValue(
-            FakeAudioRecorderService(),
-          ),
+          audioRecorderServiceProvider.overrideWithValue(recorder),
           bankCaptureProvider.overrideWithValue(bankCapture),
           pushNotificationServiceProvider.overrideWithValue(push),
           ledgerStoreProvider.overrideWithValue(ledgerStore),

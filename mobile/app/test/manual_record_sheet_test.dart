@@ -32,7 +32,8 @@ void main() {
       expect(find.text('تسجيل يدوي'), findsOneWidget);
 
       // Initial state: 0 amount, default category 'أكل وشرب'
-      expect(find.text('٠ ج.م'), findsOneWidget);
+      // Western digits, as every amount in the app (docs/guides/mobile-design.md 2.3).
+      expect(find.text('0 ج.م'), findsOneWidget);
       expect(find.text('أكل وشرب'), findsOneWidget);
 
       // Tap save with 0 amount -> validation error
@@ -122,6 +123,28 @@ void main() {
       expect(createdExpense!['source'], 'manual');
     },
   );
+
+  testWidgets('a transaction of today is dated by the server, not at noon', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    api.answer('expense.create', (input) => {'id': 1000});
+    await _openApp(tester, api: api);
+
+    final context = tester.element(find.byType(Scaffold).first);
+    unawaited(showManualRecordSheet(context));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(InkWell, '4'));
+    await tester.tap(find.widgetWithText(InkWell, '5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ العملية'));
+    await tester.pumpAndSettle();
+
+    final sent = api.lastInput('expense.create')! as Map;
+    // No made-up noon on the phone's day: the server dates it when saved, in Cairo time (mobile rule 8).
+    expect(sent.containsKey('date'), isFalse);
+    expect(sent['amount'], 45);
+  });
 
   testWidgets(
     'discard confirmation dialog shown on attempt to dismiss dirty sheet',

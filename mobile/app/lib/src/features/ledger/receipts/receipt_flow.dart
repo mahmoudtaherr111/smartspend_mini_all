@@ -13,17 +13,16 @@ import '../../plans/plan_providers.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 import '../offline/outbox.dart';
-import '../record_flow.dart';
 import 'receipt_image_service.dart';
 import 'receipt_models.dart';
-import 'receipt_review_sheet.dart';
 import 'receipt_source_sheet.dart';
 
 /// The largest photo sent; the server refuses what it cannot read in one request.
 const _maxReceiptBytes = 6 * 1024 * 1024;
 
 /// Orchestrates the entire receipt intake journey (`REC-06`).
-Future<void> startReceiptIntake({
+/// Returns what became of the receipt for the composer to finish like any recording, or null when nothing was read.
+Future<SubmitOutcome?> startReceiptIntake({
   required BuildContext context,
   required WidgetRef ref,
 }) async {
@@ -32,12 +31,12 @@ Future<void> startReceiptIntake({
       .read(userPlanProvider.future)
       .catchError((_) => const UserPlanInfo(plan: 'free', role: 'user'));
   if (!userPlan.receiptsEnabled) {
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     await showUpgradePromptSheet(
       context: context,
       reason: UpgradeLimitReason.receipts,
     );
-    return;
+    return null;
   }
 
   // 2. Connectivity check (images are not queued offline)
@@ -49,13 +48,13 @@ Future<void> startReceiptIntake({
         AppLocalizations.of(context).monReadingReceiptsNeedsInternet,
       );
     }
-    return;
+    return null;
   }
 
   // 3. Source selection: camera or gallery
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
   final source = await ReceiptSourceSheet.show(context);
-  if (source == null || !context.mounted) return;
+  if (source == null || !context.mounted) return null;
 
   final picker = ref.read(receiptImagePickerProvider);
   PickedReceiptImage? picked;
@@ -73,16 +72,16 @@ Future<void> startReceiptIntake({
         AppLocalizations.of(context).monWeCanTOpenThe,
       );
     }
-    return;
+    return null;
   }
 
-  if (picked == null || !context.mounted) return;
+  if (picked == null || !context.mounted) return null;
   if (picked.bytes.lengthInBytes > _maxReceiptBytes) {
     showSmartSpendNotice(
       context,
       AppLocalizations.of(context).monThisPhotoIsTooLarge,
     );
-    return;
+    return null;
   }
 
   final base64String = base64Encode(picked.bytes);
@@ -138,7 +137,7 @@ Future<void> startReceiptIntake({
     }
   }
 
-  if (parsedReceipt == null || !context.mounted) return;
+  if (parsedReceipt == null || !context.mounted) return null;
 
   // Unreadable photo check
   if (parsedReceipt.amount <= 0) {
@@ -148,63 +147,30 @@ Future<void> startReceiptIntake({
         AppLocalizations.of(context).monThePhotoIsnTClear,
       );
     }
-    return;
+    return null;
   }
 
-  // 6. Review sheet before saving
-  final action = await ReceiptReviewSheet.show(context, parsedReceipt);
-  if (action == null || !context.mounted) return;
-
-  switch (action) {
-    case ReceiptReviewAction.save:
-      final parsedItem = ParsedItem(
-        amount: parsedReceipt.amount,
-        type: parsedReceipt.type,
-        category: parsedReceipt.category,
-        subCategory: parsedReceipt.subCategory,
-        purpose: parsedReceipt.purpose,
-        description: parsedReceipt.description.isNotEmpty
-            ? parsedReceipt.description
-            : (parsedReceipt.merchant ??
-                  AppLocalizations.of(context).monReceipt),
-        source: 'image',
+  // 6. The same review card as a typed sentence or a voice note, through the outbox: nothing is saved before the
+  // person agrees, the amount and category can be corrected, and a retried save is stored once.
+  final l10n = AppLocalizations.of(context);
+  final name = parsedReceipt.merchant?.trim().isNotEmpty == true
+      ? parsedReceipt.merchant!.trim()
+      : parsedReceipt.description.trim();
+  await ref.read(outboxProvider.future);
+  return ref
+      .read(outboxProvider.notifier)
+      .submitReceipt(
+        name.isEmpty ? l10n.monReceipt : '${l10n.monReceipt} · $name',
+        ParsedItem(
+          amount: parsedReceipt.amount,
+          type: parsedReceipt.type,
+          category: parsedReceipt.category,
+          subCategory: parsedReceipt.subCategory,
+          purpose: parsedReceipt.purpose,
+          description: name.isEmpty ? l10n.monReceipt : name,
+          source: 'image',
+        ),
       );
-      final requestId = api.newRequestId();
-      try {
-        final ids = await api.save(
-          [parsedItem],
-          rawText:
-              parsedReceipt.ocrText ?? '[image] ${parsedReceipt.description}',
-          requestId: requestId,
-          defaultSource: 'image',
-        );
-        if (context.mounted) {
-          announceSaved(context, ref, [parsedItem], ids);
-        }
-        refreshLedger(ref);
-      } on ApiException catch (e) {
-        if (context.mounted) {
-          showSmartSpendNotice(context, e.message);
-        }
-      } on Object {
-        if (context.mounted) {
-          showSmartSpendNotice(
-            context,
-            AppLocalizations.of(context).monWeCouldnTSaveIt,
-          );
-        }
-      }
-      break;
-
-    case ReceiptReviewAction.editInComposer:
-      final draft =
-          '${parsedReceipt.amount} ${parsedReceipt.description.isNotEmpty ? parsedReceipt.description : parsedReceipt.category}';
-      ref.read(composerDraftProvider.notifier).put(draft);
-      break;
-
-    case ReceiptReviewAction.discard:
-      break;
-  }
 }
 
 class _ReceiptScanningDialog extends StatefulWidget {

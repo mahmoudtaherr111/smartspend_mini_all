@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -8,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
+import '../limits/limits_api.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -38,6 +40,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
   // Voice recording state
   bool _isRecording = false;
+
+  /// Whether a finger is still on the mic in hold mode. A release that comes while the permission sheet is open or
+  /// the recorder is starting must not leave the microphone on with nothing to send it.
+  bool _holding = false;
+  DateTime? _recordingStartedAt;
+
+  /// The longest single recording the plan accepts, from `ai.getUserLimits`; null when not known yet.
+  int? _maxSeconds;
   int _recordingSeconds = 0;
   double _currentAmplitude = 0.0;
   StreamSubscription<double>? _amplitudeSub;
@@ -96,6 +106,24 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       return;
     }
 
+    // The plan's voice seconds, known before anything is recorded: a month used up says so before the person speaks.
+    final voice = ref.read(userLimitsProvider).value?.voice;
+    unawaited(
+      ref.read(userLimitsProvider.future).then((_) {}, onError: (_) {}),
+    );
+    if (voice != null && voice.isExhausted) {
+      await showUpgradePromptSheet(
+        context: context,
+        reason: UpgradeLimitReason.voiceSeconds,
+      );
+      return;
+    }
+    _maxSeconds = voice == null || voice.maxPerRequest <= 0
+        ? null
+        : (voice.isUnlimited
+              ? voice.maxPerRequest
+              : voice.maxPerRequest.clamp(1, voice.remaining));
+
     final recorder = ref.read(audioRecorderServiceProvider);
     final hasPerm = await recorder.hasPermission();
     if (!hasPerm) {
@@ -111,6 +139,13 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     try {
       await recorder.startRecording();
+      if (!mounted || (!ref.read(tapToRecordModeProvider) && !_holding)) {
+        // Released before the microphone was ready (often the first time, while the permission was asked).
+        await recorder.cancelRecording();
+        if (mounted) _tell(_l10n.monHoldTheMicToRecord);
+        return;
+      }
+      _recordingStartedAt = clock.now();
       await _amplitudeSub?.cancel();
       _amplitudeSub = recorder.amplitudeStream.listen((amp) {
         if (mounted) setState(() => _currentAmplitude = amp);
@@ -118,7 +153,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       _recordingSeconds = 0;
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (mounted) setState(() => _recordingSeconds = timer.tick);
+        if (!mounted) return;
+        setState(() => _recordingSeconds = timer.tick);
+        final max = _maxSeconds;
+        if (max != null && timer.tick >= max) {
+          // The server refuses a longer recording, so it is sent at the limit instead of being lost.
+          _tell(_l10n.monRecordingStoppedAtLimit);
+          unawaited(_stopAndProcessVoice());
+        }
       });
       unawaited(SmartSpendHaptics.selection());
       setState(() {
@@ -149,7 +191,22 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
   Future<void> _stopAndProcessVoice() async {
     if (!_isRecording) return;
     _recordTimer?.cancel();
-    final duration = _recordingSeconds;
+    final startedAt = _recordingStartedAt ?? clock.now();
+    final elapsed = clock.now().difference(startedAt);
+    if (elapsed < const Duration(seconds: 1)) {
+      // A tap held for a moment: nothing worth paying to transcribe, and the server refuses it as a bad length.
+      setState(() {
+        _isRecording = false;
+        _recordingSeconds = 0;
+        _currentAmplitude = 0.0;
+      });
+      unawaited(_amplitudeSub?.cancel());
+      await ref.read(audioRecorderServiceProvider).cancelRecording();
+      _tell(_l10n.monHoldLonger);
+      return;
+    }
+    // Whole seconds started, as the server bills them.
+    final duration = (elapsed.inMilliseconds / 1000).ceil();
     setState(() {
       _isRecording = false;
       _recordingSeconds = 0;
@@ -177,7 +234,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         Future<ParseResult> send() => api.parseVoice(
           audioBase64: result.audioBase64,
           mimeType: result.mimeType,
-          durationSeconds: duration > 0 ? duration : result.durationSeconds,
+          durationSeconds: duration,
           businessMode: isBiz ? true : null,
           requestId: requestId,
         );
@@ -222,6 +279,12 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     }
 
     if (outcome != null) await _finish(outcome, isVoice: true);
+  }
+
+  /// A receipt ends like a voice note: the same review card, and nothing typed to put back in the box.
+  Future<void> _startReceipt() async {
+    final outcome = await startReceiptIntake(context: context, ref: ref);
+    if (outcome != null && mounted) await _finish(outcome, isVoice: true);
   }
 
   Future<void> _submit() async {
@@ -466,8 +529,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
                       tooltip: _l10n.monPhotographAReceipt,
                       onPressed: _busy
                           ? null
-                          : () =>
-                                startReceiptIntake(context: context, ref: ref),
+                          : () => unawaited(_startReceipt()),
                       icon: Icon(
                         Icons.camera_alt_outlined,
                         color: colors.foreground,
@@ -534,7 +596,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           ),
           const SizedBox(width: SmartSpendSpacing.xs),
           Text(
-            '00:${_recordingSeconds.toString().padLeft(2, '0')}',
+            '${(_recordingSeconds ~/ 60).toString().padLeft(2, '0')}:${(_recordingSeconds % 60).toString().padLeft(2, '0')}',
             style: Theme.of(context).textTheme.titleSmall!
                 .copyWith(color: colors.foreground),
           ),
@@ -629,19 +691,22 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           onLongPressStart: isTapToRecord
               ? null
               : (details) {
+                  _holding = true;
                   unawaited(_startVoiceRecording());
                 },
           onLongPressEnd: isTapToRecord
               ? null
               : (details) {
+                  _holding = false;
                   unawaited(_stopAndProcessVoice());
                 },
           onLongPressUp: isTapToRecord
               ? null
               : () {
+                  _holding = false;
                   unawaited(_stopAndProcessVoice());
                 },
-          onLongPressCancel: isTapToRecord ? null : () {},
+          onLongPressCancel: isTapToRecord ? null : () => _holding = false,
           onLongPressMoveUpdate: isTapToRecord
               ? null
               : (details) {
