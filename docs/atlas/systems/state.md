@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 81 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 83 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -14,13 +14,13 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-11-29 1b68638c | 2026-11-29 1b68638c | 8 | — | — | 5 | 1 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-11-30 f7ac8a01 | 2026-11-30 f7ac8a01 | 10 | — | — | 4 | 2 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-11-29 b892328a | 2026-11-29 b892328a | 6 | — | — | 2 | 2 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-11-29 74b40f09 | 2026-11-29 74b40f09 | 9 | — | 2 | 3 | 3 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-11-30 f7ac8a01 | 2026-11-30 f7ac8a01 | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-11-30 f7ac8a01 | 2026-11-30 f7ac8a01 | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-28 220062fb | 2026-11-28 220062fb | 4 | — | — | 3 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-30 392b2eb4 | 2026-11-30 392b2eb4 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-30 22caa5ff | 2026-11-30 22caa5ff | 11 | — | — | 5 | 5 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-30 f7ac8a01 | 2026-11-30 392b2eb4 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-30 f7ac8a01 | 2026-11-30 f7ac8a01 | 12 | — | 2 | 6 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-11-30 f7ac8a01 | 2026-11-30 392b2eb4 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (81 issue(s))
+## What is waiting (83 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -38,7 +38,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Accounts, sign-in and security** — [docs/systems/accounts.md](../../systems/accounts.md)
 - The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in `localStorage`, so it stops a passer-by and not anyone who can open the browser's tools (`src/lib/biometricAuth.ts`).
 
-### Bugs (3)
+### Bugs (5)
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - With a facts pack, the report prompt ignores the admin's report settings and never includes the personal and family context `generateMonthlyInsights` builds; the model sees the facts, the name, the salary day and the financial month only.
@@ -46,6 +46,10 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
 - The statistics show the "spiky" and "concentrated" behaviours as balanced, and the statistics, the behaviour snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
+
+**AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
+- `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
+- The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
 ### Gaps (52)
 
@@ -73,7 +77,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - The scheduled report describes the Cairo month that ended (`reportMonthFor` in `api/jobs/monthly-report-job.ts`); a report asked for from the app or the admin still names its month explicitly, and nothing re-sends a month whose scheduled run failed.
 - Names answered in the old onboarding questions (children, partner, siblings, parents, regular contacts) after the profile was marked as migrated stay in the profile only, and `getSmartProfile` blanks those lists, so they never became contacts; pet names never were. The questions are no longer asked (people are learned when a name first appears in a message, and managed on the People screen).
-- No `assertAiBudget` check runs before either report model call, and the WhatsApp job records no tokens for the user (`api/AGENTS.md`, rule 5).
 
 **Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
 - The chart's "budget" tab compares the month's spending with the user's budget for all spending (`budget.list`); with none it falls back to the profile's income or the month's income, and with neither it asks the user to make a budget. A user with only category budgets sees the income comparison there.
@@ -116,8 +119,9 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
 - Speech-to-text reports one token count, so its row is priced at the model's text input rate although the input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
 - Nobody has called Claude with a real key from this code yet: the adapter is tested against recorded response shapes, and a call with an invented key reached Anthropic and came back as `auth`.
-- The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of 9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created cache, Claude's mark and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
+- The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of 9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created cache, Claude's mark (direct and behind OpenRouter) and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
 - A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is short by the storage of each cache that exists.
+- The OpenAI reasoning-model fields, OpenRouter's reasoning switch and its retry for a model whose reasoning is mandatory, DeepSeek's thinking switch on `lowThinking`, and the 400 wordings they react to (`reasoning_effort`, `reasoning`) are tested against recorded request and error shapes in `api/lib/llm-router.test.ts` only, not with a real key. A 400 whose wording differs is handled as a refused structure instead.
 
 **Server platform and data** — [docs/systems/platform.md](../../systems/platform.md)
 - The only alert channel is the in-app notification: an admin who opens neither the app nor the console learns nothing, and there is no e-mail or chat channel yet.
@@ -158,7 +162,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
 - `executeAiGateway` — the execution half of the "universal gateway", with its own price-based cost calculation and ledger write — has one caller, the voice call's `think` tool. Elsewhere only its route resolution is used, for example by `api/lib/understanding/routes.ts`.
 - `api/lib/ai-provider-registry.ts` carries a model catalogue with tiers, purposes and prices, "last verified" in a comment, and nothing reads it: `isKnownModel`, `getModelEntry`, `listModels`, `resolveApiKey` and the per-plan defaults have no caller, and only `DEPRECATED_MODEL_MAP` is used. Model defaults live a second time in `api/lib/model-mapper.ts` and a third time in the fixed lists of `admin.getAvailableModels`.
-- The breaker is per process, so during an outage each replica learns on its own that a provider is down.
+- The breaker is per process, so during an outage each replica learns on its own that a provider is down; so is the structure each route was found to accept, so each replica pays its own first refused `json_schema`.
 - The token estimate exists twice with the same formula, in `api/lib/ai-usage-policy.ts` and `api/lib/ai-gateway.ts`, and the burst guard only sees channels that call `recordAiUsageEvent` — the chat, report and voice paths do not. The running token count and its event are written by four copies of the same code (`trackTokens` in `api/ai-router.ts`, `trackAiTokens` in `api/lib/ai-usage-policy.ts`, and one each in `api/image-router.ts` and `api/goals-router.ts`).
 - **Limit.** A model has one place in one order and serves the cross product of its purposes and plans: a model ranked above another is above it in every list both are in, and a model cannot serve one purpose for Free and another for Pro only. The same model id under two connectors is two rows.
 
