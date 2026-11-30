@@ -15,7 +15,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | --- | --- | --- |
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Sends a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
-| Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, shows the server's notice as its answer, and keeps what the server did not take in the App Group queue that the app sends later |
+| Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, shows the server's notice as its answer, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
@@ -39,12 +39,14 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    until a config arrives. Nothing else is judged on the phone. Signals wait encrypted in `CaptureQueue` and are sent
    in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported`. On iOS a
    Shortcuts automation runs `RecordBankMessageIntent` with the SMS (channel `shortcut`), which sends it at once.
-   What the server did not take then (no network, capture closed, a server error) waits in the App Group queue, and
-   iOS runs nothing in the background, so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
+   What the server did not take then (no network, capture closed, a server error) waits in `CaptureSharedStore`
+   (`mobile/packages/bank_capture/ios/`): files excluded from iCloud and computer backups and readable after the first
+   unlock, never `UserDefaults`, and taken out as soon as the server has them. iOS runs nothing in the background,
+   so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
    to the foreground (`SmartSpendApp` and the plugin's `didBecomeActive`) and after capture is connected. Both
    platforms send their build's version in `X-Client-Version`, drop a batch the server refuses as a whole (400, 413)
    instead of sending it forever, and forget the token and the queue when the person signs out; on iOS signing out
-   also forgets a message the App Intent kept for the app while capture was not connected (`pendingSharedText`).
+   also forgets a message the App Intent kept for the app while capture was not connected (the store's hand-off file).
 2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
    iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more) is ignored; the server
    checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,

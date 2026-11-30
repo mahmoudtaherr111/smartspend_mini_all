@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import bank_capture
 
 #if canImport(AppIntents)
 import AppIntents
@@ -10,7 +11,7 @@ import AppIntents
 /// Reads the registered device capture token from the shared Keychain and posts
 /// directly to `POST /api/capture/v1/signals` (`contracts/capture-intake.ts`).
 /// Never exposes a token inside a Shortcut URL. If offline, queues the signal in
-/// App Group storage for `BankCapturePlugin.sendNow()` to flush later.
+/// `CaptureSharedStore` (a file kept out of backups) for `BankCapturePlugin.sendNow()` to flush later.
 @available(iOS 16.0, *)
 struct RecordBankMessageIntent: AppIntent {
   static var title: LocalizedStringResource = "تسجيل رسالة بنك في SmartSpend"
@@ -41,7 +42,6 @@ struct RecordBankMessageIntent: AppIntent {
     static let keychainAccount = "device_token"
     static let baseUrl = "smartspend.capture.baseUrl"
     static let language = "smartspend.capture.language"
-    static let pendingSignals = "smartspend.capture.pendingSignals"
     static let lastCaptureAt = "smartspend.capture.lastCaptureAt"
     static let lastUploadAt = "smartspend.capture.lastUploadAt"
     static let lastError = "smartspend.capture.lastError"
@@ -83,7 +83,7 @@ struct RecordBankMessageIntent: AppIntent {
           let endpoint = URL(string: baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/capture/v1/signals")
     else {
       // Capture device token not yet connected: hand off via ShareBridge so opening the app still processes it.
-      SmartSpendShareBridge.storePendingText(safeText)
+      CaptureSharedStore.storeHandoff(safeText)
       return .result(
         dialog: "حفظنا الرسالة لحد ما تفتح SmartSpend. عشان التسجيل التلقائي يشتغل لوحده، فعّل ربط رسايل البنك من الإعدادات."
       )
@@ -200,24 +200,9 @@ struct RecordBankMessageIntent: AppIntent {
     SecItemDelete(query as CFDictionary)
   }
 
+  /// The message's raw text waits in a file excluded from backups, never in UserDefaults, until the app sends it.
   private static func enqueuePendingSignal(_ signal: [String: Any], defaults: UserDefaults) {
-    var queue = readPendingQueue(defaults: defaults)
-    queue.append(signal)
-    if queue.count > 100 {
-      queue = Array(queue.suffix(100))
-    }
-    if let data = try? JSONSerialization.data(withJSONObject: queue) {
-      defaults.set(data, forKey: StorageKeys.pendingSignals)
-    }
-  }
-
-  private static func readPendingQueue(defaults: UserDefaults) -> [[String: Any]] {
-    guard let data = defaults.data(forKey: StorageKeys.pendingSignals),
-          let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      return []
-    }
-    return parsed
+    CaptureSharedStore.enqueue(signal)
   }
 
   /// The first entry of `results` in a signals answer (`contracts/capture-intake.ts`).

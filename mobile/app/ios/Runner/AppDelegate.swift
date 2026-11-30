@@ -1,45 +1,20 @@
 import Flutter
 import UIKit
+import bank_capture
 import UserNotifications
 
 /// Shared handoff storage between the iOS Share Extension, `smartspend://share?text=...`
-/// URLs, Shortcuts fallback, and Flutter's `SharedTextReceiver` (`com.smartspend.app/share`).
+/// URLs, Shortcuts fallback, and Flutter's `SharedTextReceiver` (`com.smartspend.app/share`). The text can be a bank
+/// message, so it waits in `CaptureSharedStore`, out of every backup, and is deleted once the app reads it.
 enum SmartSpendShareBridge {
-  static let appGroupId = "group.com.smartspend.app"
-  static let pendingSharedTextKey = "pendingSharedText"
   static let channelName = "com.smartspend.app/share"
 
   static func storePendingText(_ rawText: String) {
-    let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return }
-    if let sharedDefaults = UserDefaults(suiteName: appGroupId) {
-      sharedDefaults.set(trimmed, forKey: pendingSharedTextKey)
-    }
-    UserDefaults.standard.set(trimmed, forKey: pendingSharedTextKey)
+    CaptureSharedStore.storeHandoff(rawText)
   }
 
   static func consumePendingText() -> String? {
-    var found: String?
-    if let sharedDefaults = UserDefaults(suiteName: appGroupId),
-       let groupText = sharedDefaults.string(forKey: pendingSharedTextKey)?
-         .trimmingCharacters(in: .whitespacesAndNewlines),
-       !groupText.isEmpty
-    {
-      found = groupText
-      sharedDefaults.removeObject(forKey: pendingSharedTextKey)
-    }
-
-    if let localText = UserDefaults.standard.string(forKey: pendingSharedTextKey)?
-      .trimmingCharacters(in: .whitespacesAndNewlines),
-      !localText.isEmpty
-    {
-      if found == nil {
-        found = localText
-      }
-      UserDefaults.standard.removeObject(forKey: pendingSharedTextKey)
-    }
-
-    return found
+    return CaptureSharedStore.takeHandoff()
   }
 
   /// Extracts shared text from `smartspend://share?text=...` deep links.

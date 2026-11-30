@@ -9,8 +9,8 @@ import UserNotifications
 /// iOS gives no app access to SMS or to other apps' notifications. Messages arrive through a
 /// Shortcuts automation running `RecordBankMessageIntent` (decisions 0022 and 0028).
 /// This plugin stores the device capture token in the Keychain (readable after first unlock,
-/// device-only) and non-secret metadata + offline queue in the shared App Group (`group.com.smartspend.app`)
-/// so the App Intent and the main app stay in sync.
+/// device-only), non-secret metadata in the shared App Group (`group.com.smartspend.app`), and the messages waiting
+/// to be sent in `CaptureSharedStore`, out of every backup, so the App Intent and the main app stay in sync.
 public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
   private enum StorageKeys {
     static let appGroupId = "group.com.smartspend.app"
@@ -19,12 +19,9 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     static let baseUrl = "smartspend.capture.baseUrl"
     static let ownerKey = "smartspend.capture.ownerKey"
     static let language = "smartspend.capture.language"
-    static let pendingSignals = "smartspend.capture.pendingSignals"
     static let lastCaptureAt = "smartspend.capture.lastCaptureAt"
     static let lastUploadAt = "smartspend.capture.lastUploadAt"
     static let lastError = "smartspend.capture.lastError"
-    // Text the App Intent hands to the app while capture is not connected (`SmartSpendShareBridge` in the Runner).
-    static let pendingSharedText = "pendingSharedText"
   }
 
   private let uploadQueue = DispatchQueue(label: "com.smartspend.bank_capture.ios.upload")
@@ -53,7 +50,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     let baseUrl = defaults.string(forKey: StorageKeys.baseUrl)?
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let connected = hasToken && !baseUrl.isEmpty
-    let pending = readPendingSignals(defaults: defaults)
+    let pending = CaptureSharedStore.queued()
     let lastCaptureAt = readOptionalInt64(defaults: defaults, key: StorageKeys.lastCaptureAt)
     let lastUploadAt = readOptionalInt64(defaults: defaults, key: StorageKeys.lastUploadAt)
     let lastError = defaults.string(forKey: StorageKeys.lastError)
@@ -103,7 +100,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     let previousOwner = defaults.string(forKey: StorageKeys.ownerKey)
     if let previousOwner, previousOwner != setup.ownerKey {
       // Account switched: drop signals queued for the previous account (decision 0028).
-      defaults.removeObject(forKey: StorageKeys.pendingSignals)
+      CaptureSharedStore.clearQueue()
       defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
       defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     }
@@ -120,13 +117,12 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     let defaults = sharedDefaults()
     defaults.removeObject(forKey: StorageKeys.baseUrl)
     defaults.removeObject(forKey: StorageKeys.ownerKey)
-    defaults.removeObject(forKey: StorageKeys.pendingSignals)
+    CaptureSharedStore.clearQueue()
     defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
     defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     defaults.removeObject(forKey: StorageKeys.lastError)
     // A message the App Intent kept for the app belongs to the account that is leaving (signing out calls this).
-    defaults.removeObject(forKey: StorageKeys.pendingSharedText)
-    UserDefaults.standard.removeObject(forKey: StorageKeys.pendingSharedText)
+    CaptureSharedStore.clearHandoff()
   }
 
   func setLanguage(language: String) throws {
@@ -159,7 +155,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
   private func flushPendingSignals() {
     guard !isUploading else { return }
     let defaults = sharedDefaults()
-    let pending = readPendingSignals(defaults: defaults)
+    let pending = CaptureSharedStore.queued()
     guard !pending.isEmpty else { return }
 
     guard let token = readDeviceToken(),
@@ -215,7 +211,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200...299).contains(statusCode) {
-          let left = self.removePendingSignals(sentIds, defaults: defaults)
+          let left = CaptureSharedStore.remove(ids: sentIds)
           defaults.set(Int64(Date().timeIntervalSince1970 * 1000), forKey: StorageKeys.lastUploadAt)
           defaults.removeObject(forKey: StorageKeys.lastError)
           if !left.isEmpty {
@@ -239,7 +235,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
 
         if statusCode == 400 || statusCode == 413 {
           // The batch as a whole is not acceptable: drop it rather than send it forever, as Android does.
-          let left = self.removePendingSignals(sentIds, defaults: defaults)
+          let left = CaptureSharedStore.remove(ids: sentIds)
           defaults.set("invalid_request", forKey: StorageKeys.lastError)
           if !left.isEmpty {
             self.uploadQueue.async { [weak self] in
@@ -266,34 +262,6 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     guard defaults.object(forKey: key) != nil else { return nil }
     let value = (defaults.object(forKey: key) as? NSNumber)?.int64Value
     return (value ?? 0) > 0 ? value : nil
-  }
-
-  private func readPendingSignals(defaults: UserDefaults) -> [[String: Any]] {
-    guard let data = defaults.data(forKey: StorageKeys.pendingSignals),
-          let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      return []
-    }
-    return list
-  }
-
-  /// Takes the sent signals out of the queue as it is now: the App Intent may have added to it while a batch was on
-  /// its way. Returns what is left.
-  private func removePendingSignals(_ ids: Set<String>, defaults: UserDefaults) -> [[String: Any]] {
-    let left = readPendingSignals(defaults: defaults).filter { signal in
-      guard let id = signal["id"] as? String else { return true }
-      return !ids.contains(id)
-    }
-    writePendingSignals(left, defaults: defaults)
-    return left
-  }
-
-  private func writePendingSignals(_ list: [[String: Any]], defaults: UserDefaults) {
-    if list.isEmpty {
-      defaults.removeObject(forKey: StorageKeys.pendingSignals)
-    } else if let data = try? JSONSerialization.data(withJSONObject: list) {
-      defaults.set(data, forKey: StorageKeys.pendingSignals)
-    }
   }
 
   private func writeDeviceToken(_ token: String) throws {
