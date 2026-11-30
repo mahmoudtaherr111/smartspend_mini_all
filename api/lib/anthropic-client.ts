@@ -28,6 +28,11 @@ export interface ClaudeRequest {
   baseUrl?: string;
   model: string;
   system?: string;
+  /**
+   * Mark the system prompt for Anthropic's prompt cache (5 minutes, refreshed by every read): the write costs 1.25x
+   * input, each read 0.1x. Worth it only when the same prompt comes back within minutes; the caller decides.
+   */
+  cacheSystem?: boolean;
   messages: ClaudeTurn[];
   /** The longest answer wanted, without thinking; see `maxTokensFor`. */
   maxTokens: number;
@@ -45,6 +50,8 @@ export interface ClaudeResult {
   promptTokens: number;
   /** Input tokens read from Anthropic's prompt cache. */
   cachedTokens: number;
+  /** Input tokens written to Anthropic's prompt cache on this call, billed at 1.25x input. */
+  cacheWriteTokens: number;
   /** Output tokens, thinking excluded. */
   completionTokens: number;
   /** Thinking tokens, billed as output. */
@@ -152,7 +159,9 @@ export async function callClaude(req: ClaudeRequest): Promise<ClaudeResult> {
     {
       model: req.model,
       max_tokens: maxTokensFor(req.model, req.maxTokens),
-      ...(req.system ? { system: req.system } : {}),
+      ...(req.system
+        ? { system: req.cacheSystem ? [{ type: "text" as const, text: req.system, cache_control: { type: "ephemeral" as const } }] : req.system }
+        : {}),
       messages: req.messages.length ? req.messages : [{ role: "user", content: "." }],
       ...(thinking ? { thinking } : {}),
       ...(Object.keys(output).length ? { output_config: output } : {}),
@@ -173,6 +182,7 @@ export async function callClaude(req: ClaudeRequest): Promise<ClaudeResult> {
     model: message.model,
     promptTokens,
     cachedTokens,
+    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
     completionTokens: Math.max(0, usage.output_tokens - reasoningTokens),
     reasoningTokens,
   };

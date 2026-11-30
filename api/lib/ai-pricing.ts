@@ -84,16 +84,23 @@ export interface CallUsage {
   promptTokens: number;
   completionTokens: number;
   cachedTokens?: number;
+  /** Input tokens written to the provider's cache on this call (Claude, GPT-5.6+); part of `promptTokens`. */
+  cacheWriteTokens?: number;
   /** Thinking tokens, when the provider reports them apart from the answer. */
   reasoningTokens?: number;
 }
 
-/** USD for the usage at the given rates; cached input is billed at the cached rate. */
+/** What writing the cache costs against the input rate: Claude's five-minute cache and OpenAI's 30-minute one. */
+export const CACHE_WRITE_MULTIPLIER = 1.25;
+
+/** USD for the usage at the given rates; cached input at the cached rate, input written to a cache at 1.25x input. */
 export function costAtRates(rates: ModelRates, usage: CallUsage): number {
   const cached = Math.min(usage.cachedTokens ?? 0, usage.promptTokens);
-  const input = Math.max(0, usage.promptTokens - cached);
+  const written = Math.min(usage.cacheWriteTokens ?? 0, usage.promptTokens - cached);
+  const input = Math.max(0, usage.promptTokens - cached - written);
   const output = usage.completionTokens + (usage.reasoningTokens ?? 0);
-  return Number(((input * rates.input + cached * rates.cached + output * rates.output) / 1_000_000).toFixed(8));
+  const usd = input * rates.input + cached * rates.cached + written * rates.input * CACHE_WRITE_MULTIPLIER + output * rates.output;
+  return Number((usd / 1_000_000).toFixed(8));
 }
 
 export interface CallCost {

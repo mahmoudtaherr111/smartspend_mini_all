@@ -4,13 +4,13 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 79 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 81 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-11-29 a4d94e5b | 2026-11-29 a4d94e5b | **none** | — | — | 2 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-11-30 22caa5ff | 2026-11-30 22caa5ff | **none** | — | — | 2 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-11-29 1b68638c | 2026-11-29 1b68638c | 8 | — | — | 5 | 1 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-11-29 26f8bf03 | 2026-11-29 26f8bf03 | 10 | — | — | 4 | 2 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-11-29 b892328a | 2026-11-29 b892328a | 6 | — | — | 2 | 2 |
@@ -19,9 +19,9 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-28 220062fb | 2026-11-28 220062fb | 4 | — | — | 3 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-29 a4d94e5b | 2026-11-29 a4d94e5b | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-29 a4d94e5b | 2026-11-29 a4d94e5b | 10 | — | — | 3 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-11-29 a4d94e5b | 2026-11-29 a4d94e5b | 5 | — | — | 1 | 7 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-30 22caa5ff | 2026-11-30 22caa5ff | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-30 22caa5ff | 2026-11-30 22caa5ff | 11 | — | — | 5 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-11-30 22caa5ff | 2026-11-30 22caa5ff | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (4 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (79 issue(s))
+## What is waiting (81 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -47,7 +47,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
 - The statistics show the "spiky" and "concentrated" behaviours as balanced, and the statistics, the behaviour snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
 
-### Gaps (50)
+### Gaps (52)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -116,6 +116,8 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
 - Speech-to-text reports one token count, so its row is priced at the model's text input rate although the input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
 - Nobody has called Claude with a real key from this code yet: the adapter is tested against recorded response shapes, and a call with an invented key reached Anthropic and came back as `auth`.
+- The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of 9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created cache, Claude's mark and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
+- A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is short by the storage of each cache that exists.
 
 **Server platform and data** — [docs/systems/platform.md](../../systems/platform.md)
 - The only alert channel is the in-app notification: an admin who opens neither the app nor the console learns nothing, and there is no e-mail or chat channel yet.

@@ -25,6 +25,7 @@ import { db } from "./queries/connection";
 import { classificationLogs, authChallenges } from "../db/schema";
 import { lt } from "drizzle-orm";
 import { installProviderHealthReporter } from "./lib/provider-health";
+import { installPromptCache } from "./lib/prompt-cache";
 import { refreshGatewayCache } from "./lib/ai-gateway";
 import { purgeExpiredPhoneChallenges } from "./services/phone-challenge";
 import { purgeExpiredSessions } from "./lib/access-control";
@@ -291,6 +292,7 @@ import { getRedisClient, getCacheRuntimeStatus } from "./lib/redis-client";
 })();
 
 installProviderHealthReporter();
+installPromptCache();
 
 // Loading the providers is what moves their keys to the current secret (api/lib/provider-key-crypto.ts), so
 // doing it at boot makes a deploy with a new AI_GATEWAY_SECRET enough, without waiting for a model call.

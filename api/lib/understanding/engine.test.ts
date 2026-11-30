@@ -9,6 +9,7 @@ import {
   businessCategoryOf,
   outputTokensFor,
   policyFromSettings,
+  promptCacheOf,
   routesAfter,
   understand,
   UnderstandingUnavailableError,
@@ -273,6 +274,14 @@ describe("understand", () => {
 });
 
 describe("the engine's helpers", () => {
+  it("asks for the prompt cache unless the admin turned it off, after the admin's count of recordings an hour", () => {
+    expect(promptCacheOf({})).toEqual({ promptCache: { minPerHour: 10 } });
+    expect(promptCacheOf({ understanding_prompt_cache_min_per_hour: "0" })).toEqual({ promptCache: { minPerHour: 0 } });
+    expect(promptCacheOf({ understanding_prompt_cache_min_per_hour: "25" })).toEqual({ promptCache: { minPerHour: 25 } });
+    expect(promptCacheOf({ understanding_prompt_cache_min_per_hour: "abc" })).toEqual({ promptCache: { minPerHour: 10 } });
+    expect(promptCacheOf({ understanding_prompt_cache: "false" })).toEqual({});
+  });
+
   it("sizes the reply by the numbers in the sentence, under both ceilings", () => {
     expect(outputTokensFor("دفعت 300 نت")).toBe(350);
     expect(outputTokensFor("دفعت 300 نت", 100)).toBe(100);

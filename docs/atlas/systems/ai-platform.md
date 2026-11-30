@@ -80,7 +80,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-governance` — AI usage and cost governance | Per-plan token limits and per-request caps, burst counting, AI cost metrics and the admin cost overview, and the check of model-written numbers against facts. | 4 |
-| `ai-providers` — AI provider access | Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own. | 17 |
+| `ai-providers` — AI provider access | Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own. | 18 |
 
 ## API procedures
 
@@ -140,7 +140,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>23 files and declarations</summary>
+<details><summary>24 files and declarations</summary>
 
 - `api/ai-router.ts#ai.getUserLimits`
 - `api/ai-router.ts#rest-of-file`
@@ -160,6 +160,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/llm-router.ts`
 - `api/lib/model-mapper.ts`
 - `api/lib/nvidia-client.ts`
+- `api/lib/prompt-cache.ts`
 - `api/lib/provider-health.ts`
 - `api/lib/provider-key-crypto.ts`
 - `api/lib/speech-routes.ts`

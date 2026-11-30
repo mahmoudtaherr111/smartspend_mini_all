@@ -132,7 +132,11 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   (`adminConsole.supportTeam`). Assignments live in `support_assignments` (migration 0049) apart from the ticket, so
   tickets read and write as before until it is applied; the page then hides the assignment controls.
 - «التصنيف وسببه» carries «إعدادات الفهم»: the auto-save, review and model thresholds and the three local steps of the
-  parser. «الفلوس» carries the dollar rate the AI cost's EGP column uses (`usd_to_egp_rate`).
+  parser, the length of the reader's instructions (`understanding_prompt_detail`, full or compact), and their prompt
+  cache: the switch (`understanding_prompt_cache`), the recordings an hour from which a cache that costs to keep or
+  write is used (`understanding_prompt_cache_min_per_hour`, 0 from the first), and each model's share of recording
+  input billed at the cached rate over the last 24 hours (`adminConsole.promptCache`,
+  [AI providers](ai-platform.md#prompt-caching)). «الفلوس» carries the dollar rate the AI cost's EGP column uses (`usd_to_egp_rate`).
 - Pages load on demand (`React.lazy` in `admin/src/App.tsx`), and the console's Tailwind (`admin/tailwind.config.cjs`)
   scans only `admin/`: the first load is a 193 kB script and a 37 kB stylesheet instead of 460 kB and 219 kB.
 - No screen of the previous console is mounted any more: `admin/` imports nothing from `src/`, and

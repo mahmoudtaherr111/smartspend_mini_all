@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claudeTurns, maxTokensFor, thinkingFor, toClaudeSchema } from "./anthropic-client";
-import { executeLlmChain, resetCircuitBreakers, setHealthReporter, type LlmRoute } from "./llm-router";
+import { executeLlmChain, resetCircuitBreakers, setHealthReporter, setPromptCacheStore, type LlmRoute } from "./llm-router";
 
 let keyCounter = 0;
 /** A fresh key per route, so each test gets its own SDK client built over the mocked fetch. */
@@ -165,5 +165,35 @@ describe("Claude through the model router", () => {
 
     expect(res.degradedSchema).toBe(true);
     expect(requestBody(fetchMock, 1).output_config).toBeUndefined();
+  });
+});
+
+describe("Claude's prompt cache", () => {
+  beforeEach(() => {
+    resetCircuitBreakers();
+    setHealthReporter(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setPromptCacheStore(null);
+  });
+
+  const store = (busy: boolean) => ({ busy: vi.fn(async () => busy), nameFor: vi.fn(async () => null), forget: vi.fn(async () => {}) });
+
+  it("marks the instructions for the cache once the prompt is busy, and counts what the write cost", async () => {
+    setPromptCacheStore(store(true));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(200, message({
+      usage: { input_tokens: 30, output_tokens: 6, cache_read_input_tokens: 0, cache_creation_input_tokens: 11_000 },
+    })));
+    const res = await executeLlmChain([claude()], { ...req, promptCache: { minPerHour: 10 } });
+    expect(requestBody(fetchMock).system).toEqual([{ type: "text", text: "classify", cache_control: { type: "ephemeral" } }]);
+    expect(res.attempts[0]).toMatchObject({ promptTokens: 11_030, cachedTokens: 0, cacheWriteTokens: 11_000 });
+  });
+
+  it("sends the instructions plain while the prompt is quiet, so no call pays for a write nobody reads", async () => {
+    setPromptCacheStore(store(false));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(200, message()));
+    await executeLlmChain([claude()], { ...req, promptCache: { minPerHour: 10 } });
+    expect(requestBody(fetchMock).system).toBe("classify");
   });
 });

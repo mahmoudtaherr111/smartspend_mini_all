@@ -248,9 +248,9 @@ describe("helpers", () => {
   });
 
   it("estimates cost from the published rate, cached tokens at the cached price", () => {
-    // gemini-3.1-flash-lite: input 0.25, output 1.5, cached 0.0125 per million.
+    // gemini-3.1-flash-lite: input 0.25, output 1.5, cached 0.025 per million.
     const cost = estimateCostUsd("gemini-3.1-flash-lite", { prompt: 1_000_000, completion: 1_000_000, cached: 400_000 });
-    expect(cost).toBeCloseTo(0.6 * 0.25 + 0.4 * 0.0125 + 1.5, 6);
+    expect(cost).toBeCloseTo(0.6 * 0.25 + 0.4 * 0.025 + 1.5, 6);
     expect(estimateCostUsd("no-such-model", { prompt: 1, completion: 1, cached: 0 })).toBeNull();
   });
 });

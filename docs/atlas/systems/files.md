@@ -141,6 +141,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/pipeline-person.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/plan-catalog.ts` | [billing](billing.md) |
 | `api/lib/post-classifier-verifier.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/prompt-cache.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/provider-health.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/provider-key-crypto.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/rate-limit.ts` | [accounts](accounts.md) |

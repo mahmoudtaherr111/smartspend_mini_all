@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gt, gte, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { promptCacheBreakEvenPerHour } from "../contracts/ai-models";
 import { BILLING_PLANS } from "../contracts/plans";
 import {
   aiTokenLedgers,
@@ -17,7 +18,7 @@ import {
   userAnalytics,
   users,
 } from "../db/schema";
-import { ledgerTotalCostUsdSince } from "./lib/ai-ledger";
+import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
@@ -721,6 +722,16 @@ export const adminConsoleRouter = router({
         [plan, recordingLimits(settings, { id: 0, type: "local", plan })])) as Record<(typeof plans)[number], ReturnType<typeof recordingLimits>>,
       measured,
     };
+  }),
+
+  /**
+   * Whether the reader's instructions are being billed at each provider's cached rate: per model, the recording calls
+   * of the last 24 hours, their input tokens and how many of those were served from a cache, and for a model whose
+   * cache is paid by the hour (Gemini) the recordings an hour from which it costs less than its storage.
+   */
+  promptCache: adminProcedure.query(async () => {
+    const models = await cachedInputShareSince("parse", new Date(Date.now() - 86_400_000));
+    return models.slice(0, 5).map((row) => ({ ...row, breakEvenPerHour: promptCacheBreakEvenPerHour(row.model) }));
   }),
 
   settingsCatalog: adminProcedure.query(() =>

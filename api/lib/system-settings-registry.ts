@@ -208,6 +208,11 @@ export const SETTINGS: SettingDef[] = [
   // "compact" sends a shorter prompt (subcategory ids without their wording, fewer examples) for provider tiers
   // with a small tokens-per-minute allowance; "full" is the default.
   { key: "understanding_prompt_detail", default: "full" },
+  // Have every provider bill the reader's instructions at its cached rate ("false" turns it off). A cache that costs
+  // something to keep or write (Gemini, Claude, GPT-5.6+) is used once there are this many recordings an hour (0: from
+  // the first). See `promptCache` in api/lib/llm-router.ts and api/lib/prompt-cache.ts.
+  { key: "understanding_prompt_cache", default: "true" },
+  { key: "understanding_prompt_cache_min_per_hour", default: "10" },
 
   // ── Prompt settings ──
   { key: "ai_response_length", default: "medium" },

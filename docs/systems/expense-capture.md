@@ -103,6 +103,10 @@ the reading. The accounting movement and the spending purpose are independent fi
 `understanding_prompt_detail=compact` sends a shorter system prompt (subcategory ids without their wording, fewer
 examples) and, beside the sentence, only the guide lines whose usual wording appears in it
 (`api/lib/understanding/prompt.ts#hintsFor`), so the system prompt stays the same for everyone. The policy and guard limits are the `understanding_*` settings.
+Because the system prompt is the same on every call, the engine asks each provider to bill it at its cached rate
+(`promptCacheOf` in `api/lib/understanding/engine.ts`, from `understanding_prompt_cache` and
+`understanding_prompt_cache_min_per_hour`; how each provider does it is in [AI providers](ai-platform.md#prompt-caching)).
+Anything per request belongs in the user prompt: putting it in the system prompt turns the caching off.
 
 Tests: `api/lib/understanding/understanding-core.test.ts`, `api/lib/understanding/engine.test.ts`,
 `api/lib/understanding/context.test.ts`, `api/lib/understanding/routes.test.ts`, `api/services/recording/items.test.ts`,

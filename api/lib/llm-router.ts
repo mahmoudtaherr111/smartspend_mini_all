@@ -21,6 +21,7 @@
  * Deliberately not here: prompt building, taxonomy, parsing, or anything that knows what
  * a transaction is. This file moves strings to a provider and back.
  */
+import { createHash } from "node:crypto";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { Anthropic, callClaude, type ClaudeResult } from "./anthropic-client";
 
@@ -103,6 +104,83 @@ export interface LlmRequest {
    * reliability feature. Called once per route, so it should be cheap or memoized.
    */
   promptFor?: (route: LlmRoute) => { systemPrompt: string; userPrompt: string };
+  /**
+   * `systemPrompt` is the same on every call: have each provider bill it at its cached rate, in its own way.
+   *   - Gemini: an explicit context cache (`prompt-cache.ts`), since its own caching hits only when it happens to.
+   *   - Claude: a `cache_control` mark on the system block. Writing the cache costs 1.25x input, reading it 0.1x.
+   *   - OpenAI GPT-5.6 and later: explicit mode with a breakpoint after the system message, so only the shared part is
+   *     written (1.25x) and never the sentence; without a breakpoint nothing is written or cached.
+   *   - Older OpenAI models: caching is automatic and free to write; a stable `prompt_cache_key` routes calls with this
+   *     prompt to the same cache.
+   *   - DeepSeek and the other compatible hosts cache a repeated prefix on their own; nothing is sent.
+   * Where a cache costs something to keep or to write, it is used only once the last hour had `minPerHour` calls with
+   * this prompt (counted across servers; 0 is from the first call). A cache that cannot be had never fails the call.
+   */
+  promptCache?: { minPerHour: number };
+}
+
+/** Where the routes learn whether this prompt is busy enough to cache, and Gemini's cache name. Installed at boot. */
+export interface PromptCacheStore {
+  /** Counts this call and says whether the last hour had at least `minPerHour` calls with this prompt. */
+  busy(input: { apiKey: string; model: string; systemPrompt: string; minPerHour: number }): Promise<boolean>;
+  /** Gemini: the cache to send, or null to send the prompt itself (and possibly start creating one for later calls). */
+  nameFor(input: { apiKey: string; model: string; systemPrompt: string; minPerHour: number }): Promise<string | null>;
+  /** Gemini no longer knows this cache: stop handing it out. */
+  forget(input: { apiKey: string; model: string; systemPrompt: string }): Promise<void>;
+}
+
+let promptCacheStore: PromptCacheStore | null = null;
+
+export function setPromptCacheStore(store: PromptCacheStore | null): void {
+  promptCacheStore = store;
+}
+
+/** Looking a cache up must never slow a recording down: past this, the call goes without it. */
+const PROMPT_CACHE_LOOKUP_MS = 250;
+
+type PromptCacheInput = { apiKey: string; model: string; systemPrompt: string; minPerHour: number };
+
+async function askPromptCache<T>(route: LlmRoute, req: LlmRequest, fallback: T, ask: (store: PromptCacheStore, input: PromptCacheInput) => Promise<T>): Promise<T> {
+  const store = promptCacheStore;
+  if (!store || !req.promptCache || !req.systemPrompt) return fallback;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      ask(store, { apiKey: route.apiKey, model: route.model, systemPrompt: req.systemPrompt, minPerHour: req.promptCache.minPerHour }),
+      new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), PROMPT_CACHE_LOOKUP_MS); }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const promptCacheFor = (route: LlmRoute, req: LlmRequest) =>
+  askPromptCache<string | null>(route, req, null, (store, input) => store.nameFor(input));
+
+const promptCacheBusy = (route: LlmRoute, req: LlmRequest) =>
+  askPromptCache(route, req, false, (store, input) => store.busy(input));
+
+/** The same key for every call with this prompt, so OpenAI routes them to the same cache. Names no user. */
+export function promptCacheKey(systemPrompt: string): string {
+  return `ss-${createHash("sha256").update(systemPrompt).digest("hex").slice(0, 24)}`;
+}
+
+/** OpenAI's models with explicit cache breakpoints: GPT-5.6 and later. */
+export function hasCacheBreakpoints(model: string): boolean {
+  const match = /^gpt-(\d+)(?:\.(\d+))?/.exec(model.toLowerCase());
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2] ?? 0);
+  return major > 5 || (major === 5 && minor >= 6);
+}
+
+/** Gemini refused the cache itself (expired, deleted, another key's): the same call without it can still succeed. */
+function isPromptCacheFailure(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  const message = String((err as Error | null)?.message ?? "");
+  return status === 404 || /cached.?content/i.test(message);
 }
 
 export type FailureKind =
@@ -143,6 +221,8 @@ export interface LlmAttempt {
   completionTokens?: number;
   /** Prompt tokens the provider served from its own cache. Not new spend. */
   cachedTokens?: number;
+  /** Prompt tokens written to the provider's cache on this call, billed above the input rate (Claude, GPT-5.6+). */
+  cacheWriteTokens?: number;
   totalTokens?: number;
   /** Verbatim from the provider: "stop", "length", "content_filter", … */
   finishReason?: string;
@@ -395,6 +475,7 @@ interface Usage {
   completionTokens: number;
   cachedTokens: number;
   totalTokens: number;
+  cacheWriteTokens?: number;
 }
 
 const NO_USAGE: Usage = {
@@ -475,6 +556,24 @@ function hostOf(baseUrl: string): string {
 }
 
 /**
+ * OpenAI's cache fields for this call. GPT-5.6 and later: explicit mode, with a breakpoint after the system message
+ * only when this prompt is busy enough that the 1.25x write is read back; otherwise nothing is written. Older models
+ * cache on their own for free, and a stable key keeps calls with this prompt on the same cache.
+ */
+async function openAiCacheFields(route: LlmRoute, req: LlmRequest): Promise<Record<string, unknown>> {
+  const key = promptCacheKey(req.systemPrompt);
+  if (!hasCacheBreakpoints(route.model)) return { prompt_cache_key: key };
+  const fields: Record<string, unknown> = { prompt_cache_key: key, prompt_cache_options: { mode: "explicit" } };
+  if (await promptCacheBusy(route, req)) {
+    fields.messages = [
+      { role: "system", content: [{ type: "text", text: req.systemPrompt, prompt_cache_breakpoint: { mode: "explicit" } }] },
+      { role: "user", content: req.userPrompt },
+    ];
+  }
+  return fields;
+}
+
+/**
  * OpenAI-compatible: OpenRouter, DeepSeek, Groq, Fireworks, NVIDIA, Together, Ollama,
  * and whatever the admin adds next — the protocol is the same and only `baseUrl` differs.
  * That is the entire reason a new provider needs no code.
@@ -494,6 +593,11 @@ async function callOpenAICompatible(
     max_tokens: req.maxOutputTokens,
     temperature: req.temperature ?? 0.1,
   };
+  // Only OpenAI's own host takes these fields; a strict compatible host answers 400 to a field it does not know.
+  const cacheFields = req.promptCache && hostOf(route.baseUrl) === "api.openai.com"
+    ? await openAiCacheFields(route, req)
+    : null;
+  if (cacheFields) Object.assign(body, cacheFields);
 
   if (withSchema && req.schema) {
     body.response_format = {
@@ -529,7 +633,7 @@ async function callOpenAICompatible(
     withTimeout(work, Math.max(1, callDeadline - Date.now()), route.slug);
 
   try {
-    const res = await fetch(url, {
+    const post = () => fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -539,6 +643,23 @@ async function callOpenAICompatible(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+    let res = await post();
+
+    if (!res.ok && res.status === 400 && cacheFields) {
+      // A model that refuses the cache fields can still answer the call without them.
+      const detail = await bounded(res.text()).catch(() => "");
+      if (/prompt_cache/i.test(detail)) {
+        delete body.prompt_cache_key;
+        delete body.prompt_cache_options;
+        body.messages = [
+          { role: "system", content: req.systemPrompt },
+          { role: "user", content: req.userPrompt },
+        ];
+        res = await post();
+      } else {
+        res = new Response(detail, { status: res.status, headers: res.headers });
+      }
+    }
 
     if (!res.ok) {
       const detail = await bounded(res.text()).catch(() => "");
@@ -557,7 +678,9 @@ async function callOpenAICompatible(
         prompt_tokens?: number;
         completion_tokens?: number;
         total_tokens?: number;
-        prompt_tokens_details?: { cached_tokens?: number };
+        prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+        /** DeepSeek's own name for the part of `prompt_tokens` served from its cache. */
+        prompt_cache_hit_tokens?: number;
       };
     };
 
@@ -566,8 +689,9 @@ async function callOpenAICompatible(
     const usage: Usage = {
       promptTokens,
       completionTokens,
-      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens || 0,
+      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens || data.usage?.prompt_cache_hit_tokens || 0,
       totalTokens: data.usage?.total_tokens || promptTokens + completionTokens,
+      ...(data.usage?.prompt_tokens_details?.cache_write_tokens ? { cacheWriteTokens: data.usage.prompt_tokens_details.cache_write_tokens } : {}),
     };
 
     const choice = data.choices?.[0];
@@ -617,29 +741,43 @@ async function callGemini(
 ): Promise<AdapterResult> {
   const genAI = new GoogleGenerativeAI(route.apiKey);
   const thinkingLevel = req.lowThinking === "minimal" && /^gemini-3\.1-flash-lite(?:-|$)/.test(route.model) ? "MINIMAL" : "LOW";
-  const modelFor = (lowThinking: boolean) =>
-    genAI.getGenerativeModel({
-      model: route.model,
-      systemInstruction: req.systemPrompt,
-      generationConfig: {
-        temperature: req.temperature ?? 0.1,
-        // The budget used to be advisory here and enforced everywhere else: this path set
-        // no output cap at all, so the "384 tokens for free plan" ceiling was fiction on
-        // the default provider.
-        maxOutputTokens: req.maxOutputTokens,
-        responseMimeType: "application/json",
-        ...(withSchema && req.schema ? { responseSchema: toGeminiSchema(req.schema) as never } : {}),
-        ...(lowThinking ? ({ thinkingConfig: { thinkingLevel } } as Record<string, unknown>) : {}),
-      },
-    });
-  const wantsLowThinking = Boolean(req.lowThinking) && /^gemini-3/.test(route.model);
   // `req.timeoutMs` first: the chain narrows it to whatever is left of the trip budget,
   // and a per-route ceiling that outlives the trip is not a ceiling.
   const timeout = Math.min(route.timeoutMs ?? Infinity, req.timeoutMs ?? 30_000);
+  const startedAt = Date.now();
+  let cacheName = await promptCacheFor(route, req);
+  const modelFor = (lowThinking: boolean) => {
+    const generationConfig = {
+      temperature: req.temperature ?? 0.1,
+      // The budget used to be advisory here and enforced everywhere else: this path set
+      // no output cap at all, so the "384 tokens for free plan" ceiling was fiction on
+      // the default provider.
+      maxOutputTokens: req.maxOutputTokens,
+      responseMimeType: "application/json",
+      ...(withSchema && req.schema ? { responseSchema: toGeminiSchema(req.schema) as never } : {}),
+      ...(lowThinking ? ({ thinkingConfig: { thinkingLevel } } as Record<string, unknown>) : {}),
+    };
+    // A cached call carries no system instruction of its own: the cache holds it, and Gemini refuses both.
+    return cacheName
+      ? genAI.getGenerativeModelFromCachedContent({ name: cacheName, model: route.model, contents: [] }, { generationConfig })
+      : genAI.getGenerativeModel({ model: route.model, systemInstruction: req.systemPrompt, generationConfig });
+  };
+  const wantsLowThinking = Boolean(req.lowThinking) && /^gemini-3/.test(route.model);
+  const send = async (lowThinking: boolean) => {
+    const left = () => Math.max(1, timeout - (Date.now() - startedAt));
+    try {
+      return await withTimeout(modelFor(lowThinking).generateContent(req.userPrompt), left(), route.slug);
+    } catch (err) {
+      if (!cacheName || !isPromptCacheFailure(err)) throw err;
+      void promptCacheStore?.forget({ apiKey: route.apiKey, model: route.model, systemPrompt: req.systemPrompt }).catch(() => {});
+      cacheName = null;
+      return withTimeout(modelFor(lowThinking).generateContent(req.userPrompt), left(), route.slug);
+    }
+  };
 
-  let result: Awaited<ReturnType<ReturnType<typeof modelFor>["generateContent"]>>;
+  let result: Awaited<ReturnType<typeof send>>;
   try {
-    result = await withTimeout(modelFor(wantsLowThinking).generateContent(req.userPrompt), timeout, route.slug);
+    result = await send(wantsLowThinking);
   } catch (err) {
     const refusedThinking = wantsLowThinking && /thinking/i.test((err as Error)?.message || "");
     if (!refusedThinking) {
@@ -647,7 +785,7 @@ async function callGemini(
       throw new ProviderError(kind, message);
     }
     try {
-      result = await withTimeout(modelFor(false).generateContent(req.userPrompt), timeout, route.slug);
+      result = await send(false);
     } catch (retryErr) {
       const { kind, message } = classifyThrownError(retryErr);
       throw new ProviderError(kind, message);
@@ -725,6 +863,7 @@ async function callAnthropic(
         baseUrl: route.baseUrl,
         model: route.model,
         system: req.systemPrompt,
+        cacheSystem: Boolean(req.promptCache) && await promptCacheBusy(route, req),
         messages: [{ role: "user", content: req.userPrompt }],
         maxTokens: req.maxOutputTokens,
         ...(withSchema && req.schema ? { schema: req.schema } : {}),
@@ -743,6 +882,7 @@ async function callAnthropic(
     completionTokens: result.completionTokens + result.reasoningTokens,
     cachedTokens: result.cachedTokens,
     totalTokens: result.promptTokens + result.completionTokens + result.reasoningTokens,
+    ...(result.cacheWriteTokens ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
   };
   const finishReason = result.stopReason ?? undefined;
   if (finishReason === "max_tokens" || finishReason === "model_context_window_exceeded") {
@@ -970,6 +1110,7 @@ export async function executeLlmChain(
           completionTokens: result.completionTokens,
           cachedTokens: result.cachedTokens,
           totalTokens: result.totalTokens,
+          ...(result.cacheWriteTokens ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
         };
         bill(usage);
         attempts.push({

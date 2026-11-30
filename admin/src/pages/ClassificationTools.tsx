@@ -181,9 +181,63 @@ export function ParserSettings() {
                 </li>
               ))}
             </ul>
+            <PromptSettings formData={formData} updateField={updateField} />
           </div>
         )}
       </SettingsEditor>
     </details>
+  );
+}
+
+const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+
+/** The reader's instructions: how long they are, and whether each provider bills them at its cached rate. */
+function PromptSettings({ formData, updateField }: { formData: Record<string, string>; updateField: (key: string, value: string) => void }) {
+  const status = trpc.adminConsole.promptCache.useQuery();
+  const cacheOn = formData.understanding_prompt_cache !== "false";
+  const models = status.data ?? [];
+  const gemini = models.find((row) => row.breakEvenPerHour);
+  return (
+    <div className="space-y-3 border-t pt-3 md:col-span-2">
+      <label className="block space-y-1 text-sm">
+        <span className="font-semibold">طول التعليمات</span>
+        <select aria-label="طول التعليمات" className="h-9 rounded-md border bg-background px-2 text-sm"
+          value={formData.understanding_prompt_detail === "compact" ? "compact" : "full"}
+          onChange={(e) => updateField("understanding_prompt_detail", e.target.value)}>
+          <option value="full">كاملة</option>
+          <option value="compact">مختصرة</option>
+        </select>
+        <span className="block text-xs text-muted-foreground">المختصرة من غير شرح الفئات الفرعية وبأمثلة أقل، للمزوّد اللي حدّه في الدقيقة صغير. الاتنين لسه ماتقاسوش على نفس الجمل.</span>
+      </label>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <div className="text-sm font-semibold">كاش التعليمات</div>
+          <div className="text-xs text-muted-foreground">التعليمات واحدة في كل تسجيل، فكل مزوّد بيحسبها بسعر الكاش بطريقته: Gemini بنعمله كاش بيتخزن ساعة، وClaude وGPT‑5.6 وأحدث بنعلّم التعليمات للكاش (الكتابة بـ1.25 من السعر)، وGPT الأقدم وDeepSeek بيعملوا الكاش لوحدهم من غير تكلفة كتابة.</div>
+        </div>
+        <Switch checked={cacheOn} aria-label="كاش التعليمات" onCheckedChange={(on) => updateField("understanding_prompt_cache", String(on))} />
+      </div>
+      {cacheOn && (
+        <label className="block space-y-1 text-sm">
+          <span className="font-semibold">أقل عدد تسجيلات في الساعة عشان كاش Gemini وClaude وGPT‑5.6 يشتغل</span>
+          <Input dir="ltr" inputMode="numeric" className="w-24" value={formData.understanding_prompt_cache_min_per_hour ?? "10"}
+            onChange={(e) => updateField("understanding_prompt_cache_min_per_hour", String(Math.min(100_000, Number(e.target.value.replace(/\D/g, "") || 0))))} />
+          <span className="block text-xs text-muted-foreground">
+            0 = من أول تسجيل. الكاش ده ليه تكلفة تخزين أو كتابة، فبيكسب لما التسجيلات تيجي ورا بعض.{gemini?.breakEvenPerHour ? ` على ${gemini.model} بيوفّر من حوالي ${Math.ceil(gemini.breakEvenPerHour)} تسجيلات في الساعة.` : ""}
+          </span>
+        </label>
+      )}
+      {status.isLoading ? <p className="text-xs text-muted-foreground">بنحسب…</p> : models.length === 0 ? (
+        <p className="text-xs text-muted-foreground">مفيش تسجيلات في آخر 24 ساعة.</p>
+      ) : (
+        <div className="text-xs text-muted-foreground">
+          <div>آخر 24 ساعة، نسبة توكنز الإدخال اللي اتحسبت بسعر الكاش:</div>
+          <ul className="mt-1 space-y-0.5">
+            {models.map((row) => (
+              <li key={row.model}><span dir="ltr">{row.model}</span>: {percent(row.cachedTokens, row.promptTokens)}% · {row.calls.toLocaleString("en-US")} طلب</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

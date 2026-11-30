@@ -72,3 +72,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0052](0052-understanding-engine.md) | A model reads a sentence into money events and the code verifies the reading with exact checks; taxonomy v2 is the purpose alone; no confidence numbers; stored names kept through a bridge for now |
 
 | [0054](0054-recording-items-and-purpose.md) | Recording item identity and stored spending purpose |
+
+| [0059](0059-prompt-caching-per-provider.md) | Each provider bills the recording reader's fixed instructions at its cached rate in its own way; a cache that costs to keep or write is used only once the prompt is busy |

@@ -135,6 +135,20 @@ export function policyFromSettings(settings: Record<string, string> = {}): Polic
   };
 }
 
+const PROMPT_CACHE_MIN_PER_HOUR = 10;
+
+/**
+ * Whether the instructions are cached at the provider, and after how many recordings an hour a cache that costs to
+ * keep or write is used: the admin's `understanding_prompt_cache` ("false" is off) and
+ * `understanding_prompt_cache_min_per_hour` (0 is from the first).
+ */
+export function promptCacheOf(settings: Record<string, string> = {}): Pick<LlmRequest, "promptCache"> {
+  if (settings.understanding_prompt_cache === "false") return {};
+  const stored = settings.understanding_prompt_cache_min_per_hour;
+  const value = stored === undefined || stored.trim() === "" ? NaN : Number(stored);
+  return { promptCache: { minPerHour: Number.isFinite(value) && value >= 0 ? Math.floor(value) : PROMPT_CACHE_MIN_PER_HOUR } };
+}
+
 /** Enough room for a reply about this sentence: a base plus a share per number it holds. */
 export function outputTokensFor(text: string, ceiling?: number): number {
   const wanted = OUTPUT_TOKENS.base + OUTPUT_TOKENS.perNumber * numberMentions(text).length;
@@ -254,6 +268,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
       timeoutMs: numberSetting(settings, "llm_timeout_ms", DEFAULT_TIMEOUT_MS),
       deadlineMs,
       maxOutputTokens: outputTokensFor(text, input.maxOutputTokens),
+      ...promptCacheOf(settings),
     };
 
     const startedAt = Date.now();

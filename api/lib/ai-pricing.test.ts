@@ -27,8 +27,8 @@ describe("ai pricing", () => {
     const cost = await aiCallCost("gemini", "gemini-3.5-flash-lite", {
       promptTokens: 1_000_000, completionTokens: 200_000, reasoningTokens: 100_000, cachedTokens: 500_000,
     });
-    // 500k fresh input at 0.30, 500k cached at 0.02, 300k output at 2.50.
-    expect(cost.usd).toBeCloseTo(0.15 + 0.01 + 0.75, 6);
+    // 500k fresh input at 0.30, 500k cached at 0.03, 300k output at 2.50.
+    expect(cost.usd).toBeCloseTo(0.15 + 0.015 + 0.75, 6);
     expect(cost).toMatchObject({ priced: true, rateSource: "published" });
     expect(cost.egp).toBeCloseTo(cost.usd * 50, 5);
   });
@@ -47,6 +47,12 @@ describe("ai pricing", () => {
 
   it("reads an old model name through the mapper", async () => {
     expect((await ratesFor(null, "gemini-3.1-pro"))?.input).toBe(0.75);
+  });
+
+  it("bills input written to a cache at 1.25x input, cached input at the cached rate, the rest at input", () => {
+    // 1,000 prompt tokens: 600 read from the cache, 300 written to it, 100 plain.
+    expect(costAtRates({ input: 1, output: 0, cached: 0.1, source: "published" }, { promptTokens: 1_000, completionTokens: 0, cachedTokens: 600, cacheWriteTokens: 300 }))
+      .toBeCloseTo((100 * 1 + 600 * 0.1 + 300 * 1.25) / 1_000_000, 10);
   });
 
   it("bills cached input at no more than the whole prompt", () => {

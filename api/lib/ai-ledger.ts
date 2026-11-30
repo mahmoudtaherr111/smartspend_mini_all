@@ -71,7 +71,7 @@ export async function recordAiLedger(entry: AiLedgerEntry): Promise<void> {
       finishReason: entry.finishReason ?? "stop",
       conversationId: entry.conversationId ?? null,
       classificationLogId: entry.classificationLogId ?? null,
-      metadata: { ...entry.metadata, priced: cost.priced, rateSource: cost.rateSource },
+      metadata: { ...entry.metadata, priced: cost.priced, rateSource: cost.rateSource, ...(entry.cacheWriteTokens ? { cacheWriteTokens: entry.cacheWriteTokens } : {}) },
     });
   } catch (error) {
     // Accounting must never fail the user's request.
@@ -112,6 +112,33 @@ export async function generalCostUsdSince(since: Date): Promise<number> {
       sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
     ));
   return Number(row?.usd ?? 0) || 0;
+}
+
+export interface CachedInputShare {
+  model: string;
+  promptTokens: number;
+  cachedTokens: number;
+  calls: number;
+}
+
+/**
+ * A channel's model calls since `since`, per model, busiest first: their input tokens and how many of those the
+ * provider billed at its cached rate. The console reads it to show whether the prompt cache is working on each route.
+ */
+export async function cachedInputShareSince(channel: string, since: Date): Promise<CachedInputShare[]> {
+  const rows = await db
+    .select({
+      model: aiTokenLedgers.modelId,
+      prompt: sql<string>`COALESCE(SUM(${aiTokenLedgers.promptTokens}), 0)`,
+      cached: sql<string>`COALESCE(SUM(${aiTokenLedgers.cachedTokens}), 0)`,
+      calls: sql<string>`COUNT(*)`,
+    })
+    .from(aiTokenLedgers)
+    .where(and(eq(aiTokenLedgers.channel, channel), gte(aiTokenLedgers.createdAt, since)))
+    .groupBy(aiTokenLedgers.modelId);
+  return rows
+    .map((row) => ({ model: row.model, promptTokens: Number(row.prompt) || 0, cachedTokens: Number(row.cached) || 0, calls: Number(row.calls) || 0 }))
+    .sort((a, b) => b.calls - a.calls);
 }
 
 async function egpFor(usd: number): Promise<number> {
@@ -190,6 +217,7 @@ export function recordModelCalls(
         promptTokens: attempt.promptTokens ?? 0,
         completionTokens: attempt.completionTokens ?? 0,
         cachedTokens: attempt.cachedTokens ?? 0,
+        ...(attempt.cacheWriteTokens ? { cacheWriteTokens: attempt.cacheWriteTokens } : {}),
         latencyMs: attempt.latencyMs,
         httpStatus: attempt.ok ? 200 : attempt.status ?? 0,
         finishReason: attempt.ok ? attempt.finishReason ?? "stop" : attempt.failure ?? "failed",

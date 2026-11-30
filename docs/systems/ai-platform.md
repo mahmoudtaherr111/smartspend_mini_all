@@ -18,6 +18,7 @@ the per-plan token budget every paid call is measured against, and the two place
 | Model discovery | `discoverRemoteModels` in `api/lib/ai-gateway.ts` | Asks a provider for the models a key can reach ([admin](admin.md)) |
 | Provider chain | `api/lib/llm-provider-chain.ts` | Builds the ordered list of routes: the admin's rows first, then every built-in provider whose key is present |
 | Router | `api/lib/llm-router.ts` | Sends the request, classifies the failure, moves to the next route, opens the breaker, and reports what every attempt cost |
+| Prompt cache | `promptCache` in `api/lib/llm-router.ts`, `api/lib/prompt-cache.ts` | Has each provider bill a long system prompt that repeats (the recording reader's instructions) at its cached rate, in its own way (see Prompt caching) |
 | Provider health | `api/lib/provider-health.ts` | Writes what the breaker learns into `ai_providers.healthStatus`, at most once a minute per provider |
 | Model names | `api/lib/model-mapper.ts` | Maps shorthand and retired names, tells a provider's models apart, and gives each provider a default per plan |
 | Model catalogue | `api/lib/ai-provider-registry.ts` | A hand-written list of models with tiers, purposes and prices, plus the retired-name map |
@@ -161,6 +162,36 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
 - Tokens are estimated from the text before the call — Arabic letters count heavier than Latin ones — and the
   provider's own numbers replace the estimate afterwards.
 
+## Prompt caching
+A request that sets `promptCache` (today only the recording reader, `promptCacheOf` in
+`api/lib/understanding/engine.ts`) has a system prompt that is the same on every call: about 9,000 tokens of
+instructions in the full detail, with the person's context and the sentence after them in the user message. Each
+adapter asks its provider to bill that prefix at the cached rate:
+
+| Provider | What is sent | What it costs |
+| --- | --- | --- |
+| Gemini | An explicit context cache holding the system prompt, created by `api/lib/prompt-cache.ts` and named by every call (`cachedContent`, no system instruction of its own) | Storage by the hour it exists (USD 1 per million tokens per hour on the Flash-Lite models), then the cached rate on every call |
+| Claude | `cache_control` on the system block (five minutes, refreshed by each read) | The write at 1.25x input, each read at 0.1x (0.05x on Sonnet 5.5 and Opus 5.5) |
+| OpenAI GPT-5.6 and later | `prompt_cache_options.mode: explicit`, and a `prompt_cache_breakpoint` on the system message | The write at 1.25x input, reads at the cached rate; with no breakpoint nothing is written or read |
+| Older OpenAI models | A stable `prompt_cache_key`, so calls with this prompt reach the same cache | Caching is automatic and free to write |
+| DeepSeek and other compatible hosts | Nothing: a strict host answers 400 to a field it does not know | DeepSeek caches a repeated prefix on its own and reports it as `prompt_cache_hit_tokens` |
+
+A cache that costs something to keep or to write is used only once the prompt is busy: `PromptCacheStore.busy`
+counts calls per key, model and prompt over the last hour in Redis (`executeSlidingWindowRateLimit`), and the cache is
+used after `understanding_prompt_cache_min_per_hour` of them (default 10, 0 from the first). On Gemini the busy call
+claims a lock (`stateClaim`) and creates the cache beside the call, which goes without it; the name is shared in Redis
+until five minutes before Gemini deletes it, an hour after creation, and is never renewed. A key or model Gemini will
+not cache for (400, 403, 404, or a 429 about caching: a free-tier key has no caching on the Flash-Lite models) is left
+alone for an hour, and a call whose cache Gemini no longer knows is sent again with the prompt itself. On OpenAI a 400
+about the cache fields is sent again without them. The lookup is bounded at 250 ms, so a slow Redis never holds a
+recording up. `understanding_prompt_cache` "false" turns all of it off. The store is installed at boot
+(`installPromptCache` in `api/boot.ts`); scripts and tests that do not install it send the prompt as before.
+
+The console shows, in «إعداد الفهم», each model's share of recording input billed at the cached rate over the last
+24 hours (`adminConsole.promptCache`, from the ledger), and for a Gemini model the recordings an hour from which its
+cache costs less than its storage (`promptCacheBreakEvenPerHour` in `contracts/ai-models.ts`: storage per hour over
+what each call saves, which does not depend on the prompt's length).
+
 ## How a call is recorded
 - **What it cost.** `api/lib/ai-ledger.ts#recordAiLedger` is the one writer of `ai_token_ledgers`: a row per paid
   call with its provider, model, input, output, cached and thinking tokens, the Cairo billing month, and the cost in
@@ -168,8 +199,10 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console, else the provider's published
   price (`PUBLISHED_RATES` in `contracts/ai-models.ts`, Google's page as checked on the date it names); a model
   neither knows is written at zero with `metadata.priced` false and logged (`ai_ledger.unpriced_model`), never
-  guessed, and a model saved with both prices at zero counts as unpriced. Thinking tokens are billed as output and
-  cached input at its own rate.
+  guessed, and a model saved with both prices at zero counts as unpriced. Thinking tokens are billed as output,
+  cached input at its own rate, and input written to a cache (Claude's `cache_creation_input_tokens`, OpenAI's
+  `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
+  input (`costAtRates`).
 - **Who records.** Parsing and bank messages read by the model write one row per attempt of their chain, failovers
   included, each at its own provider's price (`recordModelCalls`, channels `parse` and `sms`); speech-to-text, the
   monthly analysis (with the provider's input and
@@ -192,6 +225,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
 | How Claude is asked | `api/lib/anthropic-client.ts` | `api/lib/anthropic-client.test.ts` |
 | The order and contents of the fallback chain | `api/lib/llm-provider-chain.ts` | `api/lib/provider-route-acceptance.test.ts` |
 | Retries, the breaker, timeouts, failure classes | `api/lib/llm-router.ts` | `api/lib/llm-router.test.ts` |
+| How each provider caches a repeated prompt, and when | `promptCache` in `api/lib/llm-router.ts`, `api/lib/prompt-cache.ts`; the settings in «إعداد الفهم» | `api/lib/prompt-cache.test.ts`, `api/lib/llm-router.test.ts`, `api/lib/anthropic-client.test.ts` |
 | A model name, shorthand or per-plan default | `api/lib/model-mapper.ts` | `api/lib/model-mapper.test.ts` |
 | Plan limits and per-request ceilings | the settings, then `api/lib/ai-usage-policy.ts` for the hard ceilings | |
 | How provider keys are sealed, and which secrets open them | `api/lib/provider-key-crypto.ts`, `AI_GATEWAY_SECRET` in `api/lib/env.ts` | `api/lib/provider-key-crypto.test.ts`, `api/lib/provider-key-reseal.test.ts` |
@@ -211,7 +245,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
    key, and never change the stored shape without a way for the previous version to read it.
 
 ## Tests
-`api/lib/llm-router.test.ts`, `api/lib/anthropic-client.test.ts`, `api/lib/ai-route-order.test.ts`,
+`api/lib/llm-router.test.ts`, `api/lib/anthropic-client.test.ts`, `api/lib/prompt-cache.test.ts`, `api/lib/ai-route-order.test.ts`,
 `api/lib/provider-route-acceptance.test.ts`, `api/lib/admin-model-switch.test.ts`,
 `api/lib/model-mapper.test.ts`, `api/services/ai-cost-policy.test.ts` and
 `api/services/ai-cost-analytics.test.ts`; the provider keys in `api/lib/provider-key-crypto.test.ts` and
@@ -241,6 +275,14 @@ Checked against the code; each one names where it lives.
    another for Pro only. The same model id under two connectors is two rows.
 8. **Gap.** Nobody has called Claude with a real key from this code yet: the adapter is tested against recorded
    response shapes, and a call with an invented key reached Anthropic and came back as `auth`.
+9. **Gap.** The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a
+   cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of
+   9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created
+   cache, Claude's mark and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is
+   taken to include the cached part, which its page does not say.
+10. **Gap.** A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached
+    input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is
+    short by the storage of each cache that exists.
 
 ## Related systems
 - [Recording spending](expense-capture.md): the Understanding reader and its provider chain.

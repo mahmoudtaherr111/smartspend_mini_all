@@ -580,7 +580,7 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 16 procedures.'
+      description 'api/admin-console-router.ts — 17 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
@@ -655,6 +655,16 @@ model {
         }
       }
       person = procedure 'adminConsole.person' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      promptCache = procedure 'adminConsole.promptCache' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'

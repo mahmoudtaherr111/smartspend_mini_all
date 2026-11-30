@@ -4,10 +4,13 @@ import {
   classifyThrownError,
   circuitSnapshot,
   executeLlmChain,
+  hasCacheBreakpoints,
   isCircuitOpen,
   LlmChainError,
+  promptCacheKey,
   resetCircuitBreakers,
   setHealthReporter,
+  setPromptCacheStore,
   toJsonSchema,
   type LlmRoute,
 } from "./llm-router";
@@ -345,5 +348,133 @@ describe("low thinking for a short Gemini reply", () => {
     expect(result.text).toBe('{"items":[]}');
     expect(seen).toEqual([{ thinkingLevel: "LOW" }, null]);
     vi.doUnmock("@google/generative-ai");
+  });
+});
+
+describe("a Gemini prompt held in the context cache", () => {
+  const route = { slug: "gemini", protocol: "gemini" as const, baseUrl: "", apiKey: "k", model: "gemini-3.5-flash-lite", priority: 0 };
+  const reply = (cached: number) => ({ response: { text: () => '{"e":[]}', usageMetadata: { promptTokenCount: 12_000, candidatesTokenCount: 20, cachedContentTokenCount: cached, totalTokenCount: 12_020 }, candidates: [{ finishReason: "STOP" }] } });
+
+  async function routerWith(behaviour: { cachedFails?: boolean }) {
+    const sent: Array<{ cache: string | null; systemInstruction: unknown }> = [];
+    vi.resetModules();
+    vi.doMock("@google/generative-ai", () => ({
+      GoogleGenerativeAI: class {
+        getGenerativeModel(opts: { systemInstruction?: unknown }) {
+          return { generateContent: async () => { sent.push({ cache: null, systemInstruction: opts.systemInstruction ?? null }); return reply(0); } };
+        }
+        getGenerativeModelFromCachedContent(cache: { name: string }, opts: { systemInstruction?: unknown }) {
+          return {
+            generateContent: async () => {
+              sent.push({ cache: cache.name, systemInstruction: opts.systemInstruction ?? null });
+              if (behaviour.cachedFails) throw Object.assign(new Error("[403 Forbidden] CachedContent not found (or permission denied)"), { status: 403 });
+              return reply(11_000);
+            },
+          };
+        }
+      },
+    }));
+    const router = await import("./llm-router");
+    const forget = vi.fn(async () => {});
+    const nameFor = vi.fn(async () => "cachedContents/abc");
+    router.setPromptCacheStore({ nameFor, forget });
+    return { router, sent, nameFor, forget };
+  }
+
+  it("names the cache instead of sending the instructions, and reports the cached tokens", async () => {
+    const { router, sent, nameFor } = await routerWith({});
+    const result = await router.executeLlmChain([route], { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 100, promptCache: { minPerHour: 10 } });
+    expect(nameFor).toHaveBeenCalledWith({ apiKey: "k", model: "gemini-3.5-flash-lite", systemPrompt: "s", minPerHour: 10 });
+    expect(sent).toEqual([{ cache: "cachedContents/abc", systemInstruction: null }]);
+    expect(result.cachedTokens).toBe(11_000);
+    vi.doUnmock("@google/generative-ai");
+  });
+
+  it("sends the instructions itself when Gemini no longer knows the cache, and forgets it", async () => {
+    const { router, sent, forget } = await routerWith({ cachedFails: true });
+    const result = await router.executeLlmChain([route], { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 100, promptCache: { minPerHour: 10 } });
+    expect(result.text).toBe('{"e":[]}');
+    expect(sent).toEqual([{ cache: "cachedContents/abc", systemInstruction: null }, { cache: null, systemInstruction: "s" }]);
+    expect(forget).toHaveBeenCalledWith({ apiKey: "k", model: "gemini-3.5-flash-lite", systemPrompt: "s" });
+    vi.doUnmock("@google/generative-ai");
+  });
+
+  it("asks for no cache when the request does not want one", async () => {
+    const { router, sent, nameFor } = await routerWith({});
+    await router.executeLlmChain([route], { systemPrompt: "s", userPrompt: "u", maxOutputTokens: 100 });
+    expect(nameFor).not.toHaveBeenCalled();
+    expect(sent).toEqual([{ cache: null, systemInstruction: "s" }]);
+    vi.doUnmock("@google/generative-ai");
+  });
+});
+
+describe("prompt caching on OpenAI-compatible hosts", () => {
+  const busyStore = (busy: boolean) => ({ busy: vi.fn(async () => busy), nameFor: vi.fn(async () => null), forget: vi.fn(async () => {}) });
+  const openai = (model: string) => route({ slug: "openai", baseUrl: "https://api.openai.com/v1", model });
+  const sentBody = (mock: ReturnType<typeof vi.spyOn>, call = 0) => JSON.parse(String((mock.mock.calls[call]?.[1] as RequestInit).body));
+  const cachedReq = { ...req, promptCache: { minPerHour: 10 } };
+
+  beforeEach(() => {
+    resetCircuitBreakers();
+    setHealthReporter(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setPromptCacheStore(null);
+  });
+
+  it("gives an older OpenAI model a stable cache key and nothing else", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(200, okBody));
+    await executeLlmChain([openai("gpt-5.4-mini")], cachedReq);
+    const body = sentBody(fetchMock);
+    expect(body.prompt_cache_key).toBe(promptCacheKey("s"));
+    expect(body.prompt_cache_options).toBeUndefined();
+    expect(body.messages[0]).toEqual({ role: "system", content: "s" });
+  });
+
+  it("puts GPT-5.6's breakpoint after the instructions only when the prompt is busy", async () => {
+    setPromptCacheStore(busyStore(true));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(200, {
+      ...okBody, usage: { prompt_tokens: 11_010, completion_tokens: 4, total_tokens: 11_014, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 11_000 } },
+    }));
+    const res = await executeLlmChain([openai("gpt-5.6-mini")], cachedReq);
+    const body = sentBody(fetchMock);
+    expect(body.prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(body.messages[0]).toEqual({ role: "system", content: [{ type: "text", text: "s", prompt_cache_breakpoint: { mode: "explicit" } }] });
+    expect(res.attempts[0]).toMatchObject({ cacheWriteTokens: 11_000 });
+  });
+
+  it("writes nothing on GPT-5.6 while the prompt is quiet", async () => {
+    setPromptCacheStore(busyStore(false));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(200, okBody));
+    await executeLlmChain([openai("gpt-6")], cachedReq);
+    const body = sentBody(fetchMock);
+    expect(body.prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(body.messages[0]).toEqual({ role: "system", content: "s" });
+  });
+
+  it("asks again without the cache fields when the model refuses them", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(reply(400, { error: { message: "Unrecognized request argument supplied: prompt_cache_key" } }))
+      .mockResolvedValueOnce(reply(200, okBody));
+    const res = await executeLlmChain([openai("gpt-4.1")], cachedReq);
+    expect(res.text).toBe('{"items":[]}');
+    expect(sentBody(fetchMock, 1).prompt_cache_key).toBeUndefined();
+  });
+
+  it("sends no cache fields to another host, and reads DeepSeek's own count of cached tokens", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(200, {
+      ...okBody, usage: { prompt_tokens: 11_010, completion_tokens: 4, total_tokens: 11_014, prompt_cache_hit_tokens: 10_944, prompt_cache_miss_tokens: 66 },
+    }));
+    const res = await executeLlmChain([route({ slug: "deepseek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" })], cachedReq);
+    const body = sentBody(fetchMock);
+    expect(body.prompt_cache_key).toBeUndefined();
+    expect(body.prompt_cache_options).toBeUndefined();
+    expect(res.cachedTokens).toBe(10_944);
+  });
+
+  it("knows which OpenAI models take explicit breakpoints", () => {
+    expect(["gpt-5.6", "gpt-5.6-mini", "gpt-5.10", "gpt-6", "gpt-6.2-sol"].every(hasCacheBreakpoints)).toBe(true);
+    expect(["gpt-5.5", "gpt-5", "gpt-4.1-mini", "o4-mini", "deepseek-chat"].some(hasCacheBreakpoints)).toBe(false);
   });
 });

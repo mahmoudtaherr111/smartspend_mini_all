@@ -895,6 +895,8 @@ model {
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.person -[uses]-> smartspend.api.modules.understanding
+  smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.api.modules.ai-providers
+  smartspend.api.trpc.adminConsole.promptCache -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminConsole.recordingReach -[uses]-> smartspend.api.modules.understanding
