@@ -2401,6 +2401,14 @@
   "cmPaidIt": "دفعته",
   "cmEnterAmount": "اكتب المبلغ اللي اتدفع.",
   "cmPayFailed": "ماقدرناش نسجل الدفع، جرّب تاني.",
+  "cmPayUnsure": "النت قطع قبل ما نتأكد إن الدفعة اتسجلت. دوس تاني، ومش هتتسجل مرتين.",
+  "cmPayDone": "تمام، {p0} اتحسبت على {p1}.",
+  "@cmPayDone": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"}
+    }
+  },
   "cmReceivedTitle": "قبضت {p0}",
   "@cmReceivedTitle": {
     "placeholders": {
@@ -2488,6 +2496,7 @@
   "cmGroupGam3eya": "جمعيات",
   "cmGroupIncome": "دخل",
   "cmPaused": "متوقف مؤقتًا",
+  "cmPausedNote": "الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.",
   "cmNothingOpen": "مفيش مواعيد مفتوحة",
   "cmNextOn": "الجاي {p0}",
   "@cmNextOn": {

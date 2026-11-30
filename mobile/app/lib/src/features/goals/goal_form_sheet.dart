@@ -120,6 +120,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
     final initial = _selectedDate != null && !_selectedDate!.isBefore(now)
         ? _selectedDate!
         : now.add(const Duration(days: 90));
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,

@@ -9,6 +9,7 @@ import 'commitment_api.dart';
 import 'commitment_detail_screen.dart';
 import 'commitment_models.dart';
 import 'commitment_ui.dart';
+import 'due_prompt.dart';
 
 /// «التزاماتي» (docs/decisions/0051-commitments-ecosystem.md): what is left to pay this month, the dates that need
 /// the person now, and every installment, bill, school fee, debt and gam3eya with where it stands.
@@ -170,9 +171,11 @@ class _Hub extends StatelessWidget {
                   DueRow(
                     key: ValueKey('attention-${due.cashflowId}-${due.dueDay}'),
                     due: due,
-                    onTap: () => context.push(
-                      CommitmentDetailScreen.pathOf(due.cashflowId),
-                    ),
+                    onTap: due.status == 'unconfirmed'
+                        ? () => DueChecksSheet.show(context, [due])
+                        : () => context.push(
+                            CommitmentDetailScreen.pathOf(due.cashflowId),
+                          ),
                   ),
               ],
             ),

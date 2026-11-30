@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
@@ -61,6 +62,8 @@ Future<String?> pickCommitmentDay(
   String? today,
 }) async {
   final base = dateOfKey(initial) ?? dateOfKey(today) ?? cairoNowDate();
+  // Without this the amount typed last takes the focus back when the picker closes, and its keyboard covers «احفظ».
+  FocusManager.instance.primaryFocus?.unfocus();
   final picked = await showDatePicker(
     context: context,
     initialDate: base,
@@ -276,6 +279,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     text: _plain(widget.due.remaining ?? widget.due.amount),
   );
   final _amountFocus = FocusNode();
+
+  /// One key for this sheet's payment, sent on every tap: a tap again after a lost answer is recorded once.
+  final String _payKey = newCommitmentRequestKey('pay');
   bool _record = true;
   bool _busy = false;
   String? _error;
@@ -313,10 +319,38 @@ class _PaySheetState extends ConsumerState<PaySheet> {
             widget.due.dueDay,
             amount: amount,
             record: _record,
+            clientRequestId: _payKey,
           );
       refreshCommitments(ref);
       refreshLedger(ref);
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      showSmartSpendNotice(
+        context,
+        l10n.cmPayDone(moneyText(context, amount), widget.due.title),
+      );
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      // The server says why it refused (more than the date owes, already paid), in the guide's words.
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error =
+              (error.code == 'BAD_REQUEST' || error.code == 'CONFLICT') &&
+                  error.message.isNotEmpty
+              ? error.message
+              : l10n.cmPayFailed;
+        });
+      }
+    } on ApiNetworkException {
+      // The payment may have been recorded. Its key makes another tap safe, so say so instead of "try again".
+      refreshCommitments(ref);
+      refreshLedger(ref);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = l10n.cmPayUnsure;
+        });
+      }
     } on Object {
       if (mounted) {
         setState(() {

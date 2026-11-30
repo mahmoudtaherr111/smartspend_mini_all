@@ -23,7 +23,8 @@ class CommitmentDetailScreen extends ConsumerWidget {
 
   final int id;
 
-  Future<void> _setStatus(
+  /// Pauses, resumes or ends [item]; ending asks first.
+  static Future<void> setStatus(
     BuildContext context,
     WidgetRef ref,
     Commitment item,
@@ -102,7 +103,7 @@ class CommitmentDetailScreen extends ConsumerWidget {
                 if (status == 'edit' && detail.value != null) {
                   unawaited(_edit(context, detail.value!));
                 } else {
-                  unawaited(_setStatus(context, ref, item, status));
+                  unawaited(setStatus(context, ref, item, status));
                 }
               },
               itemBuilder: (_) => [
@@ -244,6 +245,20 @@ class _DetailBody extends ConsumerWidget {
             ),
           ),
         ),
+        // A paused commitment says so where its dates are, with the way back.
+        if (item.status == 'paused') ...[
+          const SizedBox(height: SmartSpendSpacing.sm),
+          InlineMessage(l10n.cmPausedNote, tone: MessageTone.warning),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          SmartSpendButton(
+            key: const ValueKey('commitment-resume'),
+            label: l10n.cmResume,
+            variant: ButtonVariant.quiet,
+            onPressed: () => unawaited(
+              CommitmentDetailScreen.setStatus(context, ref, item, 'active'),
+            ),
+          ),
+        ],
         if (item.sayHint != null) ...[
           const SizedBox(height: SmartSpendSpacing.sm),
           InlineMessage(l10n.cmSayToPay(item.sayHint!), tone: MessageTone.info),

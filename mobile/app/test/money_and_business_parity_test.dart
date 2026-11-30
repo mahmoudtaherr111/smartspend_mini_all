@@ -131,6 +131,71 @@ void main() {
       },
     );
 
+    for (final pro in [true, false]) {
+      testWidgets('GoalDetailSheet offers the analysis from goals.list even when the plan '
+          'cannot be read (isPro: $pro)', (tester) async {
+        final client = MockClient((request) async {
+          final path = request.url.path.replaceFirst('/api/trpc/', '');
+          if (path == 'pro.myPlan') {
+            return http.Response('{"error":{"message":"down"}}', 500);
+          }
+          final data = path == 'goals.list'
+              ? {
+                  'goals': [
+                    {
+                      'id': 7,
+                      'title': 'شنطة المدرسة',
+                      'targetAmount': 3000,
+                      'status': 'active',
+                    },
+                  ],
+                  'isPro': pro,
+                }
+              : <String, Object?>{};
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'result': {'data': data},
+              }),
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestHarness(
+            httpClient: client,
+            child: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => unawaited(
+                  GoalDetailSheet.show(
+                    context,
+                    goal: const Goal(
+                      id: 7,
+                      title: 'شنطة المدرسة',
+                      targetAmount: 3000,
+                      status: 'active',
+                    ),
+                    isPro: pro,
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('حلل الهدف'), pro ? findsOneWidget : findsNothing);
+        expect(
+          find.text('اشترك في Pro للتحليل'),
+          pro ? findsNothing : findsOneWidget,
+        );
+      });
+    }
+
     testWidgets(
       'GoalDetailSheet resolves live Goal updates and asks confirmation before deleting',
       (tester) async {

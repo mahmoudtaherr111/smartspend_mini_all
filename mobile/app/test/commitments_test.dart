@@ -18,6 +18,7 @@ Future<FakeApi> _open(
   WidgetTester tester, {
   String path = '/commitments',
   bool withQuestions = false,
+  void Function(FakeApi api)? configure,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = const Size(800, 1600);
@@ -28,6 +29,7 @@ Future<FakeApi> _open(
   final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
   answerSampleMonth(api);
   answerSampleCommitments(api, withQuestions: withQuestions);
+  configure?.call(api);
   await TestApp(token: 'stored-token', api: api).pump(tester);
   if (withQuestions) return api;
   unawaited(GoRouter.of(tester.element(find.byType(NavigationBar))).push(path));
@@ -132,12 +134,78 @@ void main() {
     await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
     await tester.pumpAndSettle();
 
-    expect(api.lastInput('commitments.pay'), {
+    final input = api.lastInput('commitments.pay')! as Map<String, Object?>;
+    expect(input, {
       'cashflowId': 2,
       'dueDay': '2026-11-12',
       'amount': 240,
       'record': true,
+      'clientRequestId': input['clientRequestId'],
     });
+    expect(input['clientRequestId'], startsWith('pay-'));
+    expect(find.text('تمام، 240 ج.م اتحسبت على Netflix.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a payment whose answer is lost says another tap is safe and sends the same key again',
+    (tester) async {
+      final api = await _open(tester);
+      final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
+      await tester.ensureVisible(row);
+      await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
+      await tester.pumpAndSettle();
+
+      api.offline = true;
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'النت قطع قبل ما نتأكد إن الدفعة اتسجلت. دوس تاني، ومش هتتسجل مرتين.',
+        ),
+        findsOneWidget,
+      );
+      api.offline = false;
+      // The answer to the next try is lost too, then the third one arrives: all three carry one key.
+      final keys = <Object?>[];
+      api.answer('commitments.pay', (input) {
+        keys.add((input! as Map)['clientRequestId']);
+        if (keys.length == 1) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'boom');
+        }
+        return {'expenseId': 950, 'settlementId': 40};
+      });
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      expect(keys, hasLength(2));
+      expect(keys.first, startsWith('pay-'));
+      expect(keys.last, keys.first);
+      expect(find.text('دفعت Netflix'), findsNothing);
+    },
+  );
+
+  testWidgets('a payment the date refuses says why, in the server\'s words', (
+    tester,
+  ) async {
+    final api = await _open(tester);
+    api.answer(
+      'commitments.pay',
+      (_) => throw const TrpcFailure(
+        'BAD_REQUEST',
+        400,
+        'المبلغ أكبر من المطلوب في الموعد ده.',
+      ),
+    );
+    final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
+    await tester.ensureVisible(row);
+    await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('pay-amount')), '300240');
+    await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('المبلغ أكبر من المطلوب في الموعد ده.'), findsOneWidget);
   });
 
   testWidgets(
@@ -163,6 +231,105 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'a date waiting for an answer in the hub asks the question itself',
+    (tester) async {
+      final overview = sampleCommitmentsOverview();
+      final due = [
+        for (final raw in overview['due']! as List<Object?>)
+          if ((raw! as Map)['cashflowId'] == 6)
+            {...(raw as Map<String, Object?>), 'status': 'unconfirmed'}
+          else
+            raw,
+      ];
+      final api = await _open(
+        tester,
+        configure: (api) => api.answer(
+          'commitments.overview',
+          (_) => {...overview, 'due': due},
+        ),
+      );
+
+      final row = find.byKey(const ValueKey('attention-6-2026-11-01'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(find.text('المواعيد دي عدّت، اتدفعت؟'), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'اتدفع بره التسجيل'),
+      );
+      await tester.pumpAndSettle();
+      expect(api.lastInput('commitments.answer'), {
+        'key': 'due:6:2026-11-01',
+        'answer': 'paid_off_records',
+      });
+    },
+  );
+
+  testWidgets('a catalog that failed to load can be tried again', (
+    tester,
+  ) async {
+    var down = true;
+    await _open(
+      tester,
+      path: '/commitments/add',
+      configure: (api) => api.answer('commitments.subscriptions', (_) {
+        if (down) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'down');
+        }
+        return [
+          {
+            'slug': 'netflix',
+            'name': 'Netflix',
+            'nameAr': 'نتفليكس',
+            'cycle': 'monthly',
+            'group': 'streaming',
+          },
+        ];
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('type-subscription')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('brand-netflix')), findsNothing);
+
+    down = false;
+    await tester.tap(find.byKey(const ValueKey('subscriptions-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('brand-netflix')), findsOneWidget);
+  });
+
+  testWidgets('a paused commitment says so on its page, with the way back', (
+    tester,
+  ) async {
+    final detail = sampleFridgeDetail();
+    final api = await _open(
+      tester,
+      path: CommitmentDetailScreen.pathOf(1),
+      configure: (api) => api.answer(
+        'commitments.detail',
+        (_) => {
+          ...detail,
+          'commitment': {
+            ...(detail['commitment']! as Map<String, Object?>),
+            'status': 'paused',
+          },
+        },
+      ),
+    );
+
+    expect(
+      find.text('الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('commitment-resume')));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('commitments.setStatus'), {
+      'id': 1,
+      'status': 'active',
+    });
+  });
 
   testWidgets('the reminder can come ten days before', (tester) async {
     final api = await _open(tester, path: CommitmentDetailScreen.pathOf(1));
@@ -340,6 +507,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The count typed last does not take the focus back: its keyboard would cover «احفظ».
+      expect(tester.testTextInput.isVisible, isFalse);
       await tester.ensureVisible(find.byKey(const ValueKey('field-remind')));
       await tester.tap(find.byKey(const ValueKey('field-remind')));
       await tester.pumpAndSettle();

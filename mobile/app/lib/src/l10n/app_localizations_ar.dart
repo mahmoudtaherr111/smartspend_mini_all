@@ -4259,6 +4259,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cmPayFailed => 'ماقدرناش نسجل الدفع، جرّب تاني.';
 
   @override
+  String get cmPayUnsure =>
+      'النت قطع قبل ما نتأكد إن الدفعة اتسجلت. دوس تاني، ومش هتتسجل مرتين.';
+
+  @override
+  String cmPayDone(String p0, String p1) {
+    return 'تمام، $p0 اتحسبت على $p1.';
+  }
+
+  @override
   String cmReceivedTitle(String p0) {
     return 'قبضت $p0';
   }
@@ -4379,6 +4388,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmPaused => 'متوقف مؤقتًا';
+
+  @override
+  String get cmPausedNote =>
+      'الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.';
 
   @override
   String get cmNothingOpen => 'مفيش مواعيد مفتوحة';

@@ -358,6 +358,58 @@ void main() {
       },
     );
 
+    testWidgets('rows inside the iOS glass sheet show their touch ink', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _framed(
+          platform: TargetPlatform.iOS,
+          child: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => showSmartSpendSheet<void>(
+                    context: context,
+                    builder: (_) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(title: const Text('بند'), onTap: () {}),
+                        SwitchListTile.adaptive(
+                          value: true,
+                          onChanged: (_) {},
+                          title: const Text('سجّلها'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  child: const Text('افتح'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('افتح'));
+      await tester.pumpAndSettle();
+
+      // A ListTile under a coloured DecoratedBox with no Material between reports its ink as invisible.
+      expect(tester.takeException(), isNull);
+      final ink = tester.widget<Material>(
+        find
+            .ancestor(of: find.text('بند'), matching: find.byType(Material))
+            .first,
+      );
+      expect(ink.type, MaterialType.transparency);
+      expect(
+        find.descendant(
+          of: find.byType(SmartSpendGlassSurface),
+          matching: find.byWidget(ink),
+        ),
+        findsOneWidget,
+      );
+    });
+
     for (final brightness in [Brightness.dark, Brightness.light]) {
       testWidgets(
         'renders Liquid Glass sheet on iOS and meets accessibility guidelines (${brightness.name})',

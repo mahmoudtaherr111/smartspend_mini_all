@@ -1,9 +1,22 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import 'commitment_models.dart';
+
+/// A key for one save, sent on every try of it: when the answer is lost and the person taps again, the server
+/// returns what the first try made instead of making it twice. [prefix] names the kind of save ("cm", "pay").
+String newCommitmentRequestKey(String prefix) {
+  final random = Random.secure();
+  final noise = List.generate(
+    4,
+    (_) => random.nextInt(1 << 32).toRadixString(36),
+  ).join();
+  return '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-$noise';
+}
 
 Map<String, Object?> _object(Object? value) =>
     value is Map<String, Object?> ? value : const {};
@@ -200,9 +213,12 @@ final commitmentsMonthProvider = FutureProvider.family<List<DueDate>, String>((
   }
 });
 
-final subscriptionChoicesProvider = FutureProvider<List<CatalogBrand>>(
-  (ref) => ref.watch(commitmentApiProvider).subscriptions(),
-);
+/// The catalog, read when the picker opens: a read that failed or came back before the catalog was filled is not
+/// kept for the rest of the session.
+final subscriptionChoicesProvider =
+    FutureProvider.autoDispose<List<CatalogBrand>>(
+      (ref) => ref.watch(commitmentApiProvider).subscriptions(),
+    );
 
 /// Forgets what the screens hold about commitments after a change.
 void refreshCommitments(WidgetRef ref) {

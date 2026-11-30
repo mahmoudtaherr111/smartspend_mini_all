@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../plans/plan_providers.dart';
 import 'goal_form_sheet.dart';
 import 'goal_models.dart';
 import 'goals_providers.dart';
@@ -48,14 +47,14 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
     return widget.goal;
   }
 
-  bool get _canAnalyze =>
-      ref.watch(userPlanProvider).asData?.value.goalAnalysisEnabled ??
-      widget.isPro;
+  /// Whether goal analysis is open to this person. `goals.list` answers it
+  /// from the same server check that guards `goals.analyze`, with the goals
+  /// this sheet shows, so it wins over `pro.myPlan`, which falls back to the
+  /// free plan when it cannot be read (offline, an error).
+  bool get _canAnalyze => ref.watch(goalsProvider).value?.isPro ?? widget.isPro;
 
   Future<void> _analyze(Goal goal) async {
-    final allowed =
-        ref.read(userPlanProvider).asData?.value.goalAnalysisEnabled ??
-        widget.isPro;
+    final allowed = ref.read(goalsProvider).value?.isPro ?? widget.isPro;
     if (!allowed) {
       await showUpgradePromptSheet(
         context: context,

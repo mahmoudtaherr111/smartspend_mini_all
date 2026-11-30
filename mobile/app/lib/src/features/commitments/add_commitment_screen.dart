@@ -273,9 +273,21 @@ class _SubscriptionPickerState extends ConsumerState<_SubscriptionPicker> {
             padding: EdgeInsets.all(SmartSpendSpacing.xl),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (_, _) => InlineMessage(
-            l10n.cmSubscriptionsFailed,
-            tone: MessageTone.warning,
+          error: (_, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InlineMessage(
+                l10n.cmSubscriptionsFailed,
+                tone: MessageTone.warning,
+              ),
+              const SizedBox(height: SmartSpendSpacing.sm),
+              SmartSpendButton(
+                key: const ValueKey('subscriptions-retry'),
+                label: l10n.retry,
+                variant: ButtonVariant.quiet,
+                onPressed: () => ref.invalidate(subscriptionChoicesProvider),
+              ),
+            ],
           ),
           data: (brands) {
             final shown = brands
