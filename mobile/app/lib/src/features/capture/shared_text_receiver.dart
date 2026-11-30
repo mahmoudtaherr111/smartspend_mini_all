@@ -28,6 +28,17 @@ class SharedTextReceiver {
     }
     return null;
   }
+
+  /// Forgets text shared into the app that nothing recorded yet. Signing out calls it, so text kept for one account
+  /// never reaches the next: on iOS the Shortcuts automation keeps a bank message here while capture is not
+  /// connected (`RecordBankMessageIntent`).
+  Future<void> discardPending() async {
+    try {
+      await _channel.invokeMethod<String>('getSharedText');
+    } catch (_) {
+      // Channel not available on test or unsupported platform
+    }
+  }
 }
 
 final sharedTextReceiverProvider = Provider<SharedTextReceiver>((ref) {

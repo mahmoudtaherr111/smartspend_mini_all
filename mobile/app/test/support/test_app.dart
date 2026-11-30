@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/core/session_store.dart';
@@ -25,6 +26,7 @@ import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
 import 'package:smartspend_app/src/features/ledger/voice/voice_providers.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
+import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
 import 'package:smartspend_app/src/features/plans/store_purchases.dart';
 
 import 'device_fakes.dart';
@@ -194,6 +196,9 @@ final class FakeBankCapture implements BankCapture {
   CaptureSetup? setup;
   int disconnects = 0;
   int settingsOpened = 0;
+
+  /// How many times the app asked the native side to send what waits.
+  int sends = 0;
   int waiting = 0;
   String? language;
 
@@ -222,7 +227,7 @@ final class FakeBankCapture implements BankCapture {
   Future<void> setLanguage(String language) async => this.language = language;
 
   @override
-  Future<void> sendNow() async {}
+  Future<void> sendNow() async => sends++;
 
   @override
   Future<bool> requestNotificationPermission() async => true;
@@ -232,6 +237,41 @@ final class FakeBankCapture implements BankCapture {
 
   @override
   Future<int> importSmsInbox({int days = 30, int max = 500}) async => 0;
+}
+
+/// Push notifications as the phone gives them, in Dart: what the phone allows and the pushes that arrive while the
+/// app is open.
+final class FakePushService implements PushNotificationService {
+  PushPermission permissionNow = PushPermission.granted;
+
+  /// What the phone answers when asked.
+  bool grantOnRequest = true;
+  int requests = 0;
+  int initializations = 0;
+  final _messages = StreamController<ForegroundPush>.broadcast();
+
+  /// A push arriving while the app is in the foreground.
+  void receive(ForegroundPush push) => _messages.add(push);
+
+  @override
+  String? get fcmToken => null;
+
+  @override
+  Stream<ForegroundPush> get onForegroundMessage => _messages.stream;
+
+  @override
+  Future<PushPermission> permission() async => permissionNow;
+
+  @override
+  Future<bool> requestPermission() async {
+    requests++;
+    if (grantOnRequest) permissionNow = PushPermission.granted;
+    return grantOnRequest;
+  }
+
+  @override
+  Future<void> initialize({bool askPermission = false}) async =>
+      initializations++;
 }
 
 /// A phone user as `localAuth.me` answers it.
@@ -284,6 +324,12 @@ final class TestApp {
   /// The native bank message capture.
   final bankCapture = FakeBankCapture();
 
+  /// Push notifications on this phone.
+  final push = FakePushService();
+
+  /// Whether this start is the first of the installation; an installed app by default.
+  final installMarker = MemoryInstallMarker();
+
   /// The phone's own choices, such as the interface language, as bootstrap() reads them before the first frame.
   final preferences = MemoryPreferencesStore();
 
@@ -308,6 +354,7 @@ final class TestApp {
               userAgent: 'SmartSpend-Mobile (test)',
             ),
           ),
+          installMarkerProvider.overrideWithValue(installMarker),
           sessionStoreProvider.overrideWithValue(store),
           httpClientProvider.overrideWithValue(api.client),
           googleIdentityProvider.overrideWithValue(google),
@@ -316,6 +363,7 @@ final class TestApp {
             FakeAudioRecorderService(),
           ),
           bankCaptureProvider.overrideWithValue(bankCapture),
+          pushNotificationServiceProvider.overrideWithValue(push),
           ledgerStoreProvider.overrideWithValue(ledgerStore),
           connectivityProvider.overrideWith((ref) => connection.stream),
           outboxRetryDelaysProvider.overrideWithValue(const []),
@@ -425,6 +473,12 @@ class FakeDeviceLock implements DeviceLock {
   @override
   Future<void> setScreenProtected(bool enabled) async =>
       screenProtected = enabled;
+
+  final excludedFromBackup = <String>[];
+
+  @override
+  Future<void> excludeFromBackup(List<String> paths) async =>
+      excludedFromBackup.addAll(paths);
 }
 
 /// A store that sells nothing: the tests that buy pass their own.

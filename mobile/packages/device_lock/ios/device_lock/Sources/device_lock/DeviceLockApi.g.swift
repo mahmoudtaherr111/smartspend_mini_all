@@ -451,6 +451,10 @@ protocol DeviceLockHostApi {
   /// Prevents screenshots and screen recording on sensitive screens (SEC-F2).
   /// Android sets WindowManager.LayoutParams.FLAG_SECURE; iOS covers the screen when captured/recorded.
   func setScreenProtected(enabled: Bool) throws
+  /// Keeps these folders, and everything in them, out of the phone's backups. iOS marks each one
+  /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
+  /// backup at all (`android:allowBackup="false"`).
+  func excludeFromBackup(paths: [String]) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -589,6 +593,24 @@ class DeviceLockHostApiSetup {
       }
     } else {
       setScreenProtectedChannel.setMessageHandler(nil)
+    }
+    /// Keeps these folders, and everything in them, out of the phone's backups. iOS marks each one
+    /// `NSURLIsExcludedFromBackupKey`, creating it when missing; Android does nothing, since the app allows no
+    /// backup at all (`android:allowBackup="false"`).
+    let excludeFromBackupChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.device_lock.DeviceLockHostApi.excludeFromBackup\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      excludeFromBackupChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathsArg = args[0] as! [String]
+        do {
+          try api.excludeFromBackup(paths: pathsArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      excludeFromBackupChannel.setMessageHandler(nil)
     }
   }
 }

@@ -166,6 +166,9 @@ class DeviceLockPlugin : FlutterPlugin, ActivityAware, DeviceLockHostApi {
         applyScreenProtection()
     }
 
+    // The app allows no backup at all (android:allowBackup="false" in the app's manifest): nothing to exclude.
+    override fun excludeFromBackup(paths: List<String>) {}
+
     private fun applyScreenProtection() {
         val activity = activity ?: return
         activity.runOnUiThread {

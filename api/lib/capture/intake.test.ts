@@ -46,6 +46,11 @@ describe("which signals go on to the model", () => {
     expect(admitSignal(signal({ sender: "+20 100 123 4567" }), catalog)).toMatchObject({ accept: false, reason: "personal_sender" });
     expect(admitSignal(signal({ text: "هتيجي امتى؟" }), catalog)).toMatchObject({ accept: false, reason: "no_keyword" });
   });
+  it("holds an iPhone's Shortcuts automation to the SMS rules", () => {
+    expect(admitSignal(signal({ channel: "shortcut", sender: "+20 100 123 4567" }), catalog)).toMatchObject({ accept: false, reason: "personal_sender" });
+    expect(admitSignal(signal({ channel: "shortcut" }), catalog)).toMatchObject({ accept: true, source: { slug: "cib" } });
+    expect(admitSignal(signal({ channel: "shortcut", sender: null }), catalog)).toEqual({ accept: true, source: null });
+  });
   it("refuses an app notification from an app the catalog does not list", () => {
     expect(admitSignal(signal({ channel: "notification", app: "com.example.game" }), catalog)).toMatchObject({ accept: false, result: "rejected", reason: "unknown_app" });
     expect(admitSignal(signal({ channel: "notification", app: "com.example.cib", sender: null }), catalog)).toMatchObject({ accept: true, source: { slug: "cib" } });

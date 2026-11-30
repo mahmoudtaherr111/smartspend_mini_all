@@ -22,27 +22,75 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-final class PushNotificationService {
+/// Whether the phone lets this app show notifications.
+enum PushPermission {
+  granted,
+
+  /// Not asked yet, or refused: iOS before the first question, Android 13 and newer until the person allows them.
+  notGranted,
+
+  /// This build has no Firebase configuration, so there is nothing to ask.
+  unavailable,
+}
+
+/// A push that arrived while the app was open. Neither system shows it then, so the app shows it as a notice.
+final class ForegroundPush {
+  const ForegroundPush({required this.title, required this.body, this.route});
+
+  final String title;
+  final String body;
+
+  /// Where a tap on the system notification would have opened, already mapped to an app route.
+  final String? route;
+}
+
+class PushNotificationService {
   PushNotificationService(this._ref);
 
   final Ref _ref;
-  bool _initialized = false;
+  bool _listening = false;
   String? _fcmToken;
   final _foregroundMessageController =
-      StreamController<RemoteMessage>.broadcast();
+      StreamController<ForegroundPush>.broadcast();
+
+  /// How long to wait between tries for iOS's APNs token: FCM has no token for the phone before it.
+  @visibleForTesting
+  static List<Duration> apnsTokenRetryDelays = const [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+  ];
 
   String? get fcmToken => _fcmToken;
-  Stream<RemoteMessage> get onForegroundMessage =>
+
+  /// Pushes that arrive while the app is in the foreground; `PushNoticeListener` in `app.dart` shows each one.
+  Stream<ForegroundPush> get onForegroundMessage =>
       _foregroundMessageController.stream;
+
+  /// What the phone allows now, without asking.
+  Future<PushPermission> permission() async {
+    try {
+      await Firebase.initializeApp();
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings();
+      return _allowed(settings)
+          ? PushPermission.granted
+          : PushPermission.notGranted;
+    } catch (e) {
+      if (kDebugMode) {
+        print('PushNotificationService permission note: $e');
+      }
+      return PushPermission.unavailable;
+    }
+  }
 
   /// Requests OS push notification permission and initializes FCM if granted.
   Future<bool> requestPermission() async {
     try {
       await Firebase.initializeApp();
       final settings = await FirebaseMessaging.instance.requestPermission();
-      final granted =
-          settings.authorizationStatus == AuthorizationStatus.authorized ||
-          settings.authorizationStatus == AuthorizationStatus.provisional;
+      final granted = _allowed(settings);
       if (granted) {
         await initialize(askPermission: false);
       }
@@ -55,94 +103,121 @@ final class PushNotificationService {
     }
   }
 
-  /// Initializes Firebase and Push Notification handlers safely.
+  /// Initializes Firebase and the push handlers, then registers this phone's token for the signed-in account.
+  ///
+  /// The handlers are attached before the token is asked for, so a tap, a foreground message or a new token is
+  /// never missed when the token is late or fails. Called again after another sign-in, it moves the token to the
+  /// account now signed in.
   Future<void> initialize({bool askPermission = false}) async {
-    if (_initialized) return;
+    if (_listening) {
+      final token = _fcmToken;
+      if (token != null && token.isNotEmpty) {
+        await _registerTokenWithBackend(token);
+      }
+      return;
+    }
 
     try {
-      // 1. Initialize Firebase Core safely
       await Firebase.initializeApp();
-
-      // Set background handler
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-      // 2. Request Notification Permissions (critical for iOS and Android 13+)
       // Asked when the person turns notifications on, never on launch (design rule: ask after explaining).
       final settings = askPermission
           ? await FirebaseMessaging.instance.requestPermission()
           : await FirebaseMessaging.instance.getNotificationSettings();
-      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
-          settings.authorizationStatus != AuthorizationStatus.provisional) {
-        return;
-      }
+      if (!_allowed(settings)) return;
 
-      if (kDebugMode) {
-        print(
-          'User notification permission status: ${settings.authorizationStatus}',
-        );
-      }
-
-      // 3. Configure iOS foreground presentation options
-      if (!kIsWeb && Platform.isIOS) {
-        await FirebaseMessaging.instance
-            .setForegroundNotificationPresentationOptions(
-              alert: true,
-              badge: true,
-              sound: true,
-            );
-      }
-
-      // 4. Retrieve FCM Token and register with backend
-      // ignore: deprecated_member_use
-      _fcmToken = await FirebaseMessaging.instance.getToken();
-      if (_fcmToken != null && _fcmToken!.isNotEmpty) {
-        await _registerTokenWithBackend(_fcmToken!);
-      }
-
-      // 5. Listen for Token refreshes
-      // ignore: deprecated_member_use
-      FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
-        _fcmToken = newToken;
-        await _registerTokenWithBackend(newToken);
-      });
-
-      // 6. Listen for incoming foreground messages
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('Foreground push received: ${message.notification?.title}');
-        }
-        _foregroundMessageController.add(message);
-      });
-
-      // 7. Handle notification tap when app opened from background
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('App opened from notification: ${message.data}');
-        }
-        _handleNotificationNavigation(message.data);
-      });
-
-      // 8. Handle cold start when app was launched from terminated state by tapping notification
-      final initialMessage = await FirebaseMessaging.instance
-          .getInitialMessage();
-      if (initialMessage != null) {
-        if (kDebugMode) {
-          print(
-            'App launched from terminated state via notification: ${initialMessage.data}',
-          );
-        }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handleNotificationNavigation(initialMessage.data);
-        });
-      }
-
-      _initialized = true;
+      await _listen();
     } catch (e) {
       if (kDebugMode) {
         print('PushNotificationService initialization note: $e');
       }
+      return;
+    }
+
+    await _fetchToken();
+  }
+
+  Future<void> _listen() async {
+    _listening = true;
+    final messaging = FirebaseMessaging.instance;
+
+    // ignore: deprecated_member_use
+    messaging.onTokenRefresh.listen((newToken) async {
+      _fcmToken = newToken;
+      await _registerTokenWithBackend(newToken);
+    });
+
+    // In the foreground neither system shows the notification, on Android and on iOS alike (no foreground
+    // presentation options are set), so the app shows it as a notice instead.
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final notification = message.notification;
+      final title = notification?.title?.trim() ?? '';
+      final body = notification?.body?.trim() ?? '';
+      if (title.isEmpty && body.isEmpty) return;
+      _foregroundMessageController.add(
+        ForegroundPush(
+          title: title,
+          body: body,
+          route: resolveTargetRoute(message.data),
+        ),
+      );
+    });
+
+    // A tap on a notification while the app was in the background.
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _handleNotificationNavigation(message.data);
+    });
+
+    // A tap that launched the app from closed.
+    final initialMessage = await messaging.getInitialMessage();
+    if (initialMessage != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleNotificationNavigation(initialMessage.data);
+      });
     }
   }
+
+  /// Asks for the FCM token. On iOS FCM has none before APNs gives the phone its token, and asking earlier throws,
+  /// so it waits for that token a few times; if it is still missing, [FirebaseMessaging.onTokenRefresh] brings the
+  /// FCM token once APNs answers.
+  Future<void> _fetchToken() async {
+    final messaging = FirebaseMessaging.instance;
+    if (!kIsWeb && Platform.isIOS) {
+      var apnsToken = await _apnsToken(messaging);
+      for (final delay in apnsTokenRetryDelays) {
+        if (apnsToken != null) break;
+        await Future<void>.delayed(delay);
+        apnsToken = await _apnsToken(messaging);
+      }
+      if (apnsToken == null) return;
+    }
+    try {
+      // ignore: deprecated_member_use
+      final token = await messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        _fcmToken = token;
+        await _registerTokenWithBackend(token);
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('PushNotificationService token note: $e');
+      }
+    }
+  }
+
+  static Future<String?> _apnsToken(FirebaseMessaging messaging) async {
+    try {
+      final token = await messaging.getAPNSToken();
+      return token == null || token.isEmpty ? null : token;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _allowed(NotificationSettings settings) =>
+      settings.authorizationStatus == AuthorizationStatus.authorized ||
+      settings.authorizationStatus == AuthorizationStatus.provisional;
 
   void _handleNotificationNavigation(Map<String, dynamic> data) {
     final route = resolveTargetRoute(data);

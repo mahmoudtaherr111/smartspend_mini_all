@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/src/internals.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/ai/ai_action_card.dart';
 import 'package:smartspend_app/src/features/ai/ai_api.dart';
@@ -47,6 +48,7 @@ List<Override> _testOverrides(
   return [
     trpcClientProvider.overrideWithValue(trpc),
     aiApiProvider.overrideWithValue(AiApi(trpc)),
+    installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
     sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
     ...extra,
   ];

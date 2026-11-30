@@ -477,6 +477,29 @@ void main() {
       expect(app.lockStore.record.enabled, isFalse);
       expect(app.lockStore.record.accountKey, 'phone:42');
     });
+
+    testWidgets(
+      'a reinstalled app forgets the session, the lock and its PIN key the Keychain kept',
+      (tester) async {
+        final app = TestApp(token: 'session-token', api: FakeApi());
+        _phoneScreen(tester);
+        app.api.answer('localAuth.me', (_) => phoneUser());
+        // iOS keeps Keychain items when the app is deleted; the app's own files go with it.
+        app.installMarker.firstStart = true;
+        app.lockStore.record = await _lockWithPin(app.deviceLock);
+        await app.pump(tester);
+
+        expect(app.session, isA<SignedOut>());
+        expect(app.store.token, isNull);
+        expect(find.text(_lockTitle), findsNothing);
+        expect(app.lockStore.record.enabled, isFalse);
+        expect(app.deviceLock.hasPinKey, isFalse);
+        expect(app.bankCapture.disconnects, 1);
+        expect(app.api.paths, isNot(contains('localAuth.me')));
+        // Marked once the Keychain items are gone, so the next start keeps the session.
+        expect(app.installMarker.firstStart, isFalse);
+      },
+    );
   });
 
   group('hidden amounts', () {

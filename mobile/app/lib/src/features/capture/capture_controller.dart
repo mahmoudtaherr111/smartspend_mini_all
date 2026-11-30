@@ -96,10 +96,23 @@ class CaptureConnector {
       ),
     );
     await bankCapture.requestNotificationPermission();
+    await sendWaiting();
     _ref
       ..invalidate(captureServerStatusProvider)
       ..invalidate(captureStatusProvider);
     return CaptureConnectOutcome.connected;
+  }
+
+  /// Sends what the native side keeps waiting. iOS sends only when asked: the Shortcuts App Intent keeps a message the
+  /// server did not take, and nothing else runs in the background there. So the app asks after connecting, when it
+  /// starts and whenever it returns to the foreground (`SmartSpendApp`). On Android the worker also sends on its own;
+  /// asking schedules one more send, which ends at once when nothing waits.
+  Future<void> sendWaiting() async {
+    try {
+      await _ref.read(bankCaptureProvider).sendNow();
+    } on Object {
+      // Asked again at the next start or return to the foreground.
+    }
   }
 
   /// Whether [device] is this phone's own registration.

@@ -15,6 +15,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | --- | --- | --- |
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Sends a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
+| Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, shows the server's notice as its answer, and keeps what the server did not take in the App Group queue that the app sends later |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
@@ -36,11 +37,19 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    a keyword (`CaptureGate.keeps`): lower case, ASCII digits, Arabic letter variants and no diacritics, compared as a
    substring. The list is the server's `gate.keywords`; the build's own copy (`CaptureGate.DEFAULT_KEYWORDS`) is used
    until a config arrives. Nothing else is judged on the phone. Signals wait encrypted in `CaptureQueue` and are sent
-   in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported`.
-2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS from a person's
-   number (eight digits or more) is ignored; the server checks the keyword again (`holdsCaptureKeyword`). Which bank
-   sent it is looked up (`sourceForPackage`, `sourceForSender`, which matches registered sender ids and else the
-   source's own names: "CIB", "VF-Cash", "BanqueMisr") for display and the admin's pause; it is never required.
+   in batches of up to 20 with the device token; an SMS imported from the inbox is marked `imported`. On iOS a
+   Shortcuts automation runs `RecordBankMessageIntent` with the SMS (channel `shortcut`), which sends it at once.
+   What the server did not take then (no network, capture closed, a server error) waits in the App Group queue, and
+   iOS runs nothing in the background, so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
+   to the foreground (`SmartSpendApp` and the plugin's `didBecomeActive`) and after capture is connected. Both
+   platforms send their build's version in `X-Client-Version`, drop a batch the server refuses as a whole (400, 413)
+   instead of sending it forever, and forget the token and the queue when the person signs out; on iOS signing out
+   also forgets a message the App Intent kept for the app while capture was not connected (`pendingSharedText`).
+2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
+   iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more) is ignored; the server
+   checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,
+   `sourceForSender`, which matches registered sender ids and else the source's own names: "CIB", "VF-Cash",
+   "BanqueMisr") for display and the admin's pause; it is never required.
 3. **Privacy** (`prepareCaptureText`). Phones, cards, accounts, references, codes, e-mails, IBANs and any leftover
    run of ten digits become numbered markers (`[PHONE_1]`); the values stay on the server, sealed to the signal
    (`sealCaptureText`). Names of shops and people are not masked: the model needs them to tell a shop from a person.
@@ -57,6 +66,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
    balance still moves the one wallet whose last digits it names, when the user said that wallet holds their money.
 7. **The phone again.** The notice ("اتسجلت · …", with undo) is fetched by `NoticeWorker` and acknowledged once shown.
+   On iOS the App Intent answers with the first result's notice, its title and body, and says so when the message
+   held no transaction (`ignored`, `rejected`).
 
 ## The reading (sms-v5)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the
@@ -189,7 +200,7 @@ notification recorded once, the same words twice asked about, a foreign charge f
 payment not brought back, a refund in its purchase's category, the wallet and its balance, the limit and the upgrade,
 the memory, undo, the breaker and the bulk undo, access, consent, fees, own transfers, questions and samples.
 `tests/cashflow-cutover-job.test.ts` checks the automatic cutover. `CaptureGateTest` runs the phone's cases in Kotlin;
-`mobile/app/test/capture_test.dart` the app's screens and switches.
+`mobile/app/test/capture_test.dart` the app's screens and switches, and when the app asks the native side to send.
 
 ## Known issues
 Checked against the code; each one names where it lives.
@@ -203,6 +214,11 @@ Checked against the code; each one names where it lives.
    which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
+7. **Gap.** The app's version is 0.1.0 (`mobile/app/pubspec.yaml`), below `CAPTURE_MIN_CLIENT_VERSION` (1.0.0 in
+   `api/capture-v1-routes.ts`), so the signals and actions routes answer 426 to a build that sends it: every Android
+   build, since the Android release takes its version from `mobile/app/pubspec.yaml`, and an iOS build unless its tag
+   or `marketing_version` input is 1.0.0 or newer (`.github/workflows/ios-release.yml`). The phone keeps its queue and the card asks for an
+   update until a build of 1.0.0 or newer is installed.
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.

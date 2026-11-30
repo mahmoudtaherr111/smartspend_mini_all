@@ -2792,6 +2792,24 @@ abstract class AppLocalizations {
   /// **'التقرير الشهري'**
   String get notificationSettingsMonthly;
 
+  /// No description provided for @notificationPermissionOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعارات مقفولة على الموبايل ده. عشان توصلك تنبيهات الميزانية والتذكير، الموبايل هيسألك عن الإشعارات.'**
+  String get notificationPermissionOff;
+
+  /// No description provided for @notificationPermissionContinue.
+  ///
+  /// In ar, this message translates to:
+  /// **'متابعة'**
+  String get notificationPermissionContinue;
+
+  /// No description provided for @notificationPermissionStillOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.'**
+  String get notificationPermissionStillOff;
+
   /// No description provided for @helpCenterTitle.
   ///
   /// In ar, this message translates to:

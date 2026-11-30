@@ -154,16 +154,28 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
         NotificationCenter.default.removeObserver(observer)
         recordingObserver = nil
       }
-      if !coverEnabled {
+      if !coverEnabled || UIApplication.shared.applicationState == .active {
         uncoverContent()
       }
     }
   }
 
+  func excludeFromBackup(paths: [String]) throws {
+    for path in paths {
+      var url = URL(fileURLWithPath: path, isDirectory: true)
+      try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try url.setResourceValues(values)
+    }
+  }
+
+  /// A protected screen is covered whenever the screen is recorded or mirrored, with or without the app lock, as
+  /// Android's FLAG_SECURE always applies.
   private func checkScreenRecording() {
     if UIScreen.main.isCaptured && screenProtected {
-      coverContent()
-    } else if !coverEnabled {
+      showCover()
+    } else if !coverEnabled || UIApplication.shared.applicationState == .active {
       uncoverContent()
     }
   }
@@ -178,7 +190,12 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
   /// iOS takes the app switcher's picture after the app stops being active; a view over the window by then keeps
   /// the amounts out of it.
   @objc private func coverContent() {
-    guard coverEnabled, !authenticating, cover == nil, let window = activeWindow() else { return }
+    guard coverEnabled, !authenticating else { return }
+    showCover()
+  }
+
+  private func showCover() {
+    guard cover == nil, let window = activeWindow() else { return }
     let view = UIView(frame: window.bounds)
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.backgroundColor = .systemBackground
@@ -196,6 +213,8 @@ public class DeviceLockPlugin: NSObject, FlutterPlugin, DeviceLockHostApi {
   }
 
   @objc private func uncoverContent() {
+    // Back from the app switcher while a protected screen is recorded: it stays covered.
+    if screenProtected && UIScreen.main.isCaptured { return }
     cover?.removeFromSuperview()
     cover = nil
   }

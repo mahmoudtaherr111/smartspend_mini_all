@@ -125,6 +125,53 @@ void main() {
     expect(app.bankCapture.setup, isNull);
   });
 
+  testWidgets(
+    'sends what the phone captured when the app starts, after connecting and on each return to the foreground',
+    (tester) async {
+      _phoneScreen(tester);
+      final app = TestApp(token: 'session-token', api: _api());
+      await app.pump(tester);
+      // iOS sends a message the Shortcuts automation kept only when the app asks.
+      expect(app.bankCapture.sends, 1);
+
+      await _openMore(tester);
+      await _turnOn(tester);
+      expect(app.bankCapture.sends, 2);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(app.bankCapture.sends, 3);
+    },
+  );
+
+  testWidgets('asks nothing to be sent while nobody is signed in', (
+    tester,
+  ) async {
+    final app = TestApp();
+    await app.pump(tester);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(app.bankCapture.sends, 0);
+  });
+
   testWidgets('signing out forgets the capture on this phone', (tester) async {
     _phoneScreen(tester);
     final app = TestApp(token: 'session-token', api: _api());

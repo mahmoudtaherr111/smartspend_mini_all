@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/install_marker.dart';
 import '../../core/providers.dart';
+import '../capture/shared_text_receiver.dart';
 import '../ledger/ledger_providers.dart';
 import '../lock/app_lock.dart';
 import 'auth_api.dart';
@@ -55,6 +57,26 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> _restore() async {
+    // iOS keeps the Keychain through deleting the app: a reinstalled app starts signed out, without the previous
+    // session or the capture token. Signed out, `AppLock` removes its record and keys too. The mark is written after.
+    final marker = ref.read(installMarkerProvider);
+    if (await marker.isFirstStart()) {
+      try {
+        await ref.read(sessionStoreProvider).clear();
+      } on Object {
+        // Nothing stored, or nothing readable: either way there is no session to open.
+      }
+      try {
+        await ref.read(bankCaptureProvider).disconnect();
+      } on Object {
+        // A phone without the native side has nothing to forget.
+      }
+      await marker.markStarted();
+      state = const SignedOut();
+      return;
+    }
+    await marker.markStarted();
+
     final String? token;
     try {
       token = await ref.read(sessionStoreProvider).readToken();
@@ -125,6 +147,9 @@ class SessionController extends Notifier<SessionState> {
     } on Object {
       // A phone without the native side (tests, other platforms) has nothing to forget.
     }
+    // Text shared into the app and not recorded yet belongs to this account too. Not awaited: a phone without
+    // the share channel never answers.
+    unawaited(ref.read(sharedTextReceiverProvider).discardPending());
     try {
       await ref.read(localLedgerProvider).wipe();
     } on Object {

@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
@@ -478,6 +479,7 @@ Future<void> _open(
               userAgent: 'SmartSpend-Mobile (render)',
             ),
           ),
+          installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
           sessionStoreProvider.overrideWithValue(
             MemorySessionStore(signedIn ? 'render-session' : null),
           ),

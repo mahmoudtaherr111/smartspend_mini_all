@@ -24,8 +24,9 @@ describe("what a push looks like on the phone", () => {
       route: item.actionUrl,
       type: item.type,
       channelId: "channel_budget_spending",
-      click_action: "FLUTTER_NOTIFICATION_CLICK",
     });
+    // A click action no activity declares makes an Android tap open nothing.
+    expect(JSON.stringify(message)).not.toMatch(/click_?action/i);
     expect(message.webpush.fcmOptions.link).toBe(item.actionUrl);
     expect(fcmMessage("token", { ...item, lang: "en" }).webpush.notification.dir).toBe("ltr");
   });

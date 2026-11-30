@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/auth/session_controller.dart';
 import 'package:smartspend_app/src/features/capture/shared_text_receiver.dart';
 
 import 'support/test_app.dart';
@@ -63,5 +64,49 @@ void main() {
       final second = await receiver.checkAndSubmitSharedText();
       expect(second, isNull);
     });
+
+    testWidgets(
+      'signing out forgets shared text nothing recorded, so the next account never gets it',
+      (tester) async {
+        String? waiting;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('com.smartspend.app/share'),
+              (call) async {
+                if (call.method == 'getSharedText') {
+                  final t = waiting;
+                  waiting = null;
+                  return t;
+                }
+                return null;
+              },
+            );
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(
+                const MethodChannel('com.smartspend.app/share'),
+                null,
+              ),
+        );
+
+        final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+        final app = TestApp(token: 'session-token', api: api);
+        await app.pump(tester);
+
+        // The Shortcuts automation keeps a bank message while capture is not connected.
+        waiting = 'تم خصم 450 جنيه من بطاقتك';
+        await app.container.read(sessionProvider.notifier).signOut();
+        await tester.pumpAndSettle();
+
+        expect(waiting, isNull);
+        expect(api.paths, isNot(contains('ai.parseExpense')));
+        final next = await app.container
+            .read(sharedTextReceiverProvider)
+            .checkAndSubmitSharedText();
+        expect(next, isNull);
+      },
+    );
   });
 }

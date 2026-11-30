@@ -43,6 +43,9 @@ abstract interface class DeviceLock {
 
   /// Sets screenshot and screen recording protection for secret screens (SEC-F2).
   Future<void> setScreenProtected(bool enabled);
+
+  /// Keeps [paths] (folders) out of the phone's backups: iCloud on iOS. Android allows no backup of the app.
+  Future<void> excludeFromBackup(List<String> paths);
 }
 
 class _PigeonDeviceLock implements DeviceLock {
@@ -79,4 +82,8 @@ class _PigeonDeviceLock implements DeviceLock {
   @override
   Future<void> setScreenProtected(bool enabled) =>
       _api.setScreenProtected(enabled);
+
+  @override
+  Future<void> excludeFromBackup(List<String> paths) =>
+      _api.excludeFromBackup(paths);
 }

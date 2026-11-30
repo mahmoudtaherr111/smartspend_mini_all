@@ -91,8 +91,9 @@ export function fcmMessage(token: string, item: PushContent) {
       route: item.actionUrl,
       type: item.type,
       channelId: config.channelId,
-      click_action: "FLUTTER_NOTIFICATION_CLICK",
     },
+    // No click action: the Flutter app declares no activity for one, so Android would find nothing to open on a tap.
+    // Without it a tap opens the launch activity, and firebase_messaging hands the app this data to open `route`.
     android: {
       priority: config.priority,
       ttl: config.ttlSeconds * 1000,
@@ -102,7 +103,6 @@ export function fcmMessage(token: string, item: PushContent) {
         icon: "ic_stat_notification",
         color: "#00D09E",
         sound: "default",
-        clickAction: "FLUTTER_NOTIFICATION_CLICK",
         defaultSound: true,
         defaultVibrateTimings: true,
       },
