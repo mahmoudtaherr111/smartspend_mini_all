@@ -163,7 +163,10 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         Text(
           android
               ? (server?.automatic == true
-                    ? l10n.captureAutomaticBody
+                    // Said as a fact only while it runs; before that, as what turning it on does.
+                    ? (running
+                          ? l10n.captureAutomaticBody
+                          : l10n.captureAutomaticBodyOff)
                     : l10n.captureAndroidBody)
               : l10n.captureIosBody,
           style: muted,
@@ -181,7 +184,8 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
           Text(l10n.iosShortcutsGuideStep3, style: textTheme.bodySmall),
           const SizedBox(height: SmartSpendSpacing.md),
           if (!status.connected || needsRenewal) ...[
-            if (needsRenewal) Text(l10n.captureRenewConsent),
+            if (needsRenewal && status.connected)
+              Text(l10n.captureRenewConsent),
             if (status.lastError == 'device_revoked') ...[
               const SizedBox(height: SmartSpendSpacing.sm),
               Text(l10n.captureRevoked, style: muted),
@@ -217,7 +221,11 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
             ),
           ],
         ] else if (!status.connected || needsRenewal) ...[
-          if (needsRenewal) Text(l10n.captureRenewConsent),
+          // A new consent is asked of a phone that was connected; one never connected just starts.
+          if (needsRenewal && status.connected) ...[
+            const SizedBox(height: SmartSpendSpacing.sm),
+            Text(l10n.captureRenewConsent),
+          ],
           if (status.lastError == 'device_revoked') ...[
             const SizedBox(height: SmartSpendSpacing.sm),
             Text(l10n.captureRevoked, style: muted),

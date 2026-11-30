@@ -760,7 +760,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lockForgotBody =>
-      'هنخرجك من الحساب على الموبايل ده ونشيل القفل. ادخل تاني برقمك وكلمة السر أو بجوجل، وحط رمز جديد. حسابك وعملياتك محفوظين.';
+      'هنخرجك من الحساب على الموبايل ده ونشيل القفل. ادخل تاني بحسابك وحط رمز جديد. حسابك وعملياتك محفوظين.';
 
   @override
   String lockForgotUnsent(int count) {
@@ -1461,30 +1461,29 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'سيتم مسح جميع بياناتك، سجلاتك، ومعاملاتك نهائياً وفوراً. لن تتمكن من استرجاع هذا الحساب مجدداً. وفقاً لقانون حماية البيانات الشخصية رقم 151 لسنة 2020، قد يتم الاحتفاظ ببعض سجلات الامتثال المالي فقط للمدة المقررة قانوناً.';
+      'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.';
 
   @override
-  String get deleteAccountPhraseInstruction =>
-      'لتأكيد الحذف، اكتب كلمة «احذف حسابي» أدناه:';
+  String get deleteAccountPhraseInstruction => 'عشان تأكد، اكتب «احذف حسابي»:';
 
   @override
-  String get deleteAccountPasswordLabel => 'كلمة المرور الحالية';
+  String get deleteAccountPasswordLabel => 'الباسورد';
 
   @override
-  String get deleteAccountPasswordHint => 'اكتب كلمة المرور لتأكيد هويتك';
+  String get deleteAccountPasswordHint => 'اكتب الباسورد عشان نتأكد إنه إنت.';
 
   @override
-  String get deleteAccountConfirmButton => 'حذف حسابي نهائياً';
+  String get deleteAccountConfirmButton => 'احذف حسابي';
 
   @override
-  String get deleteAccountCancelButton => 'إلغاء والتراجع';
+  String get deleteAccountCancelButton => 'رجوع';
 
   @override
-  String get deleteAccountSuccess => 'تم حذف حسابك بنجاح.';
+  String get deleteAccountSuccess => 'اتمسح حسابك.';
 
   @override
   String get deleteAccountFailed =>
-      'فشل حذف الحساب. يرجى التأكد من البيانات أو التواصل مع الدعم.';
+      'ماقدرناش نمسح الحساب. جرّب تاني، أو كلّم الدعم.';
 
   @override
   String get deleteAccountContactSupport => 'تواصل مع الدعم';
@@ -1496,103 +1495,102 @@ class AppLocalizationsAr extends AppLocalizations {
   String get profileName => 'الاسم';
 
   @override
-  String get profilePhone => 'رقم الهاتف';
+  String get profilePhone => 'رقم التليفون';
 
   @override
-  String get profileEmail => 'البريد الإلكتروني';
+  String get profileEmail => 'الإيميل';
 
   @override
   String get profileChangePhone => 'تغيير الرقم';
 
   @override
-  String get profileSave => 'حفظ التعديلات';
+  String get profileSave => 'احفظ';
 
   @override
-  String get profileSaved => 'تم حفظ التعديلات بنجاح';
+  String get profileSaved => 'اتحفظت بياناتك.';
 
   @override
-  String get phoneChangeTitle => 'تغيير رقم الهاتف';
+  String get phoneChangeTitle => 'غيّر رقم التليفون';
 
   @override
-  String get phoneChangeBody => 'سنرسل رمز تأكيد على واتساب إلى رقمك الجديد.';
+  String get phoneChangeBody => 'هنبعت كود على واتساب للرقم الجديد.';
 
   @override
   String get phoneChangeNewNumber => 'الرقم الجديد';
 
   @override
-  String get phoneChangeSendCode => 'إرسال كود التأكيد';
+  String get phoneChangeSendCode => 'ابعت الكود';
 
   @override
-  String get phoneChangeEnterCode => 'أدخل رمز التأكيد المرسل';
+  String get phoneChangeEnterCode => 'اكتب الكود اللي وصلك';
 
   @override
-  String get phoneChangeSuccess => 'تم تغيير رقم الهاتف بنجاح';
+  String get phoneChangeSuccess => 'اتغيّر رقمك.';
 
   @override
-  String get moneyPrefsTitle => 'تفضيلات الراتب والميزانية';
+  String get moneyPrefsTitle => 'المرتب والميزانية';
 
   @override
-  String get moneyPrefsSalaryDay => 'يوم نزول الراتب (بداية الشهر المالي)';
+  String get moneyPrefsSalaryDay => 'يوم نزول المرتب (أول شهرك)';
 
   @override
   String get moneyPrefsSalaryDayBody =>
-      'اليوم الذي تبدأ فيه حساب مصاريفك وميزانيتك الشهرية. في الشهور القصيرة مثل فبراير يتم اعتماد آخر يوم في الشهر تلقائياً.';
+      'من اليوم ده بيبدأ حساب صرفك وميزانيتك كل شهر. لو الشهر أقصر من اليوم ده، زي فبراير، بنبدأ من آخر يوم فيه.';
 
   @override
-  String get moneyPrefsSaved => 'تم حفظ تفضيلات الراتب';
+  String get moneyPrefsSaved => 'اتحفظ يوم المرتب.';
 
   @override
   String get onboardingQuestionsTitle => 'أسئلة التخصيص';
 
   @override
-  String get onboardingSkip => 'تخطي الآن';
+  String get onboardingSkip => 'بعدين';
 
   @override
-  String get onboardingSubmit => 'حفظ ومتابعة';
+  String get onboardingSubmit => 'احفظ وكمّل';
 
   @override
-  String get onboardingDone => 'شكراً لإجاباتك!';
+  String get onboardingDone => 'شكرًا على إجاباتك!';
 
   @override
-  String get sessionsTitle => 'الأجهزة والجلسات النشطة';
+  String get sessionsTitle => 'الأجهزة اللي داخل منها';
 
   @override
-  String get sessionsCurrentDevice => 'هذا الجهاز';
+  String get sessionsCurrentDevice => 'الموبايل ده';
 
   @override
-  String get sessionsRevoke => 'إنهاء الجلسة';
+  String get sessionsRevoke => 'اخرج منه';
 
   @override
-  String get sessionsRevokeConfirm =>
-      'هل تريد إنهاء هذه الجلسة وتسجيل الخروج منها؟';
+  String get sessionsRevokeConfirm => 'تخرج من الجهاز ده؟';
 
   @override
   String get sessionsRevokeCurrentWarning =>
-      'إنهاء هذه الجلسة سيؤدي لتسجيل خروجك فوراً من هذا الموبايل.';
+      'لو خرجت من الجلسة دي، هتخرج من الموبايل ده على طول.';
 
   @override
   String get notificationsTitle => 'الإشعارات';
 
   @override
-  String get notificationsEmpty => 'لا توجد إشعارات حالياً';
+  String get notificationsEmpty => 'مفيش إشعارات دلوقتي.';
 
   @override
-  String get notificationsMarkAllRead => 'تحديد الكل كمقروء';
+  String get notificationsMarkAllRead => 'علّم الكل مقروء';
 
   @override
   String get notificationsFilterAll => 'الكل';
 
   @override
-  String get notificationsFilterUnread => 'غير مقروءة';
+  String get notificationsFilterUnread => 'مش مقروءة';
 
   @override
   String get notificationsToday => 'اليوم';
 
   @override
-  String get notificationsYesterday => 'أمس';
+  String get notificationsYesterday => 'امبارح';
 
   @override
-  String get notificationsThisWeek => 'هذا الأسبوع';
+  String get notificationsThisWeek => 'الأسبوع ده';
 
   @override
   String get notificationsOlder => 'أقدم';
@@ -1601,17 +1599,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notificationSettingsTitle => 'إعدادات الإشعارات';
 
   @override
-  String get notificationSettingsMaster => 'تفعيل الإشعارات';
+  String get notificationSettingsMaster => 'الإشعارات';
 
   @override
   String get notificationSettingsBudget => 'تنبيهات الميزانية';
 
   @override
-  String get notificationSettingsDaily => 'التذكير اليومي بالتسجيل';
+  String get notificationSettingsDaily => 'تذكير التسجيل كل يوم';
 
   @override
-  String get notificationSettingsStreak =>
-      'تنبيهات الحفاظ على الالتزام (Streak)';
+  String get notificationSettingsStreak => 'تنبيهات أيام التسجيل';
 
   @override
   String get notificationSettingsMonthly => 'التقرير الشهري';
@@ -1628,43 +1625,43 @@ class AppLocalizationsAr extends AppLocalizations {
       'الإشعارات لسه مقفولة. فعّلها لـ SmartSpend من إعدادات الموبايل.';
 
   @override
-  String get helpCenterTitle => 'مركز المساعدة والدعم';
+  String get helpCenterTitle => 'المساعدة والدعم';
 
   @override
   String get helpFaqSection => 'الأسئلة الشائعة';
 
   @override
-  String get helpTicketSection => 'تواصل مع الدعم';
+  String get helpTicketSection => 'كلّم الدعم';
 
   @override
-  String get helpTicketSubject => 'موضوع الرسالة';
+  String get helpTicketSubject => 'الموضوع';
 
   @override
-  String get helpTicketMessage => 'تفاصيل المشكلة أو الاستفسار';
+  String get helpTicketMessage => 'اكتب المشكلة أو سؤالك';
 
   @override
-  String get helpTicketSubmit => 'إرسال التذكرة';
+  String get helpTicketSubmit => 'ابعت';
 
   @override
-  String get helpMyTickets => 'تذاكري السابقة';
+  String get helpMyTickets => 'رسايلك للدعم';
 
   @override
-  String get planTitle => 'الاشتراك والترقية';
+  String get planTitle => 'الباقة';
 
   @override
   String get planCurrent => 'باقتك الحالية';
 
   @override
-  String get planFree => 'الخطة المجانية';
+  String get planFree => 'الباقة المجانية';
 
   @override
-  String get planPro => 'خطة المحترفين (Pro)';
+  String get planPro => 'باقة Pro';
 
   @override
-  String get planUltra => 'خطة Ultra';
+  String get planUltra => 'باقة Ultra';
 
   @override
-  String get planFeaturesTitle => 'مميزات خطة Pro';
+  String get planFeaturesTitle => 'مميزات Pro';
 
   @override
   String get cancelPlanTitle => 'إلغاء الاشتراك';
@@ -1677,13 +1674,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceTitle => 'المظهر';
 
   @override
-  String get appearanceSystem => 'تلقائي (حسب النظام)';
+  String get appearanceSystem => 'زي الموبايل';
 
   @override
   String get appearanceLight => 'فاتح';
 
   @override
-  String get appearanceDark => 'داكن';
+  String get appearanceDark => 'غامق';
 
   @override
   String get termsTitle => 'شروط الخدمة';
@@ -1692,22 +1689,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String get dataStoredTitle => 'البيانات والخصوصية';
 
   @override
-  String get forgotPassword => 'نسيت كلمة المرور؟';
+  String get forgotPassword => 'نسيت الباسورد؟';
 
   @override
-  String get resetPasswordTitle => 'إعادة تعيين كلمة المرور';
+  String get resetPasswordTitle => 'باسورد جديد';
 
   @override
-  String get resetPasswordNew => 'كلمة المرور الجديدة';
+  String get resetPasswordNew => 'الباسورد الجديد';
 
   @override
-  String get resetPasswordConfirm => 'تأكيد كلمة المرور';
+  String get resetPasswordConfirm => 'اكتب الباسورد تاني';
 
   @override
-  String get resetPasswordSubmit => 'تغيير كلمة المرور والدخول';
+  String get resetPasswordSubmit => 'غيّر الباسورد وادخل';
 
   @override
-  String get resetPasswordSuccess => 'تم تغيير كلمة المرور بنجاح';
+  String get resetPasswordSuccess => 'اتغيّر الباسورد.';
 
   @override
   String planBuy(String price) {
@@ -4036,6 +4033,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'عملياتك بتتسجل تلقائيًا. البيانات الناقصة بتفضل منتظرة دليل واضح.';
 
   @override
+  String get captureAutomaticBodyOff =>
+      'لما تشغّلها، العمليات اللي في رسايل البنك والمحفظة هتتسجل لوحدها، واللي ناقصه بيانات هيستنى لحد ما تبان.';
+
+  @override
   String get captureStateRecorded => 'اتسجلت';
 
   @override
@@ -5504,7 +5505,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosShortcutsConnectedNotice =>
-      'اتوصّل تطبيق الاختصارات بالهاتف ده.';
+      'اتوصّل تطبيق الاختصارات بالموبايل ده.';
 
   @override
   String get voicePermissionAllowCta => 'متابعة';

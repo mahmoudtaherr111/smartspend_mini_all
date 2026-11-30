@@ -4083,6 +4083,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Payments are recorded automatically. Missing financial facts wait for clear evidence.';
 
   @override
+  String get captureAutomaticBodyOff =>
+      'Once it is on, the payments in your bank and wallet messages are recorded on their own; one missing details waits until they show.';
+
+  @override
   String get captureStateRecorded => 'Recorded';
 
   @override

@@ -1289,7 +1289,7 @@ abstract class AppLocalizations {
   /// No description provided for @lockForgotBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنخرجك من الحساب على الموبايل ده ونشيل القفل. ادخل تاني برقمك وكلمة السر أو بجوجل، وحط رمز جديد. حسابك وعملياتك محفوظين.'**
+  /// **'هنخرجك من الحساب على الموبايل ده ونشيل القفل. ادخل تاني بحسابك وحط رمز جديد. حسابك وعملياتك محفوظين.'**
   String get lockForgotBody;
 
   /// No description provided for @lockForgotUnsent.
@@ -2501,49 +2501,49 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountBody.
   ///
   /// In ar, this message translates to:
-  /// **'سيتم مسح جميع بياناتك، سجلاتك، ومعاملاتك نهائياً وفوراً. لن تتمكن من استرجاع هذا الحساب مجدداً. وفقاً لقانون حماية البيانات الشخصية رقم 151 لسنة 2020، قد يتم الاحتفاظ ببعض سجلات الامتثال المالي فقط للمدة المقررة قانوناً.'**
+  /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.'**
   String get deleteAccountBody;
 
   /// No description provided for @deleteAccountPhraseInstruction.
   ///
   /// In ar, this message translates to:
-  /// **'لتأكيد الحذف، اكتب كلمة «احذف حسابي» أدناه:'**
+  /// **'عشان تأكد، اكتب «احذف حسابي»:'**
   String get deleteAccountPhraseInstruction;
 
   /// No description provided for @deleteAccountPasswordLabel.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور الحالية'**
+  /// **'الباسورد'**
   String get deleteAccountPasswordLabel;
 
   /// No description provided for @deleteAccountPasswordHint.
   ///
   /// In ar, this message translates to:
-  /// **'اكتب كلمة المرور لتأكيد هويتك'**
+  /// **'اكتب الباسورد عشان نتأكد إنه إنت.'**
   String get deleteAccountPasswordHint;
 
   /// No description provided for @deleteAccountConfirmButton.
   ///
   /// In ar, this message translates to:
-  /// **'حذف حسابي نهائياً'**
+  /// **'احذف حسابي'**
   String get deleteAccountConfirmButton;
 
   /// No description provided for @deleteAccountCancelButton.
   ///
   /// In ar, this message translates to:
-  /// **'إلغاء والتراجع'**
+  /// **'رجوع'**
   String get deleteAccountCancelButton;
 
   /// No description provided for @deleteAccountSuccess.
   ///
   /// In ar, this message translates to:
-  /// **'تم حذف حسابك بنجاح.'**
+  /// **'اتمسح حسابك.'**
   String get deleteAccountSuccess;
 
   /// No description provided for @deleteAccountFailed.
   ///
   /// In ar, this message translates to:
-  /// **'فشل حذف الحساب. يرجى التأكد من البيانات أو التواصل مع الدعم.'**
+  /// **'ماقدرناش نمسح الحساب. جرّب تاني، أو كلّم الدعم.'**
   String get deleteAccountFailed;
 
   /// No description provided for @deleteAccountContactSupport.
@@ -2567,13 +2567,13 @@ abstract class AppLocalizations {
   /// No description provided for @profilePhone.
   ///
   /// In ar, this message translates to:
-  /// **'رقم الهاتف'**
+  /// **'رقم التليفون'**
   String get profilePhone;
 
   /// No description provided for @profileEmail.
   ///
   /// In ar, this message translates to:
-  /// **'البريد الإلكتروني'**
+  /// **'الإيميل'**
   String get profileEmail;
 
   /// No description provided for @profileChangePhone.
@@ -2585,25 +2585,25 @@ abstract class AppLocalizations {
   /// No description provided for @profileSave.
   ///
   /// In ar, this message translates to:
-  /// **'حفظ التعديلات'**
+  /// **'احفظ'**
   String get profileSave;
 
   /// No description provided for @profileSaved.
   ///
   /// In ar, this message translates to:
-  /// **'تم حفظ التعديلات بنجاح'**
+  /// **'اتحفظت بياناتك.'**
   String get profileSaved;
 
   /// No description provided for @phoneChangeTitle.
   ///
   /// In ar, this message translates to:
-  /// **'تغيير رقم الهاتف'**
+  /// **'غيّر رقم التليفون'**
   String get phoneChangeTitle;
 
   /// No description provided for @phoneChangeBody.
   ///
   /// In ar, this message translates to:
-  /// **'سنرسل رمز تأكيد على واتساب إلى رقمك الجديد.'**
+  /// **'هنبعت كود على واتساب للرقم الجديد.'**
   String get phoneChangeBody;
 
   /// No description provided for @phoneChangeNewNumber.
@@ -2615,43 +2615,43 @@ abstract class AppLocalizations {
   /// No description provided for @phoneChangeSendCode.
   ///
   /// In ar, this message translates to:
-  /// **'إرسال كود التأكيد'**
+  /// **'ابعت الكود'**
   String get phoneChangeSendCode;
 
   /// No description provided for @phoneChangeEnterCode.
   ///
   /// In ar, this message translates to:
-  /// **'أدخل رمز التأكيد المرسل'**
+  /// **'اكتب الكود اللي وصلك'**
   String get phoneChangeEnterCode;
 
   /// No description provided for @phoneChangeSuccess.
   ///
   /// In ar, this message translates to:
-  /// **'تم تغيير رقم الهاتف بنجاح'**
+  /// **'اتغيّر رقمك.'**
   String get phoneChangeSuccess;
 
   /// No description provided for @moneyPrefsTitle.
   ///
   /// In ar, this message translates to:
-  /// **'تفضيلات الراتب والميزانية'**
+  /// **'المرتب والميزانية'**
   String get moneyPrefsTitle;
 
   /// No description provided for @moneyPrefsSalaryDay.
   ///
   /// In ar, this message translates to:
-  /// **'يوم نزول الراتب (بداية الشهر المالي)'**
+  /// **'يوم نزول المرتب (أول شهرك)'**
   String get moneyPrefsSalaryDay;
 
   /// No description provided for @moneyPrefsSalaryDayBody.
   ///
   /// In ar, this message translates to:
-  /// **'اليوم الذي تبدأ فيه حساب مصاريفك وميزانيتك الشهرية. في الشهور القصيرة مثل فبراير يتم اعتماد آخر يوم في الشهر تلقائياً.'**
+  /// **'من اليوم ده بيبدأ حساب صرفك وميزانيتك كل شهر. لو الشهر أقصر من اليوم ده، زي فبراير، بنبدأ من آخر يوم فيه.'**
   String get moneyPrefsSalaryDayBody;
 
   /// No description provided for @moneyPrefsSaved.
   ///
   /// In ar, this message translates to:
-  /// **'تم حفظ تفضيلات الراتب'**
+  /// **'اتحفظ يوم المرتب.'**
   String get moneyPrefsSaved;
 
   /// No description provided for @onboardingQuestionsTitle.
@@ -2663,49 +2663,49 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingSkip.
   ///
   /// In ar, this message translates to:
-  /// **'تخطي الآن'**
+  /// **'بعدين'**
   String get onboardingSkip;
 
   /// No description provided for @onboardingSubmit.
   ///
   /// In ar, this message translates to:
-  /// **'حفظ ومتابعة'**
+  /// **'احفظ وكمّل'**
   String get onboardingSubmit;
 
   /// No description provided for @onboardingDone.
   ///
   /// In ar, this message translates to:
-  /// **'شكراً لإجاباتك!'**
+  /// **'شكرًا على إجاباتك!'**
   String get onboardingDone;
 
   /// No description provided for @sessionsTitle.
   ///
   /// In ar, this message translates to:
-  /// **'الأجهزة والجلسات النشطة'**
+  /// **'الأجهزة اللي داخل منها'**
   String get sessionsTitle;
 
   /// No description provided for @sessionsCurrentDevice.
   ///
   /// In ar, this message translates to:
-  /// **'هذا الجهاز'**
+  /// **'الموبايل ده'**
   String get sessionsCurrentDevice;
 
   /// No description provided for @sessionsRevoke.
   ///
   /// In ar, this message translates to:
-  /// **'إنهاء الجلسة'**
+  /// **'اخرج منه'**
   String get sessionsRevoke;
 
   /// No description provided for @sessionsRevokeConfirm.
   ///
   /// In ar, this message translates to:
-  /// **'هل تريد إنهاء هذه الجلسة وتسجيل الخروج منها؟'**
+  /// **'تخرج من الجهاز ده؟'**
   String get sessionsRevokeConfirm;
 
   /// No description provided for @sessionsRevokeCurrentWarning.
   ///
   /// In ar, this message translates to:
-  /// **'إنهاء هذه الجلسة سيؤدي لتسجيل خروجك فوراً من هذا الموبايل.'**
+  /// **'لو خرجت من الجلسة دي، هتخرج من الموبايل ده على طول.'**
   String get sessionsRevokeCurrentWarning;
 
   /// No description provided for @notificationsTitle.
@@ -2717,13 +2717,13 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsEmpty.
   ///
   /// In ar, this message translates to:
-  /// **'لا توجد إشعارات حالياً'**
+  /// **'مفيش إشعارات دلوقتي.'**
   String get notificationsEmpty;
 
   /// No description provided for @notificationsMarkAllRead.
   ///
   /// In ar, this message translates to:
-  /// **'تحديد الكل كمقروء'**
+  /// **'علّم الكل مقروء'**
   String get notificationsMarkAllRead;
 
   /// No description provided for @notificationsFilterAll.
@@ -2735,7 +2735,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsFilterUnread.
   ///
   /// In ar, this message translates to:
-  /// **'غير مقروءة'**
+  /// **'مش مقروءة'**
   String get notificationsFilterUnread;
 
   /// No description provided for @notificationsToday.
@@ -2747,13 +2747,13 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsYesterday.
   ///
   /// In ar, this message translates to:
-  /// **'أمس'**
+  /// **'امبارح'**
   String get notificationsYesterday;
 
   /// No description provided for @notificationsThisWeek.
   ///
   /// In ar, this message translates to:
-  /// **'هذا الأسبوع'**
+  /// **'الأسبوع ده'**
   String get notificationsThisWeek;
 
   /// No description provided for @notificationsOlder.
@@ -2771,7 +2771,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationSettingsMaster.
   ///
   /// In ar, this message translates to:
-  /// **'تفعيل الإشعارات'**
+  /// **'الإشعارات'**
   String get notificationSettingsMaster;
 
   /// No description provided for @notificationSettingsBudget.
@@ -2783,13 +2783,13 @@ abstract class AppLocalizations {
   /// No description provided for @notificationSettingsDaily.
   ///
   /// In ar, this message translates to:
-  /// **'التذكير اليومي بالتسجيل'**
+  /// **'تذكير التسجيل كل يوم'**
   String get notificationSettingsDaily;
 
   /// No description provided for @notificationSettingsStreak.
   ///
   /// In ar, this message translates to:
-  /// **'تنبيهات الحفاظ على الالتزام (Streak)'**
+  /// **'تنبيهات أيام التسجيل'**
   String get notificationSettingsStreak;
 
   /// No description provided for @notificationSettingsMonthly.
@@ -2819,7 +2819,7 @@ abstract class AppLocalizations {
   /// No description provided for @helpCenterTitle.
   ///
   /// In ar, this message translates to:
-  /// **'مركز المساعدة والدعم'**
+  /// **'المساعدة والدعم'**
   String get helpCenterTitle;
 
   /// No description provided for @helpFaqSection.
@@ -2831,37 +2831,37 @@ abstract class AppLocalizations {
   /// No description provided for @helpTicketSection.
   ///
   /// In ar, this message translates to:
-  /// **'تواصل مع الدعم'**
+  /// **'كلّم الدعم'**
   String get helpTicketSection;
 
   /// No description provided for @helpTicketSubject.
   ///
   /// In ar, this message translates to:
-  /// **'موضوع الرسالة'**
+  /// **'الموضوع'**
   String get helpTicketSubject;
 
   /// No description provided for @helpTicketMessage.
   ///
   /// In ar, this message translates to:
-  /// **'تفاصيل المشكلة أو الاستفسار'**
+  /// **'اكتب المشكلة أو سؤالك'**
   String get helpTicketMessage;
 
   /// No description provided for @helpTicketSubmit.
   ///
   /// In ar, this message translates to:
-  /// **'إرسال التذكرة'**
+  /// **'ابعت'**
   String get helpTicketSubmit;
 
   /// No description provided for @helpMyTickets.
   ///
   /// In ar, this message translates to:
-  /// **'تذاكري السابقة'**
+  /// **'رسايلك للدعم'**
   String get helpMyTickets;
 
   /// No description provided for @planTitle.
   ///
   /// In ar, this message translates to:
-  /// **'الاشتراك والترقية'**
+  /// **'الباقة'**
   String get planTitle;
 
   /// No description provided for @planCurrent.
@@ -2873,25 +2873,25 @@ abstract class AppLocalizations {
   /// No description provided for @planFree.
   ///
   /// In ar, this message translates to:
-  /// **'الخطة المجانية'**
+  /// **'الباقة المجانية'**
   String get planFree;
 
   /// No description provided for @planPro.
   ///
   /// In ar, this message translates to:
-  /// **'خطة المحترفين (Pro)'**
+  /// **'باقة Pro'**
   String get planPro;
 
   /// No description provided for @planUltra.
   ///
   /// In ar, this message translates to:
-  /// **'خطة Ultra'**
+  /// **'باقة Ultra'**
   String get planUltra;
 
   /// No description provided for @planFeaturesTitle.
   ///
   /// In ar, this message translates to:
-  /// **'مميزات خطة Pro'**
+  /// **'مميزات Pro'**
   String get planFeaturesTitle;
 
   /// No description provided for @cancelPlanTitle.
@@ -2915,7 +2915,7 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceSystem.
   ///
   /// In ar, this message translates to:
-  /// **'تلقائي (حسب النظام)'**
+  /// **'زي الموبايل'**
   String get appearanceSystem;
 
   /// No description provided for @appearanceLight.
@@ -2927,7 +2927,7 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceDark.
   ///
   /// In ar, this message translates to:
-  /// **'داكن'**
+  /// **'غامق'**
   String get appearanceDark;
 
   /// No description provided for @termsTitle.
@@ -2945,37 +2945,37 @@ abstract class AppLocalizations {
   /// No description provided for @forgotPassword.
   ///
   /// In ar, this message translates to:
-  /// **'نسيت كلمة المرور؟'**
+  /// **'نسيت الباسورد؟'**
   String get forgotPassword;
 
   /// No description provided for @resetPasswordTitle.
   ///
   /// In ar, this message translates to:
-  /// **'إعادة تعيين كلمة المرور'**
+  /// **'باسورد جديد'**
   String get resetPasswordTitle;
 
   /// No description provided for @resetPasswordNew.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور الجديدة'**
+  /// **'الباسورد الجديد'**
   String get resetPasswordNew;
 
   /// No description provided for @resetPasswordConfirm.
   ///
   /// In ar, this message translates to:
-  /// **'تأكيد كلمة المرور'**
+  /// **'اكتب الباسورد تاني'**
   String get resetPasswordConfirm;
 
   /// No description provided for @resetPasswordSubmit.
   ///
   /// In ar, this message translates to:
-  /// **'تغيير كلمة المرور والدخول'**
+  /// **'غيّر الباسورد وادخل'**
   String get resetPasswordSubmit;
 
   /// No description provided for @resetPasswordSuccess.
   ///
   /// In ar, this message translates to:
-  /// **'تم تغيير كلمة المرور بنجاح'**
+  /// **'اتغيّر الباسورد.'**
   String get resetPasswordSuccess;
 
   /// No description provided for @planBuy.
@@ -7112,6 +7112,12 @@ abstract class AppLocalizations {
   /// **'عملياتك بتتسجل تلقائيًا. البيانات الناقصة بتفضل منتظرة دليل واضح.'**
   String get captureAutomaticBody;
 
+  /// No description provided for @captureAutomaticBodyOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'لما تشغّلها، العمليات اللي في رسايل البنك والمحفظة هتتسجل لوحدها، واللي ناقصه بيانات هيستنى لحد ما تبان.'**
+  String get captureAutomaticBodyOff;
+
   /// No description provided for @captureStateRecorded.
   ///
   /// In ar, this message translates to:
@@ -9749,7 +9755,7 @@ abstract class AppLocalizations {
   /// No description provided for @iosShortcutsConnectedNotice.
   ///
   /// In ar, this message translates to:
-  /// **'اتوصّل تطبيق الاختصارات بالهاتف ده.'**
+  /// **'اتوصّل تطبيق الاختصارات بالموبايل ده.'**
   String get iosShortcutsConnectedNotice;
 
   /// No description provided for @voicePermissionAllowCta.

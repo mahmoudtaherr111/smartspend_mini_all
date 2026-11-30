@@ -1228,6 +1228,7 @@
   "helpTicketReply": "Support replied",
   "captureAutomaticTitle": "Bank messages",
   "captureAutomaticBody": "Payments are recorded automatically. Missing financial facts wait for clear evidence.",
+  "captureAutomaticBodyOff": "Once it is on, the payments in your bank and wallet messages are recorded on their own; one missing details waits until they show.",
   "captureStateRecorded": "Recorded",
   "captureStateProcessing": "Reading message",
   "captureStateWaiting": "Waiting for more evidence",
