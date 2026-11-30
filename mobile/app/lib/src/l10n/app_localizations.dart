@@ -7406,6 +7406,18 @@ abstract class AppLocalizations {
   /// **'ماقدرناش نسجل الدفع، جرّب تاني.'**
   String get cmPayFailed;
 
+  /// No description provided for @cmPayUnsure.
+  ///
+  /// In ar, this message translates to:
+  /// **'النت قطع قبل ما نتأكد إن الدفعة اتسجلت. دوس تاني، ومش هتتسجل مرتين.'**
+  String get cmPayUnsure;
+
+  /// No description provided for @cmPayDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام، {p0} اتحسبت على {p1}.'**
+  String cmPayDone(String p0, String p1);
+
   /// No description provided for @cmReceivedTitle.
   ///
   /// In ar, this message translates to:

@@ -132,12 +132,78 @@ void main() {
     await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
     await tester.pumpAndSettle();
 
-    expect(api.lastInput('commitments.pay'), {
+    final input = api.lastInput('commitments.pay')! as Map<String, Object?>;
+    expect(input, {
       'cashflowId': 2,
       'dueDay': '2026-11-12',
       'amount': 240,
       'record': true,
+      'clientRequestId': input['clientRequestId'],
     });
+    expect(input['clientRequestId'], startsWith('pay-'));
+    expect(find.text('تمام، 240 ج.م اتحسبت على Netflix.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a payment whose answer is lost says another tap is safe and sends the same key again',
+    (tester) async {
+      final api = await _open(tester);
+      final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
+      await tester.ensureVisible(row);
+      await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
+      await tester.pumpAndSettle();
+
+      api.offline = true;
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'النت قطع قبل ما نتأكد إن الدفعة اتسجلت. دوس تاني، ومش هتتسجل مرتين.',
+        ),
+        findsOneWidget,
+      );
+      api.offline = false;
+      // The answer to the next try is lost too, then the third one arrives: all three carry one key.
+      final keys = <Object?>[];
+      api.answer('commitments.pay', (input) {
+        keys.add((input! as Map)['clientRequestId']);
+        if (keys.length == 1) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'boom');
+        }
+        return {'expenseId': 950, 'settlementId': 40};
+      });
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+      await tester.pumpAndSettle();
+      expect(keys, hasLength(2));
+      expect(keys.first, startsWith('pay-'));
+      expect(keys.last, keys.first);
+      expect(find.text('دفعت Netflix'), findsNothing);
+    },
+  );
+
+  testWidgets('a payment the date refuses says why, in the server\'s words', (
+    tester,
+  ) async {
+    final api = await _open(tester);
+    api.answer(
+      'commitments.pay',
+      (_) => throw const TrpcFailure(
+        'BAD_REQUEST',
+        400,
+        'المبلغ أكبر من المطلوب في الموعد ده.',
+      ),
+    );
+    final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
+    await tester.ensureVisible(row);
+    await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('pay-amount')), '300240');
+    await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('المبلغ أكبر من المطلوب في الموعد ده.'), findsOneWidget);
   });
 
   testWidgets(

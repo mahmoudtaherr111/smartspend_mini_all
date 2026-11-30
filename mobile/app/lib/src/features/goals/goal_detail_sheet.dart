@@ -51,8 +51,7 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
   /// from the same server check that guards `goals.analyze`, with the goals
   /// this sheet shows, so it wins over `pro.myPlan`, which falls back to the
   /// free plan when it cannot be read (offline, an error).
-  bool get _canAnalyze =>
-      ref.watch(goalsProvider).value?.isPro ?? widget.isPro;
+  bool get _canAnalyze => ref.watch(goalsProvider).value?.isPro ?? widget.isPro;
 
   Future<void> _analyze(Goal goal) async {
     final allowed = ref.read(goalsProvider).value?.isPro ?? widget.isPro;

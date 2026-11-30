@@ -1277,6 +1277,14 @@
   "cmPaidIt": "Paid it",
   "cmEnterAmount": "Enter the amount paid.",
   "cmPayFailed": "We couldn't record the payment. Try again.",
+  "cmPayUnsure": "The connection dropped before we could confirm the payment. Tap again; it won't be recorded twice.",
+  "cmPayDone": "Done: {p0} counted for {p1}.",
+  "@cmPayDone": {
+    "placeholders": {
+      "p0": {"type": "String"},
+      "p1": {"type": "String"}
+    }
+  },
   "cmReceivedTitle": "Received {p0}",
   "cmPaidTitle": "Paid {p0}",
   "cmDueOn": "Due {p0}",

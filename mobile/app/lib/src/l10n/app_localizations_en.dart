@@ -4238,6 +4238,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cmPayFailed => 'We couldn\'t record the payment. Try again.';
 
   @override
+  String get cmPayUnsure =>
+      'The connection dropped before we could confirm the payment. Tap again; it won\'t be recorded twice.';
+
+  @override
+  String cmPayDone(String p0, String p1) {
+    return 'Done: $p0 counted for $p1.';
+  }
+
+  @override
   String cmReceivedTitle(String p0) {
     return 'Received $p0';
   }
