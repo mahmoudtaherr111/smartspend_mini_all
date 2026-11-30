@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -67,10 +68,13 @@ class _AiActionCardState extends ConsumerState<AiActionCard> {
         showSmartSpendNotice(context, msg);
       }
     } catch (e) {
+      // The server's own words when it refused (an expired or already used action says so); ours otherwise.
       if (mounted) {
         showSmartSpendNotice(
           context,
-          AppLocalizations.of(context).aiItDidnTGoThrough,
+          e is ApiException
+              ? e.message
+              : AppLocalizations.of(context).aiItDidnTGoThrough,
         );
       }
     } finally {
@@ -91,8 +95,16 @@ class _AiActionCardState extends ConsumerState<AiActionCard> {
             .read(chatMessagesProvider.notifier)
             .updateActionStatus(widget.draft.id, 'cancelled');
       }
-    } catch (_) {
-      // Best-effort cancel
+    } catch (e) {
+      // The card stays open, so it must say the cancel did not reach the server: the action can still be confirmed.
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          e is ApiException
+              ? e.message
+              : AppLocalizations.of(context).aiItDidnTGoThrough,
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -165,7 +177,14 @@ class _AiActionCardState extends ConsumerState<AiActionCard> {
               ],
               if (draft.date != null && draft.date!.isNotEmpty) ...[
                 const SizedBox(height: SmartSpendSpacing.xs),
-                Text(l10n.aiDateP0('${draft.date}'), style: muted),
+                Text(
+                  l10n.aiDateP0(switch (DateTime.tryParse(draft.date!)) {
+                    // «30 نوفمبر 2026», not the server's "2026-11-30".
+                    final DateTime date => DateWords.of(context).date(date),
+                    null => draft.date!,
+                  }),
+                  style: muted,
+                ),
               ],
               const SizedBox(height: SmartSpendSpacing.md),
               if (isConfirmed)

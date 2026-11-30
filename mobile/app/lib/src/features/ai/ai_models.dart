@@ -90,8 +90,9 @@ Map<String, Object?>? chatActionData(Map<String, Object?> structured) {
     for (final artifact in artifacts.whereType<Map<String, Object?>>()) {
       final payload = artifact['payload'];
       if (artifact['type'] == 'action_confirmation' &&
-          payload is Map<String, Object?>)
+          payload is Map<String, Object?>) {
         return payload;
+      }
     }
   }
   return null;
@@ -242,6 +243,31 @@ final class AiClarification {
   final List<String> missing;
 }
 
+/// A suggested question (AI-04): the chip shows [label], the assistant is asked [prompt]. The server's labels carry
+/// an emoji and are too short to answer («📊 ملخص الشهر»); its prompts are the full questions.
+final class QuickQuestion {
+  const QuickQuestion({required this.label, required this.prompt});
+
+  /// Reads `chat.getQuickActions`: `{label, prompt}` objects, or plain strings used as both.
+  static QuickQuestion? fromJson(Object? json) => switch (json) {
+    final String text when text.trim().isNotEmpty => QuickQuestion(
+      label: text,
+      prompt: text,
+    ),
+    {'label': final String label} when label.trim().isNotEmpty => QuickQuestion(
+      label: label,
+      prompt: switch (json['prompt']) {
+        final String prompt when prompt.trim().isNotEmpty => prompt,
+        _ => label,
+      },
+    ),
+    _ => null,
+  };
+
+  final String label;
+  final String prompt;
+}
+
 /// A conversation thread (AI-03).
 final class ChatConversation {
   const ChatConversation({
@@ -359,14 +385,40 @@ final class MonthlyInsights {
   final bool cached;
 }
 
-/// Month-over-month comparison (AI-07).
+/// One month's totals in a comparison (`ai.compareMonths`, `data.month1` / `data.month2`).
+final class MonthTotals {
+  const MonthTotals({
+    required this.expense,
+    required this.income,
+    required this.net,
+    required this.count,
+  });
+
+  static MonthTotals? fromJson(Object? json) => switch (json) {
+    {'totalExpense': final num expense} => MonthTotals(
+      expense: expense,
+      income: (json['totalIncome'] as num?) ?? 0,
+      net: (json['netFlow'] as num?) ?? 0,
+      count: (json['transactionCount'] as num?)?.toInt() ?? 0,
+    ),
+    _ => null,
+  };
+
+  final num expense;
+  final num income;
+  final num net;
+  final int count;
+}
+
+/// Month-over-month comparison (AI-07): the server's figures for both months, computed from the ledger without a
+/// model, and its written comparison as a fallback when the figures are missing.
 final class MonthComparison {
   const MonthComparison({
     required this.firstMonth,
     required this.secondMonth,
-    required this.responseText,
-    this.changes = const [],
-    this.totalDiff = 0.0,
+    this.first,
+    this.second,
+    this.responseText = '',
   });
 
   factory MonthComparison.fromJson(
@@ -374,29 +426,30 @@ final class MonthComparison {
     required String firstMonth,
     required String secondMonth,
   }) {
-    final changesRaw = json['changes'] as List<Object?>? ?? const [];
-    final changes = <Map<String, Object?>>[
-      for (final c in changesRaw)
-        if (c is Map<String, Object?>) c,
-    ];
-
+    final data = json['data'];
     return MonthComparison(
       firstMonth: firstMonth,
       secondMonth: secondMonth,
+      first: data is Map<String, Object?>
+          ? MonthTotals.fromJson(data['month1'])
+          : null,
+      second: data is Map<String, Object?>
+          ? MonthTotals.fromJson(data['month2'])
+          : null,
       responseText:
-          (json['response_text'] as String?) ??
           (json['comparison'] as String?) ??
-          'تم تحليل الفروقات بين الشهرين.',
-      changes: changes,
-      totalDiff: (json['total_diff'] as num?)?.toDouble() ?? 0.0,
+          (json['response_text'] as String?) ??
+          '',
     );
   }
 
   final String firstMonth;
   final String secondMonth;
+  final MonthTotals? first;
+  final MonthTotals? second;
   final String responseText;
-  final List<Map<String, Object?>> changes;
-  final double totalDiff;
+
+  bool get hasFigures => first != null && second != null;
 }
 
 /// Voice call eligibility status (AI-09).

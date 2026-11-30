@@ -271,6 +271,120 @@ void main() {
     );
   });
 
+  group('Chat review fixes (2026-11-30)', () {
+    Widget chat(FakeApi api) => ProviderScope(
+      overrides: _testOverrides(api),
+      child: MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: AiChatView()),
+      ),
+    );
+
+    testWidgets('a quick question chip asks the full prompt, not its label', (
+      tester,
+    ) async {
+      final api = FakeApi();
+      // The server's real shape (`chat.getQuickActions`): a short label with an emoji, and the question to ask.
+      api.answer(
+        'chat.getQuickActions',
+        (_) => [
+          {'label': '📊 ملخص الشهر', 'prompt': 'إيه ملخص مصاريفي الشهر ده؟'},
+        ],
+      );
+      api.answer(
+        'chat.sendMessage',
+        (_) => {'conversationId': 7, 'response': 'صرفت 1,170 ج.م.'},
+      );
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('📊 ملخص الشهر'));
+      await tester.pumpAndSettle();
+
+      expect(
+        (api.lastInput('chat.sendMessage')! as Map)['message'],
+        'إيه ملخص مصاريفي الشهر ده؟',
+      );
+    });
+
+    testWidgets('a refused message says why and goes back to the composer', (
+      tester,
+    ) async {
+      final api = FakeApi();
+      api.answer('chat.sendMessage', (_) {
+        throw const TrpcFailure(
+          'INTERNAL_SERVER_ERROR',
+          500,
+          'حصلت مشكلة عندنا. جرّب تاني.',
+        );
+      });
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'صرفت كام؟');
+      await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حصلت مشكلة عندنا. جرّب تاني.'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'صرفت كام؟'), findsOneWidget);
+    });
+
+    test(
+      'Latin words stay in one run and a Latin line reads left to right',
+      () {
+        // Word-by-word isolation drew "how much did I spend" as "spend I did much how" in a right-to-left bubble.
+        final isolated = AiMarkdownBody.isolateLatin('دفعت Uber Eats 250 جنيه');
+        expect(isolated, contains(inlineName('Uber Eats')));
+        expect(
+          AiMarkdownBody.lineDirection(
+            'how much did I spend',
+            TextDirection.rtl,
+          ),
+          TextDirection.ltr,
+        );
+        expect(
+          AiMarkdownBody.lineDirection('دفعت Uber 250', TextDirection.ltr),
+          TextDirection.rtl,
+        );
+      },
+    );
+
+    testWidgets('a cancel that did not reach the server says so', (
+      tester,
+    ) async {
+      final api = FakeApi();
+      api.answer('chat.cancelAction', (_) {
+        throw const TrpcFailure('NOT_FOUND', 404, 'الإجراء ده مش موجود.');
+      });
+      final draft = AiActionDraft(
+        id: 'draft_11',
+        actionId: 11,
+        actionName: 'expense.create',
+        summary: 'تسجيل مصروف قهوة',
+        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: _testOverrides(api),
+          child: MaterialApp(
+            locale: const Locale('ar'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(body: AiActionCard(draft: draft)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('الإجراء ده مش موجود.'), findsOneWidget);
+    });
+  });
+
   group('AiConversationsSheet & AiMemoriesSheet (AI-03, AI-05)', () {
     testWidgets(
       'AiConversationsSheet displays thread list and switches active thread',

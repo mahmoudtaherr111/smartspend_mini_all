@@ -102,22 +102,10 @@ final class AiApi {
   }
 
   /// Fetches quick action suggestion chips (AI-04).
-  Future<List<String>> getQuickActions() async {
+  Future<List<QuickQuestion>> getQuickActions() async {
     final res = await _client.query(Procedures.chat.getQuickActions);
-    if (res is List<Object?>) {
-      return [
-        for (final item in res)
-          if (item is String)
-            item
-          else if (item is Map<String, Object?> && item['label'] is String)
-            item['label'] as String,
-      ];
-    }
-    return const [
-      'ملخص مصاريف الشهر',
-      'أكتر فئة بصرف فيها',
-      'باقي كام على المرتب',
-    ];
+    if (res is! List<Object?>) return const [];
+    return [for (final item in res) ?QuickQuestion.fromJson(item)];
   }
 
   /// Lists remembered facts and preferences (AI-05).
@@ -154,25 +142,22 @@ final class AiApi {
   }
 
   /// Fetches cached monthly insights for fast display (AI-06).
+  /// The saved report of [month], or null when there is none; a failed call is an error, not a missing report.
   Future<MonthlyInsights?> getCachedMonthlyInsights(String month) async {
-    try {
-      final res = await _client.query(
-        Procedures.ai.getCachedMonthlyInsights,
-        input: {'month': month},
-      );
-      if (res is Map<String, Object?> && res['insights'] != null) {
-        final content = res['insights'];
-        if (content is String) {
-          final parsed = tryParseJson(content);
-          if (parsed != null) {
-            return MonthlyInsights.fromJson(parsed, month: month);
-          }
-        } else if (content is Map<String, Object?>) {
-          return MonthlyInsights.fromJson(content, month: month);
+    final res = await _client.query(
+      Procedures.ai.getCachedMonthlyInsights,
+      input: {'month': month},
+    );
+    if (res is Map<String, Object?> && res['insights'] != null) {
+      final content = res['insights'];
+      if (content is String) {
+        final parsed = tryParseJson(content);
+        if (parsed != null) {
+          return MonthlyInsights.fromJson(parsed, month: month);
         }
+      } else if (content is Map<String, Object?>) {
+        return MonthlyInsights.fromJson(content, month: month);
       }
-    } catch (_) {
-      // Return null on miss so caller can fall back or generate
     }
     return null;
   }
@@ -205,9 +190,10 @@ final class AiApi {
     required String firstMonth,
     required String secondMonth,
   }) async {
+    // The server compares `month1` with `month2`; any other names are refused as a bad request.
     final res = await _client.mutate(
       Procedures.ai.compareMonths,
-      input: {'firstMonth': firstMonth, 'secondMonth': secondMonth},
+      input: {'month1': firstMonth, 'month2': secondMonth},
     );
     if (res is Map<String, Object?>) {
       return MonthComparison.fromJson(
