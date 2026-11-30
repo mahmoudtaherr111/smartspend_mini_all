@@ -273,7 +273,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `coach.addCashflow`), are not protected; duplicates made before it are left as they are.
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
   one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
-  subscription can carry a `catalogSlug` from `subscription_catalog` (name, Arabic name, match tokens, brand colour
+  subscription can carry a `catalogSlug` from `subscription_catalog` (and is then filed under the catalog's own subcategory, «منصات مشاهدة» for Netflix, by `catalogFiling`, unless the person chose a category) (name, Arabic name, match tokens, brand colour
   and real logo, `commitments.subscriptions`, in the seed's order with its section as `group`). A debt can say what
   was repaid before it was added (`paidSoFar`, declared over its first dates by `declarePaidOnDates`), as a school's
   fees can. The app's form for each type is `mobile/app/lib/src/features/commitments/commitment_form.dart`: a

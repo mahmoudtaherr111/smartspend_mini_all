@@ -65,6 +65,9 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     const { id } = await commitments.create({ shape: "recurring", kind: "subscription", title: "نتفليكس", catalogSlug: "netflix", amount: 240, startDay: today });
     const saved = await spend("دفعت نتفلكس", 240, "اشتراكات", "منصات مشاهدة");
     expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id });
+    // Picked from the catalog: filed under the catalog's own subcategory, not «عام».
+    const [row] = await db.select().from(scheduledCashflows).where(eq(scheduledCashflows.id, id));
+    expect([row.category, row.subCategory]).toEqual(["اشتراكات", "منصات مشاهدة"]);
     const month = await commitments.month({ month: today.slice(0, 7) });
     expect(month.find((item) => item.cashflowId === id)).toMatchObject({ catalogSlug: "netflix", status: "paid" });
     expect(await commitments.forSentence({ text: "دفعت netflix" })).toBeNull(); // paid already: nothing open to offer

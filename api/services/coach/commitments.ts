@@ -27,6 +27,7 @@ import {
 } from "../../../db/schema";
 import { businessDateKey } from "../../lib/app-time";
 import { getSystemSettings } from "../../lib/settings-cache";
+import { CATEGORIES } from "../../../contracts/categories";
 import { planNumber } from "../../../contracts/plan-features";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
@@ -170,6 +171,15 @@ async function personId(user: CoachUser, id: number | null | undefined, name: st
   return added?.contactId ?? null;
 }
 
+/** The Arabic category and subcategory a catalog subscription is filed under, from its ids in the taxonomy. */
+export async function catalogFiling(slug: string): Promise<{ category: string; subCategory: string } | null> {
+  const [row] = await db.select({ categoryId: subscriptionCatalog.categoryId, subCategoryId: subscriptionCatalog.subCategoryId })
+    .from(subscriptionCatalog).where(eq(subscriptionCatalog.slug, slug)).limit(1);
+  const category = row ? CATEGORIES.find((item) => item.id === row.categoryId) : undefined;
+  const sub = category?.subcategories.find((item) => item.id === row?.subCategoryId);
+  return category && sub ? { category: category.name_ar, subCategory: sub.name_ar } : null;
+}
+
 /** The commitment a save under this key already made, with its gam3eya payout: what a retried save returns. */
 async function madeByRequest(user: CoachUser, clientRequestId: string, reader: Pick<typeof db, "select"> = db): Promise<{ id: number; payoutId: number | null } | null> {
   const made = await cashflowByRequest(user, clientRequestId, reader);
@@ -215,6 +225,9 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
   }
   const direction = input.direction ?? (["salary", "freelance"].includes(input.kind) ? "in" : "out");
   const title = input.title?.trim() || DEFAULT_TITLES[input.kind] || "التزام";
+  // A subscription picked from the catalog is filed under the catalog's own subcategory (Netflix under «منصات
+  // مشاهدة»), not the kind's general «عام», unless the person chose a category themselves.
+  const filedAs = !input.category && input.catalogSlug ? await catalogFiling(input.catalogSlug) : null;
   const contactId = await personId(user, input.contactId, input.contactName, input.contactRelation);
   const beneficiaryContactId = await personId(user, input.beneficiaryContactId, input.beneficiaryName, input.beneficiaryRelation);
   const base = {
@@ -229,8 +242,8 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
     contactId,
     beneficiaryContactId,
     paymentMethod: input.paymentMethod ?? null,
-    category: input.category ?? null,
-    subCategory: input.subCategory ?? null,
+    category: input.category ?? filedAs?.category ?? null,
+    subCategory: input.subCategory ?? filedAs?.subCategory ?? null,
     originExpenseId: input.originExpenseId ?? null,
     remindDaysBefore: input.remindDaysBefore ?? null,
     remindHour: input.remindHour ?? null,
