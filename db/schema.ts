@@ -955,12 +955,18 @@ export const scheduledCashflows = mysqlTable(
     remindersEnabled: boolean("reminders_enabled").notNull().default(true),
     /** active | paused | ended */
     status: varchar("status", { length: 20 }).notNull().default("active"),
+    /**
+     * The key the app sends with a new commitment, the same on every retry of one save, so a save whose answer was
+     * lost makes one row and not two. Null on rows made before it and by callers that send none.
+     */
+    clientRequestId: varchar("client_request_id", { length: 64 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").default(sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("scheduled_cashflows_user_idx").on(t.userId, t.userType, t.status),
     uniqueIndex("scheduled_cashflows_plan_unique").on(t.userId, t.userType, t.installmentPlanId),
+    uniqueIndex("scheduled_cashflows_client_request_unique").on(t.userId, t.userType, t.clientRequestId),
   ],
 );
 

@@ -30,15 +30,17 @@ import { getSystemSettings } from "../../lib/settings-cache";
 import { planNumber } from "../../../contracts/plan-features";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
-import { createLedgerEntry, updateLedgerEntry } from "../ledger-writer";
+import { createLedgerEntry, isDuplicateEntryError, updateLedgerEntry } from "../ledger-writer";
 import { loadReadingLogItems } from "../recording/reading-log";
 import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
 import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import {
   canPayCashflow,
+  cashflowByRequest,
   createCashflow,
   settle,
+  settleInTx,
   settleMatchedPayment,
   suggestPayments,
   toScheduleRow,
@@ -46,6 +48,7 @@ import {
   updateCashflow,
   withScheduleDetails,
   type CashflowKind,
+  type CashflowTx,
   type CoachUser,
 } from "./cashflows";
 import { logoOf } from "../../lib/capture/brand-logos";
@@ -147,6 +150,11 @@ export interface CommitmentFields {
   remindHour?: number | null;
   remindersEnabled?: boolean;
   source?: "user" | "voice" | "chat";
+  /**
+   * The app's key for this save, the same on every retry: a save whose answer was lost comes back with the commitment
+   * the first try made instead of a second one.
+   */
+  clientRequestId?: string | null;
 }
 
 const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
@@ -159,8 +167,40 @@ async function personId(user: CoachUser, id: number | null | undefined, name: st
   return added?.contactId ?? null;
 }
 
-/** Creates a commitment from its shape's fixed fields; a gam3eya also gets its payout row. */
+/** The commitment a save under this key already made, with its gam3eya payout: what a retried save returns. */
+async function madeByRequest(user: CoachUser, clientRequestId: string, reader: Pick<typeof db, "select"> = db): Promise<{ id: number; payoutId: number | null } | null> {
+  const made = await cashflowByRequest(user, clientRequestId, reader);
+  if (!made) return null;
+  const [payout] = await reader.select({ id: scheduledCashflows.id }).from(scheduledCashflows).where(and(
+    own(user), eq(scheduledCashflows.parentId, made.id), eq(scheduledCashflows.direction, "in"),
+  )).orderBy(scheduledCashflows.id).limit(1);
+  return { id: made.id, payoutId: payout?.id ?? null };
+}
+
+/**
+ * Creates a commitment from its shape's fixed fields; a gam3eya also gets its payout row. The row, its dated items,
+ * its payouts and what was paid before it are written in one transaction, so a failure leaves nothing behind for a
+ * retry to duplicate; with a `clientRequestId`, a retry of a save that did finish returns that commitment.
+ */
 export async function createCommitment(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<{ id: number; payoutId: number | null }> {
+  const key = input.clientRequestId?.trim() || null;
+  if (key) {
+    const made = await madeByRequest(user, key);
+    if (made) return made;
+  }
+  try {
+    return await createCommitmentOnce(user, { ...input, clientRequestId: key }, plan);
+  } catch (err) {
+    // Two tries of one save at the same moment: the second insert meets the first's key.
+    if (key && isDuplicateEntryError(err)) {
+      const made = await madeByRequest(user, key);
+      if (made) return made;
+    }
+    throw err;
+  }
+}
+
+async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<{ id: number; payoutId: number | null }> {
   const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
   const limit = planNumber(settings, plan, "commitments_active_limit");
   if (limit > 0) {
@@ -196,97 +236,100 @@ export async function createCommitment(user: CoachUser, input: CommitmentFields,
     endDay: input.endDay ?? null,
   };
   const positive = (value: number | null | undefined) => value != null && value > 0;
-  let id: number;
-  switch (input.shape) {
-    case "fixed": {
-      if (!positive(input.amount)) throw bad("اكتب القسط كام.");
-      if (!input.startDay) throw bad("اختار ميعاد القسط الجاي.");
-      const remaining = input.remainingCount ?? (input.occurrenceCount != null ? input.occurrenceCount - (input.paidBeforeCount ?? 0) : null);
-      if (remaining == null || remaining < 1) throw bad("اكتب فاضل كام قسط.");
-      const total = input.occurrenceCount ?? remaining + (input.paidBeforeCount ?? 0);
-      ({ id } = await createCashflow(user, {
-        ...base, amount: input.amount!, recurrence: input.recurrence ?? "monthly", startDay: input.startDay,
-        occurrenceCount: total, paidBeforeCount: total - remaining,
-      }));
-      break;
-    }
-    case "schedule": {
-      const items = (input.items ?? []).filter((item) => isCalendarDay(item.dueDay) && item.amount > 0);
-      if (!items.length) throw bad("ضيف دفعة واحدة على الأقل بتاريخها ومبلغها.");
-      if (new Set(items.map((item) => item.dueDay)).size !== items.length) throw bad("كل دفعة ليها يوم مختلف.");
-      ({ id } = await createCashflow(user, { ...base, amount: null, recurrence: "once", startDay: null }));
-      await db.insert(commitmentScheduleItems).values(items.map((item) => ({
-        userId: user.userId, userType: user.userType, cashflowId: id, dueDay: item.dueDay,
-        amount: new Decimal(item.amount).toFixed(2), label: item.label?.trim() || null,
-      })));
-      if (positive(input.paidSoFar)) await declarePaidSoFar(user, id, new Decimal(input.paidSoFar!));
-      break;
-    }
-    case "recurring": {
-      if (!input.startDay) throw bad("اختار الميعاد الجاي.");
-      if (!positive(input.amount) && !input.amountVaries) throw bad("اكتب المبلغ، أو اختار «بيتغير».");
-      ({ id } = await createCashflow(user, {
-        ...base, amount: positive(input.amount) ? input.amount! : null, amountVaries: input.amountVaries ?? false,
-        recurrence: input.recurrence ?? "monthly", startDay: input.startDay,
-      }));
-      break;
-    }
-    case "balance": {
-      if (!contactId) throw bad("اختار الشخص أو اكتب اسمه.");
-      if (!positive(input.totalAmount)) throw bad("اكتب المبلغ كام.");
-      const repayment = input.repayment ?? "flexible";
-      if (repayment !== "flexible" && !input.startDay) throw bad("اختار الميعاد.");
-      if (repayment === "installments" && (!positive(input.amount) || !input.occurrenceCount)) throw bad("اكتب القسط كام وعلى كام مرة.");
-      if (positive(input.paidSoFar) && new Decimal(input.paidSoFar!).gte(input.totalAmount!)) throw bad("اللي اتدفع لازم يبقى أقل من المبلغ كله.");
-      ({ id } = await createCashflow(user, {
-        ...base, kind: "debt", shape: "balance", totalAmount: input.totalAmount!,
-        amount: repayment === "installments" ? input.amount! : repayment === "once" ? input.totalAmount! : null,
-        recurrence: repayment === "installments" ? "monthly" : "once",
-        startDay: repayment === "flexible" ? null : input.startDay!,
-        occurrenceCount: repayment === "installments" ? input.occurrenceCount! : null,
-      }));
-      if (positive(input.paidSoFar)) await declarePaidOnDates(user, id, new Decimal(input.paidSoFar!));
-      break;
-    }
-    case "gam3eya": {
-      if (!positive(input.amount)) throw bad("اكتب قسط الجمعية كام.");
-      if (!input.startDay) throw bad("اختار أول شهر وميعاد الدفع.");
-      const months = input.occurrenceCount ?? 0;
-      if (months < 2 || months > 60) throw bad("الجمعية من شهرين لحد 60 شهر.");
-      // Shares («سهمين»): the person pays one share's amount per share every month and collects once per share, on
-      // each share's own turn. One share is the usual gam3eya.
-      const turns = [...new Set(input.gam3eyaTurns?.length ? input.gam3eyaTurns : [input.gam3eyaTurn ?? 0])].sort((a, b) => a - b);
-      const shares = turns.length;
-      if (shares > 3) throw bad("الجمعية لحد 3 أسهم.");
-      if ((input.gam3eyaTurns?.length ?? 1) !== shares) throw bad("كل سهم ليه دور مختلف.");
-      for (const turn of turns) if (turn < 1 || turn > months) throw bad(`دورك رقم من 1 لحد ${months}.`);
-      const share = new Decimal(input.amount!);
-      ({ id } = await createCashflow(user, {
-        ...base, kind: "gam3eya", direction: "out", amount: share.times(shares).toNumber(), recurrence: "monthly", startDay: input.startDay,
-        occurrenceCount: months, gam3eyaTurn: turns[0],
-      }));
-      const dates = occurrences([{
-        id, kind: "gam3eya", direction: "out", title, amount: input.amount!, recurrence: "monthly", startDay: input.startDay,
-        endDay: null, certainty: "confirmed", status: "active", shape: "gam3eya", occurrenceCount: months,
-      }], [], "1900-01-01", "2999-12-31", "1900-01-01");
-      let payoutId: number | null = null;
-      for (const turn of turns) {
-        const payout = dates.find((item) => item.number === turn)!;
-        const { id: made } = await createCashflow(user, {
-          ...base, kind: "gam3eya", direction: "in", title: shares > 1 ? `قبض ${title} (دور ${turn})` : `قبض ${title}`,
-          amount: share.times(months).toNumber(), recurrence: "once", startDay: payout.dueDay, shape: "recurring", parentId: id,
-        });
-        payoutId ??= made;
+  const key = input.clientRequestId ?? null;
+  return db.transaction(async (tx) => {
+    let id: number;
+    switch (input.shape) {
+      case "fixed": {
+        if (!positive(input.amount)) throw bad("اكتب القسط كام.");
+        if (!input.startDay) throw bad("اختار ميعاد القسط الجاي.");
+        const remaining = input.remainingCount ?? (input.occurrenceCount != null ? input.occurrenceCount - (input.paidBeforeCount ?? 0) : null);
+        if (remaining == null || remaining < 1) throw bad("اكتب فاضل كام قسط.");
+        const total = input.occurrenceCount ?? remaining + (input.paidBeforeCount ?? 0);
+        ({ id } = await createCashflow(user, {
+          ...base, amount: input.amount!, recurrence: input.recurrence ?? "monthly", startDay: input.startDay,
+          occurrenceCount: total, paidBeforeCount: total - remaining, clientRequestId: key,
+        }, tx));
+        break;
       }
-      return { id, payoutId };
+      case "schedule": {
+        const items = (input.items ?? []).filter((item) => isCalendarDay(item.dueDay) && item.amount > 0);
+        if (!items.length) throw bad("ضيف دفعة واحدة على الأقل بتاريخها ومبلغها.");
+        if (new Set(items.map((item) => item.dueDay)).size !== items.length) throw bad("كل دفعة ليها يوم مختلف.");
+        ({ id } = await createCashflow(user, { ...base, amount: null, recurrence: "once", startDay: null, clientRequestId: key }, tx));
+        await tx.insert(commitmentScheduleItems).values(items.map((item) => ({
+          userId: user.userId, userType: user.userType, cashflowId: id, dueDay: item.dueDay,
+          amount: new Decimal(item.amount).toFixed(2), label: item.label?.trim() || null,
+        })));
+        if (positive(input.paidSoFar)) await declarePaidSoFar(tx, user, id, new Decimal(input.paidSoFar!));
+        break;
+      }
+      case "recurring": {
+        if (!input.startDay) throw bad("اختار الميعاد الجاي.");
+        if (!positive(input.amount) && !input.amountVaries) throw bad("اكتب المبلغ، أو اختار «بيتغير».");
+        ({ id } = await createCashflow(user, {
+          ...base, amount: positive(input.amount) ? input.amount! : null, amountVaries: input.amountVaries ?? false,
+          recurrence: input.recurrence ?? "monthly", startDay: input.startDay, clientRequestId: key,
+        }, tx));
+        break;
+      }
+      case "balance": {
+        if (!contactId) throw bad("اختار الشخص أو اكتب اسمه.");
+        if (!positive(input.totalAmount)) throw bad("اكتب المبلغ كام.");
+        const repayment = input.repayment ?? "flexible";
+        if (repayment !== "flexible" && !input.startDay) throw bad("اختار الميعاد.");
+        if (repayment === "installments" && (!positive(input.amount) || !input.occurrenceCount)) throw bad("اكتب القسط كام وعلى كام مرة.");
+        if (positive(input.paidSoFar) && new Decimal(input.paidSoFar!).gte(input.totalAmount!)) throw bad("اللي اتدفع لازم يبقى أقل من المبلغ كله.");
+        ({ id } = await createCashflow(user, {
+          ...base, kind: "debt", shape: "balance", totalAmount: input.totalAmount!,
+          amount: repayment === "installments" ? input.amount! : repayment === "once" ? input.totalAmount! : null,
+          recurrence: repayment === "installments" ? "monthly" : "once",
+          startDay: repayment === "flexible" ? null : input.startDay!,
+          occurrenceCount: repayment === "installments" ? input.occurrenceCount! : null, clientRequestId: key,
+        }, tx));
+        if (positive(input.paidSoFar)) await declarePaidOnDates(tx, user, id, new Decimal(input.paidSoFar!));
+        break;
+      }
+      case "gam3eya": {
+        if (!positive(input.amount)) throw bad("اكتب قسط الجمعية كام.");
+        if (!input.startDay) throw bad("اختار أول شهر وميعاد الدفع.");
+        const months = input.occurrenceCount ?? 0;
+        if (months < 2 || months > 60) throw bad("الجمعية من شهرين لحد 60 شهر.");
+        // Shares («سهمين»): the person pays one share's amount per share every month and collects once per share, on
+        // each share's own turn. One share is the usual gam3eya.
+        const turns = [...new Set(input.gam3eyaTurns?.length ? input.gam3eyaTurns : [input.gam3eyaTurn ?? 0])].sort((a, b) => a - b);
+        const shares = turns.length;
+        if (shares > 3) throw bad("الجمعية لحد 3 أسهم.");
+        if ((input.gam3eyaTurns?.length ?? 1) !== shares) throw bad("كل سهم ليه دور مختلف.");
+        for (const turn of turns) if (turn < 1 || turn > months) throw bad(`دورك رقم من 1 لحد ${months}.`);
+        const share = new Decimal(input.amount!);
+        ({ id } = await createCashflow(user, {
+          ...base, kind: "gam3eya", direction: "out", amount: share.times(shares).toNumber(), recurrence: "monthly", startDay: input.startDay,
+          occurrenceCount: months, gam3eyaTurn: turns[0], clientRequestId: key,
+        }, tx));
+        const dates = occurrences([{
+          id, kind: "gam3eya", direction: "out", title, amount: input.amount!, recurrence: "monthly", startDay: input.startDay,
+          endDay: null, certainty: "confirmed", status: "active", shape: "gam3eya", occurrenceCount: months,
+        }], [], "1900-01-01", "2999-12-31", "1900-01-01");
+        let payoutId: number | null = null;
+        for (const turn of turns) {
+          const payout = dates.find((item) => item.number === turn)!;
+          const { id: made } = await createCashflow(user, {
+            ...base, kind: "gam3eya", direction: "in", title: shares > 1 ? `قبض ${title} (دور ${turn})` : `قبض ${title}`,
+            amount: share.times(months).toNumber(), recurrence: "once", startDay: payout.dueDay, shape: "recurring", parentId: id,
+          }, tx);
+          payoutId ??= made;
+        }
+        return { id, payoutId };
+      }
     }
-  }
-  return { id, payoutId: null };
+    return { id, payoutId: null };
+  });
 }
 
 /** What was repaid of a debt before it was added: declared over its first dates (its one undated "date" when flexible). */
-async function declarePaidOnDates(user: CoachUser, cashflowId: number, amount: Decimal) {
-  const [row] = await loadCommitments(user, { ids: [cashflowId], includeEnded: true });
+async function declarePaidOnDates(tx: CashflowTx, user: CoachUser, cashflowId: number, amount: Decimal) {
+  const [row] = await loadCommitments(user, { ids: [cashflowId], includeEnded: true }, tx);
   if (!row) return;
   const today = businessDateKey();
   let left = amount;
@@ -294,14 +337,14 @@ async function declarePaidOnDates(user: CoachUser, cashflowId: number, amount: D
     if (left.lte(0)) break;
     const pay = Decimal.min(left, new Decimal(item.amount ?? item.remaining ?? 0));
     if (pay.lte(0)) continue;
-    await settle(user, { cashflowId, dueDay: item.dueDay, expenseId: null, amount: pay.toNumber(), matchedBy: "user" });
+    await settleInTx(tx, user, { cashflowId, dueDay: item.dueDay, expenseId: null, amount: pay.toNumber(), matchedBy: "user" });
     left = left.minus(pay);
   }
 }
 
 /** "اتدفع كام لحد النهارده" on a schedule: declared payments over the first items, oldest first. */
-async function declarePaidSoFar(user: CoachUser, cashflowId: number, amount: Decimal) {
-  const items = await db.select().from(commitmentScheduleItems).where(and(
+async function declarePaidSoFar(tx: CashflowTx, user: CoachUser, cashflowId: number, amount: Decimal) {
+  const items = await tx.select().from(commitmentScheduleItems).where(and(
     eq(commitmentScheduleItems.userId, user.userId), eq(commitmentScheduleItems.userType, user.userType), eq(commitmentScheduleItems.cashflowId, cashflowId),
   )).orderBy(commitmentScheduleItems.dueDay);
   let left = amount;
@@ -309,7 +352,7 @@ async function declarePaidSoFar(user: CoachUser, cashflowId: number, amount: Dec
     if (left.lte(0)) break;
     const pay = Decimal.min(left, new Decimal(item.amount ?? 0));
     if (pay.lte(0)) continue;
-    await settle(user, { cashflowId, dueDay: item.dueDay, expenseId: null, amount: pay.toNumber(), matchedBy: "user" });
+    await settleInTx(tx, user, { cashflowId, dueDay: item.dueDay, expenseId: null, amount: pay.toNumber(), matchedBy: "user" });
     left = left.minus(pay);
   }
 }
@@ -398,18 +441,18 @@ export interface CommitmentRow extends ScheduleRow {
   createdDay: string;
 }
 
-export async function loadCommitments(user: CoachUser, options: { ids?: number[]; includeEnded?: boolean } = {}): Promise<CommitmentRow[]> {
+export async function loadCommitments(user: CoachUser, options: { ids?: number[]; includeEnded?: boolean } = {}, reader: Pick<typeof db, "select"> = db): Promise<CommitmentRow[]> {
   const statuses = options.includeEnded ? ["active", "paused", "ended"] : ["active", "paused"];
-  const rows = await db.select().from(scheduledCashflows).where(and(
+  const rows = await reader.select().from(scheduledCashflows).where(and(
     own(user), inArray(scheduledCashflows.status, statuses),
     ...(options.ids?.length ? [inArray(scheduledCashflows.id, options.ids)] : []),
   )).orderBy(desc(scheduledCashflows.createdAt)).limit(300);
   const contactIds = [...new Set(rows.flatMap((row) => [row.contactId, row.beneficiaryContactId]).filter((id): id is number => !!id))];
-  const contacts = contactIds.length ? await db.select({ id: userContacts.id, name: userContacts.name }).from(userContacts).where(and(
+  const contacts = contactIds.length ? await reader.select({ id: userContacts.id, name: userContacts.name }).from(userContacts).where(and(
     eq(userContacts.userId, user.userId), eq(userContacts.userType, user.userType), inArray(userContacts.id, contactIds),
   )) : [];
   const nameOf = new Map(contacts.map((contact) => [contact.id, contact.name]));
-  const detailed = await withScheduleDetails(user, rows.map((row) => toScheduleRow(row, row.contactId ? nameOf.get(row.contactId) ?? null : null)));
+  const detailed = await withScheduleDetails(user, rows.map((row) => toScheduleRow(row, row.contactId ? nameOf.get(row.contactId) ?? null : null)), reader);
   return detailed.map((schedule, index) => {
     const row = rows[index];
     return {

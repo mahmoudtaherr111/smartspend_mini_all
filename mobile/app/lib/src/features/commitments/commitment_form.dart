@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,6 +118,19 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   bool _dirty = false;
   bool _confirmingDiscard = false;
   String? _error;
+
+  /// One key for this form's save, sent on every try: when the answer to a save is lost and the person taps save
+  /// again, the server returns the commitment the first try made instead of adding a second one.
+  final String _saveKey = _newSaveKey();
+
+  static String _newSaveKey() {
+    final random = Random.secure();
+    final noise = List.generate(
+      4,
+      (_) => random.nextInt(1 << 32).toRadixString(36),
+    ).join();
+    return 'cm-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-$noise';
+  }
 
   CommitmentType get _type => widget.type;
 
@@ -619,6 +633,7 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context);
     final (list, problem) = _fields(l10n);
     if (list == null) {
@@ -710,9 +725,11 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     });
     try {
       final api = ref.read(commitmentApiProvider);
-      final id = await api.create(list.first);
+      final id = await api.create({...list.first, 'clientRequestId': _saveKey});
+      var part = 0;
       for (final more in list.skip(1)) {
-        await api.create(more);
+        part += 1;
+        await api.create({...more, 'clientRequestId': '$_saveKey:$part'});
       }
       refreshCommitments(ref);
       if (!mounted) return;
@@ -729,6 +746,15 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
             ? error.message
             : l10n.cmSaveFailed;
       });
+    } on ApiNetworkException {
+      // The save may have reached the server. Its key makes another tap safe, so say so instead of "try again".
+      refreshCommitments(ref);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = l10n.cmSaveUnsure;
+        });
+      }
     } on Object {
       if (mounted) {
         setState(() {

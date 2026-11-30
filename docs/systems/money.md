@@ -262,7 +262,17 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   move it or change its amount this time, keyed by the day the rule computed, so links stay put; a skipped date is
   `skipped`, never owed.
 - **Creating** (`createCommitment`): each shape checks its own fixed fields (`commitments.create`); a person named in the
-  form («فريدة اختي», «محمد ابني») becomes or reuses a contact (`contactName`, `beneficiaryName`). A
+  form («فريدة اختي», «محمد ابني») becomes or reuses a contact (`contactName`, `beneficiaryName`). The row, its dated
+  items, its gam3eya payouts and what was paid before it are written in one transaction, so a failure leaves nothing
+  half-made. The app sends one `clientRequestId` per form, the same on every tap (a flat's second commitment gets
+  `<key>:1`); a save under a key that already made a commitment returns that commitment
+  (`scheduled_cashflows_client_request_unique`, migration 0058), so a save whose answer was lost and is tried again
+  is stored once, and two tries at the same moment meet the unique index and return the first. The voice call's
+  `commitment_add` sends its draft's key (`vc:<call>:<draft>`). A save whose answer did not arrive tells the person
+  another tap is safe (`cmSaveUnsure`). Rows made before the key, and callers that send none (the parked website's
+  `coach.addCashflow`), are not protected; duplicates made before it are left as they are.
+- **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
+  one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
   subscription can carry a `catalogSlug` from `subscription_catalog` (name, Arabic name, match tokens, brand colour
   and real logo, `commitments.subscriptions`, in the seed's order with its section as `group`). A debt can say what
   was repaid before it was added (`paidSoFar`, declared over its first dates by `declarePaidOnDates`), as a school's

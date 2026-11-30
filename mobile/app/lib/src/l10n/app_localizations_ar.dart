@@ -4772,6 +4772,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cmSaveFailed => 'ماقدرناش نحفظه، جرّب تاني.';
 
   @override
+  String get cmSaveUnsure =>
+      'النت قطع قبل ما نتأكد إنه اتحفظ. دوس حفظ تاني، ومش هيتسجل مرتين.';
+
+  @override
   String get cmPickDay => 'اختار يوم';
 
   @override

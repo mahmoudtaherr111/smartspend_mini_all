@@ -382,7 +382,7 @@
         "api/budget-router.ts": "04420cf16c5b",
         "api/business-router.ts": "f5e9845c53d9",
         "api/coach-router.ts": "d4bc2f825796",
-        "api/commitments-router.ts": "c099a7a19411",
+        "api/commitments-router.ts": "fb954cf70178",
         "api/expense-router.ts#expense.createInstallmentPlan": "d0e4ac52ce8b",
         "api/expense-router.ts#expense.delete": "7680319b9ecd",
         "api/expense-router.ts#expense.deleteInstallmentPlan": "fc7d83b8ccfe",
@@ -411,8 +411,8 @@
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
         "api/profile-router.ts#rest-of-file": "ff32189c58d5",
         "api/services/budget-status.ts": "9061fa8b2aee",
-        "api/services/coach/cashflows.ts": "7e857bc3dd83",
-        "api/services/coach/commitments.ts": "815adaf48a7e",
+        "api/services/coach/cashflows.ts": "0c9d0df5bf02",
+        "api/services/coach/commitments.ts": "a096ab38daea",
         "api/services/coach/matcher.ts": "ad5c5db11ee5",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/reminders.ts": "48b511a6e20c",
@@ -451,9 +451,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-29 a4d94e5b",
-      "arabic": "66ab50bb79d6",
-      "arabicChecked": "2026-11-29 a4d94e5b"
+      "checked": "2026-11-30 f7ac8a01",
+      "arabic": "aa9f7ad85a9e",
+      "arabicChecked": "2026-11-30 f7ac8a01"
     },
     "notifications": {
       "files": {
@@ -536,11 +536,11 @@
         "contracts/voice-models.ts": "900951ef83ec",
         "contracts/voice-protocol.ts": "0a986f6adbdc",
         "db/relations.ts": "7b30bc29c524",
-        "db/schema.ts": "738011df19b3",
+        "db/schema.ts": "1253f5df9fa9",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-30 392b2eb4",
+      "checked": "2026-11-30 f7ac8a01",
       "arabic": "237c44b1a635",
       "arabicChecked": "2026-11-30 392b2eb4"
     },
@@ -565,7 +565,7 @@
         "api/services/voice/brain/spoken.ts": "b6da37fdc23b",
         "api/services/voice/brain/tools/app-help.ts": "61ebdc662211",
         "api/services/voice/brain/tools/calculate.ts": "70da29e0a57e",
-        "api/services/voice/brain/tools/coach.ts": "876b067e5c9a",
+        "api/services/voice/brain/tools/coach.ts": "fcd8907e6f76",
         "api/services/voice/brain/tools/market-price.ts": "5bed0aca7f26",
         "api/services/voice/brain/tools/memory.ts": "31b87da806da",
         "api/services/voice/brain/tools/money-query.ts": "e9663b127858",
@@ -604,9 +604,9 @@
         "src/lib/voice/pcm-player.ts": "dec5be50ba1a",
         "src/lib/voice/speech-detector.ts": "69cc55d954de"
       },
-      "checked": "2026-11-29 26f8bf03",
-      "arabic": "d9ab8ed4ba1c",
-      "arabicChecked": "2026-11-29 26f8bf03"
+      "checked": "2026-11-30 f7ac8a01",
+      "arabic": "01fa77c2fedf",
+      "arabicChecked": "2026-11-30 f7ac8a01"
     },
     "web-app": {
       "files": {

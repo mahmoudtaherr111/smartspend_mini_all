@@ -1439,6 +1439,7 @@
   "cmAdded": "Added. We'll remind you before it is due.",
   "cmNotInPlan": "Commitments aren't in your plan right now.",
   "cmSaveFailed": "We couldn't save it. Try again.",
+  "cmSaveUnsure": "The connection dropped before we could confirm it was saved. Tap save again; it won't be added twice.",
   "cmPickDay": "Pick a day",
   "cmLoanWhat": "What is the loan for?",
   "cmLoanWhatHint": "e.g. Banque Misr loan",

@@ -117,6 +117,8 @@ describe("the coach's drafts", () => {
     ctx.drafts.heardAssistant(); clock.now += 1_000; ctx.drafts.heardUser("آه احفظها");
     await confirmTool.run({ draft_id: draft.response.draft_id }, ctx);
     expect(calls.cashflows).toEqual([expect.objectContaining({ contactId: 41, direction: "out", amount: 800 })]);
+    // The draft's own key, so the same commitment confirmed twice in this call is saved once.
+    expect((calls.cashflows[0] as { clientRequestId?: string }).clientRequestId).toMatch(new RegExp(`^vc:[^:]+:${draft.response.draft_id}$`));
   });
 
   it("refuses an ambiguous contact and describes an unknown one as unlinked, never creates a person", async () => {

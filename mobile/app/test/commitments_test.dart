@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_detail_screen.dart';
 import 'package:smartspend_app/src/features/commitments/commitment_models.dart';
+import 'package:smartspend_app/src/features/commitments/commitment_ui.dart';
 import 'package:smartspend_app/src/features/commitments/commitments_screen.dart';
 import 'package:smartspend_app/src/features/commitments/due_prompt.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -79,6 +80,28 @@ void main() {
         findsWidgets,
       );
       expect(find.text('دفعت 4 من 12'), findsOneWidget);
+      // Each commitment is one row at the top: what waits on the person is not listed again as coming up.
+      String? keyOf(Widget widget) {
+        final key = widget.key;
+        return key is ValueKey<String> ? key.value : null;
+      }
+
+      final rows = tester
+          .widgetList(find.byType(DueRow))
+          .map(keyOf)
+          .whereType<String>()
+          .toList();
+      final waiting = rows
+          .where((key) => key.startsWith('attention-'))
+          .map((key) => key.split('-')[1])
+          .toSet();
+      final coming = rows
+          .where((key) => key.startsWith('upcoming-'))
+          .map((key) => key.split('-')[1])
+          .toList();
+      expect(waiting, isNotEmpty);
+      expect(coming.where(waiting.contains), isEmpty);
+      expect(coming.toSet(), hasLength(coming.length));
 
       // The filter keeps one group.
       await tester.tap(find.widgetWithText(ChoiceChip, 'تعليم'));
@@ -201,6 +224,83 @@ void main() {
       expect((input['startDay']! as String).endsWith('-12'), isTrue);
       // Saved, it opens on its own page.
       expect(find.byType(CommitmentDetailScreen), findsOneWidget);
+    },
+  );
+
+  Future<void> fillShahid(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('type-subscription')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('brand-shahid')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('field-amount')), '120');
+    await tester.tap(find.byKey(const ValueKey('field-day')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('12'));
+    await tester.tap(
+      find.text(
+        MaterialLocalizations.of(tester.element(find.byType(DatePickerDialog)))
+            .okButtonLabel,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('commitment-save')));
+  }
+
+  /// Taps save; the sample account already has Shahid, so the form asks first and the test adds it anyway.
+  Future<void> saveAnyway(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('commitment-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ضيفه تاني'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'a save tried again after a failure carries the same key, so the server keeps one commitment',
+    (tester) async {
+      final api = await _open(tester, path: '/commitments/add');
+      var tries = 0;
+      api.answer('commitments.create', (input) {
+        tries += 1;
+        if (tries == 1) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'boom');
+        }
+        return {'id': 10, 'payoutId': null};
+      });
+      await fillShahid(tester);
+
+      await saveAnyway(tester);
+      expect(find.text('ماقدرناش نحفظه، جرّب تاني.'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('commitment-save')));
+      await saveAnyway(tester);
+
+      final keys = [
+        for (final call in api.calls)
+          if (call.path == 'commitments.create')
+            (call.input! as Map<String, Object?>)['clientRequestId'],
+      ];
+      expect(keys, hasLength(2));
+      expect(keys.first, isA<String>());
+      expect((keys.first! as String).length, greaterThanOrEqualTo(8));
+      expect(keys.last, keys.first);
+      expect(find.byType(CommitmentDetailScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a save whose answer is lost says another tap is safe, not just "try again"',
+    (tester) async {
+      final api = await _open(tester, path: '/commitments/add');
+      await fillShahid(tester);
+      api.offline = true;
+
+      await saveAnyway(tester);
+
+      expect(
+        find.text(
+          'النت قطع قبل ما نتأكد إنه اتحفظ. دوس حفظ تاني، ومش هيتسجل مرتين.',
+        ),
+        findsOneWidget,
+      );
     },
   );
 

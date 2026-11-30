@@ -106,13 +106,21 @@ class _Hub extends StatelessWidget {
     final attention = overview.due
         .where((due) => due.status == 'overdue' || due.status == 'unconfirmed')
         .toList();
-    final upcoming = overview.due
-        .where(
-          (due) =>
-              (due.status == 'due' || due.status == 'partial') && !due.undated,
-        )
-        .take(5)
-        .toList();
+    // One row per commitment at the top of the hub: a commitment waiting on the person is not listed again as
+    // coming up, and a weekly one shows its next date only, so one commitment never reads as two.
+    final waiting = {for (final due in attention) due.cashflowId};
+    final upcoming = <DueDate>[];
+    for (final due in overview.due) {
+      if (upcoming.length == 5) break;
+      if ((due.status != 'due' && due.status != 'partial') || due.undated) {
+        continue;
+      }
+      if (waiting.contains(due.cashflowId) ||
+          upcoming.any((shown) => shown.cashflowId == due.cashflowId)) {
+        continue;
+      }
+      upcoming.add(due);
+    }
     final groups = {for (final item in items) item.group}.toList()
       ..sort((a, b) => a.index.compareTo(b.index));
     final shown = group == null

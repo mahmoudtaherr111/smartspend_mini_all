@@ -126,7 +126,7 @@ possibly unrecorded rather than kept); its `change_draft` (`changeDraftCoachTool
 `reminder_set` (a future day and hour on Cairo's clock), `reminder_cancel`, `commitment_add` (no date unless the user
 gave one; money owed on a date, "لازم أرجع لخالد التمنمية يوم 15", is offered here as kind `debt`, once, rather
 than kept as a memory; an incomplete one is refused with the fields to send, one date with no repetition being
-`once`, so the model asks the user only what they never said; contact linking uses `contact_id` or `contact_name` via `resolveCashflowContact`), `commitment_paid`, and
+`once`, so the model asks the user only what they never said; contact linking uses `contact_id` or `contact_name` via `resolveCashflowContact`; saved under the draft's key `vc:<call>:<draft>`, so one draft is one commitment however often it is confirmed), `commitment_paid`, and
 `budget_update` (a budget's new monthly limit, an amount the user said, or pausing and resuming it, through
 `budget.update`; `money_query budgets` gives each budget's id and lists paused ones apart; in a coach call a
 `budget_create` for a category that already has a budget, or one whose words could not be read while budgets exist, is

@@ -8378,6 +8378,12 @@ abstract class AppLocalizations {
   /// **'ماقدرناش نحفظه، جرّب تاني.'**
   String get cmSaveFailed;
 
+  /// No description provided for @cmSaveUnsure.
+  ///
+  /// In ar, this message translates to:
+  /// **'النت قطع قبل ما نتأكد إنه اتحفظ. دوس حفظ تاني، ومش هيتسجل مرتين.'**
+  String get cmSaveUnsure;
+
   /// No description provided for @cmPickDay.
   ///
   /// In ar, this message translates to:

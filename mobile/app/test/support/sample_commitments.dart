@@ -27,6 +27,7 @@ Map<String, Object?> commitmentsInput(
 
 /// The keys `commitments.create` takes (its `fields` schema).
 const createKeys = {
+  'clientRequestId',
   'shape',
   'kind',
   'title',

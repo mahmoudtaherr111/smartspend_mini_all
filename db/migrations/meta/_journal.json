@@ -407,6 +407,13 @@
       "when": 1795912795785,
       "tag": "0057_durable_commitment_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "5",
+      "when": 1796007632702,
+      "tag": "0058_commitment_request_key",
+      "breakpoints": true
     }
   ]
 }

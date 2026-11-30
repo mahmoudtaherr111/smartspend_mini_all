@@ -165,3 +165,54 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     expect([moved[0].shape, moved[0].occurrenceCount, moved[0].paidBeforeCount]).toEqual(["fixed", 12, 4]);
   });
 });
+
+describe("a save whose answer was lost is one commitment, not two", () => {
+  const owned = (extra?: ReturnType<typeof eq>) => db.select().from(scheduledCashflows).where(and(
+    eq(scheduledCashflows.userId, user.userId), eq(scheduledCashflows.userType, user.userType), ...(extra ? [extra] : []),
+  ));
+
+  itWithDatabase("returns the first save's commitment when the same key comes again", async () => {
+    const input = { shape: "fixed" as const, kind: "installment" as const, title: "قسط الموبايل", amount: 800, remainingCount: 5, startDay: addDays(today, 5), clientRequestId: "test-retry-fixed-01" };
+    const first = await commitments.create(input);
+    expect(await commitments.create(input)).toEqual(first);
+    expect(await owned()).toHaveLength(1);
+    // A different save is a different commitment, even with the same fields.
+    await commitments.create({ ...input, clientRequestId: "test-retry-fixed-02" });
+    expect(await owned()).toHaveLength(2);
+  });
+
+  itWithDatabase("keeps a two-share gam3eya's payouts, a school's dates and a debt's earlier payments once", async () => {
+    const gam3eya = { shape: "gam3eya" as const, kind: "gam3eya" as const, title: "جمعية الشغل", amount: 1000, occurrenceCount: 10, gam3eyaTurns: [2, 7], startDay: addDays(today, 3), clientRequestId: "test-retry-gam3eya" };
+    const made = await commitments.create(gam3eya);
+    expect(made.payoutId).not.toBeNull();
+    expect(await commitments.create(gam3eya)).toEqual(made);
+    expect(await owned(eq(scheduledCashflows.parentId, made.id))).toHaveLength(2);
+
+    const school = { shape: "schedule" as const, kind: "school" as const, title: "مصاريف المدرسة", clientRequestId: "test-retry-school",
+      items: [{ dueDay: addDays(today, -20), amount: 5000 }, { dueDay: addDays(today, 40), amount: 5000 }], paidSoFar: 5000 };
+    const term = await commitments.create(school);
+    expect(await commitments.create(school)).toEqual(term);
+    const items = await db.select().from(commitmentScheduleItems).where(eq(commitmentScheduleItems.cashflowId, term.id));
+    expect(items).toHaveLength(2);
+    const paid = await db.select().from(cashflowSettlements).where(eq(cashflowSettlements.cashflowId, term.id));
+    expect(paid).toHaveLength(1);
+
+    const debt = { shape: "balance" as const, kind: "debt" as const, contactName: "سامح", totalAmount: 3000, paidSoFar: 1000, repayment: "flexible" as const, clientRequestId: "test-retry-debt" };
+    const owed = await commitments.create(debt);
+    expect(await commitments.create(debt)).toEqual(owed);
+    expect(await db.select().from(cashflowSettlements).where(eq(cashflowSettlements.cashflowId, owed.id))).toHaveLength(1);
+  });
+
+  itWithDatabase("makes one commitment when two tries of one save arrive at the same moment", async () => {
+    const input = { shape: "recurring" as const, kind: "subscription" as const, title: "شاهد", amount: 120, startDay: addDays(today, 2), clientRequestId: "test-retry-race" };
+    const [a, b] = await Promise.all([commitments.create(input), commitments.create(input)]);
+    expect(a.id).toBe(b.id);
+    expect(await owned()).toHaveLength(1);
+  });
+
+  itWithDatabase("writes nothing when the save is refused, so a corrected retry is the only row", async () => {
+    await expect(commitments.create({ shape: "gam3eya", kind: "gam3eya", title: "جمعية", amount: 500, occurrenceCount: 6, gam3eyaTurns: [2, 9], startDay: today, clientRequestId: "test-retry-refused" }))
+      .rejects.toThrow();
+    expect(await owned()).toHaveLength(0);
+  });
+});

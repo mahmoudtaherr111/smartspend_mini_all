@@ -18,7 +18,7 @@ import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { addDays, cashPosition, dueDays, isCalendarDay, occurrences, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
-type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface CoachUser {
   userId: number;
@@ -63,6 +63,8 @@ export interface CashflowInput {
   remindDaysBefore?: number | null;
   remindHour?: number | null;
   remindersEnabled?: boolean | null;
+  /** The caller's key for this save, so a retry finds the row it made (`scheduled_cashflows_client_request_unique`). */
+  clientRequestId?: string | null;
 }
 
 const scope = (user: CoachUser) => and(eq(scheduledCashflows.userId, user.userId), eq(scheduledCashflows.userType, user.userType));
@@ -182,17 +184,33 @@ async function assertOwned(user: CoachUser, input: Pick<CashflowInput, "installm
   }
 }
 
-export async function createCashflow(user: CoachUser, input: CashflowInput): Promise<{ id: number }> {
+/** The commitment a caller already made under this key, if any: what a retry of a lost answer gets back. */
+export async function cashflowByRequest(user: CoachUser, clientRequestId: string, reader: Pick<typeof db, "select"> = db): Promise<{ id: number } | null> {
+  const [row] = await reader.select({ id: scheduledCashflows.id }).from(scheduledCashflows).where(and(
+    scope(user), eq(scheduledCashflows.clientRequestId, clientRequestId),
+  )).limit(1);
+  return row ?? null;
+}
+
+/**
+ * Inserts one commitment row, inside the caller's transaction when it passes one. A row with a `clientRequestId`
+ * that already exists is found, not inserted again, so a retried save returns the first row's id.
+ */
+export async function createCashflow(user: CoachUser, input: CashflowInput, executor: CashflowTx | typeof db = db): Promise<{ id: number }> {
   assertDates(input);
   await assertOwned(user, input);
+  if (input.clientRequestId) {
+    const made = await cashflowByRequest(user, input.clientRequestId, executor);
+    if (made) return made;
+  }
   if (input.installmentPlanId) {
     // An installment plan has one schedule: a second one would count the same installment twice.
-    const [existing] = await db.select({ id: scheduledCashflows.id }).from(scheduledCashflows).where(and(
+    const [existing] = await executor.select({ id: scheduledCashflows.id }).from(scheduledCashflows).where(and(
       scope(user), eq(scheduledCashflows.installmentPlanId, input.installmentPlanId),
     )).limit(1);
     if (existing) throw new TRPCError({ code: "CONFLICT", message: "القسط ده ليه موعد متسجل بالفعل؛ عدّله بدل ما تضيفه تاني." });
   }
-  const [inserted] = await db.insert(scheduledCashflows).values({
+  const [inserted] = await executor.insert(scheduledCashflows).values({
     userId: user.userId,
     userType: user.userType,
     kind: input.kind,
@@ -225,6 +243,7 @@ export async function createCashflow(user: CoachUser, input: CashflowInput): Pro
     remindDaysBefore: input.remindDaysBefore ?? null,
     remindHour: input.remindHour ?? null,
     remindersEnabled: input.remindersEnabled ?? true,
+    clientRequestId: input.clientRequestId ?? null,
   });
   return { id: Number(inserted.insertId) };
 }
@@ -315,7 +334,8 @@ export async function settleMatchedPayment(user: CoachUser, cashflowId: number, 
   });
 }
 
-async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false) {
+/** `settle` inside a transaction the caller holds, so a commitment and its earlier payments are saved together. */
+export async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false) {
   const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, input.cashflowId))).limit(1).for("update");
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
   const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)], tx);

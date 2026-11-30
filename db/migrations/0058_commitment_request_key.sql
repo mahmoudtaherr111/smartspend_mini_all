@@ -1,0 +1,2 @@
+ALTER TABLE `scheduled_cashflows` ADD `client_request_id` varchar(64);--> statement-breakpoint
+ALTER TABLE `scheduled_cashflows` ADD CONSTRAINT `scheduled_cashflows_client_request_unique` UNIQUE(`user_id`,`user_type`,`client_request_id`);

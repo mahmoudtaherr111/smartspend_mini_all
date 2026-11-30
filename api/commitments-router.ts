@@ -73,6 +73,8 @@ const fields = z.object({
   category: z.string().trim().max(100).nullable().optional(),
   subCategory: z.string().trim().max(100).nullable().optional(),
   originExpenseId: z.number().int().positive().nullable().optional(),
+  /** The app's key for this save, the same on every retry, so a save whose answer was lost is not made twice. */
+  clientRequestId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9:_-]+$/).optional(),
   ...reminder,
 });
 

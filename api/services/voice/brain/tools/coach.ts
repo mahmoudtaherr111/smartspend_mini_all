@@ -301,7 +301,8 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
       await cancelReminder(user, payload.stepId);
       return "اتلغى التذكير";
     case "commitment_add":
-      await createCashflow(user, payload.cashflow);
+      // The draft's key: the same commitment confirmed twice in one call is saved once.
+      await createCashflow(user, { ...payload.cashflow, clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64) });
       return `اتسجل ${payload.cashflow.direction === "in" ? "الدخل الجاي" : "الالتزام"}: ${payload.cashflow.title}`;
     case "budget_update": {
       await ctx.app.updateBudget(ctx.identity, payload.budgetId, {

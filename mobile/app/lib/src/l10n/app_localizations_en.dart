@@ -4817,6 +4817,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cmSaveFailed => 'We couldn\'t save it. Try again.';
 
   @override
+  String get cmSaveUnsure =>
+      'The connection dropped before we could confirm it was saved. Tap save again; it won\'t be added twice.';
+
+  @override
   String get cmPickDay => 'Pick a day';
 
   @override
