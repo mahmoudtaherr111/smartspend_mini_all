@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
+import 'package:smartspend_app/src/features/ledger/record_screen.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
+import 'package:smartspend_app/src/features/more/more_screen.dart';
 import 'package:smartspend_app/src/features/notifications/notification_settings_screen.dart';
 import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
@@ -42,6 +45,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('${_push.title}\n${_push.body}'), findsOneWidget);
+  });
+
+  testWidgets('on the record tab the notice shows in the tab notice area', (
+    tester,
+  ) async {
+    final app = TestApp(token: 'session-token', api: _api());
+    await app.pump(tester);
+    app.container.read(routerProvider).go(RecordScreen.path);
+    await tester.pumpAndSettle();
+
+    app.push.receive(_push);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(recordScaffoldMessengerKey),
+        matching: find.text('${_push.title}\n${_push.body}'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('on another tab the notice shows on the shell', (tester) async {
+    final app = TestApp(token: 'session-token', api: _api());
+    await app.pump(tester);
+    app.container.read(routerProvider).go(MoreScreen.path);
+    await tester.pumpAndSettle();
+
+    app.push.receive(_push);
+    await tester.pumpAndSettle();
+
+    final notice = find.text('${_push.title}\n${_push.body}');
+    expect(notice, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(recordScaffoldMessengerKey),
+        matching: notice,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('only the title shows while amounts are hidden', (tester) async {

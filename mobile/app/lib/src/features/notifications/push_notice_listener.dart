@@ -1,9 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../routing/app_router.dart';
+import '../ledger/ledger_providers.dart';
+import '../ledger/record_screen.dart';
 import '../lock/app_lock.dart';
 import 'notification_providers.dart';
 import 'push_notification_service.dart';
@@ -13,6 +16,9 @@ import 'push_notification_service.dart';
 ///
 /// Nothing is shown while the app lock covers the screen, and only the title while amounts are hidden: a budget
 /// notification's body names amounts.
+///
+/// On the record tab the notice goes to the tab's own messenger, so it shows above the sentence box as the tab's other
+/// notices do, instead of on the shell's, where it would cover the box's send button.
 class PushNoticeListener extends ConsumerStatefulWidget {
   const PushNoticeListener({super.key, required this.child});
 
@@ -49,7 +55,21 @@ class _PushNoticeListenerState extends ConsumerState<PushNoticeListener> {
         ? push.title
         : [push.title, push.body].where((part) => part.isNotEmpty).join('\n');
     if (text.isEmpty) return;
-    showSmartSpendNotice(context, text);
+    showSmartSpendNotice(context, text, messenger: _recordMessenger());
+  }
+
+  /// The record tab's messenger while its own screen shows; null sends the notice to the shell's.
+  ScaffoldMessengerState? _recordMessenger() {
+    final record = recordScaffoldMessengerKey.currentState;
+    if (record == null || !record.mounted) return null;
+    // The record tab stays built while another tab or a pushed screen shows: only its own screen counts.
+    final location = ref
+        .read(routerProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .path;
+    return location == RecordScreen.path ? record : null;
   }
 
   @override
