@@ -98,12 +98,13 @@ export type GateOutcome =
 /**
  * Whether a signal goes on to be read. Nothing here reads what the message means: an app notification must come from
  * an app the catalog lists (the phone listens to no other), an SMS must not come from a person's number, and the text
- * must hold a keyword. Which bank sent it is looked up for display and for the admin's pause, never required.
+ * must hold a keyword. An iPhone's Shortcuts automation (`shortcut`) hands over an SMS, so it meets the SMS rules. Which
+ * bank sent it is looked up for display and for the admin's pause, never required.
  */
 export function admitSignal(signal: CaptureSignal, catalog: CaptureCatalog): GateOutcome {
   const appSource = signal.app ? sourceForPackage(catalog, signal.app) : null;
   if (signal.channel === "notification" && !appSource) return { accept: false, result: "rejected", reason: "unknown_app" };
-  const fromMessagingApp = appSource?.kind === "sms_app" || signal.channel === "sms";
+  const fromMessagingApp = appSource?.kind === "sms_app" || signal.channel === "sms" || signal.channel === "shortcut";
   if (fromMessagingApp && isPersonalSender(signal.sender)) return { accept: false, result: "ignored", reason: "personal_sender" };
   if (!holdsCaptureKeyword(signal.title ?? null, signal.text)) return { accept: false, result: "ignored", reason: "no_keyword" };
   const source = fromMessagingApp ? (signal.sender ? sourceForSender(catalog, signal.sender) : null) : appSource;
