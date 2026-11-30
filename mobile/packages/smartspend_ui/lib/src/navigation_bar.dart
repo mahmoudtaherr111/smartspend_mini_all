@@ -261,12 +261,19 @@ class _GlassNavDestinationTile extends StatelessWidget {
                     color: foreground,
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    destination.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: labelStyle,
+                  // A fifth of the bar cannot hold «مركز AI» at twice the size: the label grows up to 1.5×, as
+                  // iOS's own tab bars barely grow, and shrinks to fit rather than end in «…».
+                  MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.5,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        destination.label,
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        style: labelStyle,
+                      ),
+                    ),
                   ),
                 ],
               ),

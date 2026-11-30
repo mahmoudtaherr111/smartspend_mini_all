@@ -110,6 +110,23 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
   });
 
+  testWidgets('system back on another tab returns to the record tab', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('المزيد').last);
+    await tester.pumpAndSettle();
+    expect(find.text('إشعارات البنك والمحفظة'), findsOneWidget);
+
+    // Android's back: handled by the app (true), not by leaving it.
+    final handled = await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(handled, isTrue);
+    expect(find.textContaining('صرفت في'), findsOneWidget);
+  });
+
   testWidgets('the More tab offers to turn bank notifications on', (
     tester,
   ) async {
