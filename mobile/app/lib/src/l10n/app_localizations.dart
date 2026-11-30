@@ -4826,6 +4826,12 @@ abstract class AppLocalizations {
   /// **'يوم القبض المحفوظ: يوم {p0} من كل شهر.'**
   String monYourSavedPaydayDayP0(String p0);
 
+  /// No description provided for @monYourSavedIncomeP0.
+  ///
+  /// In ar, this message translates to:
+  /// **'دخلك الشهري المحفوظ: {p0}.'**
+  String monYourSavedIncomeP0(String p0);
+
   /// No description provided for @aiWeCanTRunThe.
   ///
   /// In ar, this message translates to:
@@ -5024,6 +5030,12 @@ abstract class AppLocalizations {
   /// **'محتاجين نت علشان نرد عليك. اللي كتبته محفوظ.'**
   String get aiWeNeedInternetToAnswer;
 
+  /// No description provided for @aiNoAnswer.
+  ///
+  /// In ar, this message translates to:
+  /// **'المساعد ما ردّش المرة دي. جرّب تاني.'**
+  String get aiNoAnswer;
+
   /// No description provided for @aiYouReOfflineYourDraft.
   ///
   /// In ar, this message translates to:
@@ -5120,17 +5132,53 @@ abstract class AppLocalizations {
   /// **'المقارنة ({p0} و{p1})'**
   String aiComparisonP0AndP1(String p0, String p1);
 
-  /// No description provided for @aiBiggestChangesByCategory.
+  /// No description provided for @aiCompareSpentLess.
   ///
   /// In ar, this message translates to:
-  /// **'أكبر تغييرات في الفئات:'**
-  String get aiBiggestChangesByCategory;
+  /// **'صرفت في {p0} {p1}، أقل من {p2} بـ {p3}.'**
+  String aiCompareSpentLess(String p0, String p1, String p2, String p3);
 
-  /// No description provided for @aiCategory.
+  /// No description provided for @aiCompareSpentMore.
   ///
   /// In ar, this message translates to:
-  /// **'فئة'**
-  String get aiCategory;
+  /// **'صرفت في {p0} {p1}، أكتر من {p2} بـ {p3}.'**
+  String aiCompareSpentMore(String p0, String p1, String p2, String p3);
+
+  /// No description provided for @aiCompareSpentSame.
+  ///
+  /// In ar, this message translates to:
+  /// **'صرفت في {p0} زي {p1} بالظبط: {p2}.'**
+  String aiCompareSpentSame(String p0, String p1, String p2);
+
+  /// No description provided for @aiCompareNothing.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش عمليات متسجلة في الشهرين دول. سجّل مصاريفك وارجع قارن.'**
+  String get aiCompareNothing;
+
+  /// No description provided for @aiCompareBoth.
+  ///
+  /// In ar, this message translates to:
+  /// **'{p0}: {p1} · {p2}: {p3}'**
+  String aiCompareBoth(String p0, String p1, String p2, String p3);
+
+  /// No description provided for @aiCompareSpending.
+  ///
+  /// In ar, this message translates to:
+  /// **'المصاريف'**
+  String get aiCompareSpending;
+
+  /// No description provided for @aiCompareIncome.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدخل'**
+  String get aiCompareIncome;
+
+  /// No description provided for @aiCompareNet.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصافي (الدخل ناقص المصاريف)'**
+  String get aiCompareNet;
 
   /// No description provided for @aiNewChat.
   ///
@@ -5165,8 +5213,8 @@ abstract class AppLocalizations {
   /// No description provided for @aiP0P1Messages.
   ///
   /// In ar, this message translates to:
-  /// **'{p0} • {p1} رسالة'**
-  String aiP0P1Messages(String p0, String p1);
+  /// **'{p0} • {count, plural, =0{مفيش رسايل} =1{رسالة واحدة} =2{رسالتين} few{{count} رسايل} other{{count} رسالة}}'**
+  String aiP0P1Messages(String p0, int count);
 
   /// No description provided for @aiDeleteTheConversation.
   ///
@@ -5251,6 +5299,24 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ما عرفناش نحدث التقرير.'**
   String get aiWeCouldnTUpdateThe;
+
+  /// No description provided for @aiReportNotMadeTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقرير {p0} لسه ما اتعملش'**
+  String aiReportNotMadeTitle(String p0);
+
+  /// No description provided for @aiReportNotMadeBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'التقرير بيقرا عمليات الشهر ويقولك إيه اللي حصل وتعمل إيه بعد كده. بياخد ثواني.'**
+  String get aiReportNotMadeBody;
+
+  /// No description provided for @aiMakeTheReport.
+  ///
+  /// In ar, this message translates to:
+  /// **'اعمل التقرير'**
+  String get aiMakeTheReport;
 
   /// No description provided for @aiExportTheReport.
   ///

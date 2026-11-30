@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/account/money_preferences_screen.dart';
+import 'package:smartspend_app/src/features/stats/stats_models.dart';
 import 'package:smartspend_app/src/features/stats/stats_screen.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
@@ -235,6 +237,118 @@ void main() {
     },
   );
 
+  testWidgets('a personality is not named from a handful of entries (STA-08)', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    api.answer(
+      'expense.getMonthlyStats',
+      (_) => {
+        'totalExpense': 1170,
+        'totalTxnCount': 3,
+        'categoryBreakdown': [
+          {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
+        ],
+        'behavioralInsights': {
+          'spendingBehavior': 'conservative',
+          'spendingBehaviorLabelAr': 'محافظ',
+        },
+      },
+    );
+
+    await _openStatsScreen(tester, api);
+
+    expect(find.text('طريقة صرفك'), findsOneWidget);
+    expect(find.text('محافظ'), findsNothing);
+    expect(find.textContaining('سجّل مصاريف أكتر الشهر ده'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a budget on one purpose category is not read as the overall budget (STA-04)',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getMonthlyStats',
+        (_) => {
+          'totalExpense': 1170,
+          'totalIncome': 15000,
+          'totalTxnCount': 8,
+          'categoryBreakdown': [
+            {'name': 'بقالة وتموين', 'value': 800, 'count': 1},
+          ],
+        },
+      );
+      api.answer(
+        'budget.list',
+        (_) => {
+          'budgets': [
+            {
+              'id': 3,
+              'title': 'البقالة',
+              'category': null,
+              'purposeCategoryId': 'groceries',
+              'purposeCategory': 'بقالة وتموين',
+              'monthlyLimit': 500,
+              'currentSpent': 800,
+              'percentage': 160,
+              'isExceeded': true,
+            },
+          ],
+        },
+      );
+
+      await _openStatsScreen(tester, api);
+
+      expect(find.text('الميزانية والصرف'), findsOneWidget);
+      expect(find.text('160%'), findsNothing);
+      expect(find.text('8%'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'debts that failed to load are never shown as "no debts" (STA-05)',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer('expense.getDebtBalances', (_) {
+        throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'حصلت مشكلة.');
+      });
+
+      await _openStatsScreen(tester, api);
+      await tester.drag(
+        find.descendant(
+          of: find.byType(StatsScreen),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, -700),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('لسه مفيش ديون أو سلف'), findsNothing);
+    },
+  );
+
+  test('a month cached for offline keeps every card\'s data', () {
+    final stats = MonthStats.fromJson({
+      'totalExpense': 1170,
+      'totalTxnCount': 6,
+      'automatedExpense': 300,
+      'dayOfWeekTrend': [
+        {'name': 'الخميس', 'amount': 920},
+      ],
+      'behavioralInsights': {
+        'spendingBehavior': 'balanced',
+        'spendingBehaviorLabelAr': 'نمط متزن',
+      },
+    });
+    final cached = MonthStats.fromJson(stats.toJson());
+    expect(cached.dayOfWeekTrend.single.amount, 920);
+    expect(cached.automatedExpense, 300);
+    expect(cached.spendingBehaviorLabelAr, 'نمط متزن');
+  });
+
   testWidgets('smart profile displays Law 151 compliance note (STA-11)', (
     tester,
   ) async {
@@ -263,5 +377,10 @@ void main() {
     expect(find.text('ملفك الذكي وخصوصيتك'), findsOneWidget);
     expect(find.textContaining('لخدمتك بس'), findsOneWidget);
     expect(find.textContaining('يوم القبض المحفوظ: يوم 25'), findsOneWidget);
+
+    // «تقدر تغيره من هنا»: the row opens where payday and income are corrected.
+    await tester.tap(find.text('ملفك الذكي وخصوصيتك'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MoneyPreferencesScreen), findsOneWidget);
   });
 }
