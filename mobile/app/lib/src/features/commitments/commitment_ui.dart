@@ -62,6 +62,8 @@ Future<String?> pickCommitmentDay(
   String? today,
 }) async {
   final base = dateOfKey(initial) ?? dateOfKey(today) ?? cairoNowDate();
+  // Without this the amount typed last takes the focus back when the picker closes, and its keyboard covers «احفظ».
+  FocusManager.instance.primaryFocus?.unfocus();
   final picked = await showDatePicker(
     context: context,
     initialDate: base,

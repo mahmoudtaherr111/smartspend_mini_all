@@ -213,9 +213,12 @@ final commitmentsMonthProvider = FutureProvider.family<List<DueDate>, String>((
   }
 });
 
-final subscriptionChoicesProvider = FutureProvider<List<CatalogBrand>>(
-  (ref) => ref.watch(commitmentApiProvider).subscriptions(),
-);
+/// The catalog, read when the picker opens: a read that failed or came back before the catalog was filled is not
+/// kept for the rest of the session.
+final subscriptionChoicesProvider =
+    FutureProvider.autoDispose<List<CatalogBrand>>(
+      (ref) => ref.watch(commitmentApiProvider).subscriptions(),
+    );
 
 /// Forgets what the screens hold about commitments after a change.
 void refreshCommitments(WidgetRef ref) {
