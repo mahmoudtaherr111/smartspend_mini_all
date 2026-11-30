@@ -15,6 +15,11 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
 (decision 0050).
 - `admin/src/App.tsx` asks `adminConsole.session` (moderators and admins); anyone else sees the sign-in page, Google
   (`/api/auth/google/start?next=/admin/`) or a phone account, and a signed-in user without the role is told so.
+- The side list (`GROUPS` in `admin/src/shell/Shell.tsx`) puts the pages in seven groups, each page a short label with
+  its hint on hover: «النهارده»; الناس («الحسابات», «الدعم»); التسجيلات («الجمل», «رسايل البنوك», «القاموس
+  والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and
+  النظام («التشغيل», «حالة السيرفر», «سجل الأدمن», «كل الإعدادات»). Every page keeps its address. A moderator sees
+  «الدعم» only.
 - «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week, sign-ups, the share of
   last week's recorders who came back, today's AI cost against the daily cap, active store subscriptions, open tickets
   and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
@@ -23,18 +28,26 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   and phone accounts, and downloads everyone as CSV after a warning that it is personal data (`export.allUsers`, which
   now writes `EXPORT_ALL_USERS` to the audit log). A person's page (`admin/src/pages/Person.tsx`, `adminConsole.person`) shows their numbers this
   month, their general AI tokens this Cairo month against the plan's or their own limit (`used / limit`, read from the
-  ledger by `getMonthlyGeneralUsage`, recordings, bank messages and the live call left out), their last 20 operations and last 10 AI calls with tokens and cost, their devices (platform read from the
+  ledger by `getMonthlyGeneralUsage`, recordings, bank messages and the live call left out), their AI use this Cairo
+  month by purpose and model (`adminConsole.personUsage`: calls, failures, input, cached and output tokens and the
+  recorded cost, with links to their sentences and their calls), their last 20 operations and last 10 AI calls with tokens and cost, their devices (platform read from the
   user agent) with a sign-out per device, store subscriptions, manual `pro_subscriptions` grants and tickets; plan (with a selectable grant duration in days for `pro`/`ultra` through `admin.updateUserPlanV2`), role, monthly AI limit, resetting AI
   usage (this month's general budget counts again from the reset; [AI providers](ai-platform.md#budgets-and-limits)) and deleting go through the existing admin procedures after a confirmation that says what will happen, and
   making someone an admin or deleting asks for a typed word.
-- «نداءات الذكاء» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger with
-  who, what for, provider and model, tokens each way and the cost, filters by period, purpose and failures, totals by
-  purpose and by model with average latency, and opens one call's token anatomy (system prompt, memory, history,
-  user input, tools, cached and thinking tokens).
-- «التصنيف وسببه» (`admin/src/pages/Classifications.tsx`, `adminConsole.classifications`) lists classification logs
-  with each item's category and the reason in plain words, from the evidence's match kind
-  (`admin/src/ui/ai-words.ts`), the agreeing and disagreeing resolvers, the candidates, the confidence, the decision
-  and whether the person corrected it. Above the list (`admin/src/pages/ClassificationTools.tsx`): the quality of the
+- «النداءات» (`admin/src/pages/AiCalls.tsx`, `adminConsole.aiCalls`) lists every row of the cost ledger with
+  who, what for, provider and model, tokens each way and the cost, filters by period, purpose, model (a click on the
+  model's line), person (`?person=local:31`, from a person's page) and failures, totals by purpose and by model with
+  average latency, and opens one call's token anatomy (system prompt, memory, history, user input, tools, cached and
+  thinking tokens). Every channel the ledger writes has a label (`CHANNEL` in `admin/src/ui/words.ts`).
+- «الجمل» (`admin/src/pages/Classifications.tsx`, `adminConsole.classifications`) has four tabs (`?tab=`). The
+  first lists every typed or spoken sentence (from `classification_logs`, 30 a page, filters by period up to 90 days,
+  outcome, text or voice, part of the model id and person): the items with their category, the decision, whether the
+  person corrected it, and what reading it took, from the trace its log keeps for 30 days (`readingUsage`): input,
+  cached and output tokens, the speech tokens of a voice note, and each model call with its provider and model,
+  answer or failure kind, latency and tokens, priced at the model's current rates (`costAtRates`; an unpriced model
+  says so). A reason per item shows only for logs of the retired pipeline, which stored one. A failed reading has no
+  log, so it is not listed; its calls are in «النداءات». The other tabs (`admin/src/pages/ClassificationTools.tsx`):
+  «الجودة», the quality of the
   period beside the one before (`admin.getClassificationQuality`: saved on its own, the silent mistakes — saved on its
   own and changed later —, review, questions, the share sent to a model, the time), and «جرّب جملة», which sends a
   sentence through `ai.parseExpense` as the admin with `skipClarification`, so nothing is saved and no question is left.
@@ -131,7 +144,7 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   account type, refusing anyone without a staff role; the ticket keeps its status), and «اللي معايا» shows one's own
   (`adminConsole.supportTeam`). Assignments live in `support_assignments` (migration 0049) apart from the ticket, so
   tickets read and write as before until it is applied; the page then hides the assignment controls.
-- «التصنيف وسببه» carries «إعدادات الفهم»: the auto-save, review and model thresholds and the three local steps of the
+- «الجمل» › «الإعدادات» carries «إعدادات الفهم»: the auto-save, review and model thresholds and the three local steps of the
   parser, the length of the reader's instructions (`understanding_prompt_detail`, full or compact), and their prompt
   cache: the switch (`understanding_prompt_cache`), the recordings an hour from which a cache that costs to keep or
   write is used (`understanding_prompt_cache_min_per_hour`, 0 from the first), how much a cached token counts against a person's

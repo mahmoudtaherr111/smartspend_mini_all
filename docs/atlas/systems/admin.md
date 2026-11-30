@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__admin["GET /admin"]
-    router_adminConsole["adminConsole API · 17 procedures"]
+    router_adminConsole["adminConsole API · 18 procedures"]
     router_admin["admin API · 57 procedures"]
     router_ads["ads API · 8 procedures"]
     router_aiSetup["aiSetup API · 6 procedures"]
@@ -203,6 +203,7 @@ _None._
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | — |
 | `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | — |
 | `adminConsole.person` | query | `adminProcedure` | `ai_token_ledgers`, `capture_devices`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `users` | — | — |
+| `adminConsole.personUsage` | query | `adminProcedure` | `ai_token_ledgers` | — | — |
 | `adminConsole.promptCache` | query | `adminProcedure` | — | — | — |
 | `adminConsole.recordingReach` | query | `adminProcedure` | — | — | — |
 | `adminConsole.searchPeople` | query | `adminProcedure` | `local_users`, `users` | — | — |
@@ -261,7 +262,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ads` | A | `ads.click`, `ads.create`, `ads.delete`, `ads.impression`, `ads.recordImpression`, `ads.update` | `admin.triggerBackupDemo`, `ads.list`, `ads.stats` |
 | `ai_models` | A | `admin.deleteAiProvider`, `admin.saveAiModels`, `aiSetup.removeModel`, `aiSetup.reorder`, `aiSetup.saveModel` | `admin.getAiModels`, `admin.saveAiModels`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
 | `ai_providers` | A | `admin.addAiProvider`, `admin.checkProviderHealth`, `admin.deleteAiProvider`, `admin.updateAiProvider` | `admin.checkProviderHealth`, `admin.getAiProviders`, `aiSetup.discover`, `aiSetup.overview`, `aiSetup.reorder`, `aiSetup.saveModel`, `aiSetup.test` |
-| `ai_token_ledgers` | E | — | `admin.getAiTelemetryOverview`, `admin.getAiTokenLedger`, `admin.getUserAiQuota`, `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.person`, `adminConsole.today` |
+| `ai_token_ledgers` | E | — | `admin.getAiTelemetryOverview`, `admin.getAiTokenLedger`, `admin.getUserAiQuota`, `admin.resetUserTokens`, `adminConsole.aiCalls`, `adminConsole.person`, `adminConsole.personUsage`, `adminConsole.today` |
 | `api_key_errors` | E | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
 | `classification_logs` | E | — | `admin.getAIClassificationStats`, `admin.getClassificationLogs`, `admin.getClassificationQuality`, `admin.getPipelineVersionStats`, `adminConsole.classifications`, `adminConsole.understandingQuality` |

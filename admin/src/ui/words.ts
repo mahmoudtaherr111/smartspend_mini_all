@@ -22,6 +22,12 @@ export const CHANNEL: Record<string, string> = {
   goal: "تحليل هدف",
   business: "حساب الشغل",
   voice: "مكالمة",
+  voice_call: "مكالمة",
+  voice_think: "تفكير في المكالمة",
+  voice_price: "سعر في المكالمة",
+  voice_memory: "ملخص المكالمة",
+  capture: "قراءة رسالة بنك",
+  ocr: "قراءة صورة إيصال",
   embedding: "ذاكرة المساعد",
 };
 export const STORE: Record<string, string> = {

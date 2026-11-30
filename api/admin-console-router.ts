@@ -19,11 +19,12 @@ import {
   users,
 } from "../db/schema";
 import { cachedInputShareSince, ledgerTotalCostUsdSince } from "./lib/ai-ledger";
+import { costAtRates, ratesFor, type ModelRates } from "./lib/ai-pricing";
 import { asPlan, getMonthlyGeneralUsage, parseSafeInt, recordingOutputCap, resolvePlanTokenLimit } from "./lib/ai-usage-policy";
 import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
-import { businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
+import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
 import { getCacheRuntimeStatus } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
 import { averageRecordingTokens, getRecordingUsage, recordingLimits } from "./services/recording/admission";
@@ -351,6 +352,10 @@ export const adminConsoleRouter = router({
         days: z.number().int().min(1).max(90).default(1),
         channel: z.string().max(40).optional(),
         provider: z.string().max(60).optional(),
+        /** One model id, exactly as the ledger records it. */
+        model: z.string().trim().max(200).optional(),
+        /** One person's calls only (from their page). */
+        person: personRef.optional(),
         failedOnly: z.boolean().default(false),
         page: z.number().int().min(1).default(1),
       }),
@@ -361,6 +366,8 @@ export const adminConsoleRouter = router({
         gte(aiTokenLedgers.createdAt, since),
         input.channel ? eq(aiTokenLedgers.channel, input.channel) : undefined,
         input.provider ? eq(aiTokenLedgers.providerSlug, input.provider) : undefined,
+        input.model ? eq(aiTokenLedgers.modelId, input.model) : undefined,
+        input.person ? and(eq(aiTokenLedgers.userId, input.person.id), eq(aiTokenLedgers.userType, input.person.type)) : undefined,
         input.failedOnly ? gte(aiTokenLedgers.httpStatus, 400) : undefined,
       );
       const pageSize = 50;
@@ -509,6 +516,11 @@ export const adminConsoleRouter = router({
         days: z.number().int().min(1).max(90).default(7),
         by: z.enum(["all", "rules", "model", "corrected", "unsure"]).default("all"),
         page: z.number().int().min(1).default(1),
+        /** One person's sentences only (from their page). */
+        person: personRef.optional(),
+        channel: z.enum(["text", "voice"]).optional(),
+        /** Part of the model id that read it. */
+        model: z.string().trim().min(2).max(120).optional(),
       }),
     )
     .query(async ({ input }) => {
@@ -540,22 +552,66 @@ export const adminConsoleRouter = router({
           corrected: classificationLogs.wasCorrected,
           correction: classificationLogs.correction,
           items: classificationLogs.finalResult,
+          trace: classificationLogs.reasoningTraceLight,
         })
         .from(classificationLogs)
-        .where(and(classificationWindow(input.days), filter))
+        .where(and(
+          classificationWindow(input.days),
+          filter,
+          input.person ? and(eq(classificationLogs.userId, input.person.id), eq(classificationLogs.userType, input.person.type)) : undefined,
+          input.channel ? eq(classificationLogs.inputChannel, input.channel) : undefined,
+          input.model ? like(classificationLogs.modelUsed, `%${input.model.replace(/[%_\\]/g, "")}%`) : undefined,
+        ))
         .orderBy(desc(classificationLogs.createdAt))
         .limit(pageSize + 1)
         .offset((input.page - 1) * pageSize);
-      const names = await namesOf(rows.slice(0, pageSize));
+      const shown = rows.slice(0, pageSize);
+      const [names, usage] = await Promise.all([namesOf(shown), Promise.all(shown.map((row) => readingUsage(row.trace, row.tokens)))]);
       return {
-        rows: rows.slice(0, pageSize).map((row) => ({
+        rows: shown.map((row, index) => ({
           ...row,
+          // The raw trace stays on the server: the console gets what `readingUsage` read from it.
+          trace: undefined,
           who: names.get(`${row.userType}:${row.userId}`) ?? null,
           items: readItems(row.items),
+          usage: usage[index],
         })),
         hasMore: rows.length > pageSize,
       };
     }),
+
+  /**
+   * What one person's AI work took this Cairo month, by what it was for and the model that did it: calls, input,
+   * output, cached and thinking tokens, and the cost the ledger recorded.
+   */
+  personUsage: adminProcedure.input(personRef).query(async ({ input }) => {
+    const period = businessDateKey().slice(0, 7);
+    const rows = await db
+      .select({
+        channel: aiTokenLedgers.channel,
+        model: aiTokenLedgers.modelId,
+        calls: sql<number>`COUNT(*)`,
+        failed: sql<number>`SUM(CASE WHEN ${aiTokenLedgers.httpStatus} >= 400 THEN 1 ELSE 0 END)`,
+        input: sql<number>`COALESCE(SUM(${aiTokenLedgers.promptTokens}), 0)`,
+        output: sql<number>`COALESCE(SUM(${aiTokenLedgers.completionTokens}), 0)`,
+        cached: sql<number>`COALESCE(SUM(${aiTokenLedgers.cachedTokens}), 0)`,
+        thinking: sql<number>`COALESCE(SUM(${aiTokenLedgers.reasoningTokens}), 0)`,
+        usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)`,
+      })
+      .from(aiTokenLedgers)
+      .where(and(eq(aiTokenLedgers.userId, input.id), eq(aiTokenLedgers.userType, input.type), eq(aiTokenLedgers.billingPeriod, period)))
+      .groupBy(aiTokenLedgers.channel, aiTokenLedgers.modelId);
+    return {
+      period,
+      rows: rows
+        .map((row) => ({
+          channel: row.channel, model: row.model, calls: Number(row.calls) || 0, failed: Number(row.failed) || 0,
+          input: Number(row.input) || 0, output: Number(row.output) || 0, cached: Number(row.cached) || 0,
+          thinking: Number(row.thinking) || 0, usd: Number(row.usd) || 0,
+        }))
+        .sort((a, b) => b.usd - a.usd || b.calls - a.calls),
+    };
+  }),
   // The growth page: daily activity and sign-ups, how many new people recorded within a day, weekly cohorts, how
   // people record, which platforms and versions they use, and store subscriptions. Days are Cairo days.
   growth: adminProcedure
@@ -895,6 +951,57 @@ async function namesOf(rows: { userId: number | null; userType: string | null }[
     ...google.map((row) => [`oauth:${row.id}`, row.name ?? ""] as const),
     ...phone.map((row) => [`local:${row.id}`, row.name ?? ""] as const),
   ]);
+}
+
+/**
+ * What reading one sentence took, from the trace its log keeps for 30 days: each model call (failovers and failed
+ * ones included) with its input, output and cached tokens, priced at the model's current rates, and the speech
+ * the voice note cost before it. An older log without a trace gives only its token count.
+ */
+async function readingUsage(trace: unknown, loggedTokens: number | null) {
+  const t = (trace ?? {}) as Record<string, unknown>;
+  const route = (t.route ?? {}) as Record<string, unknown>;
+  const used = (t.usage ?? {}) as Record<string, unknown>;
+  const raw = Array.isArray(route.attempts) ? route.attempts : [];
+  const rateCache = new Map<string, Promise<ModelRates | null>>();
+  const rate = (slug: string, model: string) => {
+    const key = `${slug}:${model}`;
+    if (!rateCache.has(key)) rateCache.set(key, ratesFor(slug, model).catch(() => null));
+    return rateCache.get(key)!;
+  };
+  const attempts = await Promise.all(raw.slice(0, 8).map(async (value) => {
+    const a = (value ?? {}) as Record<string, unknown>;
+    const slug = String(a.slug ?? "");
+    const model = String(a.model ?? "");
+    const promptTokens = Number(a.promptTokens ?? 0) || 0;
+    const completionTokens = Number(a.completionTokens ?? 0) || 0;
+    const cachedTokens = Number(a.cachedTokens ?? 0) || 0;
+    const rates = promptTokens + completionTokens > 0 ? await rate(slug, model) : null;
+    return {
+      provider: slug, model, ok: a.ok === true, failure: a.failure ? String(a.failure) : null,
+      status: a.status ? Number(a.status) : null, latencyMs: Number(a.latencyMs ?? 0) || 0,
+      promptTokens, completionTokens, cachedTokens,
+      usd: rates ? costAtRates(rates, { promptTokens, completionTokens, cachedTokens }) : null,
+    };
+  }));
+  const paid = attempts.filter((a) => a.promptTokens + a.completionTokens > 0);
+  const readTokens = Number(used.totalTokens ?? 0) || 0;
+  return {
+    hasTrace: raw.length > 0 || readTokens > 0,
+    promptTokens: Number(used.promptTokens ?? 0) || 0,
+    completionTokens: Number(used.completionTokens ?? 0) || 0,
+    cachedTokens: Number(used.cachedTokens ?? 0) || 0,
+    /** Tokens the voice note's transcription took, on top of the reading. */
+    speechTokens: Math.max(0, (loggedTokens ?? 0) - readTokens),
+    /** USD at today's rates; null when a paid call's model has no price. */
+    usd: paid.some((a) => a.usd === null) ? null : Number(paid.reduce((sum, a) => sum + (a.usd ?? 0), 0).toFixed(6)),
+    attempts,
+    outcome: t.outcome ? String(t.outcome) : null,
+    reasons: Array.isArray(t.reasons) ? t.reasons.map(String).slice(0, 8) : [],
+    flags: Array.isArray(t.flags) ? t.flags.map(String).slice(0, 8) : [],
+    problems: Array.isArray(t.problems) ? t.problems.map(String).slice(0, 5) : [],
+    chatRecording: t.chatRecording === true,
+  };
 }
 
 /** The parts of a stored item the console explains: what it became and why. */

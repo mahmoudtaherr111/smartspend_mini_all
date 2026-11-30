@@ -154,6 +154,21 @@ describe("llm router", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body)).response_format.type).toBe("json_schema");
   });
 
+  it("asks with the full schema again half an hour after a refusal, since a 400 is not always about the schema", async () => {
+    const schemaReq = { ...req, schema: { type: "object", properties: {} } };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(reply(400, { error: "prompt is too long" }))
+      .mockImplementation(async () => reply(200, okBody));
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    await executeLlmChain([route({ slug: "fireworks" })], schemaReq);
+    now.mockReturnValue(1_000_000 + 31 * 60_000);
+    await executeLlmChain([route({ slug: "fireworks" })], schemaReq);
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body)).response_format.type).toBe("json_schema");
+    now.mockRestore();
+  });
+
   it("does not let a schemaless caller's refusal cost a schema caller on the same route its schema", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

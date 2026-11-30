@@ -166,6 +166,14 @@ export function Person() {
           )}
         </Section>
 
+        <Section title="استهلاك الذكاء الشهر ده" note="كل نوع شغل والموديل اللي عمله: النداءات والتوكنز والتكلفة المتسجلة.">
+          <PersonUsage type={type} id={id} />
+          <div className="mt-3 flex flex-wrap gap-3 text-sm">
+            <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/ai/classifications?person=${type}:${id}`}>كل الجمل اللي سجلها</Link>
+            <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/ai/calls?person=${type}:${id}`}>كل نداءاته للذكاء</Link>
+          </div>
+        </Section>
+
         <Section title="آخر نداءات الذكاء" note="كل نداء بالموديل اللي رد، والتوكنز، والتكلفة.">
           {p.aiCalls.length === 0 ? (
             <Empty>مفيش نداءات ذكاء ليه لسه.</Empty>
@@ -409,6 +417,49 @@ export function Person() {
           كل بيانات {p.name || "الحساب"} هتتمسح نهائيًا: {count(p.recordedTotal)} عملية، ومحافظه، وأهدافه، ومحادثاته. مفيش رجوع في ده.
         </p>
       </Confirm>
+    </div>
+  );
+}
+
+/** One person's AI work this Cairo month, by what it was for and the model, from the cost ledger. */
+function PersonUsage({ type, id }: { type: "oauth" | "local"; id: number }) {
+  const usage = trpc.adminConsole.personUsage.useQuery({ type, id }, { enabled: id > 0 });
+  if (usage.isLoading) return <Loading />;
+  if (!usage.data) return <LoadError message="ماقدرناش نجيب الاستهلاك." onRetry={() => usage.refetch()} />;
+  if (usage.data.rows.length === 0) return <Empty>مفيش استهلاك ذكاء الشهر ده.</Empty>;
+  const total = usage.data.rows.reduce((sum, row) => sum + row.usd, 0);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead className="text-xs text-muted-foreground">
+          <tr>
+            <th className="p-1 text-start font-normal">الشغل</th>
+            <th className="p-1 text-start font-normal">الموديل</th>
+            <th className="p-1 text-start font-normal">نداءات</th>
+            <th className="p-1 text-start font-normal">داخل</th>
+            <th className="p-1 text-start font-normal">من الكاش</th>
+            <th className="p-1 text-start font-normal">خارج</th>
+            <th className="p-1 text-start font-normal">التكلفة</th>
+          </tr>
+        </thead>
+        <tbody>
+          {usage.data.rows.map((row) => (
+            <tr key={`${row.channel}:${row.model}`} className="border-t">
+              <td className="p-1">{word(CHANNEL, row.channel)}{row.failed > 0 && <span className="text-xs text-amber-700 dark:text-amber-400"> · {count(row.failed)} فشل</span>}</td>
+              <td className="p-1 text-xs" dir="ltr" style={{ textAlign: "right" }}>{row.model}</td>
+              <td className="num p-1">{count(row.calls)}</td>
+              <td className="num p-1">{count(row.input)}</td>
+              <td className="num p-1">{count(row.cached)}</td>
+              <td className="num p-1">{count(row.output)}</td>
+              <td className="num p-1">{usd(row.usd)}</td>
+            </tr>
+          ))}
+          <tr className="border-t font-bold">
+            <td className="p-1" colSpan={6}>الإجمالي</td>
+            <td className="num p-1">{usd(total)}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }

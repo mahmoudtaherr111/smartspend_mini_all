@@ -155,9 +155,9 @@ const PARSER_THRESHOLDS = [
   ["understanding_auto_max_events", "أقصى عدد بنود للحفظ التلقائي", "الطلبات بعدد أكبر تتعرض للمراجعة.", 80],
 ] as const;
 
-export function ParserSettings() {
+export function ParserSettings({ open = false }: { open?: boolean } = {}) {
   return (
-    <details className="mb-4 rounded-xl border p-4">
+    <details className="mb-4 rounded-xl border p-4" open={open}>
       <summary className="cursor-pointer font-bold">إعدادات الفهم</summary>
       <SettingsEditor>
         {({ formData, updateField }) => (

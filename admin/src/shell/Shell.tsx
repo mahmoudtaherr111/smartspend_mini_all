@@ -33,121 +33,66 @@ interface Area {
   adminOnly?: boolean;
 }
 
-// The console's areas, named by the work an admin does. An area appears here only once its page is real.
-const AREAS: Area[] = [
-  {
-    to: "/",
-    label: "النهارده",
-    hint: "الأرقام المهمة واللي مستنيك",
-    icon: Home,
-    adminOnly: true,
-  },
-  { to: "/support", label: "الدعم", hint: "اللي مستنيين رد", icon: LifeBuoy },
-  {
-    to: "/growth",
-    label: "النمو",
-    hint: "بيسجلوا وبيرجعوا؟ ومن أنهي موبايل",
-    icon: ChartLine,
-    adminOnly: true,
-  },
-  {
-    to: "/people",
-    label: "الناس",
-    hint: "كل حساب وكل حاجة عنه",
-    icon: Users,
-    adminOnly: true,
-  },
-  {
-    to: "/money",
-    label: "الفلوس",
-    hint: "الاشتراكات والإيراد",
-    icon: Banknote,
-    adminOnly: true,
-  },
-  {
-    to: "/plans",
-    label: "الباقات والحدود",
-    hint: "كل باقة بتعمل إيه وقد إيه، والمكالمة",
-    icon: Layers,
-    adminOnly: true,
-  },
-  {
-    to: "/ai/calls",
-    label: "نداءات الذكاء",
-    hint: "كل نداء: مين، ليه، بكام",
-    icon: Receipt,
-    adminOnly: true,
-  },
-  {
-    to: "/ai/classifications",
-    label: "التصنيف وسببه",
-    hint: "كل جملة اتفهمت إزاي وليه",
-    icon: Brain,
-    adminOnly: true,
-  },
-  {
-    to: "/ai/connectors",
-    label: "الموصلات",
-    hint: "خدمات الذكاء ومفاتيحها",
-    icon: Plug,
-    adminOnly: true,
-  },
-  {
-    to: "/ai/setup",
-    label: "إعداد الذكاء",
-    hint: "موديل كل وظيفة والاحتياطي",
-    icon: Cpu,
-    adminOnly: true,
-  },
-  {
-    to: "/ai/rules",
-    label: "القاموس والأسئلة",
-    hint: "اللي التطبيق اتعلمه واللي مستني إجابة",
-    icon: BookOpen,
-    adminOnly: true,
-  },
-  {
-    to: "/bank-messages",
-    label: "رسايل البنوك",
-    hint: "جرّب رسالة، والأرقام، والبنوك، والإعدادات",
-    icon: Building2,
-    adminOnly: true,
-  },
+interface Group {
+  /** Empty for the first group, which needs no heading. */
+  title: string;
+  areas: Area[];
+}
 
+// The console in seven groups, named by the work an admin does. Every page keeps its address; a group only gathers
+// the pages that answer the same question, so the list stays short.
+const GROUPS: Group[] = [
   {
-    to: "/communications",
-    label: "التواصل والإعلانات",
-    hint: "الإشعارات وواتساب والإعلانات",
-    icon: Megaphone,
-    adminOnly: true,
+    title: "",
+    areas: [
+      { to: "/", label: "النهارده", hint: "الأرقام المهمة واللي مستنيك", icon: Home, adminOnly: true },
+    ],
   },
   {
-    to: "/operations",
-    label: "التشغيل",
-    hint: "إيقاف الميزات، السقف، التحديثات، السجل",
-    icon: SlidersHorizontal,
-    adminOnly: true,
+    title: "الناس",
+    areas: [
+      { to: "/people", label: "الحسابات", hint: "كل حساب: سجّل إيه، واستهلك قد إيه", icon: Users, adminOnly: true },
+      { to: "/support", label: "الدعم", hint: "اللي مستنيين رد", icon: LifeBuoy },
+    ],
   },
   {
-    to: "/settings",
-    label: "كل الإعدادات",
-    hint: "أي إعداد في السيرفر، مباشرةً",
-    icon: Settings2,
-    adminOnly: true,
+    title: "التسجيلات",
+    areas: [
+      { to: "/ai/classifications", label: "الجمل", hint: "كل جملة: اتفهمت إزاي، وأخدت كام توكن وبكام، وجودة الفهم", icon: Brain, adminOnly: true },
+      { to: "/bank-messages", label: "رسايل البنوك", hint: "جرّب رسالة، والأرقام، والبنوك، والإعدادات", icon: Building2, adminOnly: true },
+      { to: "/ai/rules", label: "القاموس والأسئلة", hint: "اللي التطبيق اتعلمه واللي مستني إجابة", icon: BookOpen, adminOnly: true },
+    ],
   },
   {
-    to: "/status",
-    label: "حالة السيرفر",
-    hint: "قاعدة البيانات والمهام والخدمات",
-    icon: Activity,
-    adminOnly: true,
+    title: "الذكاء والتكلفة",
+    areas: [
+      { to: "/ai/calls", label: "النداءات", hint: "كل نداء للذكاء: مين، ليه، أنهي موديل، بكام", icon: Receipt, adminOnly: true },
+      { to: "/ai/setup", label: "الموديلات", hint: "موديل كل وظيفة والاحتياطي", icon: Cpu, adminOnly: true },
+      { to: "/ai/connectors", label: "الموصلات والمفاتيح", hint: "خدمات الذكاء ومفاتيحها وأسعارها", icon: Plug, adminOnly: true },
+    ],
   },
   {
-    to: "/audit",
-    label: "سجل الأدمن",
-    hint: "مين غيّر إيه وإمتى",
-    icon: ScrollText,
-    adminOnly: true,
+    title: "الفلوس والباقات",
+    areas: [
+      { to: "/money", label: "الفلوس", hint: "الاشتراكات والإيراد", icon: Banknote, adminOnly: true },
+      { to: "/plans", label: "الباقات والحدود", hint: "كل باقة بتعمل إيه وقد إيه، والمكالمة", icon: Layers, adminOnly: true },
+    ],
+  },
+  {
+    title: "النمو والتواصل",
+    areas: [
+      { to: "/growth", label: "النمو", hint: "بيسجلوا وبيرجعوا؟ ومن أنهي موبايل", icon: ChartLine, adminOnly: true },
+      { to: "/communications", label: "التواصل والإعلانات", hint: "الإشعارات وواتساب والإعلانات", icon: Megaphone, adminOnly: true },
+    ],
+  },
+  {
+    title: "النظام",
+    areas: [
+      { to: "/operations", label: "التشغيل", hint: "إيقاف الميزات، السقف، التحديثات", icon: SlidersHorizontal, adminOnly: true },
+      { to: "/status", label: "حالة السيرفر", hint: "قاعدة البيانات والمهام والخدمات", icon: Activity, adminOnly: true },
+      { to: "/audit", label: "سجل الأدمن", hint: "مين غيّر إيه وإمتى", icon: ScrollText, adminOnly: true },
+      { to: "/settings", label: "كل الإعدادات", hint: "أي إعداد في السيرفر، مباشرةً", icon: Settings2, adminOnly: true },
+    ],
   },
 ];
 
@@ -164,32 +109,37 @@ export function Shell({
   const signOut = trpc.localAuth.logout.useMutation({
     onSettled: () => window.location.assign("/admin/"),
   });
-  const areas = AREAS.filter((area) => isAdmin || !area.adminOnly);
+  const groups = GROUPS.map((group) => ({ ...group, areas: group.areas.filter((area) => isAdmin || !area.adminOnly) }))
+    .filter((group) => group.areas.length > 0);
 
+  // A label per page with its hint on hover, under its group's heading: seven short groups instead of one long list.
   const nav = (
-    <nav className="flex flex-col gap-1" aria-label="أقسام الإدارة">
-      {areas.map((area) => (
-        <NavLink
-          key={area.to}
-          to={area.to}
-          end={area.to === "/"}
-          onClick={() => setOpen(false)}
-          className={({ isActive }) =>
-            `flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-              isActive
-                ? "bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
-                : "hover:bg-muted"
-            }`
-          }
-        >
-          <area.icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span className="min-w-0">
-            <span className="block font-semibold">{area.label}</span>
-            <span className="block text-xs text-muted-foreground">
-              {area.hint}
-            </span>
-          </span>
-        </NavLink>
+    <nav className="flex flex-col gap-3" aria-label="أقسام الإدارة">
+      {groups.map((group) => (
+        <div key={group.title || "start"} className="flex flex-col gap-0.5">
+          {group.title && (
+            <span className="px-3 pb-0.5 text-xs font-semibold text-muted-foreground">{group.title}</span>
+          )}
+          {group.areas.map((area) => (
+            <NavLink
+              key={area.to}
+              to={area.to}
+              end={area.to === "/"}
+              title={area.hint}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                  isActive
+                    ? "bg-emerald-600/10 font-semibold text-emerald-800 dark:text-emerald-300"
+                    : "hover:bg-muted"
+                }`
+              }
+            >
+              <area.icon className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 truncate">{area.label}</span>
+            </NavLink>
+          ))}
+        </div>
       ))}
     </nav>
   );

@@ -126,7 +126,8 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   host starts at `json_object`, the only structure its API lists. The step a route answered with after refusing a
   stricter one is remembered per route and
   per kind of request (with or without a schema) in the process, so a provider that refuses `json_schema` costs that
-  400 once rather than on every request; `resetCircuitBreakers` forgets it. When the last step is refused too, the
+  400 once rather than on every request; after 30 minutes (`SCHEMA_MEMORY_MS`) the full schema is asked again, since a
+  400 is not always about the structure, and `resetCircuitBreakers` forgets it at once. When the last step is refused too, the
   failure counts against the route's breaker and health like any other, and the chain moves on.
 - So a schema the provider refuses loses its guarantee, and `degradedSchema` says so for every step after the first
   (DeepSeek's answers to a schema request included). Gemini refuses JSON Schema documents (`$schema`,

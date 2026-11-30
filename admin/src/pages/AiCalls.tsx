@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Badge } from "@admin/kit/badge";
 import { Button } from "@admin/kit/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@admin/kit/sheet";
@@ -65,14 +65,24 @@ function Anatomy({ call }: { call: Call }) {
   );
 }
 
-/** Every AI call with its cost, and the totals by what was asked and by model. */
+/** «local:31» from the address, as the person's page links here. */
+function personFrom(value: string | null): { type: "local" | "oauth"; id: number } | undefined {
+  const match = /^(local|oauth):(\d+)$/.exec(value ?? "");
+  return match ? { type: match[1] as "local" | "oauth", id: Number(match[2]) } : undefined;
+}
+
+/** Every AI call with its cost, and the totals by what was asked and by model; for one person or one model too. */
 export function AiCalls() {
+  const [params, setParams] = useSearchParams();
+  const person = personFrom(params.get("person"));
   const [days, setDays] = useState(1);
   const [channel, setChannel] = useState<string | undefined>();
+  const [model, setModel] = useState<string | undefined>();
   const [failedOnly, setFailedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Call | null>(null);
-  const calls = trpc.adminConsole.aiCalls.useQuery({ days, channel, failedOnly, page });
+  const calls = trpc.adminConsole.aiCalls.useQuery({ days, channel, model, person, failedOnly, page });
+  const clearPerson = () => { const next = new URLSearchParams(params); next.delete("person"); setParams(next, { replace: true }); setPage(1); };
 
   const total = calls.data?.byChannel.reduce((sum, row) => sum + row.usd, 0) ?? 0;
   const totalCalls = calls.data?.byChannel.reduce((sum, row) => sum + row.calls, 0) ?? 0;
@@ -96,6 +106,16 @@ export function AiCalls() {
         {channel && (
           <Button size="sm" variant="ghost" onClick={() => setChannel(undefined)}>
             إلغاء فلتر «{word(CHANNEL, channel)}» ×
+          </Button>
+        )}
+        {model && (
+          <Button size="sm" variant="ghost" onClick={() => { setModel(undefined); setPage(1); }}>
+            إلغاء فلتر «<span dir="ltr">{model}</span>» ×
+          </Button>
+        )}
+        {person && (
+          <Button size="sm" variant="ghost" onClick={clearPerson}>
+            إلغاء فلتر الشخص ×
           </Button>
         )}
       </div>
@@ -130,14 +150,14 @@ export function AiCalls() {
             </section>
             <section className="rounded-xl border bg-background p-4">
               <h2 className="font-bold">الموديلات</h2>
-              <p className="mb-3 text-xs text-muted-foreground">مين اشتغل، وكلّف كام، وبيرد في قد إيه، وكام مرة فشل.</p>
+              <p className="mb-3 text-xs text-muted-foreground">مين اشتغل، وكلّف كام، وبيرد في قد إيه، وكام مرة فشل. اضغط على موديل تشوف نداءاته بس.</p>
               {calls.data.byModel.length === 0 ? (
                 <p className="text-sm text-muted-foreground">مفيش نداءات في الفترة دي.</p>
               ) : (
                 <ul className="divide-y text-sm">
                   {calls.data.byModel.map((row) => (
                     <li key={`${row.provider}/${row.model}`} className="flex items-center justify-between gap-3 py-2">
-                      <span className="min-w-0 truncate" dir="ltr">{row.provider} · {row.model}</span>
+                      <button type="button" className="min-w-0 truncate text-start hover:underline" dir="ltr" title="نداءات الموديل ده بس" onClick={() => { setModel(row.model); setPage(1); }}>{row.provider} · {row.model}</button>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         <span className="num">{count(row.calls)}</span> نداء · <span className="num">{(row.avgLatencyMs / 1000).toFixed(1)}</span> ث
                         {row.failed ? <span className="text-red-700 dark:text-red-400"> · فشل {count(row.failed)}</span> : null}

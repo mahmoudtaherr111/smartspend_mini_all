@@ -28,8 +28,8 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Tables with relations | 75 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 30 |
-| tRPC procedures | 314 |
-| — queries | 133 |
+| tRPC procedures | 315 |
+| — queries | 134 |
 | — mutations | 181 |
 | Procedure builders | 15 |
 | HTTP routes (outside tRPC) | 13 |

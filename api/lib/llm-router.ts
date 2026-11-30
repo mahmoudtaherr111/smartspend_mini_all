@@ -1098,7 +1098,12 @@ export type SchemaMode = "json_schema" | "json_object" | "none";
  * schema caller on the same route its schema. Per process, like the breaker, and cleared with it
  * (`resetCircuitBreakers`).
  */
-const schemaModes = new Map<string, SchemaMode>();
+const schemaModes = new Map<string, { mode: SchemaMode; at: number }>();
+/**
+ * How long a looser structure is remembered. A 400 is not always about the structure (a prompt too long, a model id
+ * mistyped for a while), so a route is asked with the full schema again after this, instead of losing it for good.
+ */
+const SCHEMA_MEMORY_MS = 30 * 60_000;
 
 const schemaMemoryKey = (route: LlmRoute, req: LlmRequest): string =>
   `${routeKey(route.slug, route.model)}::${req.schema ? "schema" : "plain"}`;
@@ -1110,8 +1115,10 @@ function schemaPlan(route: LlmRoute, req: LlmRequest): { modes: SchemaMode[]; st
     : req.schema ? ["json_schema", "json_object", "none"] : ["json_object", "none"];
   // DeepSeek's API lists only `text` and `json_object` as response formats.
   let start = route.protocol === "openai" && onHost(route, "deepseek.com") ? modes.indexOf("json_object") : 0;
-  const remembered = schemaModes.get(schemaMemoryKey(route, req));
-  if (remembered) start = Math.max(start, modes.indexOf(remembered));
+  const key = schemaMemoryKey(route, req);
+  const remembered = schemaModes.get(key);
+  if (remembered && Date.now() - remembered.at > SCHEMA_MEMORY_MS) schemaModes.delete(key);
+  else if (remembered) start = Math.max(start, modes.indexOf(remembered.mode));
   return { modes, start };
 }
 
@@ -1218,7 +1225,7 @@ export async function executeLlmChain(
         const result = await call(route, prompted, mode);
 
         recordSuccess(route);
-        if (pass > start) schemaModes.set(schemaMemoryKey(route, req), mode);
+        if (pass > start) schemaModes.set(schemaMemoryKey(route, req), { mode, at: Date.now() });
         const usage: Usage = {
           promptTokens: result.promptTokens,
           completionTokens: result.completionTokens,
