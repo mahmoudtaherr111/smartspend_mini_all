@@ -192,7 +192,7 @@
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "8e49fc7e165d",
+        "api/lib/capture/intake.ts": "39dd951b8375",
         "api/lib/capture/markers.ts": "3c5fbf495715",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "eb21555b5850",
@@ -209,9 +209,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-11-29 1b68638c",
-      "arabic": "107b38f1dd51",
-      "arabicChecked": "2026-11-29 1b68638c"
+      "checked": "2026-11-30 fdfc6396",
+      "arabic": "1625c3c11c19",
+      "arabicChecked": "2026-11-30 fdfc6396"
     },
     "billing": {
       "files": {
@@ -465,7 +465,7 @@
         "api/lib/whatsapp/outbox.ts": "0ea9582f1170",
         "api/lib/whatsapp/templates.ts": "ad010886f602",
         "api/lib/whatsapp/webhook.ts": "b53832f7a45f",
-        "api/notification-engine.ts": "0433237c7f6d",
+        "api/notification-engine.ts": "14f6c183dda4",
         "api/profile-router.ts#profile.getInAppNotifications": "ff2aee79554d",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -474,9 +474,9 @@
         "api/services/firebase.ts": "2181d9177c35",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-11-28 220062fb",
-      "arabic": "346c6cd53daf",
-      "arabicChecked": "2026-11-28 220062fb"
+      "checked": "2026-11-30 fdfc6396",
+      "arabic": "86591e6f5925",
+      "arabicChecked": "2026-11-30 fdfc6396"
     },
     "platform": {
       "files": {
