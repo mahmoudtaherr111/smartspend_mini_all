@@ -313,7 +313,12 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
         ? recordCtx
         : (hostCtx != null && hostCtx.mounted ? hostCtx : context);
     if (targetContext.mounted) {
-      showSmartSpendNotice(targetContext, message);
+      // The record tab's own messenger: looking it up from its key's context would find the outer one.
+      showSmartSpendNotice(
+        targetContext,
+        message,
+        messenger: recordScaffoldMessengerKey.currentState,
+      );
     }
   }
 

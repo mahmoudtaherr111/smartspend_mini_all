@@ -325,6 +325,8 @@ class _Filled extends ConsumerWidget {
     showSmartSpendNotice(
       noticeContext,
       l10n.entryDeleted,
+      // The record tab's own messenger: looking it up from its key's context would find the outer one.
+      messenger: recordScaffoldMessengerKey.currentState,
       undoLabel: l10n.undo,
       onUndo: () {
         undone = true;
@@ -346,7 +348,11 @@ class _Filled extends ConsumerWidget {
             : (navigator.mounted ? navigator.context : null);
         if (errContext != null && errContext.mounted) {
           unawaited(SmartSpendHaptics.error());
-          showSmartSpendNotice(errContext, l10n.deleteFailed);
+          showSmartSpendNotice(
+            errContext,
+            l10n.deleteFailed,
+            messenger: recordScaffoldMessengerKey.currentState,
+          );
         }
       }
     });
