@@ -99,8 +99,12 @@ export function modelConflictsWithProvider(model: string, slug: string): boolean
   return owner[0] !== provider;
 }
 
+/**
+ * DeepSeek V4 (any spelling) and its Flash, R1, OpenAI's o-series and GPT-5 onwards, and the names that say so
+ * (reasoner, thinking, QwQ, gpt-oss).
+ */
 export function looksLikeReasoningModel(modelId: string): boolean {
-  return /deepseek-(?:v4|r1)|(?:^|\/)o[13](?:-|$)|reasoner|thinking|qwq|gpt-oss/i.test(modelId);
+  return /deepseek[-_ ]?(?:v4|r1|flash)|(?:^|\/)o\d+(?:-|$)|(?:^|\/)gpt-(?:[5-9]|\d{2,})|reasoner|thinking|qwq|gpt-oss/i.test(modelId);
 }
 
 export interface ChainRequest {

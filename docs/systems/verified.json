@@ -63,7 +63,7 @@
         "api/admin-console-router.ts": "26ddddf49f44",
         "api/admin-router.ts": "2305f57f40a0",
         "api/ads-router.ts": "4b92bd623916",
-        "api/ai-setup-router.ts": "434f99f3228f",
+        "api/ai-setup-router.ts": "623ec2ffea0b",
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
@@ -72,7 +72,7 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-30 392b2eb4",
+      "checked": "2026-11-30 f7ac8a01",
       "arabic": "9faac6ab58c5",
       "arabicChecked": "2026-11-30 392b2eb4"
     },
@@ -142,8 +142,8 @@
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/lib/ai-gateway.ts": "8c9597ab30f2",
-        "api/lib/ai-ledger.ts": "b3a67dfa102d",
-        "api/lib/ai-pricing.ts": "8cd526a21bb7",
+        "api/lib/ai-ledger.ts": "83e55502b112",
+        "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "da1562b6acdf",
         "api/lib/ai-usage-policy.ts": "51d1959e9ee8",
         "api/lib/anthropic-client.ts": "718e32e039f1",
@@ -153,8 +153,8 @@
         "api/lib/feature-switches.ts": "071303b18449",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
-        "api/lib/llm-provider-chain.ts": "73c91fb708b3",
-        "api/lib/llm-router.ts": "0f0868799731",
+        "api/lib/llm-provider-chain.ts": "1b04dae93052",
+        "api/lib/llm-router.ts": "7c9d717abd9f",
         "api/lib/model-mapper.ts": "bd0773702045",
         "api/lib/nvidia-client.ts": "63815969f5a6",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
@@ -164,9 +164,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-11-30 22caa5ff",
-      "arabic": "3dee4d7d85ab",
-      "arabicChecked": "2026-11-30 22caa5ff"
+      "checked": "2026-11-30 f7ac8a01",
+      "arabic": "59396e36023e",
+      "arabicChecked": "2026-11-30 f7ac8a01"
     },
     "bank-messages": {
       "files": {
@@ -349,7 +349,7 @@
         "api/export-router.ts#export.monthlyReportHtml": "335e0925b0ca",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/jobs/monthly-behavior-job.ts": "09dbf0046bb6",
-        "api/jobs/monthly-report-job.ts": "2652352873fa",
+        "api/jobs/monthly-report-job.ts": "a58f9ed82b70",
         "api/lib/report-wait.ts": "67ab20e868a4",
         "api/lib/spending-behavior.ts": "7b10f3b7fc2f",
         "api/profile-router.ts#profile.dismissOnboarding": "4c7744ab992d",
@@ -368,9 +368,9 @@
         "api/services/user-profile-service.ts": "e980f3bcb7ae",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-11-29 74b40f09",
-      "arabic": "7c1b67e4785b",
-      "arabicChecked": "2026-11-29 74b40f09"
+      "checked": "2026-11-30 f7ac8a01",
+      "arabic": "e2bc14a731ff",
+      "arabicChecked": "2026-11-30 f7ac8a01"
     },
     "money": {
       "files": {

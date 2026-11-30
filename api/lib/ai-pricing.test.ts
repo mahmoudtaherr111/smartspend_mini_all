@@ -14,7 +14,7 @@ vi.mock("../queries/connection", () => ({
 vi.mock("./settings-cache", () => ({ getSystemSettings: async () => ({ usd_to_egp_rate: "50" }) }));
 
 import { aiCallCost, costAtRates, invalidateAiPricing, ratesFor } from "./ai-pricing";
-import { providerSlugForBaseUrl, recordAiLedger } from "./ai-ledger";
+import { providerSlugForBaseUrl, recordAiLedger, recordModelCalls } from "./ai-ledger";
 
 beforeEach(() => {
   adminRows.length = 0;
@@ -49,6 +49,17 @@ describe("ai pricing", () => {
     expect((await ratesFor(null, "gemini-3.1-pro"))?.input).toBe(0.75);
   });
 
+  it("bills cached input at the input price when the admin entered no cached price", async () => {
+    adminRows.push(
+      { slug: "openrouter", modelId: "qwen/qwen3-32b", input: "0.40", output: "0.80", cached: "0" },
+      { slug: "deepseek", modelId: "deepseek-chat", input: "0.28", output: "0.42", cached: "0.028" },
+    );
+    expect(await ratesFor("openrouter", "qwen/qwen3-32b")).toMatchObject({ input: 0.4, cached: 0.4, source: "admin" });
+    expect(await ratesFor("deepseek", "deepseek-chat")).toMatchObject({ cached: 0.028 });
+    const cost = await aiCallCost("openrouter", "qwen/qwen3-32b", { promptTokens: 1_000_000, completionTokens: 0, cachedTokens: 600_000 });
+    expect(cost.usd).toBeCloseTo(0.4, 6);
+  });
+
   it("bills input written to a cache at 1.25x input, cached input at the cached rate, the rest at input", () => {
     // 1,000 prompt tokens: 600 read from the cache, 300 written to it, 100 plain.
     expect(costAtRates({ input: 1, output: 0, cached: 0.1, source: "published" }, { promptTokens: 1_000, completionTokens: 0, cachedTokens: 600, cacheWriteTokens: 300 }))
@@ -74,6 +85,18 @@ describe("ai ledger", () => {
   it("keeps a cost the caller priced itself, such as a live call's audio", async () => {
     await recordAiLedger({ userId: 7, userType: "local", channel: "voice_call", providerSlug: "gemini", modelId: "gemini-3.8-live", promptTokens: 1, completionTokens: 1, costUsd: 0.06 });
     expect(inserted[0]).toMatchObject({ metadata: { priced: true, rateSource: "caller" } });
+  });
+
+  it("writes a model call's thinking apart from its answer, and prices the output once", async () => {
+    adminRows.push({ slug: "openai", modelId: "gpt-5-mini", input: "1", output: "10", cached: "0.1" });
+    recordModelCalls({ id: 7, type: "local" }, "parse", [
+      { slug: "openai", model: "gpt-5-mini", ok: true, latencyMs: 5, promptTokens: 1_000_000, completionTokens: 500_000, reasoningTokens: 300_000, totalTokens: 1_500_000 },
+    ], { tokens: 1_500_000 });
+    await vi.waitFor(() => expect(inserted).toHaveLength(1));
+    expect(inserted[0]).toMatchObject({ promptTokens: 1_000_000, completionTokens: 200_000, reasoningTokens: 300_000, totalTokens: 1_500_000 });
+    // 1M input at 1 USD and 500k output, thinking included, at 10 USD: 6 USD, not the 9 of thinking counted twice.
+    const written = (inserted[0].costUsd as { queryChunks: unknown[] }).queryChunks.find((chunk) => typeof chunk === "string");
+    expect(Number(written)).toBeCloseTo(6, 6);
   });
 
   it("names the provider behind a base URL", () => {

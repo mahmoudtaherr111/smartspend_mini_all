@@ -524,7 +524,6 @@ model {
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.users
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.whatsapp_contacts
-  smartspend.api.modules.jobs -[uses]-> fireworks
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ad_clicks
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ad_stats_daily
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ai_action_audit_logs

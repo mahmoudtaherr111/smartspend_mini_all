@@ -84,9 +84,15 @@ printable HTML file that the browser downloads.
    `whatsappReportsEnabled`), are skipped.
 2. A report already stored in `monthly_reports` for the month with the current `MONTHLY_REPORT_CACHE_VERSION` is
    reused.
-3. Otherwise it builds the facts pack and, when `chatbot_api_key` or `fireworks_api_key` is set, asks the chat model
-   (`chatbot_model`) for a short report from those facts only; without a key or a usable reply it writes a fixed text
-   with the totals and top categories. The report is stored in `monthly_reports`.
+3. Otherwise it builds the facts pack and, after `assertAiBudget` for the user's `report` channel, asks for a short
+   report from those facts only (`monthlyReportRoutes`): the models the admin gave «التقارير الشهرية» for the user's
+   plan, in the console's order through `executeLlmChain`, a Claude connector included; with none, Fireworks on its own
+   URL, with `chatbot_api_key` and `chatbot_model` when the chat's connector is Fireworks (`chatbot_base_url` empty or
+   Fireworks'), else with `fireworks_api_key` and DeepSeek V4 Flash. A key is only sent to the host it was saved for.
+   Each paid attempt goes to the [AI cost ledger](ai-platform.md#how-a-call-is-recorded) under the provider that served
+   it (`recordModelCalls`, failed attempts included), and the tokens to the user's count (`trackAiTokens`). Without a
+   route, with the budget used up or without a usable reply it writes a fixed text with the totals and top categories.
+   The report is stored in `monthly_reports`.
 4. It sends the text with the WhatsApp service. If building the report failed, it sends a short "open the app"
    message instead.
 
@@ -175,14 +181,12 @@ Checked against the code; each one names where it lives.
    financial month only.
 4. **Bug.** Numbers in a model-written report are measured against the facts but not enforced: unlike the chat, a report with
    unsupported numbers is shown as it is.
-5. **Gap.** No `assertAiBudget` check runs before either report model call, and the WhatsApp job records no tokens for the
-   user (`api/AGENTS.md`, rule 5).
-6. **Debt.** `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns
+5. **Debt.** `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns
    with `ALTER TABLE` when a read fails, outside the migrations in `db/`.
-7. **Debt.** The behaviour snapshots are written but not read: `getProactiveInsights` in
+6. **Debt.** The behaviour snapshots are written but not read: `getProactiveInsights` in
    `api/services/finance-semantic-layer/proactive-insights.ts` has no caller, and no caller asks the facts pack to
    prefer a snapshot.
-8. **Debt.** Unused code: `buildProReportPrompt` and
+7. **Debt.** Unused code: `buildProReportPrompt` and
    `analyzeAndLogBehavior` have no caller; `profile.getQuestions` and the `onboarding_questions` table it reads are
    not part of the question flow; `ai.generateYearlyInsights` has no screen; `profile.refreshInferences` is called
    by no screen.

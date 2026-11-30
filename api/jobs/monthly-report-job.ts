@@ -7,16 +7,65 @@ import { monthlyReportMessage } from "../lib/whatsapp/templates";
 import { getSmartProfile } from "../services/user-profile-service";
 import { buildMonthlyReportFactsPack } from "../services/finance-semantic-layer";
 import { recordAICostMetric, resolveAICostPolicy } from "../services/ai-cost-policy";
-import { callFireworksAPI } from "../lib/fireworks-client";
 import { createLogger, phoneTail } from "../lib/log";
 import { PLAN_IDS, isPlanFeatureEnabled } from "../../contracts/plan-features";
-import { providerSlugForBaseUrl, recordAiLedger } from "../lib/ai-ledger";
+import { recordModelCalls } from "../lib/ai-ledger";
+import { resolveAdminRoutes, type AiTier } from "../lib/ai-gateway";
+import { asLlmProtocol, executeLlmChain, LlmChainError, type LlmRoute } from "../lib/llm-router";
+import { BUILTIN_BASE_URLS } from "../lib/llm-provider-chain";
 import { assertAiBudget, estimateTokensFromText, trackAiTokens } from "../lib/ai-usage-policy";
 import { mapModelName } from "../lib/model-mapper";
 
 const log = createLogger("monthly-report");
 
 export const MONTHLY_REPORT_CACHE_VERSION = "semantic_report_v2";
+
+/** The model the report used before the console had report routes, on Fireworks. */
+const FIREWORKS_REPORT_MODEL = "accounts/fireworks/models/deepseek-v4-flash";
+
+function reportTierOf(plan: string | null | undefined): AiTier {
+  return plan === "ultra" ? "ultra" : plan === "pro" ? "pro" : "free";
+}
+
+const isFireworksUrl = (baseUrl: string): boolean => {
+  try {
+    return new URL(baseUrl).hostname === new URL(BUILTIN_BASE_URLS.fireworks).hostname;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The models that write a plan's WhatsApp report: the admin's "report" routes for that plan, in the console's order.
+ * With none, the report's old setup on Fireworks' own URL: the chat's key and model when the chat's connector is
+ * Fireworks (no `chatbot_base_url`, or Fireworks' URL), else `fireworks_api_key` with the default model. A key is only
+ * ever sent to the base URL it was saved for, so a chat key saved for another host is never posted to Fireworks.
+ */
+export async function monthlyReportRoutes(tier: AiTier, settings: Record<string, string>): Promise<LlmRoute[]> {
+  const admin = await resolveAdminRoutes("report", tier).catch((err: unknown) => {
+    log.warn({ err, event: "monthly_report.admin_routes_unavailable", tier }, "Admin report routes unavailable");
+    return { preferred: null, routes: [] };
+  });
+  const routes: LlmRoute[] = admin.routes
+    .map((route, index) => ({
+      slug: route.slug,
+      protocol: asLlmProtocol(route.protocol),
+      baseUrl: route.baseUrl,
+      apiKey: route.apiKey,
+      model: route.model,
+      priority: index,
+      providerId: route.providerId,
+      suppressReasoning: route.suppressReasoning,
+    }))
+    .filter((route) => route.apiKey && route.model);
+  if (routes.length) return routes;
+
+  const chatOnFireworks = !settings.chatbot_base_url || isFireworksUrl(settings.chatbot_base_url);
+  const apiKey = (chatOnFireworks && settings.chatbot_api_key) || settings.fireworks_api_key || "";
+  if (!apiKey) return [];
+  const model = mapModelName((chatOnFireworks && settings.chatbot_model) || FIREWORKS_REPORT_MODEL);
+  return [{ slug: "fireworks", protocol: "openai", baseUrl: BUILTIN_BASE_URLS.fireworks, apiKey, model, priority: 0 }];
+}
 
 export interface MonthlyReportJobOptions {
   month?: string;
@@ -182,17 +231,20 @@ export async function runMonthlyReportJob(targetMonth?: string | MonthlyReportJo
     });
 
     const aiConfig = {
-      apiKey: s.chatbot_api_key || s.fireworks_api_key || "",
-      baseUrl: s.chatbot_base_url || "https://api.fireworks.ai/inference/v1",
-      model: s.chatbot_model || "accounts/fireworks/models/deepseek-v4-flash",
       maxTokens: Math.min(parseInt(s.chatbot_max_tokens_ultra || "5000"), reportPolicy.maxOutputTokens),
-      maxHistory: 0,
-      maxToolRounds: reportPolicy.maxToolRounds,
     };
 
-    if (!aiConfig.apiKey) {
-      log.warn({ event: "monthly_report.no_ai_key" }, "No AI key: deterministic reports will be used");
-    }
+    // The routes of each plan, resolved once per run.
+    const routesByTier = new Map<AiTier, LlmRoute[]>();
+    const reportRoutesFor = async (plan: string | null | undefined): Promise<LlmRoute[]> => {
+      const tier = reportTierOf(plan);
+      const known = routesByTier.get(tier);
+      if (known) return known;
+      const routes = await monthlyReportRoutes(tier, s);
+      routesByTier.set(tier, routes);
+      if (!routes.length) log.warn({ event: "monthly_report.no_ai_key", tier }, "No AI route: deterministic reports will be used");
+      return routes;
+    };
 
     // 2. Fetch the users whose plan gets the WhatsApp report (feature_whatsapp_report_<plan>;
     // by default Pro only, as before).
@@ -281,8 +333,9 @@ export async function runMonthlyReportJob(targetMonth?: string | MonthlyReportJo
           formattedSpent = `${Math.round(totalExpense)} ج.م`;
           topCategoryName = topCategories[0]?.category || "عام";
           const userName = String((u as { name?: string | null }).name || profile.basicInfo.name || "صديقنا");
+          const reportRoutes = await reportRoutesFor((u as { plan?: string | null }).plan);
 
-          if (aiConfig.apiKey) {
+          if (reportRoutes.length) {
             const systemPrompt =
               "أنت مستشار مالي مصري. اكتب تقرير واتساب شهري مختصر ودقيق. لا تخترع أي رقم خارج الحقائق.";
             const userPrompt = [
@@ -308,32 +361,33 @@ export async function runMonthlyReportJob(targetMonth?: string | MonthlyReportJo
             }
 
             if (budgetAllowed) {
-              const modelToUse = mapModelName(aiConfig.model);
-              const aiResult = await callFireworksAPI(
-                aiConfig.apiKey,
-                modelToUse,
+              const answer = await executeLlmChain(reportRoutes, {
                 systemPrompt,
                 userPrompt,
-                aiConfig.maxTokens,
-              );
-              reportContent = parseReportText(aiResult.text);
+                // The old Fireworks client's own ceiling, kept so a report is as long as before.
+                maxOutputTokens: Math.min(aiConfig.maxTokens, 4096),
+                timeoutMs: 25_000,
+                deadlineMs: 60_000,
+              }).catch((error: unknown) => {
+                // Failed attempts that reached a provider still cost it tokens.
+                if (error instanceof LlmChainError) recordModelCalls({ id: u.id, type: userType }, "report", error.attempts, { tokens: 0 });
+                throw error;
+              });
+              const modelToUse = answer.route.model;
+              const tokensUsed = answer.attemptTotals.totalTokens;
+              reportContent = parseReportText(answer.text);
               reportSource = "monthly_report_semantic_llm";
-              void recordAiLedger({
-                userId: u.id,
-                userType,
-                channel: "report",
-                providerSlug: providerSlugForBaseUrl(aiConfig.baseUrl),
-                modelId: modelToUse,
-                promptTokens: aiResult.promptTokens ?? aiResult.tokensUsed,
-                completionTokens: aiResult.completionTokens ?? 0,
-                cachedTokens: aiResult.cachedTokens ?? 0,
-                metadata: { job: "monthly_report" },
+              // One row per paid attempt, each under the provider that served it.
+              recordModelCalls({ id: u.id, type: userType }, "report", answer.attempts, {
+                model: modelToUse,
+                tokens: tokensUsed,
+                providerSlug: answer.route.slug,
               });
 
-              if (aiResult.tokensUsed > 0) {
+              if (tokensUsed > 0) {
                 await trackAiTokens(
                   { id: u.id, type: userType },
-                  aiResult.tokensUsed,
+                  tokensUsed,
                   "report",
                   modelToUse,
                 );
@@ -347,8 +401,8 @@ export async function runMonthlyReportJob(targetMonth?: string | MonthlyReportJo
                 intentKind: "report_request",
                 model: modelToUse,
                 inputTokens: estimatedInputTokens,
-                outputTokens: Math.max(0, aiResult.tokensUsed - estimatedInputTokens),
-                totalTokens: aiResult.tokensUsed,
+                outputTokens: Math.max(0, tokensUsed - estimatedInputTokens),
+                totalTokens: tokensUsed,
                 llmCalls: 1,
                 toolCalls: 0,
                 latencyMs: Date.now() - reportStartedAt,
@@ -360,10 +414,11 @@ export async function runMonthlyReportJob(targetMonth?: string | MonthlyReportJo
                   maxOutputTokens: aiConfig.maxTokens,
                   cacheVersion: MONTHLY_REPORT_CACHE_VERSION,
                   forceRefresh,
-                  cachedPromptTokens: aiResult.cachedTokens ?? 0,
+                  cachedPromptTokens: answer.attemptTotals.cachedTokens,
+                  provider: answer.route.slug,
                 },
               });
-              log.info({ event: "monthly_report.tokens", userId: u.id, tokens: aiResult.tokensUsed }, "Report model call finished");
+              log.info({ event: "monthly_report.tokens", userId: u.id, tokens: tokensUsed }, "Report model call finished");
             }
           }
 

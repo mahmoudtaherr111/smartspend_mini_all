@@ -25,7 +25,7 @@ the per-plan token budget every paid call is measured against, and the two place
 | Parse fallback | `resolveRoutingConfig` in `api/ai-router.ts` | What the typed and voice parse falls back to after the admin's routes: Gemini with the plan's model (`ai_model_free`, `ai_model_pro`, `ai_model_ultra`) and every built-in provider's key |
 | Budgets | `api/lib/ai-usage-policy.ts` | Per-plan monthly limits, per-request ceilings, the burst guard, and the token estimate |
 | Cost metrics | `api/services/ai-cost-policy.ts`, `api/services/ai-cost-analytics.ts` | A second, lighter accounting of AI work as `ai_cost_*` events, and the admin overview over them |
-| Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center and the report job |
+| Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center's chat kernel and by the monthly analysis when the admin assigned it no report model |
 | Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the user has left this cycle: AI tokens, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
 
 ## Choosing a provider
@@ -60,7 +60,9 @@ the per-plan token budget every paid call is measured against, and the two place
    effort `low` everywhere it is accepted; Opus 5.5 and Fable always think, so 1,024 tokens are added to `max_tokens`).
    The SDK's own retries are off; its typed errors map onto the same failure kinds, a refusal moves on as
    `empty_response`, and `max_tokens` as `truncated`. Everything else speaks the OpenAI-compatible shape, which is why
-   adding one of those providers is a row and a key rather than code.
+   adding one of those providers is a row and a key rather than code. On that shape `lowThinking` turns thinking off
+   wherever the host's dialect is known, whether or not the admin ticked "reasoning" on the model (see When a call
+   fails).
 
 The Gemini text models this app uses are `gemini-3.8-flash`, `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`
 (`GEMINI_TEXT_CHAIN` in `api/lib/model-mapper.ts`, built from `contracts/voice-models.ts` so the admin console offers the same list, strongest first; all three answered on Google's API on 2026-09-24).
@@ -83,7 +85,10 @@ gets the task the way it expects it (`taskText`: a prefix for gemini-embedding-2
 Qwen's instruction). A provider that is out of quota, failing or slow rests for a minute, or a quarter of an hour for a
 refused key, and the next answers. The chat also takes its model from the admin's "chat" routes first, a Claude
 connector included ([AI Center](ai-center.md)), and the monthly report from the admin's "report" routes before its
-own settings ([insights](insights.md)). Speech-to-text does not read connectors: it uses the server's keys and the
+own settings ([insights](insights.md)). The WhatsApp monthly report (`api/jobs/monthly-report-job.ts#monthlyReportRoutes`)
+asks the plan's "report" routes through `executeLlmChain`; with none, Fireworks on its own URL with the chat's key and
+model when the chat's connector is Fireworks, else with `fireworks_api_key` and its default model, so a key saved for
+another host is never sent to Fireworks. Speech-to-text does not read connectors: it uses the server's keys and the
 models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
 voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
 `stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.
@@ -114,14 +119,34 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   that the keys are sealed with `JWT_SECRET` (`ai_gateway.sealed_with_jwt_secret`).
 
 ## When a call fails
-- Failures are classified: rate limited, auth, unsupported schema, server, timeout, network, empty response,
-  truncated. Everything but "unsupported schema" moves to the next route; an unsupported schema is retried
-  once on the same route without the schema.
-- So a schema the provider refuses silently loses its guarantee. Gemini refuses JSON Schema documents (`$schema`,
+- Failures are classified: rate limited, auth, unsupported schema (a 400 or 422), server, timeout, network, empty
+  response, truncated. Everything but "unsupported schema" moves to the next route. An unsupported schema is asked
+  again on the same route more loosely, each step only after the one before was refused: on the OpenAI shape
+  `json_schema`, then `json_object`, then no `response_format`; on Gemini and Claude the schema, then none. DeepSeek's
+  host starts at `json_object`, the only structure its API lists. The step a route answered with after refusing a
+  stricter one is remembered per route and
+  per kind of request (with or without a schema) in the process, so a provider that refuses `json_schema` costs that
+  400 once rather than on every request; `resetCircuitBreakers` forgets it. When the last step is refused too, the
+  failure counts against the route's breaker and health like any other, and the chain moves on.
+- So a schema the provider refuses loses its guarantee, and `degradedSchema` says so for every step after the first
+  (DeepSeek's answers to a schema request included). Gemini refuses JSON Schema documents (`$schema`,
   `additionalProperties`, `anyOf` with null, as `z.toJSONSchema` writes them), so `toGeminiSchema` converts a schema
-  that carries `$schema` into Gemini's subset; hand-written Gemini schemas pass unchanged. Groq refuses
+  that carries `$schema` into Gemini's subset; hand-written Gemini schemas pass unchanged.
+- Thinking is asked for in each host's own dialect (`applyThinkingSuppression`, keyed on the base URL): DeepSeek's
+  host gets `thinking: {type: "disabled"}` and OpenRouter `reasoning: {effort: "none"}` for a `lowThinking` request or
+  a model the admin marked as reasoning; an OpenRouter model whose reasoning is mandatory answers 400 and is sent once
+  more with `reasoning: {effort: "low", exclude: true}` and 700 more output tokens. Groq refuses
   `chat_template_kwargs`: a reasoning route there gets `reasoning_effort: "none"` for Qwen and
-  for gpt-oss, which cannot stop reasoning, `reasoning_effort: "low"` with `include_reasoning: false` and extra output tokens so its reasoning does not cut a short reply off, and `reasoning_format: "hidden"` otherwise (`applyThinkingSuppression`, decision 0048).
+  for gpt-oss, which cannot stop reasoning, `reasoning_effort: "low"` with `include_reasoning: false` and extra output tokens so its reasoning does not cut a short reply off, and `reasoning_format: "hidden"` otherwise (decision 0048);
+  without the admin's mark only Qwen 3 and gpt-oss get them for `lowThinking`, since Groq refuses them on a model that
+  does not reason. Any other host gets `chat_template_kwargs: {thinking: false}` only for a marked model.
+- OpenAI's own host (`api.openai.com`) with a reasoning model (the o-series and GPT-5 onwards, `isOpenAiReasoningModel`)
+  gets `max_completion_tokens` instead of `max_tokens`, no `temperature` and never `chat_template_kwargs`; with
+  `lowThinking` or the admin's mark it gets `reasoning_effort: "low"` and 700 more tokens, since the reasoning is spent
+  from the same allowance, and a 400 about `reasoning_effort` is sent once more without it. GPT-4.x keeps `max_tokens`
+  and `temperature`. Claude behind OpenRouter (`anthropic/…`) gets no `temperature`, which current Claude models refuse.
+- The console's model check (`aiSetup.test` in `api/ai-setup-router.ts`) words the last attempt's failure; a refused
+  request (400 or 422) reads as the provider refusing the request's shape or the model name, not the name alone.
 - The breaker is per route (provider plus model), opens after three failures — or immediately on an auth
   failure — and stays open for a minute, ten minutes for an auth failure, or for as long as the provider's
   `Retry-After` says, up to thirty minutes. One shut-out route is probed per request, behind every route that
@@ -174,6 +199,7 @@ adapter asks its provider to bill that prefix at the cached rate:
 | Claude | `cache_control` on the system block (five minutes, refreshed by each read) | The write at 1.25x input, each read at 0.1x (0.05x on Sonnet 5.5 and Opus 5.5) |
 | OpenAI GPT-5.6 and later | `prompt_cache_options.mode: explicit`, and a `prompt_cache_breakpoint` on the system message | The write at 1.25x input, reads at the cached rate; with no breakpoint nothing is written or read |
 | Older OpenAI models | A stable `prompt_cache_key`, so calls with this prompt reach the same cache | Caching is automatic and free to write |
+| Claude behind OpenRouter (`anthropic/…`) | The system message as a text part with `cache_control: {type: "ephemeral"}` | Anthropic's prices: the write at 1.25x input, reads at 0.1x |
 | DeepSeek and other compatible hosts | Nothing: a strict host answers 400 to a field it does not know | DeepSeek caches a repeated prefix on its own and reports it as `prompt_cache_hit_tokens` |
 
 A cache that costs something to keep or to write is used only once the prompt is busy: `PromptCacheStore.busy`
@@ -199,18 +225,24 @@ what each call saves, which does not depend on the prompt's length).
   `api/lib/ai-pricing.ts`: the price the admin entered for that model in the console, else the provider's published
   price (`PUBLISHED_RATES` in `contracts/ai-models.ts`, Google's page as checked on the date it names); a model
   neither knows is written at zero with `metadata.priced` false and logged (`ai_ledger.unpriced_model`), never
-  guessed, and a model saved with both prices at zero counts as unpriced. Thinking tokens are billed as output,
+  guessed, and a model saved with both prices at zero counts as unpriced. A model saved with an input price and a
+  cached price of zero has no cached price entered, so its cached input is billed at the input price, not as free.
+  Thinking tokens are billed as output,
   cached input at its own rate, and input written to a cache (Claude's `cache_creation_input_tokens`, OpenAI's
   `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
   input (`costAtRates`).
-- **Who records.** Parsing and bank messages read by the model write one row per attempt of their chain, failovers
-  included, each at its own provider's price (`recordModelCalls`, channels `parse` and `sms`); speech-to-text, the
-  monthly analysis (with the provider's input and
-  output split), receipts (the vision call and the classification behind it), goal analysis, business category
-  suggestions, the chat (the kernel returns the answer's usage,
-  `AIResponse.llmUsage`), `executeAiGateway`, the WhatsApp monthly report job and the voice call (the live session
+- **Who records.** Parsing, receipts (the vision call and the classification behind it), goal analysis, business
+  category suggestions and the WhatsApp monthly report write one row per attempt of their chain, failovers included,
+  each under the provider that served it and at its price (`recordModelCalls`). The router's output count includes
+  thinking (`completionTokens`, which budgets read) and reports the thinking part apart (`reasoningTokens`: Gemini's
+  `thoughtsTokenCount`, Claude's thinking tokens, `completion_tokens_details.reasoning_tokens` on the OpenAI shape), so
+  `recordModelCalls` writes the answer and the thinking in their own columns and the price counts the thinking once.
+  Bank messages read by the model write a row per attempt in their own loop (channel `capture`,
+  `api/lib/capture/model-reader.ts`). Speech-to-text, the monthly analysis (with the provider's input and
+  output split), the chat (the kernel returns the answer's usage,
+  `AIResponse.llmUsage`), `executeAiGateway` and the voice call (the live session
   at its end, priced per audio and text modality; `think`, a price lookup and the post-call summary on their own
-  rows) all write through it.
+  rows) all write through it too.
 - **The plan budget.** The monthly budget reads the ledger above. `trackTokens` in `api/ai-router.ts` still adds the
   tokens to `users.ai_tokens_used`, a lifetime count the budget no longer reads, and records an `ai_<channel>` event,
   which the burst guard reads; bank messages do the same through `trackAiTokens`
@@ -247,7 +279,7 @@ what each call saves, which does not depend on the prompt's length).
 ## Tests
 `api/lib/llm-router.test.ts`, `api/lib/anthropic-client.test.ts`, `api/lib/prompt-cache.test.ts`, `api/lib/ai-route-order.test.ts`,
 `api/lib/provider-route-acceptance.test.ts`, `api/lib/admin-model-switch.test.ts`,
-`api/lib/model-mapper.test.ts`, `api/services/ai-cost-policy.test.ts` and
+`api/lib/model-mapper.test.ts`, `api/lib/ai-pricing.test.ts` (prices and the ledger split), `api/services/ai-cost-policy.test.ts` and
 `api/services/ai-cost-analytics.test.ts`; the provider keys in `api/lib/provider-key-crypto.test.ts` and
 `api/lib/provider-key-reseal.test.ts`.
 
@@ -264,7 +296,8 @@ Checked against the code; each one names where it lives.
    in a comment, and nothing reads it: `isKnownModel`, `getModelEntry`, `listModels`, `resolveApiKey` and the
    per-plan defaults have no caller, and only `DEPRECATED_MODEL_MAP` is used. Model defaults live a second
    time in `api/lib/model-mapper.ts` and a third time in the fixed lists of `admin.getAvailableModels`.
-5. **Debt.** The breaker is per process, so during an outage each replica learns on its own that a provider is down.
+5. **Debt.** The breaker is per process, so during an outage each replica learns on its own that a provider is down;
+   so is the structure each route was found to accept, so each replica pays its own first refused `json_schema`.
 6. **Debt.** The token estimate exists twice with the same formula, in `api/lib/ai-usage-policy.ts` and
    `api/lib/ai-gateway.ts`, and the burst guard only sees channels that call `recordAiUsageEvent` — the chat,
    report and voice paths do not. The running token count and its event are written by four copies of the same
@@ -278,11 +311,20 @@ Checked against the code; each one names where it lives.
 9. **Gap.** The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a
    cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of
    9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created
-   cache, Claude's mark and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is
-   taken to include the cached part, which its page does not say.
+   cache, Claude's mark (direct and behind OpenRouter) and OpenAI's breakpoint are tested against recorded shapes only.
+   DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
 10. **Gap.** A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached
     input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is
     short by the storage of each cache that exists.
+11. **Gap.** The OpenAI reasoning-model fields, OpenRouter's reasoning switch and its retry for a model whose reasoning
+    is mandatory, DeepSeek's thinking switch on `lowThinking`, and the 400 wordings they react to (`reasoning_effort`,
+    `reasoning`) are tested against recorded request and error shapes in `api/lib/llm-router.test.ts` only, not with a
+    real key. A 400 whose wording differs is handled as a refused structure instead.
+12. **Bug.** `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which
+    already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's
+    thinking is billed twice on that path.
+13. **Bug.** The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to
+    `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
 ## Related systems
 - [Recording spending](expense-capture.md): the Understanding reader and its provider chain.

@@ -52,7 +52,9 @@ async function loadAdminRates(): Promise<Map<string, ModelRates>> {
     for (const row of rows) {
       // A model saved without prices (both zero) is unpriced, not free.
       if (Number(row.input) === 0 && Number(row.output) === 0) continue;
-      const rates: ModelRates = { input: Number(row.input), output: Number(row.output), cached: Number(row.cached), source: "admin" };
+      // A cached price of zero beside a real input price was never entered: bill cached input as input, not as free.
+      const cached = Number(row.cached) > 0 || Number(row.input) <= 0 ? Number(row.cached) : Number(row.input);
+      const rates: ModelRates = { input: Number(row.input), output: Number(row.output), cached, source: "admin" };
       byKey.set(`${row.slug}:${row.modelId}`, rates);
       // The same model under any provider, for callers that know only the model.
       if (!byKey.has(`*:${row.modelId}`)) byKey.set(`*:${row.modelId}`, rates);
