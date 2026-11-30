@@ -2443,6 +2443,7 @@
   "cmGroupGam3eya": "جمعيات",
   "cmGroupIncome": "دخل",
   "cmPaused": "متوقف مؤقتًا",
+  "cmPausedNote": "الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.",
   "cmNothingOpen": "مفيش مواعيد مفتوحة",
   "cmNextOn": "الجاي {p0}",
   "@cmNextOn": {

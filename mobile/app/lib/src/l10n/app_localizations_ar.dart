@@ -4321,6 +4321,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cmPaused => 'متوقف مؤقتًا';
 
   @override
+  String get cmPausedNote =>
+      'الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.';
+
+  @override
   String get cmNothingOpen => 'مفيش مواعيد مفتوحة';
 
   @override

@@ -7628,6 +7628,12 @@ abstract class AppLocalizations {
   /// **'متوقف مؤقتًا'**
   String get cmPaused;
 
+  /// No description provided for @cmPausedNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.'**
+  String get cmPausedNote;
+
   /// No description provided for @cmNothingOpen.
   ///
   /// In ar, this message translates to:

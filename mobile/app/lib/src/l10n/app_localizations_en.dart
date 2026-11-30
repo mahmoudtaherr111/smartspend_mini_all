@@ -4370,6 +4370,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cmPaused => 'Paused';
 
   @override
+  String get cmPausedNote =>
+      'This commitment is paused; we won\'t remind you of its dates until you resume it.';
+
+  @override
   String get cmNothingOpen => 'Nothing open';
 
   @override

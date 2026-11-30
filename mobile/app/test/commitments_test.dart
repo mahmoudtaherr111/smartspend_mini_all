@@ -300,6 +300,37 @@ void main() {
     expect(find.byKey(const ValueKey('brand-netflix')), findsOneWidget);
   });
 
+  testWidgets('a paused commitment says so on its page, with the way back', (
+    tester,
+  ) async {
+    final detail = sampleFridgeDetail();
+    final api = await _open(
+      tester,
+      path: CommitmentDetailScreen.pathOf(1),
+      configure: (api) => api.answer(
+        'commitments.detail',
+        (_) => {
+          ...detail,
+          'commitment': {
+            ...(detail['commitment']! as Map<String, Object?>),
+            'status': 'paused',
+          },
+        },
+      ),
+    );
+
+    expect(
+      find.text('الالتزام ده متوقف مؤقتًا، ومش هنفكرك بمواعيده لحد ما ترجّعه.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('commitment-resume')));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('commitments.setStatus'), {
+      'id': 1,
+      'status': 'active',
+    });
+  });
+
   testWidgets('the reminder can come ten days before', (tester) async {
     final api = await _open(tester, path: CommitmentDetailScreen.pathOf(1));
 

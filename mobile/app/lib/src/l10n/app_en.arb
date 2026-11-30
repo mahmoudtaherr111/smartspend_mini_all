@@ -1320,6 +1320,7 @@
   "cmGroupGam3eya": "Gam3eyas",
   "cmGroupIncome": "Income",
   "cmPaused": "Paused",
+  "cmPausedNote": "This commitment is paused; we won't remind you of its dates until you resume it.",
   "cmNothingOpen": "Nothing open",
   "cmNextOn": "Next on {p0}",
   "cmOverdueCount": "{count, plural, =1{1 overdue} other{{count} overdue}}",
