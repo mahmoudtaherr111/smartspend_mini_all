@@ -149,9 +149,9 @@ class SessionsScreen extends ConsumerWidget {
                   const SizedBox(height: SmartSpendSpacing.sm),
               itemBuilder: (ctx, i) {
                 final s = sessions[i];
-                final isCurrent =
-                    s.isCurrent ||
-                    (i == 0 && sessions.every((item) => !item.isCurrent));
+                // Only the session the server names as this phone's: a guess could mark another device, whose
+                // sign-out would then not be the one the dialog describes.
+                final isCurrent = s.isCurrent;
                 final icon = _deviceIcon(s.userAgent);
                 final name = _deviceName(
                   s.userAgent,
@@ -221,13 +221,6 @@ class SessionsScreen extends ConsumerWidget {
                                 ],
                               ),
                               const SizedBox(height: SmartSpendSpacing.xs),
-                              if (s.ipAddress != null)
-                                Text(
-                                  'IP: ${s.ipAddress}',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colors.mutedForeground,
-                                  ),
-                                ),
                               if (s.createdAt != null)
                                 Text(
                                   AppLocalizations.of(context).appActiveSince(

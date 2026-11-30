@@ -1562,21 +1562,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingDone => 'Thanks for your answers!';
 
   @override
-  String get sessionsTitle => 'Active Sessions & Devices';
+  String get sessionsTitle => 'Signed-in devices';
 
   @override
-  String get sessionsCurrentDevice => 'Current Device';
+  String get sessionsCurrentDevice => 'This phone';
 
   @override
-  String get sessionsRevoke => 'Revoke Session';
+  String get sessionsRevoke => 'Sign out';
 
   @override
-  String get sessionsRevokeConfirm =>
-      'Are you sure you want to revoke this session?';
+  String get sessionsRevokeConfirm => 'Sign out of this device?';
 
   @override
   String get sessionsRevokeCurrentWarning =>
-      'Revoking this session will sign you out of this phone immediately.';
+      'Signing out of this session signs you out of this phone right away.';
 
   @override
   String get notificationsTitle => 'Notifications';
