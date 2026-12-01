@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
@@ -41,6 +42,18 @@ const _tabs = [
 ];
 
 const _shotPin = '482915';
+
+/// Opens a tab by its label. iOS draws its tab bar natively, so there its labels are not Flutter text and the tab is
+/// reached through its route instead.
+Future<void> _openTab(WidgetTester tester, String label, String slug) async {
+  final tab = find.text(label);
+  if (!Platform.isIOS && tab.evaluate().isNotEmpty) {
+    await tester.tap(tab.last);
+  } else {
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/$slug');
+  }
+  await tester.pumpAndSettle();
+}
 
 Future<void> _type(WidgetTester tester, String digits) async {
   for (final digit in digits.split('')) {
@@ -119,8 +132,7 @@ void main() {
 
       await openApp(tester, token: 'screenshot-session');
       for (final (label, slug) in _tabs) {
-        await tester.tap(find.text(label).last);
-        await tester.pumpAndSettle();
+        await _openTab(tester, label, slug);
         await photograph(theme, slug);
         if (slug == 'stats') {
           final categoryRow = find.text('أكل وشرب');
@@ -144,8 +156,7 @@ void main() {
       await photograph(theme, 'wallet');
 
       // A sentence to review, then every transaction.
-      await tester.tap(find.text('تسجيل').last);
-      await tester.pumpAndSettle();
+      await _openTab(tester, 'تسجيل', 'record');
       await tester.enterText(find.byType(TextField), 'قهوة 50 وأوبر 120');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -192,8 +203,7 @@ void main() {
       await _type(tester, '48');
       await photograph(theme, 'lock');
       await _type(tester, _shotPin.substring(2));
-      await tester.tap(find.text('المزيد').last);
-      await tester.pumpAndSettle();
+      await _openTab(tester, 'المزيد', 'more');
       final settingsRow = find.text('الإعدادات');
       await tester.ensureVisible(settingsRow);
       await tester.pumpAndSettle();
