@@ -34,7 +34,9 @@ export default defineConfig({
       db: path.join(root, "db"),
     },
   },
-  server: { port: 3000, strictPort: true },
+  // The public hosts the API is reached through (APP_URL, FRONTEND_URL, the ngrok tunnel): without them Vite refuses
+  // every request that does not come in as localhost, so the phones could not reach this server.
+  server: { port: 3000, strictPort: true, allowedHosts: originPolicy.allowedHosts },
   build: {
     outDir: path.join(root, "dist/admin"),
     emptyOutDir: true,
