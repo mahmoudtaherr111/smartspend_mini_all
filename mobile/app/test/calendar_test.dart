@@ -14,6 +14,8 @@ import 'support/test_app.dart';
 
 void _answerCalendarData(FakeApi api, {int? salaryDay}) {
   api.answer('localAuth.me', (_) => phoneUser());
+  // The server's Cairo day: the calendar opens on the sample month (November 2026), whatever the computer's clock says.
+  api.answer('appConfig.get', (_) => {'today': '2026-11-09'});
   answerSampleCalendar(api, salaryDay: salaryDay);
   api.answer(
     'expense.getMonthlyStats',
