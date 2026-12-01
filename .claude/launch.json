@@ -88,19 +88,21 @@
       "port": 3000
     },
     {
-      "name": "api-for-emulator",
+      "name": "app-server-no-jobs",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
         "cross-env",
         "ENABLE_CRONS=false",
-        "PORT=3020",
-        "DATABASE_URL=mysql://root:try@127.0.0.1:3399/smartspend_try",
-        "REDIS_URL=redis://127.0.0.1:6390",
-        "tsx",
-        "--env-file=.env",
-        "api/server.ts"
+        "vite",
+        "--config",
+        "admin/vite.config.ts",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "3000",
+        "--strictPort"
       ],
-      "port": 3020
+      "port": 3000
     }
   ]
 }
