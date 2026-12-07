@@ -259,7 +259,7 @@ Scheduled commitments and expected income with their due dates (the 31st on a sh
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/services/coach/cashflows.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `cashflow_settlements`, `commitment_overrides`, `commitment_schedule_items`, `expenses`, `installment_plans`, `scheduled_cashflows`, `user_contacts`, `user_wallets` | `cashflow_settlements`, `scheduled_cashflows` |
+| `api/services/coach/cashflows.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `cashflow_settlements`, `commitment_overrides`, `commitment_schedule_items`, `expenses`, `installment_plans`, `scheduled_cashflows`, `user_contacts`, `user_wallets` | `cashflow_settlements`, `commitment_overrides`, `scheduled_cashflows` |
 | `api/services/coach/commitments.ts` | `ai-insights`, `ai-kernel`, `capture-catalog`, `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `cashflow_settlements`, `commitment_hints`, `commitment_questions`, `commitment_schedule_items`, `expenses`, `installment_plans`, `pending_clarifications`, `scheduled_cashflows`, `subscription_catalog`, `user_contacts` | `commitment_hints`, `commitment_overrides`, `commitment_questions`, `commitment_schedule_items`, `installment_plans`, `ledger_commitment_jobs`, `scheduled_cashflows` |
 | `api/services/coach/matcher.ts` | `arabic-nlp` | — | — | — |
 | `api/services/coach/plans.ts` | `contracts`, `database`, `platform` | — | `coaching_plans`, `coaching_steps` | `coaching_plans`, `coaching_steps`, `in_app_notifications` |

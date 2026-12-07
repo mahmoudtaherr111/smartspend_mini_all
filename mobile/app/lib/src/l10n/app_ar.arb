@@ -796,6 +796,18 @@
   },
   "transactionPickPurpose": "الفلوس دي كانت في إيه؟",
   "purposeSaved": "اتحفظ التصنيف، وهنفتكره المرة الجاية.",
+  "cmPriceMoved": "اتحسبت على {title}، والسعر اتغير من {from} لـ {to}.",
+  "@cmPriceMoved": {
+    "placeholders": {
+      "title": {"type": "String"},
+      "from": {"type": "String"},
+      "to": {"type": "String"}
+    }
+  },
+  "cmUseNewPrice": "خليه السعر الجديد",
+  "cmPriceUpdated": "اتحدّث السعر من الميعاد الجاي. الشهور اللي فاتت زي ما هي.",
+  "cmWhichCommitment": "الدفعة دي ممكن تكون لالتزام من التزاماتك.",
+  "cmChoose": "اختار",
   "editTransactionTitle": "تعديل العملية",
   "editTransactionSubtitle": "لو غيّرت التصنيف، التطبيق هيفتكر اختيارك للجمل اللي شبهها.",
   "editKindLabel": "النوع",

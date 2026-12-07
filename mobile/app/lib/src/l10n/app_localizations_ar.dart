@@ -1355,6 +1355,24 @@ class AppLocalizationsAr extends AppLocalizations {
   String get purposeSaved => 'اتحفظ التصنيف، وهنفتكره المرة الجاية.';
 
   @override
+  String cmPriceMoved(String title, String from, String to) {
+    return 'اتحسبت على $title، والسعر اتغير من $from لـ $to.';
+  }
+
+  @override
+  String get cmUseNewPrice => 'خليه السعر الجديد';
+
+  @override
+  String get cmPriceUpdated =>
+      'اتحدّث السعر من الميعاد الجاي. الشهور اللي فاتت زي ما هي.';
+
+  @override
+  String get cmWhichCommitment => 'الدفعة دي ممكن تكون لالتزام من التزاماتك.';
+
+  @override
+  String get cmChoose => 'اختار';
+
+  @override
   String get editTransactionTitle => 'تعديل العملية';
 
   @override

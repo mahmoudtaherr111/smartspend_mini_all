@@ -809,6 +809,11 @@ export interface CommitmentLinkResult {
   /** The key to answer the question with (`commitments.answer`). */
   questionKey?: string;
   candidates?: Array<{ cashflowId: number; title: string; dueDay: string; amount: number | null }>;
+  /**
+   * A subscription or bill linked at a price that moved by at most 15%: what it was and what was paid. That date took
+   * the new amount; the app offers to make it the commitment's price from now on (`commitments.update`).
+   */
+  priceChange?: { from: number; to: number };
 }
 
 /**
@@ -900,7 +905,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       if (!canPayCashflow({ kind: row.kind, direction: row.direction, contactId: row.contactId ?? null }, payment)) continue;
       const open = occurrences([row], settled, addDays(day, -400), addDays(day, 400), businessDateKey())
         .filter((item) => item.status !== "paid" && item.status !== "skipped")
-        .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated }));
+        .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated, estimated: item.estimated }));
       if (!open.length) continue;
       const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
       candidates.push({
@@ -927,7 +932,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
     }, candidates);
     const titleOf = (id: number) => active.find((row) => row.id === id)?.title ?? "";
     if (decision.status === "linked" && autoLink) {
-      const settlementIds = await settleMatchedPayment(user, decision.cashflowId, payment.id, decision.allocations);
+      const settlementIds = await settleMatchedPayment(user, decision.cashflowId, payment.id, decision.allocations, decision.pin);
       await afterLink(user, decision.cashflowId, payment.id).catch((err) => log.warn({ err, event: "commitments.learn_failed", userId: user.userId }, "Learning from a link failed"));
       const row = active.find((item) => item.id === decision.cashflowId)!;
       const after = await settlementsOf(user, [row.id]);
@@ -937,6 +942,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       results.push({
         expenseId: payment.id, status: "linked", cashflowId: row.id, title: row.title, dueDays: decision.allocations.map((item) => item.dueDay),
         number: linked?.number ?? null, total: linked?.total ?? null, remainingAmount: progressOf(row, list, businessDateKey()).remainingAmount, settlementIds,
+        ...(decision.priceChange ? { priceChange: decision.priceChange } : {}),
       });
       continue;
     }

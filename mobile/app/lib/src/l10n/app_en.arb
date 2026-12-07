@@ -445,6 +445,18 @@
   },
   "transactionPickPurpose": "What was this money for?",
   "purposeSaved": "Category saved. We'll remember it next time.",
+  "cmPriceMoved": "Counted as {title}, and its price moved from {from} to {to}.",
+  "@cmPriceMoved": {
+    "placeholders": {
+      "title": {"type": "String"},
+      "from": {"type": "String"},
+      "to": {"type": "String"}
+    }
+  },
+  "cmUseNewPrice": "Use the new price",
+  "cmPriceUpdated": "Price updated from the next date. Past months stay as they were.",
+  "cmWhichCommitment": "This payment may be for one of your commitments.",
+  "cmChoose": "Choose",
   "editTransactionTitle": "Edit transaction",
   "editTransactionSubtitle": "If you change the category, the app remembers your choice for similar sentences.",
   "editKindLabel": "Kind",

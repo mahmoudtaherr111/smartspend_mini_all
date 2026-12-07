@@ -434,7 +434,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   }
 }
 
-/// After a save: says which commitment the payment paid (with undo), or asks which one it is.
+/// After a save: says which commitment the payment paid (with undo, or with "use the new price" when its price moved),
+/// or says a payment may belong to a commitment with a button that opens the choice. Nothing opens on its own: an
+/// unanswered choice waits on the commitments page.
 Future<void> announceCommitmentLinks(
   BuildContext context,
   WidgetRef ref,
@@ -462,22 +464,68 @@ Future<void> announceCommitmentLinks(
         ? ' · ${l10n.cmLeftAmount(moneyText(context, link.remainingAmount!))}'
         : '';
     refreshCommitments(ref);
+    final from = link.priceFrom;
+    final to = link.priceTo;
+    final cashflowId = link.cashflowId;
+    if (from != null && to != null && cashflowId != null) {
+      showSmartSpendNotice(
+        context,
+        l10n.cmPriceMoved(
+          link.title ?? '',
+          moneyText(context, from),
+          moneyText(context, to),
+        ),
+        undoLabel: l10n.cmUseNewPrice,
+        onUndo: () =>
+            unawaited(_useNewPrice(context, ref, cashflowId, to, l10n)),
+      );
+    } else {
+      showSmartSpendNotice(
+        context,
+        l10n.cmCountedAs('${link.title}$count$left'),
+        undoLabel: l10n.undo,
+        onUndo: () => unawaited(_unlinkAll(context, ref, link.settlementIds)),
+      );
+    }
+    return;
+  }
+  if (ask.isNotEmpty) {
+    final question = LinkQuestion(
+      key: ask.first.questionKey ?? 'link:${ask.first.expenseId}',
+      amount: 0,
+      candidates: ask.first.candidates,
+    );
+    // The screen that saved may be gone when the button is tapped: the sheet opens over the whole app.
+    final navigator = Navigator.of(context, rootNavigator: true);
     showSmartSpendNotice(
       context,
-      l10n.cmCountedAs('${link.title}$count$left'),
-      undoLabel: l10n.undo,
-      onUndo: () => unawaited(_unlinkAll(context, ref, link.settlementIds)),
+      l10n.cmWhichCommitment,
+      undoLabel: l10n.cmChoose,
+      onUndo: () {
+        if (navigator.mounted) {
+          unawaited(LinkQuestionSheet.show(navigator.context, question));
+        }
+      },
     );
   }
-  if (ask.isNotEmpty && context.mounted) {
-    await LinkQuestionSheet.show(
-      context,
-      LinkQuestion(
-        key: ask.first.questionKey ?? 'link:${ask.first.expenseId}',
-        amount: 0,
-        candidates: ask.first.candidates,
-      ),
-    );
+}
+
+/// Makes the price a payment came at the commitment's price from the next date on (decision 0062).
+Future<void> _useNewPrice(
+  BuildContext context,
+  WidgetRef ref,
+  int cashflowId,
+  num price,
+  AppLocalizations l10n,
+) async {
+  try {
+    await ref.read(commitmentApiProvider).update(cashflowId, {'amount': price});
+    refreshCommitments(ref);
+    if (context.mounted) showSmartSpendNotice(context, l10n.cmPriceUpdated);
+  } on Object {
+    if (context.mounted) {
+      showSmartSpendNotice(context, l10n.genericActionFailed);
+    }
   }
 }
 

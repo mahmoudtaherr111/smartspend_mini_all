@@ -217,9 +217,15 @@ identify one before preparing a draft. An unknown person's name is retained in t
   what it paid, releases its settlements inside the same transaction. Edits that change the contact, kind, scope
   or direction also release incompatible links (`releaseSettlementsOf`,
   `reconcileSettlementsOf`, called from `expense.delete`, `expense.update` and the action runtime's undo).
-  A debt repayment must be a loan transfer (`تحويل/دين/سلفة`) for the linked contact. An off-record declaration
+  A commitment's contact is evidence, not a requirement: a payment with no contact may pay it, a payment naming
+  another contact never does (`canPayCashflow`). A debt repayment must be a loan transfer (`تحويل/دين/سلفة`). An off-record declaration
   changes only the due date's payment status, never the loan balance. Changing a schedule so an existing payment
   no longer fits, reducing it below the paid amount, or moving a paid date is refused until its settlements are unlinked.
+  A repeating commitment's new price starts with the next date: `updateCashflow` pins every date up to today to the
+  price it was billed at (an `amount` override), so a raise never reopens paid months and a lower price never conflicts
+  with them (a one-off or a debt keeps the refusal). A bill that varies (`amountVaries`) states an estimate: its date
+  is closed by any payment, and the payment's amount is pinned on it. A charge the person links by hand to a
+  subscription or bill takes that date's amount too (`settleInTx`, `pinDueAmount`).
   The allocated amounts are read with `FOR UPDATE` after taking the expense lock, so concurrent settlements for
   different schedules cannot reuse the older transaction snapshot and allocate that payment twice.
 - **Free until payday** (`cashPosition`): the wallets as last entered, minus what is due and unpaid before the next
@@ -299,10 +305,14 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
   app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
-  or catalog alias with long vowels folded, a learned phrase, or the payment's matching contact), no rival is named
-  too, the
+  or catalog alias with long vowels folded, also read without a fused «و» «ب» «ل» «ف»; a learned phrase; the payment's
+  matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
+  differs is not a rival of one whose amount is exact), the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; a part of an undated debt repaid by its
-  contact, never above what is left), `canPayCashflow` allows it, and the date is open (ten days early, or late).
+  contact, never above what is left; any amount for a bill that varies; a subscription or bill price that moved by at
+  most 15%, which pins that date's amount and returns `priceChange` for the app to offer the new price),
+  `canPayCashflow` allows it, and the date is open (ten days early, or late). The date paid is the open one nearest
+  the payment within ten days either way, else the oldest open one, so one missed month never shifts the next.
   Installment kinds also need «قسط», «اقساط», «قسطين», «تقسيط» or «مقدم» in the sentence. A near match becomes a
   question (`commitment_questions`, `kind` link, candidates); anything weaker is nothing. With
   `commitments_auto_link_enabled` off every match is a question. A link teaches its phrase (+1 in
@@ -343,7 +353,9 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   page with its reminder sheet (days before, hour, off) and each date's actions; adding by type with that type's
   fields, a subscription picked from the catalog with its logo (else its initials on its brand colour,
   `mobile/app/lib/src/features/commitments/subscription_brands.dart`); the calendar's day cells with the first commitment's mark and the day's sheet with
-  «دفعته»; the record flow's notice after a certain link (undo unlinks) or its question sheet, and the
+  «دفعته»; the record flow's notice after a certain link (undo unlinks; at a moved price it offers «خليه السعر
+  الجديد», which updates the commitment's price from the next date), or a notice with «اختار» that opens the question
+  sheet only when tapped (nothing opens on its own; an unanswered choice waits on the commitments page), and the
   «دفعت Netflix · 240 ج.م» button on a clarification. `CommitmentPromptHost` in the app shell asks the open-app
   questions at start and after six hours away.
 

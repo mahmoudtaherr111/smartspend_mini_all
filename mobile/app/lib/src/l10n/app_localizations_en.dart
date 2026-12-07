@@ -1358,6 +1358,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get purposeSaved => 'Category saved. We\'ll remember it next time.';
 
   @override
+  String cmPriceMoved(String title, String from, String to) {
+    return 'Counted as $title, and its price moved from $from to $to.';
+  }
+
+  @override
+  String get cmUseNewPrice => 'Use the new price';
+
+  @override
+  String get cmPriceUpdated =>
+      'Price updated from the next date. Past months stay as they were.';
+
+  @override
+  String get cmWhichCommitment =>
+      'This payment may be for one of your commitments.';
+
+  @override
+  String get cmChoose => 'Choose';
+
+  @override
   String get editTransactionTitle => 'Edit transaction';
 
   @override

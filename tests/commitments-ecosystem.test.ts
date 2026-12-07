@@ -265,3 +265,47 @@ describe("paying a date records one payment, or none when the date refuses it", 
     expect(await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "paid_off_records" })).toMatchObject({ settlementId: declared.settlementId });
   });
 });
+
+describe("the 2026-12 commitment fixes: the person as evidence, the month paid, prices and varying bills", () => {
+  itWithDatabase("links «دفعت الإيجار» to the rent even when the landlord is not on the payment", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار الشقة", contactName: "عم سيد", contactRelation: "صاحب الشقة", amount: 5000, startDay: today });
+    const saved = await spend("دفعت الإيجار", 5000, "سكن", "إيجار");
+    expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id });
+  });
+
+  itWithDatabase("keeps a raise from reopening the month paid at the old price", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "subscription", title: "نتفليكس", catalogSlug: "netflix", amount: 240, startDay: today });
+    await commitments.pay({ cashflowId: id, dueDay: today, record: false });
+    await commitments.update({ id, amount: 270 });
+    const now = await commitments.month({ month: today.slice(0, 7) });
+    expect(now.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "paid", amount: 240 });
+    // The new price is the price from the next date on.
+    const next = addDays(today, 32).slice(0, 7);
+    const ahead = await commitments.month({ month: next });
+    expect(ahead.find((item) => item.cashflowId === id)?.amount).toBe(270);
+  });
+
+  itWithDatabase("lets the person link a charge above the price to its month by hand", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "subscription", title: "شاهد", amount: 240, startDay: today });
+    const charge = await spend("اشتراك فيديو", 270, "اشتراكات", "منصات مشاهدة");
+    await commitments.link({ expenseId: charge.id!, cashflowId: id, dueDay: today });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid", amount: 270 });
+  });
+
+  itWithDatabase("links a Netflix charge whose price moved a little, pins that month and says the price changed", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "subscription", title: "نتفليكس", catalogSlug: "netflix", amount: 240, startDay: today });
+    const saved = await spend("NETFLIX.COM", 270, "اشتراكات", "منصات مشاهدة");
+    expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id, priceChange: { from: 240, to: 270 } });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid", amount: 270 });
+  });
+
+  itWithDatabase("closes a varying bill with whatever it came to", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "bill", title: "الكهربا", amount: 400, amountVaries: true, startDay: today });
+    const saved = await spend("دفعت الكهربا", 612.5, "فواتير", "كهرباء");
+    expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid", amount: 612.5 });
+  });
+});

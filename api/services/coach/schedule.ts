@@ -286,13 +286,19 @@ export function occurrences(
       let amount = change?.action === "amount" ? money(change.amount) : null;
       if (!amount && row.shape === "schedule") amount = money(itemByDay.get(dueDay)?.amount);
       if (!amount && undated) amount = money(row.totalAmount);
-      if (!amount) amount = money(row.amount);
+      if (!amount) {
+        amount = money(row.amount);
+        // A bill that varies states only a guess: its date is an estimate until it is paid (then its own amount is
+        // pinned on the date, an `amount` override, and it is exact).
+        if (amount && row.amountVaries && row.shape !== "schedule") estimated = true;
+      }
       if (!amount && row.amountVaries && row.estimatedAmount != null && row.estimatedAmount > 0) {
         amount = new Decimal(row.estimatedAmount);
         estimated = true;
       }
       const paid = paidBy.get(`${row.id}:${dueDay}`) ?? new Decimal(0);
-      const remaining = amount ? Decimal.max(0, amount.minus(paid)) : null;
+      // Any payment closes an estimated date: what was paid is what the bill came to.
+      const remaining = amount ? (estimated && paid.gt(0) ? new Decimal(0) : Decimal.max(0, amount.minus(paid))) : null;
       const settled = amount ? remaining!.isZero() : paid.gt(0);
       const status: DueStatus = change?.action === "skip" && !settled
         ? "skipped"

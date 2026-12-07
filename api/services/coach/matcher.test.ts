@@ -176,3 +176,73 @@ describe("what to say when paying", () => {
     expect(decideMatch(payment({ text: `${sayHintOf("installment", "التلاجة")} 2000`, amount: 2000, day: "2026-11-05" }), [fridge]).status).toBe("linked");
   });
 });
+
+describe("decideMatch after the 2026-12 commitment fixes", () => {
+  const netflix = (over: Partial<MatchCommitment> = {}): MatchCommitment => ({
+    id: 50, title: "Netflix", kind: "subscription", contactId: null, hints: [], aliases: ["نتفليكس", "netflix"],
+    open: [{ dueDay: "2026-11-03", effectiveDay: "2026-11-03", remaining: 240 }], ...over,
+  });
+
+  it("pays the month nearest the payment, not the oldest open one, so a missed month shifts nothing", () => {
+    const decision = decideMatch(payment({ text: "NETFLIX.COM", amount: 240, day: "2026-11-03" }), [netflix({
+      open: [
+        { dueDay: "2026-10-03", effectiveDay: "2026-10-03", remaining: 240 },
+        { dueDay: "2026-11-03", effectiveDay: "2026-11-03", remaining: 240 },
+      ],
+    })]);
+    expect(decision).toMatchObject({ status: "linked", allocations: [{ dueDay: "2026-11-03", amount: 240 }] });
+  });
+
+  it("pays the oldest open month when none is within ten days: a late payment", () => {
+    const decision = decideMatch(payment({ text: "NETFLIX.COM", amount: 240, day: "2026-12-20" }), [netflix({
+      open: [{ dueDay: "2026-11-03", effectiveDay: "2026-11-03", remaining: 240 }],
+    })]);
+    expect(decision).toMatchObject({ status: "linked", allocations: [{ dueDay: "2026-11-03" }] });
+  });
+
+  it("links a price that moved by at most 15% and says so, and asks past that", () => {
+    const raised = decideMatch(payment({ text: "NETFLIX.COM", amount: 270, day: "2026-11-03" }), [netflix()]);
+    expect(raised).toEqual({
+      status: "linked", cashflowId: 50, allocations: [{ cashflowId: 50, dueDay: "2026-11-03", amount: 270 }],
+      pin: { dueDay: "2026-11-03", amount: 270 }, priceChange: { from: 240, to: 270 },
+    });
+    expect(decideMatch(payment({ text: "NETFLIX.COM", amount: 216, day: "2026-11-03" }), [netflix()])).toMatchObject({ status: "linked", priceChange: { from: 240, to: 216 } });
+    expect(decideMatch(payment({ text: "NETFLIX.COM", amount: 300, day: "2026-11-03" }), [netflix()]).status).toBe("ask");
+    // An installment's price does not drift: another amount is a question.
+    const loan = { ...fridge, title: "قسط التلاجة" };
+    expect(decideMatch(payment({ text: "دفعت قسط التلاجة", amount: 1600, day: "2026-11-05" }), [loan]).status).toBe("ask");
+  });
+
+  it("pays a bill that varies with whatever it came to", () => {
+    const electricity: MatchCommitment = {
+      id: 60, title: "الكهربا", kind: "bill", contactId: null, hints: [],
+      open: [{ dueDay: "2026-11-10", effectiveDay: "2026-11-10", remaining: 400, estimated: true }],
+    };
+    expect(decideMatch(payment({ text: "دفعت الكهربا", amount: 612.5, day: "2026-11-09" }), [electricity])).toEqual({
+      status: "linked", cashflowId: 60, allocations: [{ cashflowId: 60, dueDay: "2026-11-10", amount: 612.5 }],
+      pin: { dueDay: "2026-11-10", amount: 612.5 },
+    });
+  });
+
+  it("names rent by the word itself, without the landlord", () => {
+    const rent: MatchCommitment = {
+      id: 70, title: "إيجار الشقة", kind: "rent", contactId: 9, hints: [],
+      open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 5000 }],
+    };
+    expect(decideMatch(payment({ text: "دفعت الإيجار", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("linked");
+    expect(decideMatch(payment({ text: "دفعت 5000", amount: 5000, day: "2026-11-01" }), [rent]).status).toBe("none");
+  });
+
+  it("does not ask between two plans of one service when the amount tells them apart", () => {
+    const basic = netflix({ id: 51, title: "Netflix", open: [{ dueDay: "2026-11-03", effectiveDay: "2026-11-03", remaining: 120 }] });
+    expect(decideMatch(payment({ text: "NETFLIX.COM", amount: 120, day: "2026-11-03" }), [netflix(), basic])).toMatchObject({ status: "linked", cashflowId: 51 });
+  });
+
+  it("reads a name fused with و ل ب", () => {
+    const allowance: MatchCommitment = {
+      id: 80, title: "مصروف ماما", kind: "other", contactId: null, hints: [],
+      open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 2000 }],
+    };
+    expect(decideMatch(payment({ text: "حولت لماما 2000", amount: 2000, day: "2026-11-01" }), [allowance]).status).toBe("linked");
+  });
+});

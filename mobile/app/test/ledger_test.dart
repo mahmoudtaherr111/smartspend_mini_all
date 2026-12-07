@@ -656,6 +656,88 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a charge at a moved price offers the new price instead of a popup',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [
+              _item(270, 'اشتراكات', sub: 'منصات مشاهدة'),
+            ]),
+          )
+          ..answer('expense.create', (_) => {'id': 78})
+          ..answer(
+            'commitments.linksFor',
+            (_) => [
+              {
+                'expenseId': 78,
+                'status': 'linked',
+                'cashflowId': 3,
+                'title': 'Netflix',
+                'settlementIds': [41],
+                'priceChange': {'from': 240, 'to': 270},
+                'candidates': <Object?>[],
+              },
+            ],
+          )
+          ..answer('commitments.update', (_) => {'success': true});
+        await _signedIn(tester, api);
+
+        await _send(tester, 'دفعت نتفليكس 270');
+
+        expect(
+          find.text('اتحسبت على Netflix، والسعر اتغير من 240 ج.م لـ 270 ج.م.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('خليه السعر الجديد'));
+        await tester.pumpAndSettle();
+        expect(api.lastInput('commitments.update'), {'id': 3, 'amount': 270});
+      },
+    );
+
+    testWidgets(
+      'a payment that may belong to a commitment says so and opens nothing until asked',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(4000, 'تعليم', sub: 'مدرسة')]),
+          )
+          ..answer('expense.create', (_) => {'id': 79})
+          ..answer(
+            'commitments.linksFor',
+            (_) => [
+              {
+                'expenseId': 79,
+                'status': 'ask',
+                'questionKey': 'link:79',
+                'candidates': [
+                  {
+                    'cashflowId': 5,
+                    'title': 'مدرسة ملك',
+                    'dueDay': '2026-11-01',
+                    'amount': 4000,
+                  },
+                ],
+              },
+            ],
+          );
+        await _signedIn(tester, api);
+
+        await _send(tester, 'دفعت قسط المدرسة 4000');
+
+        expect(
+          find.text('الدفعة دي ممكن تكون لالتزام من التزاماتك.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('مدرسة ملك'), findsNothing);
+        await tester.tap(find.text('اختار'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('مدرسة ملك'), findsWidgets);
+      },
+    );
+
     testWidgets('«دفعت نتفليكس» with no amount pays Netflix from one button', (
       tester,
     ) async {

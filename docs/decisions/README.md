@@ -78,3 +78,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0060](0060-capture-answers-with-the-outcome.md) | A bank message sent alone is read before the answer (up to 8 s) and answered with its result and where it stands; waits that are not the model's keep their attempts |
 
 | [0061](0061-ready-made-iphone-shortcuts.md) | iPhones get one ready-made shortcut per word a bank writes, added from an iCloud link with its automation in two steps; a run proves the automation is on |
+
+| [0062](0062-commitment-matching-fixes.md) | A payment pays the open month nearest it, a commitment's person is evidence not a requirement, a new price starts with the next date, and a price that moved by 15% at most still links |

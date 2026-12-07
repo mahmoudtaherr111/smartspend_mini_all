@@ -467,6 +467,8 @@ class CommitmentLink {
     this.settlementIds = const [],
     this.questionKey,
     this.candidates = const [],
+    this.priceFrom,
+    this.priceTo,
   });
 
   factory CommitmentLink.fromJson(Map<String, Object?> json) => CommitmentLink(
@@ -486,6 +488,14 @@ class CommitmentLink {
       for (final raw in json['candidates'] as List<Object?>? ?? const [])
         if (raw is Map<String, Object?>) LinkCandidate.fromJson(raw),
     ],
+    priceFrom: switch (json['priceChange']) {
+      final Map<String, Object?> change => readAmount(change['from']),
+      _ => null,
+    },
+    priceTo: switch (json['priceChange']) {
+      final Map<String, Object?> change => readAmount(change['to']),
+      _ => null,
+    },
   );
 
   final int expenseId;
@@ -500,6 +510,10 @@ class CommitmentLink {
   final List<int> settlementIds;
   final String? questionKey;
   final List<LinkCandidate> candidates;
+
+  /// A subscription or bill linked at a price that moved by at most 15% (decision 0062): the old and the new price.
+  final num? priceFrom;
+  final num? priceTo;
 }
 
 /// A payment waiting for "which commitment is it?".

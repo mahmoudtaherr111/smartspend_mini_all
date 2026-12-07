@@ -159,7 +159,9 @@ export function canPayCashflow(schedule: Payable, payment: Payment): boolean {
   const rightWay = payment.type === "transfer"
     ? direction === (schedule.direction === "in" ? "incoming" : "outgoing")
     : payment.type === (schedule.direction === "in" ? "income" : "expense");
-  if (!rightWay || (schedule.contactId != null && payment.contactId !== schedule.contactId)) return false;
+  // The commitment's person is evidence, not a requirement: a bank transfer rarely carries the landlord's contact. A
+  // payment that names someone else is still never theirs.
+  if (!rightWay || (schedule.contactId != null && payment.contactId != null && payment.contactId !== schedule.contactId)) return false;
   const financial = financialMovement(payment);
   // Paying a credit card moves the user's own money: it is a card payment, never new spending.
   if (schedule.kind === "card" || financial?.kind === "card_payment") {
@@ -306,6 +308,24 @@ export async function updateCashflow(
         if (!payment || !canPayCashflow(changed, payment)) throw new TRPCError({ code: "CONFLICT", message: "التعديل ده مش متوافق مع السداد المربوط. فكّ ربط السداد الأول." });
       }
     }
+    // A repeating commitment's new price starts with the next date: every date up to today keeps the price it was
+    // billed at (an `amount` override), so a raise never reopens months already paid and a lower price never conflicts
+    // with them. A one-off amount or a debt is one amount: lowering it below what was paid is still refused.
+    const today = businessDateKey();
+    const repriced = set.amount !== undefined && row.amount !== null && set.amount !== null && !new Decimal(row.amount).eq(set.amount)
+      && row.recurrence !== "once" && row.kind !== "debt" && (row.shape === null || row.shape === "recurring" || row.shape === "fixed");
+    if (repriced) {
+      const [before] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
+      const pinned = new Set((before.overrides ?? []).map((item) => item.dueDay));
+      const from = row.startDay ?? today;
+      for (const dueDay of dueDays(before, from, today)) {
+        if (pinned.has(dueDay)) continue;
+        await tx.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId: id, dueDay, action: "amount", newDay: null, amount: new Decimal(row.amount!).toFixed(2) })
+          .onDuplicateKeyUpdate({ set: { action: "amount" } });
+        pinned.add(dueDay);
+      }
+      for (const dueDay of [...paidByDay.keys()]) if (pinned.has(dueDay)) paidByDay.delete(dueDay);
+    }
     if (changed.amount !== null && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
     await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
   });
@@ -316,18 +336,52 @@ export async function updateCashflow(
  * user's, money going out (or in, for income), and not already allocated beyond its amount; without, the user says
  * it was paid off the records, once per due date. The due date must be one of the schedule's own.
  */
-type SettlementInput = { cashflowId: number; dueDay: string; expenseId?: number | null; amount?: number | null; matchedBy?: "user" | "auto" | "question" | "voice" | "chat" };
+type SettlementInput = {
+  cashflowId: number;
+  dueDay: string;
+  expenseId?: number | null;
+  amount?: number | null;
+  matchedBy?: "user" | "auto" | "question" | "voice" | "chat";
+  /** The date's amount becomes this before it is paid: a bill that varies, or a price that moved (`decideMatch`). */
+  pinAmount?: number | null;
+};
+
+/** Kinds whose amount moves from time to time without being another commitment. */
+const REPRICEABLE = new Set(["subscription", "bill"]);
+
+/**
+ * Sets one unpaid date's amount to what was paid, as an `amount` override (the same exception the calendar writes).
+ * Only on a date nobody has paid yet and that the person did not move; a later price for the whole commitment is
+ * `updateCashflow`'s.
+ */
+async function pinDueAmount(tx: CashflowTx, user: CoachUser, cashflowId: number, dueDay: string, amount: Decimal): Promise<void> {
+  const [paid] = await tx.select({ id: cashflowSettlements.id }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    eq(cashflowSettlements.cashflowId, cashflowId), eq(cashflowSettlements.dueDay, dueDay),
+  )).limit(1);
+  if (paid || amount.lte(0)) return;
+  const [existing] = await tx.select({ action: commitmentOverrides.action }).from(commitmentOverrides).where(and(
+    eq(commitmentOverrides.userId, user.userId), eq(commitmentOverrides.userType, user.userType),
+    eq(commitmentOverrides.cashflowId, cashflowId), eq(commitmentOverrides.dueDay, dueDay),
+  )).limit(1);
+  if (existing && existing.action !== "amount") return;
+  const values = { action: "amount", newDay: null, amount: amount.toFixed(2) };
+  await tx.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId, dueDay, ...values })
+    .onDuplicateKeyUpdate({ set: values });
+}
 
 export async function settle(user: CoachUser, input: SettlementInput): Promise<{ id: number; amount: number }> {
   return db.transaction(tx => settleInTx(tx, user, input));
 }
 
 /** One automatic allocation set. No dates remain linked if a later allocation fails. */
-export async function settleMatchedPayment(user: CoachUser, cashflowId: number, expenseId: number, allocations: Array<{ dueDay: string; amount: number }>) {
+export async function settleMatchedPayment(user: CoachUser, cashflowId: number, expenseId: number, allocations: Array<{ dueDay: string; amount: number }>,
+  pin?: { dueDay: string; amount: number }) {
   return db.transaction(async tx => {
     const ids: number[] = [];
     for (const allocation of allocations) {
-      const result = await settleInTx(tx, user, { ...allocation, cashflowId, expenseId, matchedBy: "auto" }, ids.length === 0);
+      const pinAmount = pin && pin.dueDay === allocation.dueDay ? pin.amount : null;
+      const result = await settleInTx(tx, user, { ...allocation, cashflowId, expenseId, matchedBy: "auto", pinAmount }, ids.length === 0);
       ids.push(result.id);
     }
     return ids;
@@ -338,6 +392,19 @@ export async function settleMatchedPayment(user: CoachUser, cashflowId: number, 
 export async function settleInTx(tx: CashflowTx, user: CoachUser, input: SettlementInput, requireUnallocated = false) {
   const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, input.cashflowId))).limit(1).for("update");
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
+  if (!isCalendarDay(input.dueDay)) throw new TRPCError({ code: "BAD_REQUEST", message: "اليوم ده مش من مواعيد الالتزام ده." });
+  let pin = input.pinAmount != null ? new Decimal(input.pinAmount) : null;
+  if (!pin && input.expenseId && input.amount == null && (input.matchedBy ?? "user") !== "auto" && (REPRICEABLE.has(row.kind) || row.amountVaries)) {
+    // A person linking a charge to a subscription or a bill says it is that date's payment, at whatever it came to.
+    const [charge] = await tx.select({ amount: expenses.amount }).from(expenses).where(and(
+      eq(expenses.id, input.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType),
+    )).limit(1);
+    const [spread] = await tx.select({ id: cashflowSettlements.id }).from(cashflowSettlements).where(and(
+      eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, input.expenseId),
+    )).limit(1);
+    if (charge && !spread) pin = new Decimal(charge.amount).abs();
+  }
+  if (pin) await pinDueAmount(tx, user, input.cashflowId, input.dueDay, pin);
   const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
   if (!dueDays(schedule, input.dueDay, input.dueDay).length) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "اليوم ده مش من مواعيد الالتزام ده." });

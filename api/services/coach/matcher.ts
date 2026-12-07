@@ -2,12 +2,17 @@
  * Which commitment a recorded payment pays, decided by fixed rules, never by a model (docs/decisions/0051).
  *
  * A payment is linked on its own only when all five hold:
- *   1. exactly one commitment could take it, and no other commitment shows any sign of it;
- *   2. a strong identifier names it: the commitment's own name, a phrase the user confirmed before, or the
- *      very person a debt is with;
- *   3. the amount is what is due, exactly (or a whole number of installments the sentence says);
+ *   1. exactly one commitment could take it, and no other commitment shows any sign of it; a commitment whose own
+ *      amount differs from the payment does not compete with one whose amount is exactly it (two Netflix plans);
+ *   2. a strong identifier names it: the commitment's own name, a phrase the user confirmed before, the very person
+ *      it is with, or for rent the word «إيجار» itself (the landlord's name is rarely in the message);
+ *   3. the amount is what is due, exactly (or a whole number of installments the sentence says); a bill whose
+ *      amount varies takes any amount, and a subscription or bill whose price moved by at most 15% takes the new
+ *      price (`pin`: that date's amount becomes what was paid, and the caller says the price changed);
  *   4. the direction and kind fit (the caller filters with `canPayCashflow`);
- *   5. the due date is open: up to ten days before it, or any time after while unpaid.
+ *   5. the due date is open: up to ten days before it, or any time after while unpaid. The date paid is the open one
+ *      nearest the payment within ten days either way, so one missed month never shifts the months after it; with
+ *      none that near, the oldest open one (a late payment).
  * Anything short of that with some sign of a commitment is a question with buttons; no sign at all is silence.
  *
  * Pure: the caller loads the rows and the open due dates. Text is compared as normalized tokens, never logged.
@@ -40,6 +45,8 @@ export interface OpenDue {
   /** What is still owed; null when unknown. */
   remaining: number | null;
   undated?: boolean;
+  /** The amount is an estimate (a bill that varies): any amount pays it. */
+  estimated?: boolean;
 }
 
 export interface MatchCommitment {
@@ -63,7 +70,15 @@ export interface Allocation {
 }
 
 export type MatchDecision =
-  | { status: "linked"; cashflowId: number; allocations: Allocation[] }
+  | {
+    status: "linked";
+    cashflowId: number;
+    allocations: Allocation[];
+    /** The paid date's amount becomes what was paid: a bill that varies, or a price that moved (`priceChange`). */
+    pin?: { dueDay: string; amount: number };
+    /** The subscription's price moved: what it was and what was paid. */
+    priceChange?: { from: number; to: number };
+  }
   | { status: "ask"; candidates: Array<{ cashflowId: number; dueDay: string; amount: number | null }> }
   | { status: "none" };
 
@@ -74,6 +89,13 @@ const STOP = new Set([
   "في", "من", "علي", "على", "عن", "الى", "الي", "ل", "و", "ب", "مع", "بتاع", "بتاعت", "بتاعه", "ده", "دي", "النهارده", "امبارح",
   "انا", "احنا", "شهر", "الشهر", "النهاردة",
 ]);
+
+/** A price that moved by at most this share is still the same subscription or bill (decision 2 of the 2026-12 plan). */
+const PRICE_DRIFT = new Decimal("0.15");
+/** Kinds whose price moves from time to time without being a different thing. */
+const PRICED_KINDS = new Set(["subscription", "bill"]);
+/** The word that names rent whoever the landlord is. */
+const RENT_WORDS = new Set(["ايجار", "اجار", "rent"]);
 
 /** Kinds whose name is an ordinary noun ("الشقة", "التلاجة"): the sentence must also say it is an installment. */
 const INSTALLMENT_KINDS = new Set(["installment", "loan", "property"]);
@@ -90,7 +112,7 @@ export function sayHintOf(kind: string, title: string): string {
 }
 
 /** Generic words of a commitment's name: they do not tell two commitments apart. */
-const GENERIC = new Set(["قسط", "اقساط", "قسطين", "التزام", "مصاريف", "مصروفات", "فاتوره", "اشتراك", "دفعه", "سداد"]);
+const GENERIC = new Set(["قسط", "اقساط", "قسطين", "التزام", "مصاريف", "مصروف", "مصروفات", "فاتوره", "اشتراك", "دفعه", "سداد"]);
 
 /** "قسطين", "شهرين", "2 قسط": how many installments a sentence says it pays. */
 function statedCount(tokens: string[]): number {
@@ -103,6 +125,18 @@ function statedCount(tokens: string[]): number {
     if (count >= 2 && count <= 12) return count;
   }
   return 1;
+}
+
+/**
+ * The tokens of a text, plus each long word without a fused «و» «ب» «ل» «ف» in front ("لماما" also reads "ماما",
+ * "ونتفليكس" also "نتفليكس"). Extra readings only add chances to name a commitment; they never remove one.
+ */
+function readingsOf(tokens: string[]): string[] {
+  const out = [...tokens];
+  for (const token of tokens) {
+    if (token.length >= 4 && /^[وبلف]/u.test(token)) out.push(token.slice(1).replace(/^(ال)(?=\p{L}{3,})/u, ""));
+  }
+  return out;
 }
 
 /** Normalized tokens: no diacritics or digit groups, the article and common prefixes off, stop words out. */
@@ -148,6 +182,19 @@ interface Scored {
 
 const cents = (value: number | string) => new Decimal(value).toDecimalPlaces(2);
 
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+
+/**
+ * Rule 5's date: the open one nearest the payment within ten days either way (ties to the earlier), else the oldest
+ * open one. A monthly charge pays its own month even when an earlier month was never recorded.
+ */
+function nearestOpen(eligible: OpenDue[], day: string): OpenDue | undefined {
+  const near = eligible
+    .filter((due) => !due.undated && daysApart(due.effectiveDay, day) <= 10)
+    .sort((a, b) => daysApart(a.effectiveDay, day) - daysApart(b.effectiveDay, day) || a.effectiveDay.localeCompare(b.effectiveDay));
+  return near[0] ?? eligible[0];
+}
+
 function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<string>, skeletons: Set<string>): Scored {
   // Rule 5: open, up to ten days early or any time late; an undated debt is always open.
   const latest = addDays(payment.day, 10);
@@ -176,6 +223,10 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   if (!needsCue && (namedIn(commitment.title, words, skeletons) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words, skeletons)))) {
     strong = true;
     total += 3;
+  } else if (commitment.kind === "rent" && [...RENT_WORDS].some((word) => words.has(word))) {
+    // «دفعت الإيجار» names the rent; the caller already refused a payment to a different person (`canPayCashflow`).
+    strong = true;
+    total += 3;
   } else if (titleTokens.some((token) => words.has(token) || skeletons.has(skeleton(token)))) {
     total += 1;
   }
@@ -191,42 +242,58 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
  */
 export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[]): MatchDecision {
   const tokens = matchTokens(payment.text);
-  const words = new Set(tokens);
+  const all = readingsOf(tokens);
+  const words = new Set(all);
   const amount = cents(payment.amount);
   if (amount.lte(0)) return { status: "none" };
-  const skeletons = new Set(tokens.map(skeleton));
+  const skeletons = new Set(all.map(skeleton));
+  const fits = (due: OpenDue | undefined) => due?.remaining != null && cents(due.remaining).eq(amount);
   const scored = commitments.map((commitment) => score(commitment, payment, words, skeletons)).filter((item) => item.eligible.length > 0);
-  const signed = scored.filter((item) => item.score > 0 || item.suggested).sort((a, b) => b.score - a.score);
+  // Rule 1: among commitments with an equal sign, the one whose amount is exactly the payment comes first.
+  const signed = scored.filter((item) => item.score > 0 || item.suggested)
+    .map((item) => ({ ...item, nearest: nearestOpen(item.eligible, payment.day)! }))
+    .sort((a, b) => b.score - a.score || Number(fits(b.nearest)) - Number(fits(a.nearest)));
   if (!signed.length) return { status: "none" };
 
   const [top] = signed;
   const count = statedCount(tokens);
   // Several installments at once may run past the ten-day window: they start at the first open one.
   const firstOpen = top.commitment.open.indexOf(top.eligible[0]);
-  const due = count > 1 ? top.commitment.open.slice(firstOpen, firstOpen + count) : top.eligible.slice(0, 1);
+  const due = count > 1 ? top.commitment.open.slice(firstOpen, firstOpen + count) : [top.nearest];
   const allKnown = due.length === count && due.every((item) => item.remaining != null);
   const exact = allKnown && due.reduce((sum, item) => sum.plus(item.remaining!), new Decimal(0)).toDecimalPlaces(2).eq(amount);
   // A debt with no date is repaid in parts: with its very person named, any part up to what is left is certain.
   const debtPart = count === 1 && due[0]?.undated === true && commitmentPersonMatched(top.commitment, payment)
     && due[0].remaining != null && amount.lte(cents(due[0].remaining));
-  // Rule 1: a rival counts when it has a sign of its own; a word every school shares ("مدرسة") is not one.
-  const rivals = signed.slice(1).filter((item) => item.strong || item.score >= 2);
-  if (!rivals.length && top.strong && (exact || debtPart)) {
+  // A bill that varies is paid by whatever it came to this time.
+  const varies = count === 1 && due[0]?.estimated === true && !due[0].undated;
+  // A subscription or bill whose price moved a little: the same thing at its new price.
+  const owed = due[0]?.remaining != null ? cents(due[0].remaining) : null;
+  const moved = count === 1 && !exact && !varies && PRICED_KINDS.has(top.commitment.kind) && owed !== null && owed.gt(0)
+    && amount.minus(owed).abs().lte(owed.times(PRICE_DRIFT));
+  // Rule 1: a rival counts when it has a sign of its own; a word every school shares ("مدرسة") is not one, and a
+  // commitment whose own amount is known and differs does not compete with an exact one.
+  const rivals = signed.slice(1).filter((item) => (item.strong || item.score >= 2)
+    && !(exact && item.nearest.remaining != null && !fits(item.nearest)));
+  if (!rivals.length && top.strong && (exact || debtPart || varies || moved)) {
+    const repinned = varies || moved;
     return {
       status: "linked",
       cashflowId: top.commitment.id,
-      allocations: debtPart
+      allocations: debtPart || repinned
         ? [{ cashflowId: top.commitment.id, dueDay: due[0].dueDay, amount: amount.toNumber() }]
         : due.map((item) => ({ cashflowId: top.commitment.id, dueDay: item.dueDay, amount: item.remaining! })),
+      ...(repinned ? { pin: { dueDay: due[0].dueDay, amount: amount.toNumber() } } : {}),
+      ...(moved ? { priceChange: { from: owed!.toNumber(), to: amount.toNumber() } } : {}),
     };
   }
   // A question only when something points at a commitment: a strong name, or a weaker sign with the amount due.
   const candidates = signed
-    .filter((item) => item.strong || item.score >= 2 || (item.eligible[0].remaining != null && cents(item.eligible[0].remaining).eq(amount)))
+    .filter((item) => item.strong || item.score >= 2 || fits(item.nearest))
     .slice(0, 3);
   if (!candidates.length) return { status: "none" };
   return {
     status: "ask",
-    candidates: candidates.map((item) => ({ cashflowId: item.commitment.id, dueDay: item.eligible[0].dueDay, amount: item.eligible[0].remaining })),
+    candidates: candidates.map((item) => ({ cashflowId: item.commitment.id, dueDay: item.nearest.dueDay, amount: item.nearest.remaining })),
   };
 }

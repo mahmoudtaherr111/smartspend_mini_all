@@ -2294,6 +2294,36 @@ abstract class AppLocalizations {
   /// **'اتحفظ التصنيف، وهنفتكره المرة الجاية.'**
   String get purposeSaved;
 
+  /// No description provided for @cmPriceMoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتحسبت على {title}، والسعر اتغير من {from} لـ {to}.'**
+  String cmPriceMoved(String title, String from, String to);
+
+  /// No description provided for @cmUseNewPrice.
+  ///
+  /// In ar, this message translates to:
+  /// **'خليه السعر الجديد'**
+  String get cmUseNewPrice;
+
+  /// No description provided for @cmPriceUpdated.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتحدّث السعر من الميعاد الجاي. الشهور اللي فاتت زي ما هي.'**
+  String get cmPriceUpdated;
+
+  /// No description provided for @cmWhichCommitment.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدفعة دي ممكن تكون لالتزام من التزاماتك.'**
+  String get cmWhichCommitment;
+
+  /// No description provided for @cmChoose.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار'**
+  String get cmChoose;
+
   /// No description provided for @editTransactionTitle.
   ///
   /// In ar, this message translates to:
