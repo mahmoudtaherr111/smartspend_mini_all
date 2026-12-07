@@ -136,8 +136,22 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
         CaptureSettings(requireContext()).language = language
     }
 
+    override fun updateBaseUrl(baseUrl: String) {
+        val settings = CaptureSettings(requireContext())
+        val trimmed = baseUrl.trim()
+        // Only a connected phone follows the app to its server; a new host takes effect at the next send.
+        if (settings.connected && trimmed.isNotEmpty() && settings.baseUrl != trimmed) {
+            settings.baseUrl = trimmed
+            settings.config = null
+        }
+    }
+
     override fun sendNow() {
-        CaptureScheduler.sendSoon(requireContext())
+        val context = requireContext()
+        CaptureScheduler.sendSoon(context)
+        // The app was opened: a result the phone has not shown yet (a slow reading, a message put back for a while)
+        // is fetched now instead of waiting for the next message.
+        if (CaptureSettings(context).connected) CaptureScheduler.fetchNotices(context)
     }
 
     override suspend fun requestNotificationPermission(): Boolean {

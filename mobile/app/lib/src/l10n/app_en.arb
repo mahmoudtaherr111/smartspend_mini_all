@@ -1238,6 +1238,10 @@
   "captureStateRecorded": "Recorded",
   "captureStateProcessing": "Reading message",
   "captureStateWaiting": "Waiting for more evidence",
+  "captureStateDelayed": "Delayed · we'll finish on our own",
+  "captureStateDelayedUpgrade": "Server updating · we'll finish on our own",
+  "captureStateDelayedBudget": "Reading limit reached · we'll finish later",
+  "captureStateFailed": "Couldn't read it · add it yourself",
   "captureStateHeld": "Held over your plan limit",
   "captureStateRemoved": "Removed",
   "capturePurposeQuestion": "What was this payment for?",
@@ -1684,6 +1688,40 @@
   "iosShortcutsGuideStep3": "3. Choose the SmartSpend bank message action and pass the message text.",
   "iosShortcutsConnectAction": "Connect Shortcuts",
   "iosShortcutsConnectedNotice": "Shortcuts connected on this iPhone.",
+  "iosShortcutsReadyTitle": "Add a shortcut for each word your bank writes",
+  "iosShortcutsReadyStep1": "1. Tap Add, then Add Shortcut.",
+  "iosShortcutsReadyStep2": "2. Open the shortcut in the Shortcuts app and turn on its Automation switch.",
+  "iosShortcutsReadyHint": "If you added a shortcut and bank messages aren't recorded, open it and check that its Automation switch is on.",
+  "iosShortcutWord": "Messages with “{word}”",
+  "@iosShortcutWord": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutSuggested": "Suggested for you",
+  "iosShortcutAdd": "Add",
+  "iosShortcutUpdate": "Update",
+  "iosShortcutOn": "On · last message {when}",
+  "@iosShortcutOn": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutNewer": "There's a newer version of this shortcut. Tap Update and add it in place of the old one.",
+  "iosShortcutOpenFailed": "We couldn't open the shortcut's link. Try again.",
+  "iosShortcutsRunning": "Bank messages are on · last message {when}",
+  "@iosShortcutsRunning": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutsSetupHow": "How to set it up",
   "voicePermissionAllowCta": "Continue",
   "termsSectionUsageTitle": "1. Using the app",
   "termsSectionUsageBody": "By using SmartSpend AI, you agree to these terms and our privacy policy under Egyptian Law 151 of 2020.",

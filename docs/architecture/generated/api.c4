@@ -1430,7 +1430,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 21 procedures.'
+      description 'api/capture-router.ts — 22 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1515,6 +1515,16 @@ model {
         }
       }
       ignored = procedure 'capture.ignored' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
+      iosShortcuts = procedure 'capture.iosShortcuts' {
         #query #authed #uncalled
         technology 'authedProcedure'
         description 'query · authedProcedure · no caller in src/'

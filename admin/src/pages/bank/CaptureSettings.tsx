@@ -1,5 +1,6 @@
 import { Input } from "@admin/kit/input";
 import { Switch } from "@admin/kit/switch";
+import { DEFAULT_IOS_SHORTCUTS, ICLOUD_SHORTCUT_LINK, type IosShortcut } from "@contracts/capture";
 import { SettingsEditor } from "../../ui/SettingsEditor";
 
 type Props = { formData: Record<string, string>; updateField: (key: string, value: string) => void };
@@ -28,6 +29,59 @@ function NumberField({ formData, updateField, name, label, hint, fallback, prefi
       </div>
       <p className="text-xs text-muted-foreground">{hint}</p>
     </div>
+  );
+}
+
+function shortcutsOf(raw: string | undefined): IosShortcut[] {
+  try {
+    const value = raw?.trim() ? JSON.parse(raw) : null;
+    return Array.isArray(value) && value.length ? value : DEFAULT_IOS_SHORTCUTS;
+  } catch {
+    return DEFAULT_IOS_SHORTCUTS;
+  }
+}
+
+/**
+ * The ready-made iPhone shortcuts (decision 0061): one per word a bank writes. The owner builds each shortcut once on
+ * an iPhone with iOS 27 and the store build, shares it as an iCloud link and pastes the link here. A word with no link
+ * shows the manual setup in the app.
+ */
+function IosShortcuts({ formData, updateField }: Props) {
+  const list = shortcutsOf(formData.capture_ios_shortcuts);
+  const save = (next: IosShortcut[]) => updateField("capture_ios_shortcuts", JSON.stringify(next));
+  const change = (index: number, patch: Partial<IosShortcut>) => save(list.map((item, at) => (at === index ? { ...item, ...patch } : item)));
+  return (
+    <section className="space-y-3 rounded-xl border p-4">
+      <h3 className="font-semibold">اختصارات الآيفون الجاهزة</h3>
+      <p className="text-xs text-muted-foreground">
+        لكل كلمة اختصار: اعمله مرة واحدة على آيفون عليه iOS 27 والنسخة الرسمية، وشاركه برابط iCloud والزقه هنا. لما تعدّل
+        الاختصار وتشاركه تاني، زوّد رقم النسخة عشان الموبايلات تعرف إن فيه أحدث. الكلمة اللي من غير رابط بتظهر في التطبيق
+        بالطريقة اليدوية.
+      </p>
+      <ul className="divide-y">
+        {list.map((item, index) => {
+          const badLink = !!item.url && !ICLOUD_SHORTCUT_LINK.test(item.url);
+          return (
+            <li key={index} className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[6rem_1fr_5rem_auto] sm:items-center">
+              <Input aria-label="الكلمة" value={item.word} onChange={(e) => change(index, { word: e.target.value })} />
+              <div className="space-y-1">
+                <Input aria-label={`رابط اختصار ${item.word}`} dir="ltr" placeholder="https://www.icloud.com/shortcuts/…" value={item.url ?? ""}
+                  onChange={(e) => change(index, { url: e.target.value.trim() || null })} />
+                {badLink && <p className="text-xs text-destructive">ده مش رابط iCloud لاختصار، والتطبيق هيتجاهله.</p>}
+              </div>
+              <Input aria-label={`نسخة اختصار ${item.word}`} dir="ltr" inputMode="numeric" value={String(item.version)}
+                onChange={(e) => change(index, { version: Math.max(1, Number.parseInt(e.target.value.replace(/\D/g, ""), 10) || 1) })} />
+              <label className="flex items-center gap-2 text-xs">
+                <Switch checked={item.common} aria-label={`${item.word} الأكثر استخدامًا`} onCheckedChange={(common) => change(index, { common })} />
+                الأكثر استخدامًا
+              </label>
+              <Input className="sm:col-span-4" aria-label={`بنوك ${item.word}`} dir="ltr" placeholder="cib, nbe (البنوك اللي بتكتب الكلمة دي)" value={item.sources.join(", ")}
+                onChange={(e) => change(index, { sources: e.target.value.split(",").map((slug) => slug.trim()).filter(Boolean) })} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -64,6 +118,8 @@ export function CaptureSettings() {
             <NumberField {...props} name="capture_ai_daily_cost_cap_usd" fallback="50" prefix="$" label="سقف تكلفة القراية في اليوم" hint="لكل المستخدمين مع بعض. بعده الرسايل بتستنى لبكره، ومابتضيعش. لازم أكبر من صفر." />
             <NumberField {...props} name="capture_ai_concurrency" fallback="64" label="قرايات في نفس الوقت" hint="أقصى عدد نداءات للموديل شغالة مع بعض." />
           </section>
+
+          <IosShortcuts {...props} />
 
           <section className="space-y-3 rounded-xl border p-4">
             <h3 className="font-semibold">لمين</h3>

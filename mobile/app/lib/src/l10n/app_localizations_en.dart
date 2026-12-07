@@ -4132,6 +4132,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureStateWaiting => 'Waiting for more evidence';
 
   @override
+  String get captureStateDelayed => 'Delayed · we\'ll finish on our own';
+
+  @override
+  String get captureStateDelayedUpgrade =>
+      'Server updating · we\'ll finish on our own';
+
+  @override
+  String get captureStateDelayedBudget =>
+      'Reading limit reached · we\'ll finish later';
+
+  @override
+  String get captureStateFailed => 'Couldn\'t read it · add it yourself';
+
+  @override
   String get captureStateHeld => 'Held over your plan limit';
 
   @override
@@ -5608,6 +5622,56 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get iosShortcutsConnectedNotice =>
       'Shortcuts connected on this iPhone.';
+
+  @override
+  String get iosShortcutsReadyTitle =>
+      'Add a shortcut for each word your bank writes';
+
+  @override
+  String get iosShortcutsReadyStep1 => '1. Tap Add, then Add Shortcut.';
+
+  @override
+  String get iosShortcutsReadyStep2 =>
+      '2. Open the shortcut in the Shortcuts app and turn on its Automation switch.';
+
+  @override
+  String get iosShortcutsReadyHint =>
+      'If you added a shortcut and bank messages aren\'t recorded, open it and check that its Automation switch is on.';
+
+  @override
+  String iosShortcutWord(String word) {
+    return 'Messages with “$word”';
+  }
+
+  @override
+  String get iosShortcutSuggested => 'Suggested for you';
+
+  @override
+  String get iosShortcutAdd => 'Add';
+
+  @override
+  String get iosShortcutUpdate => 'Update';
+
+  @override
+  String iosShortcutOn(String when) {
+    return 'On · last message $when';
+  }
+
+  @override
+  String get iosShortcutNewer =>
+      'There\'s a newer version of this shortcut. Tap Update and add it in place of the old one.';
+
+  @override
+  String get iosShortcutOpenFailed =>
+      'We couldn\'t open the shortcut\'s link. Try again.';
+
+  @override
+  String iosShortcutsRunning(String when) {
+    return 'Bank messages are on · last message $when';
+  }
+
+  @override
+  String get iosShortcutsSetupHow => 'How to set it up';
 
   @override
   String get voicePermissionAllowCta => 'Continue';

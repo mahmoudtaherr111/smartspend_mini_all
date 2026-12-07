@@ -249,10 +249,51 @@ final class CaptureDeviceRow {
 }
 
 /// The capture procedures the app calls (`api/capture-router.ts`, decision 0028).
+/// One ready-made iPhone shortcut (`capture.iosShortcuts`, decision 0061): the word its automation looks for in a
+/// message, its iCloud link (null until the owner publishes it), its version, and whether this person likely needs
+/// it.
+final class IosShortcut {
+  const IosShortcut({
+    required this.word,
+    required this.url,
+    required this.version,
+    required this.common,
+    required this.suggested,
+  });
+  factory IosShortcut.fromJson(Map<String, Object?> json) => IosShortcut(
+    word: json['word'] as String? ?? '',
+    url: switch (json['url']) {
+      final String url when url.startsWith('https://www.icloud.com/') =>
+        Uri.tryParse(url),
+      _ => null,
+    },
+    version: (json['version'] as num?)?.toInt() ?? 1,
+    common: json['common'] == true,
+    suggested: json['suggested'] == true,
+  );
+
+  final String word;
+  final Uri? url;
+  final int version;
+  final bool common;
+  final bool suggested;
+}
+
 class CaptureApi {
   CaptureApi(this._client);
 
   final TrpcClient _client;
+
+  /// The ready-made iPhone shortcuts, the ones this person's banks need first.
+  Future<List<IosShortcut>> iosShortcuts() async {
+    final data = await _client.query(Procedures.capture.iosShortcuts);
+    final list = data is Map<String, Object?> ? data['shortcuts'] : null;
+    return [
+      if (list is List<Object?>)
+        for (final item in list)
+          if (item is Map<String, Object?>) IosShortcut.fromJson(item),
+    ].where((item) => item.word.isNotEmpty).toList();
+  }
 
   Future<CaptureServerStatus> status() async {
     final data = await _client.query(Procedures.capture.status);

@@ -22,6 +22,8 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     static let lastCaptureAt = "smartspend.capture.lastCaptureAt"
     static let lastUploadAt = "smartspend.capture.lastUploadAt"
     static let lastError = "smartspend.capture.lastError"
+    static let shortcutRuns = "smartspend.capture.shortcutRuns"
+    static let shortcutVersions = "smartspend.capture.shortcutVersions"
   }
 
   private let uploadQueue = DispatchQueue(label: "com.smartspend.bank_capture.ios.upload")
@@ -67,8 +69,21 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
       lastUploadAt: lastUploadAt,
       lastError: lastError,
       smsSupported: false,
-      smsAccess: .notGranted
+      smsAccess: .notGranted,
+      shortcutRuns: Self.intMap(defaults.dictionary(forKey: StorageKeys.shortcutRuns)),
+      shortcutVersions: Self.intMap(defaults.dictionary(forKey: StorageKeys.shortcutVersions)),
+      iosMajorVersion: Int64(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     )
+  }
+
+  /// What the App Intent wrote ([word: number]), as the Dart side reads it.
+  private static func intMap(_ value: [String: Any]?) -> [String: Int64]? {
+    guard let value else { return nil }
+    var map: [String: Int64] = [:]
+    for (key, item) in value {
+      if let number = item as? NSNumber { map[key] = number.int64Value }
+    }
+    return map
   }
 
   func openAccessSettings() throws {
@@ -121,12 +136,25 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
     defaults.removeObject(forKey: StorageKeys.lastCaptureAt)
     defaults.removeObject(forKey: StorageKeys.lastUploadAt)
     defaults.removeObject(forKey: StorageKeys.lastError)
+    // The automations stay in the Shortcuts app, but what they proved belonged to this connection.
+    defaults.removeObject(forKey: StorageKeys.shortcutRuns)
+    defaults.removeObject(forKey: StorageKeys.shortcutVersions)
     // A message the App Intent kept for the app belongs to the account that is leaving (signing out calls this).
     CaptureSharedStore.clearHandoff()
   }
 
   func setLanguage(language: String) throws {
     sharedDefaults().set(language == "en" ? "en" : "ar", forKey: StorageKeys.language)
+  }
+
+  func updateBaseUrl(baseUrl: String) throws {
+    let defaults = sharedDefaults()
+    let trimmed = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Only a connected phone follows the app to its server (a test server's new host); the shortcut reads it per run.
+    guard readDeviceToken() != nil, !trimmed.isEmpty,
+          let current = defaults.string(forKey: StorageKeys.baseUrl), !current.isEmpty, current != trimmed
+    else { return }
+    defaults.set(trimmed, forKey: StorageKeys.baseUrl)
   }
 
   func sendNow() throws {

@@ -76,6 +76,8 @@ void _phoneScreen(WidgetTester tester) {
 }
 
 void main() {
+  iPhoneShortcutTests();
+
   testWidgets(
     'turning capture on records consent, registers this phone and hands the token to the native side',
     (tester) async {
@@ -624,6 +626,93 @@ void main() {
         hasLength(1),
       );
       expect(app.bankCapture.disconnects, 2);
+    });
+  });
+}
+
+void _iPhone(TestApp app, {int ios = 27, Map<String, int>? runs}) {
+  app.bankCapture
+    ..method = CaptureMethod.shortcutsAutomation
+    ..access = CaptureAccess.unknown
+    ..iosMajorVersion = ios
+    ..shortcutRuns = runs
+    ..setup = CaptureSetup(
+      baseUrl: 'http://localhost:3000',
+      deviceToken: 'cap_device-token',
+      ownerKey: 'local:42',
+      language: 'ar',
+    );
+}
+
+FakeApi _iPhoneApi() => _api()
+  ..answer(
+    'capture.iosShortcuts',
+    (_) => {
+      'published': true,
+      'shortcuts': [
+        {
+          'word': 'جم',
+          'url': 'https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef',
+          'version': 1,
+          'common': true,
+          'suggested': true,
+        },
+        {
+          'word': 'ج.م',
+          'url': null,
+          'version': 1,
+          'common': false,
+          'suggested': false,
+        },
+      ],
+    },
+  );
+
+void iPhoneShortcutTests() {
+  group('the ready-made iPhone shortcuts (decision 0061)', () {
+    testWidgets('offers the two steps and a row per published word on iOS 27', (
+      tester,
+    ) async {
+      _phoneScreen(tester);
+      final app = TestApp(token: 'session-token', api: _iPhoneApi());
+      _iPhone(app);
+      await app.pump(tester);
+      await _openMore(tester);
+
+      expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsOneWidget);
+      expect(find.text('رسايل فيها «جم»'), findsOneWidget);
+      expect(find.text('مقترحة ليك'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'ضيف'), findsOneWidget);
+      // A word with no published link is left to the manual steps, not offered as a broken button.
+      expect(find.text('رسايل فيها «ج.م»'), findsNothing);
+      expect(find.text('إعداد اختصارات آيفون'), findsNothing);
+    });
+
+    testWidgets(
+      'shows the word as on once its shortcut ran, and folds the steps away',
+      (tester) async {
+        _phoneScreen(tester);
+        final app = TestApp(token: 'session-token', api: _iPhoneApi());
+        _iPhone(app, runs: {'جم': DateTime.now().millisecondsSinceEpoch});
+        await app.pump(tester);
+        await _openMore(tester);
+
+        expect(find.textContaining('رسايل البنك شغّالة'), findsOneWidget);
+        expect(find.text('شغّالة'), findsOneWidget);
+        expect(find.text('طريقة الإعداد'), findsOneWidget);
+        expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsNothing);
+      },
+    );
+
+    testWidgets('keeps the manual steps before iOS 27', (tester) async {
+      _phoneScreen(tester);
+      final app = TestApp(token: 'session-token', api: _iPhoneApi());
+      _iPhone(app, ios: 26);
+      await app.pump(tester);
+      await _openMore(tester);
+
+      expect(find.text('إعداد اختصارات آيفون'), findsOneWidget);
+      expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsNothing);
     });
   });
 }

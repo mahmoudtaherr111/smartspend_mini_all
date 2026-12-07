@@ -221,6 +221,13 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
   /// This build declares SMS reading (the SMS build only), and whether the person allowed it.
   var smsSupported: Bool? = nil
   var smsAccess: CaptureAccess? = nil
+  /// iOS: when each ready-made shortcut last ran, by the word its automation looks for (milliseconds since the
+  /// epoch). A run proves that word's automation is on; iOS tells no app otherwise. Null on Android.
+  var shortcutRuns: [String: Int64]? = nil
+  /// iOS: the shortcut version each word last ran with, to offer a newer link. Null on Android.
+  var shortcutVersions: [String: Int64]? = nil
+  /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
+  var iosMajorVersion: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -235,6 +242,9 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     let lastError: String? = nilOrValue(pigeonVar_list[7])
     let smsSupported: Bool? = nilOrValue(pigeonVar_list[8])
     let smsAccess: CaptureAccess? = nilOrValue(pigeonVar_list[9])
+    let shortcutRuns: [String: Int64]? = nilOrValue(pigeonVar_list[10])
+    let shortcutVersions: [String: Int64]? = nilOrValue(pigeonVar_list[11])
+    let iosMajorVersion: Int64? = nilOrValue(pigeonVar_list[12])
 
     return CaptureStatus(
       method: method,
@@ -246,7 +256,10 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
       lastUploadAt: lastUploadAt,
       lastError: lastError,
       smsSupported: smsSupported,
-      smsAccess: smsAccess
+      smsAccess: smsAccess,
+      shortcutRuns: shortcutRuns,
+      shortcutVersions: shortcutVersions,
+      iosMajorVersion: iosMajorVersion
     )
   }
   func toList() -> [Any?] {
@@ -261,13 +274,16 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
       lastError,
       smsSupported,
       smsAccess,
+      shortcutRuns,
+      shortcutVersions,
+      iosMajorVersion,
     ]
   }
   static func == (lhs: CaptureStatus, rhs: CaptureStatus) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess)
+    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutRuns, rhs.shortcutRuns) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutVersions, rhs.shortcutVersions) && BankCaptureApiPigeonInternal.deepEquals(lhs.iosMajorVersion, rhs.iosMajorVersion)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -282,10 +298,13 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     BankCaptureApiPigeonInternal.deepHash(value: lastError, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: smsSupported, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: smsAccess, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: shortcutRuns, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: shortcutVersions, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: iosMajorVersion, hasher: &hasher)
   }
 
   public var description: String {
-    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)))"
+    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)), shortcutRuns: \(String(describing: shortcutRuns)), shortcutVersions: \(String(describing: shortcutVersions)), iosMajorVersion: \(String(describing: iosMajorVersion)))"
   }
 }
 
@@ -417,6 +436,9 @@ protocol BankCaptureHostApi {
   func disconnect() throws
   /// The interface language changed.
   func setLanguage(language: String) throws
+  /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
+  /// nothing while capture is not connected.
+  func updateBaseUrl(baseUrl: String) throws
   /// Sends what is waiting now.
   func sendNow() throws
   /// Asks for permission to show notifications (Android 13 and newer). True when the app may show them.
@@ -507,6 +529,23 @@ class BankCaptureHostApiSetup {
       }
     } else {
       setLanguageChannel.setMessageHandler(nil)
+    }
+    /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
+    /// nothing while capture is not connected.
+    let updateBaseUrlChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.updateBaseUrl\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      updateBaseUrlChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let baseUrlArg = args[0] as! String
+        do {
+          try api.updateBaseUrl(baseUrl: baseUrlArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      updateBaseUrlChannel.setMessageHandler(nil)
     }
     /// Sends what is waiting now.
     let sendNowChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.sendNow\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

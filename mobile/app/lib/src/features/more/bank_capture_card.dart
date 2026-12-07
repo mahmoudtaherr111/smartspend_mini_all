@@ -10,6 +10,7 @@ import '../capture/capture_api.dart';
 import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
 import '../capture/capture_settings_screen.dart';
+import 'ios_shortcut_setup.dart';
 
 /// Bank and wallet message capture on this phone (decision 0028): turning it on (consent, a device token, the
 /// native side connected), the notification access it still needs, and once it runs, what waits to be sent and the
@@ -135,8 +136,10 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
     final server = ref.watch(captureServerStatusProvider).value;
     final needsRenewal =
         server?.automatic == true && (!server!.consented || !server.aiReading);
+    // An iPhone is "on" once a shortcut has run: iOS tells no app whether an automation exists.
+    final shortcutRan = status.shortcutRuns?.isNotEmpty ?? false;
     final running =
-        status.connected && (android ? granted : true) && !needsRenewal;
+        status.connected && (android ? granted : shortcutRan) && !needsRenewal;
     final muted = textTheme.bodyMedium?.copyWith(color: colors.mutedForeground);
 
     return Column(
@@ -150,7 +153,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
                 style: textTheme.titleMedium,
               ),
             ),
-            if (status.access != CaptureAccess.unknown)
+            if (status.access != CaptureAccess.unknown || status.connected)
               Text(
                 running ? l10n.captureOn : l10n.captureOff,
                 style: textTheme.labelLarge?.copyWith(
@@ -173,16 +176,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         ),
         if (!android) ...[
           const SizedBox(height: SmartSpendSpacing.md),
-          Text(l10n.iosShortcutsGuideTitle, style: textTheme.titleSmall),
-          const SizedBox(height: SmartSpendSpacing.xs),
-          Text(l10n.iosShortcutsGuideIntro, style: muted),
-          const SizedBox(height: SmartSpendSpacing.xs),
-          Text(l10n.iosShortcutsGuideStep1, style: textTheme.bodySmall),
-          const SizedBox(height: SmartSpendSpacing.xs),
-          Text(l10n.iosShortcutsGuideStep2, style: textTheme.bodySmall),
-          const SizedBox(height: SmartSpendSpacing.xs),
-          Text(l10n.iosShortcutsGuideStep3, style: textTheme.bodySmall),
-          const SizedBox(height: SmartSpendSpacing.md),
+          // First the app is connected (the consent and this phone's token); then the shortcuts, which need it.
           if (!status.connected || needsRenewal) ...[
             if (needsRenewal && status.connected)
               Text(l10n.captureRenewConsent),
@@ -195,16 +189,15 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
               busy: _busy,
               onPressed: () => _start(isIos: true),
             ),
-            const SizedBox(height: SmartSpendSpacing.sm),
-          ],
-          SmartSpendButton(
-            label: l10n.captureOpenShortcuts,
-            variant: (!status.connected || needsRenewal)
-                ? ButtonVariant.secondary
-                : ButtonVariant.primary,
-            onPressed: () => ref.read(bankCaptureProvider).openAccessSettings(),
-          ),
-          if (status.connected && !needsRenewal) ...[
+          ] else ...[
+            IosShortcutSetup(status: status),
+            if (status.lastError == 'offline')
+              Text(l10n.captureOffline, style: muted),
+            if (status.lastError == 'update_required')
+              Text(
+                l10n.captureUpdateRequired,
+                style: textTheme.bodyMedium?.copyWith(color: colors.warning),
+              ),
             const SizedBox(height: SmartSpendSpacing.sm),
             Text(l10n.captureWaiting(status.waiting), style: muted),
             const _UsageLines(),

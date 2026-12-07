@@ -248,7 +248,16 @@ data class CaptureStatus (
   val lastError: String? = null,
   /** This build declares SMS reading (the SMS build only), and whether the person allowed it. */
   val smsSupported: Boolean? = null,
-  val smsAccess: CaptureAccess? = null
+  val smsAccess: CaptureAccess? = null,
+  /**
+   * iOS: when each ready-made shortcut last ran, by the word its automation looks for (milliseconds since the
+   * epoch). A run proves that word's automation is on; iOS tells no app otherwise. Null on Android.
+   */
+  val shortcutRuns: Map<String, Long>? = null,
+  /** iOS: the shortcut version each word last ran with, to offer a newer link. Null on Android. */
+  val shortcutVersions: Map<String, Long>? = null,
+  /** iOS: the system's major version (27 can add a shortcut with its automation). Null on Android. */
+  val iosMajorVersion: Long? = null
 )
  {
   companion object {
@@ -263,7 +272,10 @@ data class CaptureStatus (
       val lastError = pigeonVar_list[7] as String?
       val smsSupported = pigeonVar_list[8] as Boolean?
       val smsAccess = pigeonVar_list[9] as CaptureAccess?
-      return CaptureStatus(method, access, connected, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess)
+      val shortcutRuns = pigeonVar_list[10] as Map<String, Long>?
+      val shortcutVersions = pigeonVar_list[11] as Map<String, Long>?
+      val iosMajorVersion = pigeonVar_list[12] as Long?
+      return CaptureStatus(method, access, connected, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess, shortcutRuns, shortcutVersions, iosMajorVersion)
     }
   }
   fun toList(): List<Any?> {
@@ -278,6 +290,9 @@ data class CaptureStatus (
       lastError,
       smsSupported,
       smsAccess,
+      shortcutRuns,
+      shortcutVersions,
+      iosMajorVersion,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -288,7 +303,7 @@ data class CaptureStatus (
       return true
     }
     val other = other as CaptureStatus
-    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess)
+    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutRuns, other.shortcutRuns) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutVersions, other.shortcutVersions) && BankCaptureApiPigeonUtils.deepEquals(this.iosMajorVersion, other.iosMajorVersion)
   }
 
   override fun hashCode(): Int {
@@ -303,10 +318,13 @@ data class CaptureStatus (
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.lastError)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.smsSupported)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.smsAccess)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.shortcutRuns)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.shortcutVersions)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.iosMajorVersion)
     return result
   }
   override fun toString(): String {
-    return "CaptureStatus(method=$method, access=$access, connected=$connected, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess)"
+    return "CaptureStatus(method=$method, access=$access, connected=$connected, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess, shortcutRuns=$shortcutRuns, shortcutVersions=$shortcutVersions, iosMajorVersion=$iosMajorVersion)"
   }
 }
 
@@ -430,6 +448,11 @@ interface BankCaptureHostApi {
   fun disconnect()
   /** The interface language changed. */
   fun setLanguage(language: String)
+  /**
+   * The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
+   * nothing while capture is not connected.
+   */
+  fun updateBaseUrl(baseUrl: String)
   /** Sends what is waiting now. */
   fun sendNow()
   /** Asks for permission to show notifications (Android 13 and newer). True when the app may show them. */
@@ -524,6 +547,24 @@ interface BankCaptureHostApi {
             val languageArg = args[0] as String
             val wrapped: List<Any?> = try {
               api.setLanguage(languageArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              BankCaptureApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.updateBaseUrl$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val baseUrlArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.updateBaseUrl(baseUrlArg)
               listOf(null)
             } catch (exception: Throwable) {
               BankCaptureApiPigeonUtils.wrapError(exception)

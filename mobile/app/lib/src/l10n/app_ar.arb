@@ -2340,6 +2340,10 @@
   "captureStateRecorded": "اتسجلت",
   "captureStateProcessing": "بنقرأ الرسالة",
   "captureStateWaiting": "منتظرين بيانات تكمل العملية",
+  "captureStateDelayed": "اتأخرت · هنكمّل لوحدنا",
+  "captureStateDelayedUpgrade": "السيرفر بيتحدّث · هنكمّل لوحدنا",
+  "captureStateDelayedBudget": "قراية الرسايل وصلت حدها · هنكمّل بعدين",
+  "captureStateFailed": "ماقدرناش نقراها · سجّلها بإيدك",
   "captureStateHeld": "محجوزة بسبب حد الباقة",
   "captureStateRemoved": "اتشالت",
   "capturePurposeQuestion": "تحب تحدد كانت في إيه؟",
@@ -3149,6 +3153,40 @@
   "iosShortcutsGuideStep3": "3. اختار إجراء SmartSpend لتسجيل رسالة البنك ومرّر نص الرسالة.",
   "iosShortcutsConnectAction": "وصّل الاختصارات",
   "iosShortcutsConnectedNotice": "اتوصّل تطبيق الاختصارات بالموبايل ده.",
+  "iosShortcutsReadyTitle": "ضيف اختصار لكل كلمة بنكك بيكتبها",
+  "iosShortcutsReadyStep1": "1. دوس «ضيف»، وبعدين Add Shortcut.",
+  "iosShortcutsReadyStep2": "2. افتح الاختصار في تطبيق الاختصارات، وشغّل مفتاح Automation.",
+  "iosShortcutsReadyHint": "لو ضفت اختصار ورسايل البنك مابتتسجلش، افتحه واتأكد إن مفتاح Automation شغّال.",
+  "iosShortcutWord": "رسايل فيها «{word}»",
+  "@iosShortcutWord": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutSuggested": "مقترحة ليك",
+  "iosShortcutAdd": "ضيف",
+  "iosShortcutUpdate": "حدّث",
+  "iosShortcutOn": "شغّالة · آخر رسالة {when}",
+  "@iosShortcutOn": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutNewer": "فيه نسخة أحدث من الاختصار ده. دوس «حدّث» وضيفها مكان القديمة.",
+  "iosShortcutOpenFailed": "ماقدرناش نفتح رابط الاختصار. جرّب تاني.",
+  "iosShortcutsRunning": "رسايل البنك شغّالة · آخر رسالة {when}",
+  "@iosShortcutsRunning": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "iosShortcutsSetupHow": "طريقة الإعداد",
   "voicePermissionAllowCta": "متابعة",
   "termsSectionUsageTitle": "1. استخدام التطبيق",
   "termsSectionUsageBody": "باستخدامك SmartSpend AI بتوافق على الشروط دي وسياسة الخصوصية المطبقة في مصر وفقًا للقانون رقم 151 لسنة 2020.",

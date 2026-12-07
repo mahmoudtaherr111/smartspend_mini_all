@@ -7172,6 +7172,30 @@ abstract class AppLocalizations {
   /// **'منتظرين بيانات تكمل العملية'**
   String get captureStateWaiting;
 
+  /// No description provided for @captureStateDelayed.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتأخرت · هنكمّل لوحدنا'**
+  String get captureStateDelayed;
+
+  /// No description provided for @captureStateDelayedUpgrade.
+  ///
+  /// In ar, this message translates to:
+  /// **'السيرفر بيتحدّث · هنكمّل لوحدنا'**
+  String get captureStateDelayedUpgrade;
+
+  /// No description provided for @captureStateDelayedBudget.
+  ///
+  /// In ar, this message translates to:
+  /// **'قراية الرسايل وصلت حدها · هنكمّل بعدين'**
+  String get captureStateDelayedBudget;
+
+  /// No description provided for @captureStateFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نقراها · سجّلها بإيدك'**
+  String get captureStateFailed;
+
   /// No description provided for @captureStateHeld.
   ///
   /// In ar, this message translates to:
@@ -9811,6 +9835,84 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اتوصّل تطبيق الاختصارات بالموبايل ده.'**
   String get iosShortcutsConnectedNotice;
+
+  /// No description provided for @iosShortcutsReadyTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف اختصار لكل كلمة بنكك بيكتبها'**
+  String get iosShortcutsReadyTitle;
+
+  /// No description provided for @iosShortcutsReadyStep1.
+  ///
+  /// In ar, this message translates to:
+  /// **'1. دوس «ضيف»، وبعدين Add Shortcut.'**
+  String get iosShortcutsReadyStep1;
+
+  /// No description provided for @iosShortcutsReadyStep2.
+  ///
+  /// In ar, this message translates to:
+  /// **'2. افتح الاختصار في تطبيق الاختصارات، وشغّل مفتاح Automation.'**
+  String get iosShortcutsReadyStep2;
+
+  /// No description provided for @iosShortcutsReadyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو ضفت اختصار ورسايل البنك مابتتسجلش، افتحه واتأكد إن مفتاح Automation شغّال.'**
+  String get iosShortcutsReadyHint;
+
+  /// No description provided for @iosShortcutWord.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل فيها «{word}»'**
+  String iosShortcutWord(String word);
+
+  /// No description provided for @iosShortcutSuggested.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقترحة ليك'**
+  String get iosShortcutSuggested;
+
+  /// No description provided for @iosShortcutAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف'**
+  String get iosShortcutAdd;
+
+  /// No description provided for @iosShortcutUpdate.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث'**
+  String get iosShortcutUpdate;
+
+  /// No description provided for @iosShortcutOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّالة · آخر رسالة {when}'**
+  String iosShortcutOn(String when);
+
+  /// No description provided for @iosShortcutNewer.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه نسخة أحدث من الاختصار ده. دوس «حدّث» وضيفها مكان القديمة.'**
+  String get iosShortcutNewer;
+
+  /// No description provided for @iosShortcutOpenFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نفتح رابط الاختصار. جرّب تاني.'**
+  String get iosShortcutOpenFailed;
+
+  /// No description provided for @iosShortcutsRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك شغّالة · آخر رسالة {when}'**
+  String iosShortcutsRunning(String when);
+
+  /// No description provided for @iosShortcutsSetupHow.
+  ///
+  /// In ar, this message translates to:
+  /// **'طريقة الإعداد'**
+  String get iosShortcutsSetupHow;
 
   /// No description provided for @voicePermissionAllowCta.
   ///

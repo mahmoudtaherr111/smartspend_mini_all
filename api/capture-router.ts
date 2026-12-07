@@ -27,6 +27,7 @@ import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
 import { captureActivity } from "./lib/capture/activity";
 import { nudgeCaptureJobs } from "./lib/capture/ai-queue";
+import { iosShortcutsFor } from "./lib/capture/ios-shortcuts";
 import { answerPurposeQuestion, nextPurposeQuestion } from "./lib/capture/questions";
 import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
 
@@ -46,6 +47,8 @@ export const captureRouter = router({
     await nudgeCaptureJobs(ownerOf(ctx));
     return captureActivity(ownerOf(ctx), input?.limit);
   }),
+  // The ready-made iPhone shortcuts, the ones this person's banks need first (decision 0061).
+  iosShortcuts: authedProcedure.query(({ ctx }) => iosShortcutsFor(ownerOf(ctx))),
   walletKind: authedProcedure.input(z.object({ walletId: z.number().int().positive() })).query(({ ctx, input }) => walletBalanceKind(ownerOf(ctx), input.walletId)),
   setWalletKind: authedProcedure.input(z.object({ walletId: z.number().int().positive(), kind: z.enum(CAPTURE_WALLET_KINDS) })).mutation(async ({ ctx, input }) => {
     await setWalletBalanceKind(ownerOf(ctx), input.walletId, input.kind);

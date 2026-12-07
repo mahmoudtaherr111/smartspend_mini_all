@@ -10,6 +10,7 @@ final class CaptureActivityItem {
     this.expenseId,
     this.amount,
     this.canUndo = false,
+    this.reason,
   });
   factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
       CaptureActivityItem(
@@ -19,6 +20,7 @@ final class CaptureActivityItem {
         expenseId: (json['expenseId'] as num?)?.toInt(),
         amount: readAmount(json['amountEgp']),
         canUndo: json['canUndo'] == true,
+        reason: json['reason'] as String?,
       );
   final String key;
   final String state;
@@ -26,6 +28,9 @@ final class CaptureActivityItem {
   final int? expenseId;
   final num? amount;
   final bool canUndo;
+
+  /// Why a message waits or stopped, for `delayed` and `failed` (`captureJobOutcome` on the server).
+  final String? reason;
 }
 
 final class PurposeCategory {

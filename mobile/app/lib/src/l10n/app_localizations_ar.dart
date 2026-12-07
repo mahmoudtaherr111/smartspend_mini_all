@@ -4088,6 +4088,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureStateWaiting => 'منتظرين بيانات تكمل العملية';
 
   @override
+  String get captureStateDelayed => 'اتأخرت · هنكمّل لوحدنا';
+
+  @override
+  String get captureStateDelayedUpgrade => 'السيرفر بيتحدّث · هنكمّل لوحدنا';
+
+  @override
+  String get captureStateDelayedBudget =>
+      'قراية الرسايل وصلت حدها · هنكمّل بعدين';
+
+  @override
+  String get captureStateFailed => 'ماقدرناش نقراها · سجّلها بإيدك';
+
+  @override
   String get captureStateHeld => 'محجوزة بسبب حد الباقة';
 
   @override
@@ -5561,6 +5574,54 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get iosShortcutsConnectedNotice =>
       'اتوصّل تطبيق الاختصارات بالموبايل ده.';
+
+  @override
+  String get iosShortcutsReadyTitle => 'ضيف اختصار لكل كلمة بنكك بيكتبها';
+
+  @override
+  String get iosShortcutsReadyStep1 => '1. دوس «ضيف»، وبعدين Add Shortcut.';
+
+  @override
+  String get iosShortcutsReadyStep2 =>
+      '2. افتح الاختصار في تطبيق الاختصارات، وشغّل مفتاح Automation.';
+
+  @override
+  String get iosShortcutsReadyHint =>
+      'لو ضفت اختصار ورسايل البنك مابتتسجلش، افتحه واتأكد إن مفتاح Automation شغّال.';
+
+  @override
+  String iosShortcutWord(String word) {
+    return 'رسايل فيها «$word»';
+  }
+
+  @override
+  String get iosShortcutSuggested => 'مقترحة ليك';
+
+  @override
+  String get iosShortcutAdd => 'ضيف';
+
+  @override
+  String get iosShortcutUpdate => 'حدّث';
+
+  @override
+  String iosShortcutOn(String when) {
+    return 'شغّالة · آخر رسالة $when';
+  }
+
+  @override
+  String get iosShortcutNewer =>
+      'فيه نسخة أحدث من الاختصار ده. دوس «حدّث» وضيفها مكان القديمة.';
+
+  @override
+  String get iosShortcutOpenFailed => 'ماقدرناش نفتح رابط الاختصار. جرّب تاني.';
+
+  @override
+  String iosShortcutsRunning(String when) {
+    return 'رسايل البنك شغّالة · آخر رسالة $when';
+  }
+
+  @override
+  String get iosShortcutsSetupHow => 'طريقة الإعداد';
 
   @override
   String get voicePermissionAllowCta => 'متابعة';

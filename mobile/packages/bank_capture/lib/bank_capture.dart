@@ -33,6 +33,10 @@ class BankCapture {
   /// The interface language changed: the notices follow it.
   Future<void> setLanguage(String language) => _hostApi.setLanguage(language);
 
+  /// The API's origin changed (a test server's new host): what the phone sends goes there from now on. Does nothing
+  /// while capture is not connected.
+  Future<void> updateBaseUrl(String baseUrl) => _hostApi.updateBaseUrl(baseUrl);
+
   /// Sends what is waiting now.
   Future<void> sendNow() => _hostApi.sendNow();
 

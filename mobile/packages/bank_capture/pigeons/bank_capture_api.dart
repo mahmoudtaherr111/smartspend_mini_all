@@ -65,6 +65,16 @@ class CaptureStatus {
   /// This build declares SMS reading (the SMS build only), and whether the person allowed it.
   bool? smsSupported;
   CaptureAccess? smsAccess;
+
+  /// iOS: when each ready-made shortcut last ran, by the word its automation looks for (milliseconds since the
+  /// epoch). A run proves that word's automation is on; iOS tells no app otherwise. Null on Android.
+  Map<String, int>? shortcutRuns;
+
+  /// iOS: the shortcut version each word last ran with, to offer a newer link. Null on Android.
+  Map<String, int>? shortcutVersions;
+
+  /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
+  int? iosMajorVersion;
 }
 
 /// What the native side needs to send signals on its own, while the app is closed.
@@ -105,6 +115,10 @@ abstract class BankCaptureHostApi {
 
   /// The interface language changed.
   void setLanguage(String language);
+
+  /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
+  /// nothing while capture is not connected.
+  void updateBaseUrl(String baseUrl);
 
   /// Sends what is waiting now.
   void sendNow();

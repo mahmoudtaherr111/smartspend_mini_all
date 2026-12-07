@@ -41,7 +41,9 @@ void main() {
       );
     }
     expect(_read(_intent), contains('CaptureSharedStore.enqueue('));
-    expect(_read(_intent), contains('CaptureSharedStore.storeHandoff('));
+    // A bank SMS waits for capture to connect and goes the capture way; it is never handed to the typed-entry
+    // reader, which would cost a bigger model call and lose all but the newest message.
+    expect(_read(_intent), isNot(contains('CaptureSharedStore.storeHandoff(')));
     expect(_read(_bridge), contains('CaptureSharedStore.takeHandoff()'));
   });
 

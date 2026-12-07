@@ -15,7 +15,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | --- | --- | --- |
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Sends a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
-| Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, shows the server's notice as its answer, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
+| Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
+| Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/more/ios_shortcut_setup.dart` | One shortcut per word a bank writes, added from its iCloud link in two steps on iOS 27 ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md)); each word shows «شغّالة» once its shortcut ran; the manual steps before iOS 27 |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
@@ -42,12 +43,15 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    Shortcuts automation runs `RecordBankMessageIntent` with the SMS (channel `shortcut`), which sends it at once.
    What the server did not take then (no network, capture closed, a server error) waits in `CaptureSharedStore`
    (`mobile/packages/bank_capture/ios/`): files excluded from iCloud and computer backups and readable after the first
-   unlock, never `UserDefaults`, and taken out as soon as the server has them. iOS runs nothing in the background,
+   unlock, never `UserDefaults`, and taken out as soon as the server has them; a message that arrives while capture
+   is not connected (or after the server ended the connection) waits there too and goes out once it is. iOS runs
+   nothing in the background,
    so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
    to the foreground (`SmartSpendApp` and the plugin's `didBecomeActive`) and after capture is connected. Both
    platforms send their build's version in `X-Client-Version`, drop a batch the server refuses as a whole (400, 413)
-   instead of sending it forever, and forget the token and the queue when the person signs out; on iOS signing out
-   also forgets a message the App Intent kept for the app while capture was not connected (the store's hand-off file).
+   instead of sending it forever, and forget the token and the queue when the person signs out. When the app starts
+   or comes back, it tells the native side the API's current address (`updateBaseUrl`), so a test server whose host
+   changed is followed, and on Android it also fetches any notice not shown yet.
 2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
    iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more) is ignored; the server
    checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,
@@ -79,8 +83,10 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    balance still moves the one wallet whose last digits it names, when the user said that wallet holds their money.
 7. **The phone again.** A notice that came with the answer is shown at once (Android's upload worker, the iOS App
    Intent's reply). Otherwise the notice ("اتسجلت · …", with undo) is fetched by `NoticeWorker` and acknowledged once
-   shown. On iOS the App Intent answers with the first result's notice, its title and body, and says so when the
-   message held no transaction (`ignored`, `rejected`).
+   shown. On iOS the App Intent posts the notice (or a line for the `outcome`: recorded, waiting for the person,
+   still being read, delayed and why, unreadable) as a local notification, one per payment, and answers with the
+   same words; a message with nothing to record, or the second run of the automations on one SMS, makes no
+   notification. A local notification needs no push service and no paid Apple account.
 8. **Where it stands.** `captureJobOutcome` names the state of a message that has no payment yet: `reading`,
    `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
    `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
@@ -234,9 +240,9 @@ Checked against the code; each one names where it lives.
    which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
-7. **Gap.** The phones do not use `outcome` yet: the iOS App Intent still answers «تم إرسال الرسالة إلى SmartSpend AI
-   بنجاح.» when the result is `queued` (`RecordBankMessageIntent.swift`), and the app's activity rows show `delayed`
-   and `failed` as waiting (`capture_overview_card.dart`).
+7. **Gap.** No iCloud link is published yet: the owner builds each shortcut on an iPhone with iOS 27 and pastes its
+   link in the console (decision 0061). Until then every iPhone sees the manual steps. Whether a shared shortcut keeps
+   Confirm Before Run off is to be checked on a device.
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.

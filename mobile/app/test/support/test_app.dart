@@ -192,7 +192,12 @@ final class FakeGoogleIdentity implements GoogleIdentity {
 
 /// The native capture, in Dart: what it was told and what it answers.
 final class FakeBankCapture implements BankCapture {
+  CaptureMethod method = CaptureMethod.notificationListener;
   CaptureAccess access = CaptureAccess.notGranted;
+
+  /// iOS: when each word's shortcut last ran, and the system's major version.
+  Map<String, int>? shortcutRuns;
+  int? iosMajorVersion;
   CaptureSetup? setup;
   int disconnects = 0;
   int settingsOpened = 0;
@@ -204,11 +209,13 @@ final class FakeBankCapture implements BankCapture {
 
   @override
   Future<CaptureStatus> status() async => CaptureStatus(
-    method: CaptureMethod.notificationListener,
+    method: method,
     access: access,
     connected: setup != null,
     notificationsAllowed: true,
     waiting: waiting,
+    shortcutRuns: shortcutRuns,
+    iosMajorVersion: iosMajorVersion,
   );
 
   @override
@@ -225,6 +232,12 @@ final class FakeBankCapture implements BankCapture {
 
   @override
   Future<void> setLanguage(String language) async => this.language = language;
+
+  /// The API origin the app last told the native side (`updateBaseUrl`).
+  String? baseUrl;
+
+  @override
+  Future<void> updateBaseUrl(String baseUrl) async => this.baseUrl = baseUrl;
 
   @override
   Future<void> sendNow() async => sends++;

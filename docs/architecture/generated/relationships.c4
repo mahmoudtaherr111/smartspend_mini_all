@@ -1119,6 +1119,7 @@ model {
   smartspend.api.trpc.capture.devices -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignore -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignored -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.iosShortcuts -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.nextQuestion -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.pending -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.registerDevice -[uses]-> smartspend.api.modules.capture-intake

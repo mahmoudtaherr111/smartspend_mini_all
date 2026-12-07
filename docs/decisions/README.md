@@ -76,3 +76,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0059](0059-prompt-caching-per-provider.md) | Each provider bills the recording reader's fixed instructions at its cached rate in its own way; a cache that costs to keep or write is used only once the prompt is busy |
 
 | [0060](0060-capture-answers-with-the-outcome.md) | A bank message sent alone is read before the answer (up to 8 s) and answered with its result and where it stands; waits that are not the model's keep their attempts |
+
+| [0061](0061-ready-made-iphone-shortcuts.md) | iPhones get one ready-made shortcut per word a bank writes, added from an iCloud link with its automation in two steps; a run proves the automation is on |

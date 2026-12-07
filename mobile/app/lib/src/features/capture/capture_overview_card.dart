@@ -127,6 +127,12 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
                     'held' => l10n.captureStateHeld,
                     'removed' => l10n.captureStateRemoved,
                     'processing' => l10n.captureStateProcessing,
+                    'delayed' => switch (item.reason) {
+                      'server_upgrade' => l10n.captureStateDelayedUpgrade,
+                      'over_budget' => l10n.captureStateDelayedBudget,
+                      _ => l10n.captureStateDelayed,
+                    },
+                    'failed' => l10n.captureStateFailed,
                     _ => l10n.captureStateWaiting,
                   }),
                   if (item.amount case final num amount) AmountText(amount),

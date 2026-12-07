@@ -127,6 +127,7 @@ final class CaptureProcedures {
   ApiQuery get devices => const ApiQuery('capture.devices', builder: 'authedProcedure');
   ApiMutation get ignore => const ApiMutation('capture.ignore', builder: 'authedProcedure', hasInput: true);
   ApiQuery get ignored => const ApiQuery('capture.ignored', builder: 'authedProcedure');
+  ApiQuery get iosShortcuts => const ApiQuery('capture.iosShortcuts', builder: 'authedProcedure');
   ApiMutation get nextQuestion => const ApiMutation('capture.nextQuestion', builder: 'authedProcedure');
   ApiQuery get pending => const ApiQuery('capture.pending', builder: 'authedProcedure');
   ApiMutation get registerDevice => const ApiMutation('capture.registerDevice', builder: 'authedProcedure', hasInput: true);

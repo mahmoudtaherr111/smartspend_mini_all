@@ -33,6 +33,9 @@ class _FakeBankCapture implements BankCapture {
   Future<void> setLanguage(String language) async {}
 
   @override
+  Future<void> updateBaseUrl(String baseUrl) async {}
+
+  @override
   Future<void> sendNow() async {}
 
   @override
@@ -157,21 +160,24 @@ void main() {
     expect(capture.opened, 1);
   });
 
-  testWidgets('on iPhone it points at Shortcuts and claims no state', (
-    tester,
-  ) async {
-    await _pumpApp(
-      tester,
-      method: CaptureMethod.shortcutsAutomation,
-      access: CaptureAccess.unknown,
-    );
+  testWidgets(
+    'on an iPhone not connected yet it asks to connect first and claims no state',
+    (tester) async {
+      await _pumpApp(
+        tester,
+        method: CaptureMethod.shortcutsAutomation,
+        access: CaptureAccess.unknown,
+      );
 
-    await tester.tap(find.text('المزيد').last);
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('المزيد').last);
+      await tester.pumpAndSettle();
 
-    expect(find.text('رسايل البنك من الاختصارات'), findsOneWidget);
-    expect(find.text('افتح الاختصارات'), findsOneWidget);
-    expect(find.text('شغّالة'), findsNothing);
-    expect(find.text('مش شغّالة'), findsNothing);
-  });
+      expect(find.text('رسايل البنك من الاختصارات'), findsOneWidget);
+      // A shortcut cannot send anything before this phone is connected, so the Shortcuts app is offered after it.
+      expect(find.text('وصّل الاختصارات'), findsOneWidget);
+      expect(find.text('افتح الاختصارات'), findsNothing);
+      expect(find.text('شغّالة'), findsNothing);
+      expect(find.text('مش شغّالة'), findsNothing);
+    },
+  );
 }

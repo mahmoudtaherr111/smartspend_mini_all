@@ -130,6 +130,9 @@ class CaptureStatus {
     this.lastError,
     this.smsSupported,
     this.smsAccess,
+    this.shortcutRuns,
+    this.shortcutVersions,
+    this.iosMajorVersion,
   });
 
   CaptureMethod method;
@@ -159,6 +162,16 @@ class CaptureStatus {
 
   CaptureAccess? smsAccess;
 
+  /// iOS: when each ready-made shortcut last ran, by the word its automation looks for (milliseconds since the
+  /// epoch). A run proves that word's automation is on; iOS tells no app otherwise. Null on Android.
+  Map<String, int>? shortcutRuns;
+
+  /// iOS: the shortcut version each word last ran with, to offer a newer link. Null on Android.
+  Map<String, int>? shortcutVersions;
+
+  /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
+  int? iosMajorVersion;
+
   List<Object?> _toList() {
     return <Object?>[
       method,
@@ -171,6 +184,9 @@ class CaptureStatus {
       lastError,
       smsSupported,
       smsAccess,
+      shortcutRuns,
+      shortcutVersions,
+      iosMajorVersion,
     ];
   }
 
@@ -191,6 +207,10 @@ class CaptureStatus {
       lastError: result[7] as String?,
       smsSupported: result[8] as bool?,
       smsAccess: result[9] as CaptureAccess?,
+      shortcutRuns: (result[10] as Map<Object?, Object?>?)?.cast<String, int>(),
+      shortcutVersions: (result[11] as Map<Object?, Object?>?)
+          ?.cast<String, int>(),
+      iosMajorVersion: result[12] as int?,
     );
   }
 
@@ -212,7 +232,10 @@ class CaptureStatus {
         _deepEquals(lastUploadAt, other.lastUploadAt) &&
         _deepEquals(lastError, other.lastError) &&
         _deepEquals(smsSupported, other.smsSupported) &&
-        _deepEquals(smsAccess, other.smsAccess);
+        _deepEquals(smsAccess, other.smsAccess) &&
+        _deepEquals(shortcutRuns, other.shortcutRuns) &&
+        _deepEquals(shortcutVersions, other.shortcutVersions) &&
+        _deepEquals(iosMajorVersion, other.iosMajorVersion);
   }
 
   @override
@@ -221,7 +244,7 @@ class CaptureStatus {
 
   @override
   String toString() {
-    return 'CaptureStatus(method: $method, access: $access, connected: $connected, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess)';
+    return 'CaptureStatus(method: $method, access: $access, connected: $connected, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess, shortcutRuns: $shortcutRuns, shortcutVersions: $shortcutVersions, iosMajorVersion: $iosMajorVersion)';
   }
 }
 
@@ -439,6 +462,28 @@ class BankCaptureHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[language],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
+  /// nothing while capture is not connected.
+  Future<void> updateBaseUrl(String baseUrl) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.bank_capture.BankCaptureHostApi.updateBaseUrl$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[baseUrl],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

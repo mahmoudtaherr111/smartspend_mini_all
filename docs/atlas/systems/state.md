@@ -11,7 +11,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-11-30 264c0a12 | 2026-11-30 264c0a12 | **none** | — | — | 2 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-07 e7bc59a3 | 2026-12-07 e7bc59a3 | 9 | — | — | 6 | 1 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-07 42c339ee | 2026-12-07 42c339ee | 9 | — | — | 6 | 1 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-11-30 f7ac8a01 | 2026-11-30 f7ac8a01 | 10 | — | — | 4 | 2 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-11-30 de04ce8b | 2026-11-29 b892328a | 6 | — | — | 2 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-11-30 de04ce8b | 2026-11-30 de04ce8b | 9 | — | 2 | 2 | 3 |
@@ -21,7 +21,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-30 abdf5761 | 2026-11-30 abdf5761 | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-30 064c51ca | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-11-30 5e038ed8 | 2026-11-30 5e038ed8 | 12 | — | 2 | 6 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-07 e7bc59a3 | 2026-12-07 e7bc59a3 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-07 42c339ee | 2026-12-07 42c339ee | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
 
@@ -63,7 +63,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A payment announced by the bank's SMS and its app's notification is joined when both name the same card, account or merchant, or the same balance (`matchSignal`); if neither message names any of them, two rows appear.
 - No export of `capture_samples` exists yet (`api/lib/capture/samples.ts`).
 - Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key and prices in the console.
-- The phones do not use `outcome` yet: the iOS App Intent still answers «تم إرسال الرسالة إلى SmartSpend AI بنجاح.» when the result is `queued` (`RecordBankMessageIntent.swift`), and the app's activity rows show `delayed` and `failed` as waiting (`capture_overview_card.dart`).
+- No iCloud link is published yet: the owner builds each shortcut on an iPhone with iOS 27 and pastes its link in the console (decision 0061). Until then every iPhone sees the manual steps. Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
 - A call does not go on with the screen locked or the app in the background: the page keeps the microphone only in the foreground, and the call resumes if the app comes back within the hold (`src/lib/voice/call-connection.ts`). Keeping it alive needs native work in the Android and iOS shells.

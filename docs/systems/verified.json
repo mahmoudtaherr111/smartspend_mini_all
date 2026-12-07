@@ -179,7 +179,7 @@
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
         "api/capture-admin-router.ts": "001c5456db32",
-        "api/capture-router.ts": "a1c3e5b5e51c",
+        "api/capture-router.ts": "43bfef190457",
         "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
@@ -196,6 +196,7 @@
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
         "api/lib/capture/intake.ts": "e2a0a5c0449d",
+        "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
         "api/lib/capture/markers.ts": "3c5fbf495715",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "eb21555b5850",
@@ -212,9 +213,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-07 e7bc59a3",
-      "arabic": "f1d1ecb155c3",
-      "arabicChecked": "2026-12-07 e7bc59a3"
+      "checked": "2026-12-07 42c339ee",
+      "arabic": "cae73a23ce07",
+      "arabicChecked": "2026-12-07 42c339ee"
     },
     "billing": {
       "files": {
@@ -504,7 +505,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "e9c6e911b581",
+        "api/lib/system-settings-registry.ts": "6760d432dc41",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "49fd2ab76893",
         "api/router.ts": "6c6fc16e39c4",
@@ -521,7 +522,7 @@
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/ai-models.ts": "8f81389d15f7",
         "contracts/capture-intake.ts": "aa2358019d1b",
-        "contracts/capture.ts": "fabd04c9d7ac",
+        "contracts/capture.ts": "cf3a1c1d2f41",
         "contracts/categories.ts": "9d45d59db95d",
         "contracts/constants.ts": "f047c234a332",
         "contracts/errors.ts": "823cdb78cfc4",
@@ -540,9 +541,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-12-07 e7bc59a3",
-      "arabic": "e885d8572ea9",
-      "arabicChecked": "2026-12-07 e7bc59a3"
+      "checked": "2026-12-07 42c339ee",
+      "arabic": "976dd9d61076",
+      "arabicChecked": "2026-12-07 42c339ee"
     },
     "voice-calls": {
       "files": {

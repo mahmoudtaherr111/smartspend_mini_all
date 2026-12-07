@@ -272,6 +272,9 @@ export const SETTINGS: SettingDef[] = [
   { key: "capture_daily_signal_limit", default: "1000" },
   // Sources whose payments are never recorded on their own (a bank that changed its messages), comma separated slugs.
   { key: "capture_paused_sources", default: "" },
+  // The ready-made iPhone shortcuts, one per word a bank writes (decision 0061): a JSON list of
+  // {word, url, version, common, sources}. An empty url means "not published yet": the app shows the manual setup.
+  { key: "capture_ios_shortcuts", default: "" },
   // Question notifications a user gets a Cairo day; the rest wait in the app.
   { key: "capture_daily_question_notices", default: "2" },
   // "cashflow-v1" once the ledger's two-kind cutover ran (decision 0045); boot runs it on a clean ledger.

@@ -40,6 +40,11 @@ final captureIgnoredProvider = FutureProvider<List<IgnoredMarker>>(
   (ref) => ref.watch(captureApiProvider).ignored(),
 );
 
+/// The ready-made iPhone shortcuts (decision 0061).
+final iosShortcutsProvider = FutureProvider<List<IosShortcut>>(
+  (ref) => ref.watch(captureApiProvider).iosShortcuts(),
+);
+
 /// The phones registered to send the person's bank messages.
 final captureDevicesProvider = FutureProvider<List<CaptureDeviceRow>>(
   (ref) => ref.watch(captureApiProvider).devices(),
@@ -109,7 +114,12 @@ class CaptureConnector {
   /// asking schedules one more send, which ends at once when nothing waits.
   Future<void> sendWaiting() async {
     try {
-      await _ref.read(bankCaptureProvider).sendNow();
+      final bankCapture = _ref.read(bankCaptureProvider);
+      // A test server's address can change between starts; the shortcut follows the app to it.
+      await bankCapture.updateBaseUrl(
+        _ref.read(appConfigProvider).apiBaseUri.origin,
+      );
+      await bankCapture.sendNow();
     } on Object {
       // Asked again at the next start or return to the foreground.
     }
