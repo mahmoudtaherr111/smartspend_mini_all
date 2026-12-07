@@ -499,6 +499,8 @@ class FixReviewItemSheet extends ConsumerStatefulWidget {
 
 class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   late final _amount = TextEditingController(text: _plain(widget.item.amount));
+  // The number pad has no key that closes it; the bar above it does (iOS).
+  final _amountFocus = FocusNode();
   TaxonomyPurpose? _purpose;
   TaxonomyOption? _sub;
   late DateTime? _day = reviewDay(widget.item);
@@ -510,6 +512,7 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   @override
   void dispose() {
     _amount.dispose();
+    _amountFocus.dispose();
     super.dispose();
   }
 
@@ -528,8 +531,9 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
 
   Future<void> _pickDay() async {
     final today = clock.now();
-    final picked = await showDatePicker(
+    final picked = await showSmartSpendDatePicker(
       context: context,
+      doneLabel: AppLocalizations.of(context).keyboardDone,
       initialDate: _day ?? today,
       firstDate: DateTime(today.year - 2),
       lastDate: today,
@@ -587,91 +591,98 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
     final sub = _sub ?? (_purpose == null ? current?.$2 : null);
     final textTheme = Theme.of(context).textTheme;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        SmartSpendSpacing.screen,
-        0,
-        SmartSpendSpacing.screen,
-        SmartSpendSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.reviewFixTitle, style: textTheme.titleLarge),
-          const SizedBox(height: SmartSpendSpacing.md),
-          TextField(
-            key: const ValueKey('review-fix-amount'),
-            controller: _amount,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            decoration: InputDecoration(
-              labelText: l10n.reviewFixAmount,
-              errorText: _error,
-            ),
-          ),
-          if (options.isNotEmpty) ...[
+    return SmartSpendKeyboardAccessory(
+      focusNodes: [_amountFocus],
+      doneLabel: l10n.keyboardDone,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          SmartSpendSpacing.screen,
+          0,
+          SmartSpendSpacing.screen,
+          SmartSpendSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.reviewFixTitle, style: textTheme.titleLarge),
             const SizedBox(height: SmartSpendSpacing.md),
-            Text(l10n.reviewFixCategory, style: textTheme.titleSmall),
-            const SizedBox(height: SmartSpendSpacing.xs),
-            Wrap(
-              spacing: SmartSpendSpacing.xs,
-              runSpacing: SmartSpendSpacing.xs,
-              children: [
-                for (final option in options)
-                  ChoiceChip(
-                    label: Text(option.name),
-                    selected: option.id == purpose?.id,
-                    onSelected: (_) => setState(() {
-                      _purpose = option;
-                      _sub = option.id == current?.$1.id
-                          ? current?.$2
-                          : option.defaultSub;
-                    }),
-                  ),
-              ],
+            TextField(
+              key: const ValueKey('review-fix-amount'),
+              controller: _amount,
+              focusNode: _amountFocus,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              decoration: InputDecoration(
+                labelText: l10n.reviewFixAmount,
+                errorText: _error,
+              ),
             ),
-            if (purpose != null && purpose.subs.length > 1) ...[
+            if (options.isNotEmpty) ...[
               const SizedBox(height: SmartSpendSpacing.md),
-              Text(l10n.reviewFixSub, style: textTheme.titleSmall),
+              Text(l10n.reviewFixCategory, style: textTheme.titleSmall),
               const SizedBox(height: SmartSpendSpacing.xs),
               Wrap(
                 spacing: SmartSpendSpacing.xs,
                 runSpacing: SmartSpendSpacing.xs,
                 children: [
-                  for (final option in purpose.subs)
+                  for (final option in options)
                     ChoiceChip(
                       label: Text(option.name),
-                      selected: option.id == sub?.id,
+                      selected: option.id == purpose?.id,
                       onSelected: (_) => setState(() {
-                        _purpose = purpose;
-                        _sub = option;
+                        _purpose = option;
+                        _sub = option.id == current?.$1.id
+                            ? current?.$2
+                            : option.defaultSub;
                       }),
                     ),
                 ],
               ),
+              if (purpose != null && purpose.subs.length > 1) ...[
+                const SizedBox(height: SmartSpendSpacing.md),
+                Text(l10n.reviewFixSub, style: textTheme.titleSmall),
+                const SizedBox(height: SmartSpendSpacing.xs),
+                Wrap(
+                  spacing: SmartSpendSpacing.xs,
+                  runSpacing: SmartSpendSpacing.xs,
+                  children: [
+                    for (final option in purpose.subs)
+                      ChoiceChip(
+                        label: Text(option.name),
+                        selected: option.id == sub?.id,
+                        onSelected: (_) => setState(() {
+                          _purpose = purpose;
+                          _sub = option;
+                        }),
+                      ),
+                  ],
+                ),
+              ],
             ],
+            const SizedBox(height: SmartSpendSpacing.md),
+            Text(l10n.reviewFixDate, style: textTheme.titleSmall),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            SmartSpendButton(
+              key: const ValueKey('review-fix-date'),
+              icon: Icons.calendar_today_rounded,
+              variant: ButtonVariant.secondary,
+              label: _day == null
+                  ? l10n.reviewDateAtSave
+                  : DateWords.of(context).date(_day!),
+              onPressed: _pickDay,
+            ),
+            const SizedBox(height: SmartSpendSpacing.lg),
+            SmartSpendButton(
+              label: l10n.reviewFixDone,
+              onPressed: () => _done(options),
+            ),
           ],
-          const SizedBox(height: SmartSpendSpacing.md),
-          Text(l10n.reviewFixDate, style: textTheme.titleSmall),
-          const SizedBox(height: SmartSpendSpacing.xs),
-          SmartSpendButton(
-            key: const ValueKey('review-fix-date'),
-            icon: Icons.calendar_today_rounded,
-            variant: ButtonVariant.secondary,
-            label: _day == null
-                ? l10n.reviewDateAtSave
-                : DateWords.of(context).date(_day!),
-            onPressed: _pickDay,
-          ),
-          const SizedBox(height: SmartSpendSpacing.lg),
-          SmartSpendButton(
-            label: l10n.reviewFixDone,
-            onPressed: () => _done(options),
-          ),
-        ],
+        ),
       ),
     );
   }

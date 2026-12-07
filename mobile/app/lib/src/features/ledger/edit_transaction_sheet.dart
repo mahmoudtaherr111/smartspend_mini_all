@@ -180,8 +180,9 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     final initial = _date.isBefore(first)
         ? first
         : (_date.isAfter(last) ? last : _date);
-    final picked = await showDatePicker(
+    final picked = await showSmartSpendDatePicker(
       context: context,
+      doneLabel: AppLocalizations.of(context).keyboardDone,
       initialDate: initial,
       firstDate: first,
       lastDate: last,

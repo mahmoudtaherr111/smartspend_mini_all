@@ -326,6 +326,21 @@ class ComponentGallery extends StatelessWidget {
               kind: AmountKind.expense,
             ),
           ),
+          const SectionHeader('اختيار يوم'),
+          Builder(
+            builder: (context) => SmartSpendButton(
+              label: 'اختار اليوم',
+              variant: ButtonVariant.secondary,
+              // The iPhone's wheel in a sheet on iOS, the calendar dialog on Android.
+              onPressed: () => showSmartSpendDatePicker(
+                context: context,
+                initialDate: DateTime(2026, 10, 19),
+                firstDate: DateTime(2026),
+                lastDate: DateTime(2026, 12, 31),
+                doneLabel: 'تم',
+              ),
+            ),
+          ),
           const SectionHeader('الرمز السري'),
           const Center(
             child: PinDots(

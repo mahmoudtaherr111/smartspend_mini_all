@@ -291,8 +291,9 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
   Future<void> _pickDate() async {
     if (_saving) return;
     final now = clock.now();
-    final picked = await showDatePicker(
+    final picked = await showSmartSpendDatePicker(
       context: context,
+      doneLabel: AppLocalizations.of(context).keyboardDone,
       initialDate: _date,
       firstDate: DateTime(now.year - 2, 1, 1),
       lastDate: DateTime(now.year + 1, 12, 31),

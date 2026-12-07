@@ -64,8 +64,9 @@ Future<String?> pickCommitmentDay(
   final base = dateOfKey(initial) ?? dateOfKey(today) ?? cairoNowDate();
   // Without this the amount typed last takes the focus back when the picker closes, and its keyboard covers «احفظ».
   FocusManager.instance.primaryFocus?.unfocus();
-  final picked = await showDatePicker(
+  final picked = await showSmartSpendDatePicker(
     context: context,
+    doneLabel: AppLocalizations.of(context).keyboardDone,
     initialDate: base,
     firstDate: DateTime(base.year - 5),
     lastDate: DateTime(base.year + 30),

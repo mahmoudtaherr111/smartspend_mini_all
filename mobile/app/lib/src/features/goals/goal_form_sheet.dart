@@ -121,8 +121,9 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
         ? _selectedDate!
         : now.add(const Duration(days: 90));
     FocusManager.instance.primaryFocus?.unfocus();
-    final picked = await showDatePicker(
+    final picked = await showSmartSpendDatePicker(
       context: context,
+      doneLabel: AppLocalizations.of(context).keyboardDone,
       initialDate: initial,
       firstDate: now,
       lastDate: now.add(const Duration(days: 365 * 10)),
