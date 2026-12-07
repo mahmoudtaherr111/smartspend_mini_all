@@ -80,6 +80,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/own-pairs.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/privacy.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/questions.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/same-payment.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/samples.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/schema-state.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/seed-sources.ts` | [bank-messages](bank-messages.md) |

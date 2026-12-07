@@ -53,6 +53,7 @@ import { contactFromIdentity } from "./identity-links";
 import { captureJobOutcome } from "./activity";
 import { chooseWallet, type WalletForChoice } from "./wallet-choice";
 import { isSelf, proposeOwnPair } from "./own-pairs";
+import { proposeSamePayment } from "./same-payment";
 
 const log = createLogger("capture-intake");
 
@@ -1230,6 +1231,8 @@ async function recordEventInTx(
   if (categoryPending) await enqueuePurposeQuestion(tx, owner, event.id, expenseId, names.category, names.subCategory);
   // The other leg of a move between the person's own accounts may already be here: ask once (`own-pairs.ts`).
   if (reading.modelRead && movementKind === undefined) await proposeOwnPair(tx, owner, event, expenseId);
+  // The person may have typed this very payment already: ask once whether it is the same (`same-payment.ts`).
+  if (!refundOf && (movementKind === undefined || movementKind === "card_payment")) await proposeSamePayment(tx, owner, expenseId);
   // A row the user recorded counts for their streak; one recorded on its own does not (the owner's decision).
   if (!options.auto) await bumpStreakInTx(tx, owner);
   await tx

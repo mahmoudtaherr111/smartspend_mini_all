@@ -106,6 +106,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       // Its wallet could not be told: «من أنهي حساب؟» (decision 0063).
       needsWallet: current.get(event.expenseId ?? 0)?.needsWallet ?? false,
       needsOwnPair: current.get(event.expenseId ?? 0)?.needsOwnPair ?? false,
+      needsSameCheck: current.get(event.expenseId ?? 0)?.needsSameCheck ?? false,
       state:
         event.status === "recorded"
           ? ("recorded" as const)
@@ -135,6 +136,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         needsPurpose: false,
         needsWallet: false,
         needsOwnPair: false,
+        needsSameCheck: false,
         // `processing` is what builds before the outcome states read as "reading"; they show any other state as
         // waiting.
         state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),

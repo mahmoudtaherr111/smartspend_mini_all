@@ -132,7 +132,10 @@ purchase (by the shop, or with no shop by the card and the very amount within 30
 An outgoing and an incoming transfer of one principal at two sources within an hour are asked about once as one move
 (`api/lib/capture/own-pairs.ts`, `capture.answerOwnPair`, `needsOwnPair`): "yes" makes both `own_transfer` with each
 other's wallet and keeps the name's keyed hash as the user's own (`capture_markers` kind `self_identity`), so later
-transfers with that name are moves between accounts on their own; "no" is kept for that pair. Everything else is spending or
+transfers with that name are moves between accounts on their own; "no" is kept for that pair. A row the user wrote
+(typed, spoken, photographed or a commitment's «دفعته») of the same amount and direction within three days is asked
+about once (`api/lib/capture/same-payment.ts`, `capture.answerSamePayment`, `needsSameCheck`, decision 0064): "yes"
+keeps the bank's row, moves to it the typed row's commitment settlements, purpose and person, and deletes the typed row. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing
 pockets (own accounts, ATM, cash deposit, card repayment) keeps its direction and stays out of the totals
 (`contracts/ledger-movement.ts`, decision 0045). The line reads as a person would say it (`ledgerDescription`):

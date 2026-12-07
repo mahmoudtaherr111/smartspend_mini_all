@@ -1417,6 +1417,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transactionOwnPairNoDone => 'Got it. Both stay as they are.';
 
   @override
+  String get captureNeedsSameCheck => 'Same payment?';
+
+  @override
+  String get transactionSameQuestion =>
+      'Is this the payment you already recorded?';
+
+  @override
+  String get transactionSameBody =>
+      'A bank message came for the same amount within 3 days of a payment you wrote yourself.';
+
+  @override
+  String get transactionSameYes => 'Yes, the same payment';
+
+  @override
+  String get transactionSameNo => 'No, a different one';
+
+  @override
+  String get transactionSameYesDone =>
+      'Now one payment: we kept the bank\'s line, with the category and commitment you had chosen.';
+
+  @override
+  String get transactionSameNoDone => 'Got it. Both stay.';
+
+  @override
   String get editTransactionTitle => 'Edit transaction';
 
   @override

@@ -374,6 +374,7 @@ final class LedgerEntry {
     this.needsPurpose = false,
     this.needsWallet = false,
     this.needsOwnPair = false,
+    this.needsSameCheck = false,
     this.businessId,
     this.status,
     this.bundleFee,
@@ -403,6 +404,7 @@ final class LedgerEntry {
     needsPurpose: json['needsPurpose'] == true,
     needsWallet: json['needsWallet'] == true,
     needsOwnPair: json['needsOwnPair'] == true,
+    needsSameCheck: json['needsSameCheck'] == true,
     businessId: (json['businessId'] as num?)?.toInt(),
     status: json['status'] as String?,
     bundleFee: json['bundle'] is Map<String, Object?>
@@ -445,6 +447,9 @@ final class LedgerEntry {
 
   /// It may be one leg of a move between the person's own accounts at two banks: asked once (decision 0063).
   final bool needsOwnPair;
+
+  /// The bank's message of a payment the person had typed: «دي نفس العملية؟», asked once (decision 0064).
+  final bool needsSameCheck;
   final int? businessId;
 
   /// The purpose the row is filed under (taxonomy v2), when the server knows it.
@@ -536,6 +541,7 @@ final class LedgerEntry {
     if (needsPurpose) 'needsPurpose': true,
     if (needsWallet) 'needsWallet': true,
     if (needsOwnPair) 'needsOwnPair': true,
+    if (needsSameCheck) 'needsSameCheck': true,
     'businessId': ?businessId,
     'status': ?status,
     if (bundleTotal != null)

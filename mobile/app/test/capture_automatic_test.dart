@@ -208,7 +208,11 @@ FakeApi _detailApi(Map<String, Object?> flags) => _api()
       {'id': 5, 'name': 'NBE', 'provider': 'Visa', 'lastFourDigits': '1234'},
     ],
   )
-  ..answer('capture.answerOwnPair', (_) => {'result': 'own'});
+  ..answer('capture.answerOwnPair', (_) => {'result': 'own'})
+  ..answer(
+    'capture.answerSamePayment',
+    (_) => {'result': 'merged', 'keptId': 12},
+  );
 
 void accountQuestionTests() {
   testWidgets(
@@ -224,6 +228,23 @@ void accountQuestionTests() {
       expect(api.lastInput('expense.update'), {'id': 12, 'walletId': 5});
     },
   );
+
+  testWidgets('asks whether a bank message repeats a typed payment', (
+    tester,
+  ) async {
+    final api = _detailApi({'needsSameCheck': true});
+    await TestApp(token: 'synthetic-session', api: api).pump(tester);
+    await tester.tap(find.text('إرسال إلى Sara · CIB'));
+    await tester.pumpAndSettle();
+    expect(find.text('دي نفس العملية اللي سجلتها بإيدك؟'), findsOneWidget);
+    await tester.ensureVisible(find.text('آه، نفس العملية'));
+    await tester.tap(find.text('آه، نفس العملية'));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('capture.answerSamePayment'), {
+      'expenseId': 12,
+      'same': true,
+    });
+  });
 
   testWidgets('asks once whether it was a move between own accounts', (
     tester,

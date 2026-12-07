@@ -179,11 +179,11 @@
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
         "api/capture-admin-router.ts": "001c5456db32",
-        "api/capture-router.ts": "c5730614eb1c",
+        "api/capture-router.ts": "2298798b14da",
         "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
-        "api/lib/capture/activity.ts": "629499b07526",
+        "api/lib/capture/activity.ts": "7e6be110b47a",
         "api/lib/capture/admission.ts": "743a668dd677",
         "api/lib/capture/ai-queue.ts": "cbcb0592180a",
         "api/lib/capture/brand-logos.ts": "a6bb1ba3079c",
@@ -195,7 +195,7 @@
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "57d97f882230",
+        "api/lib/capture/intake.ts": "0180acf15bf5",
         "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
         "api/lib/capture/markers.ts": "3c5fbf495715",
         "api/lib/capture/memory.ts": "6dab8103c402",
@@ -205,6 +205,7 @@
         "api/lib/capture/own-pairs.ts": "acc01a6e1bdd",
         "api/lib/capture/privacy.ts": "b7b6abc9101c",
         "api/lib/capture/questions.ts": "0e10e3bd8cda",
+        "api/lib/capture/same-payment.ts": "66366209daa9",
         "api/lib/capture/samples.ts": "b7a0442c87a9",
         "api/lib/capture/schema-state.ts": "f35686735395",
         "api/lib/capture/seed-sources.ts": "693b8813dd6c",
@@ -215,9 +216,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-07 20db96cd",
-      "arabic": "68ecaf4b2273",
-      "arabicChecked": "2026-12-07 20db96cd"
+      "checked": "2026-12-07 f51df290",
+      "arabic": "7673bf460817",
+      "arabicChecked": "2026-12-07 f51df290"
     },
     "billing": {
       "files": {
@@ -425,7 +426,7 @@
         "api/services/financial-migration.ts": "3b6f7024e0a5",
         "api/services/financial-month.ts": "b9b532b0dd06",
         "api/services/installments.ts": "c8bdc9de1497",
-        "api/services/ledger-bundles.ts": "2a9b831254f4",
+        "api/services/ledger-bundles.ts": "79169f00d0e3",
         "api/services/ledger-semantics.ts": "285af0b3e4f8",
         "api/services/ledger-writer.ts": "acd591a16d6a",
         "api/services/wallet-balance-policy.ts": "694476838cb3",
@@ -454,9 +455,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-07 20db96cd",
-      "arabic": "f9908873a2bc",
-      "arabicChecked": "2026-12-07 20db96cd"
+      "checked": "2026-12-07 f51df290",
+      "arabic": "94b0c484f19d",
+      "arabicChecked": "2026-12-07 f51df290"
     },
     "notifications": {
       "files": {

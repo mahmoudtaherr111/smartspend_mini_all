@@ -15,6 +15,7 @@ final class CaptureActivityItem {
     this.needsPurpose = false,
     this.needsWallet = false,
     this.needsOwnPair = false,
+    this.needsSameCheck = false,
   });
   factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
       CaptureActivityItem(
@@ -29,6 +30,7 @@ final class CaptureActivityItem {
         needsPurpose: json['needsPurpose'] == true,
         needsWallet: json['needsWallet'] == true,
         needsOwnPair: json['needsOwnPair'] == true,
+        needsSameCheck: json['needsSameCheck'] == true,
       );
   final String key;
   final String state;
@@ -51,6 +53,9 @@ final class CaptureActivityItem {
 
   /// It may be one leg of a move between the person's own accounts: marked «بين حساباتك؟».
   final bool needsOwnPair;
+
+  /// It may repeat a payment the person typed: marked «نفس العملية؟».
+  final bool needsSameCheck;
 }
 
 /// All money changes still go through the shared server procedures.

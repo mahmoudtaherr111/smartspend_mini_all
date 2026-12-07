@@ -418,6 +418,10 @@ class _Filled extends ConsumerWidget {
           amountHeroTag: heroTag == null ? null : (heroTag!, 'amount'),
         ),
         const SizedBox(height: SmartSpendSpacing.md),
+        if (entry.needsSameCheck) ...[
+          _AskSamePayment(entry: entry, online: online),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
         if (entry.needsOwnPair) ...[
           _AskOwnPair(entry: entry, online: online),
           const SizedBox(height: SmartSpendSpacing.md),
@@ -800,6 +804,83 @@ class _AskOwnPairState extends ConsumerState<_AskOwnPair> {
             const SizedBox(height: SmartSpendSpacing.sm),
             SmartSpendButton(
               label: l10n.transactionOwnPairNo,
+              variant: ButtonVariant.secondary,
+              onPressed: enabled ? () => _answer(false) : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The bank's message of a payment the person had typed (decision 0064): asked once, here. "Yes" keeps one row, the
+/// bank's, with the category, person and commitment the typed one had; the screen then shows that row.
+class _AskSamePayment extends ConsumerStatefulWidget {
+  const _AskSamePayment({required this.entry, required this.online});
+
+  final LedgerEntry entry;
+  final bool online;
+
+  @override
+  ConsumerState<_AskSamePayment> createState() => _AskSamePaymentState();
+}
+
+class _AskSamePaymentState extends ConsumerState<_AskSamePayment> {
+  bool _saving = false;
+
+  Future<void> _answer(bool same) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(ledgerApiProvider)
+          .answerSamePayment(widget.entry.id, same: same);
+      refreshLedger(ref);
+      if (!mounted) return;
+      showSmartSpendNotice(
+        context,
+        same ? l10n.transactionSameYesDone : l10n.transactionSameNoDone,
+      );
+      // The typed row may be the one that went away: leave its screen.
+      if (same && widget.entry.source != 'sms' && context.canPop()) {
+        context.pop();
+      }
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.editFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final enabled = widget.online && !_saving;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.transactionSameQuestion, style: textTheme.titleMedium),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Text(
+              l10n.transactionSameBody,
+              style: textTheme.bodySmall?.copyWith(
+                color: context.smartSpendColors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+            SmartSpendButton(
+              label: l10n.transactionSameYes,
+              busy: _saving,
+              onPressed: enabled ? () => _answer(true) : null,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            SmartSpendButton(
+              label: l10n.transactionSameNo,
               variant: ButtonVariant.secondary,
               onPressed: enabled ? () => _answer(false) : null,
             ),

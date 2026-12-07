@@ -122,6 +122,7 @@ final class CaptureProcedures {
   ApiMutation get answer => const ApiMutation('capture.answer', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerOwnPair => const ApiMutation('capture.answerOwnPair', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerQuestion => const ApiMutation('capture.answerQuestion', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get answerSamePayment => const ApiMutation('capture.answerSamePayment', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerWalletOffer => const ApiMutation('capture.answerWalletOffer', builder: 'authedProcedure', hasInput: true);
   ApiQuery get autoOffers => const ApiQuery('capture.autoOffers', builder: 'authedProcedure');
   ApiMutation get deleteMyData => const ApiMutation('capture.deleteMyData', builder: 'authedProcedure');

@@ -34,7 +34,10 @@ export function ledgerEntryWithPurpose<T extends Pick<LedgerRow, "type" | "categ
   const needsWallet = details?.walletPending === true;
   // It may be one leg of a move between the person's own accounts: «ده تحويل بين حساباتك؟» (`capture.answerOwnPair`).
   const needsOwnPair = details?.ownPairPending === true;
-  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, ...(purposeLabels ? { purposeLabels } : {}) };
+  // The bank's message of a payment the person had typed: «دي نفس العملية؟» (`capture.answerSamePayment`), on both rows.
+  const typedFlag = (row.parsedMetadata as { samePending?: unknown } | null)?.samePending;
+  const needsSameCheck = (details as { samePending?: unknown } | undefined)?.samePending === true || typedFlag === true;
+  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, needsSameCheck, ...(purposeLabels ? { purposeLabels } : {}) };
 }
 
 export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: { id: number; amount: string; walletId: number | null } | null, contextWalletId?: number) {

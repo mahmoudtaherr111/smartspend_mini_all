@@ -90,7 +90,11 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
     final items = activity.value ?? const <CaptureActivityItem>[];
     final toFile = items
         .where(
-          (item) => item.needsPurpose || item.needsWallet || item.needsOwnPair,
+          (item) =>
+              item.needsPurpose ||
+              item.needsWallet ||
+              item.needsOwnPair ||
+              item.needsSameCheck,
         )
         .length;
     return Card(
@@ -192,6 +196,7 @@ class _ActivityRow extends StatelessWidget {
                 if (item.needsPurpose) StatusTag(l10n.captureNeedsPurpose),
                 if (item.needsWallet) StatusTag(l10n.captureNeedsWallet),
                 if (item.needsOwnPair) StatusTag(l10n.captureNeedsOwnPair),
+                if (item.needsSameCheck) StatusTag(l10n.captureNeedsSameCheck),
                 if (item.amount case final num amount) AmountText(amount),
                 if (item.canUndo && item.eventId != null)
                   SmartSpendButton(

@@ -1430,7 +1430,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 23 procedures.'
+      description 'api/capture-router.ts — 24 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1468,6 +1468,16 @@ model {
         #mutation #authed
         technology 'authedProcedure'
         description 'mutation · authedProcedure'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      answerSamePayment = procedure 'capture.answerSamePayment' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
         metadata {
           file 'api/capture-router.ts'
           builder 'authedProcedure'

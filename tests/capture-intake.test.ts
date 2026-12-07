@@ -19,7 +19,7 @@ import { invalidateCaptureCatalog, syncCaptureSeed } from "../api/lib/capture/ca
 import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capture/consent";
 import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
 import { invalidateSettingsCache, getSystemSettings } from "../api/lib/settings-cache";
-import { deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
+import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
 import { drainCaptureModel, nudgeCaptureJobs, readSignalNow } from "../api/lib/capture/ai-queue";
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
@@ -416,6 +416,25 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     await send(sms("signal-own-03", "تم تحويل 1500.00 جنيه إلى Mahmoud Ali", "CIB"));
     const third = (await ledger()).find((row) => !rows.some((item) => item.id === row.id))!;
     expect((third.parsedMetadata as { financial: { kind: string } }).financial.kind).toBe("own_transfer");
+  });
+
+  it("asks whether a bank message repeats a payment the person typed, and keeps one row with what the typed one knew", async () => {
+    // Typed first, filed by the person under groceries.
+    const { id: typedId } = await createLedgerEntry(owner, {
+      type: "expense", amount: 450, category: "بقالة وتموين", subCategory: "سوبر ماركت", description: "كارفور", rawText: "كارفور 450",
+      source: "voice", date: new Date(), purpose: { category: "groceries", sub: "supermarket" },
+    });
+    await send(purchase("signal-same-01"));
+    let rows = await ledger();
+    expect(rows).toHaveLength(2);
+    const bank = rows.find((row) => row.source === "sms")!;
+    expect((bank.parsedMetadata as { capture: { details: { samePending?: boolean } } }).capture.details.samePending).toBe(true);
+
+    expect(await caller.answerSamePayment({ expenseId: bank.id, same: true })).toMatchObject({ result: "merged", keptId: bank.id });
+    rows = await ledger();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: bank.id, purposeCategoryId: "groceries", purposeSubId: "supermarket" });
+    expect(rows.some((row) => row.id === typedId)).toBe(false);
   });
 
   it("moves a card's wallet to the balance a balance-only message gives, and records nothing", async () => {

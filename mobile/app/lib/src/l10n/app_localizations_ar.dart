@@ -1412,6 +1412,29 @@ class AppLocalizationsAr extends AppLocalizations {
   String get transactionOwnPairNoDone => 'تمام، العمليتين هيفضلوا زي ما هم.';
 
   @override
+  String get captureNeedsSameCheck => 'نفس العملية؟';
+
+  @override
+  String get transactionSameQuestion => 'دي نفس العملية اللي سجلتها بإيدك؟';
+
+  @override
+  String get transactionSameBody =>
+      'جت رسالة بنك بنفس المبلغ في خلال 3 أيام من عملية انت كاتبها.';
+
+  @override
+  String get transactionSameYes => 'آه، نفس العملية';
+
+  @override
+  String get transactionSameNo => 'لأ، دي عملية تانية';
+
+  @override
+  String get transactionSameYesDone =>
+      'بقت عملية واحدة: سيبنا سطر البنك، ومعاه التصنيف والالتزام اللي كنت مختارهم.';
+
+  @override
+  String get transactionSameNoDone => 'تمام، العمليتين هيفضلوا.';
+
+  @override
   String get editTransactionTitle => 'تعديل العملية';
 
   @override

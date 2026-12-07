@@ -197,6 +197,14 @@ class LedgerApi {
     );
   }
 
+  /// «دي نفس العملية؟»: [same] keeps the bank's row and folds the typed one into it (decision 0064).
+  Future<void> answerSamePayment(int expenseId, {required bool same}) async {
+    await _client.mutate(
+      Procedures.capture.answerSamePayment,
+      input: {'expenseId': expenseId, 'same': same},
+    );
+  }
+
   Future<void> update({
     required int id,
     num? amount,

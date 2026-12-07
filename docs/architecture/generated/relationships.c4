@@ -427,6 +427,7 @@ model {
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_signals
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_usage
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.capture_user_pairs
+  smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.expenses
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.modules.capture-intake -[writes]-> smartspend.mysql.system_settings
@@ -1114,6 +1115,7 @@ model {
   smartspend.api.trpc.capture.answerOwnPair -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.capture.answerSamePayment -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerWalletOffer -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-intake

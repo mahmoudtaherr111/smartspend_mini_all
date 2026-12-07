@@ -2390,6 +2390,48 @@ abstract class AppLocalizations {
   /// **'تمام، العمليتين هيفضلوا زي ما هم.'**
   String get transactionOwnPairNoDone;
 
+  /// No description provided for @captureNeedsSameCheck.
+  ///
+  /// In ar, this message translates to:
+  /// **'نفس العملية؟'**
+  String get captureNeedsSameCheck;
+
+  /// No description provided for @transactionSameQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'دي نفس العملية اللي سجلتها بإيدك؟'**
+  String get transactionSameQuestion;
+
+  /// No description provided for @transactionSameBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'جت رسالة بنك بنفس المبلغ في خلال 3 أيام من عملية انت كاتبها.'**
+  String get transactionSameBody;
+
+  /// No description provided for @transactionSameYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'آه، نفس العملية'**
+  String get transactionSameYes;
+
+  /// No description provided for @transactionSameNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، دي عملية تانية'**
+  String get transactionSameNo;
+
+  /// No description provided for @transactionSameYesDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'بقت عملية واحدة: سيبنا سطر البنك، ومعاه التصنيف والالتزام اللي كنت مختارهم.'**
+  String get transactionSameYesDone;
+
+  /// No description provided for @transactionSameNoDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام، العمليتين هيفضلوا.'**
+  String get transactionSameNoDone;
+
   /// No description provided for @editTransactionTitle.
   ///
   /// In ar, this message translates to:
