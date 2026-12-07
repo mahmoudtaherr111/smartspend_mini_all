@@ -1307,6 +1307,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'No transactions shown for this person right now.';
 
   @override
+  String get editDirectionOut => 'Money out';
+
+  @override
+  String get editDirectionIn => 'Money in';
+
+  @override
+  String editCurrentFiling(String name) {
+    return 'Filed under: $name. Pick a category below to change it.';
+  }
+
+  @override
+  String get editRefundSwitch => 'This is money back from something I bought';
+
+  @override
+  String get editPurposesUnavailable =>
+      'The categories aren\'t available right now. Go online once to load them.';
+
+  @override
+  String editRefundHint(String category) {
+    return 'It will be recorded as money back from $category.';
+  }
+
+  @override
+  String get purposePickerCategory => 'Category';
+
+  @override
+  String purposePickerSub(String category) {
+    return 'Subcategory in $category';
+  }
+
+  @override
+  String get captureNeedsPurpose => 'Pick a category';
+
+  @override
+  String captureToFile(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count payments need a category: open each and pick one.',
+      one: 'One payment needs a category: open it and pick one.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get transactionPickPurpose => 'What was this money for?';
+
+  @override
+  String get purposeSaved => 'Category saved. We\'ll remember it next time.';
+
+  @override
   String get editTransactionTitle => 'Edit transaction';
 
   @override

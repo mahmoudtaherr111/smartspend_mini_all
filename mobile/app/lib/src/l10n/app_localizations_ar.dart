@@ -1302,6 +1302,59 @@ class AppLocalizationsAr extends AppLocalizations {
   String get personTransactionsEmpty => 'مفيش عمليات معروضة للشخص ده دلوقتي.';
 
   @override
+  String get editDirectionOut => 'فلوس خارجة';
+
+  @override
+  String get editDirectionIn => 'فلوس داخلة';
+
+  @override
+  String editCurrentFiling(String name) {
+    return 'التصنيف الحالي: $name. اختار تصنيف من تحت لو عايز تغيّره.';
+  }
+
+  @override
+  String get editRefundSwitch => 'دي فلوس رجعتلي من حاجة اشتريتها';
+
+  @override
+  String get editPurposesUnavailable =>
+      'قايمة التصنيفات مش متاحة دلوقتي. افتح النت مرة عشان تتحمّل.';
+
+  @override
+  String editRefundHint(String category) {
+    return 'هتتسجل مرتجع من $category.';
+  }
+
+  @override
+  String get purposePickerCategory => 'التصنيف';
+
+  @override
+  String purposePickerSub(String category) {
+    return 'التصنيف الفرعي في $category';
+  }
+
+  @override
+  String get captureNeedsPurpose => 'حدد التصنيف';
+
+  @override
+  String captureToFile(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count عملية محتاجة تصنيف: افتح كل واحدة واختار.',
+      few: '$count عمليات محتاجة تصنيف: افتح كل واحدة واختار.',
+      two: 'عمليتين محتاجين تصنيف: افتح كل واحدة واختار.',
+      one: 'عملية واحدة محتاجة تصنيف: افتحها واختار.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get transactionPickPurpose => 'الفلوس دي كانت في إيه؟';
+
+  @override
+  String get purposeSaved => 'اتحفظ التصنيف، وهنفتكره المرة الجاية.';
+
+  @override
   String get editTransactionTitle => 'تعديل العملية';
 
   @override

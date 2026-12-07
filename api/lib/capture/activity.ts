@@ -101,6 +101,8 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       expenseId: event.expenseId,
       canUndo: event.status === "recorded" && event.autoRecorded && current.has(event.expenseId ?? 0),
       title: current.get(event.expenseId ?? 0)?.description ?? null,
+      // Saved without knowing what it was for: the app marks it «حدد التصنيف» and opens the transaction on a tap.
+      needsPurpose: current.get(event.expenseId ?? 0)?.needsPurpose ?? false,
       state:
         event.status === "recorded"
           ? ("recorded" as const)
@@ -127,6 +129,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         expenseId: null,
         canUndo: false,
         title: null,
+        needsPurpose: false,
         // `processing` is what builds before the outcome states read as "reading"; they show any other state as
         // waiting.
         state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),

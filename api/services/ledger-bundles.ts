@@ -19,10 +19,17 @@ export const standaloneLedgerRowSql = sql`NOT EXISTS (SELECT 1 FROM expenses AS 
   AND bundle_parent.id = JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.parentExpenseId')
   AND ${expenses.clientRequestId} = CONCAT('cap:e', JSON_UNQUOTE(JSON_EXTRACT(bundle_parent.parsed_metadata, '$.capture.eventId')), ':fee'))`;
 
+/**
+ * A row as the apps list it: its purpose ids and labels when the stored filing agrees with them, and `needsPurpose`
+ * when a captured payment was saved without knowing what it was for, so the app can mark it without reading metadata.
+ */
 export function ledgerEntryWithPurpose<T extends Pick<LedgerRow, "type" | "category" | "subCategory" | "parsedMetadata"> & PurposeColumns>(row: T) {
-  const reportPurposeCategoryId = labelsFromColumns(row) ? row.purposeCategoryId : null;
+  const known = !!labelsFromColumns(row);
+  const reportPurposeCategoryId = known ? row.purposeCategoryId : null;
+  const reportPurposeSubId = known ? row.purposeSubId : null;
   const purposeLabels = savedPurposeLabels(row);
-  return { ...row, reportPurposeCategoryId, ...(purposeLabels ? { purposeLabels } : {}) };
+  const needsPurpose = (row.parsedMetadata as { capture?: { details?: { categoryPending?: unknown } } } | null)?.capture?.details?.categoryPending === true;
+  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, ...(purposeLabels ? { purposeLabels } : {}) };
 }
 
 export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: { id: number; amount: string; walletId: number | null } | null, contextWalletId?: number) {

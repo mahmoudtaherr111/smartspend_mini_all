@@ -756,6 +756,46 @@
     }
   },
   "personTransactionsEmpty": "مفيش عمليات معروضة للشخص ده دلوقتي.",
+  "editDirectionOut": "فلوس خارجة",
+  "editDirectionIn": "فلوس داخلة",
+  "editCurrentFiling": "التصنيف الحالي: {name}. اختار تصنيف من تحت لو عايز تغيّره.",
+  "@editCurrentFiling": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editRefundSwitch": "دي فلوس رجعتلي من حاجة اشتريتها",
+  "editPurposesUnavailable": "قايمة التصنيفات مش متاحة دلوقتي. افتح النت مرة عشان تتحمّل.",
+  "editRefundHint": "هتتسجل مرتجع من {category}.",
+  "@editRefundHint": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "purposePickerCategory": "التصنيف",
+  "purposePickerSub": "التصنيف الفرعي في {category}",
+  "@purposePickerSub": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "captureNeedsPurpose": "حدد التصنيف",
+  "captureToFile": "{count, plural, =1{عملية واحدة محتاجة تصنيف: افتحها واختار.} =2{عمليتين محتاجين تصنيف: افتح كل واحدة واختار.} few{{count} عمليات محتاجة تصنيف: افتح كل واحدة واختار.} other{{count} عملية محتاجة تصنيف: افتح كل واحدة واختار.}}",
+  "@captureToFile": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "transactionPickPurpose": "الفلوس دي كانت في إيه؟",
+  "purposeSaved": "اتحفظ التصنيف، وهنفتكره المرة الجاية.",
   "editTransactionTitle": "تعديل العملية",
   "editTransactionSubtitle": "لو غيّرت التصنيف، التطبيق هيفتكر اختيارك للجمل اللي شبهها.",
   "editKindLabel": "النوع",

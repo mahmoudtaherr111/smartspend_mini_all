@@ -11,6 +11,8 @@ final class CaptureActivityItem {
     this.amount,
     this.canUndo = false,
     this.reason,
+    this.title,
+    this.needsPurpose = false,
   });
   factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
       CaptureActivityItem(
@@ -21,6 +23,8 @@ final class CaptureActivityItem {
         amount: readAmount(json['amountEgp']),
         canUndo: json['canUndo'] == true,
         reason: json['reason'] as String?,
+        title: json['title'] as String?,
+        needsPurpose: json['needsPurpose'] == true,
       );
   final String key;
   final String state;
@@ -31,57 +35,12 @@ final class CaptureActivityItem {
 
   /// Why a message waits or stopped, for `delayed` and `failed` (`captureJobOutcome` on the server).
   final String? reason;
-}
 
-final class PurposeCategory {
-  const PurposeCategory(this.id, this.name, this.subcategories);
-  factory PurposeCategory.fromJson(Map<String, Object?> json) =>
-      PurposeCategory(json['id'] as String, json['name'] as String, [
-        for (final item in json['subcategories'] as List<Object?>? ?? const [])
-          if (item is Map<String, Object?>)
-            PurposeSubcategory(item['id'] as String, item['name'] as String),
-      ]);
-  final String id;
-  final String name;
-  final List<PurposeSubcategory> subcategories;
-}
+  /// The ledger line of a recorded payment ("شراء · TALABAT · CIB").
+  final String? title;
 
-final class PurposeSubcategory {
-  const PurposeSubcategory(this.id, this.name);
-  final String id;
-  final String name;
-}
-
-final class CapturePurposeQuestion {
-  const CapturePurposeQuestion({
-    required this.id,
-    required this.expenseId,
-    required this.title,
-    required this.amount,
-    required this.fee,
-    required this.incoming,
-    required this.categories,
-  });
-  factory CapturePurposeQuestion.fromJson(Map<String, Object?> json) =>
-      CapturePurposeQuestion(
-        id: (json['questionId'] as num).toInt(),
-        expenseId: (json['expenseId'] as num).toInt(),
-        title: json['title'] as String? ?? '',
-        amount: readAmount(json['amountEgp']) ?? 0,
-        fee: readAmount(json['feeEgp']) ?? 0,
-        incoming: json['direction'] == 'in',
-        categories: [
-          for (final item in json['categories'] as List<Object?>? ?? const [])
-            if (item is Map<String, Object?>) PurposeCategory.fromJson(item),
-        ],
-      );
-  final int id;
-  final int expenseId;
-  final String title;
-  final num amount;
-  final num fee;
-  final bool incoming;
-  final List<PurposeCategory> categories;
+  /// Saved without knowing what it was for: marked «حدد التصنيف», and a tap opens the transaction to pick it.
+  final bool needsPurpose;
 }
 
 /// All money changes still go through the shared server procedures.
@@ -99,33 +58,6 @@ final class CaptureActivityApi {
     ];
   }
 
-  Future<CapturePurposeQuestion?> nextQuestion() async {
-    final raw = await _client.mutate(Procedures.capture.nextQuestion);
-    return raw is Map<String, Object?>
-        ? CapturePurposeQuestion.fromJson(raw)
-        : null;
-  }
-
-  Future<void> answer(
-    int questionId, {
-    required String action,
-    String? categoryId,
-    String? subCategoryId,
-    String? purpose,
-    String? movementKind,
-    int? contactId,
-  }) => _client.mutate(
-    Procedures.capture.answerQuestion,
-    input: {
-      'questionId': questionId,
-      'action': action,
-      'categoryId': ?categoryId,
-      'subCategoryId': ?subCategoryId,
-      'purpose': ?purpose,
-      'movementKind': ?movementKind,
-      'contactId': ?contactId,
-    },
-  );
   Future<void> undo(int eventId) => _client.mutate(
     Procedures.capture.answer,
     input: {'eventId': eventId, 'action': 'undo'},

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/ledger/edit_transaction_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
+import 'package:smartspend_app/src/features/ledger/taxonomy_catalog.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/sample_month.dart';
@@ -47,6 +48,8 @@ Future<void> _tapSave(WidgetTester tester) async {
 }
 
 void main() {
+  purposePickerTests();
+
   testWidgets('renders initial values and validates amount before saving', (
     tester,
   ) async {
@@ -241,6 +244,143 @@ void main() {
 
       // Sheet is closed
       expect(find.text('تعديل العملية'), findsNothing);
+    },
+  );
+}
+
+/// One spending, one movement and one income category, as the catalog provider gives them.
+const _taxonomy = [
+  TaxonomyPurpose(
+    id: 'groceries',
+    name: 'بقالة وتموين',
+    group: 'spending',
+    kinds: ['spending', 'refund'],
+    subs: [(id: 'bakery', name: 'عيش ومخبوزات'), (id: 'other', name: 'أخرى')],
+  ),
+  TaxonomyPurpose(
+    id: 'own_money',
+    name: 'بين حساباتي',
+    group: 'movement',
+    kinds: ['own_transfer', 'cash_transfer', 'card_payment'],
+    subs: [
+      (id: 'card_payment', name: 'سداد الكريدت كارد'),
+      (id: 'between_accounts', name: 'من حساب لحساب'),
+    ],
+  ),
+  TaxonomyPurpose(
+    id: 'salary',
+    name: 'مرتب',
+    group: 'income',
+    kinds: ['income'],
+    subs: [(id: 'base', name: 'المرتب')],
+  ),
+];
+
+Future<void> _openWithTaxonomy(WidgetTester tester, FakeApi api) async {
+  api.answer('localAuth.me', (_) => phoneUser());
+  await TestApp(
+    token: 'stored-token',
+    api: api,
+    overrides: [taxonomyCatalogProvider.overrideWith((ref) async => _taxonomy)],
+  ).pump(tester);
+}
+
+void purposePickerTests() {
+  LedgerEntry transferToPerson() => LedgerEntry(
+    id: 31,
+    amount: 300,
+    type: 'expense',
+    category: 'تحويل',
+    subCategory: 'تحويل بنكي',
+    description: 'إرسال إلى Sara · CIB',
+    source: 'sms',
+    parsedMetadata: const {
+      'financial': {
+        'version': 1,
+        'kind': 'personal_transfer',
+        'movement': 'out',
+        'excluded': false,
+      },
+    },
+    date: DateTime.utc(2026, 10, 19, 14, 20),
+  );
+
+  testWidgets(
+    'files a transfer read as "to a person" under a purpose, and lets the server decide the kind',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      Map<String, Object?>? updateInput;
+      api.answer('expense.update', (input) {
+        if (input is Map) updateInput = Map<String, Object?>.from(input);
+        return {'success': true};
+      });
+      await _openWithTaxonomy(tester, api);
+
+      final context = tester.element(find.byType(Scaffold).first);
+      unawaited(showEditTransactionSheet(context, entry: transferToPerson()));
+      await tester.pumpAndSettle();
+
+      // No purpose yet: the old filing is named, and money out offers spending and movements, not income.
+      expect(
+        find.textContaining('التصنيف الحالي: تحويل › تحويل بنكي'),
+        findsOneWidget,
+      );
+      expect(find.text('بقالة وتموين'), findsOneWidget);
+      expect(find.text('بين حساباتي'), findsOneWidget);
+      expect(find.text('مرتب'), findsNothing);
+
+      await tester.tap(find.text('بقالة وتموين'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عيش ومخبوزات'));
+      await tester.pumpAndSettle();
+      await _tapSave(tester);
+
+      expect(updateInput!['purpose'], {
+        'category': 'groceries',
+        'sub': 'bakery',
+      });
+      expect(updateInput!.containsKey('movementKind'), isFalse);
+      expect(updateInput!.containsKey('type'), isFalse);
+      expect(updateInput!.containsKey('category'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'money in offers income and says a spending purpose is money back',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      Map<String, Object?>? updateInput;
+      api.answer('expense.update', (input) {
+        if (input is Map) updateInput = Map<String, Object?>.from(input);
+        return {'success': true};
+      });
+      await _openWithTaxonomy(tester, api);
+
+      final context = tester.element(find.byType(Scaffold).first);
+      unawaited(showEditTransactionSheet(context, entry: transferToPerson()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('فلوس داخلة'));
+      await tester.pumpAndSettle();
+      expect(find.text('مرتب'), findsOneWidget);
+      // Spending purposes come with the refund switch, not mixed into income.
+      expect(find.text('بقالة وتموين'), findsNothing);
+      await tester.tap(find.text('دي فلوس رجعتلي من حاجة اشتريتها'));
+      await tester.pumpAndSettle();
+      expect(find.text('مرتب'), findsNothing);
+
+      await tester.tap(find.text('بقالة وتموين'));
+      await tester.pumpAndSettle();
+      expect(find.text('هتتسجل مرتجع من بقالة وتموين.'), findsOneWidget);
+      await _tapSave(tester);
+
+      expect(updateInput!['direction'], 'incoming');
+      expect(updateInput!['purpose'], {
+        'category': 'groceries',
+        'sub': 'other',
+      });
     },
   );
 }

@@ -2222,6 +2222,78 @@ abstract class AppLocalizations {
   /// **'مفيش عمليات معروضة للشخص ده دلوقتي.'**
   String get personTransactionsEmpty;
 
+  /// No description provided for @editDirectionOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'فلوس خارجة'**
+  String get editDirectionOut;
+
+  /// No description provided for @editDirectionIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'فلوس داخلة'**
+  String get editDirectionIn;
+
+  /// No description provided for @editCurrentFiling.
+  ///
+  /// In ar, this message translates to:
+  /// **'التصنيف الحالي: {name}. اختار تصنيف من تحت لو عايز تغيّره.'**
+  String editCurrentFiling(String name);
+
+  /// No description provided for @editRefundSwitch.
+  ///
+  /// In ar, this message translates to:
+  /// **'دي فلوس رجعتلي من حاجة اشتريتها'**
+  String get editRefundSwitch;
+
+  /// No description provided for @editPurposesUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'قايمة التصنيفات مش متاحة دلوقتي. افتح النت مرة عشان تتحمّل.'**
+  String get editPurposesUnavailable;
+
+  /// No description provided for @editRefundHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتتسجل مرتجع من {category}.'**
+  String editRefundHint(String category);
+
+  /// No description provided for @purposePickerCategory.
+  ///
+  /// In ar, this message translates to:
+  /// **'التصنيف'**
+  String get purposePickerCategory;
+
+  /// No description provided for @purposePickerSub.
+  ///
+  /// In ar, this message translates to:
+  /// **'التصنيف الفرعي في {category}'**
+  String purposePickerSub(String category);
+
+  /// No description provided for @captureNeedsPurpose.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدد التصنيف'**
+  String get captureNeedsPurpose;
+
+  /// No description provided for @captureToFile.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{عملية واحدة محتاجة تصنيف: افتحها واختار.} =2{عمليتين محتاجين تصنيف: افتح كل واحدة واختار.} few{{count} عمليات محتاجة تصنيف: افتح كل واحدة واختار.} other{{count} عملية محتاجة تصنيف: افتح كل واحدة واختار.}}'**
+  String captureToFile(int count);
+
+  /// No description provided for @transactionPickPurpose.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفلوس دي كانت في إيه؟'**
+  String get transactionPickPurpose;
+
+  /// No description provided for @purposeSaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتحفظ التصنيف، وهنفتكره المرة الجاية.'**
+  String get purposeSaved;
+
   /// No description provided for @editTransactionTitle.
   ///
   /// In ar, this message translates to:

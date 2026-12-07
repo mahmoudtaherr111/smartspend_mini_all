@@ -25,11 +25,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Model contract | `api/lib/capture/model-contract.ts` (`labelAmounts`, `checkCaptureReply`, `proposeCapturePosting`, `CAPTURE_SYSTEM_PROMPT`), prompt `sms-v5` | What the model is asked, what is accepted back, and the posting in pounds ([below](#the-reading-sms-v5)) |
 | Model transport | `api/lib/capture/model-reader.ts` (`readCaptureWithModel`, `captureRoutes`), `api/lib/capture/admission.ts` | The admin's routes for the `sms` purpose or the server's Gemini key, durable reservations and cost caps, the cost ledger |
 | Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
-| Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on |
+| Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on: a notification only; the app no longer asks it on screen and keeps the procedures for earlier builds |
 | Memory | `api/lib/capture/memory.ts` | Where the user files a merchant or person, used before the model's category |
 | Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, deleting the user's data, who capture is open to |
 | Admin | `api/capture-admin-router.ts`, `api/lib/capture/operations.ts`, the console's رسايل البنوك section and `admin/src/pages/bank/CaptureSettings.tsx` | The catalog, the numbers, the breaker, the bulk undo, the switches |
-| The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user |
+| The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart`, the purpose section of `mobile/app/lib/src/features/ledger/transaction_detail_screen.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user; the latest bank payments (`capture_overview_card.dart`), each opening its transaction, a payment saved without a known purpose marked «حدد التصنيف» and filed from the transaction with the purpose picker. Nothing opens on its own |
 | Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker and the stalled model queue tell the admins in the app, once an hour |
 | Simulator | `api/lib/capture/simulator.ts#simulateCaptureMessage`, `captureAdmin.simulate`, the console tab «جرّب رسالة» (`admin/src/pages/bank/MessageTest.tsx`) | Sends a message's text (the sender is optional: it only names the bank) through the production path into the signed-in admin's own ledger, with a simulator device and that admin's consents, and shows what the user meets: the phone's notice, then the row as the app lists it, or why nothing was recorded; the steps behind it fold away |
 | Benchmark | `api/qa/capture-benchmark.ts` (`npm run bench:capture`), the frozen set `api/qa/fixtures/capture-heldout-v9.json` | Scores the production reading path with a real model on a case file, printing no message text |
@@ -81,6 +81,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
    balance still moves the one wallet whose last digits it names, when the user said that wallet holds their money.
+   A payment recorded without a known purpose (`categoryPending`, decided by `needsPurposeQuestion` whatever the
+   user's question switch) is listed with `needsPurpose` (`capture.activity`, and every ledger row through
+   `ledgerEntryWithPurpose`), so the app marks it until the person picks a purpose.
 7. **The phone again.** A notice that came with the answer is shown at once (Android's upload worker, the iOS App
    Intent's reply). Otherwise the notice ("اتسجلت · …", with undo) is fetched by `NoticeWorker` and acknowledged once
    shown. On iOS the App Intent posts the notice (or a line for the `outcome`: recorded, waiting for the person,

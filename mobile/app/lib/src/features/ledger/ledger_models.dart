@@ -71,6 +71,15 @@ final class SpendingPurpose {
   final String sub;
 
   Map<String, Object?> toJson() => {'category': category, 'sub': sub};
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpendingPurpose &&
+      other.category == category &&
+      other.sub == sub;
+
+  @override
+  int get hashCode => Object.hash(category, sub);
 }
 
 /// One transaction read from a sentence (`api/lib/rule-engine.ts#ParsedTransaction`), as `expense.create` takes it.
@@ -361,6 +370,8 @@ final class LedgerEntry {
     this.parsedMetadata,
     this.purposeLabels,
     this.reportPurposeCategoryId,
+    this.reportPurposeSubId,
+    this.needsPurpose = false,
     this.businessId,
     this.status,
     this.bundleFee,
@@ -386,6 +397,8 @@ final class LedgerEntry {
       _ => null,
     },
     reportPurposeCategoryId: json['reportPurposeCategoryId'] as String?,
+    reportPurposeSubId: json['reportPurposeSubId'] as String?,
+    needsPurpose: json['needsPurpose'] == true,
     businessId: (json['businessId'] as num?)?.toInt(),
     status: json['status'] as String?,
     bundleFee: json['bundle'] is Map<String, Object?>
@@ -418,7 +431,31 @@ final class LedgerEntry {
   final Map<String, Object?>? parsedMetadata;
   final ParsedPurposeLabels? purposeLabels;
   final String? reportPurposeCategoryId;
+  final String? reportPurposeSubId;
+
+  /// A captured payment saved without knowing what it was for: the app marks it until the person picks a purpose.
+  final bool needsPurpose;
   final int? businessId;
+
+  /// The purpose the row is filed under (taxonomy v2), when the server knows it.
+  SpendingPurpose? get purpose =>
+      reportPurposeCategoryId != null && reportPurposeSubId != null
+      ? SpendingPurpose(
+          category: reportPurposeCategoryId!,
+          sub: reportPurposeSubId!,
+        )
+      : null;
+
+  /// The money came in: income, a refund, or the incoming side of a movement.
+  bool get incoming {
+    final value = parsedMetadata?['financial'];
+    if (value is Map<String, Object?> && value['version'] == 1) {
+      if (value['movement'] == 'in') return true;
+      if (value['movement'] == 'out') return false;
+    }
+    return type == 'income' || isRefund;
+  }
+
   final String? status;
   final num? bundleFee;
   final num? bundleTotal;
@@ -485,6 +522,8 @@ final class LedgerEntry {
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     if (reportPurposeCategoryId != null)
       'reportPurposeCategoryId': reportPurposeCategoryId,
+    if (reportPurposeSubId != null) 'reportPurposeSubId': reportPurposeSubId,
+    if (needsPurpose) 'needsPurpose': true,
     'businessId': ?businessId,
     'status': ?status,
     if (bundleTotal != null)

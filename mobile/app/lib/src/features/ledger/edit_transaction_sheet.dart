@@ -9,9 +9,9 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
-import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
+import 'purpose_picker.dart';
 import 'taxonomy_catalog.dart';
 
 /// Opens the sheet that edits [entry] (REC-07 in .agents/mobile-program/features.json). Returns true when changes
@@ -29,18 +29,6 @@ Future<bool> showEditTransactionSheet(
   return saved ?? false;
 }
 
-enum _EditKind {
-  expense('expense'),
-  refund('expense'),
-  income('income'),
-  transfer('transfer'),
-  investment('investment');
-
-  const _EditKind(this.ledgerType);
-
-  final String ledgerType;
-}
-
 class _EditTransactionSheet extends ConsumerStatefulWidget {
   const _EditTransactionSheet({required this.entry});
 
@@ -51,16 +39,23 @@ class _EditTransactionSheet extends ConsumerStatefulWidget {
       _EditTransactionSheetState();
 }
 
+/// Edits a saved transaction. What it was for is one choice, the purpose (`PurposePicker`), with the way the money
+/// moved beside it; the server derives the kind from both (`kindForPurpose`), so there is no separate "type" to get
+/// wrong. A row filed before purposes keeps its old name until the person picks one.
 class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
-  late _EditKind _kind;
+  late bool _incoming;
+
+  /// Money that came in is money back from a purchase: its spending purpose is offered.
+  late bool _refund;
   late final TextEditingController _amountController;
   late final TextEditingController _feeController;
   late final TextEditingController _noteController;
   final FocusNode _amountFocusNode = FocusNode();
   final FocusNode _feeFocusNode = FocusNode();
-  late String _category;
-  late String _subCategory;
   SpendingPurpose? _purpose;
+
+  /// One of the person's own spending categories, picked instead of a purpose.
+  String? _custom;
   late DateTime _date;
   int? _walletId;
   int? _contactId;
@@ -70,11 +65,10 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
   bool _saving = false;
   bool _dateChanged = false;
 
-  late final _EditKind _initialKind;
+  late final bool _initialIncoming;
+  late final SpendingPurpose? _initialPurpose;
   late final String _initialAmount;
   late final String _initialNote;
-  late final String _initialCategory;
-  late final String _initialSubCategory;
   late final int? _initialWalletId;
   late final int? _initialContactId;
 
@@ -82,14 +76,9 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
   void initState() {
     super.initState();
     final entry = widget.entry;
-    _kind = entry.isRefund
-        ? _EditKind.refund
-        : switch (entry.displayType) {
-            'income' => _EditKind.income,
-            'transfer' => _EditKind.transfer,
-            'investment' => _EditKind.investment,
-            _ => _EditKind.expense,
-          };
+    _incoming = entry.incoming;
+    _purpose = entry.purpose;
+    _refund = entry.isRefund;
     final absAmount = entry.amount.abs();
     final initialAmount = absAmount == absAmount.truncateToDouble()
         ? absAmount.toInt().toString()
@@ -99,31 +88,14 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
       text: (entry.bundleFee ?? 0).toString(),
     );
     _noteController = TextEditingController(text: entry.description ?? '');
-    _category = entry.category.trim().isNotEmpty
-        ? entry.category.trim()
-        : categoriesForType(_kind.ledgerType).first;
-    final subs = subcategoriesForCategory(
-      _category,
-      current: entry.subCategory,
-    );
-    final initialSub = entry.subCategory?.trim();
-    _subCategory = initialSub != null && initialSub.isNotEmpty
-        ? initialSub
-        : (subs.contains('عام') ? 'عام' : subs.first);
-    final labels = entry.purposeLabels;
-    if (entry.reportPurposeCategoryId != null && labels != null) {
-      _category = labels.categoryAr;
-      _subCategory = labels.subAr;
-    }
     _date = entry.date;
     _walletId = entry.walletId;
     _contactId = entry.contactId;
 
-    _initialKind = _kind;
+    _initialIncoming = _incoming;
+    _initialPurpose = _purpose;
     _initialAmount = initialAmount;
     _initialNote = (entry.description ?? '').trim();
-    _initialCategory = _category;
-    _initialSubCategory = _subCategory;
     _initialWalletId = entry.walletId;
     _initialContactId = entry.contactId;
 
@@ -140,12 +112,11 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
       (widget.entry.bundleTotal != null &&
           parseAmount(_feeController.text, signed: true) !=
               (widget.entry.bundleFee ?? 0)) ||
-      _kind != _initialKind ||
+      _incoming != _initialIncoming ||
       _amountController.text.trim() != _initialAmount ||
       _noteController.text.trim() != _initialNote ||
-      _category != _initialCategory ||
-      _subCategory != _initialSubCategory ||
-      _purpose != null ||
+      _purpose != _initialPurpose ||
+      _custom != null ||
       _dateChanged ||
       _walletId != _initialWalletId ||
       _contactId != _initialContactId;
@@ -185,35 +156,20 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     super.dispose();
   }
 
-  void _selectKind(_EditKind next, List<String> customCategories) {
-    if (_kind == next) return;
+  void _setIncoming(bool incoming, List<TaxonomyPurpose> catalog) {
+    if (_incoming == incoming) return;
     setState(() {
-      final previousType = _kind.ledgerType;
-      _kind = next;
+      _incoming = incoming;
       _serverError = null;
-      if (previousType != next.ledgerType) {
-        _purpose = null;
-        final allowed = categoriesForType(
-          next.ledgerType,
-          custom: customCategories,
-        );
-        if (!allowed.contains(_category)) {
-          _category = allowed.first;
-          _subCategory = defaultSubCategory(_category);
-        }
-      }
-    });
-  }
-
-  void _selectCategory(String next, TaxonomyPurpose? purpose) {
-    if (_category == next) return;
-    setState(() {
-      _category = next;
-      _subCategory = purpose?.defaultSub.name ?? defaultSubCategory(next);
-      _purpose = purpose == null
-          ? null
-          : SpendingPurpose(category: purpose.id, sub: purpose.defaultSub.id);
-      _serverError = null;
+      // An income purpose cannot describe money that went out; a spending purpose fits both (money back is a
+      // refund), and the movements fit both.
+      final group = catalog
+          .where((item) => item.id == _purpose?.category)
+          .firstOrNull
+          ?.group;
+      if (!incoming && group == 'income') _purpose = null;
+      if (incoming && group == 'spending') _refund = true;
+      if (incoming) _custom = null;
     });
   }
 
@@ -288,32 +244,36 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
             id: widget.entry.id,
             amount: parsed,
             linkedFeeAmount: fee,
-            type: _kind.ledgerType,
-            movementKind: _kind == _initialKind
+            // The way the money moved, and what it was for: the server derives the kind from the two.
+            direction: _incoming == _initialIncoming
                 ? null
-                : switch (_kind) {
-                    _EditKind.expense => 'spending',
-                    _EditKind.refund => 'refund',
-                    _EditKind.income => 'income',
-                    _EditKind.transfer => 'personal_transfer',
-                    _EditKind.investment => 'investment',
-                  },
-            refund: _kind.ledgerType == 'expense'
-                ? _kind == _EditKind.refund
+                : (_incoming ? 'incoming' : 'outgoing'),
+            purpose: _custom != null
+                ? null
+                : _purpose != _initialPurpose || _incoming != _initialIncoming
+                ? _purpose
                 : null,
-            category:
-                _purpose == null &&
-                    (_category != _initialCategory ||
-                        _kind.ledgerType != _initialKind.ledgerType)
-                ? _category
+            // A row with no purpose yet, turned around: its type follows the direction.
+            type:
+                _custom == null &&
+                    _purpose == null &&
+                    _incoming != _initialIncoming
+                ? (_incoming ? 'income' : 'expense')
                 : null,
-            subCategory:
-                _purpose == null &&
-                    (_subCategory != _initialSubCategory ||
-                        _category != _initialCategory)
-                ? _subCategory
+            movementKind:
+                _custom != null &&
+                    !const [
+                      'spending',
+                      'refund',
+                    ].contains(widget.entry.financialKind)
+                ? 'spending'
+                : _custom == null &&
+                      _purpose == null &&
+                      _incoming != _initialIncoming
+                ? (_incoming ? 'income' : 'spending')
                 : null,
-            purpose: _purpose,
+            category: _custom,
+            subCategory: _custom == null ? null : 'عام',
             description: _noteController.text.trim(),
             date: dateIso,
             walletId: _walletId,
@@ -349,14 +309,6 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     }
   }
 
-  String _kindLabel(AppLocalizations l10n, _EditKind kind) => switch (kind) {
-    _EditKind.expense => l10n.transactionKindExpense,
-    _EditKind.refund => l10n.transactionKindRefund,
-    _EditKind.income => l10n.transactionKindIncome,
-    _EditKind.transfer => l10n.transactionKindTransfer,
-    _EditKind.investment => l10n.transactionKindInvestment,
-  };
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -372,25 +324,15 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
 
     final catalog =
         ref.watch(taxonomyCatalogProvider).value ?? const <TaxonomyPurpose>[];
-    final purposes = {
-      for (final purpose in purposesForType(catalog, _kind.ledgerType))
-        purpose.name: purpose,
-    };
-    final categories = purposes.isEmpty
-        ? categoriesForType(
-            _kind.ledgerType,
-            current: _category,
-            custom: customCategories,
-          )
-        : {
-            ...purposes.keys,
-            _category,
-            if (_kind.ledgerType == 'expense') ...customCategories,
-          }.toList();
-    final purpose = purposes[_category];
-    final subcategories = purpose == null
-        ? subcategoriesForCategory(_category, current: _subCategory)
-        : {...purpose.subs.map((sub) => sub.name), _subCategory}.toList();
+    final chosen = catalog
+        .where((item) => item.id == _purpose?.category)
+        .firstOrNull;
+    final entry = widget.entry;
+    final oldName = [
+      entry.category,
+      if (entry.subCategory?.trim() case final String sub when sub.isNotEmpty)
+        sub,
+    ].join(' › ');
 
     final walletItems = <DropdownMenuItem<int?>>[
       DropdownMenuItem<int?>(
@@ -467,26 +409,19 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                 ),
               ),
               const SizedBox(height: SmartSpendSpacing.lg),
-              Text(
-                l10n.editKindLabel,
-                style: textTheme.labelLarge?.copyWith(
-                  color: colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: SmartSpendSpacing.xs),
-              Wrap(
-                spacing: SmartSpendSpacing.sm,
-                runSpacing: SmartSpendSpacing.xs,
-                children: [
-                  for (final kind in _EditKind.values)
-                    ChoiceChip(
-                      label: Text(_kindLabel(l10n, kind)),
-                      selected: _kind == kind,
-                      onSelected: _saving
-                          ? null
-                          : (_) => _selectKind(kind, customCategories),
-                    ),
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Text(l10n.editDirectionOut),
+                  ),
+                  ButtonSegment(value: true, label: Text(l10n.editDirectionIn)),
                 ],
+                selected: {_incoming},
+                showSelectedIcon: false,
+                onSelectionChanged: _saving
+                    ? null
+                    : (value) => _setIncoming(value.first, catalog),
               ),
               const SizedBox(height: SmartSpendSpacing.md),
               TextField(
@@ -532,76 +467,68 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                 ),
                 const SizedBox(height: SmartSpendSpacing.md),
               ],
-              DropdownButtonFormField<String>(
-                key: ValueKey('category-${_kind.name}-$_category'),
-                initialValue: _category,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l10n.editCategoryLabel),
-                items: [
-                  for (final category in categories)
-                    DropdownMenuItem<String>(
-                      value: category,
-                      child: Row(
-                        children: [
-                          Icon(
-                            categoryIcon(category),
-                            size: 20,
-                            color: categoryColor(context, category),
-                          ),
-                          const SizedBox(width: SmartSpendSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              category,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+              if (_purpose == null && _custom == null && oldName.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
+                  child: Text(
+                    l10n.editCurrentFiling(oldName),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
                     ),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          _selectCategory(value, purposes[value]);
-                        }
-                      },
-              ),
-              const SizedBox(height: SmartSpendSpacing.md),
-              DropdownButtonFormField<String>(
-                key: ValueKey('sub-$_category-$_subCategory'),
-                initialValue: _subCategory,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: l10n.editSubCategoryLabel,
+                  ),
                 ),
-                items: [
-                  for (final sub in subcategories)
-                    DropdownMenuItem<String>(
-                      value: sub,
-                      child: Text(sub, overflow: TextOverflow.ellipsis),
+              if (_incoming)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.editRefundSwitch),
+                  value: _refund,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() {
+                          _refund = value;
+                          _serverError = null;
+                          final group = catalog
+                              .where((item) => item.id == _purpose?.category)
+                              .firstOrNull
+                              ?.group;
+                          // The grid now holds the other kind of purpose: a choice from the old grid is let go.
+                          if ((group == 'spending') != value) _purpose = null;
+                        }),
+                ),
+              if (catalog.isEmpty)
+                InlineMessage(
+                  l10n.editPurposesUnavailable,
+                  tone: MessageTone.warning,
+                )
+              else
+                PurposePicker(
+                  catalog: catalog,
+                  incoming: _incoming,
+                  refund: _refund,
+                  selected: _custom == null ? _purpose : null,
+                  enabled: !_saving,
+                  customCategories: customCategories,
+                  selectedCustom: _custom,
+                  onCustom: (name) => setState(() {
+                    _custom = name;
+                    _serverError = null;
+                  }),
+                  onChanged: (purpose) => setState(() {
+                    _purpose = purpose;
+                    _custom = null;
+                    _serverError = null;
+                  }),
+                ),
+              if (_incoming && chosen?.group == 'spending' && _custom == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: SmartSpendSpacing.xs),
+                  child: Text(
+                    l10n.editRefundHint(chosen!.name),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
                     ),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          setState(() {
-                            _subCategory = value;
-                            final sub = purpose?.subs
-                                .where((sub) => sub.name == value)
-                                .firstOrNull;
-                            _purpose = purpose != null && sub != null
-                                ? SpendingPurpose(
-                                    category: purpose.id,
-                                    sub: sub.id,
-                                  )
-                                : null;
-                            _serverError = null;
-                          });
-                        }
-                      },
-              ),
+                  ),
+                ),
               const SizedBox(height: SmartSpendSpacing.md),
               InkWell(
                 onTap: _saving ? null : _pickDate,

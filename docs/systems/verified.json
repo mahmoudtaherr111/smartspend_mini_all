@@ -183,7 +183,7 @@
         "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
-        "api/lib/capture/activity.ts": "2a14a4fa0f94",
+        "api/lib/capture/activity.ts": "f404f151581b",
         "api/lib/capture/admission.ts": "743a668dd677",
         "api/lib/capture/ai-queue.ts": "cbcb0592180a",
         "api/lib/capture/brand-logos.ts": "a6bb1ba3079c",
@@ -213,9 +213,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-07 42c339ee",
-      "arabic": "cae73a23ce07",
-      "arabicChecked": "2026-12-07 42c339ee"
+      "checked": "2026-12-07 e2ac1385",
+      "arabic": "489611813d35",
+      "arabicChecked": "2026-12-07 e2ac1385"
     },
     "billing": {
       "files": {
@@ -423,7 +423,7 @@
         "api/services/financial-migration.ts": "3b6f7024e0a5",
         "api/services/financial-month.ts": "b9b532b0dd06",
         "api/services/installments.ts": "c8bdc9de1497",
-        "api/services/ledger-bundles.ts": "17caca3f99d4",
+        "api/services/ledger-bundles.ts": "78cd431a1db5",
         "api/services/ledger-semantics.ts": "285af0b3e4f8",
         "api/services/ledger-writer.ts": "ae75e6b7c761",
         "api/services/wallet-balance-policy.ts": "694476838cb3",
@@ -452,9 +452,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-07 e7bc59a3",
-      "arabic": "bc5242ac872a",
-      "arabicChecked": "2026-12-07 e7bc59a3"
+      "checked": "2026-12-07 e2ac1385",
+      "arabic": "32c412991533",
+      "arabicChecked": "2026-12-07 e2ac1385"
     },
     "notifications": {
       "files": {

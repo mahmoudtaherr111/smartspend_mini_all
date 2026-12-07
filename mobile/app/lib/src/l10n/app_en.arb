@@ -405,6 +405,46 @@
   "transactionBack": "Go back",
   "personTransactionsTitle": "Transactions with {name}",
   "personTransactionsEmpty": "No transactions shown for this person right now.",
+  "editDirectionOut": "Money out",
+  "editDirectionIn": "Money in",
+  "editCurrentFiling": "Filed under: {name}. Pick a category below to change it.",
+  "@editCurrentFiling": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editRefundSwitch": "This is money back from something I bought",
+  "editPurposesUnavailable": "The categories aren't available right now. Go online once to load them.",
+  "editRefundHint": "It will be recorded as money back from {category}.",
+  "@editRefundHint": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "purposePickerCategory": "Category",
+  "purposePickerSub": "Subcategory in {category}",
+  "@purposePickerSub": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "captureNeedsPurpose": "Pick a category",
+  "captureToFile": "{count, plural, =1{One payment needs a category: open it and pick one.} other{{count} payments need a category: open each and pick one.}}",
+  "@captureToFile": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "transactionPickPurpose": "What was this money for?",
+  "purposeSaved": "Category saved. We'll remember it next time.",
   "editTransactionTitle": "Edit transaction",
   "editTransactionSubtitle": "If you change the category, the app remembers your choice for similar sentences.",
   "editKindLabel": "Kind",

@@ -19,7 +19,9 @@ import 'category_style.dart';
 import 'edit_transaction_sheet.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
+import 'purpose_picker.dart';
 import 'record_screen.dart';
+import 'taxonomy_catalog.dart';
 
 /// Optional launch context passed via `GoRouter`'s `extra` when tapping a [TransactionRow]: carries the preloaded
 /// [entry] and its [heroTag] so the shared-element flight lands smoothly while `expense.getById` refreshes.
@@ -416,6 +418,10 @@ class _Filled extends ConsumerWidget {
           amountHeroTag: heroTag == null ? null : (heroTag!, 'amount'),
         ),
         const SizedBox(height: SmartSpendSpacing.md),
+        if (entry.needsPurpose) ...[
+          _PickPurpose(entry: entry, online: online),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
         GroupedSection(
           title: l10n.transactionDetailsSection,
           children: [
@@ -568,4 +574,75 @@ class _Loading extends StatelessWidget {
       Skeleton(height: 120, radius: SmartSpendRadii.lg),
     ],
   );
+}
+
+/// A captured payment saved without knowing what it was for: its category is picked here, in the transaction itself,
+/// and saved with the tap. The mark goes away once it has one; nothing ever opens on its own.
+class _PickPurpose extends ConsumerStatefulWidget {
+  const _PickPurpose({required this.entry, required this.online});
+
+  final LedgerEntry entry;
+  final bool online;
+
+  @override
+  ConsumerState<_PickPurpose> createState() => _PickPurposeState();
+}
+
+class _PickPurposeState extends ConsumerState<_PickPurpose> {
+  SpendingPurpose? _picked;
+  bool _saving = false;
+
+  Future<void> _save(SpendingPurpose purpose) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _picked = purpose;
+      _saving = true;
+    });
+    try {
+      await ref
+          .read(ledgerApiProvider)
+          .update(id: widget.entry.id, purpose: purpose);
+      refreshLedger(ref);
+      if (mounted) showSmartSpendNotice(context, l10n.purposeSaved);
+    } on Object {
+      if (mounted) {
+        setState(() => _picked = null);
+        showSmartSpendNotice(context, l10n.editFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final catalog =
+        ref.watch(taxonomyCatalogProvider).value ?? const <TaxonomyPurpose>[];
+    if (catalog.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.transactionPickPurpose,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            PurposePicker(
+              catalog: catalog,
+              incoming: widget.entry.incoming,
+              refund: widget.entry.isRefund,
+              selected: _picked,
+              waitForSub: true,
+              enabled: widget.online && !_saving,
+              onChanged: _save,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -33,13 +33,3 @@ final captureActivityProvider =
       ref.onDispose(timer.cancel);
       return ref.watch(captureActivityApiProvider).activity();
     });
-
-final capturePurposeQuestionProvider =
-    FutureProvider.autoDispose<CapturePurposeQuestion?>((ref) async {
-      if (ref.watch(sessionProvider) is! SignedIn) return null;
-      final status = await ref.watch(captureServerStatusProvider.future);
-      if (!ref.mounted || !status.automatic || !status.questionsEnabled) {
-        return null;
-      }
-      return ref.watch(captureActivityApiProvider).nextQuestion();
-    });
