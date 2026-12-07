@@ -147,8 +147,10 @@ Where it is filed: the user's memory of this merchant or person, then the subscr
 category and subcategory, then «متنوعات / عام» (or other income). A user who turned on «اسألني اتصرفت في إيه»
 (`purpose_questions`) is asked about payments left at the general category or sent to a person, at most two
 notifications a day. The answer edits the same row and is remembered. A captured payment eligible for matching
-queues that work in the ledger transaction. The protected worker uses the same rules as typed entries and
-checks the plan's `commitment_capture_link` feature before matching. Its work survives an outage beyond the
+queues that work in the ledger transaction. A payment the model worker just recorded is matched at once in the same
+process (`matchCapturedNow`, from `linkCommitmentNow` in `api/lib/capture/ai-queue.ts`), and the notice the phone has
+not shown yet gains «اتحسبت على …»; the protected worker picks up what that missed. Both use the same rules as typed
+entries and check the plan's `commitment_capture_link` feature before matching. Its work survives an outage beyond the
 recent-payment window. The recent scan remains for entries created by a build without durable matching.
 A refund matched to its purchase inherits the stored taxonomy leaf when it is valid for the refund.
 [Money](money.md#commitments-hub-التزاماتي)

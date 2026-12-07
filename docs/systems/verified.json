@@ -185,7 +185,7 @@
         "api/lib/capture/access.ts": "23da3d33aebd",
         "api/lib/capture/activity.ts": "7e6be110b47a",
         "api/lib/capture/admission.ts": "743a668dd677",
-        "api/lib/capture/ai-queue.ts": "cbcb0592180a",
+        "api/lib/capture/ai-queue.ts": "3b864f391966",
         "api/lib/capture/brand-logos.ts": "a6bb1ba3079c",
         "api/lib/capture/care.ts": "bb16f3823b95",
         "api/lib/capture/catalog.ts": "811af2798e09",
@@ -216,9 +216,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-07 f51df290",
-      "arabic": "7673bf460817",
-      "arabicChecked": "2026-12-07 f51df290"
+      "checked": "2026-12-07 283d7b2e",
+      "arabic": "00ef04993816",
+      "arabicChecked": "2026-12-07 283d7b2e"
     },
     "billing": {
       "files": {
@@ -419,7 +419,7 @@
         "api/services/coach/commitments.ts": "cc8ecc7b1108",
         "api/services/coach/matcher.ts": "1a076faa2a3a",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
-        "api/services/coach/reminders.ts": "48b511a6e20c",
+        "api/services/coach/reminders.ts": "76c4e35cae44",
         "api/services/coach/schedule.ts": "f12e10640dea",
         "api/services/debt-ledger.ts": "3bc22d8bd9dc",
         "api/services/expense-rollups.ts": "a18e7843b796",
@@ -455,9 +455,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-07 f51df290",
-      "arabic": "94b0c484f19d",
-      "arabicChecked": "2026-12-07 f51df290"
+      "checked": "2026-12-07 283d7b2e",
+      "arabic": "bf2be90d2f74",
+      "arabicChecked": "2026-12-07 283d7b2e"
     },
     "notifications": {
       "files": {

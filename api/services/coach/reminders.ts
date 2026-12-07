@@ -212,6 +212,18 @@ export async function sweepCapturedPayments(now = new Date(), windowMinutes = 20
 }
 
 /** Recover the ledger effects of saved payments if the request stopped after committing them. */
+/**
+ * Links a payment the capture worker just recorded to its commitment at once, in the same process, instead of at the
+ * next sweep: the phone's notice can then say what it paid. Under the same plan rule as the sweep; a failure leaves
+ * the payment's job for the sweep. Returns the link results.
+ */
+export async function matchCapturedNow(owner: { userId: number; userType: string }, plan: string | null | undefined, expenseIds: number[]) {
+  if (!expenseIds.length) return [];
+  if (!isPlanFeatureEnabled(await getSystemSettings(), plan ?? "free", "commitment_capture_link")) return [];
+  await invalidateLedgerCaches(owner.userId, owner.userType);
+  return matchSavedExpenses(owner, expenseIds);
+}
+
 export async function sweepLedgerCommitmentJobs(now = new Date()): Promise<{ checked: number }> {
   const jobs = await db.select({ userId: ledgerCommitmentJobs.userId, userType: ledgerCommitmentJobs.userType,
     expenseId: ledgerCommitmentJobs.expenseId, source: expenses.source }).from(ledgerCommitmentJobs)

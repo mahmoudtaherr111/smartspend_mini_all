@@ -395,6 +395,7 @@ model {
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.auth
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.capture-catalog
+  smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.platform

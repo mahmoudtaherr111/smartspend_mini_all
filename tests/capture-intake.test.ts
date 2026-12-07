@@ -174,6 +174,18 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(notices).toMatchObject({ notices: [], pending: 0 });
   });
 
+  it("says in the answer's notice which commitment a payment counted for", async () => {
+    await setting("feature_commitment_capture_link_free", "true");
+    try {
+      const commitments = commitmentsRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free" } } as never);
+      await commitments.create({ shape: "recurring", kind: "subscription", title: "NILE MONTHLY", startDay: businessDateKey(), amount: 450 });
+      const [result] = (await (await post("/api/capture/v1/signals", { signals: [purchase("signal-linked-01", "450.00", "NILE MONTHLY")] })).json()).results;
+      expect(result.notice.body).toContain("اتحسبت على NILE MONTHLY");
+    } finally {
+      await clearSetting("feature_commitment_capture_link_free");
+    }
+  });
+
   it("gives the second run of the iPhone's automations on one SMS the first one's answer, with no second reading", async () => {
     const shortcut = (id: string) => ({ id, channel: "shortcut", sender: "CIB", text: "تم خصم 120 جنيه من بطاقتك رقم 1234 عند UBER EGYPT", postedAt: new Date().toISOString() });
     const [first] = (await (await post("/api/capture/v1/signals", { signals: [shortcut("signal-twin-01")] })).json()).results;
@@ -342,19 +354,18 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       const queue = () => db.select().from(ledgerCommitmentJobs).where(mine(ledgerCommitmentJobs));
       const allocations = () => db.select().from(cashflowSettlements).where(mine(cashflowSettlements));
       expect(await ledger()).toHaveLength(1);
-      expect(await queue()).toMatchObject([{ expenseId: row.id }]);
-      await sweepCapturedPayments();
-      expect(await allocations()).toHaveLength(0);
-
-      // The ledger commit survived a worker outage longer than the old recent-payment window.
-      await db.update(expenses).set({ createdAt: new Date(Date.now() - 3_600_000) })
-        .where(and(eq(expenses.id, row.id), mine(expenses)));
-      await sweepLedgerCommitmentJobs();
-      await sweepLedgerCommitmentJobs();
-      expect(await queue()).toHaveLength(0);
-      expect(await ledger()).toHaveLength(1);
-      if (enabled) expect(await allocations()).toMatchObject([{ cashflowId: commitment.id, expenseId: row.id, amount: "450.00" }]);
-      else expect(await allocations()).toHaveLength(0);
+      if (enabled) {
+        // Linked as soon as it was recorded, not at the next sweep; nothing is left for the sweep.
+        expect(await allocations()).toMatchObject([{ cashflowId: commitment.id, expenseId: row.id, amount: "450.00" }]);
+        expect(await queue()).toHaveLength(0);
+      } else {
+        // Without the plan's access the payment's job waits, and the sweep drops it without linking.
+        expect(await queue()).toMatchObject([{ expenseId: row.id }]);
+        await sweepCapturedPayments();
+        await sweepLedgerCommitmentJobs();
+        expect(await queue()).toHaveLength(0);
+        expect(await allocations()).toHaveLength(0);
+      }
     } finally {
       await clearSetting("feature_commitment_capture_link_free");
     }

@@ -32,6 +32,7 @@ import { captureHmac, merchantKey } from "./memory";
 import type { PreparedCaptureText } from "./privacy";
 import { CAPTURE_PROMPT_VERSION, ledgerKindOf, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
 import { primaryInstrument } from "./instruments";
+import { matchCapturedNow } from "../../services/coach/reminders";
 import { captureJobOutcome } from "./activity";
 
 const log = createLogger("capture-ai-queue");
@@ -283,6 +284,7 @@ async function readJob(job: Job): Promise<void> {
     return;
   }
 
+  let recordedEventId: number | null = null;
   await getDb().transaction(async (tx) => {
     await lockCaptureUser(tx, owner);
     const [lease] = await tx.select().from(captureAiJobs).where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType))).for("update");
@@ -307,8 +309,10 @@ async function readJob(job: Job): Promise<void> {
       notice: stored.imported ? null : placed.notice ?? null, noticeDeliveredAt: placed.notice && !stored.imported ? null : new Date(),
     }).where(eq(captureAiJobs.id, job.id));
     await keepCaptureSample(tx, owner, sample(placed.eventId ?? null, result.proposal));
+    if (placed.result === "recorded" && placed.eventId) recordedEventId = placed.eventId;
   });
   if (run.recordedAny) await afterLedgerWrite(owner, { spending: run.spentAny });
+  if (recordedEventId) await linkCommitmentNow(job, owner, user.plan, recordedEventId);
   log.info({ event: "capture.ai.placed", userId: owner.userId, jobId: job.id, posting: result.proposal.status, provider: result.provider }, "Capture model job placed");
 }
 
@@ -395,6 +399,31 @@ export async function nudgeCaptureJobs(owner: { userId: number; userType: string
   const [{ waiting }] = await getDb().select({ waiting: count() }).from(captureAiJobs).where(mine);
   if (waiting > 0) wakeCaptureModel();
   return waiting;
+}
+
+/**
+ * A payment just recorded pays its commitment now rather than at the next sweep, and the notice the phone has not
+ * shown yet says so («اتحسبت على Netflix»). A failure only leaves the work to the sweep.
+ */
+async function linkCommitmentNow(job: Job, owner: { userId: number; userType: string }, plan: string | null | undefined, eventId: number): Promise<void> {
+  try {
+    const [event] = await getDb().select({ expenseId: captureEvents.expenseId }).from(captureEvents)
+      .where(and(eq(captureEvents.id, eventId), eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType)));
+    if (!event?.expenseId) return;
+    // Read before linking: filing the payment under its commitment edits the row, and an edit clears an unshown notice.
+    const [current] = await getDb().select({ notice: captureAiJobs.notice, delivered: captureAiJobs.noticeDeliveredAt, lang: captureAiJobs.lang })
+      .from(captureAiJobs).where(eq(captureAiJobs.id, job.id));
+    const [link] = await matchCapturedNow(owner, plan, [event.expenseId]);
+    if (link?.status !== "linked" || !link.title) return;
+    const notice = current?.notice as CaptureNotice | null;
+    if (!notice || current?.delivered) return;
+    const line = current?.lang === "en" ? `Counted as ${link.title}` : `اتحسبت على ${link.title}`;
+    await getDb().update(captureAiJobs).set({ notice: { ...notice, body: `${notice.body}
+${line}`.slice(0, 500) } })
+      .where(and(eq(captureAiJobs.id, job.id), isNull(captureAiJobs.noticeDeliveredAt)));
+  } catch (err) {
+    log.warn({ err, event: "capture.commitment_link_failed", jobId: job.id }, "Linking a captured payment now failed; the sweep will");
+  }
 }
 
 /** At-least-once fetch: a notice stays until this same device explicitly acknowledges its successful OS post. */

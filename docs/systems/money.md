@@ -324,7 +324,9 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 
   The `commitment-match-sweep` job (every ten minutes) runs the same matcher on the durable ledger queue for
   bank and typed payments. For bank entries it rechecks the plan's `commitment_capture_link` feature. The
-  recent scan over the last 20 minutes covers bank rows created before durable queuing.
+  recent scan over the last 20 minutes covers bank rows created before durable queuing. A bank payment the capture
+  worker just recorded does not wait for it: `matchCapturedNow` (`api/services/coach/reminders.ts`) runs the matcher
+  for it at once under the same plan rule, and the sweep only picks up what that missed.
 - **Naming without an amount** (`commitmentForSentence`, `commitments.forSentence`): «دفعت نتفليكس» returns the one
   commitment it names strongly and its open date, so the app offers one button that pays it.
 - **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with
