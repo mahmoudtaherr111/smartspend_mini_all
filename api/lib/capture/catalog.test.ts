@@ -120,6 +120,13 @@ describe("the seeded subscriptions", () => {
     }
   });
 
+  it("finds a service by its name however the message spells it (decision 0065)", () => {
+    const catalog = seededCatalog();
+    expect(subscriptionForMerchant(catalog, "SHAHED VIP")?.slug).toBe("shahid");
+    expect(subscriptionForMerchant(catalog, "اشتراك نتفلكس")?.slug).toBe("netflix");
+    expect(subscriptionForMerchant(catalog, "انغامي بلس")?.slug).toBe("anghami");
+  });
+
   it("does not see a token inside a longer word", () => {
     const catalog = seededCatalog();
     expect(subscriptionForMerchant(catalog, "REVIEW STORE CAIRO")).toBeNull();

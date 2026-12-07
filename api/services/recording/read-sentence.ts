@@ -112,7 +112,7 @@ function providerReplyHeadroom(route: LlmRoute): number {
 export function readingRouteTokens(sentence: string, context: ReadingContext, settings: Record<string, string>, maxOutputTokens: number): number {
   const detail = settings.understanding_prompt_detail === "compact" ? "compact" : "full";
   const system = buildSystemPrompt(detail);
-  const prompt = buildUserPrompt(toPromptContext(context), sentence, detail);
+  const prompt = buildUserPrompt(toPromptContext(context, settings.understanding_context_focus === "true" ? { sentence } : undefined), sentence, detail);
   const promptTokens = Math.ceil((estimateTokensFromText(system) + estimateTokensFromText(prompt)) * 1.1) + SCHEMA_AND_FRAMING_TOKENS;
   return promptTokens + outputTokensFor(sentence, maxOutputTokens);
 }

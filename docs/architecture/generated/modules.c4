@@ -67,10 +67,10 @@ model {
       }
     }
     arabic-nlp = module 'Arabic and Egyptian text processing' {
-      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching and speech-to-text corrections.'
+      description 'Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065) and speech-to-text corrections.'
       metadata {
-        files '10'
-        paths 'api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
+        files '11'
+        paths 'api/lib/names/name-key.ts, api/lib/arabic-number-parser.ts, api/lib/arabic-token-match.ts, api/lib/egyptian-names-dictionary.ts, api/lib/normalizer-v2.ts, api/lib/text-normalizer.ts, api/lib/unified-normalizer.ts, api/lib/negation-detector.ts, api/lib/refund-context.ts, api/lib/fuzzy-match.ts, api/lib/stt-corrections.ts'
       }
     }
     auth = module 'Authentication and sessions' {

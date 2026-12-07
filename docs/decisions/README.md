@@ -84,3 +84,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0063](0063-accounts-and-own-moves.md) | A wallet names its bank, an unclear account is asked once and learned, a move between own accounts at two banks is paired and asked once, and a reversal takes its purchase back |
 
 | [0064](0064-same-payment-typed-then-captured.md) | A bank message of the same amount as a payment the person typed within three days asks «دي نفس العملية؟» once; yes keeps the bank row with what the typed one knew |
+
+| [0065](0065-one-name-key.md) | One spelling-proof consonant key for names across Arabic and Latin, used by the commitments matcher and capture's catalog; learning keeps naming words; passive phrasings pay a commitment; an optional focused context |

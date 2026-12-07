@@ -384,6 +384,7 @@ model {
   smartspend.api.modules.capture-ai-reader -[writes]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.capture-ai-reader -[writes]-> smartspend.mysql.capture_ai_reservations
   smartspend.api.modules.capture-ai-reader -[writes]-> smartspend.mysql.capture_samples
+  smartspend.api.modules.capture-catalog -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.capture-catalog -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.capture-catalog -[imports]-> smartspend.api.modules.storage
   smartspend.api.modules.capture-catalog -[imports]-> smartspend.shared.contracts

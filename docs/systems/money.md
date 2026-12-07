@@ -305,7 +305,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
   app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
-  or catalog alias with long vowels folded, also read without a fused «و» «ب» «ل» «ف»; a learned phrase; the payment's
+  or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف»; a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; a part of an undated debt repaid by its
@@ -316,7 +316,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   Installment kinds also need «قسط», «اقساط», «قسطين», «تقسيط» or «مقدم» in the sentence. A near match becomes a
   question (`commitment_questions`, `kind` link, candidates); anything weaker is nothing. With
   `commitments_auto_link_enabled` off every match is a question. A link teaches its phrase (+1 in
-  `commitment_hints`). Unlinking an automatic or answered link takes 2. The model's proposal and a learned
+  `commitment_hints`; the naming words only, without verbs, numbers or generic words). Unlinking an automatic or answered link takes 2. The model's proposal and a learned
   bank sender are weaker evidence. An exact amount with one such clue can produce a question. The matcher reads
   the owning item's clause for a multi-item reading. It never uses the rest of the sentence as evidence for
   that item's commitment. Cash and own-account movements cannot settle obligations, and a card repayment
@@ -327,7 +327,8 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   recent scan over the last 20 minutes covers bank rows created before durable queuing. A bank payment the capture
   worker just recorded does not wait for it: `matchCapturedNow` (`api/services/coach/reminders.ts`) runs the matcher
   for it at once under the same plan rule, and the sweep only picks up what that missed.
-- **Naming without an amount** (`commitmentForSentence`, `commitments.forSentence`): «دفعت نتفليكس» returns the one
+- **Naming without an amount** (`commitmentForSentence`, `commitments.forSentence`; the active or the passive way,
+  «اشتراك شاهد اتدفع», `isPaidCommitmentNarration`): «دفعت نتفليكس» returns the one
   commitment it names strongly and its open date, so the app offers one button that pays it.
 - **Questions when the app opens** (`pendingQuestions`, `answerQuestion`): dates of the last 60 days that passed with
   no payment (`commitments_due_prompt_enabled`), five at most, and open link questions. «دفعته» links the one

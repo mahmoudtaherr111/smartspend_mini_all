@@ -134,6 +134,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/login-protection.ts` | [accounts](accounts.md) |
 | `api/lib/model-mapper.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/muscle-memory.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/names/name-key.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/narrative-decomposer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/negation-detector.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/normalizer-v2.ts` | [expense-capture](expense-capture.md) |

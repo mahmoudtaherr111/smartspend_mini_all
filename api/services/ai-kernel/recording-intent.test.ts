@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  explicitRecordingSentence, isOwnRecordedNarration, isRecordingClarificationReply, splitRecordingQuestion,
+  explicitRecordingSentence, isOwnRecordedNarration, isPaidCommitmentNarration, isRecordingClarificationReply, splitRecordingQuestion,
 } from "./recording-intent";
 
 describe("chat recording intent", () => {
@@ -63,5 +63,14 @@ describe("chat recording intent", () => {
     expect(isRecordingClarificationReply("الدوا كان ١٢٠", "«دفعت تاكسي» كان بكام؟")).toBe(false);
     expect(isRecordingClarificationReply("١٢٠", "اكتب العملية كاملة بالمبلغ الفعلي.")).toBe(false);
     expect(isRecordingClarificationReply("دفعت ١٢٠ للدوا", "اكتب العملية كاملة بالمبلغ الفعلي.")).toBe(true);
+  });
+});
+
+describe("a commitment said to be paid, the passive way too", () => {
+  it.each(["اشتراك شاهد اتدفع", "نتفليكس اتجدد", "اتخصم مني شاهد", "دفعت نتفليكس"])("«%s» is a payment", (text) => {
+    expect(isPaidCommitmentNarration(text)).toBe(true);
+  });
+  it.each(["هل اشتراك شاهد اتدفع؟", "اشتراك شاهد ماتدفعش", "قولي نتفليكس اتجدد امتي"])("«%s» is not", (text) => {
+    expect(isPaidCommitmentNarration(text)).toBe(false);
   });
 });

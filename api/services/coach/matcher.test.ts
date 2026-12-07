@@ -126,7 +126,9 @@ describe("tokens", () => {
   it("drops paying verbs, money words and the article, and keeps the names", () => {
     expect(matchTokens("دفعت ٥٠٠٠ جنيه للمدرسة بتاعة محمد")).toEqual(["5000", "مدرسه", "محمد"]);
     expect(matchTokens("فاليو بالتقسيط")).toEqual(["فاليو", "تقسيط"]);
-    expect(learnedPhrase("دفعت قسط مدرسة محمد 5000 جنيه")).toBe("قسط محمد مدرسه");
+    // The words that name it, not the generic «قسط» or the verbs around it (decision 0065).
+    expect(learnedPhrase("دفعت قسط مدرسة محمد 5000 جنيه")).toBe("محمد مدرسه");
+    expect(learnedPhrase("جددت اشتراك شاهد 250")).toBe("شاهد");
   });
 });
 
@@ -244,5 +246,18 @@ describe("decideMatch after the 2026-12 commitment fixes", () => {
       open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 2000 }],
     };
     expect(decideMatch(payment({ text: "حولت لماما 2000", amount: 2000, day: "2026-11-01" }), [allowance]).status).toBe("linked");
+  });
+});
+
+describe("decideMatch reads a name in any script and spelling (decision 0065)", () => {
+  const shahid: MatchCommitment = {
+    id: 90, title: "شاهد", kind: "subscription", contactId: null, hints: [],
+    open: [{ dueDay: "2026-11-05", effectiveDay: "2026-11-05", remaining: 250 }],
+  };
+  it.each(["SHAHID.NET", "اشتراك شاااهد اتدفع", "جددت shahed", "دفعت لشاهيد"])("links «%s» to a commitment called «شاهد»", (text) => {
+    expect(decideMatch(payment({ text, amount: 250, day: "2026-11-05" }), [shahid]).status).toBe("linked");
+  });
+  it("does not take «شاهدت فيلم» for it", () => {
+    expect(decideMatch(payment({ text: "شاهدت فيلم", amount: 250, day: "2026-11-05" }), [shahid]).status).not.toBe("linked");
   });
 });

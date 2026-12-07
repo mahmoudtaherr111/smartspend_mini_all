@@ -27,6 +27,7 @@ import { createLogger } from "../log";
 import { watchGeneration } from "../shared-generation";
 import { SEED_SOURCES, type SeedSource } from "./seed-sources";
 import { SEED_SUBSCRIPTIONS, type SeedSubscription } from "./seed-subscriptions";
+import { nameIn, nameKey } from "../names/name-key";
 
 const log = createLogger("capture-catalog");
 
@@ -302,7 +303,18 @@ export function subscriptionForMerchant(catalog: CaptureCatalog, merchant: strin
       if (token.length > (best?.length ?? 0) && containsToken(name, token)) best = { item, length: token.length };
     }
   }
-  return best?.item ?? null;
+  if (best) return best.item;
+  // No statement token: the service's own name, however the message spells it ("SHAHED", «نتفلكس»), when that name
+  // is long enough not to be another word (`nameIn`, decision 0065).
+  let named: { item: CatalogSubscription; length: number } | null = null;
+  for (const item of catalog.subscriptions) {
+    if (item.status !== "active" || item.kind === "store") continue;
+    for (const label of [item.name, item.nameAr]) {
+      if (nameKey(label.replace(/\s+/g, "")).length < 4) continue;
+      if (label.length > (named?.length ?? 0) && nameIn(label, merchant)) named = { item, length: label.length };
+    }
+  }
+  return named?.item ?? null;
 }
 
 /** `token` inside `name` where it does not continue a longer word: "viu" is not inside "review". */

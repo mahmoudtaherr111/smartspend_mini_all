@@ -57,7 +57,7 @@ import {
 } from "./cashflows";
 import { logoOf } from "../../lib/capture/brand-logos";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
-import { isOwnRecordedNarration } from "../ai-kernel/recording-intent";
+import { isPaidCommitmentNarration } from "../ai-kernel/recording-intent";
 import { numberMentions } from "../../lib/understanding/numbers";
 import { addDays, isCalendarDay, occurrences, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
@@ -974,7 +974,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
 export async function commitmentForSentence(user: CoachUser, text: string) {
   // This shortcut supplies an amount from the schedule. A contradicted reading
   // or an amount the user already stated must go through normal confirmation.
-  if (!isOwnRecordedNarration(text) || numberMentions(text).length) return null;
+  if (!isPaidCommitmentNarration(text) || numberMentions(text).length) return null;
   const [mustRestate] = await db.select({ id: pendingClarifications.id }).from(pendingClarifications).where(and(
     eq(pendingClarifications.userId, user.userId), eq(pendingClarifications.userType, user.userType),
     eq(pendingClarifications.status, "pending"), eq(pendingClarifications.originalText, text),

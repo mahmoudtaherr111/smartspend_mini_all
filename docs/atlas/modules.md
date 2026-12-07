@@ -25,10 +25,10 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `voice` | Voice | 39 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `site-guide` | `api-core`, `api-routers` | `gemini` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `understanding` | — |
-| `arabic-nlp` | Arabic and Egyptian text processing | 10 | `classification` | `ai-kernel`, `api-routers`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
+| `arabic-nlp` | Arabic and Egyptian text processing | 11 | `classification` | `ai-kernel`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
 | `capture-intake` | Capture intake | 22 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | `accounts`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `jobs`, `ledger` | — |
 | `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake` | `gemini` |
-| `capture-catalog` | Capture catalog | 4 | `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching` | — |
+| `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching` | — |
 | `receipt-parsing` | Receipt parsing | 1 | `ai-providers`, `contracts`, `understanding` | `api-routers` | `gemini` |
 | `classification-qa` | Classification benchmark helpers | 2 | `classification` | — | — |
 | `understanding` | Sentence understanding engine | 18 | `ai-governance`, `ai-providers`, `arabic-nlp`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `api-routers`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
@@ -392,7 +392,7 @@ Per-plan token limits and per-request caps, burst counting, AI cost metrics and 
 
 ### `arabic-nlp` — Arabic and Egyptian text processing
 
-Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching and speech-to-text corrections.
+Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065) and speech-to-text corrections.
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
@@ -400,6 +400,7 @@ Normalizers, dictionaries, Arabic number parsing, negation detection, the words 
 | `api/lib/arabic-token-match.ts` | — | — | — | — |
 | `api/lib/egyptian-names-dictionary.ts` | `classification` | — | — | — |
 | `api/lib/fuzzy-match.ts` | — | — | — | — |
+| `api/lib/names/name-key.ts` | — | — | — | — |
 | `api/lib/negation-detector.ts` | — | — | — | — |
 | `api/lib/normalizer-v2.ts` | — | — | — | — |
 | `api/lib/refund-context.ts` | — | — | — | — |
@@ -457,7 +458,7 @@ The banks, wallets, payment networks, fintech and messaging apps whose notificat
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/lib/capture/brand-logos.ts` | `database`, `platform`, `storage` | — | `subscription_catalog` | `subscription_catalog` |
-| `api/lib/capture/catalog.ts` | `contracts`, `database`, `platform` | — | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` |
+| `api/lib/capture/catalog.ts` | `arabic-nlp`, `contracts`, `database`, `platform` | — | `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` |
 | `api/lib/capture/seed-sources.ts` | — | — | — | — |
 | `api/lib/capture/seed-subscriptions.ts` | — | — | — | — |
 
@@ -493,7 +494,7 @@ Reads a typed or spoken sentence into money events with a model and verifies the
 | `api/lib/understanding/numbers.ts` | `arabic-nlp` | — | — | — |
 | `api/lib/understanding/policy.ts` | — | — | — | — |
 | `api/lib/understanding/prompt.ts` | `contracts` | — | — | — |
-| `api/lib/understanding/reading-context.ts` | `contracts` | — | — | — |
+| `api/lib/understanding/reading-context.ts` | `arabic-nlp`, `contracts` | — | — | — |
 | `api/lib/understanding/routes.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
 | `api/services/recording/admission.ts` | `ai-governance`, `database`, `platform` | — | `classification_logs`, `local_users`, `recording_requests`, `users` | `recording_requests` |
 | `api/services/recording/engine-switch.ts` | `platform` | — | — | — |

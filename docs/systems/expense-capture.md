@@ -67,6 +67,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   v2 ids by `api/lib/understanding/bridge.ts#v2OfStored`), the stored pairs they saved at least twice, and the
   business's categories in business mode. A part whose query fails is left empty. The pure half
   (`api/lib/understanding/reading-context.ts#assembleContext`) has no database, so the engine imports only that.
+  `toPromptContext` writes it into the prompt; with `understanding_context_focus` on (off until measured, decision
+  0065) it keeps only the commitments and taught words the sentence names, by name in any spelling
+  (`api/lib/names/name-key.ts`) or by the commitment's kind word, instead of all of them.
 - `api/lib/understanding/routes.ts#resolveUnderstandingRoutes`: the admin's `classification` models for the plan, in
   the console's order (Free's own once the admin gave it some, else Pro's), then the built-in providers that have a
   key. A voice note is transcribed by the console's speech settings (`api/lib/speech-routes.ts#resolveSpeechRoutes`).

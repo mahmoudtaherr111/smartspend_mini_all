@@ -43,7 +43,8 @@ assistant is paused.
 
 ### Recording a transaction in chat
 
-`chat.sendMessage` separates clear past-tense narration from questions,
+`chat.sendMessage` separates clear past-tense narration from questions (`isOwnRecordedNarration`; a commitment said
+to be paid the passive way, «اشتراك شاهد اتدفع», also counts for the one-tap pay button, `isPaidCommitmentNarration`),
 quotes, plans and negations. It passes the recording clause to `readSentence`, with the recording plan's limits and
 token budget. A clean narration on a client that supplies a turn ID can save automatically when the automatic-save
 setting permits it. An explicit recording command, a review decision or a client without a turn ID gets a preview and

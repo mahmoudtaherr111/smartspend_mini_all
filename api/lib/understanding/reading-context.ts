@@ -16,6 +16,7 @@ import type { GuardContext } from "./guard";
 import { foldForMatch } from "./numbers";
 import type { PolicyFacts } from "./policy";
 import type { PromptCommitment, PromptContext, PromptPerson, PromptVocabulary, PromptWallet } from "./prompt";
+import { foldName, sameName } from "../names/name-key";
 
 export const CONTEXT_LIMITS = {
   people: 30,
@@ -299,17 +300,35 @@ export function assembleContext(parts: ContextParts): ReadingContext {
 
 // ─── Views ───────────────────────────────────────────────────────────────────────
 
-export function toPromptContext(ctx: ReadingContext): PromptContext {
+/** A word of `text` is the same name as a meaningful word of `phrase` (three letters or more), in any spelling. */
+function mentions(phrase: string, words: string[]): boolean {
+  return foldName(phrase).split(" ").some((part) => part.length >= 3 && words.some((word) => sameName(part, word)));
+}
+
+/**
+ * The prompt's context for one sentence. With `focus` (the setting `understanding_context_focus`, decision 0065), only
+ * the commitments and taught words the sentence mentions are sent, by name in any spelling or by the commitment's kind
+ * word («قسط», «إيجار»), instead of all of them: the code links payments to commitments by name on its own
+ * (`decideMatch`), so a commitment the sentence does not mention gives the model nothing but tokens to pay for.
+ */
+export function toPromptContext(ctx: ReadingContext, focus?: { sentence: string }): PromptContext {
+  const said = focus ? foldName(focus.sentence).split(" ").filter(Boolean) : [];
+  // A word with «و» «ب» «ل» «ف» fused in front is read both ways: «لفريده», «والايجار».
+  const words = [...said, ...said.filter((word) => word.length >= 4 && /^[وبلف]/u.test(word)).map((word) => word.slice(1))];
+  const commitments = focus
+    ? ctx.commitments.filter((item) => mentions(item.title, words) || (item.person ? mentions(item.person, words) : false) || mentions(item.kindLabel, words))
+    : ctx.commitments;
+  const vocabulary = focus ? ctx.vocabulary.filter((entry) => mentions(entry.phrase, words)) : ctx.vocabulary;
   return {
     today: ctx.today,
     weekday: ctx.weekday,
     people: ctx.people,
     // The model sees references only; the ids stay on the server.
-    commitments: ctx.commitments.map((item) => ({
+    commitments: commitments.map((item) => ({
       ref: item.ref, title: item.title, kindLabel: item.kindLabel, amount: item.amount, dueDay: item.dueDay, person: item.person,
     })),
     wallets: ctx.wallets,
-    vocabulary: ctx.vocabulary,
+    vocabulary,
     businessCategories: ctx.businessMode ? ctx.businessCategories : [],
   };
 }

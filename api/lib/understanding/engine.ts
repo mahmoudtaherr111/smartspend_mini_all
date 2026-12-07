@@ -261,7 +261,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
     const detail = input.settings?.understanding_prompt_detail === "compact" ? "compact" : "full";
     const request: LlmRequest = {
       systemPrompt: buildSystemPrompt(detail),
-      userPrompt: buildUserPrompt(toPromptContext(ctx), text, detail),
+      userPrompt: buildUserPrompt(toPromptContext(ctx, settings?.understanding_context_focus === "true" ? { sentence: text } : undefined), text, detail),
       schema: READING_SCHEMA,
       lowThinking: "minimal",
       temperature: 0,

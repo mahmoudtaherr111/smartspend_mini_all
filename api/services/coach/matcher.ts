@@ -4,8 +4,9 @@
  * A payment is linked on its own only when all five hold:
  *   1. exactly one commitment could take it, and no other commitment shows any sign of it; a commitment whose own
  *      amount differs from the payment does not compete with one whose amount is exactly it (two Netflix plans);
- *   2. a strong identifier names it: the commitment's own name, a phrase the user confirmed before, the very person
- *      it is with, or for rent the word «إيجار» itself (the landlord's name is rarely in the message);
+ *   2. a strong identifier names it: the commitment's own name in any script and spelling (`sameName`), a phrase the
+ *      user confirmed before, the very person it is with, or for rent the word «إيجار» itself (the landlord's name is
+ *      rarely in the message);
  *   3. the amount is what is due, exactly (or a whole number of installments the sentence says); a bill whose
  *      amount varies takes any amount, and a subscription or bill whose price moved by at most 15% takes the new
  *      price (`pin`: that date's amount becomes what was paid, and the caller says the price changed);
@@ -19,6 +20,7 @@
  */
 import Decimal from "decimal.js";
 import { normalizeArabic } from "../../lib/unified-normalizer";
+import { sameName } from "../../lib/names/name-key";
 import { addDays } from "./schedule";
 
 export interface MatchPayment {
@@ -88,6 +90,8 @@ const STOP = new Set([
   "جنيه", "جنية", "جنيهات", "ج", "جم", "egp", "le", "الف", "آلاف", "الاف", "مية", "ميه", "مليون",
   "في", "من", "علي", "على", "عن", "الى", "الي", "ل", "و", "ب", "مع", "بتاع", "بتاعت", "بتاعه", "ده", "دي", "النهارده", "امبارح",
   "انا", "احنا", "شهر", "الشهر", "النهاردة",
+  // Renewing and paying said other ways: they name no commitment, so a learned phrase never needs them again.
+  "جددت", "تجديد", "اتجدد", "اتجددت", "اتدفع", "اتدفعت", "اتخصم", "اتخصمت", "اشتركت", "مني", "ليا", "حولت", "بعت",
 ]);
 
 /** A price that moved by at most this share is still the same subscription or bill (decision 2 of the 2026-12 plan). */
@@ -153,18 +157,22 @@ export function matchTokens(text: string): string[] {
 
 const tokensIn = (needle: string[], hay: Set<string>) => needle.length > 0 && needle.every((token) => hay.has(token));
 
-/** A word without its long vowels, so "نتفلكس" and "نتفليكس" are the same name; short words are kept whole. */
-const skeleton = (token: string) => (token.length >= 4 ? token.replace(/[اوي]/g, "") : token);
+/** A word of the text that is this name's word, in any script and spelling («شاهد», "shahid", «نتفلكس», "netflx"). */
+const said = (token: string, words: Set<string>) => words.has(token) || [...words].some((word) => sameName(token, word));
 
-/** A name's words all appear in the text, spelled as the user spells them. */
-function namedIn(name: string, words: Set<string>, skeletons: Set<string>): boolean {
+/** A name's words all appear in the text, however the person spells them (`sameName`, decision 0065). */
+function namedIn(name: string, words: Set<string>): boolean {
   const tokens = matchTokens(name).filter((token) => !GENERIC.has(token));
-  return tokens.length > 0 && tokens.every((token) => words.has(token) || skeletons.has(skeleton(token)));
+  return tokens.length > 0 && tokens.every((token) => said(token, words));
 }
 
-/** The phrase a confirmed payment teaches: its tokens without numbers, sorted, at most 160 characters. */
+/**
+ * The phrase a confirmed payment teaches: its naming words only (no numbers, no paying or renewing verbs, no generic
+ * words such as «اشتراك»), sorted, at most 160 characters. «جددت اشتراك شاهد» teaches «شاهد», so next month's «دفعت
+ * شاهد» finds it.
+ */
 export function learnedPhrase(text: string): string | null {
-  const tokens = [...new Set(matchTokens(text).filter((token) => !/^\d+$/.test(token)))].sort();
+  const tokens = [...new Set(matchTokens(text).filter((token) => !/^\d+$/.test(token) && !GENERIC.has(token)))].sort();
   const phrase = tokens.join(" ").slice(0, 160).trim();
   return phrase.length >= 2 ? phrase : null;
 }
@@ -195,7 +203,7 @@ function nearestOpen(eligible: OpenDue[], day: string): OpenDue | undefined {
   return near[0] ?? eligible[0];
 }
 
-function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<string>, skeletons: Set<string>): Scored {
+function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<string>): Scored {
   // Rule 5: open, up to ten days early or any time late; an undated debt is always open.
   const latest = addDays(payment.day, 10);
   const eligible = commitment.open.filter((due) => due.undated || due.effectiveDay <= latest);
@@ -220,14 +228,14 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   // An installment is named only with the word "قسط": "دهان الشقة" is not the flat's installment, "دفعت قسط الشقة" is.
   const needsCue = INSTALLMENT_KINDS.has(commitment.kind) && ![...words].some((word) => INSTALLMENT_CUES.has(word));
   const suggested = payment.suggestedCashflowId === commitment.id && !needsCue;
-  if (!needsCue && (namedIn(commitment.title, words, skeletons) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words, skeletons)))) {
+  if (!needsCue && (namedIn(commitment.title, words) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words)))) {
     strong = true;
     total += 3;
   } else if (commitment.kind === "rent" && [...RENT_WORDS].some((word) => words.has(word))) {
     // «دفعت الإيجار» names the rent; the caller already refused a payment to a different person (`canPayCashflow`).
     strong = true;
     total += 3;
-  } else if (titleTokens.some((token) => words.has(token) || skeletons.has(skeleton(token)))) {
+  } else if (titleTokens.some((token) => said(token, words))) {
     total += 1;
   }
   const beneficiary = matchTokens(commitment.beneficiaryName ?? "");
@@ -246,9 +254,8 @@ export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[
   const words = new Set(all);
   const amount = cents(payment.amount);
   if (amount.lte(0)) return { status: "none" };
-  const skeletons = new Set(all.map(skeleton));
   const fits = (due: OpenDue | undefined) => due?.remaining != null && cents(due.remaining).eq(amount);
-  const scored = commitments.map((commitment) => score(commitment, payment, words, skeletons)).filter((item) => item.eligible.length > 0);
+  const scored = commitments.map((commitment) => score(commitment, payment, words)).filter((item) => item.eligible.length > 0);
   // Rule 1: among commitments with an equal sign, the one whose amount is exactly the payment comes first.
   const signed = scored.filter((item) => item.score > 0 || item.suggested)
     .map((item) => ({ ...item, nearest: nearestOpen(item.eligible, payment.day)! }))

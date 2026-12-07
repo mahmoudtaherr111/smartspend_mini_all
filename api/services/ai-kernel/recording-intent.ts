@@ -19,6 +19,20 @@ export function isNonRecordingReference(text: string): boolean {
     || futureOrThirdPerson.test(folded) || detectNegation(text).negated;
 }
 
+/** «اتدفع», «اتجدد», «اتخصم», «اتسدد» anywhere: a commitment the person says was paid, said the passive way. */
+const paidPassive = /(?:^|[^\p{L}])(?:اتدفع|اتدفعت|اتجدد|اتجددت|اتخصم|اتخصمت|اتسدد|اتسددت|اتشحن|اتشحنت)(?=$|[^\p{L}])/u;
+
+/**
+ * A sentence that says the person's commitment was paid, the active way («دفعت نتفليكس», «جددت شاهد») or the passive
+ * and noun-first way people also speak («اشتراك شاهد اتدفع», «نتفليكس اتجدد», «اتخصم مني شاهد»). Questions, plans
+ * and negations are not.
+ */
+export function isPaidCommitmentNarration(text: string): boolean {
+  if (isOwnRecordedNarration(text)) return true;
+  const normalized = normalizeArabic(text);
+  return paidPassive.test(normalized) && !isNonRecordingReference(normalized);
+}
+
 export function isOwnRecordedNarration(text: string): boolean {
   const normalized = normalizeArabic(text);
   const narration = ownPast.test(normalized) || (paidRide.test(normalized) && /\d/u.test(parseArabicNumbers(normalized)));

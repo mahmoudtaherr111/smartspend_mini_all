@@ -143,7 +143,8 @@ pockets (own accounts, ATM, cash deposit, card repayment) keeps its direction an
 only its last four digits. The details keep the fee, the method, the party and its type, the card or account suffix,
 the balance after it and the original amount. A fee becomes a linked row bundled with its payment.
 
-Where it is filed: the user's memory of this merchant or person, then the subscription catalog, then the model's
+Where it is filed: the user's memory of this merchant or person, then the subscription catalog (its statement tokens,
+else the service's own name however the message spells it: `nameIn`, decision 0065), then the model's
 category and subcategory, then «متنوعات / عام» (or other income). A user who turned on «اسألني اتصرفت في إيه»
 (`purpose_questions`) is asked about payments left at the general category or sent to a person, at most two
 notifications a day. The answer edits the same row and is remembered. A captured payment eligible for matching

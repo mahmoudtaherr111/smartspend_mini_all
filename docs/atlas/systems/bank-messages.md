@@ -89,6 +89,7 @@ flowchart LR
   mod_capture_ai_reader ==> tbl_capture_ai_days
   mod_capture_ai_reader ==> tbl_capture_ai_reservations
   mod_capture_ai_reader ==> tbl_capture_samples
+  mod_capture_catalog --> sys_expense_capture
   mod_capture_catalog --> sys_platform
   mod_capture_catalog ==> tbl_capture_sources
   mod_capture_catalog ==> tbl_subscription_catalog

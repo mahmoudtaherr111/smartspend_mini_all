@@ -107,6 +107,11 @@ describe("assembling a context", () => {
     expect(prompt.commitments?.[0]).toEqual({ ref: "c1", title: "المدرسة", kindLabel: "مدرسة", amount: 6500, dueDay: "2026-11-02", person: null });
     expect(JSON.stringify(prompt)).not.toContain("cashflowId");
 
+    // With focus (decision 0065), only what the sentence names goes to the model: by name, spelled any way, or by kind.
+    expect(toPromptContext(ctx, { sentence: "دفعت الايجار" }).commitments?.map((item) => item.title)).toEqual(["الإيجار"]);
+    expect(toPromptContext(ctx, { sentence: "رجعت لفريده 200" }).commitments?.map((item) => item.title)).toEqual(["دين فريدة"]);
+    expect(toPromptContext(ctx, { sentence: "قهوة 50" }).commitments).toEqual([]);
+
     const guard = toGuardContext(ctx, { understanding_max_amount: "50000", understanding_max_days_back: "30" });
     expect([...guard.commitmentRefs]).toEqual(["c1", "c2", "c3", "c4"]);
     expect(guard).toMatchObject({ today: "2026-11-11", maxAmount: 50000, maxDaysBack: 30 });
