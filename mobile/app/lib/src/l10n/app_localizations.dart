@@ -500,6 +500,12 @@ abstract class AppLocalizations {
   /// **'لقينا كارت {bank} آخره {digits}. نضيفه لمحافظك؟'**
   String captureWalletOffer(String bank, String digits);
 
+  /// No description provided for @captureWalletOfferBare.
+  ///
+  /// In ar, this message translates to:
+  /// **'بتوصلك رسايل من {bank}. نضيفه لمحافظك عشان عملياته تتسجل عليه؟'**
+  String captureWalletOfferBare(String bank);
+
   /// No description provided for @captureOffline.
   ///
   /// In ar, this message translates to:
@@ -2323,6 +2329,66 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اختار'**
   String get cmChoose;
+
+  /// No description provided for @captureNeedsWallet.
+  ///
+  /// In ar, this message translates to:
+  /// **'من أنهي حساب؟'**
+  String get captureNeedsWallet;
+
+  /// No description provided for @transactionPickWallet.
+  ///
+  /// In ar, this message translates to:
+  /// **'العملية دي كانت من أنهي حساب؟'**
+  String get transactionPickWallet;
+
+  /// No description provided for @transactionWalletLearned.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجلت على {wallet}، والمرة الجاية هتتسجل عليه لوحدها.'**
+  String transactionWalletLearned(String wallet);
+
+  /// No description provided for @captureNeedsOwnPair.
+  ///
+  /// In ar, this message translates to:
+  /// **'بين حساباتك؟'**
+  String get captureNeedsOwnPair;
+
+  /// No description provided for @transactionOwnPairQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده تحويل بين حساباتك؟'**
+  String get transactionOwnPairQuestion;
+
+  /// No description provided for @transactionOwnPairBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لقينا فلوس خرجت من حساب ودخلت حساب تاني بنفس المبلغ في نفس الساعة.'**
+  String get transactionOwnPairBody;
+
+  /// No description provided for @transactionOwnPairYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'آه، بين حساباتي'**
+  String get transactionOwnPairYes;
+
+  /// No description provided for @transactionOwnPairNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، دي عمليتين مختلفين'**
+  String get transactionOwnPairNo;
+
+  /// No description provided for @transactionOwnPairYesDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجلت كنقل بين حساباتك، وبقت برا الصرف والدخل. والمرة الجاية هتتعرف لوحدها.'**
+  String get transactionOwnPairYesDone;
+
+  /// No description provided for @transactionOwnPairNoDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام، العمليتين هيفضلوا زي ما هم.'**
+  String get transactionOwnPairNoDone;
 
   /// No description provided for @editTransactionTitle.
   ///

@@ -195,7 +195,12 @@ class _WalletOfferCardState extends ConsumerState<_WalletOfferCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              l10n.captureWalletOffer(widget.offer.source, widget.offer.suffix),
+              widget.offer.suffix.isEmpty
+                  ? l10n.captureWalletOfferBare(widget.offer.source)
+                  : l10n.captureWalletOffer(
+                      widget.offer.source,
+                      widget.offer.suffix,
+                    ),
               style: textTheme.titleMedium,
             ),
             const SizedBox(height: SmartSpendSpacing.sm),

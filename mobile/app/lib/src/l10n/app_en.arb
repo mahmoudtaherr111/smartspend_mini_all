@@ -81,6 +81,14 @@
   "captureIgnoredCard": "Card ending {digits}",
   "captureIgnoreThisCard": "Ignore card ending {digits}",
   "captureHeldUntil": "The first of them is kept until {date}.",
+  "captureWalletOfferBare": "You get messages from {bank}. Add it to your wallets so its payments land there?",
+  "@captureWalletOfferBare": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
   "captureWalletOffer": "We found a {bank} card ending {digits}. Add it to your wallets?",
   "captureOffline": "Waiting for a connection to send.",
   "captureRevoked": "This device was disconnected. Turn it on again here.",
@@ -457,6 +465,23 @@
   "cmPriceUpdated": "Price updated from the next date. Past months stay as they were.",
   "cmWhichCommitment": "This payment may be for one of your commitments.",
   "cmChoose": "Choose",
+  "captureNeedsWallet": "Which account?",
+  "transactionPickWallet": "Which account was this from?",
+  "transactionWalletLearned": "Recorded on {wallet}. Next time it lands there on its own.",
+  "@transactionWalletLearned": {
+    "placeholders": {
+      "wallet": {
+        "type": "String"
+      }
+    }
+  },
+  "captureNeedsOwnPair": "Between your accounts?",
+  "transactionOwnPairQuestion": "Is this a move between your own accounts?",
+  "transactionOwnPairBody": "We saw the same amount leave one account and arrive in another within the hour.",
+  "transactionOwnPairYes": "Yes, between my accounts",
+  "transactionOwnPairNo": "No, these are two payments",
+  "transactionOwnPairYesDone": "Recorded as a move between your accounts, out of spending and income. Next time it's recognised on its own.",
+  "transactionOwnPairNoDone": "Got it. Both stay as they are.",
   "editTransactionTitle": "Edit transaction",
   "editTransactionSubtitle": "If you change the category, the app remembers your choice for similar sentences.",
   "editKindLabel": "Kind",

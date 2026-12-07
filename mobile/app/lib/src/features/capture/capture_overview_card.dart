@@ -88,7 +88,11 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
     );
     final online = ref.watch(networkStatusProvider);
     final items = activity.value ?? const <CaptureActivityItem>[];
-    final toFile = items.where((item) => item.needsPurpose).length;
+    final toFile = items
+        .where(
+          (item) => item.needsPurpose || item.needsWallet || item.needsOwnPair,
+        )
+        .length;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(SmartSpendSpacing.lg),
@@ -186,6 +190,8 @@ class _ActivityRow extends StatelessWidget {
               children: [
                 Text(state, style: textTheme.bodySmall),
                 if (item.needsPurpose) StatusTag(l10n.captureNeedsPurpose),
+                if (item.needsWallet) StatusTag(l10n.captureNeedsWallet),
+                if (item.needsOwnPair) StatusTag(l10n.captureNeedsOwnPair),
                 if (item.amount case final num amount) AmountText(amount),
                 if (item.canUndo && item.eventId != null)
                   SmartSpendButton(

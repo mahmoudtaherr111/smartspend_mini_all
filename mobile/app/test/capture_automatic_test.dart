@@ -101,6 +101,8 @@ const _taxonomy = [
 ];
 
 void main() {
+  accountQuestionTests();
+
   testWidgets(
     'lists saved bank payments without opening anything, and marks the one with no category',
     (tester) async {
@@ -168,5 +170,75 @@ void main() {
     await tester.tap(find.text('تراجع'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(app.api.paths, isNot(contains('capture.answer')));
+  });
+}
+
+FakeApi _detailApi(Map<String, Object?> flags) => _api()
+  ..answer(
+    'expense.getById',
+    (_) => {
+      'id': 12,
+      'amount': '100.25',
+      'type': 'expense',
+      'category': 'تحويل',
+      'subCategory': 'تحويل بنكي',
+      'description': 'إرسال إلى Sara · CIB',
+      'source': 'sms',
+      ...flags,
+      'parsedMetadata': {
+        'financial': {
+          'version': 1,
+          'kind': 'personal_transfer',
+          'movement': 'out',
+          'excluded': false,
+        },
+      },
+      'date': DateTime.now().toUtc().toIso8601String(),
+    },
+  )
+  ..answer(
+    'wallet.getWallets',
+    (_) => [
+      {
+        'id': 4,
+        'name': 'CIB Visa',
+        'provider': 'Visa',
+        'lastFourDigits': '1234',
+      },
+      {'id': 5, 'name': 'NBE', 'provider': 'Visa', 'lastFourDigits': '1234'},
+    ],
+  )
+  ..answer('capture.answerOwnPair', (_) => {'result': 'own'});
+
+void accountQuestionTests() {
+  testWidgets(
+    'asks which account inside the transaction and saves the one picked',
+    (tester) async {
+      final api = _detailApi({'needsWallet': true});
+      await TestApp(token: 'synthetic-session', api: api).pump(tester);
+      await tester.tap(find.text('إرسال إلى Sara · CIB'));
+      await tester.pumpAndSettle();
+      expect(find.text('العملية دي كانت من أنهي حساب؟'), findsOneWidget);
+      await tester.tap(find.textContaining('NBE'));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('expense.update'), {'id': 12, 'walletId': 5});
+    },
+  );
+
+  testWidgets('asks once whether it was a move between own accounts', (
+    tester,
+  ) async {
+    final api = _detailApi({'needsOwnPair': true});
+    await TestApp(token: 'synthetic-session', api: api).pump(tester);
+    await tester.tap(find.text('إرسال إلى Sara · CIB'));
+    await tester.pumpAndSettle();
+    expect(find.text('ده تحويل بين حساباتك؟'), findsOneWidget);
+    await tester.ensureVisible(find.text('آه، بين حساباتي'));
+    await tester.tap(find.text('آه، بين حساباتي'));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('capture.answerOwnPair'), {
+      'expenseId': 12,
+      'own': true,
+    });
   });
 }

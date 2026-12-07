@@ -28,6 +28,7 @@ import { getSystemSettings } from "./lib/settings-cache";
 import { captureActivity } from "./lib/capture/activity";
 import { nudgeCaptureJobs } from "./lib/capture/ai-queue";
 import { iosShortcutsFor } from "./lib/capture/ios-shortcuts";
+import { answerOwnPair } from "./lib/capture/own-pairs";
 import { answerPurposeQuestion, nextPurposeQuestion } from "./lib/capture/questions";
 import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
 
@@ -47,6 +48,9 @@ export const captureRouter = router({
     await nudgeCaptureJobs(ownerOf(ctx));
     return captureActivity(ownerOf(ctx), input?.limit);
   }),
+  // «ده تحويل بين حساباتك؟»: the person's answer for two legs of one move (decision 0063).
+  answerOwnPair: authedProcedure.input(z.object({ expenseId: z.number().int().positive(), own: z.boolean() }))
+    .mutation(({ ctx, input }) => answerOwnPair(ownerOf(ctx), input.expenseId, input.own)),
   // The ready-made iPhone shortcuts, the ones this person's banks need first (decision 0061).
   iosShortcuts: authedProcedure.query(({ ctx }) => iosShortcutsFor(ownerOf(ctx))),
   walletKind: authedProcedure.input(z.object({ walletId: z.number().int().positive() })).query(({ ctx, input }) => walletBalanceKind(ownerOf(ctx), input.walletId)),
@@ -104,7 +108,8 @@ export const captureRouter = router({
 
   /** Adds the suggested wallet, or stops suggesting it. */
   answerWalletOffer: authedProcedure
-    .input(z.object({ sourceSlug: z.string().min(1).max(64), suffix: z.string().regex(/^\d{3}$/), accept: z.boolean() }))
+    // An empty suffix: a wallet whose messages carry no digits (Vodafone Cash, InstaPay), offered by its source.
+    .input(z.object({ sourceSlug: z.string().min(1).max(64), suffix: z.string().regex(/^(\d{3})?$/), accept: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
       if (!input.accept) {
         await declineWalletOffer(ownerOf(ctx), input.sourceSlug, input.suffix);

@@ -189,6 +189,14 @@ class LedgerApi {
 
   /// Edits a saved transaction: `expense.update`. Passing `null` to [walletId] or [contactId] unlinks it; leaving it
   /// at [unchangedField] keeps whatever the server already has.
+  /// «ده تحويل بين حساباتك؟»: [own] makes both legs one move left out of the totals (decision 0063).
+  Future<void> answerOwnPair(int expenseId, {required bool own}) async {
+    await _client.mutate(
+      Procedures.capture.answerOwnPair,
+      input: {'expenseId': expenseId, 'own': own},
+    );
+  }
+
   Future<void> update({
     required int id,
     num? amount,

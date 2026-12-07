@@ -418,6 +418,14 @@ class _Filled extends ConsumerWidget {
           amountHeroTag: heroTag == null ? null : (heroTag!, 'amount'),
         ),
         const SizedBox(height: SmartSpendSpacing.md),
+        if (entry.needsOwnPair) ...[
+          _AskOwnPair(entry: entry, online: online),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
+        if (entry.needsWallet) ...[
+          _PickWallet(entry: entry, online: online),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
         if (entry.needsPurpose) ...[
           _PickPurpose(entry: entry, online: online),
           const SizedBox(height: SmartSpendSpacing.md),
@@ -639,6 +647,161 @@ class _PickPurposeState extends ConsumerState<_PickPurpose> {
               waitForSub: true,
               enabled: widget.online && !_saving,
               onChanged: _save,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A captured payment whose wallet could not be told (two cards with the same last digits, or a wallet whose messages
+/// carry none): the person picks it once, and that wallet learns the bank and digits for every later payment.
+class _PickWallet extends ConsumerStatefulWidget {
+  const _PickWallet({required this.entry, required this.online});
+
+  final LedgerEntry entry;
+  final bool online;
+
+  @override
+  ConsumerState<_PickWallet> createState() => _PickWalletState();
+}
+
+class _PickWalletState extends ConsumerState<_PickWallet> {
+  int? _picked;
+  bool _saving = false;
+
+  Future<void> _save(Wallet wallet) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _picked = wallet.id;
+      _saving = true;
+    });
+    try {
+      await ref
+          .read(ledgerApiProvider)
+          .update(id: widget.entry.id, walletId: wallet.id);
+      refreshLedger(ref);
+      ref.invalidate(walletsProvider);
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          l10n.transactionWalletLearned(inlineName(wallet.name)),
+        );
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _picked = null);
+        showSmartSpendNotice(context, l10n.editFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final wallets = ref.watch(walletsProvider).value ?? const <Wallet>[];
+    if (wallets.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.transactionPickWallet,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            Wrap(
+              spacing: SmartSpendSpacing.sm,
+              runSpacing: SmartSpendSpacing.xs,
+              children: [
+                for (final wallet in wallets)
+                  ChoiceChip(
+                    label: Text(inlineName(wallet.name)),
+                    selected: _picked == wallet.id,
+                    onSelected: widget.online && !_saving
+                        ? (_) => _save(wallet)
+                        : null,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Two legs of one move between the person's own accounts at two banks (decision 0063): asked once here, never in a
+/// popup. "Yes" leaves both out of spending and income and remembers the name on them as the person's own.
+class _AskOwnPair extends ConsumerStatefulWidget {
+  const _AskOwnPair({required this.entry, required this.online});
+
+  final LedgerEntry entry;
+  final bool online;
+
+  @override
+  ConsumerState<_AskOwnPair> createState() => _AskOwnPairState();
+}
+
+class _AskOwnPairState extends ConsumerState<_AskOwnPair> {
+  bool _saving = false;
+
+  Future<void> _answer(bool own) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(ledgerApiProvider)
+          .answerOwnPair(widget.entry.id, own: own);
+      refreshLedger(ref);
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          own ? l10n.transactionOwnPairYesDone : l10n.transactionOwnPairNoDone,
+        );
+      }
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.editFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final enabled = widget.online && !_saving;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.transactionOwnPairQuestion, style: textTheme.titleMedium),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Text(
+              l10n.transactionOwnPairBody,
+              style: textTheme.bodySmall?.copyWith(
+                color: context.smartSpendColors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+            SmartSpendButton(
+              label: l10n.transactionOwnPairYes,
+              busy: _saving,
+              onPressed: enabled ? () => _answer(true) : null,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            SmartSpendButton(
+              label: l10n.transactionOwnPairNo,
+              variant: ButtonVariant.secondary,
+              onPressed: enabled ? () => _answer(false) : null,
             ),
           ],
         ),

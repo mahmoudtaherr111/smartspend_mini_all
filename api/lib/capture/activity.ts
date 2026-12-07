@@ -103,6 +103,9 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       title: current.get(event.expenseId ?? 0)?.description ?? null,
       // Saved without knowing what it was for: the app marks it «حدد التصنيف» and opens the transaction on a tap.
       needsPurpose: current.get(event.expenseId ?? 0)?.needsPurpose ?? false,
+      // Its wallet could not be told: «من أنهي حساب؟» (decision 0063).
+      needsWallet: current.get(event.expenseId ?? 0)?.needsWallet ?? false,
+      needsOwnPair: current.get(event.expenseId ?? 0)?.needsOwnPair ?? false,
       state:
         event.status === "recorded"
           ? ("recorded" as const)
@@ -130,6 +133,8 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         canUndo: false,
         title: null,
         needsPurpose: false,
+        needsWallet: false,
+        needsOwnPair: false,
         // `processing` is what builds before the outcome states read as "reading"; they show any other state as
         // waiting.
         state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),

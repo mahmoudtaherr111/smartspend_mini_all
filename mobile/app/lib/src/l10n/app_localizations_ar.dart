@@ -255,6 +255,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String captureWalletOfferBare(String bank) {
+    return 'بتوصلك رسايل من $bank. نضيفه لمحافظك عشان عملياته تتسجل عليه؟';
+  }
+
+  @override
   String get captureOffline => 'مستنيين النت عشان نبعت.';
 
   @override
@@ -1371,6 +1376,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmChoose => 'اختار';
+
+  @override
+  String get captureNeedsWallet => 'من أنهي حساب؟';
+
+  @override
+  String get transactionPickWallet => 'العملية دي كانت من أنهي حساب؟';
+
+  @override
+  String transactionWalletLearned(String wallet) {
+    return 'اتسجلت على $wallet، والمرة الجاية هتتسجل عليه لوحدها.';
+  }
+
+  @override
+  String get captureNeedsOwnPair => 'بين حساباتك؟';
+
+  @override
+  String get transactionOwnPairQuestion => 'ده تحويل بين حساباتك؟';
+
+  @override
+  String get transactionOwnPairBody =>
+      'لقينا فلوس خرجت من حساب ودخلت حساب تاني بنفس المبلغ في نفس الساعة.';
+
+  @override
+  String get transactionOwnPairYes => 'آه، بين حساباتي';
+
+  @override
+  String get transactionOwnPairNo => 'لأ، دي عمليتين مختلفين';
+
+  @override
+  String get transactionOwnPairYesDone =>
+      'اتسجلت كنقل بين حساباتك، وبقت برا الصرف والدخل. والمرة الجاية هتتعرف لوحدها.';
+
+  @override
+  String get transactionOwnPairNoDone => 'تمام، العمليتين هيفضلوا زي ما هم.';
 
   @override
   String get editTransactionTitle => 'تعديل العملية';

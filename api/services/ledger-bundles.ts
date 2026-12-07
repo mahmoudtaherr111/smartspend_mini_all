@@ -28,8 +28,13 @@ export function ledgerEntryWithPurpose<T extends Pick<LedgerRow, "type" | "categ
   const reportPurposeCategoryId = known ? row.purposeCategoryId : null;
   const reportPurposeSubId = known ? row.purposeSubId : null;
   const purposeLabels = savedPurposeLabels(row);
-  const needsPurpose = (row.parsedMetadata as { capture?: { details?: { categoryPending?: unknown } } } | null)?.capture?.details?.categoryPending === true;
-  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, ...(purposeLabels ? { purposeLabels } : {}) };
+  const details = (row.parsedMetadata as { capture?: { details?: { categoryPending?: unknown; walletPending?: unknown; ownPairPending?: unknown } } } | null)?.capture?.details;
+  const needsPurpose = details?.categoryPending === true;
+  // A captured payment whose wallet could not be told (decision 0063): the app asks «من أنهي حساب؟» once.
+  const needsWallet = details?.walletPending === true;
+  // It may be one leg of a move between the person's own accounts: «ده تحويل بين حساباتك؟» (`capture.answerOwnPair`).
+  const needsOwnPair = details?.ownPairPending === true;
+  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, ...(purposeLabels ? { purposeLabels } : {}) };
 }
 
 export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: { id: number; amount: string; walletId: number | null } | null, contextWalletId?: number) {

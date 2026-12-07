@@ -13,6 +13,8 @@ final class CaptureActivityItem {
     this.reason,
     this.title,
     this.needsPurpose = false,
+    this.needsWallet = false,
+    this.needsOwnPair = false,
   });
   factory CaptureActivityItem.fromJson(Map<String, Object?> json) =>
       CaptureActivityItem(
@@ -25,6 +27,8 @@ final class CaptureActivityItem {
         reason: json['reason'] as String?,
         title: json['title'] as String?,
         needsPurpose: json['needsPurpose'] == true,
+        needsWallet: json['needsWallet'] == true,
+        needsOwnPair: json['needsOwnPair'] == true,
       );
   final String key;
   final String state;
@@ -41,6 +45,12 @@ final class CaptureActivityItem {
 
   /// Saved without knowing what it was for: marked «حدد التصنيف», and a tap opens the transaction to pick it.
   final bool needsPurpose;
+
+  /// Its wallet could not be told: marked «من أنهي حساب؟».
+  final bool needsWallet;
+
+  /// It may be one leg of a move between the person's own accounts: marked «بين حساباتك؟».
+  final bool needsOwnPair;
 }
 
 /// All money changes still go through the shared server procedures.

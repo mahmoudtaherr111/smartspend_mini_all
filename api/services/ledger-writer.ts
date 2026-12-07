@@ -403,12 +403,21 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   if (!financialEnabled && change.direction) set.parsedMetadata = { ...(row.parsedMetadata as Record<string, unknown> | null), direction: change.direction };
 
   const capturedMetadata = row.parsedMetadata as { capture?: { details?: Record<string, unknown> } } | null;
+  // The person said which wallet a captured payment was from: the question is answered, and that wallet learns the
+  // payment's source and digits, so the next payment of that card or wallet lands there on its own (decision 0063).
+  const walletAnswered = !!change.walletId && capturedMetadata?.capture?.details?.walletPending === true;
+  if (walletAnswered) {
+    set.parsedMetadata = { ...(set.parsedMetadata as Record<string, unknown> | undefined ?? row.parsedMetadata as Record<string, unknown> | null),
+      capture: { ...capturedMetadata!.capture, details: { ...capturedMetadata!.capture!.details, walletPending: false } } };
+    await teachWalletSource(tx, owner, change.walletId!, capturedMetadata!.capture as { source?: unknown; details?: Record<string, unknown> });
+  }
   if (change.purpose) Object.assign(set, selectPurpose(change.purpose, { ...row, ...set, direction }, financial?.financial.kind ?? kind));
   const purposeChanged = !!change.purpose && (set.purposeCategoryId !== row.purposeCategoryId || set.purposeSubId !== row.purposeSubId);
   const filingChanged = purposeChanged || (change.category !== undefined && change.category !== row.category) || (change.subCategory !== undefined && change.subCategory !== row.subCategory);
   if (capturedMetadata?.capture && (change.captureCategoryResolved || change.capturePurpose || filingChanged)) {
     set.parsedMetadata = { ...(set.parsedMetadata as Record<string, unknown> | undefined ?? row.parsedMetadata as Record<string, unknown> | null),
-      capture: { ...capturedMetadata.capture, provisional: false, details: { ...capturedMetadata.capture.details, categoryPending: false,
+      capture: { ...capturedMetadata.capture, provisional: false, details: { ...capturedMetadata.capture.details,
+        ...(walletAnswered ? { walletPending: false } : {}), categoryPending: false,
         ...(change.capturePurpose ? { purpose: change.capturePurpose.trim().slice(0, 200) } : {}) } } };
   }
 
@@ -458,6 +467,15 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     if (memoryKey && filing) await rememberFiling(tx, owner, memoryKey, filing);
   }
   return row;
+}
+
+/** The wallet takes the captured payment's source and digits where it has none of its own. */
+async function teachWalletSource(tx: LedgerTx, owner: LedgerOwner, walletId: number, capture: { source?: unknown; details?: Record<string, unknown> }): Promise<void> {
+  const source = typeof capture.source === "string" && /^[a-z0-9_-]{1,60}$/.test(capture.source) ? capture.source : null;
+  const digits = [capture.details?.cardSuffix, capture.details?.accountSuffix].find((value): value is string => typeof value === "string" && /^\d{3,4}$/.test(value)) ?? null;
+  const own = and(eq(userWallets.id, walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType));
+  if (source) await tx.update(userWallets).set({ captureSourceSlug: source }).where(and(own, isNull(userWallets.captureSourceSlug)));
+  if (digits) await tx.update(userWallets).set({ lastFourDigits: digits }).where(and(own, isNull(userWallets.lastFourDigits)));
 }
 
 /** A row the capture model wrote (sms-v4 and later): its fee is a linked row and its kind is canonical. */

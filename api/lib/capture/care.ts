@@ -24,6 +24,7 @@ import { getCaptureCatalog } from "./catalog";
 import { captureConsentsOf } from "./consent";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { optionalCaptureTables } from "./schema-state";
+import { sameDigits } from "./wallet-choice";
 import { lockLedgerOwner } from "../../services/ledger-writer";
 
 const log = createLogger("capture-care");
@@ -92,6 +93,7 @@ export async function runSilentDevices(now = new Date()): Promise<number> {
 export interface WalletOffer {
   sourceSlug: string;
   sourceName: { ar: string; en: string };
+  /** The card's or account's last digits; empty for a wallet whose messages carry none (Vodafone Cash, InstaPay). */
   suffix: string;
   payments: number;
 }
@@ -116,20 +118,43 @@ export async function walletOffers(owner: CaptureOwner, now = new Date()): Promi
     )
     .groupBy(captureEvents.sourceSlug, suffix)
     .orderBy(desc(count()));
-  if (seen.length === 0) return [];
+  // A wallet whose messages carry no digits (Vodafone Cash, InstaPay) is offered by its source alone.
+  const bare = await db
+    .select({ sourceSlug: captureEvents.sourceSlug, payments: count() })
+    .from(captureEvents)
+    .where(
+      and(
+        mine,
+        isNotNull(captureEvents.sourceSlug),
+        isNull(captureEvents.cardSuffix),
+        isNull(captureEvents.accountSuffix),
+        inArray(captureEvents.status, ["review", "recorded"]),
+        gte(captureEvents.createdAt, new Date(now.getTime() - 60 * DAY_MS)),
+      ),
+    )
+    .groupBy(captureEvents.sourceSlug)
+    .orderBy(desc(count()));
+  if (seen.length === 0 && bare.length === 0) return [];
   const wallets = await db
-    .select({ lastFourDigits: userWallets.lastFourDigits })
+    .select({ lastFourDigits: userWallets.lastFourDigits, captureSourceSlug: userWallets.captureSourceSlug })
     .from(userWallets)
     .where(and(eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
-  const held = new Set(wallets.flatMap((wallet) => (wallet.lastFourDigits ? [wallet.lastFourDigits.slice(-3)] : [])));
+  // A card is held by a wallet with its digits and the same bank, or with its digits and no bank named.
+  const holds = (sourceSlug: string, suffix: string) => wallets.some((wallet) =>
+    (!wallet.captureSourceSlug || wallet.captureSourceSlug === sourceSlug) && sameDigits(wallet.lastFourDigits, suffix));
+  const linked = new Set(wallets.flatMap((wallet) => (wallet.captureSourceSlug ? [wallet.captureSourceSlug] : [])));
   const declined = await db
     .select({ value: captureMarkers.value })
     .from(captureMarkers)
     .where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), inArray(captureMarkers.kind, ["no_wallet", "ignore_card"])));
   const no = new Set(declined.map((row) => row.value));
   const catalog = await getCaptureCatalog();
-  return seen
-    .filter((row) => Number(row.payments) >= 2 && !held.has(row.suffix) && !no.has(offerKey(row.sourceSlug!, row.suffix)) && !no.has(row.suffix))
+  const offers = [
+    ...seen.filter((row) => Number(row.payments) >= 2 && !holds(row.sourceSlug!, row.suffix) && !no.has(offerKey(row.sourceSlug!, row.suffix)) && !no.has(row.suffix)),
+    ...bare.filter((row) => Number(row.payments) >= 2 && !linked.has(row.sourceSlug!) && !no.has(offerKey(row.sourceSlug!, "")))
+      .map((row) => ({ ...row, suffix: "" })),
+  ];
+  return offers
     .slice(0, 3)
     .flatMap((row) => {
       const source = catalog.sources.find((item) => item.slug === row.sourceSlug);
@@ -146,9 +171,10 @@ export async function acceptWalletOffer(owner: CaptureOwner, sourceSlug: string,
     .values({
       userId: owner.userId,
       userType: owner.userType,
-      name: `${offer.sourceName.ar} ••${suffix}`.slice(0, 100),
+      name: (suffix ? `${offer.sourceName.ar} ••${suffix}` : offer.sourceName.ar).slice(0, 100),
       provider: offer.sourceName.en.slice(0, 50),
-      lastFourDigits: suffix,
+      lastFourDigits: suffix || null,
+      captureSourceSlug: sourceSlug,
     });
   return { walletId: Number((inserted as { insertId?: number }).insertId) };
 }

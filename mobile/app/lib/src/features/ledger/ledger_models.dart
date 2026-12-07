@@ -372,6 +372,8 @@ final class LedgerEntry {
     this.reportPurposeCategoryId,
     this.reportPurposeSubId,
     this.needsPurpose = false,
+    this.needsWallet = false,
+    this.needsOwnPair = false,
     this.businessId,
     this.status,
     this.bundleFee,
@@ -399,6 +401,8 @@ final class LedgerEntry {
     reportPurposeCategoryId: json['reportPurposeCategoryId'] as String?,
     reportPurposeSubId: json['reportPurposeSubId'] as String?,
     needsPurpose: json['needsPurpose'] == true,
+    needsWallet: json['needsWallet'] == true,
+    needsOwnPair: json['needsOwnPair'] == true,
     businessId: (json['businessId'] as num?)?.toInt(),
     status: json['status'] as String?,
     bundleFee: json['bundle'] is Map<String, Object?>
@@ -435,6 +439,12 @@ final class LedgerEntry {
 
   /// A captured payment saved without knowing what it was for: the app marks it until the person picks a purpose.
   final bool needsPurpose;
+
+  /// A captured payment whose wallet could not be told: the app asks «من أنهي حساب؟» once (decision 0063).
+  final bool needsWallet;
+
+  /// It may be one leg of a move between the person's own accounts at two banks: asked once (decision 0063).
+  final bool needsOwnPair;
   final int? businessId;
 
   /// The purpose the row is filed under (taxonomy v2), when the server knows it.
@@ -524,6 +534,8 @@ final class LedgerEntry {
       'reportPurposeCategoryId': reportPurposeCategoryId,
     if (reportPurposeSubId != null) 'reportPurposeSubId': reportPurposeSubId,
     if (needsPurpose) 'needsPurpose': true,
+    if (needsWallet) 'needsWallet': true,
+    if (needsOwnPair) 'needsOwnPair': true,
     'businessId': ?businessId,
     'status': ?status,
     if (bundleTotal != null)

@@ -257,6 +257,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String captureWalletOfferBare(String bank) {
+    return 'You get messages from $bank. Add it to your wallets so its payments land there?';
+  }
+
+  @override
   String get captureOffline => 'Waiting for a connection to send.';
 
   @override
@@ -1375,6 +1380,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmChoose => 'Choose';
+
+  @override
+  String get captureNeedsWallet => 'Which account?';
+
+  @override
+  String get transactionPickWallet => 'Which account was this from?';
+
+  @override
+  String transactionWalletLearned(String wallet) {
+    return 'Recorded on $wallet. Next time it lands there on its own.';
+  }
+
+  @override
+  String get captureNeedsOwnPair => 'Between your accounts?';
+
+  @override
+  String get transactionOwnPairQuestion =>
+      'Is this a move between your own accounts?';
+
+  @override
+  String get transactionOwnPairBody =>
+      'We saw the same amount leave one account and arrive in another within the hour.';
+
+  @override
+  String get transactionOwnPairYes => 'Yes, between my accounts';
+
+  @override
+  String get transactionOwnPairNo => 'No, these are two payments';
+
+  @override
+  String get transactionOwnPairYesDone =>
+      'Recorded as a move between your accounts, out of spending and income. Next time it\'s recognised on its own.';
+
+  @override
+  String get transactionOwnPairNoDone => 'Got it. Both stay as they are.';
 
   @override
   String get editTransactionTitle => 'Edit transaction';

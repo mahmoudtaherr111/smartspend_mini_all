@@ -51,6 +51,8 @@ import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
 import { captureJobOutcome } from "./activity";
+import { chooseWallet, type WalletForChoice } from "./wallet-choice";
+import { isSelf, proposeOwnPair } from "./own-pairs";
 
 const log = createLogger("capture-intake");
 
@@ -123,6 +125,8 @@ interface KeptMoney {
 export interface SignalReading {
   /** The signal came from an inbox import: its recording posts no notice on the phone. */
   imported?: boolean;
+  /** No wallet could be chosen on its own while one of the person's wallets could be it: ask «من أنهي حساب؟». */
+  walletPending?: boolean;
   /** The sealed message until the model reads it, then the model's facts and the posting they give. */
   modelRead?: { envelope: string; facts?: CaptureFacts; posting?: CapturePostingProposal; model?: string; provider?: string };
   /** The SMS sender id ("CIB", "VF-Cash"): a bank's name, never a person's number (those are dropped). */
@@ -660,7 +664,7 @@ export interface IntakeRun {
   limit: number;
   period: string;
   day: string;
-  wallets: Array<{ id: number; lastFourDigits: string | null }>;
+  wallets: WalletForChoice[];
   ignore: CaptureIgnoreRules;
   lang: "ar" | "en";
   recordedAny: boolean;
@@ -672,7 +676,7 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
   const settings = await getSystemSettings();
   const account = device.userType === "oauth" ? users : localUsers;
   const wallets = await getDb()
-    .select({ id: userWallets.id, lastFourDigits: userWallets.lastFourDigits })
+    .select({ id: userWallets.id, lastFourDigits: userWallets.lastFourDigits, captureSourceSlug: userWallets.captureSourceSlug })
     .from(userWallets)
     .where(and(eq(userWallets.userId, device.userId), eq(userWallets.userType, device.userType)));
   const [user] = await getDb().select({ plan: account.plan }).from(account).where(eq(account.id, device.userId));
@@ -830,8 +834,8 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 
     // A later proved own-account leg enriches only the counter link, never the user's amount/category/note.
     if (reading.modelRead && match.rule === "own_transfer" && event.status === "recorded" && event.expenseId && event.walletId) {
-      const suffix = reading.cardSuffix ?? reading.accountSuffix;
-      const wallets = suffix ? run.wallets.filter((wallet) => wallet.lastFourDigits?.slice(-3) === suffix.slice(-3)) : [];
+      const counter = chooseWallet(run.wallets, input.sourceSlug, reading.cardSuffix ?? reading.accountSuffix).walletId;
+      const wallets = counter ? run.wallets.filter((wallet) => wallet.id === counter) : [];
       if (wallets.length === 1 && wallets[0].id !== event.walletId) {
         const [row] = await tx.select().from(expenses).where(and(eq(expenses.id, event.expenseId), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType))).for("update");
         const financial = row ? financialMovement(row) : null;
@@ -852,8 +856,9 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     return joinedResult(input.clientSignalId, event);
   }
 
-  const card = keys.cardSuffix ?? keys.accountSuffix;
-  const walletMatches = card ? run.wallets.filter((wallet) => wallet.lastFourDigits && wallet.lastFourDigits.slice(-3) === card.slice(-3)) : [];
+  // The wallet by its bank and digits (`chooseWallet`); when it cannot be told, the person is asked once.
+  const wallet = chooseWallet(run.wallets, input.sourceSlug, keys.cardSuffix ?? keys.accountSuffix);
+  if (wallet.ask) reading.walletPending = true;
   const [created] = await tx.insert(captureEvents).values({
     userId: device.userId,
     userType: device.userType,
@@ -876,7 +881,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     channels: [channelKey],
     primarySignalId: signalId,
     possibleDuplicateOf: match.type === "possible_duplicate" ? match.eventId : null,
-    walletId: walletMatches.length === 1 ? walletMatches[0].id : null,
+    walletId: wallet.walletId,
     deviceId: device.deviceId,
     sourceSlug: input.sourceSlug,
     readerVersion: reading.readerVersion.slice(0, 32),
@@ -921,7 +926,8 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, transaction?: LedgerTx): Promise<void> {
   const suffix = reading.cardSuffix ?? reading.accountSuffix;
   if (!suffix || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
-  const matches = run.wallets.filter((wallet) => wallet.lastFourDigits && wallet.lastFourDigits.slice(-3) === suffix.slice(-3));
+  const chosen = chooseWallet(run.wallets, reading.sourceSlug, suffix).walletId;
+  const matches = chosen ? run.wallets.filter((wallet) => wallet.id === chosen) : [];
   if (matches.length !== 1) return;
   const reader = transaction ?? getDb();
   if (reading.modelRead && !["cash", "bank", "debit"].includes(await walletBalanceKind(run.device, matches[0].id, reader))) return;
@@ -1120,9 +1126,14 @@ async function recordEventInTx(
     throw new TRPCError({ code: "BAD_REQUEST", message: "اكتب المبلغ بالجنيه الأول" });
   }
 
-  // A refund goes back where its purchase was filed, when the purchase was recorded from a message too.
+  // A refund goes back where its purchase was filed, when the purchase was recorded from a message too. So does a
+  // reversal (a purchase the bank or the shop cancelled): it takes the purchase back, it is not income. A reversal
+  // that names no shop is tied to its purchase by the card and the very amount, within 30 days.
   let refundOf: ({ eventId: number; category: string; subCategory: string } & PurposeColumns) | null = null;
-  if (reading.kind === "refund" && event.merchantKey && !choice.categoryId) {
+  const undoes = reading.kind === "refund" || (reading.kind === "reversal" && reading.direction !== "out");
+  const byShop = !!event.merchantKey;
+  const byCard = !byShop && reading.kind === "reversal" && !!event.cardSuffix;
+  if (undoes && (byShop || byCard) && !choice.categoryId) {
     const purchases = await tx
       .select({ eventId: captureEvents.id, category: expenses.category, subCategory: expenses.subCategory,
         purposeCategoryId: expenses.purposeCategoryId, purposeSubId: expenses.purposeSubId, purposeVersion: expenses.purposeVersion })
@@ -1134,12 +1145,12 @@ async function recordEventInTx(
           eq(captureEvents.status, "recorded"),
           eq(captureEvents.direction, "out"),
           inArray(captureEvents.kind, ["card_purchase", "online_purchase", "international_purchase", "bill_payment", "installment"]),
-          eq(captureEvents.merchantKey, event.merchantKey),
-          gte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() - 90 * 24 * 3600 * 1000)),
+          ...(byShop ? [eq(captureEvents.merchantKey, event.merchantKey!)] : [eq(captureEvents.amount, event.amount)]),
+          gte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() - (byShop ? 90 : 30) * 24 * 3600 * 1000)),
           // Not after the refund: times are kept to the second, and both may carry the same one.
           lte(captureEvents.occurredAt, event.occurredAt),
           gte(captureEvents.amount, event.amount),
-          ...(reading.modelRead && event.cardSuffix ? [sql`RIGHT(${captureEvents.cardSuffix}, 3) = ${event.cardSuffix.slice(-3)}`] : []),
+          ...((reading.modelRead || byCard) && event.cardSuffix ? [sql`RIGHT(${captureEvents.cardSuffix}, 3) = ${event.cardSuffix.slice(-3)}`] : []),
           ...(reading.modelRead && event.sourceSlug ? [eq(captureEvents.sourceSlug, event.sourceSlug)] : []),
         ),
       )
@@ -1159,9 +1170,11 @@ async function recordEventInTx(
   const subCategoryId = choice.subCategoryId ?? (choice.categoryId ? "" : suggestion.subCategoryId);
   const names = refundOf ? { category: refundOf.category, subCategory: refundOf.subCategory } : taxonomyNames(categoryId, subCategoryId);
   const direction = refundOf ? "incoming" : reading.modelRead ? (type === "income" ? "incoming" : "outgoing") : type === "transfer" ? suggestion.direction : null;
+  // A name the person said is their own (a pair they confirmed, `own-pairs.ts`) makes a transfer a move between accounts.
+  const ownName = !refundOf && (reading.kind === "transfer_in" || reading.kind === "transfer_out") && await isSelf(tx, owner, memoryKey);
   const movementKind: MovementKind | undefined = refundOf ? "refund"
     : ["atm_withdrawal", "cash_out", "cash_in", "cash_deposit"].includes(reading.kind) ? "cash_transfer"
-      : reading.kind === "card_payment" ? "card_payment" : reading.modelRead?.facts?.partyType === "own_account" ? "own_transfer" : undefined;
+      : reading.kind === "card_payment" ? "card_payment" : reading.modelRead?.facts?.partyType === "own_account" || ownName ? "own_transfer" : undefined;
   const fee = reading.modelRead?.posting?.status === "ready" ? Number(reading.modelRead.posting.feeEgp) : 0;
   const categoryPending = !refundOf && needsPurposeQuestion(reading, suggestion);
   const party = reading.counterparty?.name ?? (reading.counterparty?.phoneTail ? `••${reading.counterparty.phoneTail}` : null);
@@ -1185,7 +1198,7 @@ async function recordEventInTx(
       walletId: event.walletId,
       contactId: reading.modelRead ? await contactFromIdentity(tx, owner, memoryKey, reading.counterparty?.identityKind) : null,
       clientRequestId: `cap:e${event.id}`,
-      matchCommitments: reading.kind !== "refund" && movementKind !== "cash_transfer" && movementKind !== "own_transfer",
+      matchCommitments: reading.kind !== "refund" && !refundOf && movementKind !== "cash_transfer" && movementKind !== "own_transfer",
       parsedMetadata: {
         ...(direction ? { direction } : {}),
         capture: {
@@ -1198,7 +1211,7 @@ async function recordEventInTx(
             party: party, partyType: reading.modelRead.facts?.partyType, cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix,
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
             identityKind: reading.counterparty?.identityKind,
-            categoryPending, promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
+            categoryPending, walletPending: reading.walletPending === true && !event.walletId, promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
           ...(options.auto ? { auto: true, provisional: reading.modelRead ? categoryPending : suggestion.from === "default" } : {}),
         },
       },
@@ -1215,6 +1228,8 @@ async function recordEventInTx(
     }
   }
   if (categoryPending) await enqueuePurposeQuestion(tx, owner, event.id, expenseId, names.category, names.subCategory);
+  // The other leg of a move between the person's own accounts may already be here: ask once (`own-pairs.ts`).
+  if (reading.modelRead && movementKind === undefined) await proposeOwnPair(tx, owner, event, expenseId);
   // A row the user recorded counts for their streak; one recorded on its own does not (the owner's decision).
   if (!options.auto) await bumpStreakInTx(tx, owner);
   await tx

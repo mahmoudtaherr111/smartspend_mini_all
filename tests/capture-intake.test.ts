@@ -40,6 +40,13 @@ function stubReply(text: string): CaptureModelReply {
   const balance = /المتاح|balance/i.test(text) && amounts.length > 1 ? amounts[amounts.length - 1].label : null;
   const egp = amounts.find((item) => item.currency === "EGP" && amounts[0].currency !== "EGP" && amounts[0].currency !== null);
   if (/استرداد|refund/i.test(text)) return { ...base, kind: "refund", direction: "in", party, balance };
+  if (/إلغاء|reversal|reversed/i.test(text)) return { ...base, kind: "reversal", direction: "in", party, balance };
+  if (/تحويل/.test(text) && /إلى/.test(text) && !/استلام/.test(text)) {
+    return { ...base, kind: "transfer", direction: "out", partyType: "person", method: "transfer", party: /إلى ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
+  }
+  if (/استلام/.test(text)) {
+    return { ...base, kind: "transfer", direction: "in", partyType: "person", method: "transfer", party: /من ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
+  }
   return { ...base, party, balance, amountEgp: egp?.label ?? null };
 }
 vi.mock("../api/lib/capture/model-reader", async (original) => ({
@@ -296,6 +303,19 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(Number(negative!.amount)).toBe(-300);
   });
 
+  it("takes a cancelled purchase back from its purchase, by the shop or by the card and the very amount", async () => {
+    await send(purchase("signal-rev-01", "500.00", "B TECH"));
+    const [bought] = await ledger();
+    await updateLedgerEntry(owner, bought.id, { category: "تسوق", subCategory: "إلكترونيات" });
+    // The cancellation names no shop: the card and the amount tie it to the purchase.
+    await send(sms("signal-rev-02", "تم إلغاء عملية بمبلغ 500.00 جنيه على بطاقتك رقم 1234"));
+    const rows = await ledger();
+    expect(rows).toHaveLength(2);
+    const back = rows.find((row) => Number(row.amount) < 0);
+    expect(back).toMatchObject({ category: "تسوق", subCategory: "إلكترونيات", type: "expense" });
+    expect(rows.some((row) => row.type === "income")).toBe(false);
+  });
+
   it("returns a captured refund to the original transaction's exact user-selected purpose", async () => {
     const purpose = { category: "groceries", sub: "vegetables_fruits" };
     await send(purchase("signal-ref-purpose-01", "300.00", "GREEN CORNER"));
@@ -350,6 +370,52 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(row.walletId).toBe(wallet.id);
     expect(Number(wallet.balance)).toBe(4500.75);
     expect(wallet.balanceSource).toBe("bank_message");
+  });
+
+  it("asks which account when two cards end alike, and after one answer the bank's next payment lands on its own", async () => {
+    // Two cards at two banks that end with the same digits, neither tied to its bank yet.
+    await db.insert(userWallets).values({ userId: owner.userId, userType: "local", name: "CIB Visa", provider: "Visa", lastFourDigits: "1234" });
+    const [other] = await db.insert(userWallets).values({ userId: owner.userId, userType: "local", name: "NBE", provider: "Visa", lastFourDigits: "1234" });
+    await send(purchase("signal-two-cards-01"));
+    const [row] = await ledger();
+    expect(row.walletId).toBeNull();
+    expect((row.parsedMetadata as { capture: { details: { walletPending: boolean } } }).capture.details.walletPending).toBe(true);
+
+    // The person says it was the CIB card: the question is closed and that wallet learns the bank.
+    const [cib] = await db.select().from(userWallets).where(and(mine(userWallets), eq(userWallets.name, "CIB Visa")));
+    await updateLedgerEntry(owner, row.id, { walletId: cib.id });
+    const [answered] = await ledger();
+    expect((answered.parsedMetadata as { capture: { details: { walletPending: boolean } } }).capture.details.walletPending).toBe(false);
+    const [learned] = await db.select().from(userWallets).where(eq(userWallets.id, cib.id));
+    expect(learned.captureSourceSlug).toBe("cib");
+
+    await send(purchase("signal-two-cards-02", "99.00"));
+    const rows = await ledger();
+    expect(rows.find((item) => Number(item.amount) === 99)?.walletId).toBe(cib.id);
+    expect(rows.some((item) => item.walletId === other.insertId)).toBe(false);
+  });
+
+  it("asks once whether two legs at two sources are one move, and files the name as the person's own after yes", async () => {
+    const out = (id: string) => sms(id, "تم تحويل 2000.00 جنيه إلى Mahmoud Ali", "CIB");
+    const back = (id: string) => sms(id, "تم استلام تحويل بمبلغ 2000.00 جنيه من Mahmoud Ali", "VF-Cash");
+    await send(out("signal-own-01"));
+    await send(back("signal-own-02"));
+    let rows = await ledger();
+    expect(rows).toHaveLength(2);
+    const pending = (row: typeof rows[number]) => (row.parsedMetadata as { capture: { details: { ownPairPending?: boolean } } }).capture.details.ownPairPending;
+    expect(rows.every((row) => pending(row) === true)).toBe(true);
+
+    expect(await caller.answerOwnPair({ expenseId: rows[0].id, own: true })).toEqual({ result: "own" });
+    rows = await ledger();
+    for (const row of rows) {
+      expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "own_transfer", excluded: true });
+      expect(pending(row)).toBe(false);
+    }
+
+    // The same name later is the person's own move on its own, and asks nothing.
+    await send(sms("signal-own-03", "تم تحويل 1500.00 جنيه إلى Mahmoud Ali", "CIB"));
+    const third = (await ledger()).find((row) => !rows.some((item) => item.id === row.id))!;
+    expect((third.parsedMetadata as { financial: { kind: string } }).financial.kind).toBe("own_transfer");
   });
 
   it("moves a card's wallet to the balance a balance-only message gives, and records nothing", async () => {

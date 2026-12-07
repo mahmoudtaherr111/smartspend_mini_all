@@ -80,3 +80,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0061](0061-ready-made-iphone-shortcuts.md) | iPhones get one ready-made shortcut per word a bank writes, added from an iCloud link with its automation in two steps; a run proves the automation is on |
 
 | [0062](0062-commitment-matching-fixes.md) | A payment pays the open month nearest it, a commitment's person is evidence not a requirement, a new price starts with the next date, and a price that moved by 15% at most still links |
+
+| [0063](0063-accounts-and-own-moves.md) | A wallet names its bank, an unclear account is asked once and learned, a move between own accounts at two banks is paired and asked once, and a reversal takes its purchase back |

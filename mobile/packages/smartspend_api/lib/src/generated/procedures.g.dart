@@ -120,6 +120,7 @@ final class CaptureProcedures {
 
   ApiQuery get activity => const ApiQuery('capture.activity', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answer => const ApiMutation('capture.answer', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get answerOwnPair => const ApiMutation('capture.answerOwnPair', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerQuestion => const ApiMutation('capture.answerQuestion', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerWalletOffer => const ApiMutation('capture.answerWalletOffer', builder: 'authedProcedure', hasInput: true);
   ApiQuery get autoOffers => const ApiQuery('capture.autoOffers', builder: 'authedProcedure');

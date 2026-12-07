@@ -112,6 +112,14 @@
     }
   },
   "captureWalletOffer": "لقينا كارت {bank} آخره {digits}. نضيفه لمحافظك؟",
+  "captureWalletOfferBare": "بتوصلك رسايل من {bank}. نضيفه لمحافظك عشان عملياته تتسجل عليه؟",
+  "@captureWalletOfferBare": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
   "@captureWalletOffer": {
     "placeholders": {
       "bank": {
@@ -808,6 +816,23 @@
   "cmPriceUpdated": "اتحدّث السعر من الميعاد الجاي. الشهور اللي فاتت زي ما هي.",
   "cmWhichCommitment": "الدفعة دي ممكن تكون لالتزام من التزاماتك.",
   "cmChoose": "اختار",
+  "captureNeedsWallet": "من أنهي حساب؟",
+  "transactionPickWallet": "العملية دي كانت من أنهي حساب؟",
+  "transactionWalletLearned": "اتسجلت على {wallet}، والمرة الجاية هتتسجل عليه لوحدها.",
+  "@transactionWalletLearned": {
+    "placeholders": {
+      "wallet": {
+        "type": "String"
+      }
+    }
+  },
+  "captureNeedsOwnPair": "بين حساباتك؟",
+  "transactionOwnPairQuestion": "ده تحويل بين حساباتك؟",
+  "transactionOwnPairBody": "لقينا فلوس خرجت من حساب ودخلت حساب تاني بنفس المبلغ في نفس الساعة.",
+  "transactionOwnPairYes": "آه، بين حساباتي",
+  "transactionOwnPairNo": "لأ، دي عمليتين مختلفين",
+  "transactionOwnPairYesDone": "اتسجلت كنقل بين حساباتك، وبقت برا الصرف والدخل. والمرة الجاية هتتعرف لوحدها.",
+  "transactionOwnPairNoDone": "تمام، العمليتين هيفضلوا زي ما هم.",
   "editTransactionTitle": "تعديل العملية",
   "editTransactionSubtitle": "لو غيّرت التصنيف، التطبيق هيفتكر اختيارك للجمل اللي شبهها.",
   "editKindLabel": "النوع",

@@ -317,6 +317,11 @@ export const userWallets = mysqlTable(
      */
     balanceObservedAt: datetime("balance_observed_at"),
     balanceSource: varchar("balance_source", { length: 30 }),
+    /**
+     * The bank or wallet (a `capture_sources` slug) whose messages are this wallet's: set when the person adds it from
+     * a capture offer or answers "which account?" once. A captured payment of that source lands here (decision 0063).
+     */
+    captureSourceSlug: varchar("capture_source_slug", { length: 60 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("wallets_user_idx").on(t.userId, t.userType)],

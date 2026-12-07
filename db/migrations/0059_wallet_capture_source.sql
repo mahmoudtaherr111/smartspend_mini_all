@@ -1,0 +1,1 @@
+ALTER TABLE `user_wallets` ADD `capture_source_slug` varchar(60);

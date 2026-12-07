@@ -77,6 +77,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/model-contract.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/model-reader.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/operations.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/own-pairs.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/privacy.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/questions.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/samples.ts` | [bank-messages](bank-messages.md) |
@@ -85,6 +86,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/seed-subscriptions.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/simulator.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/vault.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/wallet-choice.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/category-registry.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/classification-cache.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/classification-decision.ts` | [expense-capture](expense-capture.md) |

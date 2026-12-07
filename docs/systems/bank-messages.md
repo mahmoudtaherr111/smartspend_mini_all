@@ -27,7 +27,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
 | Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on: a notification only; the app no longer asks it on screen and keeps the procedures for earlier builds |
 | Memory | `api/lib/capture/memory.ts` | Where the user files a merchant or person, used before the model's category |
-| Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, deleting the user's data, who capture is open to |
+| Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, the wallets offered for cards seen and for sources whose messages carry no digits (an accepted one names its source), deleting the user's data, who capture is open to |
 | Admin | `api/capture-admin-router.ts`, `api/lib/capture/operations.ts`, the console's رسايل البنوك section and `admin/src/pages/bank/CaptureSettings.tsx` | The catalog, the numbers, the breaker, the bulk undo, the switches |
 | The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart`, the purpose section of `mobile/app/lib/src/features/ledger/transaction_detail_screen.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user; the latest bank payments (`capture_overview_card.dart`), each opening its transaction, a payment saved without a known purpose marked «حدد التصنيف» and filed from the transaction with the purpose picker. Nothing opens on its own |
 | Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker and the stalled model queue tell the admins in the app, once an hour |
@@ -80,7 +80,12 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
-   balance still moves the one wallet whose last digits it names, when the user said that wallet holds their money.
+   balance still moves the wallet it names, when the user said that wallet holds their money. The wallet is chosen
+   by its bank and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decision 0063): the same source and
+   digits, else the same digits on a wallet naming no source, else, with no digits, the one wallet of that source;
+   digits are compared on four when both have four. When none can be chosen while one could be it, the payment is
+   recorded without a wallet and marked `walletPending` (`needsWallet`): the app asks «من أنهي حساب؟» in the
+   transaction, and the answer teaches that wallet the source and digits through the ledger writer.
    A payment recorded without a known purpose (`categoryPending`, decided by `needsPurposeQuestion` whatever the
    user's question switch) is listed with `needsPurpose` (`capture.activity`, and every ledger row through
    `ledgerEntryWithPurpose`), so the app marks it until the person picks a purpose.
@@ -122,7 +127,12 @@ real messages are the measure (`npm run bench:capture -- --cases <private file>`
 
 ## The ledger row
 `recordEventInTx` writes through the ledger writer (decision 0027): source `sms`, `clientRequestId` `cap:e<event>`,
-the date of the message, the card's wallet when one wallet has those digits, no bank text. Everything is spending or
+the date of the message, the wallet `chooseWallet` gave, no bank text. A reversal, like a refund, takes back its
+purchase (by the shop, or with no shop by the card and the very amount within 30 days) instead of being income.
+An outgoing and an incoming transfer of one principal at two sources within an hour are asked about once as one move
+(`api/lib/capture/own-pairs.ts`, `capture.answerOwnPair`, `needsOwnPair`): "yes" makes both `own_transfer` with each
+other's wallet and keeps the name's keyed hash as the user's own (`capture_markers` kind `self_identity`), so later
+transfers with that name are moves between accounts on their own; "no" is kept for that pair. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing
 pockets (own accounts, ATM, cash deposit, card repayment) keeps its direction and stays out of the totals
 (`contracts/ledger-movement.ts`, decision 0045). The line reads as a person would say it (`ledgerDescription`):
