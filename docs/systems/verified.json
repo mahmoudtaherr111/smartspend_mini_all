@@ -179,13 +179,13 @@
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
         "api/capture-admin-router.ts": "001c5456db32",
-        "api/capture-router.ts": "a62c3f288c61",
-        "api/capture-v1-routes.ts": "3d346a26bb14",
+        "api/capture-router.ts": "a1c3e5b5e51c",
+        "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
-        "api/lib/capture/activity.ts": "9ef1cab5fab6",
+        "api/lib/capture/activity.ts": "2a14a4fa0f94",
         "api/lib/capture/admission.ts": "743a668dd677",
-        "api/lib/capture/ai-queue.ts": "fd6b48fbbc59",
+        "api/lib/capture/ai-queue.ts": "cbcb0592180a",
         "api/lib/capture/brand-logos.ts": "a6bb1ba3079c",
         "api/lib/capture/care.ts": "5f71a2479578",
         "api/lib/capture/catalog.ts": "811af2798e09",
@@ -195,7 +195,7 @@
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "39dd951b8375",
+        "api/lib/capture/intake.ts": "e2a0a5c0449d",
         "api/lib/capture/markers.ts": "3c5fbf495715",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "eb21555b5850",
@@ -212,9 +212,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-11-30 37b35f34",
-      "arabic": "0a6797d0e1c8",
-      "arabicChecked": "2026-11-30 37b35f34"
+      "checked": "2026-12-07 e7bc59a3",
+      "arabic": "f1d1ecb155c3",
+      "arabicChecked": "2026-12-07 e7bc59a3"
     },
     "billing": {
       "files": {
@@ -424,7 +424,7 @@
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "17caca3f99d4",
         "api/services/ledger-semantics.ts": "285af0b3e4f8",
-        "api/services/ledger-writer.ts": "795b1aed610c",
+        "api/services/ledger-writer.ts": "ae75e6b7c761",
         "api/services/wallet-balance-policy.ts": "694476838cb3",
         "api/wallet-router.ts": "5d6866a9ac3c",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
@@ -451,9 +451,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-11-30 ffc6cdf4",
-      "arabic": "dfef4c24b92b",
-      "arabicChecked": "2026-11-30 ffc6cdf4"
+      "checked": "2026-12-07 e7bc59a3",
+      "arabic": "bc5242ac872a",
+      "arabicChecked": "2026-12-07 e7bc59a3"
     },
     "notifications": {
       "files": {
@@ -520,7 +520,7 @@
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/ai-models.ts": "8f81389d15f7",
-        "contracts/capture-intake.ts": "a034a66af1ac",
+        "contracts/capture-intake.ts": "aa2358019d1b",
         "contracts/capture.ts": "fabd04c9d7ac",
         "contracts/categories.ts": "9d45d59db95d",
         "contracts/constants.ts": "f047c234a332",
@@ -531,7 +531,7 @@
         "contracts/plan-features.ts": "04847a094680",
         "contracts/plans.ts": "371c028a6907",
         "contracts/profile-fields.ts": "5bf4f78b90e6",
-        "contracts/taxonomy.ts": "a3dce5fc7e33",
+        "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
         "contracts/voice-models.ts": "900951ef83ec",
         "contracts/voice-protocol.ts": "0a986f6adbdc",
@@ -540,9 +540,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-11-30 f7ac8a01",
-      "arabic": "237c44b1a635",
-      "arabicChecked": "2026-11-30 392b2eb4"
+      "checked": "2026-12-07 e7bc59a3",
+      "arabic": "e885d8572ea9",
+      "arabicChecked": "2026-12-07 e7bc59a3"
     },
     "voice-calls": {
       "files": {

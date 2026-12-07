@@ -507,7 +507,12 @@ Wallet balance semantics are deliberately explicit: `capture.walletKind` and `ca
 (cash/bank/debit/credit/unknown) without changing the existing wallet table. A v4 observation changes balance only
 for known cash/bank/debit wallets; a credit limit or an unknown balance never overwrites available cash.
 Web and Flutter retain versioned metadata for display/editing and offline copies. A category-only edit preserves
-economic nature; a deliberate kind change can supply `movementKind`.
+economic nature; a deliberate kind change can supply `movementKind`. A chosen taxonomy purpose decides the kind with
+one rule (`kindForPurpose` in `contracts/taxonomy.ts`, applied by `updateLedgerEntryInTx`): a transfer or investment
+purpose names its kind (own_money/card_payment is a card repayment, own_money/cash a cash move, debts a loan); else
+the sent or stored kind stays when the purpose allows it, and otherwise a spending purpose makes the row spending
+(a refund when the money came in) and an income purpose income. So a bank transfer read as "to a person" can be
+filed under groceries from the edit sheet, and an income purpose on money that went out is refused.
 
 Real MySQL coverage: `tests/cashflow-ledger.test.ts`, `tests/financial-migration.test.ts`, writer, rollup, debt,
 taxonomy and action undo suites. The cashflow fixture checks salary, rent, loans/repayment, two-wallet ATM movement,

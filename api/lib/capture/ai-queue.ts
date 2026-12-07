@@ -5,17 +5,21 @@
  * complete, kept for the user's answer when something is missing, nothing at all when no money moved. The notice it
  * leaves is fetched by the phone (`GET /api/capture/v1/notices`) and acknowledged once shown.
  *
- * A provider that fails is tried again with a growing pause for a day; nothing is lost while it is down. The request
- * that queued a job wakes the worker in its own process; a protected job every minute picks up what a restart or a
- * lost lease left (`api/boot.ts`).
+ * A provider that fails is tried again with a growing pause for a day; nothing is lost while it is down. A wait that
+ * is not the model's doing (the ledger upgrade, the admin's switch, a budget, a busy route) gives back the attempt it
+ * did not use, so only real model tries count toward giving up. The request that queued a job wakes the worker in its
+ * own process, and a batch of one signal is read before its answer (`readSignalNow`); the person opening the app
+ * brings their waiting messages forward (`nudgeCaptureJobs`); a protected job every minute picks up what a restart or
+ * a lost lease left (`api/boot.ts`).
  */
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
-import { captureAiJobs, captureSignals, localUsers, users } from "../../../db/schema";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { captureAiJobs, captureEvents, captureSignals, localUsers, users } from "../../../db/schema";
 import { planNumber } from "../../../contracts/plan-features";
-import type { CaptureNotice, CaptureNoticesResponse } from "../../../contracts/capture-intake";
+import { CAPTURE_INLINE_READ_MS, type CaptureNotice, type CaptureNoticesResponse, type CaptureSignalResult } from "../../../contracts/capture-intake";
 import { getDb } from "../../queries/connection";
 import { afterLedgerWrite, type LedgerTx } from "../../services/ledger-writer";
 import { createLogger } from "../log";
+import { createRateLimiter } from "../rate-limit";
 import { asciiDigits } from "../anonymizer";
 import { getSystemSettings } from "../settings-cache";
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
@@ -28,6 +32,7 @@ import { captureHmac, merchantKey } from "./memory";
 import type { PreparedCaptureText } from "./privacy";
 import { CAPTURE_PROMPT_VERSION, ledgerKindOf, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
 import { primaryInstrument } from "./instruments";
+import { captureJobOutcome } from "./activity";
 
 const log = createLogger("capture-ai-queue");
 
@@ -135,10 +140,10 @@ function lockConflict(err: unknown): boolean {
  * Several drains run at once (this process's wakers, other replicas). Two claims can still deadlock on the queue's
  * index even with SKIP LOCKED: the loser retries, and after three tries leaves the job to the next drain.
  */
-async function claimJob(now: Date): Promise<Job | null> {
+async function claimJob(now: Date, jobId?: number): Promise<Job | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await claimJobOnce(now);
+      return await claimJobOnce(now, jobId);
     } catch (err) {
       if (!lockConflict(err)) throw err;
       await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 80 * (attempt + 1)));
@@ -147,18 +152,20 @@ async function claimJob(now: Date): Promise<Job | null> {
   return null;
 }
 
-/** The oldest due job, or one whose lease ran out, taken with a lease so no other process reads it. */
-async function claimJobOnce(now: Date): Promise<Job | null> {
+/**
+ * The oldest due job, or one whose lease ran out, taken with a lease so no other process reads it. With `jobId`, only
+ * that job, and only while it is due.
+ */
+async function claimJobOnce(now: Date, jobId?: number): Promise<Job | null> {
   return getDb().transaction(async (tx) => {
+    const due = or(
+      and(eq(captureAiJobs.status, "queued"), lte(captureAiJobs.nextAt, now)),
+      and(eq(captureAiJobs.status, "running"), lt(captureAiJobs.leaseUntil, now)),
+    );
     const [job] = await tx
       .select()
       .from(captureAiJobs)
-      .where(
-        or(
-          and(eq(captureAiJobs.status, "queued"), lte(captureAiJobs.nextAt, now)),
-          and(eq(captureAiJobs.status, "running"), lt(captureAiJobs.leaseUntil, now)),
-        ),
-      )
+      .where(jobId === undefined ? due : and(eq(captureAiJobs.id, jobId), due))
       .orderBy(asc(captureAiJobs.nextAt))
       .limit(1)
       .for("update", { skipLocked: true });
@@ -184,11 +191,20 @@ function backoff(job: Job): number {
   return Math.min(3600_000, 30_000 * Math.pow(2, Math.min(Math.max(job.attempts - 1, 0), 7)));
 }
 
+/** Waits that are not a try of the model: the attempt the claim counted is given back. */
+const NOT_A_TRY = new Set(["disabled", "financial_upgrade", "capacity", "daily_cap", "monthly_budget", "configuration", "unpriced"]);
+
+/** The attempts a job keeps when it is put back for `reason`. */
+export function attemptsAfterDefer(attempts: number, reason: string): number {
+  return NOT_A_TRY.has(reason) ? Math.max(attempts - 1, 0) : attempts;
+}
+
 /** Waits and tries again; a provider outage expires a job after a day, a switch turned off after 30 days. */
 async function defer(job: Job, reason: string, waitMs: number): Promise<void> {
   const maximumAge = reason === "failed" || reason === "error" ? 24 * 3600_000 : 30 * 24 * 3600_000;
   if (Date.now() - job.createdAt.getTime() >= maximumAge) return finish(job, `expired_${reason}`);
-  await getDb().update(captureAiJobs).set({ status: "queued", outcome: reason.slice(0, 32), nextAt: new Date(Date.now() + waitMs), leaseUntil: null })
+  await getDb().update(captureAiJobs).set({ status: "queued", outcome: reason.slice(0, 32), attempts: attemptsAfterDefer(job.attempts, reason),
+    nextAt: new Date(Date.now() + waitMs), leaseUntil: null })
     .where(and(eq(captureAiJobs.id, job.id), eq(captureAiJobs.attempts, job.attempts), eq(captureAiJobs.status, "running")));
 }
 
@@ -277,7 +293,7 @@ async function readJob(job: Job): Promise<void> {
     // The admin's switches are read again under a share lock: a pause set during the model call wins.
     const fresh = await getSystemSettings(tx, { keys: ["capture_enabled", "capture_paused_sources", "capture_daily_question_notices", "capture_monthly_limit_free", "capture_monthly_limit_pro", "capture_monthly_limit_ultra"], lock: true });
     if (fresh.capture_enabled === "false") {
-      await tx.update(captureAiJobs).set({ status: "queued", outcome: "disabled", nextAt: new Date(Date.now() + 3600_000), leaseUntil: null }).where(eq(captureAiJobs.id, job.id));
+      await tx.update(captureAiJobs).set({ status: "queued", outcome: "disabled", attempts: attemptsAfterDefer(job.attempts, "disabled"), nextAt: new Date(Date.now() + 3600_000), leaseUntil: null }).where(eq(captureAiJobs.id, job.id));
       return;
     }
     run.policy = autoPolicyOf(fresh);
@@ -294,6 +310,91 @@ async function readJob(job: Job): Promise<void> {
   });
   if (run.recordedAny) await afterLedgerWrite(owner, { spending: run.spentAny });
   log.info({ event: "capture.ai.placed", userId: owner.userId, jobId: job.id, posting: result.proposal.status, provider: result.provider }, "Capture model job placed");
+}
+
+/**
+ * Reads one signal the phone just sent before its answer, when the model is quick: the iPhone's Shortcut cannot ask
+ * again later, so this is how it learns what became of the message. Claims that signal's job with the worker's lease
+ * (a job another reader holds is left to it), and waits up to `deadlineMs`; past it, the reading goes on and the
+ * answer says `reading`. A notice returned here is marked delivered, so `GET /notices` does not show it twice.
+ * Null when the signal has no job to read.
+ */
+export async function readSignalNow(device: CaptureDevice, clientSignalId: string, deadlineMs = CAPTURE_INLINE_READ_MS): Promise<CaptureSignalResult | null> {
+  const [found] = await getDb()
+    .select({ jobId: captureAiJobs.id })
+    .from(captureAiJobs)
+    .innerJoin(captureSignals, eq(captureSignals.id, captureAiJobs.signalId))
+    .where(and(
+      eq(captureSignals.userId, device.userId), eq(captureSignals.userType, device.userType), eq(captureSignals.clientSignalId, clientSignalId),
+      eq(captureAiJobs.userId, device.userId), eq(captureAiJobs.userType, device.userType),
+    ))
+    .limit(1);
+  if (!found) return null;
+  const job = await claimJob(new Date(), found.jobId);
+  if (!job) return answerOfJob(device, clientSignalId, found.jobId);
+  const reading = readJob(job).catch(async (err) => {
+    log.error({ err, event: "capture.ai.job_failed", jobId: job.id }, "Capture model job failed");
+    await defer(job, "error", backoff(job));
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finished = await Promise.race([
+    reading.then(() => true),
+    new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), deadlineMs); }),
+  ]);
+  clearTimeout(timer);
+  if (!finished) return { id: clientSignalId, result: "queued", outcome: { state: "reading" } };
+  return answerOfJob(device, clientSignalId, found.jobId);
+}
+
+/** What became of one signal's job, as the phone's answer; its notice is taken (marked delivered) when it has one. */
+async function answerOfJob(device: CaptureDevice, clientSignalId: string, jobId: number): Promise<CaptureSignalResult> {
+  const mine = and(eq(captureAiJobs.id, jobId), eq(captureAiJobs.userId, device.userId), eq(captureAiJobs.userType, device.userType));
+  const [job] = await getDb()
+    .select({ status: captureAiJobs.status, outcome: captureAiJobs.outcome, eventId: captureAiJobs.eventId, notice: captureAiJobs.notice, delivered: captureAiJobs.noticeDeliveredAt })
+    .from(captureAiJobs)
+    .where(mine);
+  if (!job) return { id: clientSignalId, result: "queued", outcome: { state: "reading" } };
+  if (job.status !== "done" || job.eventId === null) {
+    const outcome = job.status === "running" ? { state: "reading" as const } : captureJobOutcome(job);
+    return { id: clientSignalId, result: outcome.state === "nothing" ? "ignored" : "queued", ...(outcome.reason ? { reason: outcome.reason } : {}), outcome };
+  }
+  const [event] = await getDb()
+    .select({ status: captureEvents.status })
+    .from(captureEvents)
+    .where(and(eq(captureEvents.id, job.eventId), eq(captureEvents.userId, device.userId), eq(captureEvents.userType, device.userType)));
+  const status = event?.status ?? "dismissed";
+  const result: CaptureSignalResult = status === "recorded" ? { id: clientSignalId, result: "recorded", eventId: job.eventId, outcome: { state: "recorded" } }
+    : status === "review" ? { id: clientSignalId, result: "review", eventId: job.eventId, outcome: { state: "review" } }
+      : status === "held" ? { id: clientSignalId, result: "held", eventId: job.eventId, outcome: { state: "held" } }
+        : status === "waiting" ? { id: clientSignalId, result: "queued", eventId: job.eventId, reason: "waiting_duplicate", outcome: { state: "review", reason: "waiting_duplicate" } }
+          : { id: clientSignalId, result: "dismissed", eventId: job.eventId, outcome: { state: "nothing", reason: "dismissed" } };
+  if (job.notice && !job.delivered) {
+    const [taken] = await getDb().update(captureAiJobs).set({ noticeDeliveredAt: new Date() }).where(and(mine, isNull(captureAiJobs.noticeDeliveredAt)));
+    if (Number((taken as { affectedRows?: number }).affectedRows ?? 0) === 1) result.notice = job.notice as CaptureNotice;
+  }
+  return result;
+}
+
+// Opening the app brings waiting messages forward at most once a minute per person.
+const nudges = createRateLimiter(1, 60_000);
+
+/**
+ * The person is looking: their messages put back for later (a provider that was down, the ledger upgrade, the
+ * admin's switch) are tried now instead of at their planned time, and the worker is woken. Cheap when nothing waits;
+ * a job whose reason still holds is put back again without a model call.
+ */
+export async function nudgeCaptureJobs(owner: { userId: number; userType: string }, now = new Date()): Promise<number> {
+  try {
+    await nudges.hit(`capture:nudge:${owner.userType}:${owner.userId}`);
+  } catch {
+    return 0;
+  }
+  const due = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const mine = and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.status, "queued"));
+  await getDb().update(captureAiJobs).set({ nextAt: due }).where(and(mine, gt(captureAiJobs.nextAt, due)));
+  const [{ waiting }] = await getDb().select({ waiting: count() }).from(captureAiJobs).where(mine);
+  if (waiting > 0) wakeCaptureModel();
+  return waiting;
 }
 
 /** At-least-once fetch: a notice stays until this same device explicitly acknowledges its successful OS post. */

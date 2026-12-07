@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { expenseDailyRollups, expenses, localUsers, userContacts } from "../db/schema";
+import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts } from "../db/schema";
+import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { db } from "../api/queries/connection";
 import {
   createLedgerEntry,
@@ -116,6 +117,32 @@ describeWithDatabase("the ledger writer", () => {
     expect(Number(removed.amount)).toBe(200);
     expect(await rowsOf()).toHaveLength(0);
     expect(await spentOn("2026-10-21")).toBe(0);
+  });
+
+  it("re-files a transfer to a person under a spending or own-money purpose, and the totals follow", async () => {
+    // A bank transfer the capture read as "to a person": out of the person's account, counted as spending.
+    await db.insert(systemSettings).values({ key: "capture_financial_version", value: "cashflow-v1" }).onDuplicateKeyUpdate({ set: { value: "cashflow-v1" } });
+    invalidateSettingsCache();
+    onTestFinished(async () => {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "capture_financial_version"));
+      invalidateSettingsCache();
+    });
+    const { id } = await createLedgerEntry(owner, entry({ amount: 300, category: "تحويل", direction: "outgoing", movementKind: "personal_transfer" }));
+
+    await updateLedgerEntry(owner, id!, { purpose: { category: "groceries", sub: "bakery" } });
+    let [row] = await rowsOf();
+    expect(row).toMatchObject({ type: "expense", purposeCategoryId: "groceries", purposeSubId: "bakery" });
+    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "spending", excluded: false });
+    expect(await spentOn("2026-10-20")).toBe(300);
+
+    // The same row was really the credit card's repayment: it leaves the totals.
+    await updateLedgerEntry(owner, id!, { purpose: { category: "own_money", sub: "card_payment" } });
+    [row] = await rowsOf();
+    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "card_payment", excluded: true });
+    expect(await spentOn("2026-10-20")).toBe(0);
+
+    // An income purpose cannot describe money that went out.
+    await expect(updateLedgerEntry(owner, id!, { purpose: { category: "salary", sub: "base" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("refuses a row of another user, including a Google user with the same id", async () => {

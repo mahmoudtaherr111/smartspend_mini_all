@@ -17,11 +17,11 @@ import { registerCaptureRoutes } from "../api/capture-v1-routes";
 import { captureRouter } from "../api/capture-router";
 import { invalidateCaptureCatalog, syncCaptureSeed } from "../api/lib/capture/catalog";
 import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capture/consent";
-import { registerCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
+import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
 import { invalidateSettingsCache, getSystemSettings } from "../api/lib/settings-cache";
 import { deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
-import { drainCaptureModel } from "../api/lib/capture/ai-queue";
-import { autoPolicyOf, releaseHeldEvents } from "../api/lib/capture/intake";
+import { drainCaptureModel, nudgeCaptureJobs, readSignalNow } from "../api/lib/capture/ai-queue";
+import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
 import { applyBulkUndo, captureFunnel, captureTimeline, checkModelQueue, notifyAdmins, previewBulkUndo, runCaptureBreaker } from "../api/lib/capture/operations";
 import { stateDel } from "../api/lib/redis-client";
@@ -29,7 +29,7 @@ import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureMod
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
 
 // The model, answered here from the invented messages' own shape: no network.
-const model = vi.hoisted(() => ({ fail: 0, calls: 0 }));
+const model = vi.hoisted(() => ({ fail: 0, calls: 0, delay: 0 }));
 function stubReply(text: string): CaptureModelReply {
   const { amounts } = labelAmounts(text);
   const base: CaptureModelReply = { status: "completed", kind: "purchase", direction: "out", amount: amounts[0]?.label ?? null, amountEgp: null, fee: null, feeIncluded: null,
@@ -46,6 +46,7 @@ vi.mock("../api/lib/capture/model-reader", async (original) => ({
   ...(await original<typeof import("../api/lib/capture/model-reader")>()),
   readCaptureWithModel: vi.fn(async (text: { text: string }) => {
     model.calls++;
+    if (model.delay > 0) await new Promise((resolve) => setTimeout(resolve, model.delay));
     if (model.fail > 0) { model.fail--; return { outcome: "failed" }; }
     const labelled = labelAmounts(text.text);
     const check = checkCaptureReply(stubReply(text.text), labelled);
@@ -125,7 +126,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     await setting("capture_financial_version", "cashflow-v1");
     ({ token, deviceId } = await registerCaptureDevice(owner, { platform: "android", installationId: "install-0001" }));
     for (const scope of ["capture", "ai_reading"] as const) await setCaptureConsent(owner, scope, true, CAPTURE_CONSENT_TEXT_VERSION);
-    model.fail = 0; model.calls = 0;
+    model.fail = 0; model.calls = 0; model.delay = 0;
   });
   afterAll(async () => {
     await cleanUp();
@@ -155,6 +156,56 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     // A bank the catalog has never heard of is read and recorded the same way.
     await send(sms("signal-new-bank", "تم خصم 99 جنيه من بطاقتك رقم 9911 عند NEW SHOP", "NEWBANK"));
     expect(await ledger()).toHaveLength(2);
+  });
+
+  it("answers a message sent alone with what became of it, and does not hand its notice out twice", async () => {
+    const response = await post("/api/capture/v1/signals", { signals: [purchase("signal-inline-01")] });
+    const [result] = (await response.json()).results;
+    expect(result).toMatchObject({ id: "signal-inline-01", result: "recorded", outcome: { state: "recorded" }, notice: { title: expect.any(String), body: expect.any(String) } });
+    expect(await ledger()).toHaveLength(1);
+    const notices = await (await app.request("/api/capture/v1/notices", { headers: { "x-capture-device": token } })).json();
+    expect(notices).toMatchObject({ notices: [], pending: 0 });
+  });
+
+  it("gives the second run of the iPhone's automations on one SMS the first one's answer, with no second reading", async () => {
+    const shortcut = (id: string) => ({ id, channel: "shortcut", sender: "CIB", text: "تم خصم 120 جنيه من بطاقتك رقم 1234 عند UBER EGYPT", postedAt: new Date().toISOString() });
+    const [first] = (await (await post("/api/capture/v1/signals", { signals: [shortcut("signal-twin-01")] })).json()).results;
+    expect(first).toMatchObject({ result: "recorded", outcome: { state: "recorded" } });
+    const [second] = (await (await post("/api/capture/v1/signals", { signals: [shortcut("signal-twin-02")] })).json()).results;
+    expect(second).toMatchObject({ id: "signal-twin-02", result: "recorded", reason: "same_message", outcome: { state: "nothing", reason: "same_message" } });
+    expect(second.notice).toBeUndefined();
+    expect(await ledger()).toHaveLength(1);
+    expect(model.calls).toBe(1);
+  });
+
+  it("does not count a wait that is not the model's against the message, and the person opening the app brings it forward", async () => {
+    await setting("capture_financial_version", "");
+    const [result] = (await (await post("/api/capture/v1/signals", { signals: [purchase("signal-upgrade-01")] })).json()).results;
+    expect(result).toMatchObject({ result: "queued", outcome: { state: "delayed", reason: "server_upgrade" } });
+    const [job] = await db.select().from(captureAiJobs).where(mine(captureAiJobs));
+    expect(job).toMatchObject({ status: "queued", outcome: "financial_upgrade", attempts: 0 });
+    expect(job.nextAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
+    expect(await caller.activity()).toMatchObject([{ state: "delayed", reason: "server_upgrade" }]);
+
+    await setting("capture_financial_version", "cashflow-v1");
+    expect(await nudgeCaptureJobs(owner)).toBe(0); // the activity call above already used this minute's nudge
+    await db.update(captureAiJobs).set({ nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
+    await settle();
+    expect(await ledger()).toHaveLength(1);
+    expect(model.calls).toBe(1);
+  });
+
+  it("answers 'reading' when the model is slow, and the reading still finishes", async () => {
+    const device = (await resolveCaptureDevice(token))!;
+    const [queued] = await ingestSignals(device, { signals: [purchase("signal-slow-01")], lang: "ar" } as never);
+    expect(queued.result).toBe("queued");
+    model.delay = 300;
+    expect(await readSignalNow(device, "signal-slow-01", 20)).toMatchObject({ result: "queued", outcome: { state: "reading" } });
+    for (let n = 0; n < 100 && (await ledger()).length === 0; n++) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await ledger()).toHaveLength(1);
+    // The phone that did not hear the result fetches its notice later.
+    const notices = await (await app.request("/api/capture/v1/notices", { headers: { "x-capture-device": token } })).json();
+    expect(notices.notices).toHaveLength(1);
   });
 
   it("queues durably, refuses a changed text under the same id, and erases the work when the consent is taken back", async () => {

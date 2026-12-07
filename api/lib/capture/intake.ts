@@ -50,6 +50,7 @@ import { purposeFromColumns, type PurposeColumns } from "../../services/recordin
 import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
+import { captureJobOutcome } from "./activity";
 
 const log = createLogger("capture-intake");
 
@@ -967,6 +968,23 @@ async function queueModelReading(tx: LedgerTx, device: CaptureDevice, input: Sig
   });
 }
 
+/** Two runs of the iPhone's automations on one SMS land this close together; a second payment with the same words does not. */
+const SAME_MESSAGE_MS = 2 * 60_000;
+
+/** What became of a signal the user's account already has: its payment, else its job. Null when it has neither. */
+async function resultOfKnownSignal(tx: LedgerTx, id: string, known: { id: number; eventId: number | null }): Promise<CaptureSignalResult | null> {
+  const [event] = known.eventId
+    ? await tx.select({ id: captureEvents.id, status: captureEvents.status }).from(captureEvents).where(eq(captureEvents.id, known.eventId))
+    : [];
+  if (event) return joinedResult(id, event);
+  const [job] = await tx.select({ status: captureAiJobs.status, outcome: captureAiJobs.outcome }).from(captureAiJobs).where(eq(captureAiJobs.signalId, known.id));
+  if (!job) return null;
+  const outcome = job.status === "running" ? { state: "reading" as const } : captureJobOutcome(job);
+  return outcome.state === "nothing" || outcome.state === "failed"
+    ? { id, result: "ignored", reason: job.status === "done" ? "model_read" : outcome.reason, outcome }
+    : { id, result: "queued", outcome };
+}
+
 export async function ingestSignals(device: CaptureDevice, request: CaptureSignalsRequest, now = new Date()): Promise<CaptureSignalResult[]> {
   const run = await startIntakeRun(device, request.lang, now);
   const results: CaptureSignalResult[] = [];
@@ -1015,13 +1033,23 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
           .limit(1);
         if (known) {
           if (known.textHmac !== textHmac) return { id: signal.id, result: "rejected" as const, reason: "conflict" };
-          const [event] = known.eventId
-            ? await tx.select({ id: captureEvents.id, status: captureEvents.status }).from(captureEvents).where(eq(captureEvents.id, known.eventId))
-            : [];
-          if (event) return joinedResult(signal.id, event);
-          const [job] = await tx.select({ status: captureAiJobs.status }).from(captureAiJobs).where(eq(captureAiJobs.signalId, known.id));
-          if (!job) return { id: signal.id, result: "rejected" as const, reason: "conflict" };
-          return job.status === "done" ? { id: signal.id, result: "ignored" as const, reason: "model_read" } : { id: signal.id, result: "queued" as const };
+          return (await resultOfKnownSignal(tx, signal.id, known)) ?? { id: signal.id, result: "rejected" as const, reason: "conflict" };
+        }
+
+        // One SMS caught by two of the iPhone's automations ("جم" and "EGP" both in it) arrives twice within seconds
+        // under two ids: the second answers with what became of the first, and costs no second reading.
+        if (signal.channel === "shortcut") {
+          const [twin] = await tx
+            .select({ id: captureSignals.id, eventId: captureSignals.eventId, textHmac: captureSignals.textHmac })
+            .from(captureSignals)
+            .where(and(
+              mineSignals, eq(captureSignals.deviceId, device.deviceId), eq(captureSignals.channel, "shortcut"), eq(captureSignals.textHmac, textHmac),
+              gte(captureSignals.receivedAt, new Date(receivedAt.getTime() - SAME_MESSAGE_MS)), lte(captureSignals.receivedAt, new Date(receivedAt.getTime() + SAME_MESSAGE_MS)),
+            ))
+            .orderBy(captureSignals.id)
+            .limit(1);
+          const joined = twin ? await resultOfKnownSignal(tx, signal.id, twin) : null;
+          if (joined) return { ...joined, reason: "same_message", notice: undefined, outcome: { state: "nothing" as const, reason: "same_message" } };
         }
 
         await queueModelReading(tx, device, {

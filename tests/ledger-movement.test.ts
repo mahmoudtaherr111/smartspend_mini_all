@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countsInTotals, financialBucket, movementOf, normalizeFinancialMovement, type MovementRow } from "../contracts/ledger-movement";
+import { kindForPurpose } from "../contracts/taxonomy";
 describe("the shared cashflow ledger", () => {
   it.each([
     ["دين/سلفة", "outgoing", "expense", "loan", true], ["دين/سلفة", "incoming", "income", "loan", true],
@@ -44,5 +45,32 @@ describe("the shared cashflow ledger", () => {
   it("ignores malformed metadata and refuses a fake excluded flag on a loan", () => {
     expect(countsInTotals({ type: "expense", parsedMetadata: { financial: { version: 1, kind: "loan", movement: "out", excluded: true } } })).toBe(true);
     expect(countsInTotals({ type: "expense", parsedMetadata: { financial: { version: 1, kind: "invented", movement: "out", excluded: true } } })).toBe(true);
+  });
+});
+
+describe("the kind a chosen purpose gives a row (kindForPurpose)", () => {
+  it.each([
+    // A bank transfer read as "to a person", filed by the person under groceries, is spending.
+    ["groceries", "bakery", "personal_transfer", "out", "spending"],
+    // The same money back from a shop under a spending purpose is a refund, never income.
+    ["groceries", "bakery", "personal_transfer", "in", "refund"],
+    ["groceries", "bakery", "refund", "in", "refund"],
+    // Transfer purposes name their kind whatever was sent.
+    ["own_money", "card_payment", "personal_transfer", "out", "card_payment"],
+    ["own_money", "cash", "spending", "out", "cash_transfer"],
+    ["own_money", "between_accounts", "spending", "out", "own_transfer"],
+    ["people_transfer", "other", "spending", "out", "personal_transfer"],
+    ["debts", "other", "spending", "out", "loan"],
+    // Income on money that came in; none fits money that went out.
+    ["salary", "base", "personal_transfer", "in", "income"],
+    ["salary", "base", "spending", "out", undefined],
+  ] as const)("%s/%s on a %s row moving %s becomes %s", (category, sub, kind, movement, expected) => {
+    expect(kindForPurpose(category, sub, kind, movement)).toBe(expected);
+  });
+
+  it("keeps an allowed kind and refuses an unknown purpose", () => {
+    expect(kindForPurpose("groceries", "bakery", "spending", "out")).toBe("spending");
+    expect(kindForPurpose("groceries", "not_a_sub", "spending", "out")).toBeUndefined();
+    expect(kindForPurpose("nope", "other", "spending", "out")).toBeUndefined();
   });
 });

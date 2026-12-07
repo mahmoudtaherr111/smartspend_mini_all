@@ -478,6 +478,27 @@ export function movementKindForPurpose(categoryId: string, subId: string): Movem
   return category.kinds[0];
 }
 
+/**
+ * The kind a row takes when the person files it under a purpose: one rule for the edit sheet, the post-save
+ * question and any other re-filing, so a bank transfer read as "to a person" can become groceries, and groceries can
+ * become "between my accounts", from wherever the person corrects it.
+ *
+ * A transfer or investment purpose names its own kind. Otherwise the kind the caller has (the one sent with the
+ * edit, else the row's own) is kept when the purpose allows it; when it does not, the purpose's group decides with
+ * the direction the money moved: spending going out, a refund coming back under a spending purpose, income coming in.
+ * Undefined when no kind fits (an income purpose on money that went out): the caller refuses that filing.
+ */
+export function kindForPurpose(categoryId: string, subId: string, kind: MovementKind | undefined, movement: "in" | "out" | null): MovementKind | undefined {
+  const category = taxonomyCategory(categoryId);
+  if (!category || !taxonomySub(categoryId, subId)) return;
+  const named = movementKindForPurpose(categoryId, subId);
+  if (named) return named;
+  if (kind && category.kinds.includes(kind)) return kind;
+  if (category.group === "spending") return movement === "in" ? "refund" : movement === "out" ? "spending" : undefined;
+  if (category.group === "income") return movement === "in" ? "income" : undefined;
+  return;
+}
+
 /** The category an event of a movement kind belongs to; undefined for spending, refund and income. */
 export function categoryOfMovementKind(kind: MovementKind): TaxonomyCategory | undefined {
   return TAXONOMY.find((category) => category.group === "movement" && category.kinds.includes(kind));

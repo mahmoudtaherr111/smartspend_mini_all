@@ -3,7 +3,41 @@ import { and, desc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm"
 import { captureAiJobs, captureEvents, expenses } from "../../../db/schema";
 import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, linkedLedgerFee } from "../../services/ledger-bundles";
 import { getDb } from "../../queries/connection";
+import type { CaptureOutcome } from "../../../contracts/capture-intake";
 import type { CaptureOwner } from "./devices";
+
+/** What the worker wrote when it put a job back: none of these is the message's fault, and each goes on by itself. */
+const DELAYS: Record<string, string> = {
+  financial_upgrade: "server_upgrade",
+  disabled: "paused",
+  configuration: "paused",
+  unpriced: "paused",
+  monthly_budget: "over_budget",
+  daily_cap: "over_budget",
+  capacity: "retrying",
+  failed: "retrying",
+  error: "retrying",
+  invalid_reply: "retrying",
+};
+/** Finished with no money moved. */
+const NOTHING = new Set(["not_transaction", "declined", "on_hold"]);
+/** Finished without a reading, and nothing more will happen to it. */
+const NO_EVENT = new Set([...NOTHING, "gone", "read", "recorded", "nothing_to_read"]);
+
+/**
+ * Where a message stands while it has no payment yet, from its job (`capture_ai_jobs`): one vocabulary for the
+ * phone's answer (`contracts/capture-intake.ts`), the app's activity list and the notices. A job the worker is
+ * reading, or one queued for the first time, is `reading`; one put back for a reason that is not the message's is
+ * `delayed`; one that gave up is `failed`, and the person can type it.
+ */
+export function captureJobOutcome(job: { status: string; outcome: string | null }): CaptureOutcome {
+  if (job.status === "done") {
+    if (job.outcome && NOTHING.has(job.outcome)) return { state: "nothing", reason: job.outcome };
+    return { state: "failed", reason: job.outcome?.startsWith("expired_") ? "expired" : "unreadable" };
+  }
+  const delay = job.outcome ? DELAYS[job.outcome] : undefined;
+  return delay ? { state: "delayed", reason: delay } : { state: "reading" };
+}
 
 export async function captureActivity(owner: CaptureOwner, limit = 30) {
   const size = Math.min(50, Math.max(1, limit));
@@ -48,15 +82,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
             and(
               eq(captureAiJobs.status, "done"),
               // Finished with nothing to show: no money moved (declined, held, not a transaction) or nothing left.
-              notInArray(captureAiJobs.outcome, [
-                "not_transaction",
-                "declined",
-                "on_hold",
-                "gone",
-                "read",
-                "recorded",
-                "nothing_to_read",
-              ]),
+              notInArray(captureAiJobs.outcome, [...NO_EVENT]),
             ),
           ),
         ),
@@ -92,27 +118,25 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       at: event.at,
     })),
     ...jobs
-      .filter(
-        (job) =>
-          job.status !== "done" ||
-          !["not_transaction", "declined", "on_hold", "gone", "recorded", "nothing_to_read"].includes(job.outcome ?? ""),
-      )
-      .map((job) => ({
+      .filter((job) => job.status !== "done" || !NO_EVENT.has(job.outcome ?? ""))
+      .map((job) => {
+        const outcome = captureJobOutcome(job);
+        return {
         key: `job:${job.id}`,
         eventId: null,
         expenseId: null,
         canUndo: false,
         title: null,
-        state:
-          job.status === "done"
-            ? ("waiting" as const)
-            : ("processing" as const),
-        reason: job.outcome,
+        // `processing` is what builds before the outcome states read as "reading"; they show any other state as
+        // waiting.
+        state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),
+        reason: outcome.reason ?? null,
         source: null,
         kind: null,
         amountEgp: null,
         at: job.at,
-      })),
+      };
+      }),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, size);

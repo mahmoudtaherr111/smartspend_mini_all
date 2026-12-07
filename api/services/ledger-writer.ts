@@ -11,7 +11,7 @@
  * Callers still decide what is written: the ownership of referenced wallets, businesses and contacts
  * (`assertEntityOwnership`), finding or creating the contact, and the category the taxonomy holds stay with them.
  */
-import { TAXONOMY_VERSION } from "../../contracts/taxonomy";
+import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -376,10 +376,16 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   const financialEnabled = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version === "cashflow-v1" || !!(row.parsedMetadata as { financial?: unknown } | null)?.financial;
   const wasRefundMovement = row.type === "expense" && Number(row.amount) < 0;
   const refundChanged = change.refund === true || (change.refund === false && wasRefundMovement);
-  const kind = change.movementKind ?? (!refundChanged ? undefined : change.refund ? "refund" : (change.type ?? row.type) === "income" ? "income" : "spending");
+  const sentKind = change.movementKind ?? (!refundChanged ? undefined : change.refund ? "refund" : (change.type ?? row.type) === "income" ? "income" : "spending");
   const direction = change.direction ?? (refundChanged ? (change.refund || change.type === "income" ? "incoming" : "outgoing")
     : change.type === "income" ? "incoming" : change.type === "expense" ? (Number(set.amount ?? row.amount) < 0 ? "incoming" : "outgoing")
       : change.type ? (movementOf(row) === "in" ? "incoming" : movementOf(row) === "out" ? "outgoing" : undefined) : undefined);
+  // A chosen purpose decides the kind with the same rule everywhere (`kindForPurpose`): a transfer to a person filed
+  // under groceries becomes spending, and groceries filed under "between my accounts" leaves the totals.
+  const movement = direction === "incoming" ? "in" : direction === "outgoing" ? "out" : movementOf({ ...row, ...set });
+  const kind = change.purpose
+    ? kindForPurpose(change.purpose.category, change.purpose.sub, sentKind ?? financialMovement(row)?.kind, movement) ?? sentKind
+    : sentKind;
   const financial = financialEnabled ? normalizeFinancialMovement({ ...row, ...set, direction }, kind) : null;
   if (financial) {
     if (change.counterWalletId !== undefined) {

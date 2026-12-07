@@ -256,7 +256,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `capture.activity` | query | `authedProcedure` | yes | — | — | `api/lib/capture/activity.ts` | `src/components/bank-capture/CaptureOverview.tsx` |
+| `capture.activity` | query | `authedProcedure` | yes | — | — | `api/lib/capture/activity.ts`, `api/lib/capture/ai-queue.ts` | `src/components/bank-capture/CaptureOverview.tsx` |
 | `capture.answer` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/intake.ts`, `contracts/capture-intake.ts` | `src/components/bank-capture/CaptureOverview.tsx` |
 | `capture.answerQuestion` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/questions.ts`, `contracts/ledger-movement.ts` | `src/components/bank-capture/CaptureOverview.tsx` |
 | `capture.answerWalletOffer` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/care.ts` | — |

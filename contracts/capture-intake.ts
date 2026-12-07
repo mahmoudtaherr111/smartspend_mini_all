@@ -77,6 +77,23 @@ export interface CaptureNotice {
   actions: CaptureAction[];
 }
 
+/**
+ * Where a message stands, in words the phone can tell the person (`outcome` of a result). Added beside `result`,
+ * which older builds keep reading; a build that does not know a state treats it as `reading`.
+ * - recorded: in the ledger. review: waiting for the person's answer. held: over the month's limit.
+ * - reading: the model is still reading it; the notice comes from `GET /notices`.
+ * - delayed: waiting for the server, not the person; it goes on by itself (`reason`: server_upgrade, paused,
+ *   over_budget, retrying).
+ * - failed: it will not finish by itself; the person can type it (`reason`: unreadable, expired).
+ * - nothing: no money moved (`reason`: not_transaction, declined, on_hold, otp, user_ignored, same_message).
+ */
+export const CAPTURE_OUTCOME_STATES = ["recorded", "review", "held", "reading", "delayed", "failed", "nothing"] as const;
+export type CaptureOutcomeState = (typeof CAPTURE_OUTCOME_STATES)[number];
+export interface CaptureOutcome {
+  state: CaptureOutcomeState;
+  reason?: string;
+}
+
 export interface CaptureSignalResult {
   id: string;
   result: CaptureResult;
@@ -85,7 +102,16 @@ export interface CaptureSignalResult {
   /** Why it was ignored or rejected, as an id ("otp", "personal_sender", "too_old"). */
   reason?: string;
   notice?: CaptureNotice;
+  /**
+   * Where it stands. A batch of one signal is read before the answer when the model is quick (up to
+   * `CAPTURE_INLINE_READ_MS`), so a phone can tell the person the result at once; a notice returned here is not
+   * returned again by `GET /notices`.
+   */
+  outcome?: CaptureOutcome;
 }
+
+/** How long the server waits for the model before it answers a batch of one signal. */
+export const CAPTURE_INLINE_READ_MS = 8_000;
 
 export interface CaptureSignalsResponse {
   results: CaptureSignalResult[];

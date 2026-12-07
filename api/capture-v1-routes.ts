@@ -5,6 +5,9 @@
  * `POST /api/capture/v1/heartbeat` (the phone's health, decision 0034). They are plain HTTP, not tRPC, because native code calls them while the app is closed: real status codes,
  * `Retry-After`, a body limit and a contract (`contracts/capture-intake.ts`) Kotlin and Swift test against.
  *
+ * A batch of one signal is read before its answer when the model is quick (`readSignalNow`), so the answer carries
+ * the result, its notice and where the message stands (`outcome`).
+ *
  * Every request must send `Content-Type: application/json`: the CSRF check refuses a POST without it. A phone sends its
  * build in `X-Client-Version`; one older than `CAPTURE_MIN_CLIENT_VERSION` is answered 426 (decision 0033).
  */
@@ -24,7 +27,7 @@ import {
   type CaptureError,
 } from "../contracts/capture-intake";
 import { captureOpenFor, olderThan, secondsToNextBusinessDay, takeDailySignals } from "./lib/capture/access";
-import { acknowledgeCaptureNotices, takeCaptureNotices, wakeCaptureModel } from "./lib/capture/ai-queue";
+import { acknowledgeCaptureNotices, nudgeCaptureJobs, readSignalNow, takeCaptureNotices, wakeCaptureModel } from "./lib/capture/ai-queue";
 import { recordHeartbeat } from "./lib/capture/care";
 import { getCaptureCatalog, sourcesForPhones } from "./lib/capture/catalog";
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./lib/capture/consent";
@@ -107,6 +110,17 @@ export function registerCaptureRoutes(app: Hono): void {
 
     const results = await ingestSignals(device, parsed.data);
     await touchCaptureDevice(device.deviceId, true);
+    // A message sent alone, as it arrived, is read before the answer: the iPhone's Shortcut can only tell the person
+    // what it hears now, and Android shows the notice without waiting for its next fetch. An import of past days is
+    // left to the worker.
+    const [single] = results;
+    if (results.length === 1 && single.result === "queued" && !single.outcome && !parsed.data.signals[0].imported) {
+      const read = await readSignalNow(device, single.id).catch((err) => {
+        log.error({ err, event: "capture.inline_read.failed", deviceId: device.deviceId }, "Inline capture read failed");
+        return null;
+      });
+      if (read) results[0] = read;
+    }
     if (results.some((result) => result.result === "queued")) wakeCaptureModel();
     return c.json({ results });
   });
@@ -131,6 +145,7 @@ export function registerCaptureRoutes(app: Hono): void {
       c.header("Retry-After", "15");
       return fail(c, 429, "rate_limited");
     }
+    await nudgeCaptureJobs(device);
     return c.json(await takeCaptureNotices(device));
   });
 

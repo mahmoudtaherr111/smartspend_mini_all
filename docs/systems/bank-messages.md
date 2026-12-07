@@ -19,7 +19,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
-| Model worker | `api/lib/capture/ai-queue.ts` (`drainCaptureModel`, `readingFromModel`, `takeCaptureNotices`) | Claims each job with a lease, asks the model outside a transaction, places the reading under the user's lock, leaves the notice |
+| Model worker | `api/lib/capture/ai-queue.ts` (`drainCaptureModel`, `readSignalNow`, `nudgeCaptureJobs`, `readingFromModel`, `takeCaptureNotices`) | Claims each job with a lease, asks the model outside a transaction, places the reading under the user's lock, leaves the notice; reads a lone signal before its answer; brings a person's waiting jobs forward when they look |
+| Where a message stands | `api/lib/capture/activity.ts` (`captureJobOutcome`, `captureActivity`), `CaptureOutcome` in `contracts/capture-intake.ts` | One vocabulary for the phone's answer and the app's list: recorded, review, held, reading, delayed (with why), failed, nothing |
 | Model contract | `api/lib/capture/model-contract.ts` (`labelAmounts`, `checkCaptureReply`, `proposeCapturePosting`, `CAPTURE_SYSTEM_PROMPT`), prompt `sms-v5` | What the model is asked, what is accepted back, and the posting in pounds ([below](#the-reading-sms-v5)) |
 | Model transport | `api/lib/capture/model-reader.ts` (`readCaptureWithModel`, `captureRoutes`), `api/lib/capture/admission.ts` | The admin's routes for the `sms` purpose or the server's Gemini key, durable reservations and cost caps, the cost ledger |
 | Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
@@ -57,19 +58,34 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    (`sealCaptureText`). Names of shops and people are not masked: the model needs them to tell a shop from a person.
    A one-time code (`looksLikeOneTimeCode`) is ignored and nothing of it is stored.
 4. **Keeping.** A signal is kept once per phone id (a retry with other text is refused), redacted, with one
-   `capture_ai_jobs` row, and the phone is answered `queued`; the request wakes the worker.
+   `capture_ai_jobs` row. Two runs of the iPhone's automations on one SMS (channel `shortcut`, the same words from
+   the same phone within two minutes) keep only the first: the second is answered with what became of the first,
+   reason `same_message`, and costs no reading. A batch of one signal that is not an import is read before the
+   answer (`readSignalNow`), for up to eight seconds (`CAPTURE_INLINE_READ_MS`): the answer then carries the result,
+   its notice and where the message stands (`outcome`), and that notice is marked delivered. A slower reading goes on
+   and the answer says `reading`; other batches are answered `queued`. The request wakes the worker.
 5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v5)) through
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
-   and so on up to an hour, for a day; nothing is lost while it is down.
+   and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the
+   ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the
+   attempt its claim counted, so only real tries count toward giving up (`attemptsAfterDefer`). When the person opens
+   their list of messages (`capture.activity`) or a phone fetches notices, their jobs waiting for a later time are
+   brought forward, at most once a minute (`nudgeCaptureJobs`).
 6. **Placing** (`placeSignal`). The reading is matched with the user's recent events; a new payment counts against
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
    balance still moves the one wallet whose last digits it names, when the user said that wallet holds their money.
-7. **The phone again.** The notice ("اتسجلت · …", with undo) is fetched by `NoticeWorker` and acknowledged once shown.
-   On iOS the App Intent answers with the first result's notice, its title and body, and says so when the message
-   held no transaction (`ignored`, `rejected`).
+7. **The phone again.** A notice that came with the answer is shown at once (Android's upload worker, the iOS App
+   Intent's reply). Otherwise the notice ("اتسجلت · …", with undo) is fetched by `NoticeWorker` and acknowledged once
+   shown. On iOS the App Intent answers with the first result's notice, its title and body, and says so when the
+   message held no transaction (`ignored`, `rejected`).
+8. **Where it stands.** `captureJobOutcome` names the state of a message that has no payment yet: `reading`,
+   `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
+   `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
+   (`capture.activity`) shows queued and running jobs as `processing`, put-back ones as `delayed` and given-up ones as
+   `failed`; builds before these states show both as waiting.
 
 ## The reading (sms-v5)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the
@@ -218,6 +234,9 @@ Checked against the code; each one names where it lives.
    which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
+7. **Gap.** The phones do not use `outcome` yet: the iOS App Intent still answers «تم إرسال الرسالة إلى SmartSpend AI
+   بنجاح.» when the result is `queued` (`RecordBankMessageIntent.swift`), and the app's activity rows show `delayed`
+   and `failed` as waiting (`capture_overview_card.dart`).
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.
