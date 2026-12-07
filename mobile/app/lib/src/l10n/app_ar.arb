@@ -840,6 +840,7 @@
   "transactionSameNo": "لأ، دي عملية تانية",
   "transactionSameYesDone": "بقت عملية واحدة: سيبنا سطر البنك، ومعاه التصنيف والالتزام اللي كنت مختارهم.",
   "transactionSameNoDone": "تمام، العمليتين هيفضلوا.",
+  "transactionMakeCommitment": "ضيفه لالتزاماتي",
   "editTransactionTitle": "تعديل العملية",
   "editTransactionSubtitle": "لو غيّرت التصنيف، التطبيق هيفتكر اختيارك للجمل اللي شبهها.",
   "editKindLabel": "النوع",

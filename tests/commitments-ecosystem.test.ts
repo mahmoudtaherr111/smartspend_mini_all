@@ -301,6 +301,13 @@ describe("the 2026-12 commitment fixes: the person as evidence, the month paid, 
     expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid", amount: 270 });
   });
 
+  itWithDatabase("makes a commitment from a payment, paid for its first date by that payment", async () => {
+    const charge = await spend("اشتراك الجيم", 900, "ترفيه", "رياضة وجيم");
+    const { id } = await commitments.create({ shape: "recurring", kind: "other", title: "الجيم", amount: 900, startDay: today, originExpenseId: charge.id! });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid" });
+  });
+
   itWithDatabase("closes a varying bill with whatever it came to", async () => {
     const { id } = await commitments.create({ shape: "recurring", kind: "bill", title: "الكهربا", amount: 400, amountVaries: true, startDay: today });
     const saved = await spend("دفعت الكهربا", 612.5, "فواتير", "كهرباء");

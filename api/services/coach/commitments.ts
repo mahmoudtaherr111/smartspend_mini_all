@@ -339,6 +339,15 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
         return { id, payoutId };
       }
     }
+    // Made from a payment («ضيفه لالتزاماتي» on a transaction, decision 0066): that payment pays the first date, so
+    // the commitment starts paid for this month and the next date is the one to remember.
+    if (input.originExpenseId && input.startDay && (input.shape === "recurring" || input.shape === "fixed")) {
+      // A payment already paying something else stays there; the commitment is still made.
+      const [taken] = await tx.select({ id: cashflowSettlements.id }).from(cashflowSettlements).where(and(
+        eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, input.originExpenseId),
+      )).limit(1);
+      if (!taken) await settleInTx(tx, user, { cashflowId: id, dueDay: input.startDay, expenseId: input.originExpenseId, matchedBy: "user" }, true);
+    }
     return { id, payoutId: null };
   });
 }
@@ -625,12 +634,16 @@ async function catalogFor(slugs: Array<string | null>): Promise<Catalog> {
   }]));
 }
 
-/** The subscriptions a user can pick, with their names, colours and logos (the admin edits them). */
-export async function subscriptionChoices() {
-  const rows = await db.select().from(subscriptionCatalog).where(and(eq(subscriptionCatalog.status, "active"), eq(subscriptionCatalog.kind, "service")));
+/**
+ * What a user can pick, with names, colours and logos (the admin edits them): the subscriptions by default, or the
+ * companies of the given kinds (phone and internet lines, installment companies, clubs, insurers; decision 0066).
+ */
+export async function subscriptionChoices(kinds: readonly string[] = ["service"]) {
+  const rows = await db.select().from(subscriptionCatalog).where(and(eq(subscriptionCatalog.status, "active"), inArray(subscriptionCatalog.kind, [...kinds])));
   // The seed lists the services most people in Egypt pay for first; admin additions follow.
   return rows.sort((a, b) => a.id - b.id)
-    .map((row) => ({ slug: row.slug, name: row.name, nameAr: row.nameAr, cycle: row.cycle, group: row.subCategoryId, brandColor: row.brandColor ?? null, logoUrl: logoOf(row) }));
+    .map((row) => ({ slug: row.slug, name: row.name, nameAr: row.nameAr, cycle: row.cycle, group: row.subCategoryId, kind: row.kind,
+      brandColor: row.brandColor ?? null, logoUrl: logoOf(row) }));
 }
 
 function publicRow(row: CommitmentRow, catalog: Catalog) {

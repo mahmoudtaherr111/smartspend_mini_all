@@ -8,7 +8,7 @@
  * size limit; only PNG, JPEG, WebP, GIF and ICO bytes are kept (never SVG, which could carry script).
  */
 import crypto from "crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { subscriptionCatalog } from "../../../db/schema";
 import { db } from "../../queries/connection";
 import { getStorageDriver } from "../../services/storage";
@@ -230,8 +230,9 @@ export async function refreshMissingBrandLogos(limit = 60, now = new Date()): Pr
   const stale = new Date(now.getTime() - REFRESH_AFTER_DAYS * 86_400_000);
   const services = await db.select({ id: subscriptionCatalog.id, fetchedLogoUrl: subscriptionCatalog.fetchedLogoUrl, logoFetchedAt: subscriptionCatalog.logoFetchedAt })
     .from(subscriptionCatalog)
-    // App stores are not offered as subscriptions: a charge through one is asked about, so they need no logo.
-    .where(and(eq(subscriptionCatalog.status, "active"), eq(subscriptionCatalog.kind, "service")))
+    // App stores are not offered as subscriptions: a charge through one is asked about, so they need no logo. Every
+    // other kind (services, and the companies commitments are paid to, decision 0066) gets its real icon.
+    .where(and(eq(subscriptionCatalog.status, "active"), ne(subscriptionCatalog.kind, "store")))
     .orderBy(asc(subscriptionCatalog.id));
   const driver = getStorageDriver();
   const due: number[] = [];

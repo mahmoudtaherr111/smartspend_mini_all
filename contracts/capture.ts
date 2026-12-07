@@ -17,7 +17,13 @@ export const CAPTURE_SOURCE_KIND_LABELS: Record<CaptureSourceKind, string> = {
   sms_app: "تطبيق رسايل",
 };
 
-export const SUBSCRIPTION_KINDS = ["service", "store"] as const;
+/**
+ * What a catalog entry is: a subscription service, an app store (never offered, only recognised), or a company a
+ * commitment is paid to (decision 0066): a phone or internet line, an installment company, a club or gym, an insurer.
+ */
+export const SUBSCRIPTION_KINDS = ["service", "store", "telecom", "installment", "club", "insurance"] as const;
+/** The kinds a person picks a company from in the commitment form, each for its type. */
+export const PROVIDER_KINDS = ["telecom", "installment", "club", "insurance"] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
 
 export const SUBSCRIPTION_CYCLES = ["weekly", "monthly", "quarterly", "yearly", "varies"] as const;

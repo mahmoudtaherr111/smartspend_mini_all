@@ -453,6 +453,25 @@ class LinkCandidate {
   String get answer => '$cashflowId:$dueDay';
 }
 
+/// A commitment started from a payment («ضيفه لالتزاماتي», decision 0066): its name, amount and day, and the payment
+/// that pays its first date.
+@immutable
+class CommitmentPrefill {
+  const CommitmentPrefill({
+    required this.title,
+    required this.amount,
+    required this.day,
+    required this.originExpenseId,
+  });
+
+  final String title;
+  final num amount;
+
+  /// `YYYY-MM-DD`.
+  final String day;
+  final int originExpenseId;
+}
+
 /// What the server did with a payment just saved (`commitments.linksFor`).
 @immutable
 class CommitmentLink {

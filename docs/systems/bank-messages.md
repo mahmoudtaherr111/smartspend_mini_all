@@ -170,12 +170,16 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 - Costs: `capture_ai_daily_cost_cap_usd`, `capture_ai_tokens_free`, `capture_ai_concurrency`, `sms_ai_enabled`.
 
 ## Data
-- `capture_sources` and `subscription_catalog`: the catalog, shared by all users (`0029_capture_sources.sql`). The seed
+- `capture_sources` and `subscription_catalog`: the catalog, shared by all users (`0029_capture_sources.sql`). An entry's
+  kind is a subscription, an app store, or a company commitments are paid to (`telecom`, `installment`, `club`,
+  `insurance`, decision 0066): those companies (WE, Vodafone, Orange, e&; valU, Contact, Souhoola, aman, Halan, Sympl,
+  Forsa, Premium Card; Wadi Degla, Gold's Gym, Smart Gym; AXA, Allianz, MetLife, GIG, Misr Insurance, each checked
+  against its own store listing and site) name commitments and get logos, and never file a message. The seed
   lists the services most people in Egypt pay for (video, music, AI, software and storage, games, learning and books,
   social, delivery and rides; the memberships talabat pro, Careem Plus and Uber One are matched by their own name
   only, never the app's, which every order carries). Each has its brand colour, its official Android app
   (`app_package`) and site (`website`, `0051_catalog_brand_logos.sql`), and the admin's own `logo_url`.
-- **Real logos** (`api/lib/capture/brand-logos.ts`): the `brand-logos` job (at boot after the catalog seed, and daily at
+- **Real logos** (`api/lib/capture/brand-logos.ts`, every kind but app stores): the `brand-logos` job (at boot after the catalog seed, and daily at
   04:23) and the console's «جيب اللوجو» / «جيب اللوجوهات الناقصة» fetch each service's icon from its own official
   listings: its Google Play listing (`og:image` at 256 px), else its Microsoft Store app (`ms_store_id`,
   `0052_catalog_ms_store.sql`: Apple's iCloud for Windows), else its site's apple-touch-icon or largest raster icon. The

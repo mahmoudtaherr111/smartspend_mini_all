@@ -8,6 +8,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../commitments/add_commitment_screen.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
 import '../contacts/person_transactions_sheet.dart';
@@ -539,6 +540,26 @@ class _Filled extends ConsumerWidget {
               trailing: const SizedBox.shrink(),
               onTap: online ? () => _linkCommitment(context, ref) : null,
             ),
+            if (!entry.incoming && !entry.excludedFromTotals)
+              GroupedRow(
+                icon: Icons.add_alarm_rounded,
+                title: l10n.transactionMakeCommitment,
+                subtitle: online ? null : l10n.transactionEditOffline,
+                tint: online ? colors.accent : colors.mutedForeground,
+                trailing: const SizedBox.shrink(),
+                onTap: online
+                    ? () => context.push(
+                        AddCommitmentScreen.path,
+                        extra: CommitmentPrefill(
+                          title: entry.titleFor(arabic: arabic),
+                          amount: entry.displayAmount,
+                          day:
+                              '${entry.date.year}-${entry.date.month.toString().padLeft(2, '0')}-${entry.date.day.toString().padLeft(2, '0')}',
+                          originExpenseId: entry.id,
+                        ),
+                      )
+                    : null,
+              ),
             GroupedRow(
               icon: Icons.delete_outline_rounded,
               title: l10n.transactionDeleteAction,

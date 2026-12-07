@@ -92,11 +92,14 @@ CommitmentType commitmentTypeOf(String kind) => switch (kind) {
 
 /// Adding a commitment: pick what it is, then fill its few fields.
 class AddCommitmentScreen extends ConsumerStatefulWidget {
-  const AddCommitmentScreen({super.key, this.initialType});
+  const AddCommitmentScreen({super.key, this.initialType, this.prefill});
 
   static const path = '/commitments/add';
 
   final CommitmentType? initialType;
+
+  /// Started from a payment: the form opens with its name, amount and day.
+  final CommitmentPrefill? prefill;
 
   @override
   ConsumerState<AddCommitmentScreen> createState() =>
@@ -146,7 +149,12 @@ class _AddCommitmentScreenState extends ConsumerState<AddCommitmentScreen> {
                 onPick: (brand) => setState(() => _brand = brand),
                 onCustom: () => setState(() => _customSubscription = true),
               )
-            : CommitmentForm(type: type, brand: _brand, onBack: _back),
+            : CommitmentForm(
+                type: type,
+                brand: _brand,
+                prefill: widget.prefill,
+                onBack: _back,
+              ),
       ),
     );
   }

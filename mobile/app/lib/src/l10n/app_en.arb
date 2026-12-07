@@ -489,6 +489,7 @@
   "transactionSameNo": "No, a different one",
   "transactionSameYesDone": "Now one payment: we kept the bank's line, with the category and commitment you had chosen.",
   "transactionSameNoDone": "Got it. Both stay.",
+  "transactionMakeCommitment": "Add to my commitments",
   "editTransactionTitle": "Edit transaction",
   "editTransactionSubtitle": "If you change the category, the app remembers your choice for similar sentences.",
   "editKindLabel": "Kind",

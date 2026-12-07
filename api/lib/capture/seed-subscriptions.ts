@@ -36,6 +36,14 @@ const music = { categoryId: "subscriptions", subCategoryId: "music", cycle: "mon
 const aiTools = { categoryId: "subscriptions", subCategoryId: "ai_tools", cycle: "monthly" } as const;
 const software = { categoryId: "subscriptions", subCategoryId: "software", cycle: "monthly" } as const;
 const other = { categoryId: "subscriptions", subCategoryId: "general_subscriptions", cycle: "monthly" } as const;
+// The companies commitments are paid to (decision 0066). They name a commitment and give it a logo; they never file a
+// bank message (`subscriptionForMerchant` skips them). Packages and sites checked against each company's own Google
+// Play listing and website on 2026-12-07; a company with no app of its own gets its logo from its site.
+const phoneLine = { kind: "telecom", categoryId: "bills", subCategoryId: "phone", cycle: "monthly" } as const;
+const homeLine = { kind: "telecom", categoryId: "bills", subCategoryId: "internet", cycle: "monthly" } as const;
+const installment = { kind: "installment", categoryId: "installments", subCategoryId: "installment", cycle: "monthly" } as const;
+const club = { kind: "club", categoryId: "entertainment", subCategoryId: "sports", cycle: "monthly" } as const;
+const insurer = { kind: "insurance", categoryId: "bills", subCategoryId: "insurance", cycle: "yearly" } as const;
 
 export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   // ─── Video ───
@@ -104,6 +112,34 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   { slug: "talabat_pro", name: "talabat pro", nameAr: "طلبات برو", appPackage: "com.talabat", website: "talabat.com", brandColor: "#FF5A00", matchTokens: ["talabat pro"], ...other },
   { slug: "careem_plus", name: "Careem Plus", nameAr: "كريم بلس", appPackage: "com.careem.acma", website: "careem.com", brandColor: "#00E784", matchTokens: ["careem plus"], ...other },
   { slug: "uber_one", name: "Uber One", nameAr: "أوبر وان", appPackage: "com.ubercab", website: "uber.com", brandColor: "#000000", matchTokens: ["uber one"], ...other },
+
+  // ─── Phone and internet lines ───
+  { slug: "we", name: "WE", nameAr: "وي", appPackage: "com.ucare.we", website: "te.eg", matchTokens: ["telecom egypt", "my we"], ...homeLine },
+  { slug: "vodafone_eg", name: "Vodafone", nameAr: "فودافون", appPackage: "com.emeint.android.myservices", website: "vodafone.com.eg", brandColor: "#E60000", matchTokens: ["vodafone egypt"], ...phoneLine },
+  { slug: "orange_eg", name: "Orange", nameAr: "أورنج", appPackage: "com.orange.mobinilandme", website: "orange.eg", brandColor: "#FF7900", matchTokens: ["orange egypt"], ...phoneLine },
+  { slug: "eand_eg", name: "e&", nameAr: "اتصالات", appPackage: "com.etisalat", website: "eand.com.eg", matchTokens: ["etisalat", "e& egypt"], ...phoneLine },
+
+  // ─── Installment companies ───
+  { slug: "valu", name: "valU", nameAr: "فاليو", appPackage: "com.efgh.customer", website: "valu.com.eg", matchTokens: ["valu"], ...installment },
+  { slug: "contact", name: "Contact", nameAr: "كونتكت", appPackage: "eg.contact", website: "contact.eg", matchTokens: ["contact credit", "contactnow"], ...installment },
+  { slug: "souhoola", name: "Souhoola", nameAr: "سهولة", appPackage: "com.cicapital.cicf.android.myapplication", website: "souhoola.com", matchTokens: ["souhoola"], ...installment },
+  { slug: "aman", name: "aman", nameAr: "أمان", appPackage: "com.amansuperapp", website: "aman.eg", matchTokens: ["aman"], ...installment },
+  { slug: "halan", name: "Halan", nameAr: "حالا", appPackage: "com.halanuser", website: "halan.com", matchTokens: ["halan", "mnt-halan"], ...installment },
+  { slug: "sympl", name: "Sympl", nameAr: "سيمبل", appPackage: "com.sympl", website: "sympl.ai", matchTokens: ["sympl"], ...installment },
+  { slug: "forsa", name: "Forsa", nameAr: "فرصة", appPackage: "com.forsa.Forsa", website: "forsaegypt.com", matchTokens: ["forsa"], ...installment },
+  { slug: "premium_card", name: "Premium Card", nameAr: "بريميوم كارد", appPackage: "premiumCard.app", website: "premiumcard.net", matchTokens: ["premium card"], ...installment },
+
+  // ─── Clubs and gyms ───
+  { slug: "wadi_degla", name: "Wadi Degla", nameAr: "وادي دجلة", appPackage: "com.emeint.WadiDegla", website: "wadideglaclubs.com", matchTokens: ["wadi degla"], ...club },
+  { slug: "golds_gym_eg", name: "Gold's Gym", nameAr: "جولدز جيم", website: "goldsgymegypt.com", matchTokens: ["golds gym", "gold's gym"], ...club },
+  { slug: "smart_gym", name: "Smart Gym", nameAr: "سمارت جيم", website: "smart-gym.com", matchTokens: ["smart gym"], ...club },
+
+  // ─── Insurers ───
+  { slug: "axa_eg", name: "AXA", nameAr: "أكسا", appPackage: "com.ejada.axaeg", website: "axa-egypt.com", matchTokens: ["axa"], ...insurer },
+  { slug: "allianz_eg", name: "Allianz", nameAr: "أليانز", appPackage: "com.orchtech.allianzeg", website: "allianz.com.eg", matchTokens: ["allianz"], ...insurer },
+  { slug: "metlife_eg", name: "MetLife", nameAr: "ميت لايف", appPackage: "com.metlife.egypt.business.consumer", website: "metlife.eg", matchTokens: ["metlife"], ...insurer },
+  { slug: "gig_eg", name: "GIG", nameAr: "جي آي جي", website: "gig.com.eg", matchTokens: ["gig insurance"], ...insurer },
+  { slug: "misr_insurance", name: "Misr Insurance", nameAr: "مصر للتأمين", appPackage: "com.MisrInsurance.CustomerAPP", website: "misrins.com.eg", matchTokens: ["misr insurance"], ...insurer },
 
   // ─── App stores: the charge names the store, so the service is asked once and remembered ───
   { slug: "google_play", name: "Google Play", nameAr: "جوجل بلاي", kind: "store", website: "play.google.com", brandColor: "#01875F", matchTokens: ["google *", "google*", "google play"], ...other, cycle: "varies" },

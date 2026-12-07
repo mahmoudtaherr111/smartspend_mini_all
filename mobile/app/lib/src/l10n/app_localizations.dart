@@ -2432,6 +2432,12 @@ abstract class AppLocalizations {
   /// **'تمام، العمليتين هيفضلوا.'**
   String get transactionSameNoDone;
 
+  /// No description provided for @transactionMakeCommitment.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيفه لالتزاماتي'**
+  String get transactionMakeCommitment;
+
   /// No description provided for @editTransactionTitle.
   ///
   /// In ar, this message translates to:

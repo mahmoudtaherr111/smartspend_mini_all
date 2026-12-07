@@ -1441,6 +1441,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transactionSameNoDone => 'Got it. Both stay.';
 
   @override
+  String get transactionMakeCommitment => 'Add to my commitments';
+
+  @override
   String get editTransactionTitle => 'Edit transaction';
 
   @override

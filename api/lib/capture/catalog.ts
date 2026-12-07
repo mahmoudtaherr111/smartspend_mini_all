@@ -293,12 +293,16 @@ export function sourceForSender(catalog: CaptureCatalog, sender: string): Captur
  * The subscription a card charge's merchant name points at: the active entry whose token appears in the name, the
  * longest token winning, so "GOOGLE *GOOGLE" (YouTube) beats the store's "google *".
  */
+const RECOGNISED_IN_MESSAGES = new Set<string>(["service", "store"]);
+
 export function subscriptionForMerchant(catalog: CaptureCatalog, merchant: string): CatalogSubscription | null {
   const name = merchant.toLowerCase().replace(/\s+/g, " ").trim();
   if (!name) return null;
   let best: { item: CatalogSubscription; length: number } | null = null;
   for (const item of catalog.subscriptions) {
-    if (item.status !== "active") continue;
+    // The companies commitments are paid to (a phone line, an installment company) name a commitment, not a message's
+    // filing: «فودافون كاش» in a transfer is no phone bill (decision 0066).
+    if (item.status !== "active" || !RECOGNISED_IN_MESSAGES.has(item.kind)) continue;
     for (const token of item.matchTokens) {
       if (token.length > (best?.length ?? 0) && containsToken(name, token)) best = { item, length: token.length };
     }
@@ -308,7 +312,7 @@ export function subscriptionForMerchant(catalog: CaptureCatalog, merchant: strin
   // is long enough not to be another word (`nameIn`, decision 0065).
   let named: { item: CatalogSubscription; length: number } | null = null;
   for (const item of catalog.subscriptions) {
-    if (item.status !== "active" || item.kind === "store") continue;
+    if (item.status !== "active" || item.kind !== "service") continue;
     for (const label of [item.name, item.nameAr]) {
       if (nameKey(label.replace(/\s+/g, "")).length < 4) continue;
       if (label.length > (named?.length ?? 0) && nameIn(label, merchant)) named = { item, length: label.length };

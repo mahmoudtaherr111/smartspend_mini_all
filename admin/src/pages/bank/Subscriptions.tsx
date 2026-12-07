@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CATEGORIES } from "@contracts/categories";
-import { SUBSCRIPTION_CYCLE_LABELS, type SubscriptionCycle } from "@contracts/capture";
+import { SUBSCRIPTION_CYCLE_LABELS, type SubscriptionCycle, type SubscriptionKind } from "@contracts/capture";
 import { Button } from "@admin/kit/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@admin/kit/dialog";
 import { Input } from "@admin/kit/input";
@@ -11,7 +11,17 @@ import { LoadError, Loading } from "../../ui/states";
 import { Field } from "./Sources";
 
 const SPENDING = CATEGORIES.filter((category) => category.type === "expense");
-interface Form { id?: number; slug: string; name: string; nameAr: string; kind: "service" | "store"; matchTokens: string; categoryId: string; subCategoryId: string; cycle: SubscriptionCycle; status: "active" | "disabled"; brandColor: string; logoUrl: string; appPackage: string; website: string; msStoreId: string }
+
+/** What an entry is (decision 0066): a subscription, an app store, or a company commitments are paid to. */
+const KIND_LABELS: Record<SubscriptionKind, string> = {
+  service: "اشتراك",
+  store: "متجر تطبيقات",
+  telecom: "خط موبايل أو نت",
+  installment: "شركة تقسيط",
+  club: "نادي أو جيم",
+  insurance: "تأمين",
+};
+interface Form { id?: number; slug: string; name: string; nameAr: string; kind: SubscriptionKind; matchTokens: string; categoryId: string; subCategoryId: string; cycle: SubscriptionCycle; status: "active" | "disabled"; brandColor: string; logoUrl: string; appPackage: string; website: string; msStoreId: string }
 const EMPTY: Form = { slug: "", name: "", nameAr: "", kind: "service", matchTokens: "", categoryId: "subscriptions", subCategoryId: "streaming", cycle: "monthly", status: "active", brandColor: "", logoUrl: "", appPackage: "", website: "", msStoreId: "" };
 
 /** The service's mark as the app draws it: its logo, else its first letter on its colour. */
@@ -84,6 +94,11 @@ export function Subscriptions() {
                 <Field label="الاسم بالعربي"><Input value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} /></Field>
                 <Field label="الاسم بالإنجليزي"><Input dir="ltr" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
                 <Field label="الاسم المختصر"><Input dir="ltr" value={form.slug} disabled={!!form.id} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></Field>
+                <Field label="النوع">
+                  <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as SubscriptionKind })}>
+                    {Object.entries(KIND_LABELS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </Field>
                 <Field label="بيتجدد">
                   <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.cycle} onChange={(e) => setForm({ ...form, cycle: e.target.value as SubscriptionCycle })}>
                     {Object.entries(SUBSCRIPTION_CYCLE_LABELS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

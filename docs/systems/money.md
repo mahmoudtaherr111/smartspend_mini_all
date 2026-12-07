@@ -354,7 +354,10 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   opt-out.
 - **The app** (`mobile/app/lib/src/features/commitments/`): the hub from More and the Record tab's card; a commitment's
   page with its reminder sheet (days before, hour, off) and each date's actions; adding by type with that type's
-  fields, a subscription picked from the catalog with its logo (else its initials on its brand colour,
+  fields, the companies of each type as logo chips (`commitments.subscriptions` with `kinds`: installment companies,
+  phone and internet lines for those bills, clubs and insurers for "other", decision 0066; a picked one is the
+  commitment's catalog entry), «ضيفه لالتزاماتي» on a transaction (the form opens with its name, amount and day, and
+  `originExpenseId` makes that payment pay the first date), a subscription picked from the catalog with its logo (else its initials on its brand colour,
   `mobile/app/lib/src/features/commitments/subscription_brands.dart`); the calendar's day cells with the first commitment's mark and the day's sheet with
   «دفعته»; the record flow's notice after a certain link (undo unlinks; at a moved price it offers «خليه السعر
   الجديد», which updates the commitment's price from the next date), or a notice with «اختار» that opens the question

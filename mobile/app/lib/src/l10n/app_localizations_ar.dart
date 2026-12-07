@@ -1435,6 +1435,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get transactionSameNoDone => 'تمام، العمليتين هيفضلوا.';
 
   @override
+  String get transactionMakeCommitment => 'ضيفه لالتزاماتي';
+
+  @override
   String get editTransactionTitle => 'تعديل العملية';
 
   @override

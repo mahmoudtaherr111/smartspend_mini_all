@@ -86,3 +86,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0064](0064-same-payment-typed-then-captured.md) | A bank message of the same amount as a payment the person typed within three days asks «دي نفس العملية؟» once; yes keeps the bank row with what the typed one knew |
 
 | [0065](0065-one-name-key.md) | One spelling-proof consonant key for names across Arabic and Latin, used by the commitments matcher and capture's catalog; learning keeps naming words; passive phrasings pay a commitment; an optional focused context |
+
+| [0066](0066-companies-commitments-are-paid-to.md) | The catalog holds the companies commitments are paid to (lines, installment companies, clubs, insurers) with logos, offered in the commitment form; a commitment can be made from a payment |

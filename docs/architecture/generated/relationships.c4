@@ -1249,6 +1249,7 @@ model {
   smartspend.api.trpc.commitments.setOverride -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.setStatus -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.subscriptions -[uses]-> smartspend.api.modules.coaching
+  smartspend.api.trpc.commitments.subscriptions -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.commitments.unlink -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.update -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.expense.answerClarification -[reads]-> smartspend.mysql.classification_logs

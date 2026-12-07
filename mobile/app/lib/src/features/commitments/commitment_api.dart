@@ -57,6 +57,19 @@ final class CommitmentApi {
     ];
   }
 
+  /// The companies of [kinds] a commitment is paid to, with their logos: phone and internet lines, installment
+  /// companies, clubs, insurers (decision 0066).
+  Future<List<CatalogBrand>> companies(List<String> kinds) async {
+    final data = await _client.query(
+      Procedures.commitments.subscriptions,
+      input: {'kinds': kinds},
+    );
+    return [
+      for (final raw in data is List ? data : const [])
+        if (raw is Map<String, Object?>) CatalogBrand.fromJson(raw),
+    ];
+  }
+
   /// The admin's default reminder: how many days before and at what hour.
   Future<({int days, int hour})> defaults() async {
     final data = _object(await _client.query(Procedures.commitments.defaults));
@@ -219,6 +232,19 @@ final subscriptionChoicesProvider =
     FutureProvider.autoDispose<List<CatalogBrand>>(
       (ref) => ref.watch(commitmentApiProvider).subscriptions(),
     );
+
+/// The companies of one or more kinds ("telecom", "installment", "club,insurance"), for the form's logo chips. An
+/// empty list (an older server, or none added) leaves the form's plain suggestions.
+final companyChoicesProvider = FutureProvider.autoDispose
+    .family<List<CatalogBrand>, String>((ref, kinds) async {
+      try {
+        return await ref
+            .watch(commitmentApiProvider)
+            .companies(kinds.split(','));
+      } on Object {
+        return const [];
+      }
+    });
 
 /// Forgets what the screens hold about commitments after a change.
 void refreshCommitments(WidgetRef ref) {

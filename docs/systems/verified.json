@@ -186,9 +186,9 @@
         "api/lib/capture/activity.ts": "7e6be110b47a",
         "api/lib/capture/admission.ts": "743a668dd677",
         "api/lib/capture/ai-queue.ts": "3b864f391966",
-        "api/lib/capture/brand-logos.ts": "a6bb1ba3079c",
+        "api/lib/capture/brand-logos.ts": "51ecaf1a8d96",
         "api/lib/capture/care.ts": "bb16f3823b95",
-        "api/lib/capture/catalog.ts": "2616e8cc22d6",
+        "api/lib/capture/catalog.ts": "891c2119b37b",
         "api/lib/capture/consent.ts": "e3f24a815cde",
         "api/lib/capture/devices.ts": "caff87cd0199",
         "api/lib/capture/events.ts": "8936d6b8d3b9",
@@ -209,16 +209,16 @@
         "api/lib/capture/samples.ts": "b7a0442c87a9",
         "api/lib/capture/schema-state.ts": "f35686735395",
         "api/lib/capture/seed-sources.ts": "693b8813dd6c",
-        "api/lib/capture/seed-subscriptions.ts": "370641f7a154",
+        "api/lib/capture/seed-subscriptions.ts": "352d3aaf0f55",
         "api/lib/capture/simulator.ts": "12f6211f1f47",
         "api/lib/capture/vault.ts": "fae7d2695222",
         "api/lib/capture/wallet-choice.ts": "efd956afb64f",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-07 cb9b3342",
-      "arabic": "81a0490d24fe",
-      "arabicChecked": "2026-12-07 cb9b3342"
+      "checked": "2026-12-07 72cb62b4",
+      "arabic": "bb7380d14ea8",
+      "arabicChecked": "2026-12-07 72cb62b4"
     },
     "billing": {
       "files": {
@@ -387,7 +387,7 @@
         "api/budget-router.ts": "04420cf16c5b",
         "api/business-router.ts": "f5e9845c53d9",
         "api/coach-router.ts": "d4bc2f825796",
-        "api/commitments-router.ts": "fb954cf70178",
+        "api/commitments-router.ts": "d89dfc9cc430",
         "api/expense-router.ts#expense.createInstallmentPlan": "d0e4ac52ce8b",
         "api/expense-router.ts#expense.delete": "7680319b9ecd",
         "api/expense-router.ts#expense.deleteInstallmentPlan": "fc7d83b8ccfe",
@@ -417,7 +417,7 @@
         "api/profile-router.ts#rest-of-file": "ff32189c58d5",
         "api/services/budget-status.ts": "9061fa8b2aee",
         "api/services/coach/cashflows.ts": "480ff70bde18",
-        "api/services/coach/commitments.ts": "7102abe9837e",
+        "api/services/coach/commitments.ts": "34e528c690d3",
         "api/services/coach/matcher.ts": "9997f6d3b9b1",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/reminders.ts": "76c4e35cae44",
@@ -456,9 +456,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-07 cb9b3342",
-      "arabic": "8eb6098e1414",
-      "arabicChecked": "2026-12-07 cb9b3342"
+      "checked": "2026-12-07 72cb62b4",
+      "arabic": "df9299aaf26c",
+      "arabicChecked": "2026-12-07 72cb62b4"
     },
     "notifications": {
       "files": {
@@ -526,7 +526,7 @@
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/ai-models.ts": "8f81389d15f7",
         "contracts/capture-intake.ts": "aa2358019d1b",
-        "contracts/capture.ts": "cf3a1c1d2f41",
+        "contracts/capture.ts": "1d4758f198c7",
         "contracts/categories.ts": "9d45d59db95d",
         "contracts/constants.ts": "f047c234a332",
         "contracts/errors.ts": "823cdb78cfc4",
@@ -545,9 +545,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-12-07 cb9b3342",
-      "arabic": "b73aabf28bcd",
-      "arabicChecked": "2026-12-07 cb9b3342"
+      "checked": "2026-12-07 72cb62b4",
+      "arabic": "ed7b3660f43e",
+      "arabicChecked": "2026-12-07 72cb62b4"
     },
     "voice-calls": {
       "files": {

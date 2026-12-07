@@ -347,7 +347,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `commitments.replaceItems` | mutation | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts` | — |
 | `commitments.setOverride` | mutation | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts` | — |
 | `commitments.setStatus` | mutation | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts` | — |
-| `commitments.subscriptions` | query | `commitmentsProcedure` | no | — | — | `api/services/coach/commitments.ts` | — |
+| `commitments.subscriptions` | query | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts`, `contracts/capture.ts` | — |
 | `commitments.unlink` | mutation | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts` | — |
 | `commitments.update` | mutation | `commitmentsProcedure` | yes | — | — | `api/services/coach/commitments.ts` | — |
 

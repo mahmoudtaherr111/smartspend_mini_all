@@ -19,6 +19,7 @@ import '../features/capture/capture_review_screen.dart';
 import '../features/capture/capture_settings_screen.dart';
 import '../features/commitments/add_commitment_screen.dart';
 import '../features/commitments/commitment_detail_screen.dart';
+import '../features/commitments/commitment_models.dart';
 import '../features/commitments/commitments_screen.dart';
 import '../features/contacts/contacts_screen.dart';
 import '../features/export/export_screen.dart';
@@ -297,7 +298,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: AddCommitmentScreen.path.substring(
               CommitmentsScreen.path.length + 1,
             ),
-            builder: (context, state) => const AddCommitmentScreen(),
+            builder: (context, state) => AddCommitmentScreen(
+              prefill: switch (state.extra) {
+                final CommitmentPrefill prefill => prefill,
+                _ => null,
+              },
+            ),
           ),
           GoRoute(
             path: CommitmentDetailScreen.path.substring(

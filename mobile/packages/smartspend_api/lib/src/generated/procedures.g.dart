@@ -194,7 +194,7 @@ final class CommitmentsProcedures {
   ApiMutation get replaceItems => const ApiMutation('commitments.replaceItems', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get setOverride => const ApiMutation('commitments.setOverride', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get setStatus => const ApiMutation('commitments.setStatus', builder: 'commitmentsProcedure', hasInput: true);
-  ApiQuery get subscriptions => const ApiQuery('commitments.subscriptions', builder: 'commitmentsProcedure');
+  ApiQuery get subscriptions => const ApiQuery('commitments.subscriptions', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get unlink => const ApiMutation('commitments.unlink', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get update => const ApiMutation('commitments.update', builder: 'commitmentsProcedure', hasInput: true);
 }

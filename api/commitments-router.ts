@@ -5,6 +5,7 @@
  * signed-in user's own (api/services/coach/commitments.ts).
  */
 import { z } from "zod";
+import { SUBSCRIPTION_KINDS } from "../contracts/capture";
 import { router, commitmentsProcedure } from "./middleware";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -91,7 +92,9 @@ export const commitmentsRouter = router({
   month: commitmentsProcedure.input(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) })).query(({ ctx, input }) => commitmentsMonth(me(ctx), input.month)),
 
   /** The known subscriptions (Netflix, Shahid…) with their names, colours and logos. */
-  subscriptions: commitmentsProcedure.query(() => subscriptionChoices()),
+  // With `kinds`, the companies of those kinds instead (decision 0066); without, the subscriptions, as before.
+  subscriptions: commitmentsProcedure.input(z.object({ kinds: z.array(z.enum(SUBSCRIPTION_KINDS)).min(1).max(6) }).optional())
+    .query(({ input }) => subscriptionChoices(input?.kinds)),
 
   /** The reminder the admin set as default, shown in the forms. */
   defaults: commitmentsProcedure.query(async () => {

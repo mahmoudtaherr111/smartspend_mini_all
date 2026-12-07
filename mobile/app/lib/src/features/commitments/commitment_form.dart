@@ -66,10 +66,14 @@ class CommitmentForm extends ConsumerStatefulWidget {
     this.existing,
     this.existingDates = const [],
     this.onBack,
+    this.prefill,
   });
 
   final CommitmentType type;
   final CatalogBrand? brand;
+
+  /// Started from a payment (decision 0066): its name, amount and day fill the form, and it pays the first date.
+  final CommitmentPrefill? prefill;
   final Commitment? existing;
   final List<DueDate> existingDates;
   final VoidCallback? onBack;
@@ -81,6 +85,10 @@ class CommitmentForm extends ConsumerStatefulWidget {
 class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   final _title = TextEditingController();
   final _provider = TextEditingController();
+
+  /// The company picked from the logo chips (a line, an installment company, a club, an insurer): its catalog entry
+  /// names the commitment in any spelling and gives it its logo (decision 0066).
+  CatalogBrand? _company;
   final _amount = TextEditingController();
   final _count = TextEditingController();
   final _totalCount = TextEditingController();
@@ -165,6 +173,12 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
           }
         }
       default:
+    }
+    final prefill = widget.prefill;
+    if (prefill != null && widget.existing == null) {
+      if (_title.text.isEmpty) _title.text = prefill.title;
+      _amount.text = _plainNumber(prefill.amount);
+      _day = prefill.day;
     }
     final existing = widget.existing;
     if (existing != null) {
@@ -284,7 +298,10 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     final amount = _money(_amount);
     final title = _text(_title);
     final days = _remindDays ?? _suggestedDays;
-    final reminder = <String, Object?>{'remindDaysBefore': ?days};
+    final reminder = <String, Object?>{
+      'remindDaysBefore': ?days,
+      'originExpenseId': ?widget.prefill?.originExpenseId,
+    };
     String? need(bool missing, String message) => missing ? message : null;
     switch (_type) {
       case CommitmentType.subscription:
@@ -337,6 +354,7 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
               'kind': _type.kind,
               'title': name,
               'provider': provider,
+              'catalogSlug': ?_company?.slug,
               'amount': amount,
               'recurrence': 'monthly',
               'intervalCount': _type == CommitmentType.property ? _every : 1,
@@ -521,7 +539,8 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
                 _ => _type.kind,
               },
               'title': named,
-              'provider': _type == CommitmentType.card ? title : null,
+              'provider': _type == CommitmentType.card ? title : _company?.name,
+              'catalogSlug': ?_company?.slug,
               'contactName': _type == CommitmentType.rent
                   ? _text(_person)
                   : null,
@@ -850,6 +869,42 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   );
 
   /// Tapping a suggestion writes it in the field, which stays editable for anything not listed.
+  /// Whether the server listed companies of [kind]: true, false, or null while loading.
+  bool? _hasCompanies(String kind) =>
+      ref.watch(companyChoicesProvider(kind)).value?.isNotEmpty;
+
+  /// The companies of [kinds] as chips with their logos; picking one keeps it for the commitment.
+  Widget _companies(String kinds, void Function(CatalogBrand brand) onPick) {
+    final brands = ref.watch(companyChoicesProvider(kinds)).value ?? const [];
+    if (brands.isEmpty) return const SizedBox.shrink();
+    final accent = context.smartSpendColors.accent;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
+      child: Wrap(
+        spacing: SmartSpendSpacing.sm,
+        runSpacing: SmartSpendSpacing.xs,
+        children: [
+          for (final brand in brands)
+            ChoiceChip(
+              avatar: LogoBadge(
+                label: brand.name,
+                color: brandColorOf(brand.slug, brand.brandColor, accent),
+                imageUrl: resolveLogoUrl(ref, brand.logoUrl),
+                size: 24,
+              ),
+              label: Text(inlineName(brand.name)),
+              selected: _company?.slug == brand.slug,
+              onSelected: (_) => setState(() {
+                _dirty = true;
+                _company = brand;
+                onPick(brand);
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _suggest(TextEditingController controller, List<String> names) => Wrap(
     spacing: SmartSpendSpacing.sm,
     runSpacing: SmartSpendSpacing.xs,
@@ -1060,11 +1115,18 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
       ),
       if (!property) ...[
         const SizedBox(height: SmartSpendSpacing.sm),
+        if (!loan)
+          _companies('installment', (brand) => _provider.text = brand.name),
         _suggest(
           _provider,
           loan
               ? bankNames
-              : [...installmentProviders, l10n.cfTheShop, l10n.cfBankCard],
+              : [
+                  if (_hasCompanies('installment') == false)
+                    ...installmentProviders,
+                  l10n.cfTheShop,
+                  l10n.cfBankCard,
+                ],
         ),
       ],
       if (loan) ...[
@@ -1466,8 +1528,18 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
             };
             // Electricity, water, gas and a phone bill change every month; home internet usually does not.
             _varies = value != 'internet';
+            if (!const ['internet', 'mobile', 'landline'].contains(value)) {
+              _company = null;
+            }
           },
         ),
+        if (const ['internet', 'mobile', 'landline'].contains(_subKind)) ...[
+          const SizedBox(height: SmartSpendSpacing.sm),
+          _companies('telecom', (brand) {
+            final line = _title.text.trim();
+            if (!line.contains(brand.name)) _title.text = '$line ${brand.name}';
+          }),
+        ],
         const SizedBox(height: SmartSpendSpacing.sm),
         _field(
           _title,
@@ -1537,6 +1609,13 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
         ),
       ] else ...[
         _field(_title, l10n.cmOtherWhat, key: 'field-title'),
+        const SizedBox(height: SmartSpendSpacing.sm),
+        // A club, a gym or an insurer: picked with its logo, the name fills in.
+        _companies('club,insurance', (brand) {
+          if (_title.text.trim().isEmpty) {
+            _title.text = brand.nameAr.isNotEmpty ? brand.nameAr : brand.name;
+          }
+        }),
         _gap(),
         _chips(
           null,
