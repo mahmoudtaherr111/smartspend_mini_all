@@ -20,7 +20,7 @@ Two cards of one bank whose messages carry no digits could not be told apart. Tw
 - a credit card whose messages say "Credit" and nothing else.
 
 The owner asked for a mark set when the card is made: the last four digits where the bank writes them, otherwise a
-word only that card's messages carry. He also asked to keep one iPhone shortcut per amount word (جم, EGP, جنيه, ج.م),
+word only that card's messages carry. The owner also asked to keep one iPhone shortcut per amount word (جم, EGP, جنيه, ج.م),
 picked by the person, rather than one shortcut for all four.
 
 ## Decision
