@@ -19,6 +19,31 @@ export const mysqlPool = mysql.createPool({
   keepAliveInitialDelay: 10000,
 });
 
+let jobLockPool: mysql.Pool | undefined;
+
+/**
+ * The connections that hold scheduled jobs' advisory locks (`services/scheduler-lock.ts`), apart from
+ * [mysqlPool]. A lock lives on its session for the whole run, and the job's own queries need connections of
+ * their own: from one pool, ten jobs starting in the same minute took the ten connections of a development pool
+ * and then waited forever for an eleventh, and every request behind them hung. Created on first use, so a
+ * process without crons opens none; each connection only takes and releases a lock, and an idle one closes.
+ */
+export function jobLockConnections(): mysql.Pool {
+  jobLockPool ??= mysql.createPool({
+    uri: env.DATABASE_URL,
+    charset: "utf8mb4",
+    waitForConnections: true,
+    connectionLimit: 40,
+    maxIdle: 2,
+    idleTimeout: 60_000,
+    queueLimit: 0,
+    connectTimeout: 10000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+  });
+  return jobLockPool;
+}
+
 // Threshold-based slow query logging (P0 & P8 Observability)
 function logSlowQuery(sqlString: string, durationMs: number) {
   if (env.LOG_SLOW_QUERIES !== "true") return;

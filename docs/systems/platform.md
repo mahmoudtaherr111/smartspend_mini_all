@@ -24,7 +24,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Cache | `api/lib/redis-client.ts`, `api/lib/cache-keys.ts` | Redis with an in-process fallback, the key shapes, counters and the sliding-window rate limiter |
 | Settings | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` (with the `understanding_*` recording policy of decisions 0052 and 0055, `ai_kernel_enabled`, the model trip times `llm_timeout_ms` and `llm_trip_deadline_ms`, the embedding keys, `usd_to_egp_rate`, the mobile store gateway switches `store_google_play_enabled` and `store_app_store_enabled`, the WhatsApp switches `whatsapp_otp_enabled`, `whatsapp_reports_enabled` and `whatsapp_marketing_paused`, the reader's prompt cache `understanding_prompt_cache` and `understanding_prompt_cache_min_per_hour`, the focused context `understanding_context_focus` and the weight of a cached token in the recording allowance `recording_cached_token_weight`, the bank-message model's `sms_ai_enabled` and `capture_ai_daily_cost_cap_usd`, and the ready-made iPhone shortcuts `capture_ios_shortcuts`) | `system_settings` behind one cached read, and the registry of keys, defaults and secrets |
 | Business time | `api/lib/app-time.ts` | The day and month boundaries of the ledger (and `previousBusinessMonth` for the month that just ended), in `APP_TIMEZONE` (Cairo) rather than the server's clock, and `parseBusinessInstant`, which reads a date the client wrote without a time zone as Cairo wall-clock time |
-| Job lock | `api/services/scheduler-lock.ts` | A MySQL advisory lock so a job registered on every replica runs on one |
+| Job lock | `api/services/scheduler-lock.ts` | A MySQL advisory lock so a job registered on every replica runs on one, held on a connection from its own pool |
 | Job runs | `api/services/job-runs.ts`, table `scheduled_job_runs` | Every run that took the lock, with its duration and, on failure, the error's class; the console's «التشغيل» shows each job's last run, last success, failures and whether it is late |
 | Retention | `api/jobs/data-retention-job.ts` | Rolls up and prunes telemetry, conversation and ephemeral tables |
 | File storage | `api/services/storage/` | One driver interface over local disk or S3-compatible storage, plus the avatar service |
@@ -116,7 +116,11 @@ storage, the contracts shared with the web app, and the retention job that prune
 
 ## Jobs
 Registered in `api/boot.ts` and only where `ENABLE_CRONS=true`; each takes a MySQL advisory lock named after
-the job, so every replica may register it and one runs it (golden rule 7). The process that took the lock writes the
+the job, so every replica may register it and one runs it (golden rule 7). The lock lives on its connection for the
+whole run, so it comes from a pool of its own (`jobLockConnections()` in `api/queries/connection.ts`: up to forty, made
+on first use, idle ones closed after a minute), never from the pool the job's queries use: when they shared one, ten
+jobs starting in the same minute took all ten connections of a development pool and waited forever for more, and
+every request behind them hung (`tests/scheduler-lock.test.ts`). The process that took the lock writes the
 run to `scheduled_job_runs` (start, duration, `ok` or `failed` with the error's code or class, never its message, and
 the host), kept 14 days; a write that fails, as before migration 0048 is applied, never fails the job and is logged once
 (`job_runs.write_failed`). Every process registers the schedules (`registerJobSchedule`), crons on or off, so

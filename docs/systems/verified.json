@@ -511,12 +511,12 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "356d8ed4389e",
         "api/middleware.ts": "6876b8eace8f",
-        "api/queries/connection.ts": "49fd2ab76893",
+        "api/queries/connection.ts": "58a85b81ca53",
         "api/router.ts": "6c6fc16e39c4",
         "api/server.ts#rest-of-file": "e728f2d81677",
         "api/services/admin-alerts.ts": "9cd1598b531f",
         "api/services/job-runs.ts": "3c081129871f",
-        "api/services/scheduler-lock.ts": "ca8e4e7dc54f",
+        "api/services/scheduler-lock.ts": "dd2abb936b35",
         "api/services/server-status.ts": "d606a837f009",
         "api/services/storage/avatar-service.ts": "d0562e7ea889",
         "api/services/storage/index.ts": "f1351d7807f4",
@@ -545,9 +545,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-12-07 72cb62b4",
-      "arabic": "ed7b3660f43e",
-      "arabicChecked": "2026-12-07 72cb62b4"
+      "checked": "2026-12-08 3db3b2bd",
+      "arabic": "5cf0cbf8cfb3",
+      "arabicChecked": "2026-12-08 3db3b2bd"
     },
     "voice-calls": {
       "files": {

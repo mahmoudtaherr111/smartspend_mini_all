@@ -1,6 +1,6 @@
 import { recordJobRun } from "./job-runs";
 import type { RowDataPacket } from "mysql2/promise";
-import { mysqlPool } from "../queries/connection";
+import { jobLockConnections } from "../queries/connection";
 
 export interface LockAcquiredRow extends RowDataPacket {
   acquired: number | null;
@@ -9,13 +9,15 @@ export interface LockAcquiredRow extends RowDataPacket {
 /**
  * Holds a MySQL advisory lock on a dedicated connection while one scheduled
  * job runs.  Every replica may register the cron expression safely; at most
- * one will execute the named job at a time.
+ * one will execute the named job at a time.  The lock's connection comes from
+ * its own pool, never from the one the job's queries use: from a shared pool,
+ * jobs starting together held every connection and waited forever for more.
  */
 export async function withScheduledJobLock(
   jobName: string,
   task: () => Promise<void>,
 ): Promise<boolean> {
-  const connection = await mysqlPool.getConnection();
+  const connection = await jobLockConnections().getConnection();
   const lockName = `smartspend:cron:${jobName}`;
   try {
     const [rows] = await connection.query<LockAcquiredRow[]>(
