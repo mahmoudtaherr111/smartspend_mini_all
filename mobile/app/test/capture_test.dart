@@ -79,6 +79,49 @@ void main() {
   iPhoneShortcutTests();
 
   testWidgets(
+    'once capture runs, the More tab keeps one row that opens the messages and settings',
+    (tester) async {
+      _phoneScreen(tester);
+      final api = _api()
+        ..answer(
+          'capture.status',
+          (_) => {
+            'enabled': true,
+            'mode': 'automatic',
+            'consent': {'capture': true, 'aiReading': true},
+            'consentTextVersion': '2026-10-27',
+          },
+        )
+        ..answer('capture.activity', (_) => <Object?>[]);
+      final app = TestApp(token: 'session-token', api: api);
+      app.bankCapture
+        ..access = CaptureAccess.granted
+        ..setup = CaptureSetup(
+          baseUrl: 'https://api.example.test',
+          deviceToken: 'cap_device-token',
+          ownerKey: 'local:1',
+          language: 'ar',
+        );
+      await app.pump(tester);
+      await _openMore(tester);
+
+      expect(
+        find.text('بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.'),
+        findsOneWidget,
+      );
+      expect(find.text('شغّل تسجيل رسايل البنك'), findsNothing);
+      await tester.tap(
+        find.text('بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        app.container.read(routerProvider).state.uri.path,
+        CaptureReviewScreen.path,
+      );
+    },
+  );
+
+  testWidgets(
     'turning capture on records consent, registers this phone and hands the token to the native side',
     (tester) async {
       _phoneScreen(tester);
@@ -336,6 +379,9 @@ void main() {
       );
     await app.pump(tester);
     await _openMore(tester);
+    // Capture runs, so More keeps one row; the switches are on the bank messages page.
+    await tester.tap(find.text('بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.'));
+    await tester.pumpAndSettle();
 
     final toggle = find.widgetWithText(SwitchListTile, 'اسألني اتصرفت في إيه');
     await tester.ensureVisible(toggle);

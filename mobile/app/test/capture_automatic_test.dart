@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/capture/capture_activity_providers.dart';
+import 'package:smartspend_app/src/features/capture/capture_review_screen.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/taxonomy_catalog.dart';
+import 'package:smartspend_app/src/routing/app_router.dart';
 
 import 'support/test_app.dart';
 
@@ -100,8 +103,15 @@ const _taxonomy = [
   ),
 ];
 
+/// The bank messages' full list: on its own page since the record tab only shows a short notice per new message.
+Future<void> _openBankMessages(TestApp app, WidgetTester tester) async {
+  app.container.read(routerProvider).go(CaptureReviewScreen.path);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   accountQuestionTests();
+  noticeTests();
 
   testWidgets(
     'lists saved bank payments without opening anything, and marks the one with no category',
@@ -109,6 +119,7 @@ void main() {
       final api = _api();
       final app = TestApp(token: 'synthetic-session', api: api);
       await app.pump(tester);
+      await _openBankMessages(app, tester);
 
       expect(find.text('إرسال إلى Sara · CIB'), findsOneWidget);
       expect(find.text('حدد التصنيف'), findsOneWidget);
@@ -133,6 +144,7 @@ void main() {
         ],
       );
       await app.pump(tester);
+      await _openBankMessages(app, tester);
 
       await tester.tap(find.text('إرسال إلى Sara · CIB'));
       await tester.pumpAndSettle();
@@ -163,6 +175,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final app = TestApp(token: 'synthetic-session', api: _api());
     await app.pump(tester);
+    await _openBankMessages(app, tester);
     app.container.read(networkStatusProvider.notifier).unreachable();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('تراجع'));
@@ -170,6 +183,79 @@ void main() {
     await tester.tap(find.text('تراجع'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(app.api.paths, isNot(contains('capture.answer')));
+  });
+}
+
+void noticeTests() {
+  const sara = {
+    'key': 'event:3',
+    'state': 'recorded',
+    'eventId': 3,
+    'expenseId': 12,
+    'amountEgp': 100.25,
+    'canUndo': true,
+    'title': 'إرسال إلى Sara · CIB',
+    'needsPurpose': true,
+  };
+
+  testWidgets(
+    'the record tab lists no bank messages; a new one shows a short notice that opens it',
+    (tester) async {
+      var items = <Map<String, Object?>>[];
+      final api = _api()..answer('capture.activity', (_) => items);
+      final app = TestApp(
+        token: 'synthetic-session',
+        api: api,
+        overrides: [
+          taxonomyCatalogProvider.overrideWith((ref) async => _taxonomy),
+        ],
+      );
+      await app.pump(tester);
+      expect(find.text('رسايل البنك'), findsNothing);
+
+      items = [sara];
+      app.container.invalidate(captureActivityProvider);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('اتسجلت من رسالة البنك'), findsOneWidget);
+      expect(find.textContaining('محتاجة منك اختيار واحد'), findsOneWidget);
+
+      // It still needs its purpose, so the notice opens the transaction, where it is asked.
+      await tester.tap(find.text('افتح'));
+      await tester.pumpAndSettle();
+      expect(find.text('الفلوس دي كانت في إيه؟'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a message already known when the app opens shows no notice', (
+    tester,
+  ) async {
+    final app = TestApp(
+      token: 'synthetic-session',
+      api: _api()..answer('capture.activity', (_) => [sara]),
+    );
+    await app.pump(tester);
+    expect(find.textContaining('اتسجلت من رسالة البنك'), findsNothing);
+  });
+
+  testWidgets('one line stays while the newest message could not be read', (
+    tester,
+  ) async {
+    final app = TestApp(
+      token: 'synthetic-session',
+      api: _api()
+        ..answer(
+          'capture.activity',
+          (_) => [
+            {'key': 'job:9', 'state': 'failed', 'reason': 'unreadable'},
+          ],
+        ),
+    );
+    await app.pump(tester);
+    expect(find.textContaining('ماقدرناش نقراها'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-problem-line')));
+    await tester.pumpAndSettle();
+    expect(find.text('رسايل البنك'), findsWidgets);
   });
 }
 
@@ -219,7 +305,9 @@ void accountQuestionTests() {
     'asks which account inside the transaction and saves the one picked',
     (tester) async {
       final api = _detailApi({'needsWallet': true});
-      await TestApp(token: 'synthetic-session', api: api).pump(tester);
+      final app = TestApp(token: 'synthetic-session', api: api);
+      await app.pump(tester);
+      await _openBankMessages(app, tester);
       await tester.tap(find.text('إرسال إلى Sara · CIB'));
       await tester.pumpAndSettle();
       expect(find.text('العملية دي كانت من أنهي حساب؟'), findsOneWidget);
@@ -233,7 +321,9 @@ void accountQuestionTests() {
     tester,
   ) async {
     final api = _detailApi({'needsSameCheck': true});
-    await TestApp(token: 'synthetic-session', api: api).pump(tester);
+    final app = TestApp(token: 'synthetic-session', api: api);
+    await app.pump(tester);
+    await _openBankMessages(app, tester);
     await tester.tap(find.text('إرسال إلى Sara · CIB'));
     await tester.pumpAndSettle();
     expect(find.text('دي نفس العملية اللي سجلتها بإيدك؟'), findsOneWidget);
@@ -250,7 +340,9 @@ void accountQuestionTests() {
     tester,
   ) async {
     final api = _detailApi({'needsOwnPair': true});
-    await TestApp(token: 'synthetic-session', api: api).pump(tester);
+    final app = TestApp(token: 'synthetic-session', api: api);
+    await app.pump(tester);
+    await _openBankMessages(app, tester);
     await tester.tap(find.text('إرسال إلى Sara · CIB'));
     await tester.pumpAndSettle();
     expect(find.text('ده تحويل بين حساباتك؟'), findsOneWidget);

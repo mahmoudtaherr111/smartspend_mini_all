@@ -34,7 +34,7 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
   late final _name = TextEditingController(text: widget.wallet?.name);
   late final _lastFour = TextEditingController(text: widget.wallet?.lastFour);
   late final _balance = TextEditingController(
-    text: widget.wallet == null ? '' : _plain(widget.wallet!.balance),
+    text: widget.wallet == null ? '' : _plain(widget.wallet!.current),
   );
   final _lastFourFocusNode = FocusNode();
   final _balanceFocusNode = FocusNode();
@@ -49,7 +49,7 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
   late final String _initialLastFour = (widget.wallet?.lastFour ?? '').trim();
   late final String _initialBalance = widget.wallet == null
       ? ''
-      : _plain(widget.wallet!.balance).trim();
+      : _plain(widget.wallet!.current).trim();
   late final WalletKind _initialKind = widget.wallet?.kind ?? WalletKind.card;
 
   bool get _isDirty =>

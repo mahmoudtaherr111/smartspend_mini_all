@@ -101,6 +101,8 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       expenseId: event.expenseId,
       canUndo: event.status === "recorded" && event.autoRecorded && current.has(event.expenseId ?? 0),
       title: current.get(event.expenseId ?? 0)?.description ?? null,
+      // The card or wallet it landed on: the app's short notice opens that wallet's page.
+      walletId: current.get(event.expenseId ?? 0)?.walletId ?? null,
       // Saved without knowing what it was for: the app marks it «حدد التصنيف» and opens the transaction on a tap.
       needsPurpose: current.get(event.expenseId ?? 0)?.needsPurpose ?? false,
       // Its wallet could not be told: «من أنهي حساب؟» (decision 0063).
@@ -133,6 +135,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         expenseId: null,
         canUndo: false,
         title: null,
+        walletId: null,
         needsPurpose: false,
         needsWallet: false,
         needsOwnPair: false,

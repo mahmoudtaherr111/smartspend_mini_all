@@ -1793,13 +1793,19 @@ abstract class AppLocalizations {
   /// When the balance was given, already written (النهارده، امبارح، الخميس 16 أكتوبر).
   ///
   /// In ar, this message translates to:
-  /// **'ده الرصيد اللي كتبته {date}. حدّثه لما يتغيّر.'**
+  /// **'الرصيد ده من {date}، وبيتحرك لوحده مع كل عملية على الكارت.'**
   String walletBalanceStory(String date);
+
+  /// No description provided for @walletBalanceStoryMoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر رصيد عرفناه كان {date}، واتحسب عليه كل اللي اتسجل على الكارت بعده.'**
+  String walletBalanceStoryMoved(String date);
 
   /// No description provided for @walletBalanceStoryUnknown.
   ///
   /// In ar, this message translates to:
-  /// **'ده الرصيد اللي كتبته، ومش معروف إمتى. حدّثه علشان يبقى مظبوط.'**
+  /// **'الرصيد ده مش معروف من إمتى، فالعمليات مش بتحركه. اكتبه من «تعديل» علشان يتحرك لوحده بعد كده.'**
   String get walletBalanceStoryUnknown;
 
   /// No description provided for @walletMonthIn.
@@ -7370,6 +7376,66 @@ abstract class AppLocalizations {
   /// **'لما تشغّلها، العمليات اللي في رسايل البنك والمحفظة هتتسجل لوحدها، واللي ناقصه بيانات هيستنى لحد ما تبان.'**
   String get captureAutomaticBodyOff;
 
+  /// No description provided for @captureNoticeRecorded.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجلت من رسالة البنك: {what}'**
+  String captureNoticeRecorded(String what);
+
+  /// No description provided for @captureNoticeRecordedBare.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجلت عملية من رسالة البنك.'**
+  String get captureNoticeRecordedBare;
+
+  /// No description provided for @captureNoticeNeedsAnswer.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاجة منك اختيار واحد.'**
+  String get captureNoticeNeedsAnswer;
+
+  /// No description provided for @captureNoticeMore.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{ومعاها عملية تانية.} =2{ومعاها عمليتين كمان.} few{ومعاها {count} عمليات كمان.} other{ومعاها {count} عملية كمان.}}'**
+  String captureNoticeMore(int count);
+
+  /// No description provided for @captureNoticeOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح'**
+  String get captureNoticeOpen;
+
+  /// No description provided for @captureProblemFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'في رسالة بنك ماقدرناش نقراها. افتحها وسجّلها بإيدك.'**
+  String get captureProblemFailed;
+
+  /// No description provided for @captureProblemDelayed.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك متأخرة شوية، وهنكمّلها لوحدنا.'**
+  String get captureProblemDelayed;
+
+  /// No description provided for @captureOnRow.
+  ///
+  /// In ar, this message translates to:
+  /// **'بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.'**
+  String get captureOnRow;
+
+  /// No description provided for @walletCaptureLog.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك'**
+  String get walletCaptureLog;
+
+  /// No description provided for @walletCaptureLogBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل رسالة وصلت: اللي اتسجلت واللي اتشالت.'**
+  String get walletCaptureLogBody;
+
   /// No description provided for @captureStateRecorded.
   ///
   /// In ar, this message translates to:
@@ -7532,6 +7598,12 @@ abstract class AppLocalizations {
   /// **'كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.'**
   String get captureAutomaticAiBody;
 
+  /// No description provided for @walletBalanceKindGuessed.
+  ///
+  /// In ar, this message translates to:
+  /// **'على حسب نوع الكارت. غيّره لو مش مظبوط.'**
+  String get walletBalanceKindGuessed;
+
   /// No description provided for @walletKindFailed.
   ///
   /// In ar, this message translates to:
@@ -7597,6 +7669,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'التسجيل التلقائي متوقف لحد ما توافق على القراءة. عملياتك المحفوظة موجودة وتقدر تعدّلها.'**
   String get captureAutomaticStopped;
+
+  /// No description provided for @cmPaidOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتدفع يوم {day}'**
+  String cmPaidOn(String day);
+
+  /// No description provided for @cmReceivedOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتقبض يوم {day}'**
+  String cmReceivedOn(String day);
 
   /// No description provided for @cmReceived.
   ///
@@ -7969,6 +8053,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'مفيش مواعيد قريبة'**
   String get cmQuickNothingDue;
+
+  /// No description provided for @cmQuickThisOneLate.
+  ///
+  /// In ar, this message translates to:
+  /// **'ميعاده فات ولسه ما اتدفعش'**
+  String get cmQuickThisOneLate;
 
   /// No description provided for @cmQuickNext.
   ///

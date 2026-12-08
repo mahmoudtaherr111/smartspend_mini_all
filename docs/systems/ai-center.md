@@ -212,8 +212,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   a business (`FinanceContext#businessId`, set by a caller that checked the business is the user's and their plan has
   businesses) reads that business's rows instead, still filtered by the user, and its cached answers carry the
   business in their key, so personal and business results never share an entry.
-- Wallet balances (`getWalletSummary`) carry the day each was entered and by what (`observedDay`, `source`), null for
-  balances saved before that was kept.
+- Wallet balances (`getWalletSummary`) are each card's balance now, the last known one moved by the transactions
+  after it (`walletBalancesNow`, the same number the app shows, decision 0067), and carry the day that known balance
+  was entered and by what (`observedDay`, `source`), null for balances saved before that was kept.
 - Every filter applies to the whole period before a list is cut: `getFinanceTransactions` filters by type, category,
   an amount (within half a pound, a refund by its size) and a text (its description, words, shop and category)
   before `limit`, and says `partial` when the period held more than `ROW_LIMIT` entries. `getTextSpendingTotal` sums

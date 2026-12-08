@@ -15,8 +15,13 @@ import 'ios_shortcut_setup.dart';
 /// Bank and wallet message capture on this phone (decision 0028): turning it on (consent, a device token, the
 /// native side connected), the notification access it still needs, and once it runs, what waits to be sent and the
 /// transactions waiting for the person. The status is read again whenever the app comes back from a settings screen.
+///
+/// With [compactWhenOn] (the More tab), a phone where capture already runs shows one row instead: the full card only
+/// stays while setting up needs the person, and the row opens the bank messages page with everything else.
 class BankCaptureCard extends ConsumerStatefulWidget {
-  const BankCaptureCard({super.key});
+  const BankCaptureCard({super.key, this.compactWhenOn = false});
+
+  final bool compactWhenOn;
 
   @override
   ConsumerState<BankCaptureCard> createState() => _BankCaptureCardState();
@@ -45,6 +50,29 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final status = ref.watch(captureStatusProvider);
+    final server = ref.watch(captureServerStatusProvider).value;
+    final value = status.value;
+    // Only in automatic mode does the messages page hold the settings too (`CaptureReviewScreen`).
+    if (widget.compactWhenOn &&
+        server?.automatic == true &&
+        value != null &&
+        captureRunning(value, server)) {
+      return GroupedSection(
+        children: [
+          GroupedRow(
+            icon: Icons.sms_outlined,
+            title: l10n.walletCaptureLog,
+            subtitle: l10n.captureOnRow,
+            value: Text(
+              l10n.captureOn,
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: context.smartSpendColors.accent),
+            ),
+            onTap: () => context.push(CaptureReviewScreen.path),
+          ),
+        ],
+      );
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(SmartSpendSpacing.lg),
@@ -136,10 +164,7 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
     final server = ref.watch(captureServerStatusProvider).value;
     final needsRenewal =
         server?.automatic == true && (!server!.consented || !server.aiReading);
-    // An iPhone is "on" once a shortcut has run: iOS tells no app whether an automation exists.
-    final shortcutRan = status.shortcutRuns?.isNotEmpty ?? false;
-    final running =
-        status.connected && (android ? granted : shortcutRan) && !needsRenewal;
+    final running = captureRunning(status, server);
     final muted = textTheme.bodyMedium?.copyWith(color: colors.mutedForeground);
 
     return Column(
@@ -266,6 +291,18 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
       ],
     );
   }
+}
+
+/// Whether capture runs on this phone: connected, with its consent current, and on Android the notification access
+/// granted; an iPhone is "on" once a shortcut has run, since iOS tells no app whether an automation exists.
+bool captureRunning(CaptureStatus status, CaptureServerStatus? server) {
+  final needsRenewal =
+      server?.automatic == true && (!server!.consented || !server.aiReading);
+  final android = status.method == CaptureMethod.notificationListener;
+  final on = android
+      ? status.access == CaptureAccess.granted
+      : status.shortcutRuns?.isNotEmpty ?? false;
+  return status.connected && on && !needsRenewal;
 }
 
 /// The month's use against the plan's limit, and what is held over it.

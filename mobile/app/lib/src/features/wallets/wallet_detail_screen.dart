@@ -9,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../capture/capture_controller.dart';
+import '../capture/capture_review_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
 import 'wallet_balance_kind.dart';
@@ -112,6 +113,7 @@ class _Filled extends ConsumerWidget {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final wallet = detail.wallet;
+    final capture = ref.watch(captureServerStatusProvider).value;
     final observed = wallet.balanceObservedAt;
     final when = observed == null
         ? null
@@ -134,18 +136,14 @@ class _Filled extends ConsumerWidget {
           label: wallet.balanceKind == 'credit'
               ? '${l10n.walletCreditAvailable} · $label'
               : label,
-          amount: wallet.balance,
+          amount: wallet.current,
           story: when == null
               ? l10n.walletBalanceStoryUnknown
+              : wallet.balanceMoved != 0
+              ? l10n.walletBalanceStoryMoved(when)
               : l10n.walletBalanceStory(when),
           wash: true,
         ),
-        if (ref.watch(captureServerStatusProvider).value?.walletTypesEnabled ==
-            true)
-          WalletBalanceKindChoice(
-            walletId: wallet.id,
-            kind: wallet.balanceKind,
-          ),
         if (detail.isPartial) ...[
           const SizedBox(height: SmartSpendSpacing.sm),
           InlineMessage(l10n.walletOfflinePartial),
@@ -164,8 +162,23 @@ class _Filled extends ConsumerWidget {
               ),
             ],
           ),
+        WalletBalanceKindChoice(
+          walletId: wallet.id,
+          kind: wallet.balanceKind,
+          walletKind: wallet.kind,
+        ),
         GroupedSection(
           children: [
+            if (capture != null &&
+                capture.automatic &&
+                capture.enabled &&
+                capture.consented)
+              GroupedRow(
+                icon: Icons.sms_outlined,
+                title: l10n.walletCaptureLog,
+                subtitle: l10n.walletCaptureLogBody,
+                onTap: () => context.push(CaptureReviewScreen.path),
+              ),
             GroupedRow(
               icon: Icons.edit_rounded,
               title: l10n.walletEdit,

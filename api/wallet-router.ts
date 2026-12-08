@@ -11,6 +11,7 @@ import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPur
 import { businessDateKey } from "./lib/app-time";
 import { getSystemSettings } from "./lib/settings-cache";
 import { walletBalancePolicies } from "./services/wallet-balance-policy";
+import { walletBalancesNow } from "./services/wallet-balance-now";
 import { reportPeriod } from "./services/financial-month";
 
 /**
@@ -39,7 +40,15 @@ export const walletRouter = router({
       .orderBy(userWallets.createdAt);
     const enabled = (await getSystemSettings()).capture_financial_version === "cashflow-v1";
     const policy = enabled ? await walletBalancePolicies({ userId: ctx.user.id, userType: ctx.user.type }) : null;
-    return rows.map((row) => ({ ...row, balanceKind: policy?.kinds.get(row.id) ?? "unknown", cashBalanceIncluded: !policy?.creditWalletIds.has(row.id) }));
+    // `balance` stays the last one given (what the edit form shows); `currentBalance` is it moved by what came after.
+    const now = await walletBalancesNow({ userId: ctx.user.id as number, userType: ctx.user.type }, rows);
+    return rows.map((row) => ({
+      ...row,
+      currentBalance: now.get(row.id)?.now ?? null,
+      balanceMoved: now.get(row.id)?.moved ?? 0,
+      balanceKind: policy?.kinds.get(row.id) ?? "unknown",
+      cashBalanceIncluded: !policy?.creditWalletIds.has(row.id),
+    }));
   }),
 
   getWalletTransactions: authedProcedure

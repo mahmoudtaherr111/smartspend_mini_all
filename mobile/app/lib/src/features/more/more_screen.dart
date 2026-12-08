@@ -60,7 +60,7 @@ class MoreScreen extends ConsumerWidget {
           children: [
             const AccountCard(),
             const SizedBox(height: SmartSpendSpacing.md),
-            const BankCaptureCard(),
+            const BankCaptureCard(compactWhenOn: true),
             const LimitsCard(onlyWhenLow: true),
 
             GroupedSection(
@@ -77,7 +77,7 @@ class MoreScreen extends ConsumerWidget {
                               .where((w) => w.cashBalanceIncluded)
                               .fold<num>(
                                 0,
-                                (sum, wallet) => sum + wallet.balance,
+                                (sum, wallet) => sum + wallet.current,
                               ),
                           style: Theme.of(context).textTheme.titleSmall,
                         ),

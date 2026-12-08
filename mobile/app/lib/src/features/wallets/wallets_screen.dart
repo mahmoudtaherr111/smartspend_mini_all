@@ -78,7 +78,7 @@ class WalletsScreen extends ConsumerWidget {
                               (num sum, Wallet wallet) =>
                                   sum +
                                   (wallet.cashBalanceIncluded
-                                      ? wallet.balance
+                                      ? wallet.current
                                       : 0),
                             ),
                             story: l10n.walletsTotalStory,
@@ -157,7 +157,7 @@ class _WalletRow extends StatelessWidget {
       title: inlineName(wallet.name),
       subtitle: details.join(' · '),
       value: AmountText(
-        wallet.balance,
+        wallet.current,
         style: Theme.of(context).textTheme.titleMedium,
       ),
       onTap: () => context.go(WalletDetailScreen.pathFor(wallet.id)),

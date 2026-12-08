@@ -12,6 +12,7 @@ final class CaptureActivityItem {
     this.canUndo = false,
     this.reason,
     this.title,
+    this.walletId,
     this.needsPurpose = false,
     this.needsWallet = false,
     this.needsOwnPair = false,
@@ -27,6 +28,7 @@ final class CaptureActivityItem {
         canUndo: json['canUndo'] == true,
         reason: json['reason'] as String?,
         title: json['title'] as String?,
+        walletId: (json['walletId'] as num?)?.toInt(),
         needsPurpose: json['needsPurpose'] == true,
         needsWallet: json['needsWallet'] == true,
         needsOwnPair: json['needsOwnPair'] == true,
@@ -44,6 +46,13 @@ final class CaptureActivityItem {
 
   /// The ledger line of a recorded payment ("شراء · TALABAT · CIB").
   final String? title;
+
+  /// The card or wallet the payment landed on, when one is known: the short notice opens its page.
+  final int? walletId;
+
+  /// The person still has something to tell about it (its purpose, account, pair or a possible repeat).
+  bool get needsAnswer =>
+      needsPurpose || needsWallet || needsOwnPair || needsSameCheck;
 
   /// Saved without knowing what it was for: marked «حدد التصنيف», and a tap opens the transaction to pick it.
   final bool needsPurpose;

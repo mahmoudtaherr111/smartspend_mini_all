@@ -140,11 +140,17 @@ thousands separators read, anything else refused by `walletBalanceSchema`), `wal
 and out over one Cairo month (from payday when the caller passes a salary day): income and refunds are money in,
 spending and outgoing transfers are money out, incoming transfers are money in, and items waiting for confirmation are left out. The web card and the
 mobile wallet screen both show this sum, over every row of the month rather than a page of them. The [AI Center](ai-center.md) can also create and
-change wallets through confirmed actions. A balance is what the user entered or a bank message said, not a running
-total (no saved item moves it): each one given is stamped with when and by what (`balance_observed_at`,
-`balance_source`: `user` from these procedures, `assistant` from a confirmed action, `bank_message` when a captured
-payment on the wallet is recorded and its message is newer, [bank and wallet messages](bank-messages.md)); balances saved before this was kept have an unknown age and are said
-so, never taken for today's.
+change wallets through confirmed actions. The last known balance is what the user entered or a bank message said:
+each one given is stamped with when and by what (`balance_observed_at`, `balance_source`: `user` from these procedures,
+`assistant` from a confirmed action, `bank_message` when a captured payment on the wallet is recorded and its message is
+newer, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
+on the wallet after its time, the receiving side of a move between own accounts included
+(`api/services/wallet-balance-now.ts`, decision 0067): `wallet.getWallets` returns it as `currentBalance`, with
+`balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet summary and the money left
+before payday read the same function. A balance saved before times were kept has an unknown age: no transaction moves
+it, and it is said so, never taken for today's. The mobile card page shows the moved balance, a balance-type row (the
+person's choice, else a guess from the card's provider that never changes a total; only a card marked credit stays out
+of cash), and a row to the bank messages page.
 
 ## Budgets
 A budget has a title, an optional category, a monthly limit, the day its cycle starts, an alert threshold (80% by

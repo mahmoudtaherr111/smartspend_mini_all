@@ -21,13 +21,25 @@ class CommitmentsQuickCard extends ConsumerWidget {
     if (overview == null || overview.today.isEmpty) {
       return const SizedBox.shrink();
     }
-    final open = overview.due
-        .where(
-          (due) => due.isOpen && !due.undated && due.status != 'unconfirmed',
-        )
-        .toList();
+    // The server lists dates commitment by commitment. The card names the date that needs paying first: a passed one
+    // before any upcoming one, then the earliest. Before, a later bill's next date could stand beside another
+    // commitment's «ميعاد فات» and read as if that bill were late.
+    final open =
+        overview.due
+            .where(
+              (due) =>
+                  due.isOpen && !due.undated && due.status != 'unconfirmed',
+            )
+            .toList()
+          ..sort((a, b) {
+            final late =
+                (a.status == 'overdue' ? 0 : 1) -
+                (b.status == 'overdue' ? 0 : 1);
+            return late != 0 ? late : a.day.compareTo(b.day);
+          });
     final next = open.firstOrNull;
     final overdue = overview.summary.overdue;
+    final nextIsLate = next?.status == 'overdue';
     return Padding(
       padding: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
       child: Card(
@@ -68,7 +80,9 @@ class CommitmentsQuickCard extends ConsumerWidget {
                       ),
                       if (overdue > 0)
                         Text(
-                          l10n.cmOverdueCount(overdue),
+                          nextIsLate && overdue == 1
+                              ? l10n.cmQuickThisOneLate
+                              : l10n.cmOverdueCount(overdue),
                           style: textTheme.labelSmall?.copyWith(
                             color: colors.danger,
                           ),

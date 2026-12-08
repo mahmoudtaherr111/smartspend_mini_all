@@ -203,7 +203,7 @@ void main() {
 
     expect(find.text(_money('24,350')), findsOneWidget);
     expect(
-      find.text('ده الرصيد اللي كتبته النهارده. حدّثه لما يتغيّر.'),
+      find.text('الرصيد ده من النهارده، وبيتحرك لوحده مع كل عملية على الكارت.'),
       findsOneWidget,
     );
     expect(find.text('دخل الشهر ده'), findsOneWidget);
@@ -216,6 +216,43 @@ void main() {
     await tester.scrollUntilVisible(find.textContaining('Talabat'), 200);
     expect(find.textContaining('Talabat'), findsOneWidget);
   });
+
+  testWidgets(
+    'the balance moves with the transactions after it, and editing starts from that',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      final observed = DateTime.now()
+          .subtract(const Duration(days: 2))
+          .toUtc()
+          .toIso8601String();
+      api
+        ..answer(
+          'wallet.getWallets',
+          (_) => [
+            {
+              'id': 1,
+              'name': 'كارت CIB',
+              'provider': 'CIB',
+              'balance': '100.00',
+              'currentBalance': -850,
+              'balanceMoved': -950,
+              'lastFourDigits': '4821',
+              'balanceObservedAt': observed,
+            },
+          ],
+        )
+        ..answer('wallet.updateWallet', (_) => {'success': true});
+      await _openCib(tester, api);
+
+      expect(find.textContaining('850'), findsWidgets);
+      expect(find.textContaining('آخر رصيد عرفناه كان'), findsOneWidget);
+      await tester.tap(find.text('تعديل الرصيد والاسم'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'الرصيد دلوقتي'), findsOneWidget);
+      expect(find.text('-850'), findsOneWidget);
+    },
+  );
 
   testWidgets('a balance can be edited, even to what the card owes', (
     tester,

@@ -84,7 +84,20 @@ String commitmentMonthLabel(BuildContext context, String dayKey) =>
 (String, Color) dueStatusLook(BuildContext context, DueDate due) {
   final l10n = AppLocalizations.of(context);
   final colors = context.smartSpendColors;
+  // A date paid ahead read as «اتدفع» beside a day still to come, and people could not tell whether it was paid or
+  // only due: the day the money went out says it.
+  final paidDays = [
+    for (final payment in due.settlements)
+      if (payment.date case final DateTime date) dayKeyOf(date),
+  ]..sort();
+  final paidDay = paidDays.lastOrNull;
   return switch (due.status) {
+    'paid' when paidDay != null => (
+      due.isIncome
+          ? l10n.cmReceivedOn(commitmentDayLabel(context, paidDay))
+          : l10n.cmPaidOn(commitmentDayLabel(context, paidDay)),
+      colors.accent,
+    ),
     'paid' => (due.isIncome ? l10n.cmReceived : l10n.cmPaid, colors.accent),
     'partial' => (l10n.cmPartlyPaid, colors.warning),
     'overdue' => (l10n.cmOverdue, colors.danger),

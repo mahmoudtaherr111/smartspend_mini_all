@@ -88,3 +88,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0065](0065-one-name-key.md) | One spelling-proof consonant key for names across Arabic and Latin, used by the commitments matcher and capture's catalog; learning keeps naming words; passive phrasings pay a commitment; an optional focused context |
 
 | [0066](0066-companies-commitments-are-paid-to.md) | The catalog holds the companies commitments are paid to (lines, installment companies, clubs, insurers) with logos, offered in the commitment form; a commitment can be made from a payment |
+
+| [0067](0067-balances-move-and-a-quiet-record-tab.md) | A card's balance moves with the transactions after its last known balance, the same everywhere; bank messages leave the record tab for a six-second notice that opens the card; More keeps one row once capture runs |

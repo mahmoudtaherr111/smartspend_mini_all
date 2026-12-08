@@ -27,8 +27,17 @@ class CaptureReviewScreen extends ConsumerWidget {
         appBar: AppBar(title: Text(l10n.captureAutomaticTitle)),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(SmartSpendSpacing.screen),
+          // The list of messages, then this phone's setup and settings: the More tab opens this page with one row
+          // once capture runs.
           child: consentGiven
-              ? const CaptureOverviewCard()
+              ? const Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CaptureOverviewCard(),
+                    SizedBox(height: SmartSpendSpacing.lg),
+                    BankCaptureCard(),
+                  ],
+                )
               : const BankCaptureCard(),
         ),
       );

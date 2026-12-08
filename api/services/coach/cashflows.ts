@@ -13,6 +13,7 @@ import { normalizeArabic } from "../../lib/unified-normalizer";
 import { db } from "../../queries/connection";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { walletBalancePolicies } from "../wallet-balance-policy";
+import { walletBalancesNow } from "../wallet-balance-now";
 import { financialMovement } from "../../../contracts/ledger-movement";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
@@ -492,6 +493,11 @@ export async function upcoming(user: CoachUser, from: string, to: string, today 
 }
 
 /** What the records say is free until the next payday (api/services/coach/schedule.ts#cashPosition). */
+async function balancesNow(user: CoachUser, wallets: Array<{ id: number; balance: string | null; observedAt: Date | null }>) {
+  const now = await walletBalancesNow(user, wallets.map((wallet) => ({ id: wallet.id, balance: wallet.balance, balanceObservedAt: wallet.observedAt })));
+  return wallets.map((wallet) => ({ ...wallet, balance: now.get(wallet.id)?.now ?? wallet.balance }));
+}
+
 export async function position(user: CoachUser, now = new Date()): Promise<CashPosition> {
   const today = businessDateKey(now);
   const policy = (await getSystemSettings()).capture_financial_version === "cashflow-v1" ? await walletBalancePolicies(user) : null;
@@ -503,7 +509,9 @@ export async function position(user: CoachUser, now = new Date()): Promise<CashP
     getProfileSnapshot({ userId: user.userId, userType: user.userType }).catch(() => null),
   ]);
   return cashPosition({
-    today, salaryDay: profile?.salaryDay ?? null, wallets: wallets.filter((wallet) => !policy?.creditWalletIds.has(wallet.id)), rows, settlements,
+    today, salaryDay: profile?.salaryDay ?? null, rows, settlements,
+    // Each balance as it stands now: the last one known moved by the transactions after it (services/wallet-balance-now.ts).
+    wallets: await balancesNow(user, wallets.filter((wallet) => !policy?.creditWalletIds.has(wallet.id))),
     // An unpaid date stays owed for a year (docs/decisions/0051-commitments-ecosystem.md).
     overdueLookbackDays: 400,
   });

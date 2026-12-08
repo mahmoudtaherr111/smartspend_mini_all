@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { financialBucket } from "../../../contracts/ledger-movement";
 import { walletBalancePolicies } from "../wallet-balance-policy";
+import { walletBalancesNow } from "../wallet-balance-now";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { ledgerBucketSql } from "../ledger-semantics";
 import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
@@ -263,7 +264,7 @@ export async function getFinancePeriodComparison(
 
 export async function getWalletSummary(ctx: FinanceContext): Promise<FinanceWalletSummary> {
   const version = (await getSystemSettings()).capture_financial_version;
-  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, `wallet_summary_v3:${version ?? "legacy"}`));
+  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, `wallet_summary_v4:${version ?? "legacy"}`));
 
   return withFinanceCache(key, 60, async () => {
     const wallets = (await db
@@ -273,11 +274,13 @@ export async function getWalletSummary(ctx: FinanceContext): Promise<FinanceWall
       .orderBy(userWallets.createdAt)) as WalletRow[];
 
     const policy = version === "cashflow-v1" ? await walletBalancePolicies(ctx) : null;
+    // The balance now, as the app shows it: the last one known moved by the transactions after it.
+    const now = await walletBalancesNow(ctx, wallets);
     const normalized = wallets.map((wallet) => ({
       id: wallet.id,
       name: wallet.name,
       provider: wallet.provider,
-      balance: numeric(wallet.balance),
+      balance: now.get(wallet.id)?.now ?? numeric(wallet.balance),
       balanceKind: policy?.kinds.get(wallet.id) ?? "unknown",
       cashBalanceIncluded: !policy?.creditWalletIds.has(wallet.id),
       lastFourDigits: wallet.lastFourDigits,

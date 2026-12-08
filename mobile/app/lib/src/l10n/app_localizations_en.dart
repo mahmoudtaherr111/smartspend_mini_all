@@ -1068,12 +1068,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String walletBalanceStory(String date) {
-    return 'The balance you entered $date. Update it when it changes.';
+    return 'This balance is from $date, and every transaction on the card moves it.';
+  }
+
+  @override
+  String walletBalanceStoryMoved(String date) {
+    return 'The last known balance was from $date; everything recorded on the card since is counted in.';
   }
 
   @override
   String get walletBalanceStoryUnknown =>
-      'The balance you entered, at a time we don\'t know. Update it to keep it right.';
+      'Nobody knows when this balance is from, so transactions don\'t move it. Enter it under Edit and it moves on its own from then.';
 
   @override
   String get walletMonthIn => 'In this month';
@@ -4260,6 +4265,51 @@ class AppLocalizationsEn extends AppLocalizations {
       'Once it is on, the payments in your bank and wallet messages are recorded on their own; one missing details waits until they show.';
 
   @override
+  String captureNoticeRecorded(String what) {
+    return 'Recorded from a bank message: $what';
+  }
+
+  @override
+  String get captureNoticeRecordedBare =>
+      'A payment was recorded from a bank message.';
+
+  @override
+  String get captureNoticeNeedsAnswer => 'It needs one choice from you.';
+
+  @override
+  String captureNoticeMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more were recorded too.',
+      one: 'One more was recorded too.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureNoticeOpen => 'Open';
+
+  @override
+  String get captureProblemFailed =>
+      'We couldn\'t read a bank message. Open it and record it yourself.';
+
+  @override
+  String get captureProblemDelayed =>
+      'Bank messages are running late; we\'ll finish them on our own.';
+
+  @override
+  String get captureOnRow =>
+      'Recording on its own. Tap for the messages and settings.';
+
+  @override
+  String get walletCaptureLog => 'Bank messages';
+
+  @override
+  String get walletCaptureLogBody =>
+      'Every message that arrived: recorded and set aside.';
+
+  @override
   String get captureStateRecorded => 'Recorded';
 
   @override
@@ -4348,6 +4398,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each enabled bank message is read by the approved provider after detected private data is hidden. Turning this off stops automatic recording.';
 
   @override
+  String get walletBalanceKindGuessed =>
+      'From the card\'s kind. Change it if it\'s wrong.';
+
+  @override
   String get walletKindFailed => 'Could not save the balance type. Try again.';
 
   @override
@@ -4381,6 +4435,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureAutomaticStopped =>
       'Automatic recording is stopped until you consent to reading. Saved entries remain available to edit.';
+
+  @override
+  String cmPaidOn(String day) {
+    return 'Paid on $day';
+  }
+
+  @override
+  String cmReceivedOn(String day) {
+    return 'Received on $day';
+  }
 
   @override
   String get cmReceived => 'Received';
@@ -4605,6 +4669,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cmQuickNothingDue => 'Nothing due soon';
+
+  @override
+  String get cmQuickThisOneLate => 'Its date passed and it is not paid yet';
 
   @override
   String cmQuickNext(String p0, String p1) {

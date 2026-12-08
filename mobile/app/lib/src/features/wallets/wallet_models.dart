@@ -29,20 +29,25 @@ enum WalletKind {
   );
 }
 
-/// One wallet or card (`wallet.getWallets`). The balance is what the person typed, or what the assistant recorded,
-/// at [balanceObservedAt]; older rows do not say when.
+/// One wallet or card (`wallet.getWallets`). [balance] is the last one known: what the person typed, what the
+/// assistant recorded or what a bank message said, at [balanceObservedAt] (older rows do not say when). [current] is
+/// that balance moved by the confirmed transactions on the card since, as the server sums them
+/// (`api/services/wallet-balance-now.ts`): the number the person sees.
 final class Wallet {
   const Wallet({
     required this.id,
     required this.name,
     required this.kind,
     required this.balance,
+    num? current,
+    this.balanceMoved = 0,
     this.lastFour,
     this.balanceObservedAt,
     this.balanceKind = 'unknown',
     this.cashBalanceIncluded = true,
     String? provider,
-  }) : provider = provider ?? '';
+  }) : provider = provider ?? '',
+       current = current ?? balance;
 
   factory Wallet.fromJson(Map<String, Object?> json) {
     final provider = json['provider'] as String? ?? '';
@@ -51,6 +56,8 @@ final class Wallet {
       name: json['name'] as String? ?? '',
       kind: WalletKind.of(provider),
       balance: readAmount(json['balance']) ?? 0,
+      current: readAmount(json['currentBalance']),
+      balanceMoved: readAmount(json['balanceMoved']) ?? 0,
       lastFour: switch (json['lastFourDigits']) {
         final String digits when digits.isNotEmpty => digits,
         _ => null,
@@ -71,6 +78,12 @@ final class Wallet {
   final bool cashBalanceIncluded;
   final WalletKind kind;
   final num balance;
+
+  /// The balance now: [balance] moved by the transactions after [balanceObservedAt].
+  final num current;
+
+  /// How far those transactions moved it; zero when none came after.
+  final num balanceMoved;
   final String? lastFour;
   final DateTime? balanceObservedAt;
   final String provider;
@@ -80,6 +93,8 @@ final class Wallet {
     'name': name,
     'provider': provider.isEmpty ? kind.provider : provider,
     'balance': balance,
+    'currentBalance': current,
+    'balanceMoved': balanceMoved,
     'lastFourDigits': lastFour,
     'balanceObservedAt': balanceObservedAt?.toUtc().toIso8601String(),
     'balanceKind': balanceKind,

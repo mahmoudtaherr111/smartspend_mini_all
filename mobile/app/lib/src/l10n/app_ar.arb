@@ -621,7 +621,7 @@
     }
   },
   "walletUpdatedUnknown": "مش معروف اتحدّث إمتى",
-  "walletBalanceStory": "ده الرصيد اللي كتبته {date}. حدّثه لما يتغيّر.",
+  "walletBalanceStory": "الرصيد ده من {date}، وبيتحرك لوحده مع كل عملية على الكارت.",
   "@walletBalanceStory": {
     "description": "When the balance was given, already written (النهارده، امبارح، الخميس 16 أكتوبر).",
     "placeholders": {
@@ -631,7 +631,9 @@
       }
     }
   },
-  "walletBalanceStoryUnknown": "ده الرصيد اللي كتبته، ومش معروف إمتى. حدّثه علشان يبقى مظبوط.",
+  "walletBalanceStoryMoved": "آخر رصيد عرفناه كان {date}، واتحسب عليه كل اللي اتسجل على الكارت بعده.",
+  "@walletBalanceStoryMoved": {"placeholders": {"date": {"type": "String"}}},
+  "walletBalanceStoryUnknown": "الرصيد ده مش معروف من إمتى، فالعمليات مش بتحركه. اكتبه من «تعديل» علشان يتحرك لوحده بعد كده.",
   "walletMonthIn": "دخل الشهر ده",
   "walletMonthOut": "خرج الشهر ده",
   "walletRecent": "آخر العمليات",
@@ -2422,6 +2424,18 @@
   "captureAutomaticTitle": "رسايل البنك",
   "captureAutomaticBody": "عملياتك بتتسجل تلقائيًا. البيانات الناقصة بتفضل منتظرة دليل واضح.",
   "captureAutomaticBodyOff": "لما تشغّلها، العمليات اللي في رسايل البنك والمحفظة هتتسجل لوحدها، واللي ناقصه بيانات هيستنى لحد ما تبان.",
+  "captureNoticeRecorded": "اتسجلت من رسالة البنك: {what}",
+  "@captureNoticeRecorded": {"placeholders": {"what": {"type": "String"}}},
+  "captureNoticeRecordedBare": "اتسجلت عملية من رسالة البنك.",
+  "captureNoticeNeedsAnswer": "محتاجة منك اختيار واحد.",
+  "captureNoticeMore": "{count, plural, =1{ومعاها عملية تانية.} =2{ومعاها عمليتين كمان.} few{ومعاها {count} عمليات كمان.} other{ومعاها {count} عملية كمان.}}",
+  "@captureNoticeMore": {"placeholders": {"count": {"type": "int"}}},
+  "captureNoticeOpen": "افتح",
+  "captureProblemFailed": "في رسالة بنك ماقدرناش نقراها. افتحها وسجّلها بإيدك.",
+  "captureProblemDelayed": "رسايل البنك متأخرة شوية، وهنكمّلها لوحدنا.",
+  "captureOnRow": "بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.",
+  "walletCaptureLog": "رسايل البنك",
+  "walletCaptureLogBody": "كل رسالة وصلت: اللي اتسجلت واللي اتشالت.",
   "captureStateRecorded": "اتسجلت",
   "captureStateProcessing": "بنقرأ الرسالة",
   "captureStateWaiting": "منتظرين بيانات تكمل العملية",
@@ -2449,6 +2463,7 @@
   "captureRenewConsent": "التسجيل التلقائي محتاج موافقة جديدة على قراءة كل رسايل البنك المنقّحة.",
   "captureAutomaticAiTitle": "قراءة الذكاء الاصطناعي",
   "captureAutomaticAiBody": "كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.",
+  "walletBalanceKindGuessed": "على حسب نوع الكارت. غيّره لو مش مظبوط.",
   "walletKindFailed": "ماقدرناش نحفظ نوع الرصيد، جرّب تاني.",
   "walletKindUnknown": "مش محدد",
   "walletKindCash": "نقدي أو محفظة إلكترونية",
@@ -2460,6 +2475,10 @@
   "walletCreditAvailable": "متاح الائتمان",
   "capturePurposePerson": "الشخص (اختياري)",
   "captureAutomaticStopped": "التسجيل التلقائي متوقف لحد ما توافق على القراءة. عملياتك المحفوظة موجودة وتقدر تعدّلها.",
+  "cmPaidOn": "اتدفع يوم {day}",
+  "@cmPaidOn": {"placeholders": {"day": {"type": "String"}}},
+  "cmReceivedOn": "اتقبض يوم {day}",
+  "@cmReceivedOn": {"placeholders": {"day": {"type": "String"}}},
   "cmReceived": "اتقبض",
   "cmPaid": "اتدفع",
   "cmPartlyPaid": "اتدفع جزء",
@@ -2614,6 +2633,7 @@
   "cmSeeAll": "كل الالتزامات",
   "cmQuickEmpty": "عندك أقساط أو اشتراكات؟ سجّلها ونفكرك بيها",
   "cmQuickNothingDue": "مفيش مواعيد قريبة",
+  "cmQuickThisOneLate": "ميعاده فات ولسه ما اتدفعش",
   "cmQuickNext": "{p0} · {p1}",
   "@cmQuickNext": {
     "placeholders": {

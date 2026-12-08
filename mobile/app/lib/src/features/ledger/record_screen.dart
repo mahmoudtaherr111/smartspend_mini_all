@@ -6,7 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../ads/sponsored_card.dart';
 import '../business/business_screen.dart';
-import '../capture/capture_overview_card.dart';
+import '../capture/capture_notices.dart';
 import '../capture/shared_text_receiver.dart';
 import '../commitments/commitments_quick_card.dart';
 import '../lock/app_lock.dart';
@@ -133,7 +133,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                         ),
                         const ActiveBusinessBanner(),
                         const MonthSummaryCard(),
-                        const CaptureOverviewCard(),
+                        const CaptureNotices(),
                         const PendingQuestionsCard(),
                         const OutboxSection(),
                         const CommitmentsQuickCard(),

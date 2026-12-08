@@ -99,7 +99,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
    `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
    (`capture.activity`) shows queued and running jobs as `processing`, put-back ones as `delayed` and given-up ones as
-   `failed`; builds before these states show both as waiting.
+   `failed`; builds before these states show both as waiting. Each recorded row carries the `walletId` its payment landed on.
+   The app shows this list on the bank messages page only (reached from More and from each card's page, decision
+   0067): the record tab shows a recorded message that arrives while the app is open as a six-second notice that
+   opens its card (or the transaction, while it needs an answer or has no card), and one line only while the newest
+   message is `failed` or `delayed`. Once capture runs in automatic mode, More shows one row to that page.
 
 ## The reading (sms-v5)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the

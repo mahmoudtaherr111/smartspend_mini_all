@@ -1067,12 +1067,17 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String walletBalanceStory(String date) {
-    return 'ده الرصيد اللي كتبته $date. حدّثه لما يتغيّر.';
+    return 'الرصيد ده من $date، وبيتحرك لوحده مع كل عملية على الكارت.';
+  }
+
+  @override
+  String walletBalanceStoryMoved(String date) {
+    return 'آخر رصيد عرفناه كان $date، واتحسب عليه كل اللي اتسجل على الكارت بعده.';
   }
 
   @override
   String get walletBalanceStoryUnknown =>
-      'ده الرصيد اللي كتبته، ومش معروف إمتى. حدّثه علشان يبقى مظبوط.';
+      'الرصيد ده مش معروف من إمتى، فالعمليات مش بتحركه. اكتبه من «تعديل» علشان يتحرك لوحده بعد كده.';
 
   @override
   String get walletMonthIn => 'دخل الشهر ده';
@@ -4215,6 +4220,50 @@ class AppLocalizationsAr extends AppLocalizations {
       'لما تشغّلها، العمليات اللي في رسايل البنك والمحفظة هتتسجل لوحدها، واللي ناقصه بيانات هيستنى لحد ما تبان.';
 
   @override
+  String captureNoticeRecorded(String what) {
+    return 'اتسجلت من رسالة البنك: $what';
+  }
+
+  @override
+  String get captureNoticeRecordedBare => 'اتسجلت عملية من رسالة البنك.';
+
+  @override
+  String get captureNoticeNeedsAnswer => 'محتاجة منك اختيار واحد.';
+
+  @override
+  String captureNoticeMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ومعاها $count عملية كمان.',
+      few: 'ومعاها $count عمليات كمان.',
+      two: 'ومعاها عمليتين كمان.',
+      one: 'ومعاها عملية تانية.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get captureNoticeOpen => 'افتح';
+
+  @override
+  String get captureProblemFailed =>
+      'في رسالة بنك ماقدرناش نقراها. افتحها وسجّلها بإيدك.';
+
+  @override
+  String get captureProblemDelayed =>
+      'رسايل البنك متأخرة شوية، وهنكمّلها لوحدنا.';
+
+  @override
+  String get captureOnRow => 'بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.';
+
+  @override
+  String get walletCaptureLog => 'رسايل البنك';
+
+  @override
+  String get walletCaptureLogBody => 'كل رسالة وصلت: اللي اتسجلت واللي اتشالت.';
+
+  @override
   String get captureStateRecorded => 'اتسجلت';
 
   @override
@@ -4300,6 +4349,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.';
 
   @override
+  String get walletBalanceKindGuessed =>
+      'على حسب نوع الكارت. غيّره لو مش مظبوط.';
+
+  @override
   String get walletKindFailed => 'ماقدرناش نحفظ نوع الرصيد، جرّب تاني.';
 
   @override
@@ -4333,6 +4386,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get captureAutomaticStopped =>
       'التسجيل التلقائي متوقف لحد ما توافق على القراءة. عملياتك المحفوظة موجودة وتقدر تعدّلها.';
+
+  @override
+  String cmPaidOn(String day) {
+    return 'اتدفع يوم $day';
+  }
+
+  @override
+  String cmReceivedOn(String day) {
+    return 'اتقبض يوم $day';
+  }
 
   @override
   String get cmReceived => 'اتقبض';
@@ -4556,6 +4619,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cmQuickNothingDue => 'مفيش مواعيد قريبة';
+
+  @override
+  String get cmQuickThisOneLate => 'ميعاده فات ولسه ما اتدفعش';
 
   @override
   String cmQuickNext(String p0, String p1) {
