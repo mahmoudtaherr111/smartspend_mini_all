@@ -1138,10 +1138,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletNameRequired => 'Give the wallet a name.';
 
   @override
-  String get walletLastFourLabel => 'Last 4 digits (for a card)';
+  String get walletLastFourLabel => 'Last 4 digits of the card';
 
   @override
   String get walletLastFourInvalid => 'Enter exactly the last 4 digits.';
+
+  @override
+  String get walletMessagesTitle => 'Bank messages for this card';
+
+  @override
+  String get walletMessagesHelp =>
+      'So every message lands on the right card: choose who sends it, then the last 4 digits if the bank writes them, or a word only this card\'s messages carry.';
+
+  @override
+  String get walletSourceLabel => 'Its messages come from';
+
+  @override
+  String get walletSourceNone => 'Not set';
+
+  @override
+  String get walletSourceNoneOption => 'No messages (cash, or don\'t link it)';
+
+  @override
+  String get walletSourceSearch => 'Search banks and wallets';
+
+  @override
+  String get walletSourceWallets => 'Wallets and payment apps';
+
+  @override
+  String get walletSourceBanks => 'Banks';
+
+  @override
+  String get walletSourceApps => 'Instalments and cards';
+
+  @override
+  String get walletSourcesFailed =>
+      'Couldn\'t load the list of banks. Try again.';
+
+  @override
+  String get walletLastFourHelp => 'If the bank writes them in the message';
+
+  @override
+  String get walletMarkLabel => 'A word only its messages carry (optional)';
+
+  @override
+  String get walletMarkHint => 'Like Platinum or Credit';
+
+  @override
+  String get walletLinkMessages => 'Link it to bank messages';
+
+  @override
+  String get walletLinkMessagesBody =>
+      'So its messages are recorded on it by themselves';
+
+  @override
+  String get walletLinkedMessages => 'Linked to bank messages';
 
   @override
   String get walletBalanceLabel => 'Balance now';
@@ -5829,18 +5880,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosShortcutsReadyTitle =>
-      'Add a shortcut for each word your bank writes';
+      'How does your bank write amounts? Add the shortcut that matches its messages';
 
   @override
-  String get iosShortcutsReadyStep1 => '1. Tap Add, then Add Shortcut.';
+  String get iosShortcutsReadyStep1 =>
+      '1. Tap Add next to the word your bank\'s messages carry, then Add Shortcut. If two banks write two different words, add both.';
 
   @override
   String get iosShortcutsReadyStep2 =>
-      '2. Open the shortcut in the Shortcuts app and turn on its Automation switch.';
+      '2. Open Shortcuts → Automation and tap the shortcut: keep Automation on and Confirm Before Run off.';
 
   @override
   String get iosShortcutsReadyHint =>
       'If you added a shortcut and bank messages aren\'t recorded, open it and check that its Automation switch is on.';
+
+  @override
+  String get iosShortcutsReadyStep3 =>
+      '3. On the same page tap ⓘ → Privacy and turn on Allow Running When Locked, so it runs while the phone is locked.';
+
+  @override
+  String get iosShortcutsBannerTitle =>
+      'The notice that shows every time (“Running…”)';
+
+  @override
+  String get iosShortcutsBannerBody =>
+      'iOS shows it for any shortcut that runs by itself, and has no switch for one shortcut. If it bothers you: Settings → Screen Time → See All App & Website Activity → Shortcuts → turn off Allow Notifications. Every Shortcuts notice goes away, and SmartSpend still tells you when a message couldn\'t be read.';
+
+  @override
+  String iosShortcutExample(String word) {
+    return 'Like: “250 $word was charged to your card”';
+  }
 
   @override
   String iosShortcutWord(String word) {

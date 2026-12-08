@@ -53,6 +53,8 @@ final class WalletsRepository {
     required WalletKind kind,
     String? lastFour,
     String? balance,
+    String? sourceSlug,
+    String? mark,
   }) async {
     await _client.mutate(
       Procedures.wallet.createWallet,
@@ -61,6 +63,9 @@ final class WalletsRepository {
         'provider': kind.provider,
         if (lastFour != null && lastFour.isNotEmpty) 'lastFourDigits': lastFour,
         if (balance != null && balance.isNotEmpty) 'balance': balance,
+        if (sourceSlug != null && sourceSlug.isNotEmpty)
+          'captureSourceSlug': sourceSlug,
+        if (mark != null && mark.isNotEmpty) 'captureMark': mark,
       },
     );
   }
@@ -70,6 +75,11 @@ final class WalletsRepository {
     String? name,
     String? lastFour,
     String? balance,
+    WalletKind? kind,
+
+    /// How the wallet is told apart in bank messages: an empty string clears it, null leaves it.
+    String? sourceSlug,
+    String? mark,
   }) async {
     await _client.mutate(
       Procedures.wallet.updateWallet,
@@ -77,6 +87,10 @@ final class WalletsRepository {
         'id': id,
         'name': ?name,
         'lastFourDigits': ?lastFour,
+        'provider': ?kind?.provider,
+        if (sourceSlug != null)
+          'captureSourceSlug': sourceSlug.isEmpty ? null : sourceSlug,
+        if (mark != null) 'captureMark': mark.isEmpty ? null : mark,
         if (balance != null && balance.isNotEmpty) 'balance': balance,
       },
     );

@@ -127,7 +127,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/support-router.ts` | `api-core`, `database`, `notifications`, `security` | — | `local_users`, `support_tickets`, `users` | `in_app_notifications`, `support_assignments`, `support_tickets` |
 | `api/taxonomy-router.ts` | `api-core`, `contracts` | — | — | — |
 | `api/voice-router.ts` | `api-core`, `database`, `voice` | — | `voice_calls` | — |
-| `api/wallet-router.ts` | `api-core`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `expenses`, `user_wallets` | `capture_markers`, `expenses`, `user_wallets` |
+| `api/wallet-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `expenses`, `user_wallets` | `capture_markers`, `expenses`, `user_wallets` |
 | `api/webauthn-router.ts` | `api-core`, `auth`, `database`, `platform`, `security` | — | `auth_challenges`, `local_users`, `user_credentials`, `users` | `auth_challenges`, `user_credentials` |
 
 ### `auth` — Authentication and sessions

@@ -2,7 +2,7 @@
  * Looking after a user's capture (decision 0034): the health each phone reports and the notice when one stops
  * capturing, the wallet suggested for a card seen in messages, and deleting what capture keeps about the user.
  */
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import {
   captureAiJobs,
   captureConsents,
@@ -213,7 +213,7 @@ export async function deleteMyCaptureData(owner: CaptureOwner): Promise<{ signal
       .where(scope(captureEvents));
     await tx.delete(captureMemory).where(scope(captureMemory));
     await tx.delete(captureUserPairs).where(scope(captureUserPairs));
-      await tx.delete(captureMarkers).where(and(scope(captureMarkers), ne(captureMarkers.kind, "wallet_kind")));
+      await tx.delete(captureMarkers).where(and(scope(captureMarkers), notInArray(captureMarkers.kind, ["wallet_kind", "wallet_mark"])));
     const now = new Date();
     await tx.update(captureDevices).set({ revokedAt: now }).where(and(scope(captureDevices), isNull(captureDevices.revokedAt)));
     await tx.update(captureConsents).set({ revokedAt: now }).where(and(scope(captureConsents), isNull(captureConsents.revokedAt)));

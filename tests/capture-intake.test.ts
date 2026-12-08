@@ -15,6 +15,7 @@ import { sweepCapturedPayments, sweepLedgerCommitmentJobs } from "../api/service
 import { TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { registerCaptureRoutes } from "../api/capture-v1-routes";
 import { captureRouter } from "../api/capture-router";
+import { walletRouter } from "../api/wallet-router";
 import { invalidateCaptureCatalog, syncCaptureSeed } from "../api/lib/capture/catalog";
 import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capture/consent";
 import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
@@ -404,6 +405,23 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const rows = await ledger();
     expect(rows.find((item) => Number(item.amount) === 99)?.walletId).toBe(cib.id);
     expect(rows.some((item) => item.walletId === other.insertId)).toBe(false);
+  });
+
+  it("lands a message on the wallet whose own word it carries, even when another card ends alike", async () => {
+    const wallets = walletRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free", name: "Capture Test" } } as never);
+    await wallets.createWallet({ name: "CIB Visa", provider: "Visa", lastFourDigits: "1234", captureSourceSlug: "cib" });
+    const made = await wallets.createWallet({ name: "CIB Platinum", provider: "Visa", lastFourDigits: "1234", captureSourceSlug: "cib", captureMark: "Platinum" });
+    await expect(wallets.createWallet({ name: "x", provider: "Visa", captureMark: "EGP" })).rejects.toThrow(/كل رسايل البنوك/);
+    await expect(wallets.createWallet({ name: "x", provider: "Visa", captureSourceSlug: "no-such-bank" })).rejects.toThrow(/من القايمة/);
+    expect((await wallets.getWallets()).find((wallet) => wallet.id === Number(made.insertId))?.captureMark).toBe("platinum");
+
+    await send(purchase("signal-mark-01", "450.00", "PLATINUM LOUNGE"));
+    const [row] = await ledger();
+    expect(row.walletId).toBe(Number(made.insertId));
+
+    // Clearing the word puts the two alike cards back to a question.
+    await wallets.updateWallet({ id: Number(made.insertId), captureMark: null });
+    expect((await wallets.getWallets()).every((wallet) => wallet.captureMark === null)).toBe(true);
   });
 
   it("asks once whether two legs at two sources are one move, and files the name as the person's own after yes", async () => {

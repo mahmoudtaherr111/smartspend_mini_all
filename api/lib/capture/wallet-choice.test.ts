@@ -25,6 +25,15 @@ describe("which wallet a captured payment belongs to", () => {
     expect(chooseWallet([], "cib", "234")).toEqual({ walletId: null, ask: false });
   });
 
+  it("puts a message on the wallet whose own word it carried, before the bank and digits", () => {
+    const wallets = [wallet(1, "1234", "cib"), { ...wallet(2, "1234", "cib"), marked: true }];
+    expect(chooseWallet(wallets, "cib", "1234", 2)).toEqual({ walletId: 2, ask: false });
+    // A mark of a wallet that is gone is no answer.
+    expect(chooseWallet([wallet(1, "1234", "cib")], "cib", "1234", 9)).toEqual({ walletId: 1, ask: false });
+    // A wallet tied by its word alone is not a loose one to ask about.
+    expect(chooseWallet([{ ...wallet(3, null), marked: true }], "vf-cash", null)).toEqual({ walletId: null, ask: false });
+  });
+
   it("compares four digits when both sides have four", () => {
     expect(sameDigits("1234", "5234")).toBe(false);
     expect(sameDigits("1234", "234")).toBe(true);

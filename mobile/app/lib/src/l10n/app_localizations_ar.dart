@@ -1137,10 +1137,59 @@ class AppLocalizationsAr extends AppLocalizations {
   String get walletNameRequired => 'اكتب اسم للمحفظة.';
 
   @override
-  String get walletLastFourLabel => 'آخر 4 أرقام (لو كارت)';
+  String get walletLastFourLabel => 'آخر 4 أرقام من الكارت';
 
   @override
   String get walletLastFourInvalid => 'اكتب آخر 4 أرقام بالظبط.';
+
+  @override
+  String get walletMessagesTitle => 'رسايل البنك للكارت ده';
+
+  @override
+  String get walletMessagesHelp =>
+      'عشان كل رسالة تروح للكارت الصح: اختار مين بيبعتها، واكتب آخر 4 أرقام لو البنك بيكتبها، أو كلمة بتيجي في رسايل الكارت ده بس.';
+
+  @override
+  String get walletSourceLabel => 'رسايله بتيجي من';
+
+  @override
+  String get walletSourceNone => 'مش متحدد';
+
+  @override
+  String get walletSourceNoneOption => 'مفيش رسايل (كاش، أو مش عايز أربطه)';
+
+  @override
+  String get walletSourceSearch => 'دوّر على بنك أو محفظة';
+
+  @override
+  String get walletSourceWallets => 'محافظ وتطبيقات دفع';
+
+  @override
+  String get walletSourceBanks => 'بنوك';
+
+  @override
+  String get walletSourceApps => 'تقسيط وكروت';
+
+  @override
+  String get walletSourcesFailed => 'ماقدرناش نجيب قايمة البنوك. جرّب تاني.';
+
+  @override
+  String get walletLastFourHelp => 'لو البنك بيكتبها في الرسالة';
+
+  @override
+  String get walletMarkLabel => 'كلمة بتيجي في رسايله بس (اختياري)';
+
+  @override
+  String get walletMarkHint => 'زي Platinum أو Credit';
+
+  @override
+  String get walletLinkMessages => 'اربطه برسايل البنك';
+
+  @override
+  String get walletLinkMessagesBody => 'عشان رسايله تتسجل عليه لوحده';
+
+  @override
+  String get walletLinkedMessages => 'مربوط برسايل البنك';
 
   @override
   String get walletBalanceLabel => 'الرصيد دلوقتي';
@@ -5778,18 +5827,37 @@ class AppLocalizationsAr extends AppLocalizations {
       'اتوصّل تطبيق الاختصارات بالموبايل ده.';
 
   @override
-  String get iosShortcutsReadyTitle => 'ضيف اختصار لكل كلمة بنكك بيكتبها';
+  String get iosShortcutsReadyTitle =>
+      'بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله';
 
   @override
-  String get iosShortcutsReadyStep1 => '1. دوس «ضيف»، وبعدين Add Shortcut.';
+  String get iosShortcutsReadyStep1 =>
+      '1. دوس «ضيف» جنب الكلمة اللي في رسايل بنكك، وبعدين Add Shortcut. لو عندك بنكين بيكتبوا كلمتين مختلفتين، ضيف الاتنين.';
 
   @override
   String get iosShortcutsReadyStep2 =>
-      '2. افتح الاختصار في تطبيق الاختصارات، وشغّل مفتاح Automation.';
+      '2. افتح تطبيق Shortcuts ← Automation، ودوس على الاختصار: خلّي Automation شغّال، وConfirm Before Run مقفول.';
 
   @override
   String get iosShortcutsReadyHint =>
       'لو ضفت اختصار ورسايل البنك مابتتسجلش، افتحه واتأكد إن مفتاح Automation شغّال.';
+
+  @override
+  String get iosShortcutsReadyStep3 =>
+      '3. في نفس الصفحة دوس ⓘ ← Privacy، وشغّل Allow Running When Locked عشان يشتغل والتليفون مقفول.';
+
+  @override
+  String get iosShortcutsBannerTitle =>
+      'الإشعار اللي بيطلع كل مرة («Running…»)';
+
+  @override
+  String get iosShortcutsBannerBody =>
+      'ده إشعار من iOS نفسه مع أي اختصار بيشتغل لوحده، ومفيهوش زرار يطفيه لاختصار واحد. لو مضايقك: Settings ← Screen Time ← See All App & Website Activity ← Shortcuts ← اقفل Allow Notifications. هتختفي كل إشعارات الاختصارات، وSmartSpend هيفضل يقولك لو رسالة ما اتقرتش.';
+
+  @override
+  String iosShortcutExample(String word) {
+    return 'زي: «تم خصم 250 $word من كارتك»';
+  }
 
   @override
   String iosShortcutWord(String word) {

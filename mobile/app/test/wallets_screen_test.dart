@@ -157,7 +157,34 @@ void main() {
   ) async {
     final api = FakeApi();
     answerSampleMonth(api);
-    api.answer('wallet.createWallet', (_) => {'success': true});
+    api
+      ..answer('wallet.createWallet', (_) => {'success': true})
+      ..answer(
+        'capture.sources',
+        (_) => {
+          'version': 1,
+          'sources': [
+            {
+              'slug': 'vodafone_cash',
+              'kind': 'wallet',
+              'nameAr': 'فودافون كاش',
+              'nameEn': 'Vodafone Cash',
+            },
+            {
+              'slug': 'cib',
+              'kind': 'bank',
+              'nameAr': 'البنك التجاري الدولي',
+              'nameEn': 'CIB',
+            },
+            {
+              'slug': 'google_messages',
+              'kind': 'sms_app',
+              'nameAr': 'رسائل Google',
+              'nameEn': 'Google Messages',
+            },
+          ],
+        },
+      );
     await _openWallets(tester, api);
 
     await tester.tap(find.text('ضيف محفظة أو كارت'));
@@ -166,10 +193,25 @@ void main() {
     expect(find.text('اكتب اسم للمحفظة.'), findsOneWidget);
     expect(api.paths, isNot(contains('wallet.createWallet')));
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'فودافون كاش'));
+    // Who sends its messages replaces the long list of kinds; the phone's own messaging apps are not offered.
+    await tester.ensureVisible(find.byKey(const ValueKey('wallet-source')));
+    await tester.tap(find.byKey(const ValueKey('wallet-source')));
+    await tester.pumpAndSettle();
+    expect(find.text('رسائل Google'), findsNothing);
+    expect(find.text('البنك التجاري الدولي'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('source-vodafone_cash')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('wallet-source')),
+        matching: find.text('فودافون كاش'),
+      ),
+      findsOneWidget,
+    );
+
     await tester.enterText(find.widgetWithText(TextField, 'الاسم'), 'محفظتي');
     await tester.enterText(
-      find.widgetWithText(TextField, 'آخر 4 أرقام (لو كارت)'),
+      find.widgetWithText(TextField, 'آخر 4 أرقام من الكارت'),
       '12',
     );
     await tester.enterText(
@@ -181,14 +223,17 @@ void main() {
     expect(api.paths, isNot(contains('wallet.createWallet')));
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'آخر 4 أرقام (لو كارت)'),
+      find.widgetWithText(TextField, 'آخر 4 أرقام من الكارت'),
       '',
     );
+    await tester.enterText(find.byKey(const ValueKey('wallet-mark')), 'البيت');
     await _save(tester);
     expect(api.lastInput('wallet.createWallet'), {
       'name': 'محفظتي',
       'provider': 'VodafoneCash',
       'balance': '1500',
+      'captureSourceSlug': 'vodafone_cash',
+      'captureMark': 'البيت',
     });
     expect(find.text('اتحفظ.'), findsOneWidget);
     expect(find.text('محفظة أو كارت جديد'), findsNothing);

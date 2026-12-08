@@ -511,12 +511,12 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `wallet.createWallet` | mutation | `authedProcedure` | yes | — | `user_wallets` | — | `src/components/wallets/DigitalBankingSuite.tsx` |
+| `wallet.createWallet` | mutation | `authedProcedure` | yes | — | `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/services/ledger-writer.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | yes | — | `capture_markers`, `expenses`, `user_wallets` | `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts`, `api/services/financial-month.ts`, `api/services/ledger-semantics.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | yes | `expenses` | — | `api/services/ledger-bundles.ts`, `api/services/ledger-semantics.ts`, `contracts/ledger-movement.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
-| `wallet.getWallets` | query | `authedProcedure` | no | `user_wallets` | — | `api/lib/settings-cache.ts`, `api/services/wallet-balance-now.ts`, `api/services/wallet-balance-policy.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
-| `wallet.updateWallet` | mutation | `authedProcedure` | yes | — | `user_wallets` | — | — |
+| `wallet.getWallets` | query | `authedProcedure` | no | `user_wallets` | — | `api/lib/capture/markers.ts`, `api/lib/settings-cache.ts`, `api/services/wallet-balance-now.ts`, `api/services/wallet-balance-policy.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
+| `wallet.updateWallet` | mutation | `authedProcedure` | yes | `user_wallets` | `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/services/ledger-writer.ts` | — |
 
 ### `webauthn` — `api/webauthn-router.ts`
 

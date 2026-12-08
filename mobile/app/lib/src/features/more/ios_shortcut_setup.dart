@@ -101,6 +101,8 @@ class _ReadySteps extends StatelessWidget {
         Text(l10n.iosShortcutsReadyStep1, style: textTheme.bodySmall),
         const SizedBox(height: SmartSpendSpacing.xs),
         Text(l10n.iosShortcutsReadyStep2, style: textTheme.bodySmall),
+        const SizedBox(height: SmartSpendSpacing.xs),
+        Text(l10n.iosShortcutsReadyStep3, style: textTheme.bodySmall),
         const SizedBox(height: SmartSpendSpacing.sm),
         for (final shortcut in shortcuts)
           _ShortcutRow(
@@ -110,6 +112,16 @@ class _ReadySteps extends StatelessWidget {
           ),
         const SizedBox(height: SmartSpendSpacing.xs),
         Text(l10n.iosShortcutsReadyHint, style: muted),
+        // iOS 27 has no switch for the "Running…" banner of one automation; the one way is all of Shortcuts'.
+        ExpansionTile(
+          key: const ValueKey('shortcut-banner-help'),
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
+          title: Text(l10n.iosShortcutsBannerTitle, style: muted),
+          children: [
+            Text(l10n.iosShortcutsBannerBody, style: textTheme.bodySmall),
+          ],
+        ),
       ],
     );
   }
@@ -154,8 +166,9 @@ class _ShortcutRow extends StatelessWidget {
           if (shortcut.suggested) StatusTag(l10n.iosShortcutSuggested),
         ],
       ),
+      // Before it runs, a line of the kind of message it catches, so the person picks the word their bank writes.
       subtitle: lastRun == null
-          ? null
+          ? Text(l10n.iosShortcutExample(inlineName(shortcut.word)))
           : Text(
               outdated
                   ? l10n.iosShortcutNewer

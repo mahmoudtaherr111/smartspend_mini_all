@@ -725,10 +725,19 @@ void iPhoneShortcutTests() {
       await app.pump(tester);
       await _openMore(tester);
 
-      expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsOneWidget);
+      expect(
+        find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
+        findsOneWidget,
+      );
       expect(find.text('رسايل فيها «جم»'), findsOneWidget);
       expect(find.text('مقترحة ليك'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'ضيف'), findsOneWidget);
+      // A line of the message it catches helps pick the word, and the Running banner is explained once.
+      expect(find.text('زي: «تم خصم 250 جم من كارتك»'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('shortcut-banner-help')),
+        findsOneWidget,
+      );
       // A word with no published link is left to the manual steps, not offered as a broken button.
       expect(find.text('رسايل فيها «ج.م»'), findsNothing);
       expect(find.text('إعداد اختصارات آيفون'), findsNothing);
@@ -746,7 +755,10 @@ void iPhoneShortcutTests() {
         expect(find.textContaining('رسايل البنك شغّالة'), findsOneWidget);
         expect(find.text('شغّالة'), findsOneWidget);
         expect(find.text('طريقة الإعداد'), findsOneWidget);
-        expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsNothing);
+        expect(
+          find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
+          findsNothing,
+        );
       },
     );
 
@@ -758,7 +770,10 @@ void iPhoneShortcutTests() {
       await _openMore(tester);
 
       expect(find.text('إعداد اختصارات آيفون'), findsOneWidget);
-      expect(find.text('ضيف اختصار لكل كلمة بنكك بيكتبها'), findsNothing);
+      expect(
+        find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
+        findsNothing,
+      );
     });
   });
 }

@@ -30,7 +30,7 @@ import { getSystemSettings } from "../settings-cache";
 import { createLogger } from "../log";
 import { getCaptureCatalog, sourceForPackage, sourceForSender, subscriptionForMerchant, type CaptureCatalog, type CaptureSource } from "./catalog";
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
-import { captureIgnoreRulesOf, isIgnored, isPrivateIdentityIgnored, walletBalanceKind, type CaptureIgnoreRules } from "./markers";
+import { captureIgnoreRulesOf, isIgnored, isPrivateIdentityIgnored, markedWallet, walletBalanceKind, walletMarksOf, type CaptureIgnoreRules } from "./markers";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { matchSignal, MATCH_WINDOWS, type EventKeys, type SignalKeys } from "./events";
 import {
@@ -128,6 +128,8 @@ export interface SignalReading {
   imported?: boolean;
   /** No wallet could be chosen on its own while one of the person's wallets could be it: ask «من أنهي حساب؟». */
   walletPending?: boolean;
+  /** The one wallet whose mark the message carried (decision 0068): found at intake, before the text is sealed. */
+  markedWalletId?: number | null;
   /** The sealed message until the model reads it, then the model's facts and the posting they give. */
   modelRead?: { envelope: string; facts?: CaptureFacts; posting?: CapturePostingProposal; model?: string; provider?: string };
   /** The SMS sender id ("CIB", "VF-Cash"): a bank's name, never a person's number (those are dropped). */
@@ -666,6 +668,8 @@ export interface IntakeRun {
   period: string;
   day: string;
   wallets: WalletForChoice[];
+  /** Each wallet's mark, by wallet id: matched against the message text at intake. */
+  marks: Map<number, string>;
   ignore: CaptureIgnoreRules;
   lang: "ar" | "en";
   recordedAny: boolean;
@@ -681,6 +685,7 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
     .from(userWallets)
     .where(and(eq(userWallets.userId, device.userId), eq(userWallets.userType, device.userType)));
   const [user] = await getDb().select({ plan: account.plan }).from(account).where(eq(account.id, device.userId));
+  const marks = await walletMarksOf(device);
   return {
     device,
     catalog,
@@ -688,7 +693,8 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
     limit: planNumber(settings, user?.plan, "capture_monthly_limit"),
     period: capturePeriod(now),
     day: businessDateKey(now),
-    wallets,
+    wallets: wallets.map((wallet) => ({ ...wallet, marked: marks.has(wallet.id) })),
+    marks,
     ignore: await captureIgnoreRulesOf(device),
     lang,
     recordedAny: false,
@@ -835,7 +841,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 
     // A later proved own-account leg enriches only the counter link, never the user's amount/category/note.
     if (reading.modelRead && match.rule === "own_transfer" && event.status === "recorded" && event.expenseId && event.walletId) {
-      const counter = chooseWallet(run.wallets, input.sourceSlug, reading.cardSuffix ?? reading.accountSuffix).walletId;
+      const counter = chooseWallet(run.wallets, input.sourceSlug, reading.cardSuffix ?? reading.accountSuffix, reading.markedWalletId ?? null).walletId;
       const wallets = counter ? run.wallets.filter((wallet) => wallet.id === counter) : [];
       if (wallets.length === 1 && wallets[0].id !== event.walletId) {
         const [row] = await tx.select().from(expenses).where(and(eq(expenses.id, event.expenseId), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType))).for("update");
@@ -858,7 +864,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
   }
 
   // The wallet by its bank and digits (`chooseWallet`); when it cannot be told, the person is asked once.
-  const wallet = chooseWallet(run.wallets, input.sourceSlug, keys.cardSuffix ?? keys.accountSuffix);
+  const wallet = chooseWallet(run.wallets, input.sourceSlug, keys.cardSuffix ?? keys.accountSuffix, reading.markedWalletId ?? null);
   if (wallet.ask) reading.walletPending = true;
   const [created] = await tx.insert(captureEvents).values({
     userId: device.userId,
@@ -921,13 +927,14 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 }
 
 /**
- * A message that only gives a balance moves the balance of the one wallet whose last digits it names, when the message
+ * A message that only gives a balance moves the balance of the one wallet whose last digits (or mark) it names, when the message
  * is newer than what the wallet holds (decision 0033). Nothing of the message is kept.
  */
 export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, transaction?: LedgerTx): Promise<void> {
   const suffix = reading.cardSuffix ?? reading.accountSuffix;
-  if (!suffix || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
-  const chosen = chooseWallet(run.wallets, reading.sourceSlug, suffix).walletId;
+  // Digits, or the wallet's own mark: a source alone is not enough to move a balance.
+  if ((!suffix && !reading.markedWalletId) || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
+  const chosen = chooseWallet(run.wallets, reading.sourceSlug, suffix, reading.markedWalletId ?? null).walletId;
   const matches = chosen ? run.wallets.filter((wallet) => wallet.id === chosen) : [];
   if (matches.length !== 1) return;
   const reader = transaction ?? getDb();
@@ -1022,6 +1029,9 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
 
       const reading = newSignalReading(gate.source, receivedAt, signal.sender ?? null);
       if (signal.imported) reading.imported = true;
+      // The wallet's own word is looked for here, while the text is still whole; only the wallet's id is kept.
+      const marked = markedWallet(run.marks, signal.text);
+      if (marked !== null) reading.markedWalletId = marked;
       const referenceValue = referenceOf(prepared.value);
       if (referenceValue) reading.referenceHmac = captureHmac("reference", referenceValue);
       const instrument = localInstruments(prepared.value).find((item) => item.role !== "to");

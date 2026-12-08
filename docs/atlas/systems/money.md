@@ -194,6 +194,7 @@ flowchart LR
   router_profile ==> tbl_user_profiles
   router_wallet --> mod_ledger
   router_wallet --> sys_ai_center
+  router_wallet --> sys_bank_messages
   router_wallet --> sys_platform
   router_wallet ==> tbl_capture_markers
   router_wallet ==> tbl_expenses
@@ -292,7 +293,7 @@ flowchart LR
 | `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
 | `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `More`, `WalletsPage` |
-| `wallet.updateWallet` | mutation | `authedProcedure` | — | `user_wallets` | — |
+| `wallet.updateWallet` | mutation | `authedProcedure` | `user_wallets` | `user_wallets` | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -338,7 +339,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
 | `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
-| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.getWallets` |
+| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.getWallets`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
 
 ## Outside systems

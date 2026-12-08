@@ -12,6 +12,7 @@ import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
+import 'message_source.dart';
 import 'wallet_balance_kind.dart';
 import 'wallet_form.dart';
 import 'wallet_models.dart';
@@ -124,6 +125,23 @@ class _Filled extends ConsumerWidget {
         l10n.walletsLastFour(ltrIsolate(wallet.lastFour!)),
     ].join(' · ');
 
+    final sourceName = switch (wallet.captureSourceSlug) {
+      final String slug =>
+        ref
+                .watch(messageSourcesProvider)
+                .value
+                ?.where((source) => source.slug == slug)
+                .firstOrNull
+                ?.nameFor(context) ??
+            slug,
+      null => null,
+    };
+    final linkLabel = [
+      ?sourceName,
+      if (wallet.lastFour != null) ltrIsolate(wallet.lastFour!),
+      if (wallet.captureMark != null) inlineName(wallet.captureMark!),
+    ].join(' · ');
+
     Future<void> edit() async {
       if (await showWalletForm(context, wallet: wallet) && context.mounted) {
         showSmartSpendNotice(context, l10n.walletSaved);
@@ -172,13 +190,26 @@ class _Filled extends ConsumerWidget {
             if (capture != null &&
                 capture.automatic &&
                 capture.enabled &&
-                capture.consented)
+                capture.consented) ...[
               GroupedRow(
                 icon: Icons.sms_outlined,
                 title: l10n.walletCaptureLog,
                 subtitle: l10n.walletCaptureLogBody,
                 onTap: () => context.push(CaptureReviewScreen.path),
               ),
+              // How this card's messages are told apart; untied, an invitation to tie it.
+              GroupedRow(
+                icon: Icons.link_rounded,
+                title: linkLabel.isEmpty
+                    ? l10n.walletLinkMessages
+                    : l10n.walletLinkedMessages,
+                subtitle: linkLabel.isEmpty
+                    ? l10n.walletLinkMessagesBody
+                    : linkLabel,
+                trailing: const SizedBox.shrink(),
+                onTap: edit,
+              ),
+            ],
             GroupedRow(
               icon: Icons.edit_rounded,
               title: l10n.walletEdit,

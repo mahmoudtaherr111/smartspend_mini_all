@@ -81,9 +81,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
    balance still moves the wallet it names, when the user said that wallet holds their money. The wallet is chosen
-   by its bank and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decision 0063): the same source and
-   digits, else the same digits on a wallet naming no source, else, with no digits, the one wallet of that source;
-   digits are compared on four when both have four. When none can be chosen while one could be it, the payment is
+   by its bank and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decision 0063): first the one wallet
+   whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at intake by `markedWallet`
+   while the text is whole and kept as `markedWalletId`; then the same source and digits, else the same digits on a
+   wallet naming no source, else, with no digits, the one wallet of that source; digits are compared on four when
+   both have four. The card form sets the source, the digits and the mark. When none can be chosen while one could be it, the payment is
    recorded without a wallet and marked `walletPending` (`needsWallet`): the app asks «من أنهي حساب؟» in the
    transaction, and the answer teaches that wallet the source and digits through the ledger writer.
    A payment recorded without a known purpose (`categoryPending`, decided by `needsPurposeQuestion` whatever the

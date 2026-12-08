@@ -129,3 +129,51 @@ export async function removeCaptureMarker(owner: CaptureOwner, id: number): Prom
     .delete(captureMarkers)
     .where(and(eq(captureMarkers.id, id), eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType)));
 }
+
+/**
+ * A word only one wallet's messages carry ("Credit", "Platinum", the wallet's own name), given when the person adds or
+ * edits the wallet (decision 0068). Kept as `wallet_mark` `<walletId>:<folded word>`, like `wallet_kind`; a message that
+ * carries the marks of exactly one wallet lands on it before the bank and digits are looked at.
+ */
+export const WALLET_MARK_MAX = 40;
+
+/** The mark as stored, or why it is refused (an Arabic message for the person). */
+export function walletMarkValue(raw: string): { value: string } | { error: string } {
+  const value = fold(raw);
+  if (value.length < 3) return { error: "العلامة قصيرة أوي، اكتب 3 حروف على الأقل." };
+  if (value.length > WALLET_MARK_MAX) return { error: "العلامة طويلة أوي، اكتب كلمة أو اتنين بس." };
+  if (TOO_COMMON().has(value)) return { error: "الكلمة دي موجودة في كل رسايل البنوك. اختار كلمة بتيجي في رسايل الكارت ده بس." };
+  return { value };
+}
+
+/** Every wallet's mark, by wallet id. */
+export async function walletMarksOf(owner: CaptureOwner, reader: Pick<ReturnType<typeof getDb>, "select"> = getDb()): Promise<Map<number, string>> {
+  const rows = await reader.select({ value: captureMarkers.value }).from(captureMarkers)
+    .where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "wallet_mark")));
+  const marks = new Map<number, string>();
+  for (const { value } of rows) {
+    const split = value.indexOf(":");
+    const id = Number(value.slice(0, split));
+    if (split > 0 && Number.isSafeInteger(id) && id > 0) marks.set(id, value.slice(split + 1));
+  }
+  return marks;
+}
+
+/**
+ * Replaces a wallet's mark (null or empty removes it), inside the caller's transaction. The caller has checked the
+ * wallet is the person's. Throws a BAD_REQUEST the person can read when the word cannot tell messages apart.
+ */
+export async function setWalletMark(tx: Pick<ReturnType<typeof getDb>, "delete" | "insert">, owner: CaptureOwner, walletId: number, raw: string | null): Promise<void> {
+  const checked = raw?.trim() ? walletMarkValue(raw) : null;
+  if (checked && "error" in checked) throw new TRPCError({ code: "BAD_REQUEST", message: checked.error });
+  await tx.delete(captureMarkers).where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "wallet_mark"), like(captureMarkers.value, `${walletId}:%`)));
+  if (checked) await tx.insert(captureMarkers).values({ userId: owner.userId, userType: owner.userType, kind: "wallet_mark", value: `${walletId}:${checked.value}` });
+}
+
+/** The one wallet whose mark the message carries; none, or two, give null (the bank and digits decide then). */
+export function markedWallet(marks: Map<number, string>, text: string): number | null {
+  if (marks.size === 0) return null;
+  const folded = fold(text);
+  const found = [...marks].filter(([, mark]) => folded.includes(mark)).map(([id]) => id);
+  return found.length === 1 ? found[0] : null;
+}

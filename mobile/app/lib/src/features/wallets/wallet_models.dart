@@ -45,6 +45,8 @@ final class Wallet {
     this.balanceObservedAt,
     this.balanceKind = 'unknown',
     this.cashBalanceIncluded = true,
+    this.captureSourceSlug,
+    this.captureMark,
     String? provider,
   }) : provider = provider ?? '',
        current = current ?? balance;
@@ -69,6 +71,14 @@ final class Wallet {
       provider: provider,
       balanceKind: json['balanceKind'] as String? ?? 'unknown',
       cashBalanceIncluded: json['cashBalanceIncluded'] != false,
+      captureSourceSlug: switch (json['captureSourceSlug']) {
+        final String slug when slug.isNotEmpty => slug,
+        _ => null,
+      },
+      captureMark: switch (json['captureMark']) {
+        final String mark when mark.isNotEmpty => mark,
+        _ => null,
+      },
     );
   }
 
@@ -88,6 +98,12 @@ final class Wallet {
   final DateTime? balanceObservedAt;
   final String provider;
 
+  /// The bank or wallet whose messages are this wallet's (a `capture.sources` slug), when the person said so.
+  final String? captureSourceSlug;
+
+  /// A word only this wallet's messages carry, as the server keeps it (folded, lower case); decision 0068.
+  final String? captureMark;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -99,6 +115,8 @@ final class Wallet {
     'balanceObservedAt': balanceObservedAt?.toUtc().toIso8601String(),
     'balanceKind': balanceKind,
     'cashBalanceIncluded': cashBalanceIncluded,
+    'captureSourceSlug': captureSourceSlug,
+    'captureMark': captureMark,
   };
 }
 

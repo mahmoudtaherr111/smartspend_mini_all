@@ -1,6 +1,8 @@
 /**
  * Which of the person's wallets a captured payment belongs to (decision 0063). A wallet may say which bank or wallet
- * its messages come from (`user_wallets.capture_source_slug`) and the card's or account's last digits. In order:
+ * its messages come from (`user_wallets.capture_source_slug`), the card's or account's last digits, and a word only its
+ * messages carry (its mark, decision 0068). In order:
+ *   0. the one wallet whose mark the message carries (found at intake, where the text still is: `markedWallet`);
  *   1. the same source and the same digits;
  *   2. the same digits on a wallet that names no source;
  *   3. no digits in the message (Vodafone Cash, InstaPay): the one wallet of that source.
@@ -13,6 +15,8 @@ export interface WalletForChoice {
   id: number;
   lastFourDigits: string | null;
   captureSourceSlug: string | null;
+  /** The wallet has a mark (`wallet_mark`), so it is tied to its messages even without a source or digits. */
+  marked?: boolean;
 }
 
 export interface WalletChoice {
@@ -27,8 +31,10 @@ export function sameDigits(walletDigits: string | null, suffix: string | null): 
   return walletDigits.slice(-length) === suffix.slice(-length);
 }
 
-export function chooseWallet(wallets: WalletForChoice[], sourceSlug: string | null, suffix: string | null): WalletChoice {
+export function chooseWallet(wallets: WalletForChoice[], sourceSlug: string | null, suffix: string | null, markedWalletId: number | null = null): WalletChoice {
   if (!wallets.length) return { walletId: null, ask: false };
+  // The person said which word only this wallet's messages carry: that beats any guess from the bank or digits.
+  if (markedWalletId !== null && wallets.some((wallet) => wallet.id === markedWalletId)) return { walletId: markedWalletId, ask: false };
   const one = (list: WalletForChoice[]): WalletChoice | null =>
     list.length === 1 ? { walletId: list[0].id, ask: false } : list.length > 1 ? { walletId: null, ask: true } : null;
   if (suffix) {
@@ -41,6 +47,6 @@ export function chooseWallet(wallets: WalletForChoice[], sourceSlug: string | nu
     if (chosen) return chosen;
   }
   // Nothing fits on its own: worth asking only when a wallet not tied to any source or digits could be this one.
-  const loose = wallets.some((wallet) => !wallet.captureSourceSlug && !wallet.lastFourDigits);
+  const loose = wallets.some((wallet) => !wallet.captureSourceSlug && !wallet.lastFourDigits && !wallet.marked);
   return { walletId: null, ask: loose };
 }

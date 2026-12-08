@@ -1913,7 +1913,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletLastFourLabel.
   ///
   /// In ar, this message translates to:
-  /// **'آخر 4 أرقام (لو كارت)'**
+  /// **'آخر 4 أرقام من الكارت'**
   String get walletLastFourLabel;
 
   /// No description provided for @walletLastFourInvalid.
@@ -1921,6 +1921,102 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اكتب آخر 4 أرقام بالظبط.'**
   String get walletLastFourInvalid;
+
+  /// No description provided for @walletMessagesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك للكارت ده'**
+  String get walletMessagesTitle;
+
+  /// No description provided for @walletMessagesHelp.
+  ///
+  /// In ar, this message translates to:
+  /// **'عشان كل رسالة تروح للكارت الصح: اختار مين بيبعتها، واكتب آخر 4 أرقام لو البنك بيكتبها، أو كلمة بتيجي في رسايل الكارت ده بس.'**
+  String get walletMessagesHelp;
+
+  /// No description provided for @walletSourceLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايله بتيجي من'**
+  String get walletSourceLabel;
+
+  /// No description provided for @walletSourceNone.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش متحدد'**
+  String get walletSourceNone;
+
+  /// No description provided for @walletSourceNoneOption.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش رسايل (كاش، أو مش عايز أربطه)'**
+  String get walletSourceNoneOption;
+
+  /// No description provided for @walletSourceSearch.
+  ///
+  /// In ar, this message translates to:
+  /// **'دوّر على بنك أو محفظة'**
+  String get walletSourceSearch;
+
+  /// No description provided for @walletSourceWallets.
+  ///
+  /// In ar, this message translates to:
+  /// **'محافظ وتطبيقات دفع'**
+  String get walletSourceWallets;
+
+  /// No description provided for @walletSourceBanks.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنوك'**
+  String get walletSourceBanks;
+
+  /// No description provided for @walletSourceApps.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقسيط وكروت'**
+  String get walletSourceApps;
+
+  /// No description provided for @walletSourcesFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نجيب قايمة البنوك. جرّب تاني.'**
+  String get walletSourcesFailed;
+
+  /// No description provided for @walletLastFourHelp.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو البنك بيكتبها في الرسالة'**
+  String get walletLastFourHelp;
+
+  /// No description provided for @walletMarkLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة بتيجي في رسايله بس (اختياري)'**
+  String get walletMarkLabel;
+
+  /// No description provided for @walletMarkHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'زي Platinum أو Credit'**
+  String get walletMarkHint;
+
+  /// No description provided for @walletLinkMessages.
+  ///
+  /// In ar, this message translates to:
+  /// **'اربطه برسايل البنك'**
+  String get walletLinkMessages;
+
+  /// No description provided for @walletLinkMessagesBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'عشان رسايله تتسجل عليه لوحده'**
+  String get walletLinkMessagesBody;
+
+  /// No description provided for @walletLinkedMessages.
+  ///
+  /// In ar, this message translates to:
+  /// **'مربوط برسايل البنك'**
+  String get walletLinkedMessages;
 
   /// No description provided for @walletBalanceLabel.
   ///
@@ -10145,19 +10241,19 @@ abstract class AppLocalizations {
   /// No description provided for @iosShortcutsReadyTitle.
   ///
   /// In ar, this message translates to:
-  /// **'ضيف اختصار لكل كلمة بنكك بيكتبها'**
+  /// **'بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'**
   String get iosShortcutsReadyTitle;
 
   /// No description provided for @iosShortcutsReadyStep1.
   ///
   /// In ar, this message translates to:
-  /// **'1. دوس «ضيف»، وبعدين Add Shortcut.'**
+  /// **'1. دوس «ضيف» جنب الكلمة اللي في رسايل بنكك، وبعدين Add Shortcut. لو عندك بنكين بيكتبوا كلمتين مختلفتين، ضيف الاتنين.'**
   String get iosShortcutsReadyStep1;
 
   /// No description provided for @iosShortcutsReadyStep2.
   ///
   /// In ar, this message translates to:
-  /// **'2. افتح الاختصار في تطبيق الاختصارات، وشغّل مفتاح Automation.'**
+  /// **'2. افتح تطبيق Shortcuts ← Automation، ودوس على الاختصار: خلّي Automation شغّال، وConfirm Before Run مقفول.'**
   String get iosShortcutsReadyStep2;
 
   /// No description provided for @iosShortcutsReadyHint.
@@ -10165,6 +10261,30 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لو ضفت اختصار ورسايل البنك مابتتسجلش، افتحه واتأكد إن مفتاح Automation شغّال.'**
   String get iosShortcutsReadyHint;
+
+  /// No description provided for @iosShortcutsReadyStep3.
+  ///
+  /// In ar, this message translates to:
+  /// **'3. في نفس الصفحة دوس ⓘ ← Privacy، وشغّل Allow Running When Locked عشان يشتغل والتليفون مقفول.'**
+  String get iosShortcutsReadyStep3;
+
+  /// No description provided for @iosShortcutsBannerTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعار اللي بيطلع كل مرة («Running…»)'**
+  String get iosShortcutsBannerTitle;
+
+  /// No description provided for @iosShortcutsBannerBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده إشعار من iOS نفسه مع أي اختصار بيشتغل لوحده، ومفيهوش زرار يطفيه لاختصار واحد. لو مضايقك: Settings ← Screen Time ← See All App & Website Activity ← Shortcuts ← اقفل Allow Notifications. هتختفي كل إشعارات الاختصارات، وSmartSpend هيفضل يقولك لو رسالة ما اتقرتش.'**
+  String get iosShortcutsBannerBody;
+
+  /// No description provided for @iosShortcutExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'زي: «تم خصم 250 {word} من كارتك»'**
+  String iosShortcutExample(String word);
 
   /// No description provided for @iosShortcutWord.
   ///

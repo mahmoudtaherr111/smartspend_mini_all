@@ -90,3 +90,5 @@ A record explains why the code looks the way it does. What the code does today i
 | [0066](0066-companies-commitments-are-paid-to.md) | The catalog holds the companies commitments are paid to (lines, installment companies, clubs, insurers) with logos, offered in the commitment form; a commitment can be made from a payment |
 
 | [0067](0067-balances-move-and-a-quiet-record-tab.md) | A card's balance moves with the transactions after its last known balance, the same everywhere; bank messages leave the record tab for a six-second notice that opens the card; More keeps one row once capture runs |
+
+| [0068](0068-a-card-says-which-messages-are-its.md) | A card says which bank messages are its own: the form asks who sends them, the last digits and a word only they carry; the word picks the wallet before the bank and digits; one iPhone shortcut per word stays, with the iOS 27 steps |
