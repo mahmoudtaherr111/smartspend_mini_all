@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -62,6 +63,9 @@ const _scales = [('x1', 1.0), ('x2', 2.0)];
 /// With SMARTSPEND_RENDER_QUICK set, three pictures of a screen instead of sixteen: each theme, and English at
 /// twice the text size.
 final _quick = Platform.environment['SMARTSPEND_RENDER_QUICK'] != null;
+
+/// SMARTSPEND_RENDER_CASES=large-dark-ar-x1,… draws only those cases.
+final _cases = Platform.environment['SMARTSPEND_RENDER_CASES']?.split(',');
 const _quickCases = {
   'small-dark-ar-x1',
   'small-light-ar-x1',
@@ -407,6 +411,107 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
       answerSampleMoney,
       _push(path),
     ),
+  // The iPhone's bank messages and the accounts made from them (decision 0069).
+  ('ios-more-start', true, _iPhoneApi, _openMore),
+  ('ios-setup-consent', true, _iPhoneNotConnected, _startSetup),
+  (
+    'ios-setup-pick',
+    true,
+    _iPhoneApi,
+    (tester, language) async {
+      await _startSetup(tester, language);
+      await tester.tap(find.byKey(const ValueKey('shape-جم')));
+      await tester.tap(find.byKey(const ValueKey('shape-جنيه')));
+      await tester.pumpAndSettle();
+    },
+  ),
+  ('ios-setup-add', true, _iPhoneApi, _toAdd),
+  (
+    'ios-setup-turn-on',
+    true,
+    _iPhoneApi,
+    (tester, language) async {
+      await _toAdd(tester, language);
+      await tester.tap(find.text('ضفته خلاص'));
+      await tester.pumpAndSettle();
+    },
+  ),
+  (
+    'ios-setup-check',
+    true,
+    _iPhoneApi,
+    (tester, language) async {
+      await _toAdd(tester, language);
+      await tester.tap(find.text('ضفته خلاص'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('شغّلته خلاص'));
+      await tester.pumpAndSettle();
+    },
+  ),
+  (
+    'ios-setup-done',
+    true,
+    _iPhoneApi,
+    (tester, language) async {
+      await _toAdd(tester, language);
+      for (final step in ['ضفته خلاص', 'شغّلته خلاص', 'أيوه، كده']) {
+        await tester.tap(find.text(step));
+        await tester.pumpAndSettle();
+      }
+    },
+  ),
+  (
+    'ios-setup-banner',
+    true,
+    _iPhoneApi,
+    (tester, language) async {
+      await _push('/more/bank-setup?view=done')(tester, language);
+      await tester.ensureVisible(
+        find.text('إشعار «Running…» اللي بيظهر كل مرة؟'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إشعار «Running…» اللي بيظهر كل مرة؟'));
+      await tester.pumpAndSettle();
+    },
+  ),
+  ('ios-more-running', true, _iPhoneRunning, _openMore),
+  ('accounts-from-messages', true, _accountsApi, _openWallets),
+  (
+    'account-made-from-messages',
+    true,
+    _accountsApi,
+    (tester, language) async {
+      await _openWallets(tester, language);
+      await tester.tap(find.text('بنك QNB ••1234'));
+      await tester.pumpAndSettle();
+    },
+  ),
+  (
+    'account-credit',
+    true,
+    _accountsApi,
+    (tester, language) async {
+      await _openWallets(tester, language);
+      await tester.tap(find.text('فيزا CIB كريدت'));
+      await tester.pumpAndSettle();
+    },
+  ),
+  (
+    'account-form',
+    true,
+    _accountsApi,
+    (tester, language) async {
+      await _openWallets(tester, language);
+      await tester.ensureVisible(find.text('ضيف محفظة أو كارت'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ضيف محفظة أو كارت'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('account-kind-card')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('card-kind-credit')));
+      await tester.pumpAndSettle();
+    },
+  ),
 ];
 
 /// Scrolls the screen's list until [finder] is built and on screen: a long list builds only what it shows.
@@ -500,6 +605,9 @@ Future<ByteData> _bytes(String path) async =>
 
 final _frame = GlobalKey();
 
+/// The phone's capture side for the screen being drawn; a screen's API set-up may make it an iPhone.
+var _capture = FakeBankCapture();
+
 Future<void> _open(
   WidgetTester tester, {
   required bool signedIn,
@@ -507,6 +615,7 @@ Future<void> _open(
   PrepareApi? prepareApi,
 }) async {
   StaggeredReveal.resetSession();
+  _capture = FakeBankCapture();
   final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
   answerSampleMonth(api);
   prepareApi?.call(api);
@@ -532,7 +641,7 @@ Future<void> _open(
           outboxRetryDelaysProvider.overrideWithValue(const []),
           lockStoreProvider.overrideWithValue(MemoryLockStore()),
           deviceLockProvider.overrideWithValue(FakeDeviceLock()),
-          bankCaptureProvider.overrideWithValue(FakeBankCapture()),
+          bankCaptureProvider.overrideWithValue(_capture),
           preferencesStoreProvider.overrideWithValue(MemoryPreferencesStore()),
           initialPreferencesProvider.overrideWithValue(
             DevicePreferences(language: language),
@@ -602,6 +711,7 @@ void main() {
               for (final (scaleName, scale) in _scales) {
                 final name = '$sizeName-$themeName-$languageName-$scaleName';
                 if (_quick && !_quickCases.contains(name)) continue;
+                if (_cases?.contains(name) == false) continue;
                 tester.view
                   ..physicalSize = size * 2
                   ..devicePixelRatio = 2;
@@ -626,4 +736,188 @@ void main() {
       tester.platformDispatcher.clearAllTestValues();
     });
   }
+}
+
+// ─── The iPhone's bank messages (decision 0069) ───
+
+const _shortcutWords = ['جم', 'EGP', 'جنيه', 'ج.م'];
+
+void _iPhone({bool connected = true, Map<String, int>? runs}) {
+  _capture
+    ..method = CaptureMethod.shortcutsAutomation
+    ..access = CaptureAccess.unknown
+    ..iosMajorVersion = 27
+    ..shortcutRuns = runs
+    ..setup = connected
+        ? CaptureSetup(
+            baseUrl: 'http://localhost:3000',
+            deviceToken: 'cap_device-token',
+            ownerKey: 'local:42',
+            language: 'ar',
+          )
+        : null;
+}
+
+void _shortcutsApi(FakeApi api) => api
+  ..answer(
+    'capture.iosShortcuts',
+    (_) => {
+      'published': true,
+      'shortcuts': [
+        for (final (index, word) in _shortcutWords.indexed)
+          {
+            'word': word,
+            'url':
+                'https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcde$index',
+            'version': 5,
+            'common': index < 2,
+            'suggested': false,
+          },
+      ],
+    },
+  )
+  ..answer(
+    'capture.status',
+    (_) => {
+      'enabled': true,
+      'consented': true,
+      'automatic': true,
+      'aiReading': true,
+      'questionsEnabled': true,
+      'walletTypesEnabled': true,
+      'consentTextVersion': '2026-12-09',
+      'limit': 0,
+    },
+  );
+
+void _iPhoneApi(FakeApi api) {
+  _iPhone();
+  _shortcutsApi(api);
+}
+
+void _iPhoneNotConnected(FakeApi api) {
+  _iPhone(connected: false);
+  _shortcutsApi(api);
+}
+
+void _iPhoneRunning(FakeApi api) {
+  _iPhone(
+    runs: {
+      'جم': DateTime.now()
+          .subtract(const Duration(hours: 2))
+          .millisecondsSinceEpoch,
+    },
+  );
+  _shortcutsApi(api);
+}
+
+Future<void> _openMore(WidgetTester tester, AppLanguage language) async {
+  await tester.tap(
+    find.text(language == AppLanguage.english ? 'More' : 'المزيد').last,
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _startSetup(WidgetTester tester, AppLanguage language) async {
+  await _openMore(tester, language);
+  await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _toAdd(WidgetTester tester, AppLanguage language) async {
+  await _startSetup(tester, language);
+  await tester.tap(find.byKey(const ValueKey('shape-جم')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('كمّل · اختصار واحد'));
+  await tester.pumpAndSettle();
+}
+
+/// Accounts as the server gives them after a few bank messages: cash, a bank account with its debit card, a credit
+/// card with its limit, a Vodafone Cash wallet, and an account just made from QNB's messages.
+void _accountsApi(FakeApi api) {
+  final today = DateTime.now().toUtc().toIso8601String();
+  api.answer(
+    'wallet.getWallets',
+    (_) => [
+      {
+        'id': 1,
+        'name': 'كاش',
+        'provider': 'Cash',
+        'balance': '1250.00',
+        'currentBalance': 1250,
+        'balanceObservedAt': today,
+        'balanceKind': 'cash',
+      },
+      {
+        'id': 2,
+        'name': 'حساب CIB الجاري',
+        'provider': 'CIB',
+        'balance': '18400.00',
+        'currentBalance': 18400,
+        'balanceObservedAt': today,
+        'balanceKind': 'bank',
+        'captureSourceSlug': 'cib',
+        'lastFourDigits': '1234',
+        'extraDigits': ['4821'],
+      },
+      {
+        'id': 3,
+        'name': 'فيزا CIB كريدت',
+        'provider': 'Visa',
+        'balance': '-3400.00',
+        'currentBalance': -3400,
+        'balanceObservedAt': today,
+        'balanceKind': 'credit',
+        'cashBalanceIncluded': false,
+        'captureSourceSlug': 'cib',
+        'lastFourDigits': '7712',
+        'creditLimit': 20000,
+        'creditPosition': true,
+        'owed': 3400,
+        'available': 16600,
+      },
+      {
+        'id': 4,
+        'name': 'فودافون كاش',
+        'provider': 'VodafoneCash',
+        'balance': '2140.00',
+        'currentBalance': 2140,
+        'balanceObservedAt': today,
+        'balanceKind': 'cash',
+        'captureSourceSlug': 'vodafone_cash',
+      },
+      {
+        'id': 5,
+        'name': 'بنك QNB ••1234',
+        'provider': 'QNB',
+        'balance': '0.00',
+        'currentBalance': 0,
+        'balanceKind': 'debit',
+        'captureSourceSlug': 'qnb',
+        'lastFourDigits': '1234',
+        'fromMessages': 'new',
+      },
+    ],
+  );
+  api.answer(
+    'capture.sources',
+    (_) => {
+      'version': 1,
+      'sources': [
+        {
+          'slug': 'cib',
+          'kind': 'bank',
+          'nameAr': 'البنك التجاري الدولي',
+          'nameEn': 'CIB',
+        },
+        {'slug': 'qnb', 'kind': 'bank', 'nameAr': 'بنك QNB', 'nameEn': 'QNB'},
+        {
+          'slug': 'vodafone_cash',
+          'kind': 'wallet',
+          'nameAr': 'فودافون كاش',
+          'nameEn': 'Vodafone Cash',
+        },
+      ],
+    },
+  );
 }
