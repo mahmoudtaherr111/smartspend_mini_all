@@ -51,6 +51,7 @@ flowchart LR
   end
   ext_qdrant{{"Qdrant vector store"}}
   sys_ai_platform[["AI providers and usage limits (system)"]]
+  sys_bank_messages[["Bank and wallet messages (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
@@ -94,6 +95,7 @@ flowchart LR
   mod_ai_memory ==> tbl_ai_memory_embeddings
   mod_ai_memory ==> tbl_ai_memory_items
   mod_ai_memory ==> tbl_chat_conversations
+  mod_finance_semantic_layer --> sys_bank_messages
   mod_finance_semantic_layer --> sys_expense_capture
   mod_finance_semantic_layer --> sys_money
   mod_finance_semantic_layer --> sys_platform
@@ -229,7 +231,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Bank and wallet messages](bank-messages.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 

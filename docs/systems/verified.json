@@ -120,9 +120,9 @@
         "api/services/finance-semantic-layer/monthly-report-facts.ts": "3f971c8a47ab",
         "api/services/finance-semantic-layer/period-resolver.ts": "6ebc06ee9807",
         "api/services/finance-semantic-layer/proactive-insights.ts": "4673f997eb5c",
-        "api/services/finance-semantic-layer/resolvers.ts": "ab0f15054f0c",
+        "api/services/finance-semantic-layer/resolvers.ts": "189cad47a29d",
         "api/services/finance-semantic-layer/row-aggregators.ts": "9806fefd2b90",
-        "api/services/finance-semantic-layer/types.ts": "e3af4a5be50f",
+        "api/services/finance-semantic-layer/types.ts": "6558c921d32a",
         "api/services/site-guide/embedding.ts": "bc5457180269",
         "api/services/site-guide/index.ts": "d2416784dee1",
         "api/services/site-guide/knowledge-base.ts": "25cb012efb96",
@@ -133,9 +133,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-12-08 223a1508",
-      "arabic": "a4c116159cd3",
-      "arabicChecked": "2026-12-08 223a1508"
+      "checked": "2026-12-09 31453902",
+      "arabic": "d370c69efb69",
+      "arabicChecked": "2026-12-09 31453902"
     },
     "ai-platform": {
       "files": {
@@ -178,16 +178,16 @@
         "api/boot.ts#job:cashflow-cutover": "a4ba7ab5395f",
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
-        "api/capture-admin-router.ts": "3df8b56433bd",
+        "api/capture-admin-router.ts": "83f27b7890f8",
         "api/capture-router.ts": "e172dac9543e",
         "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
-        "api/lib/capture/accounts-from-messages.ts": "8f9aabdbf255",
+        "api/lib/capture/accounts-from-messages.ts": "df36fe6bed07",
         "api/lib/capture/activity.ts": "d9590b816eb3",
         "api/lib/capture/admission.ts": "743a668dd677",
         "api/lib/capture/ai-queue.ts": "4383bd39c22b",
-        "api/lib/capture/atm-cash.ts": "5fedfcf07c35",
+        "api/lib/capture/atm-cash.ts": "82133c927e5a",
         "api/lib/capture/brand-logos.ts": "51ecaf1a8d96",
         "api/lib/capture/care.ts": "8f1ea50119d2",
         "api/lib/capture/catalog.ts": "891c2119b37b",
@@ -197,7 +197,7 @@
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "e1e9881da917",
+        "api/lib/capture/intake.ts": "ef2628c28cb9",
         "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
         "api/lib/capture/markers.ts": "3daacb3183ba",
         "api/lib/capture/memory.ts": "6dab8103c402",
@@ -214,14 +214,14 @@
         "api/lib/capture/seed-subscriptions.ts": "352d3aaf0f55",
         "api/lib/capture/simulator.ts": "12f6211f1f47",
         "api/lib/capture/vault.ts": "fae7d2695222",
-        "api/lib/capture/wallet-choice.ts": "a295e6e6ac76",
-        "api/lib/capture/wallet-links.ts": "87582439427f",
+        "api/lib/capture/wallet-choice.ts": "753222d385fb",
+        "api/lib/capture/wallet-links.ts": "6ccffb1b7fbf",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-09 d7c7435a",
-      "arabic": "32f7496a260f",
-      "arabicChecked": "2026-12-09 d7c7435a"
+      "checked": "2026-12-09 31453902",
+      "arabic": "e3bd2525d666",
+      "arabicChecked": "2026-12-09 31453902"
     },
     "billing": {
       "files": {
@@ -432,10 +432,10 @@
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "8cd52af73dc3",
         "api/services/ledger-semantics.ts": "285af0b3e4f8",
-        "api/services/ledger-writer.ts": "ae2c5724cece",
+        "api/services/ledger-writer.ts": "3b664bcbb7fd",
         "api/services/wallet-balance-now.ts": "02028c84c347",
-        "api/services/wallet-balance-policy.ts": "45f0d8a1876f",
-        "api/wallet-router.ts": "1f67dd60b7d1",
+        "api/services/wallet-balance-policy.ts": "511ddedfff22",
+        "api/wallet-router.ts": "7a6e913a9073",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
         "src/components/dashboard/BehaviorInsights.tsx": "47729e6b7532",
         "src/components/dashboard/ExpenseChart.tsx": "460702c8e92d",
@@ -460,9 +460,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-09 d7c7435a",
-      "arabic": "3a1fcf6737f3",
-      "arabicChecked": "2026-12-09 d7c7435a"
+      "checked": "2026-12-09 31453902",
+      "arabic": "668abce03955",
+      "arabicChecked": "2026-12-09 31453902"
     },
     "notifications": {
       "files": {
@@ -577,7 +577,7 @@
         "api/services/voice/brain/tools/coach.ts": "fcd8907e6f76",
         "api/services/voice/brain/tools/market-price.ts": "5bed0aca7f26",
         "api/services/voice/brain/tools/memory.ts": "31b87da806da",
-        "api/services/voice/brain/tools/money-query.ts": "e9663b127858",
+        "api/services/voice/brain/tools/money-query.ts": "96cac9bbc86d",
         "api/services/voice/brain/tools/record.ts": "6437d013abee",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/think.ts": "5224961b8aad",
@@ -613,9 +613,9 @@
         "src/lib/voice/pcm-player.ts": "dec5be50ba1a",
         "src/lib/voice/speech-detector.ts": "69cc55d954de"
       },
-      "checked": "2026-11-30 f7ac8a01",
-      "arabic": "01fa77c2fedf",
-      "arabicChecked": "2026-11-30 f7ac8a01"
+      "checked": "2026-12-09 31453902",
+      "arabic": "21bc936b27d8",
+      "arabicChecked": "2026-12-09 31453902"
     },
     "web-app": {
       "files": {

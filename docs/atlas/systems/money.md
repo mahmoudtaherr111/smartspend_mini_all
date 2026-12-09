@@ -289,7 +289,7 @@ flowchart LR
 | `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `Home`, `More`, `PlanPage`, `Settings` |
 | `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
-| `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
+| `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_markers`, `expenses`, `user_wallets` | `More`, `WalletsPage` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
@@ -343,7 +343,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
 | `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
-| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.deleteWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
+| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
 
 ## Outside systems

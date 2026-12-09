@@ -1,6 +1,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { financialBucket } from "../../../contracts/ledger-movement";
 import { walletBalancePolicies } from "../wallet-balance-policy";
+import { walletLinksOf } from "../../lib/capture/wallet-links";
 import { walletBalancesNow } from "../wallet-balance-now";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { ledgerBucketSql } from "../ledger-semantics";
@@ -276,6 +277,7 @@ export async function getWalletSummary(ctx: FinanceContext): Promise<FinanceWall
     const policy = version === "cashflow-v1" ? await walletBalancePolicies(ctx) : null;
     // The balance now, as the app shows it: the last one known moved by the transactions after it.
     const now = await walletBalancesNow(ctx, wallets);
+    const links = policy?.creditWalletIds.size ? await walletLinksOf(ctx) : null;
     const normalized = wallets.map((wallet) => ({
       id: wallet.id,
       name: wallet.name,
@@ -283,6 +285,7 @@ export async function getWalletSummary(ctx: FinanceContext): Promise<FinanceWall
       balance: now.get(wallet.id)?.now ?? numeric(wallet.balance),
       balanceKind: policy?.kinds.get(wallet.id) ?? "unknown",
       cashBalanceIncluded: !policy?.creditWalletIds.has(wallet.id),
+      creditMeaning: policy?.creditWalletIds.has(wallet.id) ? (links?.get(wallet.id)?.creditPosition ? "owed" as const : "available" as const) : null,
       lastFourDigits: wallet.lastFourDigits,
       observedDay: wallet.balanceObservedAt ? businessDateKey(new Date(wallet.balanceObservedAt)) : null,
       source: wallet.balanceSource ?? null,
@@ -751,13 +754,14 @@ function walletFacts(need: DataNeed, summary: FinanceWalletSummary): ResolvedFac
         need.id,
         need.kind,
         `wallet_${index + 1}`,
-        `${wallet.name} (${wallet.provider}) balance=${wallet.balance}; balance_kind=${wallet.balanceKind ?? "unknown"}; included_in_cash=${wallet.cashBalanceIncluded !== false}`,
+        // A credit card says what it is: what it owes (decision 0069), or the credit still available on older ones.
+        `${wallet.name} (${wallet.provider}) ${wallet.creditMeaning === "owed" ? `owed=${Math.max(0, -wallet.balance)}` : wallet.creditMeaning === "available" ? `available_credit=${wallet.balance}` : `balance=${wallet.balance}`}; balance_kind=${wallet.balanceKind ?? "unknown"}; included_in_cash=${wallet.cashBalanceIncluded !== false}`,
         1,
         [
           {
             id: wallet.id,
             label: wallet.lastFourDigits ? `${wallet.name} ending ${wallet.lastFourDigits}` : wallet.name,
-            value: wallet.balance,
+            value: wallet.creditMeaning === "owed" ? Math.max(0, -wallet.balance) : wallet.balance,
           },
         ],
       ),

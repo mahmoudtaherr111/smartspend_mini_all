@@ -253,6 +253,42 @@ void main() {
     expect(find.text('محفظة أو كارت جديد'), findsNothing);
   });
 
+  testWidgets('a credit card is added with its limit and what it owes', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    api.answer('wallet.createWallet', (_) => {'success': true});
+    await _openWallets(tester, api);
+    await tester.ensureVisible(find.text('ضيف محفظة أو كارت'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ضيف محفظة أو كارت'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('account-kind-card')));
+    await tester.tap(find.byKey(const ValueKey('account-kind-card')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('card-kind-credit')));
+    await tester.tap(find.byKey(const ValueKey('card-kind-credit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'الاسم'), 'فيزا');
+    await tester.ensureVisible(find.byKey(const ValueKey('credit-limit')));
+    await tester.enterText(find.byKey(const ValueKey('credit-limit')), '20000');
+    await tester.enterText(find.byKey(const ValueKey('credit-owed')), '-5');
+    await _save(tester);
+    // A debt is never negative.
+    expect(api.paths, isNot(contains('wallet.createWallet')));
+    await tester.enterText(find.byKey(const ValueKey('credit-owed')), '3400');
+    await _save(tester);
+    expect(api.lastInput('wallet.createWallet'), {
+      'name': 'فيزا',
+      'provider': 'Visa',
+      'balanceKind': 'credit',
+      'creditLimit': '20000',
+      'owed': '3400',
+    });
+  });
+
   testWidgets('a wallet shows its balance, its month and its transactions', (
     tester,
   ) async {

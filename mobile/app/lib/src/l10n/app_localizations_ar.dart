@@ -6478,4 +6478,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get walletReviewFailed => 'ماقدرناش نحفظ. جرّب تاني.';
+
+  @override
+  String get iosSetupBankPage => 'إعدادات رسايل البنك';
 }

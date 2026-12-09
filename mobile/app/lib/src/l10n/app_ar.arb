@@ -3500,5 +3500,6 @@
   "walletMergeExplain": "عملياته وأرقامه هتنقل للحساب اللي تختاره، وهو هيتمسح. رصيد الحساب التاني بيفضل زي ما هو.",
   "walletMerged": "اتضم لـ {name}.",
   "@walletMerged": {"placeholders": {"name": {"type": "String"}}},
-  "walletReviewFailed": "ماقدرناش نحفظ. جرّب تاني."
+  "walletReviewFailed": "ماقدرناش نحفظ. جرّب تاني.",
+  "iosSetupBankPage": "إعدادات رسايل البنك"
 }

@@ -6535,4 +6535,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletReviewFailed => 'We couldn\'t save. Try again.';
+
+  @override
+  String get iosSetupBankPage => 'Bank messages settings';
 }

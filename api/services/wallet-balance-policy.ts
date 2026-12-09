@@ -5,8 +5,8 @@ import { CAPTURE_WALLET_KINDS, type CaptureWalletKind } from "../../contracts/ca
 import { getDb } from "../queries/connection";
 import type { LedgerOwner } from "./ledger-writer";
 
-export async function walletBalancePolicies(owner: LedgerOwner) {
-  const rows = await getDb().select({ value: captureMarkers.value }).from(captureMarkers).where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "wallet_kind")));
+export async function walletBalancePolicies(owner: LedgerOwner, reader: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
+  const rows = await reader.select({ value: captureMarkers.value }).from(captureMarkers).where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "wallet_kind")));
   const kinds = new Map<number, CaptureWalletKind>();
   const ambiguous = new Set<number>();
   const creditWalletIds = new Set<number>();

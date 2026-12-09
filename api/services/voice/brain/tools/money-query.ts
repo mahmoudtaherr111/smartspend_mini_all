@@ -645,7 +645,10 @@ async function answer(
           { label: "إجمالي الأرصدة المسجلة", value: wallets.totalBalance },
           ...wallets.wallets
             .slice(0, limit)
-            .map((wallet) => ({ label: wallet.name, value: wallet.balance })),
+            // A credit card that keeps its position says what it owes, never a negative balance (decision 0069).
+            .map((wallet) => wallet.creditMeaning === "owed"
+              ? { label: `${wallet.name} (عليه)`, value: Math.max(0, -wallet.balance) }
+              : { label: wallet.name, value: wallet.balance }),
         ],
         extra: wallets.walletCount ? { entered: ages } : {},
         coverage:

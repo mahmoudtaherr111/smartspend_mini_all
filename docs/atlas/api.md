@@ -514,7 +514,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `wallet.createWallet` | mutation | `authedProcedure` | yes | `capture_markers` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
+| `wallet.createWallet` | mutation | `authedProcedure` | yes | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | yes | `user_wallets` | `capture_markers`, `expenses`, `user_wallets` | `api/lib/capture/accounts-from-messages.ts`, `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts`, `api/services/financial-month.ts`, `api/services/ledger-semantics.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | yes | `expenses` | — | `api/services/ledger-bundles.ts`, `api/services/ledger-semantics.ts`, `contracts/ledger-movement.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |

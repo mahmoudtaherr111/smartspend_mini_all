@@ -218,7 +218,8 @@ export const captureAdminRouter = router({
   /**
    * Senders the catalog does not know yet (decision 0069), from the messages of the last 30 days: the sender id as the
    * phones gave it, how many messages and people, and when last. Accounts are made under these names until the
-   * admin adds the sender to a bank or wallet in the catalog. Sender ids only, never a message's text.
+   * admin adds the sender to a bank or wallet in the catalog. Sender ids only, never a message's text, and only those
+   * at least two people got: one person's sender could be a contact's name.
    */
   unknownSenders: adminProcedure.query(async () => {
     const sender = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${captureSignals.reading}, '$.sender'))`;
@@ -232,6 +233,7 @@ export const captureAdminRouter = router({
       .from(captureSignals)
       .where(and(isNull(captureSignals.sourceSlug), gte(captureSignals.receivedAt, new Date(Date.now() - 30 * 24 * 3600_000)), sql`${sender} IS NOT NULL`, sql`${sender} <> 'null'`))
       .groupBy(sender)
+      .having(sql`COUNT(DISTINCT CONCAT(${captureSignals.userType}, ':', ${captureSignals.userId})) >= 2`)
       .orderBy(sql`COUNT(*) DESC`)
       .limit(100);
     return rows.map((row) => ({ sender: row.sender, messages: Number(row.messages), people: Number(row.people), lastSeen: row.lastSeen }));

@@ -14,6 +14,7 @@ import '../../l10n/app_localizations.dart';
 import '../wallets/wallets_screen.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
+import 'capture_review_screen.dart';
 import 'ios_setup_pictures.dart';
 import 'ios_ui_labels.dart';
 
@@ -53,6 +54,20 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
   late final AppLifecycleListener _lifecycle;
 
   String? get _word => _index < _queue.length ? _queue[_index] : null;
+
+  /// Moves to [step] by the person's own tap: a return from Shortcuts no longer moves anything.
+  void _go(_Step step) => setState(() {
+    _awaitingReturn = false;
+    _step = step;
+  });
+
+  /// The words to set up for [word]: it, then the others picked with it earlier.
+  List<String> _queueFor(String word, DevicePreferences preferences) {
+    final picked = preferences.iosShortcutsPicked;
+    return picked.contains(word)
+        ? [word, ...picked.where((item) => item != word)]
+        : [word];
+  }
 
   @override
   void initState() {
@@ -94,7 +109,8 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
     if (widget.showDone) return _Step.done;
     final word = widget.word;
     if (word != null) {
-      _queue = [word];
+      // A word picked earlier goes on with the rest picked with it.
+      _queue = _queueFor(word, preferences);
       _index = 0;
       return _Step.add;
     }
@@ -138,7 +154,16 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
       ref
         ..invalidate(captureStatusProvider)
         ..invalidate(captureServerStatusProvider);
-      setState(() => _step = widget.word == null ? _Step.pick : _Step.add);
+      final word = widget.word;
+      if (word == null) {
+        _go(_Step.pick);
+      } else {
+        final preferences = await ref.read(preferencesStoreProvider).read();
+        if (!mounted) return;
+        _queue = _queueFor(word, preferences);
+        _index = 0;
+        _go(_Step.add);
+      }
     } on Object {
       if (mounted) showSmartSpendNotice(context, l10n.captureConnectFailed);
     } finally {
@@ -209,14 +234,20 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
     final server = ref.watch(captureServerStatusProvider).value;
     final preferences = ref.watch(devicePreferencesProvider).value;
     final shortcuts = ref.watch(iosShortcutsProvider);
-    if (status == null || preferences == null || !shortcuts.hasValue) {
+    final serverStatus = ref.watch(captureServerStatusProvider);
+    if (status == null ||
+        preferences == null ||
+        !shortcuts.hasValue ||
+        (_step == null && server == null)) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.iosSetupTitle)),
-        body: shortcuts.hasError
+        body: shortcuts.hasError || serverStatus.hasError
             ? ErrorState(
                 message: l10n.iosSetupLoadFailed,
                 retryLabel: l10n.retry,
-                onRetry: () => ref.invalidate(iosShortcutsProvider),
+                onRetry: () => ref
+                  ..invalidate(iosShortcutsProvider)
+                  ..invalidate(captureServerStatusProvider),
               )
             : const Center(child: CircularProgressIndicator()),
       );
@@ -279,7 +310,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           secondary: l10n.iosSetupAddAgain,
           onSecondary: () => _openLink(shortcut),
           tertiary: l10n.iosSetupAddedAlready,
-          onTertiary: () => setState(() => _step = _Step.turnOn),
+          onTertiary: () => _go(_Step.turnOn),
         ),
       ),
       _Step.turnOn => (
@@ -294,9 +325,9 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           primary: l10n.iosSetupOpenShortcuts,
           onPrimary: _openShortcuts,
           secondary: l10n.iosSetupTurnOnMissing,
-          onSecondary: () => setState(() => _step = _Step.add),
+          onSecondary: () => _go(_Step.add),
           tertiary: l10n.iosSetupTurnedOnAlready,
-          onTertiary: () => setState(() => _step = _Step.check),
+          onTertiary: () => _go(_Step.check),
         ),
       ),
       _Step.check => (
@@ -315,7 +346,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           primary: l10n.iosSetupCheckYes,
           onPrimary: _confirmed,
           secondary: l10n.iosSetupCheckNo,
-          onSecondary: () => setState(() => _step = _Step.turnOn),
+          onSecondary: () => _go(_Step.turnOn),
         ),
       ),
       _Step.done => (
@@ -324,7 +355,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           shortcuts: published,
           turnedOn: preferences.iosShortcutsTurnedOn,
           onAccounts: () => context.go(WalletsScreen.path),
-          onBanner: () => setState(() => _step = _Step.banner),
+          onBanner: () => _go(_Step.banner),
           onAnotherShape: () => setState(() {
             _picked.clear();
             _step = _Step.pick;
@@ -340,7 +371,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
         _Banner(labels: labels),
         _Actions(
           primary: l10n.iosSetupBannerOk,
-          onPrimary: () => setState(() => _step = _Step.done),
+          onPrimary: () => _go(_Step.done),
         ),
       ),
       _Step.manual => (const _Manual(), null),
@@ -756,6 +787,13 @@ class _Done extends StatelessWidget {
               tint: colors.mutedForeground,
               title: l10n.iosSetupBannerRow,
               onTap: onBanner,
+            ),
+            GroupedRow(
+              key: const ValueKey('ios-setup-bank-page'),
+              icon: Icons.tune_rounded,
+              tint: colors.mutedForeground,
+              title: l10n.iosSetupBankPage,
+              onTap: () => context.push(CaptureReviewScreen.path),
             ),
           ],
         ),

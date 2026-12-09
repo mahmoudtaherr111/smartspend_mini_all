@@ -97,6 +97,8 @@ export function chooseWallet(all: WalletForChoice[], message: MessageForChoice):
       const byDigits = one(wallets.filter((wallet) => holdsDigits(wallet, suffix)));
       if (byDigits) return byDigits;
     }
+    // Only InstaPay moves money from a bank account; a cash network's receipt (Fawry, Aman) is no bank's.
+    if (sourceSlug !== "instapay") return { walletId: null, ask: loose };
     const banks = wallets.filter((wallet) => wallet.bankLike);
     return one(banks) ?? { walletId: null, ask: loose };
   }

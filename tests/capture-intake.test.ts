@@ -725,6 +725,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       expect(answered.applied).toBe(1);
       const cash = (await walletsNow()).find((wallet) => wallet.name === "كاش");
       expect(cash).toBeDefined();
+      // Made from just before the first withdrawal, so that one raises it.
+      expect((await accounts.getWallets()).find((wallet) => wallet.id === cash!.id)).toMatchObject({ currentBalance: 2000 });
       await send(sms("signal-atm-02", "تم سحب 500 جم من ماكينة الصراف ببطاقتك رقم 1234", "CIB"));
       const rows = await ledger();
       expect(rows).toHaveLength(2);
@@ -733,14 +735,38 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
         expect(metadata.financial).toMatchObject({ counterWalletId: cash!.id, excluded: true });
         expect(metadata.capture.details.atmChoicePending ?? false).toBe(false);
       }
+      expect((await accounts.getWallets()).find((wallet) => wallet.id === cash!.id)).toMatchObject({ currentBalance: 2500 });
+    });
+
+    it("makes an account of a long account number under its last four digits", async () => {
+      // The reader keeps up to eight digits of an account number ("67890123" here).
+      await send(sms("signal-acct-01", "تم خصم 300.00 جم من حسابكم رقم 1234567890123 عند SHOP L", "CIB"));
+      const [made] = await walletsNow();
+      expect(made).toMatchObject({ lastFourDigits: "0123" });
+      expect(made.name).not.toContain("67890123");
+    });
+
+    it("keeps a credit card's debt unknown until it is given, and never turns a balance into one", async () => {
+      await send(sms("signal-ccu-01", "تم خصم EGP 100.00 من بطاقة الائتمان رقم 4821 عند SHOP Y.", "CIB"));
+      expect((await accounts.getWallets())[0]).toMatchObject({ balanceKind: "credit", owed: null, available: null });
+      const { insertId } = await accounts.createWallet({ name: "Old card", provider: "Visa", balance: "15000" });
+      await accounts.updateWallet({ id: Number(insertId), balanceKind: "credit" });
+      expect((await accounts.getWallets()).find((wallet) => wallet.id === Number(insertId))).toMatchObject({ creditPosition: false, available: 15000 });
     });
 
     it("joins one account into another: its rows, its digits, and the next messages of both cards", async () => {
       await send(purchase("signal-merge-01"));
       await send({ ...purchase("signal-merge-02"), text: "تم خصم EGP 50.00 من بطاقتك رقم 5678 عند SHOP X المتاح EGP 100.00" });
       const [into, from] = await walletsNow();
+      // A move from the one into the other becomes a move inside one account: no counter account of its own.
+      const [row] = (await ledger()).filter((entry) => entry.walletId === from.id);
+      await updateLedgerEntry(owner, row.id, { movementKind: "own_transfer", counterWalletId: into.id });
       await accounts.mergeWallet({ fromId: from.id, intoId: into.id });
       expect(await walletsNow()).toHaveLength(1);
+      const [moved] = await db.select().from(expenses).where(and(mine(expenses), eq(expenses.id, row.id)));
+      expect((moved.parsedMetadata as { financial?: { counterWalletId?: number } }).financial?.counterWalletId).toBeUndefined();
+      // Editing it afterwards works: its account is no longer its own counter account.
+      await updateLedgerEntry(owner, row.id, { description: "after merge" });
       expect((await ledger()).every((row) => row.walletId === into.id)).toBe(true);
       expect((await accounts.getWallets())[0]).toMatchObject({ extraDigits: ["5678"] });
       await send({ ...purchase("signal-merge-03"), text: "تم خصم EGP 70.00 من بطاقتك رقم 5678 عند SHOP M المتاح EGP 30.00" });

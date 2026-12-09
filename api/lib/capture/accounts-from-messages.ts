@@ -90,7 +90,8 @@ export async function createAccountFromMessage(
   key: MessageKey,
   found: { cardSuffix: string | null; accountSuffix: string | null; cardKind: CardKind | null },
 ): Promise<number> {
-  const digits = found.cardSuffix ?? found.accountSuffix;
+  // An account number may come with up to eight digits: the name and the match keep the last four.
+  const digits = (found.cardSuffix ?? found.accountSuffix)?.slice(-4) ?? null;
   const label = key.source ? key.source.nameAr : key.sender!;
   const name = (digits ? `${label} ••${digits}` : label).slice(0, 100);
   const [inserted] = await tx.insert(userWallets).values({
@@ -114,7 +115,8 @@ export async function createAccountFromMessage(
     sender: key.sourceSlug ? null : foldSender(key.sender),
     extraDigits: [],
     marked: false,
-    bankLike: kind === "bank" || kind === "debit",
+    // As `walletForChoice` sees it: a bank account or debit card, or any card of a bank that is not a credit card.
+    bankLike: kind === "bank" || kind === "debit" || (key.source?.kind === "bank" && kind !== "credit"),
   });
   return walletId;
 }

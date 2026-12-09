@@ -65,6 +65,9 @@ describe("which signals go on to the model", () => {
     expect(isPersonalSender("01001234567")).toBe(true);
     expect(isPersonalSender("19019")).toBe(false);
     expect(isPersonalSender("VF-Cash")).toBe(false);
+    // A contact's name an iPhone passes, and an iMessage from an e-mail address, are people (decision 0069).
+    expect(isPersonalSender("أحمد علي")).toBe(true);
+    expect(isPersonalSender("friend@example.com")).toBe(true);
   });
 });
 

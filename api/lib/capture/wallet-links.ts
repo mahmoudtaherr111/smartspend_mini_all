@@ -137,9 +137,10 @@ type Tx = Reader & Writer & Pick<ReturnType<typeof getDb>, "update">;
 
 /**
  * The person's cash kept by hand: the oldest account of the cash kind tied to no sender, no digits and no word.
- * With `make`, one named «كاش» is added when there is none.
+ * With `make`, one named «كاش» is added when there is none: zero from just before `since`, so every withdrawal from
+ * then on moves it (an account whose balance was never given is moved by nothing).
  */
-export async function cashAccountOf(tx: Tx, owner: CaptureOwner, make: boolean): Promise<number | null> {
+export async function cashAccountOf(tx: Tx, owner: CaptureOwner, make: boolean, since: Date = new Date()): Promise<number | null> {
   const wallets = await tx.select({ id: userWallets.id, source: userWallets.captureSourceSlug, digits: userWallets.lastFourDigits }).from(userWallets)
     .where(and(eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType))).orderBy(userWallets.id);
   const markers = await tx.select({ kind: captureMarkers.kind, value: captureMarkers.value }).from(captureMarkers).where(and(
@@ -151,7 +152,10 @@ export async function cashAccountOf(tx: Tx, owner: CaptureOwner, make: boolean):
   const found = wallets.find((wallet) => cash.has(wallet.id) && !wallet.source && !wallet.digits && !tied.has(wallet.id));
   if (found) return found.id;
   if (!make) return null;
-  const [inserted] = await tx.insert(userWallets).values({ userId: owner.userId, userType: owner.userType, name: "كاش", provider: "Cash" });
+  const [inserted] = await tx.insert(userWallets).values({
+    userId: owner.userId, userType: owner.userType, name: "كاش", provider: "Cash",
+    balance: "0.00", balanceObservedAt: new Date(since.getTime() - 1000), balanceSource: "user",
+  });
   const id = Number((inserted as { insertId?: number }).insertId);
   await tx.insert(captureMarkers).values({ userId: owner.userId, userType: owner.userType, kind: "wallet_kind", value: `${id}:cash` });
   return id;

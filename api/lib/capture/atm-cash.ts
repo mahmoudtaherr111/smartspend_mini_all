@@ -7,6 +7,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { expenses } from "../../../db/schema";
+import { financialMovement } from "../../../contracts/ledger-movement";
 import { getDb } from "../../queries/connection";
 import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
@@ -20,19 +21,23 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
   const result = await getDb().transaction(async (tx) => {
     await lockLedgerOwner(tx, owner, "NOT_FOUND");
     await setAtmCashSetting(tx, owner, on);
-    const cash = on ? await cashAccountOf(tx, owner, true) : null;
     const waiting = await tx.select().from(expenses).where(and(
       eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType),
       gte(expenses.date, new Date(Date.now() - WAITING_DAYS * 24 * 3600_000)),
       sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.details.atmChoicePending') = true`,
     )).limit(200);
+    const first = waiting.length ? new Date(Math.min(...waiting.map((row) => row.date.getTime()))) : new Date();
+    const cash = on ? await cashAccountOf(tx, owner, true, first) : null;
     let applied = 0;
     for (const row of waiting) {
-      if (cash && row.walletId !== cash) {
+      // Still a cash move with no other account: a row the person changed since keeps what they chose.
+      const financial = financialMovement(row);
+      if (cash && row.walletId !== cash && financial?.kind === "cash_transfer" && !financial.counterWalletId) {
         await updateLedgerEntryInTx(tx, owner, row.id, { counterWalletId: cash });
         applied++;
       }
-      const [fresh] = await tx.select({ parsedMetadata: expenses.parsedMetadata }).from(expenses).where(eq(expenses.id, row.id)).limit(1);
+      const [fresh] = await tx.select({ parsedMetadata: expenses.parsedMetadata }).from(expenses)
+        .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType))).limit(1);
       const metadata = (fresh?.parsedMetadata ?? {}) as Metadata;
       if (!metadata.capture) continue;
       await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, atmChoicePending: false } } } })

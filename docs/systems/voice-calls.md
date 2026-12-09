@@ -178,7 +178,8 @@ The tools reach the app through `api/services/voice/app-calls.ts#createVoiceAppC
 tRPC procedures as the user, so a spoken expense is parsed, saved and undone exactly like a typed one.
 
 Direct totals, comparisons, balances, budgets and goals are read exactly by default; `money_query exact`
-can explicitly select precision for a summary or breakdown. `transactions` with a merchant returns a
+can explicitly select precision for a summary or breakdown. A credit card that keeps its position is read as what it
+owes («عليه»), never as a negative balance (decision 0069). `transactions` with a merchant returns a
 filtered list plus `whole_period_spent` over that period, separate from individual displayed row amounts.
 Only `latest: true` or an amount lookup selects a single latest match with the default 90-day lookback;
 ordinary lists default to the current salary cycle. Coach draft fields are declared structurally in the

@@ -71,8 +71,13 @@ async function writeWalletFacts(
     // A card that becomes a credit card now, or whose debt is given now, keeps its position; one that was already a
     // credit card keeps whatever its balance meant until its debt is given.
     const wasCredit = before?.value === `${walletId}:credit`;
+    const owedGiven = input.owed !== undefined && input.owed.trim() !== "";
+    // A balance already there meant the money (or the credit) available: it is no debt until the debt is given.
+    const [row] = await tx.select({ balance: userWallets.balance }).from(userWallets)
+      .where(and(eq(userWallets.id, walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
+    const holdsBalance = Number(row?.balance ?? 0) !== 0;
     if (input.balanceKind !== "credit") await setCreditPosition(tx, owner, walletId, false);
-    else if (!wasCredit || (input.owed !== undefined && input.owed.trim() !== "")) await setCreditPosition(tx, owner, walletId, true);
+    else if (owedGiven || (!wasCredit && !holdsBalance)) await setCreditPosition(tx, owner, walletId, true);
   } else if (input.owed !== undefined && input.owed.trim() !== "") {
     await setCreditPosition(tx, owner, walletId, true);
   }
@@ -85,9 +90,9 @@ async function writeWalletFacts(
   }
 }
 
-/** A credit card's figures for the app: owed and available, when they can be told. */
-function creditFigures(kind: string, links: WalletLinks | undefined, now: number | null) {
-  if (kind !== "credit") return { owed: null, available: null };
+/** A credit card's figures for the app: owed and available, when they can be told (a balance was ever given). */
+function creditFigures(kind: string, links: WalletLinks | undefined, now: number | null, known: boolean) {
+  if (kind !== "credit" || !known) return { owed: null, available: null };
   const limit = links?.limit ?? null;
   if (links?.creditPosition) {
     if (now === null) return { owed: null, available: null };
@@ -155,7 +160,7 @@ export const walletRouter = router({
         fromMessages: link?.auto ?? null,
         creditLimit: link?.limit ?? null,
         creditPosition: link?.creditPosition ?? false,
-        ...creditFigures(balanceKind, link, currentBalance),
+        ...creditFigures(balanceKind, link, currentBalance, !!row.balanceObservedAt || Number(row.balance) !== 0),
       };
     });
   }),
@@ -398,6 +403,8 @@ export const walletRouter = router({
         // A move between the two is now inside one account: it keeps no counter account.
         await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` })
           .where(and(mineRows, sql`${counterWalletSql} = ${from.id}`, eq(expenses.walletId, into.id)));
+        await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` })
+          .where(and(mineRows, sql`${counterWalletSql} = ${into.id}`, eq(expenses.walletId, from.id)));
         await tx.update(expenses).set({ parsedMetadata: sql`JSON_SET(${expenses.parsedMetadata}, '$.financial.counterWalletId', ${into.id})` })
           .where(and(mineRows, sql`${counterWalletSql} = ${from.id}`));
         await tx.update(expenses).set({ walletId: into.id }).where(and(mineRows, eq(expenses.walletId, from.id)));

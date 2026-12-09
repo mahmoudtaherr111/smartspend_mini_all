@@ -214,7 +214,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   business in their key, so personal and business results never share an entry.
 - Wallet balances (`getWalletSummary`) are each card's balance now, the last known one moved by the transactions
   after it (`walletBalancesNow`, the same number the app shows, decision 0067), and carry the day that known balance
-  was entered and by what (`observedDay`, `source`), null for balances saved before that was kept.
+  was entered and by what (`observedDay`, `source`), null for balances saved before that was kept. A credit card's
+  fact says what its balance means (`creditMeaning`): `owed=` for a card that keeps its position (decision 0069),
+  `available_credit=` for an older one; it never enters the total.
 - Every filter applies to the whole period before a list is cut: `getFinanceTransactions` filters by type, category,
   an amount (within half a pound, a refund by its size) and a text (its description, words, shop and category)
   before `limit`, and says `partial` when the period held more than `ROW_LIMIT` entries. `getTextSpendingTotal` sums

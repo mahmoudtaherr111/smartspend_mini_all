@@ -11317,6 +11317,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ماقدرناش نحفظ. جرّب تاني.'**
   String get walletReviewFailed;
+
+  /// No description provided for @iosSetupBankPage.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعدادات رسايل البنك'**
+  String get iosSetupBankPage;
 }
 
 class _AppLocalizationsDelegate

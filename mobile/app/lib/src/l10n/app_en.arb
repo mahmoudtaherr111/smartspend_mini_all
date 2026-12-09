@@ -2035,5 +2035,6 @@
   "walletMergeExplain": "Its transactions and digits move to the account you pick, and it is deleted. The other account's balance stays as it is.",
   "walletMerged": "Joined to {name}.",
   "@walletMerged": {"placeholders": {"name": {"type": "String"}}},
-  "walletReviewFailed": "We couldn't save. Try again."
+  "walletReviewFailed": "We couldn't save. Try again.",
+  "iosSetupBankPage": "Bank messages settings"
 }

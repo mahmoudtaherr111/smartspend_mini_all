@@ -29,6 +29,7 @@ import { invalidateFinanceUserCache } from "./finance-semantic-layer";
 import { normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
 import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
 import { sameDigits } from "../lib/capture/wallet-choice";
+import { getCaptureCatalog } from "../lib/capture/catalog";
 import { getSystemSettings } from "../lib/settings-cache";
 import { rememberIdentityContact } from "../lib/capture/identity-links";
 import { CATEGORIES } from "../../contracts/categories";
@@ -179,7 +180,8 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   // Money taken out of a machine lands in the person's cash, when they asked for it (decision 0069): the row moves
   // between the card or account and their cash account, out of the totals either way.
   if (financialEnabled && normalized.some((entry) => withdrawalWithoutCash(entry))) {
-    const cash = await atmCashSetting(owner, tx) ? await cashAccountOf(tx, owner, true) : null;
+    const first = new Date(Math.min(...normalized.filter(withdrawalWithoutCash).map((entry) => new Date(entry.date).getTime())));
+    const cash = await atmCashSetting(owner, tx) ? await cashAccountOf(tx, owner, true, first) : null;
     if (cash) {
       for (const entry of normalized) {
         if (!withdrawalWithoutCash(entry) || entry.walletId === cash) continue;
@@ -495,9 +497,15 @@ function withdrawalWithoutCash(entry: { parsedMetadata?: unknown }): boolean {
  * account of the same wallet (a debit card on its account, a renewed card).
  */
 async function teachWalletSource(tx: LedgerTx, owner: LedgerOwner, walletId: number, capture: { source?: unknown; details?: Record<string, unknown> }): Promise<void> {
-  const source = typeof capture.source === "string" && /^[a-z0-9_-]{1,60}$/.test(capture.source) ? capture.source : null;
-  const sender = !source && typeof capture.details?.sender === "string" ? capture.details.sender : null;
-  const digits = [capture.details?.cardSuffix, capture.details?.accountSuffix].find((value): value is string => typeof value === "string" && /^\d{3,4}$/.test(value)) ?? null;
+  const named = typeof capture.source === "string" && /^[a-z0-9_-]{1,60}$/.test(capture.source) ? capture.source : null;
+  // A way to pay (InstaPay, Fawry) is never an account's sender: the account learns only the digits.
+  const rail = named ? (await getCaptureCatalog()).sources.find((item) => item.slug === named)?.kind === "payment_network" : false;
+  const source = rail ? null : named;
+  const sender = !named && typeof capture.details?.sender === "string" ? capture.details.sender : null;
+  // An account number may come with up to eight digits; accounts keep the last four.
+  const digits = [capture.details?.cardSuffix, capture.details?.accountSuffix]
+    .map((value) => (typeof value === "string" ? value.slice(-4) : null))
+    .find((value): value is string => !!value && /^\d{3,4}$/.test(value)) ?? null;
   const own = and(eq(userWallets.id, walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType));
   const [wallet] = await tx.select({ source: userWallets.captureSourceSlug, digits: userWallets.lastFourDigits }).from(userWallets).where(own).limit(1);
   if (!wallet) return;

@@ -57,6 +57,8 @@ describe("accounts made from messages (decision 0069)", () => {
     const wallets = [wallet(1, null, null, { sender: foldSender("Orange Cash") })];
     expect(chooseWallet(wallets, msg(null, null, { sender: "ORANGE-CASH" }))).toEqual({ walletId: 1, ask: false });
     expect(chooseWallet(wallets, msg(null, null, { sender: "We Pay", mayCreate: true }))).toEqual({ walletId: null, ask: false, create: true });
+    // Once the admin adds that sender to the catalog, its account still gets its messages.
+    expect(chooseWallet(wallets, msg("orange_cash", null, { sender: "Orange Cash", mayCreate: true }))).toEqual({ walletId: 1, ask: false });
   });
 
   it("asks before giving a card's digits to an account of that bank that has none, never guesses", () => {
@@ -87,5 +89,7 @@ describe("accounts made from messages (decision 0069)", () => {
     expect(chooseWallet([], msg("instapay", null, { rail: true, mayCreate: true }))).toEqual({ walletId: null, ask: false });
     // An InstaPay account made before keeps its messages.
     expect(chooseWallet([wallet(3, null, "instapay"), bank], msg("instapay", null, { rail: true }))).toEqual({ walletId: 3, ask: false });
+    // A cash network's receipt (Fawry, Aman) is no bank's: it never lands on the bank account.
+    expect(chooseWallet([bank], msg("fawry", null, { rail: true }))).toEqual({ walletId: null, ask: false });
   });
 });

@@ -52,7 +52,7 @@ import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
 import { captureJobOutcome } from "./activity";
 import { chooseWallet, foldSender, type WalletForChoice } from "./wallet-choice";
-import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, messageKeyOf, type CardKind } from "./accounts-from-messages";
+import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, looksLikeSenderId, messageKeyOf, type CardKind } from "./accounts-from-messages";
 import { atmCashSetting, balanceFromMessage, walletLinksOf } from "./wallet-links";
 import { walletBalancePolicies } from "../../services/wallet-balance-policy";
 import { isSelf, proposeOwnPair } from "./own-pairs";
@@ -96,6 +96,8 @@ export function isPersonalSender(sender: string | null | undefined): boolean {
   // A sender id is Latin letters and digits (an SMS network carries no other); Arabic letters are a contact's name,
   // which an iPhone's shortcut hands over for a saved contact.
   if (/[\u0600-\u06FF]/u.test(sender)) return true;
+  // An iMessage may come from an e-mail address: a person, never a bank.
+  if (sender.includes("@")) return true;
   const digits = sender.replace(/[\s\-()+]/g, "");
   if (!/^\d+$/.test(digits)) return false;
   return digits.length >= 8;
@@ -199,7 +201,8 @@ export function newSignalReading(source: CaptureSource | null, receivedAt: Date,
     missing: [],
     sourceSlug: source?.slug ?? null,
     sourceName: source ? { ar: source.nameAr, en: source.nameEn } : null,
-    sender: sender && !isPersonalSender(sender) ? sender.slice(0, 40) : null,
+    // Kept only as a bank's or wallet's id: one the catalog knows, or one shaped like a sender id (never a contact).
+    sender: sender && !isPersonalSender(sender) && (source || looksLikeSenderId(sender)) ? sender.slice(0, 40) : null,
     referenceHmac: null,
     readBy: "model",
   };
@@ -725,7 +728,7 @@ async function freshWallets(tx: LedgerTx, run: IntakeRun): Promise<void> {
     .from(userWallets).where(and(eq(userWallets.userId, run.device.userId), eq(userWallets.userType, run.device.userType)));
   const marks = await walletMarksOf(run.device, tx);
   const links = await walletLinksOf(run.device, tx);
-  const { kinds } = await walletBalancePolicies(run.device);
+  const { kinds } = await walletBalancePolicies(run.device, tx);
   run.marks = marks;
   run.declined = await declinedAccountKeys(tx, run.device);
   run.wallets.splice(0, run.wallets.length, ...rows.map((wallet) => walletForChoice(wallet, run.catalog, marks, links, kinds)));
@@ -764,7 +767,8 @@ function messageForChoice(run: IntakeRun, sourceSlug: string | null, reading: Si
     key,
     message: {
       sourceSlug,
-      sender: key.sourceSlug ? null : key.sender,
+      // Both keys: an account made under a sender the admin later added to the catalog keeps its messages.
+      sender: key.sender,
       suffix,
       markedWalletId: reading.markedWalletId ?? null,
       rail: key.rail,

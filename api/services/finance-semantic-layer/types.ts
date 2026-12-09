@@ -159,6 +159,8 @@ export interface FinanceWalletSummary {
     balance: number;
       balanceKind?: string;
       cashBalanceIncluded?: boolean;
+      /** A credit card's balance: what it owes, negated (decision 0069), or the credit still available (older ones). */
+      creditMeaning?: "owed" | "available" | null;
     lastFourDigits?: string | null;
     /** The Cairo day the balance was last given; null when it was saved before this was kept (unknown age). */
     observedDay: string | null;

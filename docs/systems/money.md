@@ -152,14 +152,16 @@ it, and it is said so, never taken for today's.
 
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
-(`creditLimit`) and what it owes (`owed`, kept as the balance negated with `credit_position`). Last digits are 3 or 4.
+(`creditLimit`) and what it owes (`owed`, kept as the balance negated with `credit_position`). A card that already
+held a balance keeps its old meaning (the credit available) until its debt is given. Last digits are 3 or 4.
 `wallet.getWallets` adds `captureSender`, `extraDigits`, `fromMessages` (`new` for an account made from messages until
-`wallet.reviewWallet`, then `seen`), `creditLimit`, `creditPosition`, and a credit card's `owed` and `available`.
+`wallet.reviewWallet`, then `seen`), `creditLimit`, `creditPosition`, and a credit card's `owed` and `available`
+(null until a balance was ever given).
 `wallet.mergeWallet` joins one account into another: its rows, counter links, capture events, digits, sender and word
-move, and it is deleted. `wallet.seenDigits` lists the last digits seen in one source's messages in 90 days, with the
+move, a move between the two loses its counter account, and it is deleted. `wallet.seenDigits` lists the last digits seen in one source's messages in 90 days, with the
 account holding each. Deleting an account made from messages remembers it (`no_wallet`) so it is not made again. The
 ledger writer gives a cash withdrawal or deposit the person's cash account as its counter account when they chose
-so (`atm_cash`). The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
+so (`atm_cash`); a cash account made for it starts at zero from just before the first withdrawal. The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
 account, a mobile wallet), then its sender, digits and word, and a credit card's limit and debt. A debit card at a
 bank whose account is kept may join it. The mobile list groups cash, banks and cards, and mobile wallets. The account
 page reviews an account made from messages, joins one into another, and shows a credit card's debt and what is

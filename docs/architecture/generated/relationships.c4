@@ -492,6 +492,7 @@ model {
   smartspend.api.modules.coaching -[writes]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.database -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.database -[uses]-> smartspend.mysql
+  smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.platform
@@ -567,6 +568,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.voice_usage
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.finance-semantic-layer
@@ -1541,6 +1543,7 @@ model {
   smartspend.api.trpc.voice.listCalls -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.trpc.voice.startCall -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.wallet.createWallet -[reads]-> smartspend.mysql.capture_markers
+  smartspend.api.trpc.wallet.createWallet -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.ledger

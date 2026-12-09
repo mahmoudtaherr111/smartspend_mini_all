@@ -261,13 +261,19 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
           lastFour.isNotEmpty && !RegExp(r'^\d{3,4}$').hasMatch(lastFour)
           ? l10n.walletLastFourInvalid
           : null;
-      _balanceError =
-          [balanceText, limitText, owedText].any(
-            (text) =>
-                text.isNotEmpty && parseAmount(text, signed: true) == null,
-          )
-          ? l10n.walletBalanceInvalid
-          : null;
+      // Only what is shown is checked: a credit card's limit and debt (never negative), else the balance.
+      _balanceError = _credit
+          ? ([limitText, owedText].any(
+                  (text) =>
+                      text.isNotEmpty &&
+                      ((parseAmount(text, signed: true) ?? -1) < 0),
+                )
+                ? l10n.walletBalanceInvalid
+                : null)
+          : (balanceText.isNotEmpty &&
+                    parseAmount(balanceText, signed: true) == null
+                ? l10n.walletBalanceInvalid
+                : null);
       _error = null;
     });
     if (_nameError != null || _lastFourError != null || _balanceError != null) {
@@ -315,7 +321,13 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
               ? walletKindForSource(source)
               : null,
           sourceSlug: sourceChanged ? (source ?? '') : null,
-          mark: mark != _initialMark ? mark : null,
+          // Cash kept by hand has no messages: its word and extra digits go with them.
+          mark: !_hasMessages
+              ? (_initialMark.isNotEmpty ? '' : null)
+              : (mark != _initialMark ? mark : null),
+          extraDigits: !_hasMessages && wallet.extraDigits.isNotEmpty
+              ? const []
+              : null,
           balanceKind: balanceKind,
           creditLimit: _credit && limitText != _initialLimit
               ? (amount(limitText) ?? '')
