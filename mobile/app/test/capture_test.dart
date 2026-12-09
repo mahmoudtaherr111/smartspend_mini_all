@@ -732,11 +732,11 @@ void iPhoneShortcutTests() {
         await tester.pumpAndSettle();
 
         // Connected already: straight to the shapes, with a real example per published word.
-        expect(find.text('رسايل بنكك شكلها إزاي؟'), findsOneWidget);
-        expect(find.text('كروت بالعربي وإنستاباي'), findsOneWidget);
+        expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsOneWidget);
+        expect(find.text('رسايل فيها «جم»'), findsOneWidget);
         // A word with no published link is not offered as a broken step.
         expect(find.byKey(const ValueKey('shape-ج.م')), findsNothing);
-        expect(find.text('اختار شكل واحد على الأقل'), findsOneWidget);
+        expect(find.text('اختار كلمة واحدة على الأقل'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('shape-جم')));
         await tester.pumpAndSettle();
@@ -769,7 +769,7 @@ void iPhoneShortcutTests() {
 
       expect(find.text('رسايل البنك شغّالة'), findsOneWidget);
       expect(find.text('سجّل مصاريف البنك لوحدها'), findsNothing);
-      expect(find.text('رسايل بنكك شكلها إزاي؟'), findsNothing);
+      expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsNothing);
     });
 
     testWidgets('keeps the manual steps before iOS 27', (tester) async {
@@ -782,7 +782,7 @@ void iPhoneShortcutTests() {
       await tester.pumpAndSettle();
 
       expect(find.text('إعداد اختصارات آيفون'), findsOneWidget);
-      expect(find.text('رسايل بنكك شكلها إزاي؟'), findsNothing);
+      expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsNothing);
     });
   });
 }

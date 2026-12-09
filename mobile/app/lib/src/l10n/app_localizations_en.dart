@@ -5992,6 +5992,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'You can export a copy of all your data or permanently delete your account anytime under Law 151 of 2020.';
 
   @override
+  String get dataStoredSectionBankBody =>
+      'If you turn on bank messages, we read messages from banks and wallets only: codes and messages from people\'s numbers are not read. Phone, card and account numbers are hidden before the AI reads a message. You can undo any recorded transaction, or stop recording and delete its data from the bank messages settings.';
+
+  @override
+  String get dataStoredSectionBankTitle => 'Bank messages';
+
+  @override
   String get manualRecordTypeInvestment => 'Investment';
 
   @override
@@ -6089,48 +6096,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosSetupConsentBody =>
-      'Bank messages will reach SmartSpend and be recorded on their own. This is exactly what happens to them:';
-
-  @override
-  String get iosSetupPromiseBanksTitle => 'Bank and wallet messages only';
-
-  @override
-  String get iosSetupPromiseBanksBody =>
-      'Codes and messages from people\'s numbers are not read.';
-
-  @override
-  String get iosSetupPromiseNumbersTitle => 'Your numbers are hidden first';
-
-  @override
-  String get iosSetupPromiseNumbersBody =>
-      'Phone, card and account numbers are hidden before the AI reads the message.';
-
-  @override
-  String get iosSetupPromiseUndoTitle => 'Everything can be undone';
-
-  @override
-  String get iosSetupPromiseUndoBody =>
-      'You can undo any transaction, and stop all of this and delete its data from settings.';
+      'Bank and wallet messages you get will be sent to SmartSpend and recorded on their own. You can stop this and delete its data at any time.';
 
   @override
   String get iosSetupConsentAgree => 'I agree, let\'s go';
 
   @override
-  String get iosSetupConsentDetails => 'Read the full details';
+  String get iosSetupConsentDetails => 'How we handle your messages';
 
   @override
-  String get iosSetupPickTitle => 'What do your bank\'s messages look like?';
+  String get iosSetupPickTitle => 'Which word do your messages use?';
 
   @override
   String get iosSetupPickBody =>
-      'Tap the message that looks like yours. A bank and a wallet? Pick both.';
+      'Open your bank and wallet messages and look at the word next to the amount. Pick every word you find: each word has its own shortcut.';
 
   @override
   String get iosSetupPickUnsure =>
-      'Not sure? Pick the closest one; you can add another later.';
+      'A bank or wallet may write any of these words, in Arabic or English. What matters is the word itself.';
 
   @override
-  String get iosSetupPickNone => 'Pick at least one';
+  String get iosSetupPickNone => 'Pick at least one word';
 
   @override
   String iosSetupPickContinue(int count) {
@@ -6172,7 +6158,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosSetupTurnOnBody =>
-      'iPhone adds it switched off, to be safe. Three taps in Shortcuts and you\'re done:';
+      'Three taps left in Shortcuts so it runs on its own:';
 
   @override
   String iosSetupTapEdit(String name, String edit) {
@@ -6273,39 +6259,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get iosSetupBannerWarning =>
-      'Every Shortcuts notification goes away. SmartSpend\'s notifications with the amount still reach you.';
-
-  @override
   String get iosSetupBannerOk => 'Got it';
 
   @override
-  String get iosShapeGm => 'Arabic card messages and InstaPay';
-
-  @override
-  String get iosShapeGmExample =>
-      'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور';
-
-  @override
-  String get iosShapeEgp => 'Card messages in English';
+  String get iosShapeGmExample => 'تم خصم 320.50 جم من حسابك لدى كارفور';
 
   @override
   String get iosShapeEgpExample =>
-      'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG';
+      'EGP 320.50 was deducted from your account at CARREFOUR';
 
   @override
-  String get iosShapeGeneh => 'Vodafone Cash, wallets and bills';
+  String get iosShapeGenehExample => 'تم خصم 320.50 جنيه من حسابك لدى كارفور';
 
   @override
-  String get iosShapeGenehExample =>
-      'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه';
-
-  @override
-  String get iosShapeGdotM => 'A few banks write it with a dot';
-
-  @override
-  String get iosShapeGdotMExample =>
-      'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م';
+  String get iosShapeGdotMExample => 'تم خصم 320.50 ج.م من حسابك لدى كارفور';
 
   @override
   String get iosShapeCommon => 'Common';

@@ -54,6 +54,11 @@ class DataStoredScreen extends StatelessWidget {
               body: l10n.dataStoredSectionPhoneBody,
             ),
             _Item(
+              icon: Icons.sms_outlined,
+              title: l10n.dataStoredSectionBankTitle,
+              body: l10n.dataStoredSectionBankBody,
+            ),
+            _Item(
               icon: Icons.verified_user_outlined,
               title: l10n.dataStoredSectionDeleteTitle,
               body: l10n.dataStoredSectionDeleteBody,

@@ -10418,6 +10418,18 @@ abstract class AppLocalizations {
   /// **'تقدر تنزّل نسخة من كل بياناتك أو تمسح حسابك نهائيًا في أي وقت وفقًا لقانون حماية البيانات 151 لسنة 2020.'**
   String get dataStoredSectionDeleteBody;
 
+  /// No description provided for @dataStoredSectionBankBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو شغّلت تسجيل رسايل البنك، بنقرا رسايل البنوك والمحافظ بس: الأكواد والرسايل من أرقام أشخاص مابتتقراش. أرقام التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة. وتقدر تلغي أي عملية اتسجلت، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.'**
+  String get dataStoredSectionBankBody;
+
+  /// No description provided for @dataStoredSectionBankTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك'**
+  String get dataStoredSectionBankTitle;
+
   /// No description provided for @manualRecordTypeInvestment.
   ///
   /// In ar, this message translates to:
@@ -10583,44 +10595,8 @@ abstract class AppLocalizations {
   /// No description provided for @iosSetupConsentBody.
   ///
   /// In ar, this message translates to:
-  /// **'رسايل البنك هتوصل لـ SmartSpend وتتسجل لوحدها. ده اللي بيحصل فيها بالظبط:'**
+  /// **'رسايل البنوك والمحافظ اللي بتوصلك هتتبعت لـ SmartSpend عشان تتسجل لوحدها. تقدر توقف ده وتمسح بياناته في أي وقت.'**
   String get iosSetupConsentBody;
-
-  /// No description provided for @iosSetupPromiseBanksTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'رسايل البنوك والمحافظ بس'**
-  String get iosSetupPromiseBanksTitle;
-
-  /// No description provided for @iosSetupPromiseBanksBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'الأكواد والرسايل من أرقام أشخاص مابتتقراش.'**
-  String get iosSetupPromiseBanksBody;
-
-  /// No description provided for @iosSetupPromiseNumbersTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'أرقامك بتتخفي الأول'**
-  String get iosSetupPromiseNumbersTitle;
-
-  /// No description provided for @iosSetupPromiseNumbersBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة.'**
-  String get iosSetupPromiseNumbersBody;
-
-  /// No description provided for @iosSetupPromiseUndoTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'كل حاجة ليها رجوع'**
-  String get iosSetupPromiseUndoTitle;
-
-  /// No description provided for @iosSetupPromiseUndoBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'أي عملية تقدر تلغيها، وتوقف كل ده وتمسح بياناته من الإعدادات.'**
-  String get iosSetupPromiseUndoBody;
 
   /// No description provided for @iosSetupConsentAgree.
   ///
@@ -10631,31 +10607,31 @@ abstract class AppLocalizations {
   /// No description provided for @iosSetupConsentDetails.
   ///
   /// In ar, this message translates to:
-  /// **'اقرا التفاصيل كاملة'**
+  /// **'إزاي بنتعامل مع رسايلك'**
   String get iosSetupConsentDetails;
 
   /// No description provided for @iosSetupPickTitle.
   ///
   /// In ar, this message translates to:
-  /// **'رسايل بنكك شكلها إزاي؟'**
+  /// **'رسايلك مكتوب فيها أنهي كلمة؟'**
   String get iosSetupPickTitle;
 
   /// No description provided for @iosSetupPickBody.
   ///
   /// In ar, this message translates to:
-  /// **'دوس على الرسالة اللي شبه رسايلك. عندك بنك ومحفظة؟ اختار الاتنين.'**
+  /// **'افتح رسايل بنكك ومحفظتك، وبص على الكلمة اللي جنب المبلغ. اختار كل كلمة بتلاقيها: كل كلمة ليها اختصار.'**
   String get iosSetupPickBody;
 
   /// No description provided for @iosSetupPickUnsure.
   ///
   /// In ar, this message translates to:
-  /// **'مش متأكد؟ اختار الأقرب، وتقدر تضيف شكل تاني بعدين.'**
+  /// **'البنك أو المحفظة ممكن يكتب أي كلمة منهم، بالعربي أو بالإنجليزي. المهم الكلمة نفسها.'**
   String get iosSetupPickUnsure;
 
   /// No description provided for @iosSetupPickNone.
   ///
   /// In ar, this message translates to:
-  /// **'اختار شكل واحد على الأقل'**
+  /// **'اختار كلمة واحدة على الأقل'**
   String get iosSetupPickNone;
 
   /// No description provided for @iosSetupPickContinue.
@@ -10709,7 +10685,7 @@ abstract class AppLocalizations {
   /// No description provided for @iosSetupTurnOnBody.
   ///
   /// In ar, this message translates to:
-  /// **'الآيفون بيضيفه مقفول عشان الأمان. 3 لمسات في تطبيق الاختصارات وتخلص:'**
+  /// **'فاضل 3 لمسات في تطبيق الاختصارات عشان يشتغل لوحده:'**
   String get iosSetupTurnOnBody;
 
   /// No description provided for @iosSetupTapEdit.
@@ -10868,64 +10844,34 @@ abstract class AppLocalizations {
   /// **'اقفل {notifications}'**
   String iosSetupBannerStepOff(String notifications);
 
-  /// No description provided for @iosSetupBannerWarning.
-  ///
-  /// In ar, this message translates to:
-  /// **'أي إشعار من تطبيق الاختصارات هيختفي. إشعارات SmartSpend بالمبلغ هتفضل توصلك عادي.'**
-  String get iosSetupBannerWarning;
-
   /// No description provided for @iosSetupBannerOk.
   ///
   /// In ar, this message translates to:
   /// **'فهمت'**
   String get iosSetupBannerOk;
 
-  /// No description provided for @iosShapeGm.
-  ///
-  /// In ar, this message translates to:
-  /// **'كروت بالعربي وإنستاباي'**
-  String get iosShapeGm;
-
   /// No description provided for @iosShapeGmExample.
   ///
   /// In ar, this message translates to:
-  /// **'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور'**
+  /// **'تم خصم 320.50 جم من حسابك لدى كارفور'**
   String get iosShapeGmExample;
-
-  /// No description provided for @iosShapeEgp.
-  ///
-  /// In ar, this message translates to:
-  /// **'كروت برسايل إنجليزي'**
-  String get iosShapeEgp;
 
   /// No description provided for @iosShapeEgpExample.
   ///
   /// In ar, this message translates to:
-  /// **'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG'**
+  /// **'EGP 320.50 was deducted from your account at CARREFOUR'**
   String get iosShapeEgpExample;
-
-  /// No description provided for @iosShapeGeneh.
-  ///
-  /// In ar, this message translates to:
-  /// **'فودافون كاش والمحافظ والفواتير'**
-  String get iosShapeGeneh;
 
   /// No description provided for @iosShapeGenehExample.
   ///
   /// In ar, this message translates to:
-  /// **'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه'**
+  /// **'تم خصم 320.50 جنيه من حسابك لدى كارفور'**
   String get iosShapeGenehExample;
-
-  /// No description provided for @iosShapeGdotM.
-  ///
-  /// In ar, this message translates to:
-  /// **'بنوك قليلة بتكتبها بنقطة'**
-  String get iosShapeGdotM;
 
   /// No description provided for @iosShapeGdotMExample.
   ///
   /// In ar, this message translates to:
-  /// **'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م'**
+  /// **'تم خصم 320.50 ج.م من حسابك لدى كارفور'**
   String get iosShapeGdotMExample;
 
   /// No description provided for @iosShapeCommon.

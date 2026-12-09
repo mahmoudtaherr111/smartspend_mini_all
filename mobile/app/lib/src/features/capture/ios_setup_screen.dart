@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../infrastructure/data_stored_screen.dart';
 import '../wallets/wallets_screen.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
@@ -274,7 +275,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           onPrimary: _consent,
           busy: _busy,
           secondary: l10n.iosSetupConsentDetails,
-          onSecondary: () => _showConsentText(context, server),
+          onSecondary: () => context.push(DataStoredScreen.path),
         ),
       ),
       _Step.pick => (
@@ -411,33 +412,6 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
   }
 }
 
-/// The whole consent text, one tap from the short version.
-Future<void> _showConsentText(
-  BuildContext context,
-  CaptureServerStatus? server,
-) {
-  final l10n = AppLocalizations.of(context);
-  return showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(l10n.captureConsentTitle),
-      content: SingleChildScrollView(
-        child: Text(
-          server?.automatic == false
-              ? l10n.captureConsentBody
-              : l10n.captureAutomaticConsentBody,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(l10n.iosSetupClose),
-        ),
-      ],
-    ),
-  );
-}
-
 /// Four steps: shapes, add, turn on, check.
 class _Progress extends StatelessWidget {
   const _Progress({required this.step});
@@ -530,63 +504,34 @@ class _Consent extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodyMedium?.copyWith(
-      color: context.smartSpendColors.mutedForeground,
-    );
-    Widget promise(IconData icon, String title, String body) => Padding(
-      padding: const EdgeInsets.only(bottom: SmartSpendSpacing.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: context.smartSpendColors.accent),
-          const SizedBox(width: SmartSpendSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: textTheme.titleSmall),
-                Text(body, style: muted),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.iosSetupConsentTitle, style: textTheme.headlineSmall),
         const SizedBox(height: SmartSpendSpacing.sm),
-        Text(l10n.iosSetupConsentBody, style: muted),
-        const SizedBox(height: SmartSpendSpacing.xl),
-        promise(
-          Icons.sms_outlined,
-          l10n.iosSetupPromiseBanksTitle,
-          l10n.iosSetupPromiseBanksBody,
-        ),
-        promise(
-          Icons.credit_card_off_outlined,
-          l10n.iosSetupPromiseNumbersTitle,
-          l10n.iosSetupPromiseNumbersBody,
-        ),
-        promise(
-          Icons.undo_rounded,
-          l10n.iosSetupPromiseUndoTitle,
-          l10n.iosSetupPromiseUndoBody,
+        Text(
+          l10n.iosSetupConsentBody,
+          style: textTheme.bodyLarge?.copyWith(
+            color: context.smartSpendColors.mutedForeground,
+          ),
         ),
       ],
     );
   }
 }
 
-/// A word's example: what kind of messages it catches, and a message of that kind with the word marked.
-(String, String) shapeOf(AppLocalizations l10n, String word) => switch (word) {
-  'جم' => (l10n.iosShapeGm, l10n.iosShapeGmExample),
-  'EGP' => (l10n.iosShapeEgp, l10n.iosShapeEgpExample),
-  'جنيه' => (l10n.iosShapeGeneh, l10n.iosShapeGenehExample),
-  'ج.م' => (l10n.iosShapeGdotM, l10n.iosShapeGdotMExample),
-  _ => (l10n.iosShortcutWord(word), l10n.iosShortcutExample(word)),
-};
+/// A word's card: the word, and one message with the word marked. The four examples say the same thing so only the
+/// word differs: a bank or a wallet may write any of them, so the card never names a kind of account.
+(String, String) shapeOf(AppLocalizations l10n, String word) => (
+  l10n.iosShortcutWord(word),
+  switch (word) {
+    'جم' => l10n.iosShapeGmExample,
+    'EGP' => l10n.iosShapeEgpExample,
+    'جنيه' => l10n.iosShapeGenehExample,
+    'ج.م' => l10n.iosShapeGdotMExample,
+    _ => l10n.iosShortcutExample(word),
+  },
+);
 
 class _Pick extends StatelessWidget {
   const _Pick({
@@ -846,8 +791,6 @@ class _Banner extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: SmartSpendSpacing.md),
-        InlineMessage(l10n.iosSetupBannerWarning, tone: MessageTone.warning),
       ],
     );
   }

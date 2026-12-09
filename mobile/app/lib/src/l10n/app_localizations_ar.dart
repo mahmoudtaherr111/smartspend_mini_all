@@ -5939,6 +5939,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'تقدر تنزّل نسخة من كل بياناتك أو تمسح حسابك نهائيًا في أي وقت وفقًا لقانون حماية البيانات 151 لسنة 2020.';
 
   @override
+  String get dataStoredSectionBankBody =>
+      'لو شغّلت تسجيل رسايل البنك، بنقرا رسايل البنوك والمحافظ بس: الأكواد والرسايل من أرقام أشخاص مابتتقراش. أرقام التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة. وتقدر تلغي أي عملية اتسجلت، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.';
+
+  @override
+  String get dataStoredSectionBankTitle => 'رسايل البنك';
+
+  @override
   String get manualRecordTypeInvestment => 'استثمار';
 
   @override
@@ -6034,48 +6041,27 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosSetupConsentBody =>
-      'رسايل البنك هتوصل لـ SmartSpend وتتسجل لوحدها. ده اللي بيحصل فيها بالظبط:';
-
-  @override
-  String get iosSetupPromiseBanksTitle => 'رسايل البنوك والمحافظ بس';
-
-  @override
-  String get iosSetupPromiseBanksBody =>
-      'الأكواد والرسايل من أرقام أشخاص مابتتقراش.';
-
-  @override
-  String get iosSetupPromiseNumbersTitle => 'أرقامك بتتخفي الأول';
-
-  @override
-  String get iosSetupPromiseNumbersBody =>
-      'التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة.';
-
-  @override
-  String get iosSetupPromiseUndoTitle => 'كل حاجة ليها رجوع';
-
-  @override
-  String get iosSetupPromiseUndoBody =>
-      'أي عملية تقدر تلغيها، وتوقف كل ده وتمسح بياناته من الإعدادات.';
+      'رسايل البنوك والمحافظ اللي بتوصلك هتتبعت لـ SmartSpend عشان تتسجل لوحدها. تقدر توقف ده وتمسح بياناته في أي وقت.';
 
   @override
   String get iosSetupConsentAgree => 'موافق، يلا';
 
   @override
-  String get iosSetupConsentDetails => 'اقرا التفاصيل كاملة';
+  String get iosSetupConsentDetails => 'إزاي بنتعامل مع رسايلك';
 
   @override
-  String get iosSetupPickTitle => 'رسايل بنكك شكلها إزاي؟';
+  String get iosSetupPickTitle => 'رسايلك مكتوب فيها أنهي كلمة؟';
 
   @override
   String get iosSetupPickBody =>
-      'دوس على الرسالة اللي شبه رسايلك. عندك بنك ومحفظة؟ اختار الاتنين.';
+      'افتح رسايل بنكك ومحفظتك، وبص على الكلمة اللي جنب المبلغ. اختار كل كلمة بتلاقيها: كل كلمة ليها اختصار.';
 
   @override
   String get iosSetupPickUnsure =>
-      'مش متأكد؟ اختار الأقرب، وتقدر تضيف شكل تاني بعدين.';
+      'البنك أو المحفظة ممكن يكتب أي كلمة منهم، بالعربي أو بالإنجليزي. المهم الكلمة نفسها.';
 
   @override
-  String get iosSetupPickNone => 'اختار شكل واحد على الأقل';
+  String get iosSetupPickNone => 'اختار كلمة واحدة على الأقل';
 
   @override
   String iosSetupPickContinue(int count) {
@@ -6118,7 +6104,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosSetupTurnOnBody =>
-      'الآيفون بيضيفه مقفول عشان الأمان. 3 لمسات في تطبيق الاختصارات وتخلص:';
+      'فاضل 3 لمسات في تطبيق الاختصارات عشان يشتغل لوحده:';
 
   @override
   String iosSetupTapEdit(String name, String edit) {
@@ -6217,39 +6203,20 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get iosSetupBannerWarning =>
-      'أي إشعار من تطبيق الاختصارات هيختفي. إشعارات SmartSpend بالمبلغ هتفضل توصلك عادي.';
-
-  @override
   String get iosSetupBannerOk => 'فهمت';
 
   @override
-  String get iosShapeGm => 'كروت بالعربي وإنستاباي';
-
-  @override
-  String get iosShapeGmExample =>
-      'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور';
-
-  @override
-  String get iosShapeEgp => 'كروت برسايل إنجليزي';
+  String get iosShapeGmExample => 'تم خصم 320.50 جم من حسابك لدى كارفور';
 
   @override
   String get iosShapeEgpExample =>
-      'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG';
+      'EGP 320.50 was deducted from your account at CARREFOUR';
 
   @override
-  String get iosShapeGeneh => 'فودافون كاش والمحافظ والفواتير';
+  String get iosShapeGenehExample => 'تم خصم 320.50 جنيه من حسابك لدى كارفور';
 
   @override
-  String get iosShapeGenehExample =>
-      'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه';
-
-  @override
-  String get iosShapeGdotM => 'بنوك قليلة بتكتبها بنقطة';
-
-  @override
-  String get iosShapeGdotMExample =>
-      'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م';
+  String get iosShapeGdotMExample => 'تم خصم 320.50 ج.م من حسابك لدى كارفور';
 
   @override
   String get iosShapeCommon => 'منتشرة';
