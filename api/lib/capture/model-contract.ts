@@ -182,7 +182,9 @@ export function parseCaptureReply(text: string): unknown {
   try { return JSON.parse(fence ? fence[1] : body); } catch { return null; }
 }
 
-const OUT_KINDS = new Set<CaptureKind>(["purchase", "bill", "topup", "cash_withdrawal", "fee", "card_payment", "installment"]);
+// A card payment has two sides: the account that pays it (out) and the credit card that receives it (in, its debt
+// falls). The model says which one the message is; with nothing said it is the paying side.
+const OUT_KINDS = new Set<CaptureKind>(["purchase", "bill", "topup", "cash_withdrawal", "fee", "installment"]);
 const IN_KINDS = new Set<CaptureKind>(["salary", "refund", "cashback", "cash_deposit"]);
 const OWN_KINDS = new Set<CaptureKind>(["cash_withdrawal", "cash_deposit", "card_payment"]);
 
@@ -218,7 +220,7 @@ export function checkCaptureReply(raw: unknown, labelled: LabelledMessage): Capt
   // A reversal gives money back unless the message says otherwise; a move between the user's own accounts with no
   // direction is filed as leaving the first one: it is out of the totals either way.
   const flow = OUT_KINDS.has(row.kind) ? "out" : IN_KINDS.has(row.kind) ? "in"
-    : row.direction ?? (row.kind === "reversal" ? "in" : row.partyType === "own_account" ? "out" : null);
+    : row.direction ?? (row.kind === "reversal" ? "in" : row.kind === "card_payment" || row.partyType === "own_account" ? "out" : null);
   if (row.direction !== null && flow !== row.direction) repairs.push("direction");
 
   let category: string | null = null;

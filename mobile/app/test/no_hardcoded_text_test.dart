@@ -24,10 +24,16 @@ const _allowed = {
   // Legal pages wait for a lawyer's reviewed text; they are not to be translated by a model.
   'features/infrastructure/terms_screen.dart',
   'features/infrastructure/data_stored_screen.dart',
+  // iOS's own words in the iPhone's language, as Apple writes them: not the app's text (decision 0069).
+  'features/capture/ios_ui_labels.dart',
 };
 
 /// Single values that are data wherever they appear: what the server and the matching rules read.
 const _dataWords = {
+  // The words the ready-made iPhone shortcuts look for (decision 0069): the server's data, matched as given.
+  'جم',
+  'جنيه',
+  'ج.م',
   // The phrase the server compares before deleting an account.
   'احذف حسابي',
   'عام',

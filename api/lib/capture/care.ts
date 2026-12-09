@@ -25,6 +25,7 @@ import { captureConsentsOf } from "./consent";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { optionalCaptureTables } from "./schema-state";
 import { sameDigits } from "./wallet-choice";
+import { WALLET_FACT_KINDS } from "./wallet-links";
 import { lockLedgerOwner } from "../../services/ledger-writer";
 
 const log = createLogger("capture-care");
@@ -158,7 +159,8 @@ export async function walletOffers(owner: CaptureOwner, now = new Date()): Promi
     .slice(0, 3)
     .flatMap((row) => {
       const source = catalog.sources.find((item) => item.slug === row.sourceSlug);
-      return source ? [{ sourceSlug: source.slug, sourceName: { ar: source.nameAr, en: source.nameEn }, suffix: row.suffix, payments: Number(row.payments) }] : [];
+      // A way to pay (InstaPay, Fawry) holds no money of its own: never offered as an account (decision 0069).
+      return source && source.kind !== "payment_network" ? [{ sourceSlug: source.slug, sourceName: { ar: source.nameAr, en: source.nameEn }, suffix: row.suffix, payments: Number(row.payments) }] : [];
     });
 }
 
@@ -213,7 +215,7 @@ export async function deleteMyCaptureData(owner: CaptureOwner): Promise<{ signal
       .where(scope(captureEvents));
     await tx.delete(captureMemory).where(scope(captureMemory));
     await tx.delete(captureUserPairs).where(scope(captureUserPairs));
-      await tx.delete(captureMarkers).where(and(scope(captureMarkers), notInArray(captureMarkers.kind, ["wallet_kind", "wallet_mark"])));
+      await tx.delete(captureMarkers).where(and(scope(captureMarkers), notInArray(captureMarkers.kind, [...WALLET_FACT_KINDS])));
     const now = new Date();
     await tx.update(captureDevices).set({ revokedAt: now }).where(and(scope(captureDevices), isNull(captureDevices.revokedAt)));
     await tx.update(captureConsents).set({ revokedAt: now }).where(and(scope(captureConsents), isNull(captureConsents.revokedAt)));

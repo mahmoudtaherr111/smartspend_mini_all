@@ -3,14 +3,15 @@
  * knows its own side: CIB says "sent 2,000 to Mahmoud", Vodafone Cash says "received 2,000 from Mahmoud". Read
  * alone, that is spending plus income, and both totals grow. No model can know that "Mahmoud" is the person, so the
  * code pairs the two legs and asks once: an outgoing and an incoming transfer of the same amount, at two different
- * sources, within an hour, both recorded. "Yes" makes both one move left out of the totals, and remembers the name on
+ * sources or on two different accounts of one source (decision 0069), within an hour, both recorded. The sending leg
+ * may be larger by an InstaPay fee the bank folded into it (0.1%, 0.5 to 20 pounds). "Yes" makes both one move left out of the totals, and remembers the name on
  * them as the person's own (`self_identity`), so the next one is filed so on its own. "No" is remembered too.
  *
  * The amounts are the principal: a fee the bank took is its own row. Nothing of a message's text is kept here.
  */
 import Decimal from "decimal.js";
 import { TRPCError } from "@trpc/server";
-import { and, eq, gte, isNotNull, lte, ne } from "drizzle-orm";
+import { and, eq, gte, isNotNull, lte, ne, or } from "drizzle-orm";
 import { captureEvents, captureMarkers, expenses } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx, type LedgerTx } from "../../services/ledger-writer";
@@ -20,6 +21,15 @@ const PAIR_WINDOW_MS = 60 * 60_000;
 const SELF_KIND = "self_identity";
 const OPPOSITE: Record<string, string> = { transfer_out: "transfer_in", transfer_in: "transfer_out" };
 const OWN_PURPOSE = { category: "own_money", sub: "between_accounts" };
+
+/** Whether two legs carry one principal: the same amount, or the sending one larger by at most InstaPay's fee. */
+export function samePrincipal(sent: Decimal, received: Decimal): boolean {
+  const extra = sent.minus(received);
+  if (extra.isZero()) return true;
+  if (extra.isNegative()) return false;
+  const fee = Decimal.min(20, Decimal.max(0.5, received.times(0.001)));
+  return extra.lessThanOrEqualTo(fee.plus(0.01));
+}
 
 type Details = Record<string, unknown> & { memoryKey?: unknown; ownPairOf?: unknown; ownPairPending?: unknown; ownPairDeclined?: unknown };
 type Metadata = { capture?: { details?: Details } & Record<string, unknown> } & Record<string, unknown>;
@@ -51,18 +61,26 @@ async function setDetails(tx: LedgerTx, owner: CaptureOwner, row: { id: number; 
 export async function proposeOwnPair(
   tx: LedgerTx,
   owner: CaptureOwner,
-  event: { id: number; kind: string; sourceSlug: string | null; amount: string; amountEgp: string | null; occurredAt: Date },
+  event: { id: number; kind: string; sourceSlug: string | null; walletId?: number | null; amount: string; amountEgp: string | null; occurredAt: Date },
   expenseId: number,
 ): Promise<void> {
   const opposite = OPPOSITE[event.kind];
   if (!opposite || !event.sourceSlug) return;
   const principal = new Decimal(event.amountEgp ?? event.amount);
+  // Another source, or the same source on another of the person's accounts (two accounts at one bank).
+  const elsewhere = event.walletId
+    ? or(ne(captureEvents.sourceSlug, event.sourceSlug), and(isNotNull(captureEvents.walletId), ne(captureEvents.walletId, event.walletId)))
+    : ne(captureEvents.sourceSlug, event.sourceSlug);
   const legs = await tx.select({ expenseId: captureEvents.expenseId, amount: captureEvents.amount, amountEgp: captureEvents.amountEgp }).from(captureEvents).where(and(
     eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType), eq(captureEvents.status, "recorded"),
-    eq(captureEvents.kind, opposite), isNotNull(captureEvents.sourceSlug), ne(captureEvents.sourceSlug, event.sourceSlug), isNotNull(captureEvents.expenseId),
+    eq(captureEvents.kind, opposite), isNotNull(captureEvents.sourceSlug), elsewhere, isNotNull(captureEvents.expenseId),
     gte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() - PAIR_WINDOW_MS)), lte(captureEvents.occurredAt, new Date(event.occurredAt.getTime() + PAIR_WINDOW_MS)),
   )).limit(10);
-  const same = legs.filter((leg) => new Decimal(leg.amountEgp ?? leg.amount).eq(principal));
+  const sending = event.kind === "transfer_out";
+  const same = legs.filter((leg) => {
+    const other = new Decimal(leg.amountEgp ?? leg.amount);
+    return sending ? samePrincipal(principal, other) : samePrincipal(other, principal);
+  });
   if (same.length !== 1) return;
   const ids = [expenseId, same[0].expenseId!];
   const rows = await Promise.all(ids.map(async (id) => (await tx.select().from(expenses)

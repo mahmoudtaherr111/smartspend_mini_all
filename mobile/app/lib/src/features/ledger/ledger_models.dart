@@ -375,6 +375,7 @@ final class LedgerEntry {
     this.needsWallet = false,
     this.needsOwnPair = false,
     this.needsSameCheck = false,
+    this.needsAtmChoice = false,
     this.businessId,
     this.status,
     this.bundleFee,
@@ -405,6 +406,7 @@ final class LedgerEntry {
     needsWallet: json['needsWallet'] == true,
     needsOwnPair: json['needsOwnPair'] == true,
     needsSameCheck: json['needsSameCheck'] == true,
+    needsAtmChoice: json['needsAtmChoice'] == true,
     businessId: (json['businessId'] as num?)?.toInt(),
     status: json['status'] as String?,
     bundleFee: json['bundle'] is Map<String, Object?>
@@ -450,6 +452,9 @@ final class LedgerEntry {
 
   /// The bank's message of a payment the person had typed: «دي نفس العملية؟», asked once (decision 0064).
   final bool needsSameCheck;
+
+  /// The first withdrawal from a machine: whether it raises the person's cash is asked once (decision 0069).
+  final bool needsAtmChoice;
   final int? businessId;
 
   /// The purpose the row is filed under (taxonomy v2), when the server knows it.
@@ -542,6 +547,7 @@ final class LedgerEntry {
     if (needsWallet) 'needsWallet': true,
     if (needsOwnPair) 'needsOwnPair': true,
     if (needsSameCheck) 'needsSameCheck': true,
+    if (needsAtmChoice) 'needsAtmChoice': true,
     'businessId': ?businessId,
     'status': ?status,
     if (bundleTotal != null)

@@ -91,10 +91,50 @@ class WalletsScreen extends ConsumerWidget {
                               ),
                               tone: MessageTone.warning,
                             ),
+                          if (list.any(
+                            (wallet) =>
+                                wallet.fromMessages ==
+                                WalletFromMessages.unseen,
+                          ))
+                            InlineMessage(
+                              l10n.walletsFromMessagesNew(
+                                '${list.where((wallet) => wallet.fromMessages == WalletFromMessages.unseen).length}',
+                              ),
+                              tone: MessageTone.info,
+                            ),
+                          // Grouped by what they are: cash, banks and cards, mobile wallets (decision 0069).
+                          for (final (title, group) in [
+                            (
+                              l10n.walletsGroupCash,
+                              list.where((wallet) => wallet.isHandCash),
+                            ),
+                            (
+                              l10n.walletsGroupBanks,
+                              list.where(
+                                (wallet) =>
+                                    !wallet.isHandCash &&
+                                    wallet.balanceKind != 'cash',
+                              ),
+                            ),
+                            (
+                              l10n.walletsGroupWallets,
+                              list.where(
+                                (wallet) =>
+                                    !wallet.isHandCash &&
+                                    wallet.balanceKind == 'cash',
+                              ),
+                            ),
+                          ])
+                            if (group.isNotEmpty)
+                              GroupedSection(
+                                title: title,
+                                children: [
+                                  for (final wallet in group)
+                                    _WalletRow(wallet: wallet),
+                                ],
+                              ),
                           GroupedSection(
                             children: [
-                              for (final wallet in list)
-                                _WalletRow(wallet: wallet),
                               GroupedRow(
                                 icon: Icons.add_rounded,
                                 title: l10n.walletsAdd,
@@ -102,6 +142,14 @@ class WalletsScreen extends ConsumerWidget {
                                 onTap: add,
                               ),
                             ],
+                          ),
+                          Text(
+                            l10n.walletsWaysToPay,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color:
+                                      context.smartSpendColors.mutedForeground,
+                                ),
                           ),
                         ],
                       ),
@@ -141,10 +189,18 @@ class _WalletRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final observed = wallet.balanceObservedAt;
+    final textTheme = Theme.of(context).textTheme;
+    final credit = wallet.isCredit && wallet.creditPosition;
     final details = [
+      if (wallet.fromMessages == WalletFromMessages.unseen) l10n.walletsNewTag,
+      accountKindName(l10n, wallet),
       if (wallet.lastFour != null)
         l10n.walletsLastFour(ltrIsolate(wallet.lastFour!)),
-      if (observed != null)
+      if (credit && wallet.available != null)
+        l10n.walletCreditAvailableShort(moneyText(context, wallet.available!))
+      else if (!wallet.balanceKnown)
+        l10n.walletBalanceFromMessagesShort
+      else if (observed != null)
         l10n.walletUpdated(
           DateWords.of(context).day(observed, now: clock.now()),
         )
@@ -156,10 +212,19 @@ class _WalletRow extends StatelessWidget {
       tint: walletKindColor(context, wallet.kind),
       title: inlineName(wallet.name),
       subtitle: details.join(' · '),
-      value: AmountText(
-        wallet.current,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+      // A credit card shows what it owes; a balance never given shows nothing rather than a zero.
+      value: credit
+          ? (wallet.owed == null
+                ? null
+                : AmountText(
+                    wallet.owed!,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: context.smartSpendColors.danger,
+                    ),
+                  ))
+          : wallet.balanceKnown
+          ? AmountText(wallet.current, style: textTheme.titleMedium)
+          : null,
       onTap: () => context.go(WalletDetailScreen.pathFor(wallet.id)),
     );
   }

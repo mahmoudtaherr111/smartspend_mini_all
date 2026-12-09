@@ -51,7 +51,10 @@ import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
 import { captureJobOutcome } from "./activity";
-import { chooseWallet, type WalletForChoice } from "./wallet-choice";
+import { chooseWallet, foldSender, type WalletForChoice } from "./wallet-choice";
+import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, messageKeyOf, type CardKind } from "./accounts-from-messages";
+import { atmCashSetting, balanceFromMessage, walletLinksOf } from "./wallet-links";
+import { walletBalancePolicies } from "../../services/wallet-balance-policy";
 import { isSelf, proposeOwnPair } from "./own-pairs";
 import { proposeSamePayment } from "./same-payment";
 
@@ -90,6 +93,9 @@ export function holdsCaptureKeyword(title: string | null, text: string): boolean
 /** A sender that is a person's phone number, not a bank's name or short code. */
 export function isPersonalSender(sender: string | null | undefined): boolean {
   if (!sender) return false;
+  // A sender id is Latin letters and digits (an SMS network carries no other); Arabic letters are a contact's name,
+  // which an iPhone's shortcut hands over for a saved contact.
+  if (/[\u0600-\u06FF]/u.test(sender)) return true;
   const digits = sender.replace(/[\s\-()+]/g, "");
   if (!/^\d+$/.test(digits)) return false;
   return digits.length >= 8;
@@ -130,6 +136,8 @@ export interface SignalReading {
   walletPending?: boolean;
   /** The one wallet whose mark the message carried (decision 0068): found at intake, before the text is sealed. */
   markedWalletId?: number | null;
+  /** The kind of card the message names, read from its words at intake (decision 0069). */
+  cardKind?: CardKind | null;
   /** The sealed message until the model reads it, then the model's facts and the posting they give. */
   modelRead?: { envelope: string; facts?: CaptureFacts; posting?: CapturePostingProposal; model?: string; provider?: string };
   /** The SMS sender id ("CIB", "VF-Cash"): a bank's name, never a person's number (those are dropped). */
@@ -670,6 +678,8 @@ export interface IntakeRun {
   wallets: WalletForChoice[];
   /** Each wallet's mark, by wallet id: matched against the message text at intake. */
   marks: Map<number, string>;
+  /** Accounts the person deleted after they were made from messages (`no_wallet`): never made again. */
+  declined: Set<string>;
   ignore: CaptureIgnoreRules;
   lang: "ar" | "en";
   recordedAny: boolean;
@@ -686,6 +696,9 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
     .where(and(eq(userWallets.userId, device.userId), eq(userWallets.userType, device.userType)));
   const [user] = await getDb().select({ plan: account.plan }).from(account).where(eq(account.id, device.userId));
   const marks = await walletMarksOf(device);
+  const links = await walletLinksOf(device);
+  const { kinds } = await walletBalancePolicies(device);
+  const declined = await declinedAccountKeys(getDb(), device);
   return {
     device,
     catalog,
@@ -693,12 +706,70 @@ export async function startIntakeRun(device: CaptureDevice, lang: "ar" | "en", n
     limit: planNumber(settings, user?.plan, "capture_monthly_limit"),
     period: capturePeriod(now),
     day: businessDateKey(now),
-    wallets: wallets.map((wallet) => ({ ...wallet, marked: marks.has(wallet.id) })),
+    wallets: wallets.map((wallet) => walletForChoice(wallet, catalog, marks, links, kinds)),
     marks,
+    declined,
     ignore: await captureIgnoreRulesOf(device),
     lang,
     recordedAny: false,
     spentAny: false,
+  };
+}
+
+/**
+ * Reads the person's accounts again inside the placing transaction, after the person is locked: a message read in
+ * parallel may have made one since the run began, and a second account of one card must never be made.
+ */
+async function freshWallets(tx: LedgerTx, run: IntakeRun): Promise<void> {
+  const rows = await tx.select({ id: userWallets.id, lastFourDigits: userWallets.lastFourDigits, captureSourceSlug: userWallets.captureSourceSlug })
+    .from(userWallets).where(and(eq(userWallets.userId, run.device.userId), eq(userWallets.userType, run.device.userType)));
+  const marks = await walletMarksOf(run.device, tx);
+  const links = await walletLinksOf(run.device, tx);
+  const { kinds } = await walletBalancePolicies(run.device);
+  run.marks = marks;
+  run.declined = await declinedAccountKeys(tx, run.device);
+  run.wallets.splice(0, run.wallets.length, ...rows.map((wallet) => walletForChoice(wallet, run.catalog, marks, links, kinds)));
+}
+
+/** An account as the choice of a message's account sees it. */
+export function walletForChoice(
+  wallet: { id: number; lastFourDigits: string | null; captureSourceSlug: string | null },
+  catalog: CaptureCatalog,
+  marks: Map<number, string>,
+  links: Map<number, { sender: string | null; extraDigits: string[] }>,
+  kinds: Map<number, string>,
+): WalletForChoice {
+  const link = links.get(wallet.id);
+  const kind = kinds.get(wallet.id) ?? "unknown";
+  const marked = marks.has(wallet.id);
+  const sender = link?.sender ?? null;
+  const bankSource = !!wallet.captureSourceSlug && catalog.sources.find((source) => source.slug === wallet.captureSourceSlug)?.kind === "bank";
+  return {
+    ...wallet,
+    sender,
+    extraDigits: link?.extraDigits ?? [],
+    marked,
+    // Cash kept by hand: tied to no sender, no digits, no word. No message is its own, and none asks about it.
+    manualOnly: kind === "cash" && !wallet.captureSourceSlug && !sender && !wallet.lastFourDigits && !link?.extraDigits.length && !marked,
+    bankLike: kind === "bank" || kind === "debit" || (bankSource && kind !== "credit"),
+  };
+}
+
+/** The message's key and whether nothing fitting may make an account of it. */
+function messageForChoice(run: IntakeRun, sourceSlug: string | null, reading: SignalReading, options: { mayCreate: boolean }) {
+  const key = messageKeyOf(run.catalog, sourceSlug, reading.sender);
+  const suffix = reading.cardSuffix ?? reading.accountSuffix;
+  const declined = run.declined.has(declineKeyOf(key, suffix) ?? "") || run.declined.has(declineKeyOf(key, null) ?? "");
+  return {
+    key,
+    message: {
+      sourceSlug,
+      sender: key.sourceSlug ? null : key.sender,
+      suffix,
+      markedWalletId: reading.markedWalletId ?? null,
+      rail: key.rail,
+      mayCreate: options.mayCreate && key.accountable && !declined,
+    },
   };
 }
 
@@ -841,7 +912,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
 
     // A later proved own-account leg enriches only the counter link, never the user's amount/category/note.
     if (reading.modelRead && match.rule === "own_transfer" && event.status === "recorded" && event.expenseId && event.walletId) {
-      const counter = chooseWallet(run.wallets, input.sourceSlug, reading.cardSuffix ?? reading.accountSuffix, reading.markedWalletId ?? null).walletId;
+      const counter = chooseWallet(run.wallets, messageForChoice(run, input.sourceSlug, reading, { mayCreate: false }).message).walletId;
       const wallets = counter ? run.wallets.filter((wallet) => wallet.id === counter) : [];
       if (wallets.length === 1 && wallets[0].id !== event.walletId) {
         const [row] = await tx.select().from(expenses).where(and(eq(expenses.id, event.expenseId), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType))).for("update");
@@ -863,9 +934,21 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     return joinedResult(input.clientSignalId, event);
   }
 
-  // The wallet by its bank and digits (`chooseWallet`); when it cannot be told, the person is asked once.
-  const wallet = chooseWallet(run.wallets, input.sourceSlug, keys.cardSuffix ?? keys.accountSuffix, reading.markedWalletId ?? null);
+  // The account by its sender and digits (`chooseWallet`); when it cannot be told, the person is asked once. A
+  // completed movement that fits no account and could be one makes that account (decision 0069).
+  const completed = reading.modelRead?.facts?.status === "completed" || (!reading.modelRead && reading.confidence !== "unsure");
+  let choice = messageForChoice(run, input.sourceSlug, reading, { mayCreate: completed && !held });
+  let wallet = chooseWallet(run.wallets, choice.message);
+  if (wallet.create) {
+    await freshWallets(tx, run);
+    choice = messageForChoice(run, input.sourceSlug, reading, { mayCreate: completed && !held });
+    wallet = chooseWallet(run.wallets, choice.message);
+  }
   if (wallet.ask) reading.walletPending = true;
+  if (wallet.create) {
+    wallet.walletId = await createAccountFromMessage(tx, device, run.wallets, choice.key,
+      { cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix, cardKind: reading.cardKind ?? null });
+  }
   const [created] = await tx.insert(captureEvents).values({
     userId: device.userId,
     userType: device.userType,
@@ -934,15 +1017,17 @@ export async function noteWalletBalance(run: IntakeRun, reading: SignalReading, 
   const suffix = reading.cardSuffix ?? reading.accountSuffix;
   // Digits, or the wallet's own mark: a source alone is not enough to move a balance.
   if ((!suffix && !reading.markedWalletId) || !reading.balanceAfter || reading.balanceAfter.currency !== "EGP") return;
-  const chosen = chooseWallet(run.wallets, reading.sourceSlug, suffix, reading.markedWalletId ?? null).walletId;
+  const chosen = chooseWallet(run.wallets, messageForChoice(run, reading.sourceSlug, reading, { mayCreate: false }).message).walletId;
   const matches = chosen ? run.wallets.filter((wallet) => wallet.id === chosen) : [];
   if (matches.length !== 1) return;
   const reader = transaction ?? getDb();
-  if (reading.modelRead && !["cash", "bank", "debit"].includes(await walletBalanceKind(run.device, matches[0].id, reader))) return;
+  const kind = await walletBalanceKind(run.device, matches[0].id, reader);
+  const balance = reading.modelRead ? balanceFromMessage(kind, (await walletLinksOf(run.device, reader)).get(matches[0].id), reading.balanceAfter.value) : String(reading.balanceAfter.value);
+  if (balance === null) return;
   const observedAt = new Date(reading.occurredAt);
   await reader
     .update(userWallets)
-    .set({ balance: String(reading.balanceAfter.value), balanceObservedAt: observedAt, balanceSource: "bank_message" })
+    .set({ balance, balanceObservedAt: observedAt, balanceSource: "bank_message" })
     .where(
       and(
         eq(userWallets.id, matches[0].id),
@@ -1030,8 +1115,14 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
       const reading = newSignalReading(gate.source, receivedAt, signal.sender ?? null);
       if (signal.imported) reading.imported = true;
       // The wallet's own word is looked for here, while the text is still whole; only the wallet's id is kept.
-      const marked = markedWallet(run.marks, signal.text);
+      // Two accounts at two banks may share a word: the one of this message's sender wins.
+      const senderKey = foldSender(reading.sender);
+      const ofSender = new Set(run.wallets.filter((wallet) => (!!gate.source && wallet.captureSourceSlug === gate.source.slug) || (!!senderKey && wallet.sender === senderKey)).map((wallet) => wallet.id));
+      const marked = markedWallet(run.marks, signal.text, ofSender);
       if (marked !== null) reading.markedWalletId = marked;
+      // So is the kind of card it names: an account made from it starts as a credit, debit or prepaid card.
+      const cardKind = cardKindOf(signal.text);
+      if (cardKind) reading.cardKind = cardKind;
       const referenceValue = referenceOf(prepared.value);
       if (referenceValue) reading.referenceHmac = captureHmac("reference", referenceValue);
       const instrument = localInstruments(prepared.value).find((item) => item.role !== "to");
@@ -1188,6 +1279,8 @@ async function recordEventInTx(
       : reading.kind === "card_payment" ? "card_payment" : reading.modelRead?.facts?.partyType === "own_account" || ownName ? "own_transfer" : undefined;
   const fee = reading.modelRead?.posting?.status === "ready" ? Number(reading.modelRead.posting.feeEgp) : 0;
   const categoryPending = !refundOf && needsPurposeQuestion(reading, suggestion);
+  // Cash taken out of a machine: until the person says whether it raises their cash, the row asks once (decision 0069).
+  const atmChoicePending = movementKind === "cash_transfer" && ["atm_withdrawal", "cash_out"].includes(reading.kind) && await atmCashSetting(owner, tx) === null;
   const party = reading.counterparty?.name ?? (reading.counterparty?.phoneTail ? `••${reading.counterparty.phoneTail}` : null);
   const description = ledgerDescription(reading, party) || names.category;
   const refundPurpose = refundOf && purposeFromColumns(refundOf);
@@ -1221,8 +1314,9 @@ async function recordEventInTx(
           ...(reading.modelRead ? { details: { feeEgp: fee, originalAmount: reading.amount, via: reading.modelRead.facts?.method,
             party: party, partyType: reading.modelRead.facts?.partyType, cardSuffix: reading.cardSuffix, accountSuffix: reading.accountSuffix,
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
-            identityKind: reading.counterparty?.identityKind,
-            categoryPending, walletPending: reading.walletPending === true && !event.walletId, promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
+            identityKind: reading.counterparty?.identityKind, sender: reading.sourceSlug ? undefined : reading.sender ?? undefined,
+            categoryPending, walletPending: reading.walletPending === true && !event.walletId, ...(atmChoicePending ? { atmChoicePending: true } : {}),
+            promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
           ...(options.auto ? { auto: true, provisional: reading.modelRead ? categoryPending : suggestion.from === "default" } : {}),
         },
       },
@@ -1253,12 +1347,13 @@ async function recordEventInTx(
 
   // The wallet's balance follows the bank's message when the message is newer than what the wallet holds.
   if (event.walletId && event.balanceAfter !== null) {
-    const safeBalance = !reading.modelRead || ["cash", "bank", "debit"].includes(await walletBalanceKind(owner, event.walletId, tx));
-    if (safeBalance) {
+    const kind = await walletBalanceKind(owner, event.walletId, tx);
+    const balance = !reading.modelRead ? event.balanceAfter : balanceFromMessage(kind, (await walletLinksOf(owner, tx)).get(event.walletId), Number(event.balanceAfter));
+    if (balance !== null) {
       const occurredAt = new Date(reading.occurredAt);
       await tx
         .update(userWallets)
-        .set({ balance: event.balanceAfter, balanceObservedAt: occurredAt, balanceSource: "bank_message" })
+        .set({ balance, balanceObservedAt: occurredAt, balanceSource: "bank_message" })
         .where(
           and(
             eq(userWallets.id, event.walletId),

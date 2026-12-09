@@ -155,10 +155,12 @@ class _SourcePickerState extends ConsumerState<_SourcePicker> {
                   )
                   .toList();
               final groups = [
+                // A way to pay (InstaPay, Fawry) is not an account: its messages land on the bank account
+                // it moves money from (decision 0069).
                 (
                   l10n.walletSourceWallets,
                   Icons.phone_iphone_rounded,
-                  {'wallet', 'payment_network'},
+                  {'wallet'},
                 ),
                 (
                   l10n.walletSourceBanks,

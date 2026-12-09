@@ -49,7 +49,13 @@ export interface CaptureSourceForPhone {
   androidPackages: string[];
   senderIds: string[];
 }
-export const CAPTURE_WALLET_KINDS = ["cash", "bank", "debit", "credit", "unknown"] as const;
+/**
+ * A wallet's balance type: money of the person's own (cash and mobile wallets, a bank account, a debit or a prepaid
+ * card) or a credit card's debt. Only the person's own money counts in what they have (decision 0069).
+ */
+export const CAPTURE_WALLET_KINDS = ["cash", "bank", "debit", "prepaid", "credit", "unknown"] as const;
+/** Kinds whose balance a bank message may set: the money is the person's own. */
+export const OWN_MONEY_KINDS: readonly CaptureWalletKind[] = ["cash", "bank", "debit", "prepaid"];
 export type CaptureWalletKind = typeof CAPTURE_WALLET_KINDS[number];
 
 /** One ready-made iPhone shortcut (decision 0061): its trigger's word, its iCloud link, and who needs it. */
@@ -68,10 +74,11 @@ export interface IosShortcut {
 
 /** The words Egyptian banks and wallets write next to an amount, most used first; used until the admin saves a list. */
 export const DEFAULT_IOS_SHORTCUTS: IosShortcut[] = [
-  { word: "جم", url: null, version: 1, common: true, sources: [] },
-  { word: "EGP", url: null, version: 1, common: true, sources: [] },
-  { word: "جنيه", url: null, version: 1, common: false, sources: [] },
-  { word: "ج.م", url: null, version: 1, common: false, sources: [] },
+  // Built on iOS 27 with the store build; each passes the message, its sender, its word and its version (5).
+  { word: "جم", url: "https://www.icloud.com/shortcuts/ec17554303054159a76e19ce15a9c89c", version: 5, common: true, sources: [] },
+  { word: "EGP", url: "https://www.icloud.com/shortcuts/3e730c54d6cc47b5a1b847d525231bf9", version: 5, common: true, sources: [] },
+  { word: "جنيه", url: "https://www.icloud.com/shortcuts/74bb208968a74dbe8ac2c645ba181518", version: 5, common: false, sources: [] },
+  { word: "ج.م", url: "https://www.icloud.com/shortcuts/ccf1389526394c49b051ff00e42c1a66", version: 5, common: false, sources: [] },
 ];
 
 /** The only addresses a shortcut link may have. */

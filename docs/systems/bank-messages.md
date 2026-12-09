@@ -16,7 +16,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Sends a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
 | Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
-| Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/more/ios_shortcut_setup.dart` | One shortcut per word a bank writes, added from its iCloud link in two steps on iOS 27 ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md)); each word shows «شغّالة» once its shortcut ran; the manual steps before iOS 27 |
+| Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`, default links in `contracts/capture.ts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/capture/ios_setup_screen.dart` with `ios_setup_pictures.dart` and `ios_ui_labels.dart`, the More tab's `mobile/app/lib/src/features/more/ios_bank_entry.dart` | One shortcut per word a bank writes; each passes the message, its sender, its word and its version. The person sets them up one step at a time ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md), [decision 0069](../decisions/0069-accounts-from-messages.md)) |
+| Accounts from messages | `api/lib/capture/accounts-from-messages.ts` (`createAccountFromMessage`, `cardKindOf`, `messageKeyOf`), `api/lib/capture/wallet-links.ts`, `api/lib/capture/atm-cash.ts`, `wallet.reviewWallet`, `wallet.mergeWallet`, `wallet.seenDigits`, the console's «مرسلين جداد» (`captureAdmin.unknownSenders`) | A completed movement that fits no account makes one, keyed by its catalog source or its sender id; extra digits, a credit card's limit and position, and whether withdrawals raise cash ([decision 0069](../decisions/0069-accounts-from-messages.md)) |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
@@ -53,7 +54,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    or comes back, it tells the native side the API's current address (`updateBaseUrl`), so a test server whose host
    changed is followed, and on Android it also fetches any notice not shown yet.
 2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an
-   iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more) is ignored; the server
+   iPhone's automation hands over (`shortcut`), from a person's number (eight digits or more) or from a sender written
+   in Arabic letters (a contact's name an iPhone passes) is ignored; the server
    checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,
    `sourceForSender`, which matches registered sender ids and else the source's own names: "CIB", "VF-Cash",
    "BanqueMisr") for display and the admin's pause; it is never required.
@@ -80,14 +82,22 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
    waits in the app's list for the user. Declined, on hold, codes, offers, statements and balances record nothing; a
-   balance still moves the wallet it names, when the user said that wallet holds their money. The wallet is chosen
-   by its bank and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decision 0063): first the one wallet
-   whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at intake by `markedWallet`
-   while the text is whole and kept as `markedWalletId`; then the same source and digits, else the same digits on a
-   wallet naming no source, else, with no digits, the one wallet of that source; digits are compared on four when
-   both have four. The card form sets the source, the digits and the mark. When none can be chosen while one could be it, the payment is
-   recorded without a wallet and marked `walletPending` (`needsWallet`): the app asks «من أنهي حساب؟» in the
-   transaction, and the answer teaches that wallet the source and digits through the ledger writer.
+   balance still moves the wallet it names, when the user said that wallet holds their money. The account is chosen
+   by its key and digits (`chooseWallet`, `api/lib/capture/wallet-choice.ts`, decisions 0063 and 0069). The key is
+   the catalog source, or the sender id as the phone gave it when the catalog does not know it (folded, `wallet_sender`).
+   In order: the one account whose own word (its mark, `wallet_mark`, decision 0068) the message carried, found at
+   intake by `markedWallet` while the text is whole and kept as `markedWalletId` (two marks: the one of this sender);
+   the same key and digits (an account may hold more digits, `wallet_digits`); the same digits on an account naming no
+   key; with no key at all, any account with those digits; an account of that key with no digits of its own asks
+   rather than guessing; with no digits, the one account of that key. Cash kept by hand never matches and never asks.
+   A way to pay's own message (InstaPay, Fawry) lands on the one bank account. When nothing fits and nothing could, a
+   completed movement from a bank, a wallet, a fintech or an unknown sender id makes its account
+   (`createAccountFromMessage`), after the person's accounts are read again under the lock: named after the sender
+   with ••digits, its balance type read from the message's words (`cardKindOf`), marked new (`wallet_auto`) until the
+   person looks at it; one they deleted is never made again (`no_wallet`). When none can be chosen while one could be
+   it, the payment is recorded without an account and marked `walletPending` (`needsWallet`): the app asks «من أنهي
+   حساب؟» in the transaction, and the answer teaches that account the sender and the digits (as more digits when it
+   has some) through the ledger writer.
    A payment recorded without a known purpose (`categoryPending`, decided by `needsPurposeQuestion` whatever the
    user's question switch) is listed with `needsPurpose` (`capture.activity`, and every ledger row through
    `ledgerEntryWithPurpose`), so the app marks it until the person picks a purpose.
@@ -144,7 +154,14 @@ about once (`api/lib/capture/same-payment.ts`, `capture.answerSamePayment`, `nee
 keeps the bank's row, moves to it the typed row's commitment settlements, purpose and person, and deletes the typed row. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing
 pockets (own accounts, ATM, cash deposit, card repayment) keeps its direction and stays out of the totals
-(`contracts/ledger-movement.ts`, decision 0045). The line reads as a person would say it (`ledgerDescription`):
+(`contracts/ledger-movement.ts`, decision 0045). A card payment's direction comes from the message: the paying
+account's is out, the credit card's own «received your payment» is in. The two legs of an own move pair at one bank
+too when they land on two accounts, and across InstaPay's fee folded into the sending leg (`samePrincipal`). A
+withdrawal from a machine asks once whether withdrawals raise the person's cash (`atmChoicePending`,
+`needsAtmChoice`, `capture.answerAtmCash`); with `atm_cash` on, the ledger writer gives every cash withdrawal or
+deposit their cash account as its counter account, typed and spoken ones included (decision 0069). A credit card
+marked `credit_position` keeps its position as its balance (minus what it owes); a message's available credit sets it
+when the card's limit is known (`balanceFromMessage`). The line reads as a person would say it (`ledgerDescription`):
 "إرسال إلى Sara Mostafa · CIB", "استلام من Mona Adel · فودافون كاش", "شراء · TALABAT EGYPT · WE Pay"; a phone shows
 only its last four digits. The details keep the fee, the method, the party and its type, the card or account suffix,
 the balance after it and the original amount. A fee becomes a linked row bundled with its payment.
@@ -164,7 +181,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 
 ## Switches and the first start
 - `capture_enabled` is on unless the admin sets it to `false`; the platforms and the beta list narrow it.
-- The user's consent: `capture` and `ai_reading` at text version `2026-11-05` (`CAPTURE_CONSENT_TEXT_VERSION`); older
+- The user's consent: `capture` and `ai_reading` at text version `2026-12-09` (`CAPTURE_CONSENT_TEXT_VERSION`); older
   grants stop counting. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.
 - `capture_paused_sources`: those banks' payments are read and wait for the user instead of being recorded; the
@@ -269,9 +286,15 @@ Checked against the code; each one names where it lives.
    which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 6. **Gap.** Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key
    and prices in the console.
-7. **Gap.** No iCloud link is published yet: the owner builds each shortcut on an iPhone with iOS 27 and pastes its
-   link in the console (decision 0061). Until then every iPhone sees the manual steps. Whether a shared shortcut keeps
-   Confirm Before Run off is to be checked on a device.
+7. **Gap.** Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check
+   step asks the person to turn it off when it is on (decision 0069).
+8. **Gap.** An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
+   (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an
+   account under that name (`looksLikeSenderId`). To check on a device.
+9. **Gap.** The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them
+   (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
+10. **Debt.** Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer
+    teaches nothing new. The form asks for a word in that case only when the person opens it.
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.

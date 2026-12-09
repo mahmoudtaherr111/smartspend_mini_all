@@ -55,12 +55,12 @@ void main() {
     expect(find.text('كارت CIB'), findsOneWidget);
     expect(find.text(_money('24,350')), findsOneWidget);
     expect(
-      find.text('آخره ${ltrIsolate('4821')} · اتحدّث النهارده'),
+      find.textContaining('آخره ${ltrIsolate('4821')} · اتحدّث النهارده'),
       findsOneWidget,
     );
     // A Latin name is kept in one left-to-right run inside the Arabic interface.
     expect(find.text(ltrIsolate('InstaPay')), findsOneWidget);
-    expect(find.text('مش معروف اتحدّث إمتى'), findsOneWidget);
+    expect(find.textContaining('مش معروف اتحدّث إمتى'), findsOneWidget);
   });
 
   testWidgets('no wallets teaches what they are for and offers to add one', (
@@ -73,6 +73,8 @@ void main() {
 
     expect(find.byType(EmptyState), findsOneWidget);
     expect(find.byType(HeroFigure), findsNothing);
+    await tester.ensureVisible(find.text('ضيف محفظة أو كارت'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ضيف محفظة أو كارت'));
     await tester.pumpAndSettle();
     expect(find.text('محفظة أو كارت جديد'), findsOneWidget);
@@ -187,13 +189,21 @@ void main() {
       );
     await _openWallets(tester, api);
 
+    await tester.ensureVisible(find.text('ضيف محفظة أو كارت'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ضيف محفظة أو كارت'));
     await tester.pumpAndSettle();
     await _save(tester);
     expect(find.text('اكتب اسم للمحفظة.'), findsOneWidget);
     expect(api.paths, isNot(contains('wallet.createWallet')));
 
-    // Who sends its messages replaces the long list of kinds; the phone's own messaging apps are not offered.
+    // What it is comes first (decision 0069); then who sends its messages, without the phone's messaging apps.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('account-kind-wallet')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-kind-wallet')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('wallet-source')));
     await tester.tap(find.byKey(const ValueKey('wallet-source')));
     await tester.pumpAndSettle();
@@ -211,21 +221,24 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'الاسم'), 'محفظتي');
     await tester.enterText(
-      find.widgetWithText(TextField, 'آخر 4 أرقام من الكارت'),
+      find.widgetWithText(TextField, 'آخر أرقام الكارت أو الحساب'),
       '12',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'الرصيد دلوقتي'),
+      find.widgetWithText(TextField, 'الرصيد دلوقتي (اختياري)'),
       '١٬٥٠٠',
     );
     await _save(tester);
-    expect(find.text('اكتب آخر 4 أرقام بالظبط.'), findsOneWidget);
+    expect(find.text('اكتب آخر 3 أو 4 أرقام.'), findsOneWidget);
     expect(api.paths, isNot(contains('wallet.createWallet')));
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'آخر 4 أرقام من الكارت'),
+      find.widgetWithText(TextField, 'آخر أرقام الكارت أو الحساب'),
       '',
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('wallet-mark-open')));
+    await tester.tap(find.byKey(const ValueKey('wallet-mark-open')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('wallet-mark')), 'البيت');
     await _save(tester);
     expect(api.lastInput('wallet.createWallet'), {
@@ -234,6 +247,7 @@ void main() {
       'balance': '1500',
       'captureSourceSlug': 'vodafone_cash',
       'captureMark': 'البيت',
+      'balanceKind': 'cash',
     });
     expect(find.text('اتحفظ.'), findsOneWidget);
     expect(find.text('محفظة أو كارت جديد'), findsNothing);
@@ -294,7 +308,10 @@ void main() {
       expect(find.textContaining('آخر رصيد عرفناه كان'), findsOneWidget);
       await tester.tap(find.text('تعديل الرصيد والاسم'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextField, 'الرصيد دلوقتي'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'الرصيد دلوقتي (اختياري)'),
+        findsOneWidget,
+      );
       expect(find.text('-850'), findsOneWidget);
     },
   );
@@ -313,7 +330,7 @@ void main() {
     // The kind is set when the wallet is added.
     expect(find.byType(ChoiceChip), findsNothing);
     await tester.enterText(
-      find.widgetWithText(TextField, 'الرصيد دلوقتي'),
+      find.widgetWithText(TextField, 'الرصيد دلوقتي (اختياري)'),
       '-200',
     );
     await _save(tester);
@@ -522,6 +539,8 @@ void main() {
       answerSampleMonth(api);
       await _openWallets(tester, api);
 
+      await tester.ensureVisible(find.text('ضيف محفظة أو كارت'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('ضيف محفظة أو كارت'));
       await tester.pumpAndSettle();
       expect(find.text('محفظة أو كارت جديد'), findsOneWidget);

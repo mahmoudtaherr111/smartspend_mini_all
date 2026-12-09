@@ -253,6 +253,9 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.auth_challenges
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.business_categories
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_devices
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_events
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_markers
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_signals
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.capture_sources
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.chat_conversations
@@ -309,6 +312,7 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.ai_summaries
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.auth_challenges
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.business_categories
+  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.capture_events
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.capture_sources
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.chat_conversations
@@ -1114,11 +1118,13 @@ model {
   smartspend.api.trpc.capture.activity -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answer -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answer -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.capture.answerAtmCash -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerOwnPair -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerQuestion -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.capture.answerSamePayment -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.answerWalletOffer -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.atmCash -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.deleteMyData -[uses]-> smartspend.api.modules.capture-intake
@@ -1183,6 +1189,7 @@ model {
   smartspend.api.trpc.captureAdmin.syncSeed -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.syncSeed -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.timeline -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.unknownSenders -[reads]-> smartspend.mysql.capture_signals
   smartspend.api.trpc.chat.cancelAction -[uses]-> smartspend.api.modules.ai-actions
   smartspend.api.trpc.chat.clearAllMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.clearAllMemories -[uses]-> smartspend.api.modules.ai-memory
@@ -1533,10 +1540,15 @@ model {
   smartspend.api.trpc.voice.eligibility -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.listCalls -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.trpc.voice.startCall -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.wallet.createWallet -[reads]-> smartspend.mysql.capture_markers
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.wallet.createWallet -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.trpc.wallet.createWallet -[writes]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.deleteWallet -[reads]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.deleteWallet -[writes]-> smartspend.mysql.capture_markers
@@ -1552,10 +1564,27 @@ model {
   smartspend.api.trpc.wallet.getWallets -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.wallet.getWallets -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWallets -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.wallet.mergeWallet -[reads]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.mergeWallet -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.mergeWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.trpc.wallet.mergeWallet -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.wallet.mergeWallet -[writes]-> smartspend.mysql.capture_events
+  smartspend.api.trpc.wallet.mergeWallet -[writes]-> smartspend.mysql.expenses
+  smartspend.api.trpc.wallet.mergeWallet -[writes]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.reviewWallet -[reads]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.reviewWallet -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.reviewWallet -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.wallet.seenDigits -[reads]-> smartspend.mysql.capture_events
+  smartspend.api.trpc.wallet.seenDigits -[reads]-> smartspend.mysql.user_wallets
+  smartspend.api.trpc.wallet.seenDigits -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.updateWallet -[reads]-> smartspend.mysql.capture_markers
   smartspend.api.trpc.wallet.updateWallet -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.updateWallet -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.wallet.updateWallet -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.wallet.updateWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.wallet.updateWallet -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.wallet.updateWallet -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.wallet.updateWallet -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.trpc.wallet.updateWallet -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.webauthn.checkHasPasskey -[reads]-> smartspend.mysql.user_credentials
   smartspend.api.trpc.webauthn.deletePasskey -[writes]-> smartspend.mysql.user_credentials

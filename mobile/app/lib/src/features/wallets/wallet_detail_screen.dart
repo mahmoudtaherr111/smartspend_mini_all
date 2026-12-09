@@ -13,7 +13,6 @@ import '../capture/capture_review_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
 import 'message_source.dart';
-import 'wallet_balance_kind.dart';
 import 'wallet_form.dart';
 import 'wallet_models.dart';
 import 'wallet_providers.dart';
@@ -120,10 +119,13 @@ class _Filled extends ConsumerWidget {
         ? null
         : DateWords.of(context).day(observed, now: clock.now());
     final label = [
-      walletKindName(l10n, wallet.kind),
+      accountKindName(l10n, wallet),
       if (wallet.lastFour != null)
         l10n.walletsLastFour(ltrIsolate(wallet.lastFour!)),
     ].join(' · ');
+    final others = (ref.watch(walletsProvider).value ?? const <Wallet>[])
+        .where((other) => other.id != wallet.id)
+        .toList();
 
     final sourceName = switch (wallet.captureSourceSlug) {
       final String slug =>
@@ -137,10 +139,11 @@ class _Filled extends ConsumerWidget {
       null => null,
     };
     final linkLabel = [
-      ?sourceName,
-      if (wallet.lastFour != null) ltrIsolate(wallet.lastFour!),
+      sourceName ??
+          (wallet.captureSender == null ? null : inlineName(wallet.name)),
+      for (final digits in wallet.allDigits) ltrIsolate('••$digits'),
       if (wallet.captureMark != null) inlineName(wallet.captureMark!),
-    ].join(' · ');
+    ].nonNulls.join(' · ');
 
     Future<void> edit() async {
       if (await showWalletForm(context, wallet: wallet) && context.mounted) {
@@ -150,18 +153,44 @@ class _Filled extends ConsumerWidget {
 
     return StaggeredReveal(
       children: [
-        HeroFigure(
-          label: wallet.balanceKind == 'credit'
-              ? '${l10n.walletCreditAvailable} · $label'
-              : label,
-          amount: wallet.current,
-          story: when == null
-              ? l10n.walletBalanceStoryUnknown
-              : wallet.balanceMoved != 0
-              ? l10n.walletBalanceStoryMoved(when)
-              : l10n.walletBalanceStory(when),
-          wash: true,
-        ),
+        if (wallet.isCredit && wallet.creditPosition)
+          HeroFigure(
+            label: '${l10n.walletCreditOwed} · $label',
+            amount: wallet.owed ?? 0,
+            story: wallet.owed == null
+                ? l10n.walletCreditOwedUnknown
+                : wallet.available != null && wallet.creditLimit != null
+                ? l10n.walletCreditAvailableOf(
+                    moneyText(context, wallet.available!),
+                    moneyText(context, wallet.creditLimit!),
+                  )
+                : l10n.walletCreditNoLimit,
+            wash: true,
+          )
+        else
+          HeroFigure(
+            label: wallet.isCredit
+                ? '${l10n.walletCreditAvailable} · $label'
+                : label,
+            amount: wallet.current,
+            story: !wallet.balanceKnown
+                ? l10n.walletBalanceFromMessages
+                : when == null
+                ? l10n.walletBalanceStoryUnknown
+                : wallet.balanceMoved != 0
+                ? l10n.walletBalanceStoryMoved(when)
+                : l10n.walletBalanceStory(when),
+            wash: true,
+          ),
+        if (wallet.fromMessages == WalletFromMessages.unseen)
+          _MadeFromMessages(
+            wallet: wallet,
+            sourceName: sourceName ?? inlineName(wallet.name),
+            onEdit: edit,
+            onMerge: others.isEmpty
+                ? null
+                : () => _merge(context, ref, wallet, others),
+          ),
         if (detail.isPartial) ...[
           const SizedBox(height: SmartSpendSpacing.sm),
           InlineMessage(l10n.walletOfflinePartial),
@@ -180,11 +209,6 @@ class _Filled extends ConsumerWidget {
               ),
             ],
           ),
-        WalletBalanceKindChoice(
-          walletId: wallet.id,
-          kind: wallet.balanceKind,
-          walletKind: wallet.kind,
-        ),
         GroupedSection(
           children: [
             if (capture != null &&
@@ -217,6 +241,14 @@ class _Filled extends ConsumerWidget {
               trailing: const SizedBox.shrink(),
               onTap: edit,
             ),
+            if (others.isNotEmpty)
+              GroupedRow(
+                icon: Icons.merge_rounded,
+                title: l10n.walletMerge,
+                subtitle: l10n.walletMergeBody,
+                trailing: const SizedBox.shrink(),
+                onTap: () => _merge(context, ref, wallet, others),
+              ),
             GroupedRow(
               icon: Icons.delete_outline_rounded,
               title: l10n.walletDelete,
@@ -253,6 +285,166 @@ class _Filled extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// An account made from the person's messages (decision 0069), until they look at it: where it came from, and the
+/// four things they may want to do with it.
+class _MadeFromMessages extends ConsumerStatefulWidget {
+  const _MadeFromMessages({
+    required this.wallet,
+    required this.sourceName,
+    required this.onEdit,
+    required this.onMerge,
+  });
+
+  final Wallet wallet;
+  final String sourceName;
+  final Future<void> Function() onEdit;
+  final VoidCallback? onMerge;
+
+  @override
+  ConsumerState<_MadeFromMessages> createState() => _MadeFromMessagesState();
+}
+
+class _MadeFromMessagesState extends ConsumerState<_MadeFromMessages> {
+  bool _busy = false;
+
+  Future<void> _seen() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(walletsRepositoryProvider).review(widget.wallet.id);
+      ref.invalidate(walletsProvider);
+      ref.invalidate(walletDetailProvider(widget.wallet.id));
+    } on Object {
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          AppLocalizations.of(context).walletReviewFailed,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return GroupedCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.walletFromMessagesTitle(widget.sourceName),
+            style: textTheme.titleSmall,
+          ),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          Text(
+            accountKindOf(widget.wallet) == null
+                ? l10n.walletFromMessagesKindUnknown
+                : l10n.walletFromMessagesBody(
+                    accountKindName(l10n, widget.wallet),
+                  ),
+            style: textTheme.bodySmall?.copyWith(
+              color: context.smartSpendColors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: SmartSpendSpacing.md),
+          SmartSpendButton(
+            label: l10n.walletFromMessagesOk,
+            busy: _busy,
+            onPressed: _seen,
+          ),
+          const SizedBox(height: SmartSpendSpacing.sm),
+          SmartSpendButton(
+            label: l10n.walletFromMessagesFix,
+            variant: ButtonVariant.secondary,
+            onPressed: _busy ? null : widget.onEdit,
+          ),
+          if (widget.onMerge != null) ...[
+            const SizedBox(height: SmartSpendSpacing.sm),
+            SmartSpendButton(
+              label: l10n.walletMerge,
+              variant: ButtonVariant.quiet,
+              onPressed: _busy ? null : widget.onMerge,
+            ),
+          ],
+          const SizedBox(height: SmartSpendSpacing.sm),
+          SmartSpendButton(
+            label: l10n.walletFromMessagesNotMine,
+            variant: ButtonVariant.quiet,
+            onPressed: _busy
+                ? null
+                : () => _confirmDelete(context, widget.wallet),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Joins this account into another: the person picks which, sees what happens, and confirms.
+Future<void> _merge(
+  BuildContext context,
+  WidgetRef ref,
+  Wallet wallet,
+  List<Wallet> others,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final router = GoRouter.of(context);
+  final into = await showSmartSpendSheet<Wallet>(
+    context: context,
+    scrollable: true,
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SmartSpendSpacing.screen,
+        0,
+        SmartSpendSpacing.screen,
+        SmartSpendSpacing.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.walletMergeTitle(inlineName(wallet.name)),
+            style: Theme.of(sheetContext).textTheme.titleLarge,
+          ),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          Text(l10n.walletMergeExplain),
+          const SizedBox(height: SmartSpendSpacing.md),
+          GroupedSection(
+            children: [
+              for (final other in others)
+                GroupedRow(
+                  key: ValueKey('merge-into-${other.id}'),
+                  icon: other.kind.icon,
+                  title: inlineName(other.name),
+                  subtitle: accountKindName(l10n, other),
+                  onTap: () => Navigator.of(sheetContext).pop(other),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  if (into == null || !context.mounted) return;
+  try {
+    await ref
+        .read(walletsRepositoryProvider)
+        .merge(fromId: wallet.id, intoId: into.id);
+    ref.invalidate(walletsProvider);
+    refreshLedger(ref);
+    if (context.mounted) {
+      showSmartSpendNotice(context, l10n.walletMerged(inlineName(into.name)));
+    }
+    router.go(WalletDetailScreen.pathFor(into.id));
+  } on ApiException catch (error) {
+    if (context.mounted) showSmartSpendNotice(context, error.message);
+  } on ApiNetworkException catch (error) {
+    if (context.mounted) showSmartSpendNotice(context, error.message);
   }
 }
 

@@ -17,6 +17,7 @@ import '../features/business/business_screen.dart';
 import '../features/calendar/calendar_screen.dart';
 import '../features/capture/capture_review_screen.dart';
 import '../features/capture/capture_settings_screen.dart';
+import '../features/capture/ios_setup_screen.dart';
 import '../features/commitments/add_commitment_screen.dart';
 import '../features/commitments/commitment_detail_screen.dart';
 import '../features/commitments/commitment_models.dart';
@@ -168,6 +169,13 @@ final appTabs = <AppTab>[
       GoRoute(
         path: CaptureSettingsScreen.path.substring('/more/'.length),
         builder: (context, state) => const CaptureSettingsScreen(),
+      ),
+      GoRoute(
+        path: IosSetupScreen.path.substring('/more/'.length),
+        builder: (context, state) => IosSetupScreen(
+          word: state.uri.queryParameters['word'],
+          showDone: state.uri.queryParameters['view'] == 'done',
+        ),
       ),
       GoRoute(
         path: WalletsScreen.path.substring('/more/'.length),

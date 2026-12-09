@@ -33,7 +33,7 @@ flowchart LR
     router_export["export API · 1 procedure"]
     router_goals["goals API · 5 procedures"]
     router_profile["profile API · 5 procedures"]
-    router_wallet["wallet API · 6 procedures"]
+    router_wallet["wallet API · 9 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_coaching["Commitments and coaching plans"]
@@ -196,6 +196,7 @@ flowchart LR
   router_wallet --> sys_ai_center
   router_wallet --> sys_bank_messages
   router_wallet --> sys_platform
+  router_wallet ==> tbl_capture_events
   router_wallet ==> tbl_capture_markers
   router_wallet ==> tbl_expenses
   router_wallet ==> tbl_user_wallets
@@ -288,12 +289,15 @@ flowchart LR
 | `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `Home`, `More`, `PlanPage`, `Settings` |
 | `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
-| `wallet.createWallet` | mutation | `authedProcedure` | — | `user_wallets` | `More`, `WalletsPage` |
-| `wallet.deleteWallet` | mutation | `authedProcedure` | — | `capture_markers`, `expenses`, `user_wallets` | `More`, `WalletsPage` |
+| `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
+| `wallet.deleteWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_markers`, `expenses`, `user_wallets` | `More`, `WalletsPage` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
 | `wallet.getWalletTransactions` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
 | `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `More`, `WalletsPage` |
-| `wallet.updateWallet` | mutation | `authedProcedure` | `user_wallets` | `user_wallets` | — |
+| `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `expenses`, `user_wallets` | — |
+| `wallet.reviewWallet` | mutation | `authedProcedure` | `user_wallets` | — | — |
+| `wallet.seenDigits` | query | `authedProcedure` | `capture_events`, `user_wallets` | — | — |
+| `wallet.updateWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -313,8 +317,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `business_categories` | A | `business.addCategory`, `business.create`, `business.delete`, `business.removeCategory`, `business.updateCategory` | `business.get`, `business.removeCategory`, `business.updateCategory` |
 | `capture_ai_jobs` | D | `ledger` | — |
-| `capture_events` | E | `ledger` | `ledger` |
-| `capture_markers` | A | `wallet.deleteWallet` | `ledger` |
+| `capture_events` | E | `ledger`, `wallet.mergeWallet` | `ledger`, `wallet.seenDigits` |
+| `capture_markers` | A | `wallet.createWallet`, `wallet.deleteWallet`, `wallet.updateWallet` | `ledger`, `wallet.createWallet`, `wallet.updateWallet` |
 | `cashflow_settlements` | C | `coaching` | `coaching`, `expense.listInstallmentPlans` |
 | `classification_logs` | E | `expense.update` | `expense.update` |
 | `coaching_plans` | C | `coaching` | `coaching` |
@@ -325,7 +329,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`, `ledger` |
-| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.deleteWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
+| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.deleteWallet`, `wallet.mergeWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus` | `goals.analyze`, `goals.create`, `goals.list` |
 | `in_app_notifications` | D | `coaching` | — |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
@@ -339,7 +343,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
 | `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
-| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.getWallets`, `wallet.updateWallet` |
+| `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.deleteWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.deleteWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
 
 ## Outside systems

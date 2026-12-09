@@ -25,8 +25,8 @@ flowchart LR
     job_cashflow_cutover["Job · cashflow-cutover"]
     job_cashflow_cutover_at_boot["Job · cashflow-cutover-at-boot"]
     job_seed_capture_catalog["Job · seed-capture-catalog"]
-    router_captureAdmin["captureAdmin API · 13 procedures"]
-    router_capture["capture API · 24 procedures"]
+    router_captureAdmin["captureAdmin API · 14 procedures"]
+    router_capture["capture API · 26 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_capture_ai_reader["Message model reading"]
@@ -127,6 +127,7 @@ flowchart LR
   router_captureAdmin --> mod_capture_intake
   router_captureAdmin --> sys_accounts
   router_captureAdmin --> sys_platform
+  router_captureAdmin -.-> tbl_capture_signals
   router_captureAdmin ==> tbl_capture_sources
   router_captureAdmin ==> tbl_subscription_catalog
   screens_money --> router_capture
@@ -139,7 +140,7 @@ flowchart LR
 | --- | --- | --- |
 | `capture-ai-reader` — Message model reading | How capture reads a message (decision 0049): the code labels every amount in the redacted message and the model names which label is the amount, the fee, the balance and the pound value, with the status, kind, direction, the other side, the method and a category; checks that read no words keep it honest, and a pure function gives the posting in pounds. The transport asks the admin's routes for bank messages or the server's Gemini key, behind the switch, durable reservations and cost caps; the privacy gate hides identifying numbers and drops one-time codes before anything is stored or sent; the vault seals the private values to the signal. With the admin switch and the user's consent, each reading's redacted text and facts are kept as a sample (decision 0048). A live benchmark scores the same path on a case file without printing message text. | 7 |
 | `capture-catalog` — Capture catalog | The banks, wallets, payment networks, fintech and messaging apps whose notifications are read, and the subscriptions recognised in card charges: the shipped seed, the per-process copy that reloads on an admin change, the lookups by Android app, SMS sender and merchant name, and each known service's real logo, fetched from its own store listing or site, stored and served by the server. | 4 |
-| `capture-intake` — Capture intake | Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user's consents with their text version, the /api/capture/v1 routes (signals, config with the phone's keyword list, notices and their acknowledgement, a notification's button, heartbeats), the server's admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user's memory of where each merchant and person is filed (decision 0030), the wallet each payment belongs to by its bank and digits with «which account?» asked once, the pairing of two legs of a move between the user's own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user's banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin's bulk undo and the numbers, phone health and deleting the user's data. The admin's simulator sends a typed message through the same path into the admin's own ledger. | 22 |
+| `capture-intake` — Capture intake | Where captured bank and wallet messages come in and become ledger rows (decisions 0028, 0049): the device tokens phones register while signed in and send with every request, the user's consents with their text version, the /api/capture/v1 routes (signals, config with the phone's keyword list, notices and their acknowledgement, a notification's button, heartbeats), the server's admission (a listed app, no personal sender, a keyword) before every message is sealed with one model job, the worker that reads each job with the model and places the reading, the rules that merge the signals of one payment into one event and link a fee sent apart (decision 0029), recording every complete reading on its own with undo, the user's memory of where each merchant and person is filed (decision 0030), the account each payment belongs to by its sender and digits with «which account?» asked once, and the accounts made from messages when none fits, keyed by a catalog source or an unknown sender id, with a credit card kept as its position and withdrawals raising cash when the user chose so (decision 0069), the pairing of two legs of a move between the user's own accounts at two banks (decision 0063), the question whether a bank message repeats a payment the user typed (decision 0064), the ready-made iPhone shortcuts the admin publishes as iCloud links, one per word a bank writes, with the ones each user's banks need first (decision 0061), optional questions after saving for users who turn them on, the monthly limit with the payments held over it, the breaker that pauses a bank whose recordings are taken back, the admin's bulk undo and the numbers, phone health and deleting the user's data. The admin's simulator sends a typed message through the same path into the admin's own ledger. | 25 |
 | `web-bank-capture` — Automatic bank capture activity | User-facing automatic capture activity, processing states, undo and optional purpose questions after a movement has been saved. | 1 |
 
 ## API procedures
@@ -148,10 +149,12 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | `capture.activity` | query | `authedProcedure` | — | — | `Home` |
 | `capture.answer` | mutation | `authedProcedure` | — | — | `Home` |
+| `capture.answerAtmCash` | mutation | `authedProcedure` | — | — | — |
 | `capture.answerOwnPair` | mutation | `authedProcedure` | — | — | — |
 | `capture.answerQuestion` | mutation | `authedProcedure` | — | — | `Home` |
 | `capture.answerSamePayment` | mutation | `authedProcedure` | — | — | — |
 | `capture.answerWalletOffer` | mutation | `authedProcedure` | — | — | — |
+| `capture.atmCash` | query | `authedProcedure` | — | — | — |
 | `capture.autoOffers` | query | `authedProcedure` | — | — | — |
 | `capture.deleteMyData` | mutation | `authedProcedure` | — | — | — |
 | `capture.devices` | query | `authedProcedure` | — | — | — |
@@ -183,6 +186,7 @@ flowchart LR
 | `captureAdmin.simulate` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.syncSeed` | mutation | `adminProcedure` | — | — | — |
 | `captureAdmin.timeline` | query | `adminProcedure` | — | — | — |
+| `captureAdmin.unknownSenders` | query | `adminProcedure` | `capture_signals` | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -214,7 +218,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_memory` | A | `capture-intake` | `capture-intake` |
 | `capture_questions` | E | `capture-intake` | `capture-intake` |
 | `capture_samples` | E | `capture-ai-reader`, `capture-intake` | `capture-ai-reader` |
-| `capture_signals` | E | `capture-intake` | `capture-intake` |
+| `capture_signals` | E | `capture-intake` | `capture-intake`, `captureAdmin.unknownSenders` |
 | `capture_sources` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSource`, `captureAdmin.setSourceStatus` |
 | `capture_usage` | C | `capture-intake` | `capture-intake` |
 | `capture_user_pairs` | A | `capture-intake` | `capture-intake` |
@@ -251,7 +255,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/bank-messages.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>45 files and declarations</summary>
+<details><summary>48 files and declarations</summary>
 
 - `api/boot.ts#GET /api/brand-logos/:file`
 - `api/boot.ts#job:brand-logos`
@@ -266,9 +270,11 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/capture-v1-routes.ts`
 - `api/jobs/cashflow-cutover-job.ts`
 - `api/lib/capture/access.ts`
+- `api/lib/capture/accounts-from-messages.ts`
 - `api/lib/capture/activity.ts`
 - `api/lib/capture/admission.ts`
 - `api/lib/capture/ai-queue.ts`
+- `api/lib/capture/atm-cash.ts`
 - `api/lib/capture/brand-logos.ts`
 - `api/lib/capture/care.ts`
 - `api/lib/capture/catalog.ts`
@@ -296,6 +302,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/capture/simulator.ts`
 - `api/lib/capture/vault.ts`
 - `api/lib/capture/wallet-choice.ts`
+- `api/lib/capture/wallet-links.ts`
 - `api/lib/sms-ai-contract.ts`
 - `src/components/bank-capture/CaptureOverview.tsx`
 

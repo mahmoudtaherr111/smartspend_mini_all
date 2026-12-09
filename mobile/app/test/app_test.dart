@@ -172,9 +172,9 @@ void main() {
       await tester.tap(find.text('المزيد').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('رسايل البنك من الاختصارات'), findsOneWidget);
-      // A shortcut cannot send anything before this phone is connected, so the Shortcuts app is offered after it.
-      expect(find.text('وصّل الاختصارات'), findsOneWidget);
+      // One card that starts the setup (decision 0069): no steps, no switches, no state claimed before it runs.
+      expect(find.text('سجّل مصاريف البنك لوحدها'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ios-bank-start')), findsOneWidget);
       expect(find.text('افتح الاختصارات'), findsNothing);
       expect(find.text('شغّالة'), findsNothing);
       expect(find.text('مش شغّالة'), findsNothing);

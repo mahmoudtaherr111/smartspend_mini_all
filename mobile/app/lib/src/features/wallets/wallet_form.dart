@@ -11,8 +11,9 @@ import 'message_source.dart';
 import 'wallet_models.dart';
 import 'wallet_providers.dart';
 
-/// Opens the sheet that adds a wallet, or edits [wallet]'s name, balance and how its bank messages are told apart:
-/// who sends them, the card's last digits, a word only they carry (decision 0068). Returns true when saved.
+/// Opens the sheet that adds an account, or edits [wallet]: what it is first (cash, a card, a bank account, a mobile
+/// wallet), then how its bank messages find it (who sends them, the last digits, a word only they carry; decisions
+/// 0068 and 0069) and its money (a credit card's limit and debt). Returns true when saved.
 Future<bool> showWalletForm(BuildContext context, {Wallet? wallet}) async {
   final saved = await showSmartSpendSheet<bool>(
     context: context,
@@ -21,6 +22,35 @@ Future<bool> showWalletForm(BuildContext context, {Wallet? wallet}) async {
   );
   return saved ?? false;
 }
+
+/// What an account is, as the person says it.
+enum AccountKind { cash, card, account, wallet }
+
+/// What a card pays from.
+enum CardKind { debit, credit, prepaid }
+
+/// The balance type the server keeps for a choice (`wallet_kind`).
+String balanceKindFor(AccountKind kind, CardKind card) => switch (kind) {
+  AccountKind.cash || AccountKind.wallet => 'cash',
+  AccountKind.account => 'bank',
+  AccountKind.card => switch (card) {
+    CardKind.debit => 'debit',
+    CardKind.credit => 'credit',
+    CardKind.prepaid => 'prepaid',
+  },
+};
+
+/// The choice an account's balance type and sender stand for; null when it was never said.
+(AccountKind, CardKind)? accountKindOf(Wallet wallet) =>
+    switch (wallet.balanceKind) {
+      'cash' when wallet.isHandCash => (AccountKind.cash, CardKind.debit),
+      'cash' => (AccountKind.wallet, CardKind.debit),
+      'bank' => (AccountKind.account, CardKind.debit),
+      'debit' => (AccountKind.card, CardKind.debit),
+      'credit' => (AccountKind.card, CardKind.credit),
+      'prepaid' => (AccountKind.card, CardKind.prepaid),
+      _ => null,
+    };
 
 class _WalletForm extends ConsumerStatefulWidget {
   const _WalletForm({this.wallet});
@@ -36,11 +66,29 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
   late final _lastFour = TextEditingController(text: widget.wallet?.lastFour);
   late final _mark = TextEditingController(text: widget.wallet?.captureMark);
   late final _balance = TextEditingController(
-    text: widget.wallet == null ? '' : _plain(widget.wallet!.current),
+    text: widget.wallet == null || widget.wallet!.isCredit
+        ? ''
+        : _plain(widget.wallet!.current),
+  );
+  late final _limit = TextEditingController(
+    text: widget.wallet?.creditLimit == null
+        ? ''
+        : _plain(widget.wallet!.creditLimit!),
+  );
+  late final _owed = TextEditingController(
+    text: widget.wallet?.owed == null ? '' : _plain(widget.wallet!.owed!),
   );
   final _lastFourFocusNode = FocusNode();
   final _balanceFocusNode = FocusNode();
+  final _limitFocusNode = FocusNode();
+  final _owedFocusNode = FocusNode();
   late String? _source = widget.wallet?.captureSourceSlug;
+  late final (AccountKind, CardKind)? _initialKind = widget.wallet == null
+      ? null
+      : accountKindOf(widget.wallet!);
+  late AccountKind? _kind = _initialKind?.$1;
+  late CardKind _card = _initialKind?.$2 ?? CardKind.debit;
+  late bool _showMark = (widget.wallet?.captureMark ?? '').isNotEmpty;
   bool _busy = false;
   String? _nameError;
   String? _lastFourError;
@@ -49,24 +97,42 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
 
   late final String _initialName = (widget.wallet?.name ?? '').trim();
   late final String _initialLastFour = (widget.wallet?.lastFour ?? '').trim();
-  late final String _initialBalance = widget.wallet == null
-      ? ''
-      : _plain(widget.wallet!.current).trim();
+  late final String _initialBalance = _balance.text.trim();
+  late final String _initialLimit = _limit.text.trim();
+  late final String _initialOwed = _owed.text.trim();
   late final String _initialMark = (widget.wallet?.captureMark ?? '').trim();
   late final String? _initialSource = widget.wallet?.captureSourceSlug;
+
+  bool get _credit => _kind == AccountKind.card && _card == CardKind.credit;
+  bool get _hasMessages => _kind != AccountKind.cash;
 
   bool get _isDirty =>
       _name.text.trim() != _initialName ||
       _lastFour.text.trim() != _initialLastFour ||
       _balance.text.trim() != _initialBalance ||
+      _limit.text.trim() != _initialLimit ||
+      _owed.text.trim() != _initialOwed ||
       _mark.text.trim() != _initialMark ||
-      _source != _initialSource;
+      _source != _initialSource ||
+      _kind != _initialKind?.$1 ||
+      (_kind == AccountKind.card && _card != _initialKind?.$2);
 
   Future<void> _pickSource() async {
     final picked = await pickMessageSource(context, current: _source);
     if (picked == null || !mounted) return;
     unawaited(SmartSpendHaptics.selection());
     setState(() => _source = picked.isEmpty ? null : picked);
+    // A new account takes the sender's name until the person writes their own.
+    if (widget.wallet == null &&
+        _name.text.trim().isEmpty &&
+        picked.isNotEmpty) {
+      final source = ref
+          .read(messageSourcesProvider)
+          .value
+          ?.where((item) => item.slug == picked)
+          .firstOrNull;
+      if (source != null && mounted) _name.text = source.nameFor(context);
+    }
   }
 
   Future<bool> _confirmDiscard(BuildContext context) async {
@@ -98,10 +164,16 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
   @override
   void initState() {
     super.initState();
-    _name.addListener(_onFieldChanged);
-    _lastFour.addListener(_onFieldChanged);
-    _balance.addListener(_onFieldChanged);
-    _mark.addListener(_onFieldChanged);
+    for (final controller in [
+      _name,
+      _lastFour,
+      _balance,
+      _mark,
+      _limit,
+      _owed,
+    ]) {
+      controller.addListener(_onFieldChanged);
+    }
   }
 
   void _onFieldChanged() {
@@ -110,17 +182,66 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
 
   @override
   void dispose() {
-    _name.removeListener(_onFieldChanged);
-    _lastFour.removeListener(_onFieldChanged);
-    _balance.removeListener(_onFieldChanged);
-    _mark.removeListener(_onFieldChanged);
-    _mark.dispose();
-    _name.dispose();
-    _lastFour.dispose();
-    _balance.dispose();
-    _lastFourFocusNode.dispose();
-    _balanceFocusNode.dispose();
+    for (final controller in [
+      _name,
+      _lastFour,
+      _balance,
+      _mark,
+      _limit,
+      _owed,
+    ]) {
+      controller
+        ..removeListener(_onFieldChanged)
+        ..dispose();
+    }
+    for (final node in [
+      _lastFourFocusNode,
+      _balanceFocusNode,
+      _limitFocusNode,
+      _owedFocusNode,
+    ]) {
+      node.dispose();
+    }
     super.dispose();
+  }
+
+  /// A debit card at a bank whose account the person keeps here may be that account's card: asked, never assumed.
+  Future<Wallet?> _accountThisCardDrawsFrom(String digits) async {
+    if (widget.wallet != null ||
+        _kind != AccountKind.card ||
+        _card != CardKind.debit ||
+        _source == null ||
+        digits.isEmpty) {
+      return null;
+    }
+    final accounts = (ref.read(walletsProvider).value ?? const <Wallet>[])
+        .where(
+          (wallet) =>
+              wallet.captureSourceSlug == _source &&
+              wallet.balanceKind == 'bank',
+        )
+        .toList();
+    if (accounts.length != 1) return null;
+    final account = accounts.single;
+    final l10n = AppLocalizations.of(context);
+    final join = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.walletJoinTitle(inlineName(account.name))),
+        content: Text(l10n.walletJoinBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.walletJoinNo),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.walletJoinYes),
+          ),
+        ],
+      ),
+    );
+    return join == true ? account : null;
   }
 
   Future<void> _save() async {
@@ -129,16 +250,22 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
     final name = _name.text.trim();
     final lastFour = normalizeDigits(_lastFour.text.trim());
     final balanceText = _balance.text.trim();
+    final limitText = _limit.text.trim();
+    final owedText = _owed.text.trim();
     final mark = _mark.text.trim();
+    String? amount(String text) =>
+        text.isEmpty ? null : parseAmount(text, signed: true)?.toString();
     setState(() {
       _nameError = name.isEmpty ? l10n.walletNameRequired : null;
       _lastFourError =
-          lastFour.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(lastFour)
+          lastFour.isNotEmpty && !RegExp(r'^\d{3,4}$').hasMatch(lastFour)
           ? l10n.walletLastFourInvalid
           : null;
       _balanceError =
-          balanceText.isNotEmpty &&
-              parseAmount(balanceText, signed: true) == null
+          [balanceText, limitText, owedText].any(
+            (text) =>
+                text.isNotEmpty && parseAmount(text, signed: true) == null,
+          )
           ? l10n.walletBalanceInvalid
           : null;
       _error = null;
@@ -147,35 +274,53 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
       return;
     }
 
+    final joinTo = await _accountThisCardDrawsFrom(lastFour);
+    if (!mounted) return;
     setState(() => _busy = true);
     final repository = ref.read(walletsRepositoryProvider);
-    final balance = balanceText.isEmpty
-        ? null
-        : parseAmount(balanceText, signed: true).toString();
+    final kind = _kind;
+    final balanceKind = kind == null ? null : balanceKindFor(kind, _card);
+    final source = _hasMessages ? _source : null;
     try {
       final wallet = widget.wallet;
-      if (wallet == null) {
+      if (joinTo != null) {
+        // The card is its account's: one balance, its digits added to the account's.
+        await repository.update(
+          joinTo.id,
+          extraDigits: [...joinTo.extraDigits, lastFour],
+        );
+      } else if (wallet == null) {
         await repository.create(
           name: name,
-          kind: walletKindForSource(_source),
-          lastFour: lastFour,
-          balance: balance,
-          sourceSlug: _source,
-          mark: mark,
+          kind: walletKindForSource(source),
+          lastFour: _hasMessages ? lastFour : null,
+          balance: _credit ? null : amount(balanceText),
+          sourceSlug: source,
+          mark: _hasMessages ? mark : null,
+          balanceKind: balanceKind,
+          creditLimit: _credit ? amount(limitText) : null,
+          owed: _credit ? amount(owedText) : null,
         );
       } else {
-        final sourceChanged = _source != _initialSource;
+        final sourceChanged = source != _initialSource;
         await repository.update(
           wallet.id,
           name: name,
-          lastFour: lastFour,
-          balance: balance,
-          // A wallet takes the look of the bank it is now tied to; untied, it keeps the one it had.
-          kind: sourceChanged && _source != null
-              ? walletKindForSource(_source)
+          lastFour: _hasMessages ? lastFour : '',
+          balance: _credit || balanceText == _initialBalance
+              ? null
+              : amount(balanceText),
+          // An account takes the look of the bank it is now tied to; untied, it keeps the one it had.
+          kind: sourceChanged && source != null
+              ? walletKindForSource(source)
               : null,
-          sourceSlug: sourceChanged ? (_source ?? '') : null,
+          sourceSlug: sourceChanged ? (source ?? '') : null,
           mark: mark != _initialMark ? mark : null,
+          balanceKind: balanceKind,
+          creditLimit: _credit && limitText != _initialLimit
+              ? (amount(limitText) ?? '')
+              : null,
+          owed: _credit && owedText != _initialOwed ? amount(owedText) : null,
         );
       }
       unawaited(SmartSpendHaptics.success());
@@ -194,18 +339,42 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final muted = textTheme.bodySmall?.copyWith(
+      color: context.smartSpendColors.mutedForeground,
+    );
     final editing = widget.wallet != null;
     final error = _error;
-    final sourceName = switch (_source) {
+    final source = _source;
+    final sourceName = switch (source) {
       final String slug =>
         ref
                 .watch(messageSourcesProvider)
                 .value
-                ?.where((source) => source.slug == slug)
+                ?.where((item) => item.slug == slug)
                 .firstOrNull
                 ?.nameFor(context) ??
             slug,
       null => null,
+    };
+    final seen = source == null || !_hasMessages
+        ? const <SeenDigits>[]
+        : ref.watch(seenDigitsProvider(source)).value ?? const <SeenDigits>[];
+    final kindLabels = {
+      AccountKind.cash: (l10n.walletKindHandCash, l10n.walletKindHandCashBody),
+      AccountKind.card: (l10n.walletKindBankCard, l10n.walletKindBankCardBody),
+      AccountKind.account: (
+        l10n.walletKindBankAccount,
+        l10n.walletKindBankAccountBody,
+      ),
+      AccountKind.wallet: (
+        l10n.walletKindMobileWallet,
+        l10n.walletKindMobileWalletBody,
+      ),
+    };
+    final cardLabels = {
+      CardKind.debit: (l10n.walletCardDebit, l10n.walletCardDebitBody),
+      CardKind.credit: (l10n.walletCardCredit, l10n.walletCardCreditBody),
+      CardKind.prepaid: (l10n.walletCardPrepaid, l10n.walletCardPrepaidBody),
     };
     return PopScope(
       canPop: !_isDirty || _busy,
@@ -217,7 +386,12 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
         }
       },
       child: SmartSpendKeyboardAccessory(
-        focusNodes: [_lastFourFocusNode, _balanceFocusNode],
+        focusNodes: [
+          _lastFourFocusNode,
+          _balanceFocusNode,
+          _limitFocusNode,
+          _owedFocusNode,
+        ],
         doneLabel: l10n.keyboardDone,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -240,6 +414,38 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
                 InlineMessage(error),
                 const SizedBox(height: SmartSpendSpacing.md),
               ],
+              Text(l10n.walletKindQuestion, style: textTheme.titleSmall),
+              const SizedBox(height: SmartSpendSpacing.sm),
+              GroupedSection(
+                children: [
+                  for (final kind in AccountKind.values)
+                    _ChoiceRow(
+                      key: ValueKey('account-kind-${kind.name}'),
+                      title: kindLabels[kind]!.$1,
+                      subtitle: kindLabels[kind]!.$2,
+                      selected: _kind == kind,
+                      onTap: () => setState(() => _kind = kind),
+                    ),
+                ],
+              ),
+              if (_kind == AccountKind.card) ...[
+                const SizedBox(height: SmartSpendSpacing.lg),
+                Text(l10n.walletCardQuestion, style: textTheme.titleSmall),
+                const SizedBox(height: SmartSpendSpacing.sm),
+                GroupedSection(
+                  children: [
+                    for (final card in CardKind.values)
+                      _ChoiceRow(
+                        key: ValueKey('card-kind-${card.name}'),
+                        title: cardLabels[card]!.$1,
+                        subtitle: cardLabels[card]!.$2,
+                        selected: _card == card,
+                        onTap: () => setState(() => _card = card),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: SmartSpendSpacing.lg),
               TextField(
                 controller: _name,
                 textInputAction: TextInputAction.next,
@@ -251,73 +457,150 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
                   counterText: '',
                 ),
               ),
-              const SizedBox(height: SmartSpendSpacing.md),
-              TextField(
-                controller: _balance,
-                focusNode: _balanceFocusNode,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                ),
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: l10n.walletBalanceLabel,
-                  errorText: _balanceError,
-                  suffixText: MoneyLocale.of(context).symbol,
-                ),
-              ),
-              const SizedBox(height: SmartSpendSpacing.xl),
-              Text(l10n.walletMessagesTitle, style: textTheme.titleSmall),
-              const SizedBox(height: SmartSpendSpacing.xs),
-              Text(
-                l10n.walletMessagesHelp,
-                style: textTheme.bodySmall?.copyWith(
-                  color: context.smartSpendColors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: SmartSpendSpacing.md),
-              InkWell(
-                key: const ValueKey('wallet-source'),
-                borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                onTap: _pickSource,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: l10n.walletSourceLabel,
-                    suffixIcon: const Icon(Icons.expand_more_rounded),
+              if (_kind == AccountKind.cash) ...[
+                const SizedBox(height: SmartSpendSpacing.xs),
+                Text(l10n.walletHandCashHelp, style: muted),
+              ],
+              if (_hasMessages) ...[
+                const SizedBox(height: SmartSpendSpacing.xl),
+                Text(l10n.walletMessagesTitle, style: textTheme.titleSmall),
+                const SizedBox(height: SmartSpendSpacing.xs),
+                Text(l10n.walletMessagesHelpV2, style: muted),
+                const SizedBox(height: SmartSpendSpacing.md),
+                InkWell(
+                  key: const ValueKey('wallet-source'),
+                  borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                  onTap: _pickSource,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: l10n.walletSourceLabel,
+                      suffixIcon: const Icon(Icons.expand_more_rounded),
+                    ),
+                    child: Text(sourceName ?? l10n.walletSourceNone),
                   ),
-                  child: Text(sourceName ?? l10n.walletSourceNone),
                 ),
-              ),
-              const SizedBox(height: SmartSpendSpacing.md),
-              TextField(
-                controller: _lastFour,
-                focusNode: _lastFourFocusNode,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.next,
-                maxLength: 4,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩]')),
+                const SizedBox(height: SmartSpendSpacing.md),
+                TextField(
+                  controller: _lastFour,
+                  focusNode: _lastFourFocusNode,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  maxLength: 4,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩]')),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: l10n.walletLastDigitsLabel,
+                    helperText: l10n.walletLastFourHelp,
+                    errorText: _lastFourError,
+                    counterText: '',
+                  ),
+                ),
+                if (seen.isNotEmpty) ...[
+                  const SizedBox(height: SmartSpendSpacing.sm),
+                  Text(l10n.walletSeenDigits, style: muted),
+                  const SizedBox(height: SmartSpendSpacing.xs),
+                  Wrap(
+                    spacing: SmartSpendSpacing.sm,
+                    runSpacing: SmartSpendSpacing.xs,
+                    children: [
+                      for (final item in seen)
+                        _DigitsChip(
+                          item: item,
+                          selected: _lastFour.text.trim() == item.digits,
+                          takenByOther:
+                              item.walletId != null &&
+                              item.walletId != widget.wallet?.id,
+                          onTap: () => _lastFour.text = item.digits,
+                        ),
+                    ],
+                  ),
                 ],
-                decoration: InputDecoration(
-                  labelText: l10n.walletLastFourLabel,
-                  helperText: l10n.walletLastFourHelp,
-                  errorText: _lastFourError,
-                  counterText: '',
+                const SizedBox(height: SmartSpendSpacing.sm),
+                if (!_showMark)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      key: const ValueKey('wallet-mark-open'),
+                      onPressed: () => setState(() => _showMark = true),
+                      child: Text(l10n.walletNoDigitsQuestion),
+                    ),
+                  )
+                else
+                  TextField(
+                    key: const ValueKey('wallet-mark'),
+                    controller: _mark,
+                    textInputAction: TextInputAction.done,
+                    maxLength: 40,
+                    decoration: InputDecoration(
+                      labelText: l10n.walletMarkLabel,
+                      hintText: l10n.walletMarkHint,
+                      counterText: '',
+                    ),
+                  ),
+              ],
+              const SizedBox(height: SmartSpendSpacing.lg),
+              if (_credit) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('credit-limit'),
+                        controller: _limit,
+                        focusNode: _limitFocusNode,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.walletCreditLimitLabel,
+                          suffixText: MoneyLocale.of(context).symbol,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: SmartSpendSpacing.md),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('credit-owed'),
+                        controller: _owed,
+                        focusNode: _owedFocusNode,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.walletCreditOwedLabel,
+                          suffixText: MoneyLocale.of(context).symbol,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: SmartSpendSpacing.md),
-              TextField(
-                key: const ValueKey('wallet-mark'),
-                controller: _mark,
-                textInputAction: TextInputAction.done,
-                maxLength: 40,
-                onSubmitted: (_) => _save(),
-                decoration: InputDecoration(
-                  labelText: l10n.walletMarkLabel,
-                  hintText: l10n.walletMarkHint,
-                  counterText: '',
+                const SizedBox(height: SmartSpendSpacing.xs),
+                Text(
+                  _balanceError ?? l10n.walletCreditHelp,
+                  style: _balanceError == null
+                      ? muted
+                      : textTheme.bodySmall?.copyWith(
+                          color: context.smartSpendColors.danger,
+                        ),
                 ),
-              ),
+              ] else
+                TextField(
+                  controller: _balance,
+                  focusNode: _balanceFocusNode,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: _kind == AccountKind.cash
+                        ? l10n.walletCashBalanceLabel
+                        : l10n.walletBalanceOptionalLabel,
+                    errorText: _balanceError,
+                    suffixText: MoneyLocale.of(context).symbol,
+                  ),
+                ),
               const SizedBox(height: SmartSpendSpacing.xl),
               SmartSpendButton(
                 label: l10n.walletSave,
@@ -327,6 +610,76 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One choice in a list: its title, a line under it, and a mark when chosen.
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: GroupedRow(
+        icon: selected
+            ? Icons.radio_button_checked_rounded
+            : Icons.radio_button_unchecked_rounded,
+        tint: selected ? colors.accent : colors.mutedForeground,
+        title: title,
+        subtitle: subtitle,
+        trailing: const SizedBox.shrink(),
+        onTap: () {
+          unawaited(SmartSpendHaptics.selection());
+          onTap();
+        },
+      ),
+    );
+  }
+}
+
+/// Last digits seen in the bank's messages: one tap fills them; those of another account are shown, not offered.
+class _DigitsChip extends StatelessWidget {
+  const _DigitsChip({
+    required this.item,
+    required this.selected,
+    required this.takenByOther,
+    required this.onTap,
+  });
+
+  final SeenDigits item;
+  final bool selected;
+  final bool takenByOther;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final label = '••${item.digits}';
+    return Tooltip(
+      message: takenByOther
+          ? l10n.walletDigitsTaken(inlineName(item.walletName ?? ''))
+          : label,
+      child: FilterChip(
+        key: ValueKey('seen-digits-${item.digits}'),
+        label: Text(ltrIsolate(label)),
+        selected: selected,
+        onSelected: takenByOther ? null : (_) => onTap(),
       ),
     );
   }

@@ -170,10 +170,15 @@ export async function setWalletMark(tx: Pick<ReturnType<typeof getDb>, "delete" 
   if (checked) await tx.insert(captureMarkers).values({ userId: owner.userId, userType: owner.userType, kind: "wallet_mark", value: `${walletId}:${checked.value}` });
 }
 
-/** The one wallet whose mark the message carries; none, or two, give null (the bank and digits decide then). */
-export function markedWallet(marks: Map<number, string>, text: string): number | null {
+/**
+ * The one wallet whose mark the message carries; none, or two, give null (the bank and digits decide then). When two
+ * marks are found, the one wallet among them of the message's own sender (`ofSender`) still wins.
+ */
+export function markedWallet(marks: Map<number, string>, text: string, ofSender: ReadonlySet<number> = new Set()): number | null {
   if (marks.size === 0) return null;
   const folded = fold(text);
   const found = [...marks].filter(([, mark]) => folded.includes(mark)).map(([id]) => id);
-  return found.length === 1 ? found[0] : null;
+  if (found.length === 1) return found[0];
+  const mine = found.filter((id) => ofSender.has(id));
+  return mine.length === 1 ? mine[0] : null;
 }

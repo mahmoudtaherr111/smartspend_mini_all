@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { CAPTURE_WALLET_KINDS } from "@contracts/capture";
 import { Button } from "@/components/ui/button";
 
-const LABELS = { unknown: "مش محدد", cash: "نقدي أو محفظة إلكترونية", bank: "حساب بنكي", debit: "بطاقة خصم مباشر", credit: "بطاقة ائتمان" } as const;
+const LABELS = { unknown: "مش محدد", cash: "نقدي أو محفظة إلكترونية", bank: "حساب بنكي", debit: "بطاقة خصم مباشر", prepaid: "بطاقة مسبقة الدفع", credit: "بطاقة ائتمان" } as const;
 export function WalletBalanceKind({ walletId }: { walletId: number }) {
   const utils = trpc.useUtils();
   const status = trpc.capture.status.useQuery(undefined, { staleTime: 60_000 });

@@ -148,9 +148,22 @@ on the wallet after its time, the receiving side of a move between own accounts 
 (`api/services/wallet-balance-now.ts`, decision 0067): `wallet.getWallets` returns it as `currentBalance`, with
 `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet summary and the money left
 before payday read the same function. A balance saved before times were kept has an unknown age: no transaction moves
-it, and it is said so, never taken for today's. The mobile card page shows the moved balance, a balance-type row (the
-person's choice, else a guess from the card's provider that never changes a total; only a card marked credit stays out
-of cash), and a row to the bank messages page.
+it, and it is said so, never taken for today's.
+
+Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
+the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
+(`creditLimit`) and what it owes (`owed`, kept as the balance negated with `credit_position`). Last digits are 3 or 4.
+`wallet.getWallets` adds `captureSender`, `extraDigits`, `fromMessages` (`new` for an account made from messages until
+`wallet.reviewWallet`, then `seen`), `creditLimit`, `creditPosition`, and a credit card's `owed` and `available`.
+`wallet.mergeWallet` joins one account into another: its rows, counter links, capture events, digits, sender and word
+move, and it is deleted. `wallet.seenDigits` lists the last digits seen in one source's messages in 90 days, with the
+account holding each. Deleting an account made from messages remembers it (`no_wallet`) so it is not made again. The
+ledger writer gives a cash withdrawal or deposit the person's cash account as its counter account when they chose
+so (`atm_cash`). The mobile form asks what the account is first (cash, a debit, credit or prepaid card, a bank
+account, a mobile wallet), then its sender, digits and word, and a credit card's limit and debt. A debit card at a
+bank whose account is kept may join it. The mobile list groups cash, banks and cards, and mobile wallets. The account
+page reviews an account made from messages, joins one into another, and shows a credit card's debt and what is
+available.
 
 ## Budgets
 A budget has a title, an optional category, a monthly limit, the day its cycle starts, an alert threshold (80% by
@@ -528,8 +541,10 @@ snapshots are skipped. Keep compatible readers deployed during rollback; ordinar
 This tool has only been exercised on a disposable local MySQL. No production conversion or activation has run.
 
 Wallet balance semantics are deliberately explicit: `capture.walletKind` and `capture.setWalletKind` store a scoped marker
-(cash/bank/debit/credit/unknown) without changing the existing wallet table. A v4 observation changes balance only
-for known cash/bank/debit wallets; a credit limit or an unknown balance never overwrites available cash.
+(cash/bank/debit/prepaid/credit/unknown) without changing the existing wallet table. A model observation changes the
+balance only for known cash, bank, debit and prepaid accounts. On a credit card with `credit_position` and a known
+limit it sets the position from the credit available; otherwise a credit limit or an unknown balance never overwrites
+available cash.
 Web and Flutter retain versioned metadata for display/editing and offline copies. A category-only edit preserves
 economic nature; a deliberate kind change can supply `movementKind`. A chosen taxonomy purpose decides the kind with
 one rule (`kindForPurpose` in `contracts/taxonomy.ts`, applied by `updateLedgerEntryInTx`): a transfer or investment
@@ -557,7 +572,7 @@ Web and Flutter display up to two decimal places; summaries and speech do not di
 The separate kind is not inferred from Visa/Mastercard branding. Known credit availability is excluded from the AI
 wallet cash total and the coach's cash position, with owner-cache invalidation after a policy change. Its value can
 still be displayed as available credit. Legacy untyped manual balances retain their existing behavior; automatic
-observations still require known cash/bank/debit kinds. Conflicting policies do not make known credit into cash.
+observations still require a known kind. Conflicting policies do not make known credit into cash.
 Wallet-kind data is retained when capture data is erased because the wallet itself remains.
 
 Loan/gam3eya standing follows validated financial kind instead of mutable category text; legacy categories remain

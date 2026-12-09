@@ -47,6 +47,13 @@ final class Wallet {
     this.cashBalanceIncluded = true,
     this.captureSourceSlug,
     this.captureMark,
+    this.captureSender,
+    this.extraDigits = const [],
+    this.fromMessages,
+    this.creditLimit,
+    this.creditPosition = false,
+    this.owed,
+    this.available,
     String? provider,
   }) : provider = provider ?? '',
        current = current ?? balance;
@@ -79,6 +86,24 @@ final class Wallet {
         final String mark when mark.isNotEmpty => mark,
         _ => null,
       },
+      captureSender: switch (json['captureSender']) {
+        final String sender when sender.isNotEmpty => sender,
+        _ => null,
+      },
+      extraDigits: [
+        for (final digits
+            in (json['extraDigits'] as List<Object?>? ?? const []))
+          if (digits is String && digits.isNotEmpty) digits,
+      ],
+      fromMessages: switch (json['fromMessages']) {
+        'new' => WalletFromMessages.unseen,
+        'seen' => WalletFromMessages.seen,
+        _ => null,
+      },
+      creditLimit: readAmount(json['creditLimit']),
+      creditPosition: json['creditPosition'] == true,
+      owed: readAmount(json['owed']),
+      available: readAmount(json['available']),
     );
   }
 
@@ -104,6 +129,42 @@ final class Wallet {
   /// A word only this wallet's messages carry, as the server keeps it (folded, lower case); decision 0068.
   final String? captureMark;
 
+  /// The sender id its messages come from when the catalog does not know the sender (folded); decision 0069.
+  final String? captureSender;
+
+  /// More last digits of the same account: a debit card joined to its account, a renewed card.
+  final List<String> extraDigits;
+
+  /// Made from the person's messages (decision 0069): [WalletFromMessages.unseen] until they look at it.
+  final WalletFromMessages? fromMessages;
+
+  /// A credit card's limit, when the person gave it.
+  final num? creditLimit;
+
+  /// A credit card whose balance is what it owes, negated (decision 0069); older ones kept the credit available.
+  final bool creditPosition;
+
+  /// What a credit card owes now, and the credit still available, when they can be told.
+  final num? owed;
+  final num? available;
+
+  bool get isCredit => balanceKind == 'credit';
+
+  /// Cash kept by hand: tied to no bank, no digits and no word.
+  bool get isHandCash =>
+      balanceKind == 'cash' &&
+      captureSourceSlug == null &&
+      captureSender == null &&
+      lastFour == null &&
+      extraDigits.isEmpty &&
+      captureMark == null;
+
+  /// Every set of last digits the account answers to.
+  List<String> get allDigits => [?lastFour, ...extraDigits];
+
+  /// Whether a balance was ever given (by the person or a message); an account made from messages starts without one.
+  bool get balanceKnown => balanceObservedAt != null || balance != 0;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -117,8 +178,22 @@ final class Wallet {
     'cashBalanceIncluded': cashBalanceIncluded,
     'captureSourceSlug': captureSourceSlug,
     'captureMark': captureMark,
+    'captureSender': captureSender,
+    'extraDigits': extraDigits,
+    'fromMessages': switch (fromMessages) {
+      WalletFromMessages.unseen => 'new',
+      WalletFromMessages.seen => 'seen',
+      null => null,
+    },
+    'creditLimit': creditLimit,
+    'creditPosition': creditPosition,
+    'owed': owed,
+    'available': available,
   };
 }
+
+/// An account made from the person's messages: still to look at, or looked at.
+enum WalletFromMessages { unseen, seen }
 
 /// A wallet's money in and out over one month (`wallet.getWalletMonth`), summed by the server.
 final class WalletMonth {

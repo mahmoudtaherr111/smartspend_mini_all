@@ -58,9 +58,11 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/benchmark-taxonomy-assert.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/cache-keys.ts` | [platform](platform.md) |
 | `api/lib/capture/access.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/accounts-from-messages.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/activity.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/admission.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/ai-queue.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/atm-cash.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/brand-logos.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/care.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/catalog.ts` | [bank-messages](bank-messages.md) |
@@ -88,6 +90,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/capture/simulator.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/vault.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/wallet-choice.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/wallet-links.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/category-registry.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/classification-cache.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/classification-decision.ts` | [expense-capture](expense-capture.md) |

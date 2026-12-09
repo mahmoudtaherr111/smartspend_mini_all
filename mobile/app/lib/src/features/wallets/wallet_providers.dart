@@ -55,6 +55,9 @@ final class WalletsRepository {
     String? balance,
     String? sourceSlug,
     String? mark,
+    String? balanceKind,
+    String? creditLimit,
+    String? owed,
   }) async {
     await _client.mutate(
       Procedures.wallet.createWallet,
@@ -66,6 +69,10 @@ final class WalletsRepository {
         if (sourceSlug != null && sourceSlug.isNotEmpty)
           'captureSourceSlug': sourceSlug,
         if (mark != null && mark.isNotEmpty) 'captureMark': mark,
+        'balanceKind': ?balanceKind,
+        if (creditLimit != null && creditLimit.isNotEmpty)
+          'creditLimit': creditLimit,
+        if (owed != null && owed.isNotEmpty) 'owed': owed,
       },
     );
   }
@@ -80,6 +87,12 @@ final class WalletsRepository {
     /// How the wallet is told apart in bank messages: an empty string clears it, null leaves it.
     String? sourceSlug,
     String? mark,
+    String? balanceKind,
+    List<String>? extraDigits,
+
+    /// A credit card's limit: an empty string clears it, null leaves it.
+    String? creditLimit,
+    String? owed,
   }) async {
     await _client.mutate(
       Procedures.wallet.updateWallet,
@@ -92,8 +105,43 @@ final class WalletsRepository {
           'captureSourceSlug': sourceSlug.isEmpty ? null : sourceSlug,
         if (mark != null) 'captureMark': mark.isEmpty ? null : mark,
         if (balance != null && balance.isNotEmpty) 'balance': balance,
+        'balanceKind': ?balanceKind,
+        'extraDigits': ?extraDigits,
+        if (creditLimit != null)
+          'creditLimit': creditLimit.isEmpty ? null : creditLimit,
+        if (owed != null && owed.isNotEmpty) 'owed': owed,
       },
     );
+  }
+
+  /// The person looked at an account made from their messages (decision 0069).
+  Future<void> review(int id) async {
+    await _client.mutate(Procedures.wallet.reviewWallet, input: {'id': id});
+  }
+
+  /// Joins [fromId] into [intoId]: its rows, digits and word move, and it is deleted.
+  Future<void> merge({required int fromId, required int intoId}) async {
+    await _client.mutate(
+      Procedures.wallet.mergeWallet,
+      input: {'fromId': fromId, 'intoId': intoId},
+    );
+  }
+
+  /// Last digits seen in the person's messages from one bank or wallet, with the account holding each.
+  Future<List<SeenDigits>> seenDigits(String sourceSlug) async {
+    final data = await _client.query(
+      Procedures.wallet.seenDigits,
+      input: {'captureSourceSlug': sourceSlug},
+    );
+    return [
+      for (final raw in (data as List<Object?>? ?? const []))
+        if (raw is Map<String, Object?> && raw['digits'] is String)
+          SeenDigits(
+            digits: raw['digits']! as String,
+            walletId: (raw['walletId'] as num?)?.toInt(),
+            walletName: raw['walletName'] as String?,
+          ),
+    ];
   }
 
   Future<void> delete(int id) async {
@@ -218,3 +266,19 @@ List<Wallet> staleWallets(List<Wallet> wallets, DateTime now) => [
         now.difference(wallet.balanceObservedAt!) > const Duration(days: 7))
       wallet,
 ];
+
+/// Last digits seen in bank messages, and the account that already holds them.
+final class SeenDigits {
+  const SeenDigits({required this.digits, this.walletId, this.walletName});
+
+  final String digits;
+  final int? walletId;
+  final String? walletName;
+}
+
+/// Digits seen in the messages of one bank or wallet (empty without a source).
+final seenDigitsProvider = FutureProvider.autoDispose
+    .family<List<SeenDigits>, String>(
+      (ref, sourceSlug) =>
+          ref.watch(walletsRepositoryProvider).seenDigits(sourceSlug),
+    );

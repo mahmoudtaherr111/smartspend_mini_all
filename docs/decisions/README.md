@@ -92,3 +92,4 @@ A record explains why the code looks the way it does. What the code does today i
 | [0067](0067-balances-move-and-a-quiet-record-tab.md) | A card's balance moves with the transactions after its last known balance, the same everywhere; bank messages leave the record tab for a six-second notice that opens the card; More keeps one row once capture runs |
 
 | [0068](0068-a-card-says-which-messages-are-its.md) | A card says which bank messages are its own: the form asks who sends them, the last digits and a word only they carry; the word picks the wallet before the bank and digits; one iPhone shortcut per word stays, with the iOS 27 steps |
+| [0069](0069-accounts-from-messages.md) | Accounts come from messages: the shortcuts pass the sender, a completed movement makes its account (never a way to pay), the choice works on sender keys and extra digits, a credit card keeps its position, withdrawals raise cash when chosen, and the iPhone is set up one step at a time |

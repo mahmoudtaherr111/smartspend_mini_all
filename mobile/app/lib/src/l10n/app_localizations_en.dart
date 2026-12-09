@@ -1141,7 +1141,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletLastFourLabel => 'Last 4 digits of the card';
 
   @override
-  String get walletLastFourInvalid => 'Enter exactly the last 4 digits.';
+  String get walletLastFourInvalid => 'Enter the last 3 or 4 digits.';
 
   @override
   String get walletMessagesTitle => 'Bank messages for this card';
@@ -4435,7 +4435,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureAutomaticConsentBody =>
-      'We read messages from enabled bank and wallet sources and send them to SmartSpend. Detected numbers and names are hidden before each message is read by the approved AI provider. Known codes and personal messages are filtered. Clear financial movements are recorded automatically with undo; incomplete facts wait. Redacted messages and temporary classification data expire after 30 days; over-limit held movements after 60 days. Saved ledger entries remain. You can stop sending, withdraw consent and delete capture data in settings.';
+      'We read messages from enabled bank and wallet sources and send them to SmartSpend. Phone, card and account numbers are hidden before each message is read by the approved AI provider. Shop and people\'s names stay in the message so it can tell where the money went; they reach your ledger only as the transaction\'s name. Known codes and personal messages are filtered. Clear financial movements are recorded automatically with undo; incomplete facts wait. Redacted messages and temporary classification data expire after 30 days; over-limit held movements after 60 days. Saved ledger entries remain. You can stop sending, withdraw consent and delete capture data in settings.';
 
   @override
   String get captureRenewConsent =>
@@ -6011,4 +6011,528 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceCallEnded => 'Call ended';
+
+  @override
+  String get iosEntryStartTitle => 'Record bank spending on its own';
+
+  @override
+  String get iosEntryStartBody =>
+      'Each message from your bank or wallet is recorded without you typing anything.';
+
+  @override
+  String get iosEntryStartTime => 'Two minutes, once';
+
+  @override
+  String get iosEntryStart => 'Start';
+
+  @override
+  String iosEntryContinue(String word) {
+    return 'Finish setting up “$word”';
+  }
+
+  @override
+  String get iosEntryContinueBody => 'One or two steps left';
+
+  @override
+  String iosEntryUpdate(String word) {
+    return 'Update the “$word” shortcut';
+  }
+
+  @override
+  String get iosEntryUpdateBody =>
+      'A better version is out: add it in place of the old one';
+
+  @override
+  String get iosEntryReady => 'Bank messages are ready';
+
+  @override
+  String get iosEntryReadyBody => 'Waiting for the first message';
+
+  @override
+  String get iosEntryRunning => 'Bank messages are working';
+
+  @override
+  String iosEntryRunningBody(String when) {
+    return 'Last message $when';
+  }
+
+  @override
+  String get iosEntryManage => 'iPhone shortcuts';
+
+  @override
+  String iosEntryManageWorking(String words) {
+    return 'Working: $words';
+  }
+
+  @override
+  String get iosSetupTitle => 'Bank messages';
+
+  @override
+  String get iosSetupClose => 'Close';
+
+  @override
+  String get iosSetupLoadFailed =>
+      'We couldn\'t load the shortcuts. Try again.';
+
+  @override
+  String iosSetupStepOf(String step, String total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String iosSetupWordOf(String index, String total) {
+    return 'Shortcut $index of $total';
+  }
+
+  @override
+  String get iosSetupConsentTitle => 'Before we start';
+
+  @override
+  String get iosSetupConsentBody =>
+      'Bank messages will reach SmartSpend and be recorded on their own. This is exactly what happens to them:';
+
+  @override
+  String get iosSetupPromiseBanksTitle => 'Bank and wallet messages only';
+
+  @override
+  String get iosSetupPromiseBanksBody =>
+      'Codes and messages from people\'s numbers are not read.';
+
+  @override
+  String get iosSetupPromiseNumbersTitle => 'Your numbers are hidden first';
+
+  @override
+  String get iosSetupPromiseNumbersBody =>
+      'Phone, card and account numbers are hidden before the AI reads the message.';
+
+  @override
+  String get iosSetupPromiseUndoTitle => 'Everything can be undone';
+
+  @override
+  String get iosSetupPromiseUndoBody =>
+      'You can undo any transaction, and stop all of this and delete its data from settings.';
+
+  @override
+  String get iosSetupConsentAgree => 'I agree, let\'s go';
+
+  @override
+  String get iosSetupConsentDetails => 'Read the full details';
+
+  @override
+  String get iosSetupPickTitle => 'What do your bank\'s messages look like?';
+
+  @override
+  String get iosSetupPickBody =>
+      'Tap the message that looks like yours. A bank and a wallet? Pick both.';
+
+  @override
+  String get iosSetupPickUnsure =>
+      'Not sure? Pick the closest one; you can add another later.';
+
+  @override
+  String get iosSetupPickNone => 'Pick at least one';
+
+  @override
+  String iosSetupPickContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Continue · $count shortcuts',
+      one: 'Continue · one shortcut',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String iosSetupAddTitle(String word) {
+    return 'Add the “$word” shortcut';
+  }
+
+  @override
+  String get iosSetupAddBody =>
+      'We\'ll open Shortcuts. Tap the blue Add Shortcut button, then come back here.';
+
+  @override
+  String get iosSetupAddAfter =>
+      'When you come back, we\'ll go on to the next step by ourselves.';
+
+  @override
+  String get iosSetupOpenShortcuts => 'Open Shortcuts';
+
+  @override
+  String get iosSetupAddAgain => 'Didn\'t see Add Shortcut?';
+
+  @override
+  String get iosSetupAddedAlready => 'I added it already';
+
+  @override
+  String iosSetupTurnOnTitle(String word) {
+    return 'Turn on the “$word” shortcut';
+  }
+
+  @override
+  String get iosSetupTurnOnBody =>
+      'iPhone adds it switched off, to be safe. Three taps in Shortcuts and you\'re done:';
+
+  @override
+  String iosSetupTapEdit(String name, String edit) {
+    return 'Open “$name” and tap $edit';
+  }
+
+  @override
+  String get iosSetupTapWhere => 'Tap the arrow next to “where”';
+
+  @override
+  String iosSetupTapAutomation(String automation) {
+    return 'Turn on $automation';
+  }
+
+  @override
+  String get iosSetupTurnOnMissing => 'Can\'t find the shortcut? Add it again';
+
+  @override
+  String get iosSetupTurnedOnAlready => 'It\'s on already';
+
+  @override
+  String get iosSetupCheckTitle => 'Does yours look like this?';
+
+  @override
+  String get iosSetupCheckBody =>
+      'If the first switch is green and the second is off, your next bank message is recorded on its own.';
+
+  @override
+  String iosSetupCheckAutomation(String automation) {
+    return '$automation green: the shortcut runs on its own.';
+  }
+
+  @override
+  String iosSetupCheckConfirm(String confirm) {
+    return '$confirm off: it won\'t ask you each time. If it\'s green, turn it off.';
+  }
+
+  @override
+  String get iosSetupCheckYes => 'Yes, like this';
+
+  @override
+  String get iosSetupCheckNo => 'No, show me the steps again';
+
+  @override
+  String get iosSetupDoneTitle => 'All set';
+
+  @override
+  String get iosSetupDoneBody =>
+      'Your next bank message is recorded on its own, and we\'ll notify you with the amount so you can undo it.';
+
+  @override
+  String get iosSetupWaitingFirst => 'Waiting for the first message';
+
+  @override
+  String get iosSetupProof =>
+      'Each shortcut shows as working once a message has gone through it.';
+
+  @override
+  String get iosSetupNotRecorded =>
+      'A bank message wasn\'t recorded? Add its shape';
+
+  @override
+  String get iosSetupNext => 'Next';
+
+  @override
+  String get iosSetupAccountsTitle => 'Your cards and wallets';
+
+  @override
+  String get iosSetupAccountsBody =>
+      'We make them from your messages; review and fix them here';
+
+  @override
+  String get iosSetupBannerRow => 'The “Running…” notification each time?';
+
+  @override
+  String get iosSetupDoneOk => 'Done';
+
+  @override
+  String get iosSetupBannerTitle => 'The notification each message brings';
+
+  @override
+  String get iosSetupBannerBody =>
+      'It comes from iPhone itself, not from us. iPhone can\'t turn it off for one shortcut. The only way is to turn off all of Shortcuts\' notifications:';
+
+  @override
+  String iosSetupBannerStepSettings(String settings) {
+    return 'Open $settings';
+  }
+
+  @override
+  String iosSetupBannerStepShortcuts(String shortcuts) {
+    return 'Scroll to $shortcuts and tap it';
+  }
+
+  @override
+  String iosSetupBannerStepOff(String notifications) {
+    return 'Turn off $notifications';
+  }
+
+  @override
+  String get iosSetupBannerWarning =>
+      'Every Shortcuts notification goes away. SmartSpend\'s notifications with the amount still reach you.';
+
+  @override
+  String get iosSetupBannerOk => 'Got it';
+
+  @override
+  String get iosShapeGm => 'Arabic card messages and InstaPay';
+
+  @override
+  String get iosShapeGmExample =>
+      'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور';
+
+  @override
+  String get iosShapeEgp => 'Card messages in English';
+
+  @override
+  String get iosShapeEgpExample =>
+      'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG';
+
+  @override
+  String get iosShapeGeneh => 'Vodafone Cash, wallets and bills';
+
+  @override
+  String get iosShapeGenehExample =>
+      'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه';
+
+  @override
+  String get iosShapeGdotM => 'A few banks write it with a dot';
+
+  @override
+  String get iosShapeGdotMExample =>
+      'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م';
+
+  @override
+  String get iosShapeCommon => 'Common';
+
+  @override
+  String get iosShapeWorking => 'Working';
+
+  @override
+  String get transactionNewAccount => 'New account';
+
+  @override
+  String get transactionAtmCashQuestion =>
+      'Should cash you withdraw raise the cash you hold?';
+
+  @override
+  String get transactionAtmCashBody =>
+      'We ask once. The withdrawal stays out of spending either way.';
+
+  @override
+  String get transactionAtmCashYes => 'Yes, always';
+
+  @override
+  String get transactionAtmCashNo => 'No, I track cash myself';
+
+  @override
+  String get transactionAtmCashYesDone =>
+      'Done. Every withdrawal now raises your cash.';
+
+  @override
+  String get transactionAtmCashNoDone =>
+      'Done. Your cash won\'t change on its own with withdrawals.';
+
+  @override
+  String get walletKindQuestion => 'What is it?';
+
+  @override
+  String get walletKindHandCash => 'Cash in hand';
+
+  @override
+  String get walletKindHandCashBody => 'The money in your pocket';
+
+  @override
+  String get walletKindBankCard => 'Bank card';
+
+  @override
+  String get walletKindBankCardBody => 'Visa, Mastercard or Meeza';
+
+  @override
+  String get walletKindBankAccount => 'Bank account';
+
+  @override
+  String get walletKindBankAccountBody => 'Current or savings';
+
+  @override
+  String get walletKindMobileWallet => 'Mobile wallet';
+
+  @override
+  String get walletKindMobileWalletBody =>
+      'Vodafone Cash, Orange Cash, e& money';
+
+  @override
+  String get walletCardQuestion => 'What does this card pay from?';
+
+  @override
+  String get walletCardDebit => 'Debit card';
+
+  @override
+  String get walletCardDebitBody => 'Takes money from your account right away';
+
+  @override
+  String get walletCardCredit => 'Credit card';
+
+  @override
+  String get walletCardCreditBody =>
+      'The bank lends to you and you pay at month end';
+
+  @override
+  String get walletCardPrepaid => 'Prepaid card';
+
+  @override
+  String get walletCardPrepaidBody => 'A card you top up';
+
+  @override
+  String get walletHandCashHelp =>
+      'Cash has no messages. What you type or say comes out of it, unless you say you paid by card.';
+
+  @override
+  String get walletMessagesHelpV2 =>
+      'Its messages land on it by themselves. The last digits are needed only when you have two cards from one bank.';
+
+  @override
+  String get walletLastDigitsLabel => 'Last digits of the card or account';
+
+  @override
+  String get walletSeenDigits => 'Seen in your messages:';
+
+  @override
+  String walletDigitsTaken(String name) {
+    return 'On $name';
+  }
+
+  @override
+  String get walletNoDigitsQuestion => 'No digits in the messages? Add a word';
+
+  @override
+  String get walletCreditLimitLabel => 'Its limit';
+
+  @override
+  String get walletCreditOwedLabel => 'Owed now';
+
+  @override
+  String get walletCreditHelp =>
+      'Both are optional. Without the limit we show what you owe only.';
+
+  @override
+  String get walletCashBalanceLabel => 'How much do you have? (optional)';
+
+  @override
+  String get walletBalanceOptionalLabel => 'Balance now (optional)';
+
+  @override
+  String walletJoinTitle(String name) {
+    return 'Does this card draw from “$name”?';
+  }
+
+  @override
+  String get walletJoinBody =>
+      'If so, they become one account with one balance, and both get the card\'s and the account\'s messages.';
+
+  @override
+  String get walletJoinYes => 'Yes, join them';
+
+  @override
+  String get walletJoinNo => 'No, keep it apart';
+
+  @override
+  String get walletsGroupCash => 'Cash';
+
+  @override
+  String get walletsGroupBanks => 'Banks and cards';
+
+  @override
+  String get walletsGroupWallets => 'Mobile wallets';
+
+  @override
+  String walletsFromMessagesNew(String count) {
+    return '$count new accounts from your messages. Review them.';
+  }
+
+  @override
+  String get walletsNewTag => 'New';
+
+  @override
+  String get walletsWaysToPay =>
+      'InstaPay, Apple Pay and Fawry are ways to pay, not accounts: their messages land on the card or account you paid from.';
+
+  @override
+  String get walletBalanceFromMessages =>
+      'The balance shows with the first message that has one.';
+
+  @override
+  String get walletBalanceFromMessagesShort => 'Balance from the first message';
+
+  @override
+  String get walletCreditOwed => 'Owed';
+
+  @override
+  String get walletCreditOwedUnknown =>
+      'Add what you owe under Edit to follow what\'s available.';
+
+  @override
+  String walletCreditAvailableOf(String available, String limit) {
+    return '$available available of $limit';
+  }
+
+  @override
+  String get walletCreditNoLimit =>
+      'Add the limit under Edit to see what\'s available.';
+
+  @override
+  String walletCreditAvailableShort(String amount) {
+    return '$amount available';
+  }
+
+  @override
+  String walletFromMessagesTitle(String source) {
+    return 'Made from $source\'s messages';
+  }
+
+  @override
+  String walletFromMessagesBody(String kind) {
+    return 'Looks like a $kind. Fix it if it isn\'t.';
+  }
+
+  @override
+  String get walletFromMessagesKindUnknown =>
+      'We can\'t tell if it\'s a debit or a credit card. Tell us under Fix.';
+
+  @override
+  String get walletFromMessagesOk => 'Looks right';
+
+  @override
+  String get walletFromMessagesFix => 'Fix';
+
+  @override
+  String get walletFromMessagesNotMine => 'Not mine, delete it';
+
+  @override
+  String get walletMerge => 'Join it to another account';
+
+  @override
+  String get walletMergeBody => 'If this is a card of an account you have here';
+
+  @override
+  String walletMergeTitle(String name) {
+    return 'Join “$name” to which account?';
+  }
+
+  @override
+  String get walletMergeExplain =>
+      'Its transactions and digits move to the account you pick, and it is deleted. The other account\'s balance stays as it is.';
+
+  @override
+  String walletMerged(String name) {
+    return 'Joined to $name.';
+  }
+
+  @override
+  String get walletReviewFailed => 'We couldn\'t save. Try again.';
 }

@@ -1140,7 +1140,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get walletLastFourLabel => 'آخر 4 أرقام من الكارت';
 
   @override
-  String get walletLastFourInvalid => 'اكتب آخر 4 أرقام بالظبط.';
+  String get walletLastFourInvalid => 'اكتب آخر 3 أو 4 أرقام.';
 
   @override
   String get walletMessagesTitle => 'رسايل البنك للكارت ده';
@@ -4384,7 +4384,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get captureAutomaticConsentBody =>
-      'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي الأرقام والأسماء اللي نقدر نحددها قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.';
+      'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي أرقام التليفونات والكروت والحسابات قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. أسماء المحلات والأشخاص بتفضل في الرسالة عشان يعرف الفلوس راحت فين، ومش بتتسجل في الدفتر غير كاسم العملية. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.';
 
   @override
   String get captureRenewConsent =>
@@ -5958,4 +5958,524 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get voiceCallEnded => 'المكالمة خلصت';
+
+  @override
+  String get iosEntryStartTitle => 'سجّل مصاريف البنك لوحدها';
+
+  @override
+  String get iosEntryStartBody =>
+      'كل ما توصلك رسالة من البنك أو المحفظة، بتتسجل من غير ما تكتب حاجة.';
+
+  @override
+  String get iosEntryStartTime => 'دقيقتين، مرة واحدة بس';
+
+  @override
+  String get iosEntryStart => 'ابدأ';
+
+  @override
+  String iosEntryContinue(String word) {
+    return 'كمّل إعداد «$word»';
+  }
+
+  @override
+  String get iosEntryContinueBody => 'فاضل خطوة أو اتنين';
+
+  @override
+  String iosEntryUpdate(String word) {
+    return 'حدّث اختصار «$word»';
+  }
+
+  @override
+  String get iosEntryUpdateBody => 'فيه نسخة أحسن، ضيفها مكان القديمة';
+
+  @override
+  String get iosEntryReady => 'رسايل البنك جاهزة';
+
+  @override
+  String get iosEntryReadyBody => 'مستنيين أول رسالة تعدّي';
+
+  @override
+  String get iosEntryRunning => 'رسايل البنك شغّالة';
+
+  @override
+  String iosEntryRunningBody(String when) {
+    return 'آخر رسالة $when';
+  }
+
+  @override
+  String get iosEntryManage => 'اختصارات الآيفون';
+
+  @override
+  String iosEntryManageWorking(String words) {
+    return 'شغّالة: $words';
+  }
+
+  @override
+  String get iosSetupTitle => 'رسايل البنك';
+
+  @override
+  String get iosSetupClose => 'اقفل';
+
+  @override
+  String get iosSetupLoadFailed => 'ماقدرناش نجيب الاختصارات. جرّب تاني.';
+
+  @override
+  String iosSetupStepOf(String step, String total) {
+    return 'خطوة $step من $total';
+  }
+
+  @override
+  String iosSetupWordOf(String index, String total) {
+    return 'اختصار $index من $total';
+  }
+
+  @override
+  String get iosSetupConsentTitle => 'قبل ما نبدأ';
+
+  @override
+  String get iosSetupConsentBody =>
+      'رسايل البنك هتوصل لـ SmartSpend وتتسجل لوحدها. ده اللي بيحصل فيها بالظبط:';
+
+  @override
+  String get iosSetupPromiseBanksTitle => 'رسايل البنوك والمحافظ بس';
+
+  @override
+  String get iosSetupPromiseBanksBody =>
+      'الأكواد والرسايل من أرقام أشخاص مابتتقراش.';
+
+  @override
+  String get iosSetupPromiseNumbersTitle => 'أرقامك بتتخفي الأول';
+
+  @override
+  String get iosSetupPromiseNumbersBody =>
+      'التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة.';
+
+  @override
+  String get iosSetupPromiseUndoTitle => 'كل حاجة ليها رجوع';
+
+  @override
+  String get iosSetupPromiseUndoBody =>
+      'أي عملية تقدر تلغيها، وتوقف كل ده وتمسح بياناته من الإعدادات.';
+
+  @override
+  String get iosSetupConsentAgree => 'موافق، يلا';
+
+  @override
+  String get iosSetupConsentDetails => 'اقرا التفاصيل كاملة';
+
+  @override
+  String get iosSetupPickTitle => 'رسايل بنكك شكلها إزاي؟';
+
+  @override
+  String get iosSetupPickBody =>
+      'دوس على الرسالة اللي شبه رسايلك. عندك بنك ومحفظة؟ اختار الاتنين.';
+
+  @override
+  String get iosSetupPickUnsure =>
+      'مش متأكد؟ اختار الأقرب، وتقدر تضيف شكل تاني بعدين.';
+
+  @override
+  String get iosSetupPickNone => 'اختار شكل واحد على الأقل';
+
+  @override
+  String iosSetupPickContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'كمّل · $count اختصارات',
+      two: 'كمّل · اختصارين',
+      one: 'كمّل · اختصار واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String iosSetupAddTitle(String word) {
+    return 'ضيف اختصار «$word»';
+  }
+
+  @override
+  String get iosSetupAddBody =>
+      'هنفتحلك تطبيق الاختصارات. دوس الزرار الأزرق Add Shortcut وارجع هنا.';
+
+  @override
+  String get iosSetupAddAfter =>
+      'لما ترجع للتطبيق، هنكمّل معاك من الخطوة الجاية لوحدنا.';
+
+  @override
+  String get iosSetupOpenShortcuts => 'افتح الاختصارات';
+
+  @override
+  String get iosSetupAddAgain => 'ماظهرش زرار Add Shortcut؟';
+
+  @override
+  String get iosSetupAddedAlready => 'ضفته خلاص';
+
+  @override
+  String iosSetupTurnOnTitle(String word) {
+    return 'شغّل اختصار «$word»';
+  }
+
+  @override
+  String get iosSetupTurnOnBody =>
+      'الآيفون بيضيفه مقفول عشان الأمان. 3 لمسات في تطبيق الاختصارات وتخلص:';
+
+  @override
+  String iosSetupTapEdit(String name, String edit) {
+    return 'افتح «$name» ودوس $edit';
+  }
+
+  @override
+  String get iosSetupTapWhere => 'دوس السهم اللي جنب where';
+
+  @override
+  String iosSetupTapAutomation(String automation) {
+    return 'شغّل مفتاح $automation';
+  }
+
+  @override
+  String get iosSetupTurnOnMissing => 'مش لاقي الاختصار؟ ضيفه تاني';
+
+  @override
+  String get iosSetupTurnedOnAlready => 'شغّلته خلاص';
+
+  @override
+  String get iosSetupCheckTitle => 'عندك شكله كده؟';
+
+  @override
+  String get iosSetupCheckBody =>
+      'لو المفتاح الأول أخضر والتاني مقفول، أول رسالة من البنك هتتسجل لوحدها.';
+
+  @override
+  String iosSetupCheckAutomation(String automation) {
+    return '$automation أخضر: الاختصار بيشتغل لوحده.';
+  }
+
+  @override
+  String iosSetupCheckConfirm(String confirm) {
+    return '$confirm مقفول: كده مش هيستأذنك كل مرة. لو لقيته أخضر اقفله.';
+  }
+
+  @override
+  String get iosSetupCheckYes => 'أيوه، كده';
+
+  @override
+  String get iosSetupCheckNo => 'لأ، وريني الخطوات تاني';
+
+  @override
+  String get iosSetupDoneTitle => 'خلاص، جاهزة';
+
+  @override
+  String get iosSetupDoneBody =>
+      'أول ما توصلك رسالة من البنك هتتسجل لوحدها، ويجيلك منّا إشعار فيه المبلغ وتقدر تلغيه.';
+
+  @override
+  String get iosSetupWaitingFirst => 'مستني أول رسالة';
+
+  @override
+  String get iosSetupProof => 'كل اختصار بيبقى «شغّال» أول ما رسالة تعدّي منه.';
+
+  @override
+  String get iosSetupNotRecorded => 'وصلتك رسالة بنك وماتسجلتش؟ ضيف شكلها';
+
+  @override
+  String get iosSetupNext => 'الخطوة الجاية';
+
+  @override
+  String get iosSetupAccountsTitle => 'كروتك ومحافظك';
+
+  @override
+  String get iosSetupAccountsBody =>
+      'بنعملها من رسايلك لوحدنا، وتقدر تراجعها وتظبطها من هنا';
+
+  @override
+  String get iosSetupBannerRow => 'إشعار «Running…» اللي بيظهر كل مرة؟';
+
+  @override
+  String get iosSetupDoneOk => 'تمام';
+
+  @override
+  String get iosSetupBannerTitle => 'الإشعار اللي بيظهر مع كل رسالة';
+
+  @override
+  String get iosSetupBannerBody =>
+      'ده من الآيفون نفسه، مش مننا. الآيفون مابيسمحش تقفله لاختصار واحد. الطريقة الوحيدة إنك تقفل إشعارات تطبيق الاختصارات كله:';
+
+  @override
+  String iosSetupBannerStepSettings(String settings) {
+    return 'افتح $settings';
+  }
+
+  @override
+  String iosSetupBannerStepShortcuts(String shortcuts) {
+    return 'انزل لـ $shortcuts ودوس عليه';
+  }
+
+  @override
+  String iosSetupBannerStepOff(String notifications) {
+    return 'اقفل $notifications';
+  }
+
+  @override
+  String get iosSetupBannerWarning =>
+      'أي إشعار من تطبيق الاختصارات هيختفي. إشعارات SmartSpend بالمبلغ هتفضل توصلك عادي.';
+
+  @override
+  String get iosSetupBannerOk => 'فهمت';
+
+  @override
+  String get iosShapeGm => 'كروت بالعربي وإنستاباي';
+
+  @override
+  String get iosShapeGmExample =>
+      'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور';
+
+  @override
+  String get iosShapeEgp => 'كروت برسايل إنجليزي';
+
+  @override
+  String get iosShapeEgpExample =>
+      'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG';
+
+  @override
+  String get iosShapeGeneh => 'فودافون كاش والمحافظ والفواتير';
+
+  @override
+  String get iosShapeGenehExample =>
+      'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه';
+
+  @override
+  String get iosShapeGdotM => 'بنوك قليلة بتكتبها بنقطة';
+
+  @override
+  String get iosShapeGdotMExample =>
+      'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م';
+
+  @override
+  String get iosShapeCommon => 'منتشرة';
+
+  @override
+  String get iosShapeWorking => 'شغّالة';
+
+  @override
+  String get transactionNewAccount => 'حساب جديد';
+
+  @override
+  String get transactionAtmCashQuestion =>
+      'عايز السحب من الماكينة يزوّد الكاش اللي معاك لوحده؟';
+
+  @override
+  String get transactionAtmCashBody =>
+      'هنسألك مرة واحدة بس. السحبة بتفضل برا المصروف في الحالتين.';
+
+  @override
+  String get transactionAtmCashYes => 'أيوه، دايمًا';
+
+  @override
+  String get transactionAtmCashNo => 'لأ، بسجّل الكاش بنفسي';
+
+  @override
+  String get transactionAtmCashYesDone =>
+      'تمام. أي سحب من الماكينة هيزوّد الكاش لوحده.';
+
+  @override
+  String get transactionAtmCashNoDone =>
+      'تمام. الكاش مش هيتغيّر لوحده مع السحب.';
+
+  @override
+  String get walletKindQuestion => 'ده إيه؟';
+
+  @override
+  String get walletKindHandCash => 'كاش في إيدي';
+
+  @override
+  String get walletKindHandCashBody => 'الفلوس اللي في محفظتك الجلد';
+
+  @override
+  String get walletKindBankCard => 'كارت بنك';
+
+  @override
+  String get walletKindBankCardBody => 'فيزا أو ماستركارد أو ميزة';
+
+  @override
+  String get walletKindBankAccount => 'حساب في البنك';
+
+  @override
+  String get walletKindBankAccountBody => 'جاري أو توفير';
+
+  @override
+  String get walletKindMobileWallet => 'محفظة موبايل';
+
+  @override
+  String get walletKindMobileWalletBody =>
+      'فودافون كاش، أورنج كاش، اتصالات كاش';
+
+  @override
+  String get walletCardQuestion => 'الكارت ده بيدفع منين؟';
+
+  @override
+  String get walletCardDebit => 'كارت ديبت';
+
+  @override
+  String get walletCardDebitBody => 'بيخصم من فلوسك اللي في البنك على طول';
+
+  @override
+  String get walletCardCredit => 'كارت كريدت';
+
+  @override
+  String get walletCardCreditBody => 'البنك بيسلفك وبتسدد آخر الشهر';
+
+  @override
+  String get walletCardPrepaid => 'كارت مسبق الدفع';
+
+  @override
+  String get walletCardPrepaidBody => 'كارت بتشحنه';
+
+  @override
+  String get walletHandCashHelp =>
+      'الكاش مالوش رسايل. كل اللي بتسجله بإيدك أو بصوتك بيتحسب منه، إلا لو قلت إنك دفعت بالكارت.';
+
+  @override
+  String get walletMessagesHelpV2 =>
+      'رسايله بتروح عليه لوحدها. آخر الأرقام بنحتاجها بس لو عندك أكتر من كارت من نفس البنك.';
+
+  @override
+  String get walletLastDigitsLabel => 'آخر أرقام الكارت أو الحساب';
+
+  @override
+  String get walletSeenDigits => 'لقيناها في رسايلك:';
+
+  @override
+  String walletDigitsTaken(String name) {
+    return 'على $name';
+  }
+
+  @override
+  String get walletNoDigitsQuestion =>
+      'البنك مابيكتبش الأرقام؟ اكتب كلمة مميزة';
+
+  @override
+  String get walletCreditLimitLabel => 'الحد بتاعه';
+
+  @override
+  String get walletCreditOwedLabel => 'عليك كام دلوقتي';
+
+  @override
+  String get walletCreditHelp =>
+      'الاتنين اختياري. من غير الحد هنوريك «عليك» بس.';
+
+  @override
+  String get walletCashBalanceLabel => 'معاك كام دلوقتي؟ (اختياري)';
+
+  @override
+  String get walletBalanceOptionalLabel => 'الرصيد دلوقتي (اختياري)';
+
+  @override
+  String walletJoinTitle(String name) {
+    return 'الكارت ده بيسحب من «$name»؟';
+  }
+
+  @override
+  String get walletJoinBody =>
+      'لو أيوه، هيبقوا حساب واحد برصيد واحد، ورسايل الكارت والحساب تروح عليه.';
+
+  @override
+  String get walletJoinYes => 'أيوه، ضمه للحساب';
+
+  @override
+  String get walletJoinNo => 'لأ، خليه لوحده';
+
+  @override
+  String get walletsGroupCash => 'كاش';
+
+  @override
+  String get walletsGroupBanks => 'بنوك وكروت';
+
+  @override
+  String get walletsGroupWallets => 'محافظ موبايل';
+
+  @override
+  String walletsFromMessagesNew(String count) {
+    return '$count حساب جديد من رسايلك. راجعهم.';
+  }
+
+  @override
+  String get walletsNewTag => 'جديد';
+
+  @override
+  String get walletsWaysToPay =>
+      'إنستاباي وApple Pay وفوري طرق دفع، مش حسابات: رسايلهم بتروح على الكارت أو الحساب اللي دفعت منه.';
+
+  @override
+  String get walletBalanceFromMessages =>
+      'الرصيد هيظهر من أول رسالة فيها رصيد.';
+
+  @override
+  String get walletBalanceFromMessagesShort => 'الرصيد من أول رسالة';
+
+  @override
+  String get walletCreditOwed => 'عليك';
+
+  @override
+  String get walletCreditOwedUnknown =>
+      'اكتب عليك كام من «تعديل» عشان نتابع المتاح.';
+
+  @override
+  String walletCreditAvailableOf(String available, String limit) {
+    return 'متاح $available من $limit';
+  }
+
+  @override
+  String get walletCreditNoLimit => 'حط الحد من «تعديل» عشان نحسب المتاح.';
+
+  @override
+  String walletCreditAvailableShort(String amount) {
+    return 'متاح $amount';
+  }
+
+  @override
+  String walletFromMessagesTitle(String source) {
+    return 'عملناه من رسايل $source';
+  }
+
+  @override
+  String walletFromMessagesBody(String kind) {
+    return 'شكله $kind. لو مش مظبوط صحّحه.';
+  }
+
+  @override
+  String get walletFromMessagesKindUnknown =>
+      'مش عارفين ده كارت ديبت ولا كريدت. قولنا من «صحّح».';
+
+  @override
+  String get walletFromMessagesOk => 'تمام كده';
+
+  @override
+  String get walletFromMessagesFix => 'صحّح';
+
+  @override
+  String get walletFromMessagesNotMine => 'مش حسابي، امسحه';
+
+  @override
+  String get walletMerge => 'ضمّه لحساب تاني';
+
+  @override
+  String get walletMergeBody => 'لو ده كارت على حساب عندك هنا';
+
+  @override
+  String walletMergeTitle(String name) {
+    return 'تضم «$name» لأنهي حساب؟';
+  }
+
+  @override
+  String get walletMergeExplain =>
+      'عملياته وأرقامه هتنقل للحساب اللي تختاره، وهو هيتمسح. رصيد الحساب التاني بيفضل زي ما هو.';
+
+  @override
+  String walletMerged(String name) {
+    return 'اتضم لـ $name.';
+  }
+
+  @override
+  String get walletReviewFailed => 'ماقدرناش نحفظ. جرّب تاني.';
 }

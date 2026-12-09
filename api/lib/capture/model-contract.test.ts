@@ -98,7 +98,10 @@ describe("checkCaptureReply", () => {
 
   it("marks the user's own money changing pockets", () => {
     expect(read("Transfer EGP 10,000 from your account to your account", { kind: "transfer", partyType: "own_account" }).posting).toMatchObject({ ownership: "own" });
-    expect(read("Payment of EGP 8,320 received for your credit card", { kind: "card_payment", direction: "in" }).posting).toMatchObject({ flow: "out", ownership: "own" });
+    // The credit card's own message: its debt falls (decision 0069). The paying account's message: money left it.
+    expect(read("Payment of EGP 8,320 received for your credit card", { kind: "card_payment", direction: "in" }).posting).toMatchObject({ flow: "in", ownership: "own" });
+    expect(read("EGP 8,320 paid to your credit card from account 1234", { kind: "card_payment", direction: "out" }).posting).toMatchObject({ flow: "out", ownership: "own" });
+    expect(read("Card payment of EGP 8,320", { kind: "card_payment", direction: null }).posting).toMatchObject({ flow: "out", ownership: "own" });
   });
 });
 

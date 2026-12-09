@@ -27,6 +27,8 @@ import { reconcileSettlementsOf, releaseSettlementsOf } from "./coach/cashflows"
 import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer";
 import { normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
+import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
+import { sameDigits } from "../lib/capture/wallet-choice";
 import { getSystemSettings } from "../lib/settings-cache";
 import { rememberIdentityContact } from "../lib/capture/identity-links";
 import { CATEGORIES } from "../../contracts/categories";
@@ -174,6 +176,18 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
     return { ...entry, type: financial.type, direction: financial.financial.movement === "in" ? "incoming" as const : "outgoing" as const,
       parsedMetadata: { ...entry.parsedMetadata, direction: financial.financial.movement === "in" ? "incoming" : "outgoing", financial: financial.financial } };
   });
+  // Money taken out of a machine lands in the person's cash, when they asked for it (decision 0069): the row moves
+  // between the card or account and their cash account, out of the totals either way.
+  if (financialEnabled && normalized.some((entry) => withdrawalWithoutCash(entry))) {
+    const cash = await atmCashSetting(owner, tx) ? await cashAccountOf(tx, owner, true) : null;
+    if (cash) {
+      for (const entry of normalized) {
+        if (!withdrawalWithoutCash(entry) || entry.walletId === cash) continue;
+        const financial = (entry.parsedMetadata as { financial: Record<string, unknown> }).financial;
+        financial.counterWalletId = cash;
+      }
+    }
+  }
   const values = normalized.map((entry) => ({
     userId: owner.userId,
     userType: owner.userType,
@@ -469,13 +483,29 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   return row;
 }
 
-/** The wallet takes the captured payment's source and digits where it has none of its own. */
+/** A move of cash in or out of an account that names no cash account yet. */
+function withdrawalWithoutCash(entry: { parsedMetadata?: unknown }): boolean {
+  const financial = (entry.parsedMetadata as { financial?: { kind?: unknown; counterWalletId?: unknown } } | null | undefined)?.financial;
+  return financial?.kind === "cash_transfer" && !financial.counterWalletId;
+}
+
+/**
+ * The wallet takes the captured payment's sender and digits (decisions 0063 and 0069): the catalog source, or the
+ * sender id the catalog does not know, where it has neither; the digits where it has none, else as one more card or
+ * account of the same wallet (a debit card on its account, a renewed card).
+ */
 async function teachWalletSource(tx: LedgerTx, owner: LedgerOwner, walletId: number, capture: { source?: unknown; details?: Record<string, unknown> }): Promise<void> {
   const source = typeof capture.source === "string" && /^[a-z0-9_-]{1,60}$/.test(capture.source) ? capture.source : null;
+  const sender = !source && typeof capture.details?.sender === "string" ? capture.details.sender : null;
   const digits = [capture.details?.cardSuffix, capture.details?.accountSuffix].find((value): value is string => typeof value === "string" && /^\d{3,4}$/.test(value)) ?? null;
   const own = and(eq(userWallets.id, walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType));
-  if (source) await tx.update(userWallets).set({ captureSourceSlug: source }).where(and(own, isNull(userWallets.captureSourceSlug)));
-  if (digits) await tx.update(userWallets).set({ lastFourDigits: digits }).where(and(own, isNull(userWallets.lastFourDigits)));
+  const [wallet] = await tx.select({ source: userWallets.captureSourceSlug, digits: userWallets.lastFourDigits }).from(userWallets).where(own).limit(1);
+  if (!wallet) return;
+  if (source && !wallet.source) await tx.update(userWallets).set({ captureSourceSlug: source }).where(own);
+  if (sender && !wallet.source && !(await walletLinksOf(owner, tx)).get(walletId)?.sender) await setWalletSender(tx, owner, walletId, sender);
+  if (!digits) return;
+  if (!wallet.digits) await tx.update(userWallets).set({ lastFourDigits: digits }).where(own);
+  else if (!sameDigits(wallet.digits, digits)) await addWalletDigits(tx, owner, walletId, digits);
 }
 
 /** A row the capture model wrote (sms-v4 and later): its fee is a linked row and its kind is canonical. */

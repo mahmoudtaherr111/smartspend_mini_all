@@ -6,11 +6,13 @@ import { Sources } from "./Sources";
 import { Subscriptions } from "./Subscriptions";
 import { Numbers } from "./Numbers";
 import { CaptureSettings } from "./CaptureSettings";
+import { UnknownSenders } from "./UnknownSenders";
 
 const TABS = [
   { id: "test", label: "جرّب رسالة", body: <MessageTest /> },
   { id: "numbers", label: "الأرقام", body: <Numbers /> },
   { id: "sources", label: "البنوك والمحافظ", body: <Sources /> },
+  { id: "senders", label: "مرسلين جداد", body: <UnknownSenders /> },
   { id: "subscriptions", label: "الاشتراكات", body: <Subscriptions /> },
   { id: "settings", label: "الإعدادات", body: <CaptureSettings /> },
 ] as const;

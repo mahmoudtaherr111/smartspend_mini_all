@@ -197,6 +197,11 @@ class LedgerApi {
     );
   }
 
+  /// «عايز السحب يزوّد الكاش؟»: [on] moves every withdrawal into the person's cash account (decision 0069).
+  Future<void> answerAtmCash({required bool on}) async {
+    await _client.mutate(Procedures.capture.answerAtmCash, input: {'on': on});
+  }
+
   /// «دي نفس العملية؟»: [same] keeps the bank's row and folds the typed one into it (decision 0064).
   Future<void> answerSamePayment(int expenseId, {required bool same}) async {
     await _client.mutate(

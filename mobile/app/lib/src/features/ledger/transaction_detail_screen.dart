@@ -13,6 +13,7 @@ import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
 import '../contacts/person_transactions_sheet.dart';
 import '../wallets/wallet_detail_screen.dart';
+import '../wallets/wallet_form.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
 import '../wallets/wallet_style.dart';
@@ -431,6 +432,10 @@ class _Filled extends ConsumerWidget {
           _PickWallet(entry: entry, online: online),
           const SizedBox(height: SmartSpendSpacing.md),
         ],
+        if (entry.needsAtmChoice) ...[
+          _AskAtmCash(online: online),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
         if (entry.needsPurpose) ...[
           _PickPurpose(entry: entry, online: online),
           const SizedBox(height: SmartSpendSpacing.md),
@@ -727,8 +732,10 @@ class _PickWalletState extends ConsumerState<_PickWallet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final wallets = ref.watch(walletsProvider).value ?? const <Wallet>[];
-    if (wallets.isEmpty) return const SizedBox.shrink();
+    // Cash kept by hand is never a bank message's account (decision 0069).
+    final wallets = (ref.watch(walletsProvider).value ?? const <Wallet>[])
+        .where((wallet) => !wallet.isHandCash)
+        .toList();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(SmartSpendSpacing.lg),
@@ -752,7 +759,87 @@ class _PickWalletState extends ConsumerState<_PickWallet> {
                         ? (_) => _save(wallet)
                         : null,
                   ),
+                // Not one of them: a new account, then it is one tap here.
+                ActionChip(
+                  key: const ValueKey('pick-wallet-new'),
+                  avatar: const Icon(Icons.add_rounded),
+                  label: Text(l10n.transactionNewAccount),
+                  onPressed: widget.online && !_saving
+                      ? () => showWalletForm(context)
+                      : null,
+                ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The first withdrawal from a machine (decision 0069): whether withdrawals raise the person's cash, asked once.
+class _AskAtmCash extends ConsumerStatefulWidget {
+  const _AskAtmCash({required this.online});
+
+  final bool online;
+
+  @override
+  ConsumerState<_AskAtmCash> createState() => _AskAtmCashState();
+}
+
+class _AskAtmCashState extends ConsumerState<_AskAtmCash> {
+  bool _saving = false;
+
+  Future<void> _answer(bool on) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _saving = true);
+    try {
+      await ref.read(ledgerApiProvider).answerAtmCash(on: on);
+      refreshLedger(ref);
+      ref.invalidate(walletsProvider);
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          on ? l10n.transactionAtmCashYesDone : l10n.transactionAtmCashNoDone,
+        );
+      }
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.editFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final enabled = widget.online && !_saving;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.transactionAtmCashQuestion, style: textTheme.titleMedium),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Text(
+              l10n.transactionAtmCashBody,
+              style: textTheme.bodySmall?.copyWith(
+                color: context.smartSpendColors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+            SmartSpendButton(
+              label: l10n.transactionAtmCashYes,
+              busy: _saving,
+              onPressed: enabled ? () => _answer(true) : null,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            SmartSpendButton(
+              label: l10n.transactionAtmCashNo,
+              variant: ButtonVariant.secondary,
+              onPressed: enabled ? () => _answer(false) : null,
             ),
           ],
         ),

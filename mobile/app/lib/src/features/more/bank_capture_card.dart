@@ -10,7 +10,8 @@ import '../capture/capture_api.dart';
 import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
 import '../capture/capture_settings_screen.dart';
-import 'ios_shortcut_setup.dart';
+import '../capture/ios_setup_screen.dart';
+import 'ios_bank_entry.dart';
 
 /// Bank and wallet message capture on this phone (decision 0028): turning it on (consent, a device token, the
 /// native side connected), the notification access it still needs, and once it runs, what waits to be sent and the
@@ -52,6 +53,13 @@ class _BankCaptureCardState extends ConsumerState<BankCaptureCard> {
     final status = ref.watch(captureStatusProvider);
     final server = ref.watch(captureServerStatusProvider).value;
     final value = status.value;
+    // An iPhone's More tab shows one entry that says what is next (decision 0069); the full card stays on the bank
+    // messages page, with the switches.
+    if (widget.compactWhenOn &&
+        value != null &&
+        value.method != CaptureMethod.notificationListener) {
+      return IosBankEntry(status: value);
+    }
     // Only in automatic mode does the messages page hold the settings too (`CaptureReviewScreen`).
     if (widget.compactWhenOn &&
         server?.automatic == true &&
@@ -212,10 +220,27 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
             SmartSpendButton(
               label: l10n.iosShortcutsConnectAction,
               busy: _busy,
-              onPressed: () => _start(isIos: true),
+              onPressed: () => context.push(IosSetupScreen.path),
             ),
           ] else ...[
-            IosShortcutSetup(status: status),
+            // The shortcuts are set up, added to and updated in their own steps (decision 0069).
+            GroupedSection(
+              children: [
+                GroupedRow(
+                  key: const ValueKey('ios-shortcuts-manage'),
+                  icon: Icons.bolt_rounded,
+                  title: l10n.iosEntryManage,
+                  subtitle: (status.shortcutRuns?.isNotEmpty ?? false)
+                      ? l10n.iosEntryManageWorking(
+                          (status.shortcutRuns!.keys.toList()..sort()).join(
+                            '، ',
+                          ),
+                        )
+                      : l10n.iosEntryReadyBody,
+                  onTap: () => context.push(IosSetupScreen.donePath),
+                ),
+              ],
+            ),
             if (status.lastError == 'offline')
               Text(l10n.captureOffline, style: muted),
             if (status.lastError == 'update_required')

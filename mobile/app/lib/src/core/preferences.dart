@@ -49,6 +49,8 @@ final class DevicePreferences {
     this.captureInstallationId,
     this.supportDraftSubject,
     this.supportDraftMessage,
+    this.iosShortcutsPicked = const [],
+    this.iosShortcutsTurnedOn = const [],
   });
 
   final AppLanguage language;
@@ -60,18 +62,29 @@ final class DevicePreferences {
   final String? supportDraftSubject;
   final String? supportDraftMessage;
 
+  /// The iPhone shortcut words this phone's person picked and has not finished setting up (decision 0069): the
+  /// More tab offers to finish them.
+  final List<String> iosShortcutsPicked;
+
+  /// The words they said they turned on: waiting for a first message to prove it (`shortcutRuns`).
+  final List<String> iosShortcutsTurnedOn;
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
     String? captureInstallationId,
     String? supportDraftSubject,
     String? supportDraftMessage,
+    List<String>? iosShortcutsPicked,
+    List<String>? iosShortcutsTurnedOn,
   }) => DevicePreferences(
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
     captureInstallationId: captureInstallationId ?? this.captureInstallationId,
     supportDraftSubject: supportDraftSubject ?? this.supportDraftSubject,
     supportDraftMessage: supportDraftMessage ?? this.supportDraftMessage,
+    iosShortcutsPicked: iosShortcutsPicked ?? this.iosShortcutsPicked,
+    iosShortcutsTurnedOn: iosShortcutsTurnedOn ?? this.iosShortcutsTurnedOn,
   );
 
   Map<String, Object?> toJson() => {
@@ -81,6 +94,9 @@ final class DevicePreferences {
     'captureInstallationId': ?captureInstallationId,
     'supportDraftSubject': ?supportDraftSubject,
     'supportDraftMessage': ?supportDraftMessage,
+    if (iosShortcutsPicked.isNotEmpty) 'iosShortcutsPicked': iosShortcutsPicked,
+    if (iosShortcutsTurnedOn.isNotEmpty)
+      'iosShortcutsTurnedOn': iosShortcutsTurnedOn,
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -99,6 +115,8 @@ final class DevicePreferences {
           final String m when m.isNotEmpty => m,
           _ => null,
         },
+        iosShortcutsPicked: _words(json['iosShortcutsPicked']),
+        iosShortcutsTurnedOn: _words(json['iosShortcutsTurnedOn']),
       );
 }
 
@@ -164,6 +182,11 @@ final preferencesStoreProvider = Provider<PreferencesStore>(
 
 /// The preferences as `bootstrap()` read them before the first frame, so the app never opens in one language and
 /// flips to the other.
+/// The phone's preferences as stored now: read again after a write by invalidating it.
+final devicePreferencesProvider = FutureProvider<DevicePreferences>(
+  (ref) => ref.watch(preferencesStoreProvider).read(),
+);
+
 final initialPreferencesProvider = Provider<DevicePreferences>(
   (ref) => const DevicePreferences(),
 );
@@ -204,3 +227,9 @@ class ThemeModeController extends Notifier<ThemeChoice> {
     await store.write((await store.read()).copyWith(themeChoice: choice));
   }
 }
+
+/// A stored list of shortcut words; anything else is none.
+List<String> _words(Object? raw) => [
+  for (final word in (raw is List<Object?> ? raw : const <Object?>[]))
+    if (word is String && word.isNotEmpty && word.length <= 16) word,
+];

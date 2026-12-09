@@ -1919,7 +1919,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletLastFourInvalid.
   ///
   /// In ar, this message translates to:
-  /// **'اكتب آخر 4 أرقام بالظبط.'**
+  /// **'اكتب آخر 3 أو 4 أرقام.'**
   String get walletLastFourInvalid;
 
   /// No description provided for @walletMessagesTitle.
@@ -7673,7 +7673,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureAutomaticConsentBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي الأرقام والأسماء اللي نقدر نحددها قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.'**
+  /// **'هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي أرقام التليفونات والكروت والحسابات قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. أسماء المحلات والأشخاص بتفضل في الرسالة عشان يعرف الفلوس راحت فين، ومش بتتسجل في الدفتر غير كاسم العملية. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.'**
   String get captureAutomaticConsentBody;
 
   /// No description provided for @captureRenewConsent.
@@ -10459,6 +10459,864 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'المكالمة خلصت'**
   String get voiceCallEnded;
+
+  /// No description provided for @iosEntryStartTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّل مصاريف البنك لوحدها'**
+  String get iosEntryStartTitle;
+
+  /// No description provided for @iosEntryStartBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل ما توصلك رسالة من البنك أو المحفظة، بتتسجل من غير ما تكتب حاجة.'**
+  String get iosEntryStartBody;
+
+  /// No description provided for @iosEntryStartTime.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقيقتين، مرة واحدة بس'**
+  String get iosEntryStartTime;
+
+  /// No description provided for @iosEntryStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابدأ'**
+  String get iosEntryStart;
+
+  /// No description provided for @iosEntryContinue.
+  ///
+  /// In ar, this message translates to:
+  /// **'كمّل إعداد «{word}»'**
+  String iosEntryContinue(String word);
+
+  /// No description provided for @iosEntryContinueBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'فاضل خطوة أو اتنين'**
+  String get iosEntryContinueBody;
+
+  /// No description provided for @iosEntryUpdate.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث اختصار «{word}»'**
+  String iosEntryUpdate(String word);
+
+  /// No description provided for @iosEntryUpdateBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيه نسخة أحسن، ضيفها مكان القديمة'**
+  String get iosEntryUpdateBody;
+
+  /// No description provided for @iosEntryReady.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك جاهزة'**
+  String get iosEntryReady;
+
+  /// No description provided for @iosEntryReadyBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنيين أول رسالة تعدّي'**
+  String get iosEntryReadyBody;
+
+  /// No description provided for @iosEntryRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك شغّالة'**
+  String get iosEntryRunning;
+
+  /// No description provided for @iosEntryRunningBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر رسالة {when}'**
+  String iosEntryRunningBody(String when);
+
+  /// No description provided for @iosEntryManage.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختصارات الآيفون'**
+  String get iosEntryManage;
+
+  /// No description provided for @iosEntryManageWorking.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّالة: {words}'**
+  String iosEntryManageWorking(String words);
+
+  /// No description provided for @iosSetupTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك'**
+  String get iosSetupTitle;
+
+  /// No description provided for @iosSetupClose.
+  ///
+  /// In ar, this message translates to:
+  /// **'اقفل'**
+  String get iosSetupClose;
+
+  /// No description provided for @iosSetupLoadFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نجيب الاختصارات. جرّب تاني.'**
+  String get iosSetupLoadFailed;
+
+  /// No description provided for @iosSetupStepOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'خطوة {step} من {total}'**
+  String iosSetupStepOf(String step, String total);
+
+  /// No description provided for @iosSetupWordOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختصار {index} من {total}'**
+  String iosSetupWordOf(String index, String total);
+
+  /// No description provided for @iosSetupConsentTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'قبل ما نبدأ'**
+  String get iosSetupConsentTitle;
+
+  /// No description provided for @iosSetupConsentBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنك هتوصل لـ SmartSpend وتتسجل لوحدها. ده اللي بيحصل فيها بالظبط:'**
+  String get iosSetupConsentBody;
+
+  /// No description provided for @iosSetupPromiseBanksTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل البنوك والمحافظ بس'**
+  String get iosSetupPromiseBanksTitle;
+
+  /// No description provided for @iosSetupPromiseBanksBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأكواد والرسايل من أرقام أشخاص مابتتقراش.'**
+  String get iosSetupPromiseBanksBody;
+
+  /// No description provided for @iosSetupPromiseNumbersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أرقامك بتتخفي الأول'**
+  String get iosSetupPromiseNumbersTitle;
+
+  /// No description provided for @iosSetupPromiseNumbersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة.'**
+  String get iosSetupPromiseNumbersBody;
+
+  /// No description provided for @iosSetupPromiseUndoTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل حاجة ليها رجوع'**
+  String get iosSetupPromiseUndoTitle;
+
+  /// No description provided for @iosSetupPromiseUndoBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'أي عملية تقدر تلغيها، وتوقف كل ده وتمسح بياناته من الإعدادات.'**
+  String get iosSetupPromiseUndoBody;
+
+  /// No description provided for @iosSetupConsentAgree.
+  ///
+  /// In ar, this message translates to:
+  /// **'موافق، يلا'**
+  String get iosSetupConsentAgree;
+
+  /// No description provided for @iosSetupConsentDetails.
+  ///
+  /// In ar, this message translates to:
+  /// **'اقرا التفاصيل كاملة'**
+  String get iosSetupConsentDetails;
+
+  /// No description provided for @iosSetupPickTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل بنكك شكلها إزاي؟'**
+  String get iosSetupPickTitle;
+
+  /// No description provided for @iosSetupPickBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'دوس على الرسالة اللي شبه رسايلك. عندك بنك ومحفظة؟ اختار الاتنين.'**
+  String get iosSetupPickBody;
+
+  /// No description provided for @iosSetupPickUnsure.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش متأكد؟ اختار الأقرب، وتقدر تضيف شكل تاني بعدين.'**
+  String get iosSetupPickUnsure;
+
+  /// No description provided for @iosSetupPickNone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار شكل واحد على الأقل'**
+  String get iosSetupPickNone;
+
+  /// No description provided for @iosSetupPickContinue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{كمّل · اختصار واحد} =2{كمّل · اختصارين} other{كمّل · {count} اختصارات}}'**
+  String iosSetupPickContinue(int count);
+
+  /// No description provided for @iosSetupAddTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف اختصار «{word}»'**
+  String iosSetupAddTitle(String word);
+
+  /// No description provided for @iosSetupAddBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هنفتحلك تطبيق الاختصارات. دوس الزرار الأزرق Add Shortcut وارجع هنا.'**
+  String get iosSetupAddBody;
+
+  /// No description provided for @iosSetupAddAfter.
+  ///
+  /// In ar, this message translates to:
+  /// **'لما ترجع للتطبيق، هنكمّل معاك من الخطوة الجاية لوحدنا.'**
+  String get iosSetupAddAfter;
+
+  /// No description provided for @iosSetupOpenShortcuts.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح الاختصارات'**
+  String get iosSetupOpenShortcuts;
+
+  /// No description provided for @iosSetupAddAgain.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماظهرش زرار Add Shortcut؟'**
+  String get iosSetupAddAgain;
+
+  /// No description provided for @iosSetupAddedAlready.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضفته خلاص'**
+  String get iosSetupAddedAlready;
+
+  /// No description provided for @iosSetupTurnOnTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّل اختصار «{word}»'**
+  String iosSetupTurnOnTitle(String word);
+
+  /// No description provided for @iosSetupTurnOnBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الآيفون بيضيفه مقفول عشان الأمان. 3 لمسات في تطبيق الاختصارات وتخلص:'**
+  String get iosSetupTurnOnBody;
+
+  /// No description provided for @iosSetupTapEdit.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح «{name}» ودوس {edit}'**
+  String iosSetupTapEdit(String name, String edit);
+
+  /// No description provided for @iosSetupTapWhere.
+  ///
+  /// In ar, this message translates to:
+  /// **'دوس السهم اللي جنب where'**
+  String get iosSetupTapWhere;
+
+  /// No description provided for @iosSetupTapAutomation.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّل مفتاح {automation}'**
+  String iosSetupTapAutomation(String automation);
+
+  /// No description provided for @iosSetupTurnOnMissing.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش لاقي الاختصار؟ ضيفه تاني'**
+  String get iosSetupTurnOnMissing;
+
+  /// No description provided for @iosSetupTurnedOnAlready.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّلته خلاص'**
+  String get iosSetupTurnedOnAlready;
+
+  /// No description provided for @iosSetupCheckTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عندك شكله كده؟'**
+  String get iosSetupCheckTitle;
+
+  /// No description provided for @iosSetupCheckBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو المفتاح الأول أخضر والتاني مقفول، أول رسالة من البنك هتتسجل لوحدها.'**
+  String get iosSetupCheckBody;
+
+  /// No description provided for @iosSetupCheckAutomation.
+  ///
+  /// In ar, this message translates to:
+  /// **'{automation} أخضر: الاختصار بيشتغل لوحده.'**
+  String iosSetupCheckAutomation(String automation);
+
+  /// No description provided for @iosSetupCheckConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'{confirm} مقفول: كده مش هيستأذنك كل مرة. لو لقيته أخضر اقفله.'**
+  String iosSetupCheckConfirm(String confirm);
+
+  /// No description provided for @iosSetupCheckYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'أيوه، كده'**
+  String get iosSetupCheckYes;
+
+  /// No description provided for @iosSetupCheckNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، وريني الخطوات تاني'**
+  String get iosSetupCheckNo;
+
+  /// No description provided for @iosSetupDoneTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'خلاص، جاهزة'**
+  String get iosSetupDoneTitle;
+
+  /// No description provided for @iosSetupDoneBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'أول ما توصلك رسالة من البنك هتتسجل لوحدها، ويجيلك منّا إشعار فيه المبلغ وتقدر تلغيه.'**
+  String get iosSetupDoneBody;
+
+  /// No description provided for @iosSetupWaitingFirst.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستني أول رسالة'**
+  String get iosSetupWaitingFirst;
+
+  /// No description provided for @iosSetupProof.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل اختصار بيبقى «شغّال» أول ما رسالة تعدّي منه.'**
+  String get iosSetupProof;
+
+  /// No description provided for @iosSetupNotRecorded.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلتك رسالة بنك وماتسجلتش؟ ضيف شكلها'**
+  String get iosSetupNotRecorded;
+
+  /// No description provided for @iosSetupNext.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخطوة الجاية'**
+  String get iosSetupNext;
+
+  /// No description provided for @iosSetupAccountsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'كروتك ومحافظك'**
+  String get iosSetupAccountsTitle;
+
+  /// No description provided for @iosSetupAccountsBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنعملها من رسايلك لوحدنا، وتقدر تراجعها وتظبطها من هنا'**
+  String get iosSetupAccountsBody;
+
+  /// No description provided for @iosSetupBannerRow.
+  ///
+  /// In ar, this message translates to:
+  /// **'إشعار «Running…» اللي بيظهر كل مرة؟'**
+  String get iosSetupBannerRow;
+
+  /// No description provided for @iosSetupDoneOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام'**
+  String get iosSetupDoneOk;
+
+  /// No description provided for @iosSetupBannerTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعار اللي بيظهر مع كل رسالة'**
+  String get iosSetupBannerTitle;
+
+  /// No description provided for @iosSetupBannerBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده من الآيفون نفسه، مش مننا. الآيفون مابيسمحش تقفله لاختصار واحد. الطريقة الوحيدة إنك تقفل إشعارات تطبيق الاختصارات كله:'**
+  String get iosSetupBannerBody;
+
+  /// No description provided for @iosSetupBannerStepSettings.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح {settings}'**
+  String iosSetupBannerStepSettings(String settings);
+
+  /// No description provided for @iosSetupBannerStepShortcuts.
+  ///
+  /// In ar, this message translates to:
+  /// **'انزل لـ {shortcuts} ودوس عليه'**
+  String iosSetupBannerStepShortcuts(String shortcuts);
+
+  /// No description provided for @iosSetupBannerStepOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'اقفل {notifications}'**
+  String iosSetupBannerStepOff(String notifications);
+
+  /// No description provided for @iosSetupBannerWarning.
+  ///
+  /// In ar, this message translates to:
+  /// **'أي إشعار من تطبيق الاختصارات هيختفي. إشعارات SmartSpend بالمبلغ هتفضل توصلك عادي.'**
+  String get iosSetupBannerWarning;
+
+  /// No description provided for @iosSetupBannerOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'فهمت'**
+  String get iosSetupBannerOk;
+
+  /// No description provided for @iosShapeGm.
+  ///
+  /// In ar, this message translates to:
+  /// **'كروت بالعربي وإنستاباي'**
+  String get iosShapeGm;
+
+  /// No description provided for @iosShapeGmExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم خصم 320.50 جم من كارتك المنتهي بـ 4821 لدى كارفور'**
+  String get iosShapeGmExample;
+
+  /// No description provided for @iosShapeEgp.
+  ///
+  /// In ar, this message translates to:
+  /// **'كروت برسايل إنجليزي'**
+  String get iosShapeEgp;
+
+  /// No description provided for @iosShapeEgpExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'Purchase of EGP 1,250.00 with card **4821 at AMAZON.EG'**
+  String get iosShapeEgpExample;
+
+  /// No description provided for @iosShapeGeneh.
+  ///
+  /// In ar, this message translates to:
+  /// **'فودافون كاش والمحافظ والفواتير'**
+  String get iosShapeGeneh;
+
+  /// No description provided for @iosShapeGenehExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تحويل 500 جنيه لرقم 01•••••15. رصيدك 2,140 جنيه'**
+  String get iosShapeGenehExample;
+
+  /// No description provided for @iosShapeGdotM.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنوك قليلة بتكتبها بنقطة'**
+  String get iosShapeGdotM;
+
+  /// No description provided for @iosShapeGdotMExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم سحب 2,000 ج.م من ماكينة الصراف. رصيدك 8,300 ج.م'**
+  String get iosShapeGdotMExample;
+
+  /// No description provided for @iosShapeCommon.
+  ///
+  /// In ar, this message translates to:
+  /// **'منتشرة'**
+  String get iosShapeCommon;
+
+  /// No description provided for @iosShapeWorking.
+  ///
+  /// In ar, this message translates to:
+  /// **'شغّالة'**
+  String get iosShapeWorking;
+
+  /// No description provided for @transactionNewAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب جديد'**
+  String get transactionNewAccount;
+
+  /// No description provided for @transactionAtmCashQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'عايز السحب من الماكينة يزوّد الكاش اللي معاك لوحده؟'**
+  String get transactionAtmCashQuestion;
+
+  /// No description provided for @transactionAtmCashBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هنسألك مرة واحدة بس. السحبة بتفضل برا المصروف في الحالتين.'**
+  String get transactionAtmCashBody;
+
+  /// No description provided for @transactionAtmCashYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'أيوه، دايمًا'**
+  String get transactionAtmCashYes;
+
+  /// No description provided for @transactionAtmCashNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، بسجّل الكاش بنفسي'**
+  String get transactionAtmCashNo;
+
+  /// No description provided for @transactionAtmCashYesDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام. أي سحب من الماكينة هيزوّد الكاش لوحده.'**
+  String get transactionAtmCashYesDone;
+
+  /// No description provided for @transactionAtmCashNoDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام. الكاش مش هيتغيّر لوحده مع السحب.'**
+  String get transactionAtmCashNoDone;
+
+  /// No description provided for @walletKindQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده إيه؟'**
+  String get walletKindQuestion;
+
+  /// No description provided for @walletKindHandCash.
+  ///
+  /// In ar, this message translates to:
+  /// **'كاش في إيدي'**
+  String get walletKindHandCash;
+
+  /// No description provided for @walletKindHandCashBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفلوس اللي في محفظتك الجلد'**
+  String get walletKindHandCashBody;
+
+  /// No description provided for @walletKindBankCard.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت بنك'**
+  String get walletKindBankCard;
+
+  /// No description provided for @walletKindBankCardBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيزا أو ماستركارد أو ميزة'**
+  String get walletKindBankCardBody;
+
+  /// No description provided for @walletKindBankAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب في البنك'**
+  String get walletKindBankAccount;
+
+  /// No description provided for @walletKindBankAccountBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'جاري أو توفير'**
+  String get walletKindBankAccountBody;
+
+  /// No description provided for @walletKindMobileWallet.
+  ///
+  /// In ar, this message translates to:
+  /// **'محفظة موبايل'**
+  String get walletKindMobileWallet;
+
+  /// No description provided for @walletKindMobileWalletBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'فودافون كاش، أورنج كاش، اتصالات كاش'**
+  String get walletKindMobileWalletBody;
+
+  /// No description provided for @walletCardQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكارت ده بيدفع منين؟'**
+  String get walletCardQuestion;
+
+  /// No description provided for @walletCardDebit.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت ديبت'**
+  String get walletCardDebit;
+
+  /// No description provided for @walletCardDebitBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيخصم من فلوسك اللي في البنك على طول'**
+  String get walletCardDebitBody;
+
+  /// No description provided for @walletCardCredit.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت كريدت'**
+  String get walletCardCredit;
+
+  /// No description provided for @walletCardCreditBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'البنك بيسلفك وبتسدد آخر الشهر'**
+  String get walletCardCreditBody;
+
+  /// No description provided for @walletCardPrepaid.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت مسبق الدفع'**
+  String get walletCardPrepaid;
+
+  /// No description provided for @walletCardPrepaidBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت بتشحنه'**
+  String get walletCardPrepaidBody;
+
+  /// No description provided for @walletHandCashHelp.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكاش مالوش رسايل. كل اللي بتسجله بإيدك أو بصوتك بيتحسب منه، إلا لو قلت إنك دفعت بالكارت.'**
+  String get walletHandCashHelp;
+
+  /// No description provided for @walletMessagesHelpV2.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايله بتروح عليه لوحدها. آخر الأرقام بنحتاجها بس لو عندك أكتر من كارت من نفس البنك.'**
+  String get walletMessagesHelpV2;
+
+  /// No description provided for @walletLastDigitsLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر أرقام الكارت أو الحساب'**
+  String get walletLastDigitsLabel;
+
+  /// No description provided for @walletSeenDigits.
+  ///
+  /// In ar, this message translates to:
+  /// **'لقيناها في رسايلك:'**
+  String get walletSeenDigits;
+
+  /// No description provided for @walletDigitsTaken.
+  ///
+  /// In ar, this message translates to:
+  /// **'على {name}'**
+  String walletDigitsTaken(String name);
+
+  /// No description provided for @walletNoDigitsQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'البنك مابيكتبش الأرقام؟ اكتب كلمة مميزة'**
+  String get walletNoDigitsQuestion;
+
+  /// No description provided for @walletCreditLimitLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحد بتاعه'**
+  String get walletCreditLimitLabel;
+
+  /// No description provided for @walletCreditOwedLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عليك كام دلوقتي'**
+  String get walletCreditOwedLabel;
+
+  /// No description provided for @walletCreditHelp.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاتنين اختياري. من غير الحد هنوريك «عليك» بس.'**
+  String get walletCreditHelp;
+
+  /// No description provided for @walletCashBalanceLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاك كام دلوقتي؟ (اختياري)'**
+  String get walletCashBalanceLabel;
+
+  /// No description provided for @walletBalanceOptionalLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرصيد دلوقتي (اختياري)'**
+  String get walletBalanceOptionalLabel;
+
+  /// No description provided for @walletJoinTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكارت ده بيسحب من «{name}»؟'**
+  String walletJoinTitle(String name);
+
+  /// No description provided for @walletJoinBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو أيوه، هيبقوا حساب واحد برصيد واحد، ورسايل الكارت والحساب تروح عليه.'**
+  String get walletJoinBody;
+
+  /// No description provided for @walletJoinYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'أيوه، ضمه للحساب'**
+  String get walletJoinYes;
+
+  /// No description provided for @walletJoinNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، خليه لوحده'**
+  String get walletJoinNo;
+
+  /// No description provided for @walletsGroupCash.
+  ///
+  /// In ar, this message translates to:
+  /// **'كاش'**
+  String get walletsGroupCash;
+
+  /// No description provided for @walletsGroupBanks.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنوك وكروت'**
+  String get walletsGroupBanks;
+
+  /// No description provided for @walletsGroupWallets.
+  ///
+  /// In ar, this message translates to:
+  /// **'محافظ موبايل'**
+  String get walletsGroupWallets;
+
+  /// No description provided for @walletsFromMessagesNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count} حساب جديد من رسايلك. راجعهم.'**
+  String walletsFromMessagesNew(String count);
+
+  /// No description provided for @walletsNewTag.
+  ///
+  /// In ar, this message translates to:
+  /// **'جديد'**
+  String get walletsNewTag;
+
+  /// No description provided for @walletsWaysToPay.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنستاباي وApple Pay وفوري طرق دفع، مش حسابات: رسايلهم بتروح على الكارت أو الحساب اللي دفعت منه.'**
+  String get walletsWaysToPay;
+
+  /// No description provided for @walletBalanceFromMessages.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرصيد هيظهر من أول رسالة فيها رصيد.'**
+  String get walletBalanceFromMessages;
+
+  /// No description provided for @walletBalanceFromMessagesShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرصيد من أول رسالة'**
+  String get walletBalanceFromMessagesShort;
+
+  /// No description provided for @walletCreditOwed.
+  ///
+  /// In ar, this message translates to:
+  /// **'عليك'**
+  String get walletCreditOwed;
+
+  /// No description provided for @walletCreditOwedUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب عليك كام من «تعديل» عشان نتابع المتاح.'**
+  String get walletCreditOwedUnknown;
+
+  /// No description provided for @walletCreditAvailableOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'متاح {available} من {limit}'**
+  String walletCreditAvailableOf(String available, String limit);
+
+  /// No description provided for @walletCreditNoLimit.
+  ///
+  /// In ar, this message translates to:
+  /// **'حط الحد من «تعديل» عشان نحسب المتاح.'**
+  String get walletCreditNoLimit;
+
+  /// No description provided for @walletCreditAvailableShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'متاح {amount}'**
+  String walletCreditAvailableShort(String amount);
+
+  /// No description provided for @walletFromMessagesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عملناه من رسايل {source}'**
+  String walletFromMessagesTitle(String source);
+
+  /// No description provided for @walletFromMessagesBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'شكله {kind}. لو مش مظبوط صحّحه.'**
+  String walletFromMessagesBody(String kind);
+
+  /// No description provided for @walletFromMessagesKindUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش عارفين ده كارت ديبت ولا كريدت. قولنا من «صحّح».'**
+  String get walletFromMessagesKindUnknown;
+
+  /// No description provided for @walletFromMessagesOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام كده'**
+  String get walletFromMessagesOk;
+
+  /// No description provided for @walletFromMessagesFix.
+  ///
+  /// In ar, this message translates to:
+  /// **'صحّح'**
+  String get walletFromMessagesFix;
+
+  /// No description provided for @walletFromMessagesNotMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش حسابي، امسحه'**
+  String get walletFromMessagesNotMine;
+
+  /// No description provided for @walletMerge.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضمّه لحساب تاني'**
+  String get walletMerge;
+
+  /// No description provided for @walletMergeBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو ده كارت على حساب عندك هنا'**
+  String get walletMergeBody;
+
+  /// No description provided for @walletMergeTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تضم «{name}» لأنهي حساب؟'**
+  String walletMergeTitle(String name);
+
+  /// No description provided for @walletMergeExplain.
+  ///
+  /// In ar, this message translates to:
+  /// **'عملياته وأرقامه هتنقل للحساب اللي تختاره، وهو هيتمسح. رصيد الحساب التاني بيفضل زي ما هو.'**
+  String get walletMergeExplain;
+
+  /// No description provided for @walletMerged.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتضم لـ {name}.'**
+  String walletMerged(String name);
+
+  /// No description provided for @walletReviewFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نحفظ. جرّب تاني.'**
+  String get walletReviewFailed;
 }
 
 class _AppLocalizationsDelegate

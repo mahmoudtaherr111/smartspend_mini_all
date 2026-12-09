@@ -715,52 +715,62 @@ FakeApi _iPhoneApi() => _api()
   );
 
 void iPhoneShortcutTests() {
-  group('the ready-made iPhone shortcuts (decision 0061)', () {
-    testWidgets('offers the two steps and a row per published word on iOS 27', (
-      tester,
-    ) async {
-      _phoneScreen(tester);
-      final app = TestApp(token: 'session-token', api: _iPhoneApi());
-      _iPhone(app);
-      await app.pump(tester);
-      await _openMore(tester);
-
-      expect(
-        find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
-        findsOneWidget,
-      );
-      expect(find.text('رسايل فيها «جم»'), findsOneWidget);
-      expect(find.text('مقترحة ليك'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'ضيف'), findsOneWidget);
-      // A line of the message it catches helps pick the word, and the Running banner is explained once.
-      expect(find.text('زي: «تم خصم 250 جم من كارتك»'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('shortcut-banner-help')),
-        findsOneWidget,
-      );
-      // A word with no published link is left to the manual steps, not offered as a broken button.
-      expect(find.text('رسايل فيها «ج.م»'), findsNothing);
-      expect(find.text('إعداد اختصارات آيفون'), findsNothing);
-    });
-
+  group('the iPhone setup, one step at a time (decision 0069)', () {
     testWidgets(
-      'shows the word as on once its shortcut ran, and folds the steps away',
+      'More offers one card; the setup shows the shapes and walks a word',
       (tester) async {
         _phoneScreen(tester);
         final app = TestApp(token: 'session-token', api: _iPhoneApi());
-        _iPhone(app, runs: {'جم': DateTime.now().millisecondsSinceEpoch});
+        _iPhone(app);
         await app.pump(tester);
         await _openMore(tester);
 
-        expect(find.textContaining('رسايل البنك شغّالة'), findsOneWidget);
-        expect(find.text('شغّالة'), findsOneWidget);
-        expect(find.text('طريقة الإعداد'), findsOneWidget);
-        expect(
-          find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
-          findsNothing,
-        );
+        // One card, one button: no steps, no switches in More.
+        expect(find.text('سجّل مصاريف البنك لوحدها'), findsOneWidget);
+        expect(find.text('افتح الاختصارات'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+        await tester.pumpAndSettle();
+
+        // Connected already: straight to the shapes, with a real example per published word.
+        expect(find.text('رسايل بنكك شكلها إزاي؟'), findsOneWidget);
+        expect(find.text('كروت بالعربي وإنستاباي'), findsOneWidget);
+        // A word with no published link is not offered as a broken step.
+        expect(find.byKey(const ValueKey('shape-ج.م')), findsNothing);
+        expect(find.text('اختار شكل واحد على الأقل'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('shape-جم')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('كمّل · اختصار واحد'));
+        await tester.pumpAndSettle();
+        expect(find.text('ضيف اختصار «جم»'), findsOneWidget);
+
+        await tester.tap(find.text('ضفته خلاص'));
+        await tester.pumpAndSettle();
+        expect(find.text('شغّل اختصار «جم»'), findsOneWidget);
+        await tester.tap(find.text('شغّلته خلاص'));
+        await tester.pumpAndSettle();
+        expect(find.text('عندك شكله كده؟'), findsOneWidget);
+        await tester.tap(find.text('أيوه، كده'));
+        await tester.pumpAndSettle();
+
+        // Done: the word waits for its first message; it is never shown as working on the person's word alone.
+        expect(find.text('خلاص، جاهزة'), findsOneWidget);
+        expect(find.text('مستني أول رسالة'), findsOneWidget);
+        expect(find.text('كروتك ومحافظك'), findsOneWidget);
       },
     );
+
+    testWidgets('More shows one row once a shortcut ran', (tester) async {
+      _phoneScreen(tester);
+      final app = TestApp(token: 'session-token', api: _iPhoneApi());
+      _iPhone(app, runs: {'جم': DateTime.now().millisecondsSinceEpoch});
+      await app.pump(tester);
+      await _openMore(tester);
+
+      expect(find.text('رسايل البنك شغّالة'), findsOneWidget);
+      expect(find.text('سجّل مصاريف البنك لوحدها'), findsNothing);
+      expect(find.text('رسايل بنكك شكلها إزاي؟'), findsNothing);
+    });
 
     testWidgets('keeps the manual steps before iOS 27', (tester) async {
       _phoneScreen(tester);
@@ -768,12 +778,11 @@ void iPhoneShortcutTests() {
       _iPhone(app, ios: 26);
       await app.pump(tester);
       await _openMore(tester);
+      await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+      await tester.pumpAndSettle();
 
       expect(find.text('إعداد اختصارات آيفون'), findsOneWidget);
-      expect(
-        find.text('بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله'),
-        findsNothing,
-      );
+      expect(find.text('رسايل بنكك شكلها إزاي؟'), findsNothing);
     });
   });
 }

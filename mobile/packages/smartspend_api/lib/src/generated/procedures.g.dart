@@ -120,10 +120,12 @@ final class CaptureProcedures {
 
   ApiQuery get activity => const ApiQuery('capture.activity', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answer => const ApiMutation('capture.answer', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get answerAtmCash => const ApiMutation('capture.answerAtmCash', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerOwnPair => const ApiMutation('capture.answerOwnPair', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerQuestion => const ApiMutation('capture.answerQuestion', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerSamePayment => const ApiMutation('capture.answerSamePayment', builder: 'authedProcedure', hasInput: true);
   ApiMutation get answerWalletOffer => const ApiMutation('capture.answerWalletOffer', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get atmCash => const ApiQuery('capture.atmCash', builder: 'authedProcedure');
   ApiQuery get autoOffers => const ApiQuery('capture.autoOffers', builder: 'authedProcedure');
   ApiMutation get deleteMyData => const ApiMutation('capture.deleteMyData', builder: 'authedProcedure');
   ApiQuery get devices => const ApiQuery('capture.devices', builder: 'authedProcedure');
@@ -361,6 +363,9 @@ final class WalletProcedures {
   ApiQuery get getWalletMonth => const ApiQuery('wallet.getWalletMonth', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getWalletTransactions => const ApiQuery('wallet.getWalletTransactions', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getWallets => const ApiQuery('wallet.getWallets', builder: 'authedProcedure');
+  ApiMutation get mergeWallet => const ApiMutation('wallet.mergeWallet', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get reviewWallet => const ApiMutation('wallet.reviewWallet', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get seenDigits => const ApiQuery('wallet.seenDigits', builder: 'authedProcedure', hasInput: true);
   ApiMutation get updateWallet => const ApiMutation('wallet.updateWallet', builder: 'authedProcedure', hasInput: true);
 }
 

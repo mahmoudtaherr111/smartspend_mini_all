@@ -271,7 +271,7 @@ async function readJob(job: Job): Promise<void> {
       const fresh = await captureConsentsOf(owner, tx, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
       if (!fresh.capture || !fresh.aiReading) return forget(tx, job, signal.id);
       const kept: SignalReading = { ...stored, modelRead: { envelope: "", facts, posting: result.proposal, model: result.model, provider: result.provider } };
-      if (facts.status === "not_transaction" && facts.balance && (stored.cardSuffix || stored.accountSuffix)) {
+      if (facts.status === "not_transaction" && facts.balance && (stored.cardSuffix || stored.accountSuffix || stored.markedWalletId)) {
         await noteWalletBalance(run, { ...kept, balanceAfter: { value: facts.balance.value, currency: facts.balance.currency } }, tx);
       }
       await tx.update(captureSignals).set({ reading: kept })

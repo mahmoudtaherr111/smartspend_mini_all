@@ -29,6 +29,8 @@ import { captureActivity } from "./lib/capture/activity";
 import { nudgeCaptureJobs } from "./lib/capture/ai-queue";
 import { iosShortcutsFor } from "./lib/capture/ios-shortcuts";
 import { answerOwnPair } from "./lib/capture/own-pairs";
+import { answerAtmCash } from "./lib/capture/atm-cash";
+import { atmCashSetting } from "./lib/capture/wallet-links";
 import { answerSamePayment } from "./lib/capture/same-payment";
 import { answerPurposeQuestion, nextPurposeQuestion } from "./lib/capture/questions";
 import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
@@ -52,6 +54,10 @@ export const captureRouter = router({
   // «ده تحويل بين حساباتك؟»: the person's answer for two legs of one move (decision 0063).
   answerOwnPair: authedProcedure.input(z.object({ expenseId: z.number().int().positive(), own: z.boolean() }))
     .mutation(({ ctx, input }) => answerOwnPair(ownerOf(ctx), input.expenseId, input.own)),
+  /** Whether a withdrawal from a machine raises the person's cash (decision 0069): null until they answer once. */
+  atmCash: authedProcedure.query(async ({ ctx }) => ({ on: await atmCashSetting(ownerOf(ctx)) })),
+  answerAtmCash: authedProcedure.input(z.object({ on: z.boolean() }))
+    .mutation(({ ctx, input }) => answerAtmCash(ownerOf(ctx), input.on)),
   // «دي نفس العملية؟»: the bank's message of a payment the person had typed (decision 0064).
   answerSamePayment: authedProcedure.input(z.object({ expenseId: z.number().int().positive(), same: z.boolean() }))
     .mutation(({ ctx, input }) => answerSamePayment(ownerOf(ctx), input.expenseId, input.same)),

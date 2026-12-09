@@ -11,7 +11,7 @@ export async function walletBalancePolicies(owner: LedgerOwner) {
   const ambiguous = new Set<number>();
   const creditWalletIds = new Set<number>();
   for (const row of rows) {
-    const match = /^(\d+):(cash|bank|debit|credit|unknown)$/.exec(row.value);
+    const match = /^(\d+):(cash|bank|debit|prepaid|credit|unknown)$/.exec(row.value);
     if (!match || !Number.isSafeInteger(Number(match[1])) || Number(match[1]) <= 0) continue;
     const id = Number(match[1]), kind = match[2] as CaptureWalletKind;
     if (kind === "credit") creditWalletIds.add(id);

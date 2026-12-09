@@ -170,6 +170,7 @@ flowchart LR
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
   mod_api_routers -.-> tbl_capture_devices
+  mod_api_routers -.-> tbl_capture_signals
   mod_api_routers -.-> tbl_cashflow_settlements
   mod_api_routers -.-> tbl_expense_daily_rollups
   mod_api_routers -.-> tbl_onboarding_questions
@@ -189,6 +190,7 @@ flowchart LR
   mod_api_routers ==> tbl_ai_summaries
   mod_api_routers ==> tbl_auth_challenges
   mod_api_routers ==> tbl_business_categories
+  mod_api_routers ==> tbl_capture_events
   mod_api_routers ==> tbl_capture_markers
   mod_api_routers ==> tbl_capture_sources
   mod_api_routers ==> tbl_chat_conversations
@@ -355,11 +357,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_ai_jobs` | D | `jobs` | — |
 | `capture_ai_reservations` | D | `jobs` | — |
 | `capture_devices` | A | — | `api-routers` |
-| `capture_events` | E | `jobs` | — |
-| `capture_markers` | A | `api-routers` | — |
+| `capture_events` | E | `api-routers`, `jobs` | `api-routers` |
+| `capture_markers` | A | `api-routers` | `api-routers` |
 | `capture_questions` | E | `jobs` | — |
 | `capture_samples` | E | `jobs` | — |
-| `capture_signals` | E | `jobs` | — |
+| `capture_signals` | E | `jobs` | `api-routers` |
 | `capture_sources` | A | `api-routers` | `api-routers` |
 | `cashflow_settlements` | C | — | `api-routers` |
 | `chat_conversations` | G | `api-routers` | `api-routers` |

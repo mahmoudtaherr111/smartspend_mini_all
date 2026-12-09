@@ -6,10 +6,10 @@
  * Also the numbers of what capture did per bank and kind, and the bulk undo of one bank's recordings (decision 0032).
  */
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CATALOG_STATUSES } from "../contracts/capture";
-import { captureSources, subscriptionCatalog } from "../db/schema";
+import { captureSignals, captureSources, subscriptionCatalog } from "../db/schema";
 import { adminProcedure, router } from "./middleware";
 import { logAdminAction } from "./lib/admin-audit";
 import {
@@ -214,6 +214,28 @@ export const captureAdminRouter = router({
   timeline: adminProcedure
     .input(z.object({ userType: z.enum(["local", "oauth"]), userId: z.number().int().positive() }))
     .query(async ({ input }) => captureTimeline(input)),
+
+  /**
+   * Senders the catalog does not know yet (decision 0069), from the messages of the last 30 days: the sender id as the
+   * phones gave it, how many messages and people, and when last. Accounts are made under these names until the
+   * admin adds the sender to a bank or wallet in the catalog. Sender ids only, never a message's text.
+   */
+  unknownSenders: adminProcedure.query(async () => {
+    const sender = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${captureSignals.reading}, '$.sender'))`;
+    const rows = await db
+      .select({
+        sender,
+        messages: sql<number>`COUNT(*)`,
+        people: sql<number>`COUNT(DISTINCT CONCAT(${captureSignals.userType}, ':', ${captureSignals.userId}))`,
+        lastSeen: sql<string>`MAX(${captureSignals.receivedAt})`,
+      })
+      .from(captureSignals)
+      .where(and(isNull(captureSignals.sourceSlug), gte(captureSignals.receivedAt, new Date(Date.now() - 30 * 24 * 3600_000)), sql`${sender} IS NOT NULL`, sql`${sender} <> 'null'`))
+      .groupBy(sender)
+      .orderBy(sql`COUNT(*) DESC`)
+      .limit(100);
+    return rows.map((row) => ({ sender: row.sender, messages: Number(row.messages), people: Number(row.people), lastSeen: row.lastSeen }));
+  }),
 
   /** What became of the payments captured in the last days, per bank and kind, and the model's queue. */
   funnel: adminProcedure

@@ -40,6 +40,7 @@ function stubReply(text: string): CaptureModelReply {
   const party = /(?:عند|at|من) ([A-Z][A-Z0-9 ]+?)(?: المتاح| إلى|\.|$)/u.exec(text)?.[1] ?? null;
   const balance = /المتاح|balance/i.test(text) && amounts.length > 1 ? amounts[amounts.length - 1].label : null;
   const egp = amounts.find((item) => item.currency === "EGP" && amounts[0].currency !== "EGP" && amounts[0].currency !== null);
+  if (/سحب/.test(text)) return { ...base, kind: "cash_withdrawal", direction: "out", method: "atm", partyType: "unknown", party: null, balance };
   if (/استرداد|refund/i.test(text)) return { ...base, kind: "refund", direction: "in", party, balance };
   if (/إلغاء|reversal|reversed/i.test(text)) return { ...base, kind: "reversal", direction: "in", party, balance };
   if (/تحويل/.test(text) && /إلى/.test(text) && !/استلام/.test(text)) {
@@ -631,12 +632,120 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       expect(await notices()).toHaveLength(1);
     });
 
-    it("suggests a wallet for a card seen twice, adds it, and stops suggesting a declined one", async () => {
+    const accounts = walletRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free", name: "Capture Test" } } as never);
+    const walletsNow = () => db.select().from(userWallets).where(mine(userWallets)).orderBy(userWallets.id);
+    const later = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+
+    it("makes an account for a card the first time it pays, never offers it, and never makes it again once deleted", async () => {
       await send(purchase("signal-wo-01", "10.00", "SHOP A MAADI"), purchase("signal-wo-02", "20.00", "SHOP B MAADI"));
-      const [offer] = await caller.walletOffers();
-      expect(offer).toMatchObject({ sourceSlug: "cib", suffix: "234", payments: 2 });
-      await caller.answerWalletOffer({ sourceSlug: "cib", suffix: "234", accept: false });
+      const made = await walletsNow();
+      expect(made).toHaveLength(1);
+      expect(made[0]).toMatchObject({ captureSourceSlug: "cib", lastFourDigits: "1234" });
+      expect((await ledger()).every((row) => row.walletId === made[0].id)).toBe(true);
       expect(await caller.walletOffers()).toHaveLength(0);
+      expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "new" });
+      await accounts.reviewWallet({ id: made[0].id });
+      expect((await accounts.getWallets())[0]).toMatchObject({ fromMessages: "seen" });
+      await accounts.deleteWallet({ id: made[0].id });
+      await send(purchase("signal-wo-03", "30.00", "SHOP C MAADI"));
+      expect(await walletsNow()).toHaveLength(0);
+    });
+
+    it("makes a second account for a second card of the same bank", async () => {
+      await send(purchase("signal-two-01"));
+      await send({ ...purchase("signal-two-02"), text: "تم خصم EGP 50.00 من بطاقتك رقم 5678 عند SHOP X المتاح EGP 100.00" });
+      expect((await walletsNow()).map((wallet) => wallet.lastFourDigits)).toEqual(["1234", "5678"]);
+    });
+
+    it("names an account after a sender the catalog does not know, and finds it however the phone spells it", async () => {
+      await send(sms("signal-unk-01", "تم خصم 60.00 جنيه من محفظتك عند SHOP W", "ZetaWallet"));
+      await send(sms("signal-unk-02", "تم خصم 40.00 جنيه من محفظتك عند SHOP V", "ZETA-WALLET"));
+      const made = await walletsNow();
+      expect(made).toHaveLength(1);
+      expect(made[0]).toMatchObject({ name: "ZetaWallet", captureSourceSlug: null });
+      expect((await ledger()).every((row) => row.walletId === made[0].id)).toBe(true);
+      expect((await accounts.getWallets())[0]).toMatchObject({ captureSender: "zetawallet" });
+    });
+
+    it("ignores a message whose sender is a contact's name", async () => {
+      const { results } = await send(sms("signal-person-01", "تم خصم 60 جنيه", "أحمد علي"));
+      expect(results[0]).toMatchObject({ result: "ignored", reason: "personal_sender" });
+      expect(await walletsNow()).toHaveLength(0);
+    });
+
+    it("asks before giving a card's digits to an account of that bank that has none, then learns them", async () => {
+      const { insertId } = await accounts.createWallet({ name: "CIB", provider: "CIB", captureSourceSlug: "cib" });
+      await send(purchase("signal-ask-01"));
+      expect(await walletsNow()).toHaveLength(1);
+      const [row] = await ledger();
+      expect(row.walletId).toBeNull();
+      expect((row.parsedMetadata as { capture: { details: { walletPending: boolean } } }).capture.details.walletPending).toBe(true);
+      await updateLedgerEntry(owner, row.id, { walletId: Number(insertId) });
+      expect((await walletsNow())[0].lastFourDigits).toBe("1234");
+      await send(purchase("signal-ask-02", "12.00", "SHOP Q"));
+      expect((await ledger()).every((entry) => entry.walletId === Number(insertId))).toBe(true);
+    });
+
+    it("keeps cash kept by hand out of every message", async () => {
+      await accounts.createWallet({ name: "كاش", provider: "Cash", balanceKind: "cash" });
+      await send(purchase("signal-cash-01"));
+      const made = await walletsNow();
+      expect(made).toHaveLength(2);
+      const [row] = await ledger();
+      expect(row.walletId).toBe(made[1].id);
+      expect((row.parsedMetadata as { capture: { details: { walletPending: boolean } } }).capture.details.walletPending).toBe(false);
+    });
+
+    it("puts InstaPay's own message on the one bank account, and never makes an InstaPay account", async () => {
+      await send(purchase("signal-ipa-00"));
+      await send(sms("signal-ipa-01", "تم تحويل 200 جم إلى MONA ADEL.", "InstaPay"));
+      const made = await walletsNow();
+      expect(made).toHaveLength(1);
+      expect((await ledger()).every((row) => row.walletId === made[0].id)).toBe(true);
+    });
+
+    it("keeps a credit card as what is owed, moved by purchases and by the credit the bank says is left", async () => {
+      await send(sms("signal-cc-01", "تم خصم EGP 100.00 من بطاقة الائتمان رقم 4821 عند SHOP Y.", "CIB"));
+      const [card] = await walletsNow();
+      expect((await accounts.getWallets())[0]).toMatchObject({ balanceKind: "credit", creditPosition: true });
+      await accounts.updateWallet({ id: card.id, creditLimit: "20000", owed: "3000" });
+      expect((await accounts.getWallets())[0]).toMatchObject({ owed: 3000, available: 17000, fromMessages: null });
+      await send({ ...sms("signal-cc-02", "تم خصم EGP 500.00 من بطاقة الائتمان رقم 4821 عند SHOP Z.", "CIB"), postedAt: later(2) });
+      expect((await accounts.getWallets())[0]).toMatchObject({ owed: 3500, available: 16500 });
+      await send({ ...sms("signal-cc-03", "تم خصم EGP 100.00 من بطاقة الائتمان رقم 4821 عند SHOP U الحد المتاح EGP 16,000.00", "CIB"), postedAt: later(4) });
+      expect((await accounts.getWallets())[0]).toMatchObject({ owed: 4000, available: 16000 });
+    });
+
+    it("asks once whether withdrawals raise cash, then moves each one into the cash account", async () => {
+      await send(sms("signal-atm-01", "تم سحب 2,000 جم من ماكينة الصراف ببطاقتك رقم 1234", "CIB"));
+      const [first] = await ledger();
+      expect((first.parsedMetadata as { capture: { details: { atmChoicePending?: boolean } } }).capture.details.atmChoicePending).toBe(true);
+      expect(await caller.atmCash()).toEqual({ on: null });
+      const answered = await caller.answerAtmCash({ on: true });
+      expect(answered.applied).toBe(1);
+      const cash = (await walletsNow()).find((wallet) => wallet.name === "كاش");
+      expect(cash).toBeDefined();
+      await send(sms("signal-atm-02", "تم سحب 500 جم من ماكينة الصراف ببطاقتك رقم 1234", "CIB"));
+      const rows = await ledger();
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        const metadata = row.parsedMetadata as { financial: { counterWalletId?: number; excluded: boolean }; capture: { details: { atmChoicePending?: boolean } } };
+        expect(metadata.financial).toMatchObject({ counterWalletId: cash!.id, excluded: true });
+        expect(metadata.capture.details.atmChoicePending ?? false).toBe(false);
+      }
+    });
+
+    it("joins one account into another: its rows, its digits, and the next messages of both cards", async () => {
+      await send(purchase("signal-merge-01"));
+      await send({ ...purchase("signal-merge-02"), text: "تم خصم EGP 50.00 من بطاقتك رقم 5678 عند SHOP X المتاح EGP 100.00" });
+      const [into, from] = await walletsNow();
+      await accounts.mergeWallet({ fromId: from.id, intoId: into.id });
+      expect(await walletsNow()).toHaveLength(1);
+      expect((await ledger()).every((row) => row.walletId === into.id)).toBe(true);
+      expect((await accounts.getWallets())[0]).toMatchObject({ extraDigits: ["5678"] });
+      await send({ ...purchase("signal-merge-03"), text: "تم خصم EGP 70.00 من بطاقتك رقم 5678 عند SHOP M المتاح EGP 30.00" });
+      expect(await walletsNow()).toHaveLength(1);
+      expect((await ledger()).every((row) => row.walletId === into.id)).toBe(true);
     });
 
     it("deletes what capture keeps, stops every phone, and keeps the ledger", async () => {

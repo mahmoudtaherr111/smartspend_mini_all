@@ -26,3 +26,15 @@ Color walletKindColor(BuildContext context, WalletKind kind) =>
     context.smartSpendColors.brightness == Brightness.light
     ? Color.lerp(kind.color, Colors.black, 0.2)!
     : kind.color;
+
+/// What an account is, in the person's words (decision 0069): its balance type, else its look.
+String accountKindName(AppLocalizations l10n, Wallet wallet) =>
+    switch (wallet.balanceKind) {
+      'cash' when wallet.isHandCash => l10n.walletKindHandCash,
+      'cash' => l10n.walletKindMobileWallet,
+      'bank' => l10n.walletKindBankAccount,
+      'debit' => l10n.walletCardDebit,
+      'credit' => l10n.walletCardCredit,
+      'prepaid' => l10n.walletCardPrepaid,
+      _ => walletKindName(l10n, wallet.kind),
+    };

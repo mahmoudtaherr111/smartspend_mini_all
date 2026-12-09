@@ -37,7 +37,9 @@ export function ledgerEntryWithPurpose<T extends Pick<LedgerRow, "type" | "categ
   // The bank's message of a payment the person had typed: «دي نفس العملية؟» (`capture.answerSamePayment`), on both rows.
   const typedFlag = (row.parsedMetadata as { samePending?: unknown } | null)?.samePending;
   const needsSameCheck = (details as { samePending?: unknown } | undefined)?.samePending === true || typedFlag === true;
-  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, needsSameCheck, ...(purposeLabels ? { purposeLabels } : {}) };
+  // The first withdrawal from a machine: «عايز السحب يزوّد الكاش اللي معاك؟» (`capture.answerAtmCash`, decision 0069).
+  const needsAtmChoice = (details as { atmChoicePending?: unknown } | undefined)?.atmChoicePending === true;
+  return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, needsSameCheck, needsAtmChoice, ...(purposeLabels ? { purposeLabels } : {}) };
 }
 
 export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: { id: number; amount: string; walletId: number | null } | null, contextWalletId?: number) {

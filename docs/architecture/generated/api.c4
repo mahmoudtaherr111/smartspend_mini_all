@@ -1430,7 +1430,7 @@ model {
       }
     }
     capture = router 'capture' {
-      description 'api/capture-router.ts — 24 procedures.'
+      description 'api/capture-router.ts — 26 procedures.'
       metadata {
         file 'api/capture-router.ts'
       }
@@ -1448,6 +1448,16 @@ model {
         #mutation #authed
         technology 'authedProcedure'
         description 'mutation · authedProcedure'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      answerAtmCash = procedure 'capture.answerAtmCash' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
         metadata {
           file 'api/capture-router.ts'
           builder 'authedProcedure'
@@ -1492,6 +1502,16 @@ model {
           file 'api/capture-router.ts'
           builder 'authedProcedure'
           procedureKind 'mutation'
+        }
+      }
+      atmCash = procedure 'capture.atmCash' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       autoOffers = procedure 'capture.autoOffers' {
@@ -1676,7 +1696,7 @@ model {
       }
     }
     captureAdmin = router 'captureAdmin' {
-      description 'api/capture-admin-router.ts — 13 procedures.'
+      description 'api/capture-admin-router.ts — 14 procedures.'
       metadata {
         file 'api/capture-admin-router.ts'
       }
@@ -1801,6 +1821,16 @@ model {
         }
       }
       timeline = procedure 'captureAdmin.timeline' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      unknownSenders = procedure 'captureAdmin.unknownSenders' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -3232,7 +3262,7 @@ model {
       }
     }
     wallet = router 'wallet' {
-      description 'api/wallet-router.ts — 6 procedures.'
+      description 'api/wallet-router.ts — 9 procedures.'
       metadata {
         file 'api/wallet-router.ts'
       }
@@ -3280,6 +3310,36 @@ model {
         #query #authed
         technology 'authedProcedure'
         description 'query · authedProcedure'
+        metadata {
+          file 'api/wallet-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
+      mergeWallet = procedure 'wallet.mergeWallet' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/wallet-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      reviewWallet = procedure 'wallet.reviewWallet' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/wallet-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      seenDigits = procedure 'wallet.seenDigits' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
         metadata {
           file 'api/wallet-router.ts'
           builder 'authedProcedure'

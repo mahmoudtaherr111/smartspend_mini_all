@@ -1,0 +1,48 @@
+/**
+ * Whether money taken out of a machine raises the person's cash (decision 0069). The first withdrawal a message
+ * records asks once («عايز السحب يزوّد الكاش اللي معاك؟»); the answer is kept as `atm_cash` and applies to that
+ * withdrawal and to every one still waiting for it. From then on the ledger writer moves each withdrawal between the
+ * card or account and the cash account on its own; the person can change it from their cash account.
+ */
+import { and, eq, gte, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { expenses } from "../../../db/schema";
+import { getDb } from "../../queries/connection";
+import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
+import type { CaptureOwner } from "./devices";
+import { cashAccountOf, setAtmCashSetting } from "./wallet-links";
+
+type Metadata = { capture?: { details?: Record<string, unknown> } & Record<string, unknown> } & Record<string, unknown>;
+
+const WAITING_DAYS = 90;
+
+export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{ cashWalletId: number | null; applied: number }> {
+  const result = await getDb().transaction(async (tx) => {
+    await lockLedgerOwner(tx, owner, "NOT_FOUND");
+    await setAtmCashSetting(tx, owner, on);
+    const cash = on ? await cashAccountOf(tx, owner, true) : null;
+    const waiting = await tx.select().from(expenses).where(and(
+      eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType),
+      gte(expenses.date, new Date(Date.now() - WAITING_DAYS * 24 * 3600_000)),
+      sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.details.atmChoicePending') = true`,
+    )).limit(200);
+    let applied = 0;
+    for (const row of waiting) {
+      if (cash && row.walletId !== cash) {
+        await updateLedgerEntryInTx(tx, owner, row.id, { counterWalletId: cash });
+        applied++;
+      }
+      const [fresh] = await tx.select({ parsedMetadata: expenses.parsedMetadata }).from(expenses).where(eq(expenses.id, row.id)).limit(1);
+      const metadata = (fresh?.parsedMetadata ?? {}) as Metadata;
+      if (!metadata.capture) continue;
+      await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, atmChoicePending: false } } } })
+        .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+    }
+    return { cashWalletId: cash, applied };
+  }).catch((error: unknown) => {
+    if (error instanceof TRPCError) throw error;
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نحفظ اختيارك، جرّب تاني." });
+  });
+  if (result.applied > 0) await afterLedgerWrite(owner);
+  return result;
+}
