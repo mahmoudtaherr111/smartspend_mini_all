@@ -979,12 +979,12 @@ export const adminRouter = router({
         description: "الأسرع والأرخص - ينصح لأول نطاق Free",
       },
       {
-        id: "llama-3.3-70b-versatile",
-        name: "Llama 3.3 70B Versatile",
+        id: "openai/gpt-oss-120b",
+        name: "GPT-OSS 120B (Groq)",
         provider: "groq",
         tier: "pro",
-        pricing: "$0.59/$0.79 /1M",
-        description: "متوازن وقوي - ينصح لباقة Pro",
+        pricing: "حسب أسعار Groq",
+        description: "بديل Gemini لما يقع - محتاج مفتاح Groq مدفوع (Dev tier) عشان يقرا التسجيلات",
       },
       {
         id: "deepseek-r1-distill-llama-70b",

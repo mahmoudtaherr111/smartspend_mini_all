@@ -110,12 +110,13 @@ export function defaultGeminiModelForPlan(plan: AiPlanName): string {
 }
 
 /**
- * Every plan gets Groq's fast non-reasoning model. Free used to default to a DeepSeek R1
- * distill, a reasoning model: slower, and its thinking spent the small classification budget.
+ * Every plan gets GPT-OSS 120B on Groq, asked to keep its thinking low (`looksLikeReasoningModel`). Groq retired
+ * Llama 3.3 70B in December 2026; free-tier keys allow 8,000 tokens a minute, less than one full recording prompt,
+ * so a Groq fallback for recordings needs a paid (Dev tier) key.
  */
 export function defaultGroqModelForPlan(plan: AiPlanName): string {
   void plan;
-  return "llama-3.3-70b-versatile";
+  return "openai/gpt-oss-120b";
 }
 
 export function defaultFireworksModelForPlan(plan: AiPlanName): string {

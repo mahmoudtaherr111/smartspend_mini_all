@@ -38,8 +38,8 @@ the per-plan token budget every paid call is measured against, and the two place
    no configured secret opens is left out instead of being tried, and says so (see Provider keys).
 2. `buildProviderChain` puts the requested provider first. When that is the built-in Gemini (no admin rows), the other
    models of `geminiFallbackChain` follow on the same key, because Google overloads one model at a time (a 503 "high
-   demand" or a minute-long answer). Then come the admin's other rows, then a second Gemini key, then every built-in provider that has a key (Gemini, Groq — `llama-3.3-70b-versatile` on every plan, not a
-   reasoning model —, Fireworks, NVIDIA), then DeepSeek and
+   demand" or a minute-long answer). Then come the admin's other rows, then a second Gemini key, then every built-in provider that has a key (Gemini, Groq — GPT-OSS 120B on every plan, asked to keep its thinking low; a free-tier
+   key's 8,000 tokens a minute are less than one recording prompt —, Fireworks, NVIDIA), then DeepSeek and
    OpenRouter if they have one. A route needs both a key and a model to stay in the list, and a model that
    demonstrably belongs to another vendor is replaced by that provider's default.
    For classification the requested provider is the admin's "classification" model for the plan; without one it is
@@ -327,6 +327,12 @@ Checked against the code; each one names where it lives.
     thinking is billed twice on that path.
 13. **Bug.** The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to
     `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
+14. **Gap.** Gemini has no working fallback vendor for recordings on the current keys (checked 2026-12-09). The
+   recording prompt is about 9,500 tokens. A free-tier Groq key allows 8,000 tokens a minute, so Groq answers 413.
+   The Fireworks account behind `FIREWORKS_API_KEY` is suspended for billing. Only the other Gemini models of
+   `geminiFallbackChain` take over (`api/lib/llm-provider-chain.ts`). A paid Groq key (Dev tier) or a restored
+   Fireworks account closes it. Shrinking the prompt for the fallback (`understanding_prompt_detail=compact`) was
+   rejected by the owner as less accurate.
 
 ## Related systems
 - [Recording spending](expense-capture.md): the Understanding reader and its provider chain.

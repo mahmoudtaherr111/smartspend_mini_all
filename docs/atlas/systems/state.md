@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 84 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 85 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -19,8 +19,8 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-30 abdf5761 | 2026-11-30 abdf5761 | 4 | — | — | 3 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-11-30 064c51ca | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-09 88c0b9ab | 2026-12-09 88c0b9ab | 12 | — | 2 | 6 | 5 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-09 4b8dc486 | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-09 4b8dc486 | 2026-12-09 4b8dc486 | 12 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-08 3db3b2bd | 2026-12-08 3db3b2bd | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (84 issue(s))
+## What is waiting (85 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (53)
+### Gaps (54)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -123,6 +123,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of 9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created cache, Claude's mark (direct and behind OpenRouter) and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
 - A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is short by the storage of each cache that exists.
 - The OpenAI reasoning-model fields, OpenRouter's reasoning switch and its retry for a model whose reasoning is mandatory, DeepSeek's thinking switch on `lowThinking`, and the 400 wordings they react to (`reasoning_effort`, `reasoning`) are tested against recorded request and error shapes in `api/lib/llm-router.test.ts` only, not with a real key. A 400 whose wording differs is handled as a refused structure instead.
+- Gemini has no working fallback vendor for recordings on the current keys (checked 2026-12-09). The recording prompt is about 9,500 tokens. A free-tier Groq key allows 8,000 tokens a minute, so Groq answers 413. The Fireworks account behind `FIREWORKS_API_KEY` is suspended for billing. Only the other Gemini models of `geminiFallbackChain` take over (`api/lib/llm-provider-chain.ts`). A paid Groq key (Dev tier) or a restored Fireworks account closes it. Shrinking the prompt for the fallback (`understanding_prompt_detail=compact`) was rejected by the owner as less accurate.
 
 **Server platform and data** — [docs/systems/platform.md](../../systems/platform.md)
 - The only alert channel is the in-app notification: an admin who opens neither the app nor the console learns nothing, and there is no e-mail or chat channel yet.

@@ -61,7 +61,7 @@
     "admin": {
       "files": {
         "api/admin-console-router.ts": "542b46283772",
-        "api/admin-router.ts": "2305f57f40a0",
+        "api/admin-router.ts": "d064d8eb6e95",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "623ec2ffea0b",
         "api/analytics-router.ts": "5fd34da40d33",
@@ -72,7 +72,7 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-11-30 064c51ca",
+      "checked": "2026-12-09 4b8dc486",
       "arabic": "3ba244f24b3f",
       "arabicChecked": "2026-11-30 5e038ed8"
     },
@@ -144,7 +144,7 @@
         "api/lib/ai-gateway.ts": "8c9597ab30f2",
         "api/lib/ai-ledger.ts": "83e55502b112",
         "api/lib/ai-pricing.ts": "566315f06545",
-        "api/lib/ai-provider-registry.ts": "da1562b6acdf",
+        "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
         "api/lib/ai-usage-policy.ts": "51d1959e9ee8",
         "api/lib/anthropic-client.ts": "718e32e039f1",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
@@ -155,7 +155,7 @@
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "95907da0eb9c",
         "api/lib/llm-router.ts": "8971e482be31",
-        "api/lib/model-mapper.ts": "bd0773702045",
+        "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/nvidia-client.ts": "63815969f5a6",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
         "api/lib/provider-health.ts": "56a6f6eb8217",
@@ -164,9 +164,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-09 88c0b9ab",
-      "arabic": "265f2391cec3",
-      "arabicChecked": "2026-12-09 88c0b9ab"
+      "checked": "2026-12-09 4b8dc486",
+      "arabic": "8452854e9112",
+      "arabicChecked": "2026-12-09 4b8dc486"
     },
     "bank-messages": {
       "files": {

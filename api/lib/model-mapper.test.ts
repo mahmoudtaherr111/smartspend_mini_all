@@ -10,7 +10,7 @@ describe("model provider coercion", () => {
 
   it("does not allow Gemini model names on Groq", () => {
     expect(coerceModelForProvider("gemini-2.5-flash", "groq", "pro")).toBe(
-      "llama-3.3-70b-versatile",
+      "openai/gpt-oss-120b",
     );
   });
 

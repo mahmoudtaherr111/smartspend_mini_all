@@ -112,13 +112,13 @@ export const MODEL_CATALOG: ModelEntry[] = [
     descriptionAr: "موديل تفكير قوي وسريع للتحليل المعقد",
   },
   {
-    id: "llama-3.3-70b-versatile",
+    id: "openai/gpt-oss-120b",
     provider: "groq",
-    displayName: "Llama 3.3 70B Versatile",
+    displayName: "GPT-OSS 120B (Groq)",
     tiers: ["pro", "ultra"],
     purposes: ["classification", "chat"],
-    pricingHint: "$0.59/$0.79 /1M",
-    descriptionAr: "متوازن وقوي — ينصح لباقة Pro",
+    pricingHint: "حسب أسعار Groq",
+    descriptionAr: "بديل Gemini لما يقع — محتاج مفتاح Groq مدفوع (Dev tier) عشان يقرا التسجيلات",
   },
   {
     id: "llama-3.1-8b-instant",
@@ -339,8 +339,8 @@ export function defaultGeminiModel(plan: AiPlanName, purpose: AiPurpose = "class
 
 /** Default Groq model for a given plan */
 export function defaultGroqModel(plan: AiPlanName): string {
-  if (plan === "free") return "deepseek-r1-distill-llama-70b";
-  return "llama-3.3-70b-versatile";
+  void plan;
+  return "openai/gpt-oss-120b";
 }
 
 /** Default Fireworks model for a given plan */
