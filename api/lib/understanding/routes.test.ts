@@ -53,7 +53,7 @@ describe("resolveUnderstandingRoutes", () => {
   it("reads the server's own key when the settings hold none", () => {
     // vitest.config.ts injects a dummy GEMINI_API_KEY.
     expect(builtinRouting("free", {}).keys.gemini).toBe(process.env.GEMINI_API_KEY);
-    expect(builtinRouting("free", { ai_api_key: "a", ai_api_key_2: "b" }).keys).toMatchObject({ gemini: "a", geminiSecondary: "b" });
+    expect(builtinRouting("free", { ai_api_key: "a", ai_api_key_2: "b", ai_api_key_3: "c" }).keys).toMatchObject({ gemini: "a", geminiSecondary: "b", geminiTertiary: "c" });
   });
 
   it("gives Free Pro's admin routes and built-in fallbacks while the admin gave Free none of its own", async () => {

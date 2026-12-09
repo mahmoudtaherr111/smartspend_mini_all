@@ -64,7 +64,7 @@ function fallbackModels(purposeId: string, planTier: (typeof AI_PLAN_TIERS)[numb
 function classificationBuiltins(planTier: (typeof AI_PLAN_TIERS)[number], settings: Record<string, string>): string[] {
   const builtin = builtinRouting(planTier, settings);
   return buildProviderChain({ preferred: "gemini", preferredModel: builtin.model, plan: planTier, keys: builtin.keys })
-    .map((route) => `${route.slug === "gemini-secondary" ? "gemini (key 2)" : route.slug} · ${route.model}`);
+    .map((route) => `${route.slug === "gemini-secondary" ? "gemini (key 2)" : route.slug === "gemini-tertiary" ? "gemini (key 3)" : route.slug} · ${route.model}`);
 }
 
 export const aiSetupRouter = router({

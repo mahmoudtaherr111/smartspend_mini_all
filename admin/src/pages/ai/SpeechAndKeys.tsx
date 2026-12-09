@@ -74,6 +74,7 @@ export function SpeechToText() {
 const KEYS: { key: string; label: string; hint: string }[] = [
   { key: "ai_api_key", label: "مفتاح Gemini الأساسي", hint: "بيرد في أي وظيفة مالهاش موديل في «الوظايف»، وفي التقارير اللي مالهاش موديل." },
   { key: "ai_api_key_2", label: "مفتاح Gemini التاني", hint: "بيتجرب لو الأساسي فاضي." },
+  { key: "ai_api_key_3", label: "مفتاح Gemini التالت", hint: "من حساب جوجل تاني. قراية الجمل بتجربه بعد التاني لو الاتنين وصلوا لحدهم." },
   { key: "stt_api_key", label: "مفتاح الصوت الأساسي (Gemini)", hint: "لتحويل الصوت لكلام. لو فاضي، بيستخدم مفتاح Gemini الأساسي." },
   { key: "stt_api_key_2", label: "مفتاح الصوت التاني (Gemini)", hint: "للباقات اللي مختار لها «مفتاح الصوت التاني»." },
   { key: "groq_api_key", label: "مفتاح Groq", hint: "لتحويل الصوت بـ Whisper، واحتياطي في فهم الجمل." },

@@ -63,7 +63,7 @@
         "api/admin-console-router.ts": "542b46283772",
         "api/admin-router.ts": "d064d8eb6e95",
         "api/ads-router.ts": "4b92bd623916",
-        "api/ai-setup-router.ts": "623ec2ffea0b",
+        "api/ai-setup-router.ts": "2be108463b4d",
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
@@ -72,7 +72,7 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-09 4b8dc486",
+      "checked": "2026-12-09 ca865b7a",
       "arabic": "3ba244f24b3f",
       "arabicChecked": "2026-11-30 5e038ed8"
     },
@@ -153,7 +153,7 @@
         "api/lib/feature-switches.ts": "071303b18449",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
-        "api/lib/llm-provider-chain.ts": "95907da0eb9c",
+        "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
         "api/lib/llm-router.ts": "8971e482be31",
         "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/nvidia-client.ts": "63815969f5a6",
@@ -164,9 +164,9 @@
         "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-09 4b8dc486",
-      "arabic": "8452854e9112",
-      "arabicChecked": "2026-12-09 4b8dc486"
+      "checked": "2026-12-09 ca865b7a",
+      "arabic": "91d049729dbd",
+      "arabicChecked": "2026-12-09 ca865b7a"
     },
     "bank-messages": {
       "files": {
@@ -322,7 +322,7 @@
         "api/lib/understanding/policy.ts": "6a3df571e1e2",
         "api/lib/understanding/prompt.ts": "74c113e09bf9",
         "api/lib/understanding/reading-context.ts": "9f2a441c6c6a",
-        "api/lib/understanding/routes.ts": "652f02656886",
+        "api/lib/understanding/routes.ts": "8380964d9ba8",
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
@@ -338,9 +338,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-09 88c0b9ab",
-      "arabic": "66f7dd0efaed",
-      "arabicChecked": "2026-12-09 88c0b9ab"
+      "checked": "2026-12-09 ca865b7a",
+      "arabic": "a294ea921cf4",
+      "arabicChecked": "2026-12-09 ca865b7a"
     },
     "insights": {
       "files": {
@@ -510,7 +510,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "356d8ed4389e",
+        "api/lib/system-settings-registry.ts": "582e81ba427e",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "58a85b81ca53",
         "api/router.ts": "6c6fc16e39c4",
@@ -546,7 +546,7 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-12-08 3db3b2bd",
+      "checked": "2026-12-09 ca865b7a",
       "arabic": "5cf0cbf8cfb3",
       "arabicChecked": "2026-12-08 3db3b2bd"
     },

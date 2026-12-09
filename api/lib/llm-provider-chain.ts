@@ -47,6 +47,8 @@ export interface ChainKeys {
   gemini?: string;
   /** Second Gemini key. Threaded into the pipeline for years and never once read. */
   geminiSecondary?: string;
+  /** Third Gemini key (`ai_api_key_3`), from another Google project: its own quota again. */
+  geminiTertiary?: string;
   groq?: string;
   fireworks?: string;
   nvidia?: string;
@@ -94,7 +96,7 @@ const MODEL_OWNERS: Array<[string, (model: string) => boolean]> = [
  */
 export function modelConflictsWithProvider(model: string, slug: string): boolean {
   if (!model) return true;
-  const provider = slug === "gemini-secondary" ? "gemini" : slug;
+  const provider = slug.startsWith("gemini-") ? "gemini" : slug;
   const owner = MODEL_OWNERS.find(([, belongsTo]) => belongsTo(model));
   if (!owner) return false;
   return owner[0] !== provider;
@@ -172,6 +174,7 @@ export function buildProviderChain(req: ChainRequest): LlmRoute[] {
   ];
 
   const routes: LlmRoute[] = [];
+  const geminiAfterKeys: Array<{ model: string; apiKey: string }> = [];
   /**
    * Claimed by provider AND model, not by provider alone.
    *
@@ -234,12 +237,10 @@ export function buildProviderChain(req: ChainRequest): LlmRoute[] {
       claimed.add(key(preferredSpec.slug, model));
       // Google overloads one model at a time ("high demand", 503, or a minute-long answer): the next Gemini models on
       // the same key are another pool, so they come before any other vendor (`geminiFallbackChain`).
+      // They follow the other Gemini keys (below): another key on the same model answers as fast, where the next
+      // model may be a slow, stronger one.
       if (preferredSpec.slug === "gemini") {
-        geminiFallbackChain(model).slice(1).forEach((next, index) => {
-          if (claimed.has(key("gemini", next))) return;
-          routes.push({ slug: "gemini", protocol: "gemini", baseUrl: "", apiKey: preferredSpec.key, model: next, priority: 1 + index });
-          claimed.add(key("gemini", next));
-        });
+        geminiAfterKeys.push(...geminiFallbackChain(model).slice(1).map((next) => ({ model: next, apiKey: preferredSpec.key! })));
       }
     }
     // No key for the requested provider: it simply does not lead. The rest of the chain
@@ -257,20 +258,25 @@ export function buildProviderChain(req: ChainRequest): LlmRoute[] {
 
   // 3. Whatever else has a key. A second Gemini key is a genuinely independent quota,
   //    so it ranks above a different vendor's model: same behaviour, different bucket.
-  if (keys.geminiSecondary && keys.geminiSecondary !== keys.gemini) {
-    const secondaryModel = modelConflictsWithProvider(req.preferredModel, "gemini")
+  const extraKeys = [
+    ["gemini-secondary", keys.geminiSecondary],
+    ["gemini-tertiary", keys.geminiTertiary],
+  ] as const;
+  const seenKeys = new Set([keys.gemini]);
+  extraKeys.forEach(([slug, apiKey], index) => {
+    if (!apiKey || seenKeys.has(apiKey)) return;
+    seenKeys.add(apiKey);
+    const model = modelConflictsWithProvider(req.preferredModel, "gemini")
       ? defaultGeminiModelForPlan(plan)
       : req.preferredModel;
-    routes.push({
-      slug: "gemini-secondary",
-      protocol: "gemini",
-      baseUrl: "",
-      apiKey: keys.geminiSecondary,
-      model: secondaryModel,
-      priority: 100,
-    });
-    claimed.add(key("gemini-secondary", secondaryModel));
-  }
+    routes.push({ slug, protocol: "gemini", baseUrl: "", apiKey, model, priority: 100 + index });
+    claimed.add(key(slug, model));
+  });
+  geminiAfterKeys.forEach(({ model, apiKey }, index) => {
+    if (claimed.has(key("gemini", model))) return;
+    routes.push({ slug: "gemini", protocol: "gemini", baseUrl: "", apiKey, model, priority: 150 + index });
+    claimed.add(key("gemini", model));
+  });
 
   let rank = 200;
   for (const spec of builtins) {

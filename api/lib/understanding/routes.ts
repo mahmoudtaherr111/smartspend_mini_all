@@ -28,6 +28,7 @@ export function builtinRouting(tier: AiTier, settings: Record<string, string>) {
     keys: {
       gemini: settings.ai_api_key || env.GEMINI_API_KEY || settings.ai_api_key_2 || "",
       geminiSecondary: settings.ai_api_key_2 || "",
+      geminiTertiary: settings.ai_api_key_3 || "",
       groq: settings.groq_api_key || env.GROQ_API_KEY || "",
       fireworks: settings.fireworks_api_key || env.FIREWORKS_API_KEY || "",
       nvidia: settings.nvidia_api_key || env.NVIDIA_API_KEY || "",

@@ -76,7 +76,7 @@ the reading. The accounting movement and the spending purpose are independent fi
   (`api/lib/names/name-key.ts`) or by the commitment's kind word, instead of all of them.
 - `api/lib/understanding/routes.ts#resolveUnderstandingRoutes`: the admin's `classification` models for the plan, in
   the console's order (Free's own once the admin gave it some, else Pro's), then the built-in providers that have a
-  key. A voice note is transcribed by the console's speech settings (`api/lib/speech-routes.ts#resolveSpeechRoutes`).
+  key, with up to three Gemini keys (`ai_api_key`, `ai_api_key_2`, `ai_api_key_3`). A voice note is transcribed by the console's speech settings (`api/lib/speech-routes.ts#resolveSpeechRoutes`).
 - `api/lib/understanding/engine.ts#understand`: one chain call with the static prompt and the schema, `parseReply`,
   the guard, the policy, and the references resolved to ids. An unreadable reply is asked again on the routes that
   remain; when nothing answers it throws `UnderstandingUnavailableError` and never falls back to a local guess.

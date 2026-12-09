@@ -41,6 +41,8 @@ export const SETTINGS: SettingDef[] = [
   // ── Provider API keys ──
   { key: "ai_api_key", default: () => env.GEMINI_API_KEY || "", secret: true },
   { key: "ai_api_key_2", default: "", secret: true },
+  // A third Gemini key from another Google project; recordings try it after the second (`buildProviderChain`).
+  { key: "ai_api_key_3", default: "", secret: true },
   { key: "groq_api_key", default: "", secret: true },
   {
     key: "fireworks_api_key",

@@ -408,6 +408,20 @@ describe("provider chain", () => {
     expect(chain.filter((r) => r.slug === "gemini-secondary")).toHaveLength(0);
   });
 
+  it("tries a third Gemini key after the second, and never one that repeats another", () => {
+    const chain = buildProviderChain({
+      preferred: "gemini", preferredModel: "gemini-3.5-flash-lite", plan: "pro",
+      keys: { gemini: "one", geminiSecondary: "two", geminiTertiary: "three" },
+    });
+    const extra = chain.filter((r) => r.slug.startsWith("gemini-"));
+    expect(extra.map((r) => [r.slug, r.apiKey, r.model])).toEqual([
+      ["gemini-secondary", "two", "gemini-3.5-flash-lite"],
+      ["gemini-tertiary", "three", "gemini-3.5-flash-lite"],
+    ]);
+    const repeated = buildProviderChain({ preferred: "gemini", preferredModel: "m", plan: "pro", keys: { gemini: "one", geminiSecondary: "two", geminiTertiary: "two" } });
+    expect(repeated.filter((r) => r.slug === "gemini-tertiary")).toHaveLength(0);
+  });
+
   it("orders admin-configured providers by the priority column", () => {
     const chain = buildProviderChain({
       preferred: "gemini",
