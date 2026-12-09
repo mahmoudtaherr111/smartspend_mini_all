@@ -184,6 +184,52 @@ function quoteOf(value: unknown, sentence: string): string {
   return quote && quote !== "*" ? quote : text(sentence, limit);
 }
 
+const DIGIT_AMOUNT = /\d+(?:[.,٫٬]\d+)*/g;
+/** Where one event's words end and the next one's begin: «و» before a word, or a comma. */
+const CLAUSE_BREAK = /[،,؛;\n]|\sو/g;
+
+/**
+ * Each event's own clause, cut from the sentence between its written amounts, for a reply that left the quotes out
+ * of a sentence with several events. Only when every amount is written in digits once per event, in order, with a
+ * «و» or a comma between them, and each event's words sit in its own clause; otherwise null (the guard then asks).
+ */
+export function clausesByAmount(sentence: string, events: ReadonlyArray<{ amount: number; what: string }>): string[] | null {
+  const plain = arabicIndicToAscii(sentence);
+  const mentions = [...plain.matchAll(DIGIT_AMOUNT)].map((match) => ({
+    value: Number(match[0].replace(/[٬,]/g, "").replace("٫", ".")), start: match.index, end: match.index + match[0].length,
+  }));
+  const used = new Set<number>();
+  const at = events.map((event) => {
+    const index = mentions.findIndex((mention, i) => !used.has(i) && Math.round(mention.value * 100) === Math.round(event.amount * 100));
+    if (index >= 0) used.add(index);
+    return index;
+  });
+  if (at.some((index) => index < 0)) return null;
+  const order = [...at].sort((a, b) => a - b);
+  if (order.some((index, i) => i > 0 && index === order[i - 1])) return null;
+  const cuts: number[] = [];
+  for (let i = 0; i + 1 < order.length; i++) {
+    const from = mentions[order[i]].end;
+    const gap = plain.slice(from, mentions[order[i + 1]].start);
+    const breaks = [...gap.matchAll(CLAUSE_BREAK)];
+    if (!breaks.length) return null;
+    cuts.push(from + breaks[breaks.length - 1].index);
+  }
+  const bounds = [0, ...cuts, sentence.length];
+  const clauseOf = (index: number) => {
+    const rank = order.indexOf(index);
+    return sentence.slice(bounds[rank], bounds[rank + 1]).replace(/^[\s،,؛;]+|[\s،,؛;.]+$/g, "");
+  };
+  const clauses = at.map(clauseOf);
+  const fold = (value: string) => value.replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
+  // The event's own words must be in its clause, not in another event's.
+  for (const [i, event] of events.entries()) {
+    const word = fold(event.what).split(/\s+/).find((part) => part.length > 1);
+    if (word && !fold(clauses[i]).includes(word) && clauses.some((clause) => fold(clause).includes(word))) return null;
+  }
+  return clauses.every(Boolean) ? clauses : null;
+}
+
 function field(row: Record<string, unknown>, ...names: string[]): unknown {
   for (const name of names) if (row[name] !== undefined && row[name] !== null) return row[name];
   return undefined;
@@ -237,6 +283,7 @@ export function parseReply(raw: unknown, sentence = ""): ParsedReply | null {
   if (eventRows !== undefined && !Array.isArray(eventRows)) problems.push("dropped malformed events field");
   if (rawEvents.length > MAX_EVENTS) problems.push(`dropped ${rawEvents.length - MAX_EVENTS} events over the limit`);
 
+  const quoteMissing: boolean[] = [];
   rawEvents.slice(0, MAX_EVENTS).forEach((row, index) => {
     const at = `event ${index + 1}`;
     const rawKind = field(row, "k", "kind");
@@ -260,6 +307,8 @@ export function parseReply(raw: unknown, sentence = ""): ParsedReply | null {
     const installments = Number(field(row, "i", "installments"));
     const person = text(field(row, "p", "person"), 60);
 
+    const rawQuote = text(field(row, "q", "quote"));
+    quoteMissing.push(!rawQuote || rawQuote === "*");
     events.push({
       quote: quoteOf(field(row, "q", "quote"), sentence),
       amount: toAmount(field(row, "a", "amount")),
@@ -278,6 +327,16 @@ export function parseReply(raw: unknown, sentence = ""): ParsedReply | null {
       doubt: doubt.repaired ? "category" : date.repaired && doubt.value === "none" ? "date" : doubt.value,
     });
   });
+
+  // Several events and no quotes: each would stand for the whole sentence and read as one clause counted twice.
+  // Their clauses are cut between their written amounts when that is unambiguous (`clausesByAmount`).
+  if (events.length > 1 && quoteMissing.every(Boolean)) {
+    const clauses = clausesByAmount(sentence, events);
+    if (clauses) {
+      clauses.forEach((clause, index) => { events[index].quote = clause; });
+      problems.push("quotes cut from the sentence between the amounts");
+    }
+  }
 
   const ignored = rows(ignoredRows)
     .map((row) => ({ quote: text(field(row, "q", "quote")), why: oneOf<IgnoredReason>(field(row, "y", "why", "reason"), IGNORED_REASONS, "chatter").value }))

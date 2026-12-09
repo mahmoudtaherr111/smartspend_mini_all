@@ -22,6 +22,7 @@ import type { LlmProtocol, LlmRoute } from "./llm-router";
 import {
   defaultFireworksModelForPlan,
   defaultGeminiModelForPlan,
+  geminiFallbackChain,
   defaultGroqModelForPlan,
   defaultNvidiaModelForPlan,
   isFireworksModel,
@@ -231,6 +232,15 @@ export function buildProviderChain(req: ChainRequest): LlmRoute[] {
         priority: 0,
       });
       claimed.add(key(preferredSpec.slug, model));
+      // Google overloads one model at a time ("high demand", 503, or a minute-long answer): the next Gemini models on
+      // the same key are another pool, so they come before any other vendor (`geminiFallbackChain`).
+      if (preferredSpec.slug === "gemini") {
+        geminiFallbackChain(model).slice(1).forEach((next, index) => {
+          if (claimed.has(key("gemini", next))) return;
+          routes.push({ slug: "gemini", protocol: "gemini", baseUrl: "", apiKey: preferredSpec.key, model: next, priority: 1 + index });
+          claimed.add(key("gemini", next));
+        });
+      }
     }
     // No key for the requested provider: it simply does not lead. The rest of the chain
     // below still runs, so a configured fallback answers instead of a fabricated route

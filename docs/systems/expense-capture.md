@@ -41,7 +41,10 @@ the reading. The accounting movement and the spending purpose are independent fi
 - `api/lib/understanding/contract.ts`: the reply a model returns for one sentence (`READING_SCHEMA`: short keys, a
   field left out when it has nothing to say and no quote when the event is the whole sentence, since output tokens
   cost the most) and
-  `parseReply`, which turns any reply into a well-formed `Reading` or null. Each event carries the person's own
+  `parseReply`, which turns any reply into a well-formed `Reading` or null. A reply with several events and no quotes
+  (Gemini 3.1 Flash Lite began leaving them out in December 2026) has each event's clause cut from the sentence between
+  its written amounts at a «و» or a comma (`clausesByAmount`); when that cut is not certain the quotes stay the whole
+  sentence and the guard asks. Each event carries the person's own
   words, the amount, the ledger kind and flow (`contracts/ledger-movement.ts`), a category and subcategory id of
   taxonomy v2 (`contracts/taxonomy.ts`), the person, role and relation, a reference to a commitment and a wallet, a
   date and the model's own doubt.
@@ -51,7 +54,8 @@ the reading. The accounting movement and the spending purpose are independent fi
 - `api/lib/understanding/guard.ts#guardReading`: exact checks that put named flags on an event: an amount not in the
   sentence, a derived amount, a quote that is not the person's, a category that does not exist or cannot hold that
   kind of money, an impossible flow, a reference that was not offered, a date in the future, the local negation
-  detector disagreeing, and, for the reply, a number of the sentence nothing accounts for.
+  detector disagreeing, and, for the reply, a number of the sentence nothing accounts for. A number the model lists
+  that the sentence never writes (the two of «سندوتشين») is passed over, not doubted.
 - `api/lib/understanding/policy.ts#decide`: save, show or ask, with no confidence number. A clean ordinary event is
   saved. A large amount in a category the user never saved, an entry dated on another day or a loan to someone the
   user has not named is shown first when the evidence still supports the proposed movement. Conflicting evidence

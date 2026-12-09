@@ -36,8 +36,9 @@ the per-plan token budget every paid call is measured against, and the two place
    kept for another plan is never a fallback, so a free user is not answered by a Pro-only model. The cache used to
    keep one model per purpose and plan, so the second and third models an admin assigned never ran. A route whose key
    no configured secret opens is left out instead of being tried, and says so (see Provider keys).
-2. `buildProviderChain` puts the requested provider first, then the admin's other rows, then a second Gemini
-   key, then every built-in provider that has a key (Gemini, Groq — `llama-3.3-70b-versatile` on every plan, not a
+2. `buildProviderChain` puts the requested provider first. When that is the built-in Gemini (no admin rows), the other
+   models of `geminiFallbackChain` follow on the same key, because Google overloads one model at a time (a 503 "high
+   demand" or a minute-long answer). Then come the admin's other rows, then a second Gemini key, then every built-in provider that has a key (Gemini, Groq — `llama-3.3-70b-versatile` on every plan, not a
    reasoning model —, Fireworks, NVIDIA), then DeepSeek and
    OpenRouter if they have one. A route needs both a key and a model to stay in the list, and a model that
    demonstrably belongs to another vendor is replaced by that provider's default.

@@ -373,6 +373,16 @@ describe("provider chain", () => {
     }
   });
 
+  it("tries the other Gemini models on the same key before another vendor when one is overloaded", () => {
+    const chain = buildProviderChain({ preferred: "gemini", preferredModel: "gemini-3.1-flash-lite", plan: "pro", keys });
+    const gemini = chain.filter((r) => r.slug === "gemini").map((r) => r.model);
+    expect(gemini[0]).toBe("gemini-3.1-flash-lite");
+    expect(gemini.length).toBeGreaterThan(1);
+    expect(new Set(gemini).size).toBe(gemini.length);
+    const firstOther = chain.findIndex((r) => r.slug !== "gemini");
+    expect(chain.slice(0, firstOther).every((r) => r.slug === "gemini" && r.apiKey === "g")).toBe(true);
+  });
+
   it("uses a second Gemini key as its own route — it is an independent quota", () => {
     const chain = buildProviderChain({
       preferred: "gemini",

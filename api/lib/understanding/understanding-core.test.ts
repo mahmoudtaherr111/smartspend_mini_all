@@ -8,7 +8,7 @@ import { CATEGORIES } from "../../../contracts/categories";
 import { MOVEMENT_KINDS } from "../../../contracts/ledger-movement";
 import { TAXONOMY, categoryAllowsKind, categoryOfMovementKind } from "../../../contracts/taxonomy";
 import { storedFiling, storedShape } from "./bridge";
-import { parseReply, toAmount, extractJson, type ReadEvent, type Reading } from "./contract";
+import { clausesByAmount, parseReply, toAmount, extractJson, type ReadEvent, type Reading } from "./contract";
 import { guardReading, type GuardContext } from "./guard";
 import { numberMentions, quoteIsFromText, sourceOfAmount } from "./numbers";
 import { decide, DEFAULT_POLICY, type PolicyFacts } from "./policy";
@@ -166,6 +166,51 @@ describe("reading a reply", () => {
       { quote: "a", amount: 5, kind: "spending", flow: "out", category: "misc", sub: "other", commitment: "C1", wallet: "the visa" },
     ] });
     expect(parsed?.reading.events[0]).toMatchObject({ commitment: "c1", wallet: "" });
+  });
+});
+
+describe("a reply that left the quotes out of several events", () => {
+  const reply = (events: Array<{ a: number; w: string; c?: string; s?: string }>) =>
+    JSON.stringify({ e: events.map(({ a, w, c = "dining", s = "cafe" }) => ({ a, k: "spending", f: "out", c, s, p: "", pr: "none", pl: "", w })) });
+
+  it("cuts each event's clause between the written amounts, so they are not one clause counted twice", () => {
+    const sentence = "قهوه 50 و اوبر 110";
+    const parsed = parseReply(reply([{ a: 50, w: "قهوه" }, { a: 110, w: "اوبر", c: "transport", s: "ride_apps" }]), sentence)!;
+    expect(parsed.reading.events.map((item) => item.quote)).toEqual(["قهوه 50", "و اوبر 110"]);
+    const guard = guardReading(parsed.reading, sentence, ctx);
+    expect(guard.flags).not.toContain("overlapping_events");
+  });
+
+  it("cuts at an attached «و», with the amount before or after the words", () => {
+    expect(clausesByAmount("كلت طبق كشري ب 30 جنيه وجبت كولا ب 25", [{ amount: 30, what: "كشري" }, { amount: 25, what: "كولا" }]))
+      .toEqual(["كلت طبق كشري ب 30 جنيه", "وجبت كولا ب 25"]);
+    expect(clausesByAmount("50 جنيه قهوة، و 100 جنيه أوبر.", [{ amount: 50, what: "قهوة" }, { amount: 100, what: "أوبر" }]))
+      .toEqual(["50 جنيه قهوة", "و 100 جنيه أوبر"]);
+    expect(clausesByAmount("٥٠ قهوة و١١٠ اوبر", [{ amount: 110, what: "اوبر" }, { amount: 50, what: "قهوة" }]))
+      .toEqual(["و١١٠ اوبر", "٥٠ قهوة"]);
+  });
+
+  it("leaves the sentence whole when the cut is not certain", () => {
+    // No break between the amounts.
+    expect(clausesByAmount("قهوة 50 اوبر 110", [{ amount: 50, what: "قهوة" }, { amount: 110, what: "اوبر" }])).toBeNull();
+    // An amount written in words, or one the sentence does not have.
+    expect(clausesByAmount("قهوة بخمسين و اوبر 110", [{ amount: 50, what: "قهوة" }, { amount: 110, what: "اوبر" }])).toBeNull();
+    // The words of one event sit in the other's clause.
+    expect(clausesByAmount("50 و اوبر قهوة 110", [{ amount: 50, what: "قهوة" }, { amount: 110, what: "اوبر" }])).toBeNull();
+    // A reply that wrote its quotes keeps them.
+    const sentence = "قهوه 50 و اوبر 110";
+    const parsed = parseReply(JSON.stringify({ e: [
+      { a: 50, k: "spending", f: "out", c: "dining", s: "cafe", p: "", pr: "none", pl: "", w: "قهوه", q: "قهوه 50" },
+      { a: 110, k: "spending", f: "out", c: "transport", s: "ride_apps", p: "", pr: "none", pl: "", w: "اوبر", q: "اوبر 110" },
+    ] }), sentence)!;
+    expect(parsed.reading.events.map((item) => item.quote)).toEqual(["قهوه 50", "اوبر 110"]);
+  });
+
+  it("does not doubt a count the model read from a word, such as the two in «سندوتشين»", () => {
+    const sentence = "كلت سندوتشين كبدة ب50 جنيه";
+    const guard = guardReading(reading([event({ quote: sentence, amount: 50, category: "dining", sub: "fast_food", what: "سندوتشين كبدة" })],
+      { numbers: [{ text: "2", role: "quantity" }] }), sentence, ctx);
+    expect(guard.flags).not.toContain("number_role_unverified");
   });
 });
 

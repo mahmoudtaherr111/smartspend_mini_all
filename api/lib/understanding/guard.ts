@@ -238,6 +238,8 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
     const spans = spansOf(evidence, text);
     const values = numberMentionSpans(evidence);
     for (const value of values) {
+      // A count the model read from a word («سندوتشين» is two) is in no written number: it labels nothing to check.
+      if (!mentions.some((mention) => cents(mention.value) === cents(value.value))) continue;
       const index = mentions.findIndex((mention, at) => {
         if (roleNumbers.has(at) || ignoredNumbers.has(at) || cents(mention.value) !== cents(value.value) ||
             !spans.some((span) => span.start + value.start === mention.start)) return false;
