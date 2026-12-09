@@ -519,6 +519,7 @@ export const aiRouter = router({
         voiceModelUsed: z.string().optional(),
         sttTokensUsed: z.number().optional(),
         partialBooking: z.boolean().optional(),
+        skipRestatementClarification: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         businessMode: z.boolean().optional(),
       }),
@@ -530,6 +531,7 @@ export const aiRouter = router({
         text: input.text,
         channel: input.inputChannel,
         partialBooking: input.partialBooking,
+        skipRestatementClarification: input.skipRestatementClarification,
         requestKey: input.clientRequestId ? recordingKey(`parse:${input.inputChannel}`, input.clientRequestId) : undefined,
         businessMode: input.businessMode,
         skipClarification: input.skipClarification,
@@ -736,6 +738,7 @@ export const aiRouter = router({
     .input(
       z.object({
         partialBooking: z.boolean().optional(),
+        skipRestatementClarification: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         audioBase64: z.string(),
         mimeType: z.string().default("audio/webm"),
@@ -763,7 +766,8 @@ export const aiRouter = router({
       const pureBase64 = input.audioBase64.includes(",") ? input.audioBase64.split(",")[1] : input.audioBase64;
       const payload = {
         digest: recordingPayloadDigest(cleanMimeType.toLowerCase(), pureBase64, input.durationSeconds,
-          Boolean(input.businessMode), Boolean(input.partialBooking)),
+          Boolean(input.businessMode), Boolean(input.partialBooking),
+          ...(input.skipRestatementClarification ? [true] : [])),
       };
       if (input.clientRequestId) {
         const reply = await getRecordingReply(ctx.user, key, payload);
@@ -895,6 +899,7 @@ export const aiRouter = router({
         text: transcribedText,
         channel: "voice",
         partialBooking: input.partialBooking,
+        skipRestatementClarification: input.skipRestatementClarification,
         businessMode: input.businessMode,
         skipClarification: false,
         stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },

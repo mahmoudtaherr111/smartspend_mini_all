@@ -6448,4 +6448,94 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get iosSetupBankPage => 'إعدادات رسايل البنك';
+
+  @override
+  String get voiceNotSavedTitle => 'التسجيل ده ماتسجّلش';
+
+  @override
+  String get voiceHeardLabel => 'اللي سمعناه';
+
+  @override
+  String get voiceRecordAgain => 'سجّلها تاني بالصوت';
+
+  @override
+  String get voiceEditWords => 'عدّل الكلام';
+
+  @override
+  String get voiceIgnore => 'تجاهل';
+
+  @override
+  String get clarifyOriginalLabel => 'الكلام الأصلي';
+
+  @override
+  String get clarifyDismiss => 'شيلها';
+
+  @override
+  String get clarifyAmountHint => 'اكتب المبلغ';
+
+  @override
+  String get outboxEditSentence => 'عدّل الجملة';
+
+  @override
+  String get outboxDismissTooltip => 'شيلها من القايمة';
+
+  @override
+  String get outboxDismissedNotice => 'اتشالت من القايمة.';
+
+  @override
+  String pendingTrayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count عملية لسه ماتسجّلتش',
+      few: '$count عمليات لسه ماتسجّلتش',
+      two: 'عمليتين لسه ماتسجّلتش',
+      one: 'عملية واحدة لسه ماتسجّلتش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pendingTrayNeedsReplyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count محتاجين ردك',
+      few: '$count محتاجين ردك',
+      two: 'اتنين محتاجين ردك',
+      one: 'واحدة محتاجة ردك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pendingTrayWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مستنيين الإرسال',
+      few: '$count مستنيين الإرسال',
+      two: 'اتنين مستنيين الإرسال',
+      one: 'واحدة مستنية الإرسال',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pendingTraySectionNeedsYou => 'محتاجة رد أو مراجعة';
+
+  @override
+  String get pendingTraySectionWaiting => 'مستنية النت أو الإرسال';
+
+  @override
+  String get pendingTrayClearAll => 'شيل الكل';
+
+  @override
+  String get pendingTrayClearAllTitle => 'تشيل كل العمليات اللي لسه ماتسجّلتش؟';
+
+  @override
+  String get pendingTrayClearAllBody => 'العمليات دي مش هتتسجّل في مصاريفك.';
+
+  @override
+  String get pendingTrayClearedNotice => 'اتشالت القايمة كلها.';
 }

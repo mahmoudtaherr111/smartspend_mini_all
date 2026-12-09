@@ -11269,6 +11269,126 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إعدادات رسايل البنك'**
   String get iosSetupBankPage;
+
+  /// No description provided for @voiceNotSavedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل ده ماتسجّلش'**
+  String get voiceNotSavedTitle;
+
+  /// No description provided for @voiceHeardLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'اللي سمعناه'**
+  String get voiceHeardLabel;
+
+  /// No description provided for @voiceRecordAgain.
+  ///
+  /// In ar, this message translates to:
+  /// **'سجّلها تاني بالصوت'**
+  String get voiceRecordAgain;
+
+  /// No description provided for @voiceEditWords.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدّل الكلام'**
+  String get voiceEditWords;
+
+  /// No description provided for @voiceIgnore.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجاهل'**
+  String get voiceIgnore;
+
+  /// No description provided for @clarifyOriginalLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكلام الأصلي'**
+  String get clarifyOriginalLabel;
+
+  /// No description provided for @clarifyDismiss.
+  ///
+  /// In ar, this message translates to:
+  /// **'شيلها'**
+  String get clarifyDismiss;
+
+  /// No description provided for @clarifyAmountHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب المبلغ'**
+  String get clarifyAmountHint;
+
+  /// No description provided for @outboxEditSentence.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدّل الجملة'**
+  String get outboxEditSentence;
+
+  /// No description provided for @outboxDismissTooltip.
+  ///
+  /// In ar, this message translates to:
+  /// **'شيلها من القايمة'**
+  String get outboxDismissTooltip;
+
+  /// No description provided for @outboxDismissedNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتشالت من القايمة.'**
+  String get outboxDismissedNotice;
+
+  /// No description provided for @pendingTrayCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{عملية واحدة لسه ماتسجّلتش} =2{عمليتين لسه ماتسجّلتش} few{{count} عمليات لسه ماتسجّلتش} other{{count} عملية لسه ماتسجّلتش}}'**
+  String pendingTrayCount(int count);
+
+  /// No description provided for @pendingTrayNeedsReplyCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{واحدة محتاجة ردك} =2{اتنين محتاجين ردك} few{{count} محتاجين ردك} other{{count} محتاجين ردك}}'**
+  String pendingTrayNeedsReplyCount(int count);
+
+  /// No description provided for @pendingTrayWaitingCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{واحدة مستنية الإرسال} =2{اتنين مستنيين الإرسال} few{{count} مستنيين الإرسال} other{{count} مستنيين الإرسال}}'**
+  String pendingTrayWaitingCount(int count);
+
+  /// No description provided for @pendingTraySectionNeedsYou.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاجة رد أو مراجعة'**
+  String get pendingTraySectionNeedsYou;
+
+  /// No description provided for @pendingTraySectionWaiting.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية النت أو الإرسال'**
+  String get pendingTraySectionWaiting;
+
+  /// No description provided for @pendingTrayClearAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'شيل الكل'**
+  String get pendingTrayClearAll;
+
+  /// No description provided for @pendingTrayClearAllTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تشيل كل العمليات اللي لسه ماتسجّلتش؟'**
+  String get pendingTrayClearAllTitle;
+
+  /// No description provided for @pendingTrayClearAllBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'العمليات دي مش هتتسجّل في مصاريفك.'**
+  String get pendingTrayClearAllBody;
+
+  /// No description provided for @pendingTrayClearedNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتشالت القايمة كلها.'**
+  String get pendingTrayClearedNotice;
 }
 
 class _AppLocalizationsDelegate

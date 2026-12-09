@@ -17,7 +17,6 @@ import 'ledger_widgets.dart';
 import 'manual_record_sheet.dart';
 import 'offline/outbox.dart';
 import 'outbox_section.dart';
-import 'pending_questions_card.dart';
 import 'record_composer.dart';
 import 'transaction_search_screen.dart';
 import 'transactions_screen.dart';
@@ -134,7 +133,6 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                         const ActiveBusinessBanner(),
                         const MonthSummaryCard(),
                         const CaptureNotices(),
-                        const PendingQuestionsCard(),
                         const OutboxSection(),
                         const CommitmentsQuickCard(),
                         Column(

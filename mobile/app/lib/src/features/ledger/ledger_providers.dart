@@ -91,6 +91,11 @@ final hiddenClarificationIdsProvider = NotifierProvider<HiddenIds, Set<int>>(
   HiddenIds.new,
 );
 
+/// Outbox item ids hidden while their undoable dismissal notice is open.
+final hiddenOutboxIdsProvider = NotifierProvider<HiddenStringIds, Set<String>>(
+  HiddenStringIds.new,
+);
+
 class HiddenIds extends Notifier<Set<int>> {
   @override
   Set<int> build() {
@@ -101,6 +106,24 @@ class HiddenIds extends Notifier<Set<int>> {
   void hide(int id) => state = {...state, id};
 
   void restore(int id) {
+    if (!state.contains(id)) return;
+    state = {
+      for (final item in state)
+        if (item != id) item,
+    };
+  }
+}
+
+class HiddenStringIds extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(_ledgerSessionScopeProvider);
+    return const {};
+  }
+
+  void hide(String id) => state = {...state, id};
+
+  void restore(String id) {
     if (!state.contains(id)) return;
     state = {
       for (final item in state)

@@ -52,6 +52,7 @@ void main() {
         'text': 'دفعت 150 جنيه بنزين كاش',
         'inputChannel': 'text',
         'partialBooking': true,
+        'skipRestatementClarification': true,
         'clientRequestId': isA<String>().having(
           (id) => id.isNotEmpty,
           'isNotEmpty',

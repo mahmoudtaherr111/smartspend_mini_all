@@ -198,7 +198,14 @@ no ledger items while a fresh statement is required. A normal missing amount can
 while an independent, fully supported purchase is booked on a compatible client.
 
 When a model correctly identifies a question, a future transaction or chatter with no action to finish, the app
-gets an explanation without a pending record. The receipt path can return its independently verified printed
-total for manual review when the components cannot be reconciled. A mismatched movement or currency still
-requires a new receipt or manual filing. The policy version is stored with the prompt, taxonomy and model
+gets an explanation without a pending record. Compatible clients (such as the Flutter app) may also pass
+`skipRestatementClarification: true` on `ai.parseExpense` and `ai.parseVoiceExpense` so rejected statements
+(`restateSentence: true`) return immediately with `askAbout` without opening a persistent `pending_clarifications`
+row; older clients and other channels keep the default behavior. On the Flutter Record tab, unclear voice recordings
+open an immediate recovery sheet (showing the heard transcript in memory only, with record-again, edit-words, or
+dismiss), typed restatements stay in the composer for in-place editing, and waiting outbox items and server
+clarifications unify into at most one compact card on the home screen (collapsing two or more entries into a sheet)
+with undoable dismissal synced to `expense.dismissClarification`. The receipt path can return its independently
+verified printed total for manual review when the components cannot be reconciled. A mismatched movement or currency
+still requires a new receipt or manual filing. The policy version is stored with the prompt, taxonomy and model
 contract in each new reading.

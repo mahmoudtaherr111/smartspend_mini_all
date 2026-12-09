@@ -337,6 +337,39 @@ describe("each outcome", () => {
     expect(clarificationRow()).toBeUndefined();
   });
 
+  it("skips opening a pending clarification on restatement when the client opts in, while keeping real questions persistent", async () => {
+    const restate = await readSentence(
+      { user, text: "قهوة خمسين او خمسمية", channel: "voice", skipRestatementClarification: true },
+      deps(understanding({
+        outcome: "ask", question: "مبلغ العملية مش واضح. اكتب العملية كاملة بالمبلغ اللي اتدفع فعلاً.", askAbout: "amount",
+        restateSentence: true, events: [ev({ amount: 50, flags: ["amount_not_in_text"] })],
+        reasons: ["financial_evidence_required", "amount_not_in_text"],
+      })),
+    );
+    expect(restate).toMatchObject({
+      decision: "clarify", restateSentence: true, askAbout: "amount", items: [],
+    });
+    expect(restate.clarificationId).toBeUndefined();
+    expect(clarificationRow()).toBeUndefined();
+
+    h.reset();
+    const realQuestion = await readSentence(
+      { user, text: "دفعت الكهربا", channel: "voice", skipRestatementClarification: true },
+      deps(understanding({
+        outcome: "ask", question: "«الكهربا» كان بكام؟", askAbout: "amount",
+        events: [ev({ amount: 0, reasons: ["amount_missing"] })],
+        reasons: ["amount_missing"],
+      })),
+    );
+    expect(realQuestion).toMatchObject({
+      decision: "clarify", askAbout: "amount", clarificationId: 501, items: [],
+    });
+    expect(realQuestion.restateSentence).toBeUndefined();
+    expect(clarificationRow()).toMatchObject({
+      question: "«الكهربا» كان بكام؟", originalText: "دفعت الكهربا", status: "pending",
+    });
+  });
+
   it("files business-mode work under the active business", async () => {
     const d = deps(understanding({ events: [ev({ category: "work", sub: "goods_materials", commitment: "", commitmentId: null, businessCategory: "خامات" })] }));
     const result = await readSentence({ user, text: "t", channel: "text", businessMode: true }, d);

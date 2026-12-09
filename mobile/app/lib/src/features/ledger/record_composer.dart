@@ -44,6 +44,10 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
   /// Whether a finger is still on the mic in hold mode. A release that comes while the permission sheet is open or
   /// the recorder is starting must not leave the microphone on with nothing to send it.
   bool _holding = false;
+
+  /// One-shot tap-to-record triggered from the voice recovery sheet so hold-mode users can tap
+  /// "Record again" without keeping a finger on the mic button.
+  bool _oneShotTapRecording = false;
   DateTime? _recordingStartedAt;
 
   /// The longest single recording the plan accepts, from `ai.getUserLimits`; null when not known yet.
@@ -97,7 +101,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     });
   }
 
-  Future<void> _startVoiceRecording() async {
+  Future<void> _startVoiceRecording({bool oneShotTap = false}) async {
     if (_busy || _isRecording) return;
     FocusScope.of(context).unfocus();
     final isOnline = ref.read(networkStatusProvider);
@@ -139,12 +143,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     try {
       await recorder.startRecording();
-      if (!mounted || (!ref.read(tapToRecordModeProvider) && !_holding)) {
+      if (!mounted ||
+          (!oneShotTap && !ref.read(tapToRecordModeProvider) && !_holding)) {
         // Released before the microphone was ready (often the first time, while the permission was asked).
         await recorder.cancelRecording();
         if (mounted) _tell(_l10n.monHoldTheMicToRecord);
         return;
       }
+      _oneShotTapRecording = oneShotTap;
       _recordingStartedAt = clock.now();
       await _amplitudeSub?.cancel();
       _amplitudeSub = recorder.amplitudeStream.listen((amp) {
@@ -176,10 +182,12 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     _recordTimer?.cancel();
     setState(() {
       _isRecording = false;
+      _oneShotTapRecording = false;
       _recordingSeconds = 0;
       _currentAmplitude = 0.0;
     });
     unawaited(_amplitudeSub?.cancel());
+    _amplitudeSub = null;
     final recorder = ref.read(audioRecorderServiceProvider);
     await recorder.cancelRecording();
     unawaited(SmartSpendHaptics.warning());
@@ -201,6 +209,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         _currentAmplitude = 0.0;
       });
       unawaited(_amplitudeSub?.cancel());
+      _amplitudeSub = null;
       await ref.read(audioRecorderServiceProvider).cancelRecording();
       _tell(_l10n.monHoldLonger);
       return;
@@ -209,10 +218,12 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final duration = (elapsed.inMilliseconds / 1000).ceil();
     setState(() {
       _isRecording = false;
+      _oneShotTapRecording = false;
       _recordingSeconds = 0;
       _currentAmplitude = 0.0;
     });
     unawaited(_amplitudeSub?.cancel());
+    _amplitudeSub = null;
 
     final l10n = _l10n;
     final recorder = ref.read(audioRecorderServiceProvider);
@@ -338,6 +349,50 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       case SubmitNeedsAnswer(:final item):
         if (!isVoice) _text.clear();
         await answerAndSave(context, ref, item);
+      case SubmitNeedsRestatement(
+        :final question,
+        :final isVoice,
+        :final noticeOnly,
+        :final originalText,
+        :final transcript,
+      ):
+        if (noticeOnly) {
+          if (!isVoice) _text.clear();
+          _tell(question ?? l10n.nothingToSave);
+        } else if (isVoice) {
+          unawaited(SmartSpendHaptics.warning());
+          final action = await showVoiceRestatementSheet(
+            context,
+            question: question,
+            transcript: transcript,
+          );
+          if (!mounted) return;
+          switch (action) {
+            case VoiceRestatementAction.recordAgain:
+              await _startVoiceRecording(oneShotTap: true);
+            case VoiceRestatementAction.editWords:
+              final draft = transcript?.trim();
+              if (draft != null && draft.isNotEmpty) {
+                _text.text = draft;
+                _text.selection = TextSelection.collapsed(
+                  offset: _text.text.length,
+                );
+                _focusNode.requestFocus();
+              }
+            case VoiceRestatementAction.dismiss:
+              break;
+          }
+        } else {
+          // Keep the user's exact typed sentence in the composer so they can fix it directly.
+          if (originalText != null && _text.text.trim().isEmpty) {
+            _text.text = originalText;
+            _text.selection = TextSelection.collapsed(
+              offset: _text.text.length,
+            );
+          }
+          _focusNode.requestFocus();
+          _tell(question ?? l10n.clarifyDefault);
+        }
       case SubmitQueued():
         if (!isVoice) _text.clear();
         _tell(l10n.queuedOffline);
@@ -392,10 +447,13 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final isTapToRecord = ref.watch(tapToRecordModeProvider);
+    final effectiveTapToRecord = isTapToRecord || _oneShotTapRecording;
 
     ref.listen(composerDraftProvider, (_, draft) {
       if (draft == null) return;
       _text.text = draft;
+      _text.selection = TextSelection.collapsed(offset: _text.text.length);
+      _focusNode.requestFocus();
       ref.read(composerDraftProvider.notifier).taken();
     });
 
@@ -478,7 +536,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
               children: [
                 Expanded(
                   child: _isRecording
-                      ? _buildRecordingStatus(colors, isTapToRecord)
+                      ? _buildRecordingStatus(colors, effectiveTapToRecord)
                       : TextField(
                           controller: _text,
                           focusNode: _focusNode,
@@ -542,7 +600,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
                   const SizedBox(width: SmartSpendSpacing.xs),
                   _buildMicButton(
                     colors,
-                    isTapToRecord,
+                    effectiveTapToRecord,
                     isRecording: _isRecording,
                   ),
                 ],

@@ -1,18 +1,30 @@
-// Pending clarifications card (REC-09, GAP-01): ambiguous transactions waiting for AI clarification,
-// immediate inline reply, and dismiss-with-undo.
+// Unified pending area on the Record tab (REC-09, GAP-01): single compact card for 1 waiting item,
+// single collapsed summary card opening an organized tray sheet for 2+ items, direct reply, and
+// one-tap dismiss with undo.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smartspend_app/src/features/ledger/pending_questions_card.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/ledger/outbox_section.dart';
 
 import 'support/sample_month.dart';
 import 'support/test_app.dart';
 
-Future<TestApp> _openApp(WidgetTester tester, FakeApi api) async {
+Future<TestApp> _openApp(
+  WidgetTester tester,
+  FakeApi api, {
+  List<OutboxItem> outbox = const [],
+}) async {
   api.answer('localAuth.me', (_) => phoneUser());
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final app = TestApp(token: 'stored-token', api: api);
+  if (outbox.isNotEmpty) {
+    app.ledgerStore.ledger = StoredLedger(
+      accountKey: 'phone:42',
+      outbox: outbox,
+    );
+  }
   await app.pump(tester);
   return app;
 }
@@ -29,42 +41,41 @@ Map<String, Object?> _sampleClarification({
 };
 
 void main() {
-  testWidgets('hidden completely when no pending questions wait on server', (
-    tester,
-  ) async {
+  testWidgets('hidden completely when no pending items wait', (tester) async {
     final api = FakeApi();
     answerSampleMonth(api);
     api.answer('expense.getPendingClarifications', (_) => <Object?>[]);
 
     await _openApp(tester, api);
 
-    expect(find.text('محتاج ردّك'), findsNothing);
-    expect(find.byType(PendingQuestionsCard), findsOneWidget);
-    // When empty, it renders SizedBox.shrink
-    expect(find.text('جمل وقفت عند سؤال ولسه ماتسجّلتش.'), findsNothing);
+    expect(find.byType(OutboxSection), findsOneWidget);
+    expect(find.byKey(const ValueKey('pending-tray-summary')), findsNothing);
+    expect(find.text('لسه ماتسجّلتش'), findsNothing);
   });
 
-  testWidgets('renders card when pending questions wait on server', (
-    tester,
-  ) async {
-    final api = FakeApi();
-    answerSampleMonth(api);
-    api.answer(
-      'expense.getPendingClarifications',
-      (_) => [_sampleClarification()],
-    );
+  testWidgets(
+    'renders a single compact card when one pending question waits on server',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getPendingClarifications',
+        (_) => [_sampleClarification()],
+      );
 
-    await _openApp(tester, api);
+      await _openApp(tester, api);
 
-    expect(find.text('محتاج ردّك (1)'), findsOneWidget);
-    expect(find.text('جمل وقفت عند سؤال ولسه ماتسجّلتش.'), findsOneWidget);
-    expect(find.text('«دفعت 200 جنيه لمحمد»'), findsOneWidget);
-    expect(find.text('الـ 200 دي سلفة ولا هدية؟'), findsOneWidget);
-    expect(find.text('رد'), findsOneWidget);
-    expect(find.text('شيلها'), findsOneWidget);
-  });
+      expect(
+        find.byKey(const ValueKey('pending-clarification-101')),
+        findsOneWidget,
+      );
+      expect(find.text('الـ 200 دي سلفة ولا هدية؟'), findsOneWidget);
+      expect(find.textContaining('دفعت 200 جنيه لمحمد'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pending-tray-summary')), findsNothing);
+    },
+  );
 
-  testWidgets('replying sends answer to server and clears question on save', (
+  testWidgets('tapping a server question opens clarify sheet and saves reply', (
     tester,
   ) async {
     final api = FakeApi();
@@ -98,18 +109,21 @@ void main() {
 
     await _openApp(tester, api);
 
+    await tester.tap(find.byKey(const ValueKey('pending-clarification-101')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الكلام الأصلي'), findsOneWidget);
+    expect(find.text('شيلها'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'ردّك'), 'هدية');
-    await tester.ensureVisible(find.text('رد'));
-    await tester.tap(find.text('رد'));
+    await tester.tap(find.text('ابعت الرد'));
     await tester.pumpAndSettle();
 
     expect(answeredId, 101);
     expect(answeredText, 'هدية');
-    // Notice shown for saved item
     expect(find.text('تراجع'), findsOneWidget);
   });
 
-  testWidgets('dismissing hides question with undo, restoring on undo', (
+  testWidgets('one-tap dismiss hides question with undo, restoring on undo', (
     tester,
   ) async {
     final api = FakeApi();
@@ -129,23 +143,87 @@ void main() {
 
     expect(find.text('الـ 200 دي سلفة ولا هدية؟'), findsOneWidget);
 
-    // Tap dismiss
-    await tester.ensureVisible(find.text('شيلها'));
-    await tester.tap(find.text('شيلها'));
+    await tester.tap(
+      find.byKey(const ValueKey('pending-dismiss-clarification-101')),
+    );
     await tester.pumpAndSettle();
 
-    // Optimistically hidden
     expect(find.text('الـ 200 دي سلفة ولا هدية؟'), findsNothing);
     expect(find.text('اتشال السؤال.'), findsOneWidget);
     expect(find.text('تراجع'), findsOneWidget);
 
-    // Tap undo
-    await tester.ensureVisible(find.text('تراجع'));
     await tester.tap(find.text('تراجع'));
     await tester.pumpAndSettle();
 
-    // Restored back on screen
     expect(find.text('الـ 200 دي سلفة ولا هدية؟'), findsOneWidget);
     expect(dismissed, isFalse);
   });
+
+  testWidgets(
+    'collapses 2+ mixed pending items into one summary card opening the tray sheet',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer(
+        'expense.getPendingClarifications',
+        (_) => [
+          _sampleClarification(id: 101, question: 'الكهربا كانت بكام؟'),
+          _sampleClarification(
+            id: 102,
+            text: 'سلفت أحمد',
+            question: 'سلفت أحمد كام؟',
+          ),
+        ],
+      );
+      final dismissedIds = <int>[];
+      api.answer('expense.dismissClarification', (input) {
+        if (input is Map && input['clarificationId'] is int) {
+          dismissedIds.add(input['clarificationId'] as int);
+        }
+        return {'success': true};
+      });
+
+      final app = await _openApp(
+        tester,
+        api,
+        outbox: [
+          OutboxItem(
+            id: 'failed-1',
+            text: 'قهوه 50 و اوبر 110',
+            createdAt: DateTime(2026, 12, 9, 4, 15),
+            state: OutboxState.failed,
+            message: 'مش قادرين نقرا الجملة دلوقتي. جرّب كمان شوية.',
+          ),
+        ],
+      );
+
+      // Home stays clean: ONE summary card instead of 3 stacked rows.
+      expect(
+        find.byKey(const ValueKey('pending-tray-summary')),
+        findsOneWidget,
+      );
+      expect(find.text('3 عمليات لسه ماتسجّلتش'), findsOneWidget);
+      expect(find.text('الكهربا كانت بكام؟'), findsNothing);
+
+      // Tapping opens the organized tray sheet with both sections and Clear All.
+      await tester.tap(find.byKey(const ValueKey('pending-tray-summary')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('محتاجة رد أو مراجعة'), findsOneWidget);
+      expect(find.text('مستنية النت أو الإرسال'), findsOneWidget);
+      expect(find.text('الكهربا كانت بكام؟'), findsOneWidget);
+      expect(find.text('سلفت أحمد كام؟'), findsOneWidget);
+      expect(find.text('قهوه 50 و اوبر 110'), findsOneWidget);
+
+      // Clear all asks confirmation before clearing both local and server entries.
+      await tester.tap(find.byKey(const ValueKey('pending-clear-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('تشيل كل العمليات اللي لسه ماتسجّلتش؟'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('pending-clear-all-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+      expect(dismissedIds, containsAll([101, 102]));
+    },
+  );
 }

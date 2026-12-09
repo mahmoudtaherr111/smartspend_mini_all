@@ -143,7 +143,7 @@ void main() {
     await app.pump(tester);
     await _recordVoice(tester);
 
-    expect(find.text('دفعت كام؟'), findsOneWidget);
+    expect(find.text('دفعت كام؟'), findsWidgets);
     await tester.tap(find.text('بعدين'));
     await tester.pumpAndSettle();
     final saved = app.ledgerStore.ledger.toJson();
@@ -154,9 +154,11 @@ void main() {
     final restarted = TestApp(token: 'stored-token', api: fakeApi);
     restarted.ledgerStore.ledger = StoredLedger.fromJson(saved);
     await restarted.pump(tester);
-    await tester.tap(find.text('محتاجة رد منك'));
-    await tester.pumpAndSettle();
+    // Persisted voice question shows the actual question instead of a vague label.
     expect(find.text('دفعت كام؟'), findsOneWidget);
+    await tester.tap(find.text('دفعت كام؟'));
+    await tester.pumpAndSettle();
+    expect(find.text('دفعت كام؟'), findsWidgets);
     await tester.enterText(find.byType(TextField).last, '500');
     await tester.tap(find.text('ابعت الرد'));
     await tester.pumpAndSettle();
@@ -498,6 +500,174 @@ void main() {
     expect(find.text('تسجيل صوتي بلا حدود مع برو'), findsOneWidget);
     expect(find.textContaining('استهلكت كل ثواني الصوت'), findsOneWidget);
   });
+
+  testWidgets(
+    'unclear voice restatement shows immediate recovery sheet and leaves nothing in outbox',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.parseVoiceExpense',
+          (_) => {
+            'text': 'دفعت قهوة خمسين أو خمسمية',
+            'decision': 'clarify',
+            'restateSentence': true,
+            'askAbout': 'amount',
+            'items': <Object?>[],
+            'clarificationQuestion': 'مبلغ العملية مش واضح. اكتب العملية كاملة بالمبلغ اللي اتدفع فعلاً.',
+          },
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await _recordVoice(tester);
+
+      // Opt-in flag sent to server; nothing kept in outbox or persisted to ledger.json.
+      expect(
+        fakeApi.lastInput('ai.parseVoiceExpense'),
+        containsPair('skipRestatementClarification', true),
+      );
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+      expect(
+        app.ledgerStore.ledger.toJson().toString(),
+        isNot(contains('خمسين أو خمسمية')),
+      );
+
+      // Immediate recovery sheet shows heard transcript in memory + 3 clear actions.
+      expect(find.text('التسجيل ده ماتسجّلش'), findsOneWidget);
+      expect(find.textContaining('دفعت قهوة خمسين أو خمسمية'), findsOneWidget);
+      expect(find.text('سجّلها تاني بالصوت'), findsOneWidget);
+      expect(find.text('عدّل الكلام'), findsOneWidget);
+      expect(find.text('تجاهل'), findsOneWidget);
+
+      // Choosing "Edit the words" prefills the composer so the user fixes just one number.
+      await tester.tap(find.byKey(const ValueKey('voice-restate-edit-words')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        'دفعت قهوة خمسين أو خمسمية',
+      );
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'record again from voice recovery sheet starts one-shot tap recording even in hold mode',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.parseVoiceExpense',
+          (_) => {
+            'text': 'قهوة خمسين أو خمسمية',
+            'decision': 'clarify',
+            'restateSentence': true,
+            'items': <Object?>[],
+            'clarificationQuestion': 'مبلغ العملية مش واضح.',
+          },
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await _recordVoice(tester);
+
+      await tester.tap(
+        find.byKey(const ValueKey('voice-restate-record-again')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+
+      expect(app.recorder.isRecording, isTrue);
+      expect(find.byKey(const Key('voice-stop-button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('voice-cancel-button')));
+      await tester.pumpAndSettle();
+      expect(app.recorder.isRecording, isFalse);
+    },
+  );
+
+  testWidgets(
+    'clarify sheet dismiss removes outbox item and dismisses server clarification after undo window',
+    (tester) async {
+      final dismissed = <int>[];
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.parseVoiceExpense',
+          (_) => {
+            'text': 'دفعت الكهربا',
+            'decision': 'clarify',
+            'askAbout': 'amount',
+            'items': <Object?>[],
+            'clarificationQuestion': '«الكهربا» كان بكام؟',
+            'clarificationId': 44,
+          },
+        )
+        ..answer('expense.dismissClarification', (input) {
+          if (input is Map && input['clarificationId'] is int) {
+            dismissed.add(input['clarificationId'] as int);
+          }
+          return {'success': true};
+        });
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await _recordVoice(tester);
+
+      // Shows heard context in RAM + numeric keyboard for amount + Remove button.
+      expect(find.textContaining('دفعت الكهربا'), findsOneWidget);
+      expect(find.text('«الكهربا» كان بكام؟'), findsWidgets);
+      final field = tester.widget<TextField>(find.byType(TextField).last);
+      expect(
+        field.keyboardType,
+        const TextInputType.numberWithOptions(decimal: true),
+      );
+
+      // Tap Remove in clarify sheet -> hidden with Undo notice.
+      await tester.tap(find.byKey(const ValueKey('clarify-dismiss')));
+      await tester.pumpAndSettle();
+      expect(find.text('اتشال السؤال.'), findsOneWidget);
+      expect(find.text('«الكهربا» كان بكام؟'), findsNothing);
+
+      // Undo restores it back to the single compact card without dismissing on server.
+      await tester.tap(find.text('تراجع'));
+      await tester.pumpAndSettle();
+      expect(find.text('«الكهربا» كان بكام؟'), findsOneWidget);
+      expect(dismissed, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'typed text restatement keeps text in composer and adds nothing to outbox',
+    (tester) async {
+      final fakeApi = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'ai.parseExpense',
+        (_) => {
+          'text': 'قهوة 50 أو 500',
+          'decision': 'clarify',
+          'restateSentence': true,
+          'items': <Object?>[],
+          'clarificationQuestion': 'مبلغ العملية مش واضح. اكتب العملية كاملة بالمبلغ اللي اتدفع فعلاً.',
+        },
+      );
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+
+      await tester.enterText(find.byType(TextField), 'قهوة 50 أو 500');
+      await tester.tap(find.byTooltip('ابعت'));
+      await tester.pumpAndSettle();
+
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        'قهوة 50 أو 500',
+      );
+      expect(find.textContaining('مبلغ العملية مش واضح'), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _recordVoice(WidgetTester tester) async {

@@ -79,6 +79,12 @@ export interface ReadSentenceInput {
   captureContinuation?: boolean;
   /** False: a question is returned without opening a clarification (the caller updates its own). */
   openClarification?: boolean;
+  /**
+   * True: when the reading rejects the original sentence (`restateSentence`), return the message
+   * immediately without opening a persistent `pending_clarifications` row. Real missing-detail
+   * clarifications still open a row as usual.
+   */
+  skipRestatementClarification?: boolean;
   partialBooking?: boolean;
   /** Chat owns the transaction that publishes questions and saves their ready siblings. */
   chatRecording?: boolean;
@@ -309,7 +315,8 @@ export async function readSentence(input: ReadSentenceInput, deps: ReadSentenceD
     text: input.text,
     digest: recordingPayloadDigest(input.channel, input.text.trim(), Boolean(input.businessMode), Boolean(input.partialBooking),
       Boolean(input.skipClarification), input.openClarification !== false, Boolean(input.chatRecording),
-      input.businessIdForContinuation ?? null, input.continuationItemId ?? null),
+      input.businessIdForContinuation ?? null, input.continuationItemId ?? null,
+      ...(input.skipRestatementClarification ? [true] : [])),
   };
   if (input.requestKey && !input.reservation) {
     const reply = await getRecordingReply(input.user, input.requestKey, payload);
@@ -466,7 +473,8 @@ async function readWithReservation(
     if (!classificationLogId) throw new Error("Recording insert did not return an id");
 
     let clarificationId: number | undefined;
-    if (question && !noticeOnly && input.openClarification !== false) {
+    const skipPending = noticeOnly || (restateSentence === true && input.skipRestatementClarification === true);
+    if (question && !skipPending && input.openClarification !== false) {
       const [pending] = await tx
         .insert(pendingClarifications)
         .values({
@@ -498,6 +506,7 @@ async function readWithReservation(
       decision,
       overallConfidence,
       ...(question !== undefined ? { clarificationQuestion: question } : {}),
+      ...(question !== undefined && understanding.askAbout ? { askAbout: understanding.askAbout } : {}),
       ...(noticeOnly ? { noticeOnly: true } : {}),
       ...(restateSentence ? { restateSentence: true } : {}),
       ...(clarificationId !== undefined ? { clarificationId } : {}),

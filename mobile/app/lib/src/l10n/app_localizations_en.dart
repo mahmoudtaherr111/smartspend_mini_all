@@ -6505,4 +6505,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosSetupBankPage => 'Bank messages settings';
+
+  @override
+  String get voiceNotSavedTitle => 'Recording wasn\'t saved';
+
+  @override
+  String get voiceHeardLabel => 'What we heard';
+
+  @override
+  String get voiceRecordAgain => 'Record again';
+
+  @override
+  String get voiceEditWords => 'Edit the words';
+
+  @override
+  String get voiceIgnore => 'Dismiss';
+
+  @override
+  String get clarifyOriginalLabel => 'What you recorded';
+
+  @override
+  String get clarifyDismiss => 'Remove';
+
+  @override
+  String get clarifyAmountHint => 'Enter the amount';
+
+  @override
+  String get outboxEditSentence => 'Edit sentence';
+
+  @override
+  String get outboxDismissTooltip => 'Remove from list';
+
+  @override
+  String get outboxDismissedNotice => 'Removed from the list.';
+
+  @override
+  String pendingTrayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries not saved yet',
+      one: '1 entry not saved yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pendingTrayNeedsReplyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count need your reply',
+      one: '1 needs your reply',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pendingTrayWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count waiting to send',
+      one: '1 waiting to send',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pendingTraySectionNeedsYou => 'Needs your reply or review';
+
+  @override
+  String get pendingTraySectionWaiting => 'Waiting to send';
+
+  @override
+  String get pendingTrayClearAll => 'Remove all';
+
+  @override
+  String get pendingTrayClearAllTitle => 'Remove all unsaved entries?';
+
+  @override
+  String get pendingTrayClearAllBody =>
+      'These entries won\'t be recorded in your ledger.';
+
+  @override
+  String get pendingTrayClearedNotice => 'Cleared the list.';
 }

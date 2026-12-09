@@ -236,6 +236,10 @@ final class ParseResult {
     this.classificationLogId,
     this.alertMessage,
     this.partialReady = false,
+    this.transcript,
+    this.restateSentence = false,
+    this.noticeOnly = false,
+    this.askAbout,
   });
 
   factory ParseResult.fromJson(Map<String, Object?> json) => ParseResult(
@@ -253,6 +257,13 @@ final class ParseResult {
     classificationLogId: (json['classificationLogId'] as num?)?.toInt(),
     alertMessage: json['alertMessage'] as String?,
     partialReady: json['partialReady'] == true,
+    transcript: switch (json['text']) {
+      final String value when value.trim().isNotEmpty => value.trim(),
+      _ => null,
+    },
+    restateSentence: json['restateSentence'] == true,
+    noticeOnly: json['noticeOnly'] == true,
+    askAbout: json['askAbout'] as String?,
   );
 
   final ParseDecision decision;
@@ -271,6 +282,18 @@ final class ParseResult {
   /// The server has a separate, idempotent booking for the complete items.
   final bool partialReady;
 
+  /// What the server heard or read, kept in memory only (never serialized to `ledger.json`, mobile rule 7).
+  final String? transcript;
+
+  /// The original sentence was rejected and a reply replaces it instead of supplying a missing detail.
+  final bool restateSentence;
+
+  /// Nothing financial happened (planned, negated, question, chatter); no pending clarification was opened.
+  final bool noticeOnly;
+
+  /// Which detail the question asks for (`amount`, `flow`, `person`, `date`, `none`).
+  final String? askAbout;
+
   /// The same reading with the items the person kept and corrected on the review card.
   ParseResult withItems(List<ParsedItem> corrected) => ParseResult(
     decision: decision,
@@ -280,9 +303,14 @@ final class ParseResult {
     classificationLogId: classificationLogId,
     alertMessage: alertMessage,
     partialReady: partialReady,
+    transcript: transcript,
+    restateSentence: restateSentence,
+    noticeOnly: noticeOnly,
+    askAbout: askAbout,
   );
 
   /// The same keys [ParseResult.fromJson] reads, so a parse can wait in the outbox for the person.
+  /// [transcript] is intentionally omitted so voice transcripts are never persisted on disk.
   Map<String, Object?> toJson() => {
     'decision': switch (decision) {
       ParseDecision.autoSave => 'auto_save',
@@ -295,6 +323,9 @@ final class ParseResult {
     'classificationLogId': classificationLogId,
     'alertMessage': alertMessage,
     if (partialReady) 'partialReady': true,
+    if (restateSentence) 'restateSentence': true,
+    if (noticeOnly) 'noticeOnly': true,
+    if (askAbout != null) 'askAbout': askAbout,
   };
 }
 
@@ -601,23 +632,34 @@ final class PendingClarification {
     required this.originalText,
     required this.question,
     this.createdAt,
+    this.isVoice = false,
+    this.restateSentence = false,
   });
 
-  factory PendingClarification.fromJson(Map<String, Object?> json) =>
-      PendingClarification(
-        id: (json['id'] as num).toInt(),
-        originalText: json['originalText'] as String? ?? '',
-        question: json['question'] as String? ?? '',
-        createdAt: switch (json['createdAt']) {
-          final String value => DateTime.tryParse(value)?.toLocal(),
-          _ => null,
-        },
-      );
+  factory PendingClarification.fromJson(Map<String, Object?> json) {
+    final context = json['contextData'];
+    final ctxMap = context is Map<String, Object?>
+        ? context
+        : const <String, Object?>{};
+    return PendingClarification(
+      id: (json['id'] as num).toInt(),
+      originalText: json['originalText'] as String? ?? '',
+      question: json['question'] as String? ?? '',
+      createdAt: switch (json['createdAt']) {
+        final String value => DateTime.tryParse(value)?.toLocal(),
+        _ => null,
+      },
+      isVoice: ctxMap['source'] == 'voice',
+      restateSentence: ctxMap['restateSentence'] == true,
+    );
+  }
 
   final int id;
   final String originalText;
   final String question;
   final DateTime? createdAt;
+  final bool isVoice;
+  final bool restateSentence;
 }
 
 /// A page of `expense.list`.

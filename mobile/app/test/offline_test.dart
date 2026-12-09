@@ -230,6 +230,18 @@ void main() {
       expect(find.text('الدواء كان بكام؟'), findsWidgets);
       await tester.tap(find.text('بعدين'));
       await tester.pumpAndSettle();
+      // 2 waiting questions collapse to one summary card on Home; tapping reveals both.
+      expect(
+        find.byKey(const ValueKey('pending-tray-summary')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('إنترنت'), findsWidgets);
+      await tester.tap(find.text('تراجع'));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('expense.delete'), {'id': 77});
+
+      await tester.tap(find.byKey(const ValueKey('pending-tray-summary')));
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('pending-clarification-91')),
         findsOneWidget,
@@ -238,10 +250,6 @@ void main() {
         find.byKey(const ValueKey('pending-clarification-92')),
         findsOneWidget,
       );
-      expect(find.textContaining('إنترنت'), findsWidgets);
-      await tester.tap(find.text('تراجع'));
-      await tester.pumpAndSettle();
-      expect(api.lastInput('expense.delete'), {'id': 77});
     });
 
     testWidgets('retries a lost partial booking reply with the persisted log', (
@@ -308,7 +316,6 @@ void main() {
           find.text('النت فاصل. حفظناها هنا وهنبعتها أول ما يرجع.'),
           findsOneWidget,
         );
-        expect(find.text('لسه ماتسجّلتش'), findsOneWidget);
         expect(find.text('قهوة 50'), findsOneWidget);
         expect(find.text('مستنية النت'), findsOneWidget);
         expect(
@@ -323,7 +330,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(app.ledgerStore.ledger.outbox, isEmpty);
-        expect(find.text('لسه ماتسجّلتش'), findsNothing);
+        expect(find.text('مستنية النت'), findsNothing);
         final saved = api.lastInput('expense.create')! as Map<String, Object?>;
         // The save carries the sentence's own id, so a retry after a lost answer is stored once.
         expect(saved['clientRequestId'], requestId);

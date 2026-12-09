@@ -249,8 +249,8 @@
     "expense-capture": {
       "files": {
         "api/ai-router.ts#ai.learnWord": "ef6a568c333e",
-        "api/ai-router.ts#ai.parseExpense": "81849be9d2fe",
-        "api/ai-router.ts#ai.parseVoiceExpense": "27813ab0558b",
+        "api/ai-router.ts#ai.parseExpense": "2ec6e82f9c82",
+        "api/ai-router.ts#ai.parseVoiceExpense": "835867b9544b",
         "api/ai-router.ts#ai.speechToText": "c13336ce6a18",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:classification-log-cleanup": "4b85025f200f",
@@ -332,18 +332,18 @@
         "api/services/recording/admission.ts": "bd63553a8ae3",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "04e409708787",
-        "api/services/recording/read-sentence.ts": "3d24cd2dfd66",
+        "api/services/recording/read-sentence.ts": "00fcc210aae1",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "5bc16a4c34f7",
-        "api/services/recording/types.ts": "e911683150a6",
+        "api/services/recording/types.ts": "c1197856ab62",
         "api/taxonomy-router.ts": "74e9e9052726",
         "src/components/expenses/ExpenseForm.tsx": "8503cf84aaa8",
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-09 ca865b7a",
-      "arabic": "a294ea921cf4",
-      "arabicChecked": "2026-12-09 ca865b7a"
+      "checked": "2026-12-09 45d53127",
+      "arabic": "46648b1ea1b7",
+      "arabicChecked": "2026-12-09 45d53127"
     },
     "insights": {
       "files": {

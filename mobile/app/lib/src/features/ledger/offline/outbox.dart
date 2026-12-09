@@ -79,6 +79,24 @@ final class SubmitNeedsAnswer extends SubmitOutcome {
   final OutboxItem item;
 }
 
+/// The sentence was rejected as unclear (`restateSentence`) or held nothing to record (`noticeOnly`):
+/// nothing is persisted in the outbox so dead prompts never accumulate on the Record tab.
+final class SubmitNeedsRestatement extends SubmitOutcome {
+  const SubmitNeedsRestatement({
+    required this.question,
+    required this.isVoice,
+    required this.noticeOnly,
+    this.originalText,
+    this.transcript,
+  });
+
+  final String? question;
+  final bool isVoice;
+  final bool noticeOnly;
+  final String? originalText;
+  final String? transcript;
+}
+
 /// Kept on the phone until the network returns.
 final class SubmitQueued extends SubmitOutcome {
   const SubmitQueued();
@@ -461,6 +479,31 @@ class Outbox extends AsyncNotifier<OutboxView> {
           await _replace(waiting);
           return SubmitNeedsReview(waiting);
         case ParseDecision.clarify:
+          if (parse.noticeOnly ||
+              parse.restateSentence ||
+              parse.clarificationId == null) {
+            if (interactive) {
+              await _remove(item.id);
+              return SubmitNeedsRestatement(
+                question: parse.clarificationQuestion,
+                isVoice: item.isVoice,
+                noticeOnly: parse.noticeOnly,
+                originalText: item.isVoice ? null : item.text,
+                transcript: parse.transcript,
+              );
+            }
+            if (parse.noticeOnly) {
+              await _remove(item.id);
+              return const SubmitEmpty();
+            }
+            await _replace(
+              item.copyWith(
+                state: OutboxState.failed,
+                message: parse.clarificationQuestion,
+              ),
+            );
+            return SubmitFailed(parse.clarificationQuestion ?? '', kept: true);
+          }
           final waiting = item.copyWith(
             state: OutboxState.needsYou,
             parse: parse,

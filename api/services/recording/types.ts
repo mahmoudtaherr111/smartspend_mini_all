@@ -8,6 +8,7 @@
  */
 import type { MovementKind } from "../../../contracts/ledger-movement";
 import type { ParsedTransaction } from "../../lib/rule-engine";
+import type { AskAbout } from "../../lib/understanding/contract";
 
 /** What the understanding engine read for one item, kept on the item and in the reading log. */
 export interface ReadingSummary {
@@ -77,6 +78,8 @@ export interface ParseResponse {
   decision: ParseDecision;
   overallConfidence: number;
   clarificationQuestion?: string;
+  /** Which detail the question asks for (e.g. amount, flow, person), so clients can pick the right keypad. */
+  askAbout?: AskAbout;
   /** There is no financial event to finish and no pending question was opened. */
   noticeOnly?: true;
   /** The next reply replaces the sentence instead of supplying a detail to the original. */

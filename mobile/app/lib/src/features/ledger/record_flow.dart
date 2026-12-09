@@ -132,8 +132,259 @@ Future<bool?> reviewAndSave(
   return null;
 }
 
-/// Asks the server's question about [item] until it is saved or the person leaves it for later, when it stays in
-/// the outbox with its question.
+/// What the person chose after an unclear voice recording was rejected (`restateSentence`).
+enum VoiceRestatementAction { recordAgain, editWords, dismiss }
+
+/// Sentinel returned by [_ClarifySheet] when the person removes a waiting question.
+const Object _dismissClarifyChoice = Object();
+
+/// Shown immediately when a voice recording could not be saved (`restateSentence`) so it never
+/// piles up in the outbox. The heard [transcript] stays in memory only (mobile rule 7).
+Future<VoiceRestatementAction> showVoiceRestatementSheet(
+  BuildContext context, {
+  required String? question,
+  String? transcript,
+}) async {
+  final l10n = AppLocalizations.of(context);
+  final trimmed = transcript?.trim();
+  final hasTranscript = trimmed != null && trimmed.isNotEmpty;
+  final choice = await showSmartSpendSheet<VoiceRestatementAction>(
+    context: context,
+    scrollable: true,
+    builder: (sheetContext) {
+      final colors = sheetContext.smartSpendColors;
+      final textTheme = Theme.of(sheetContext).textTheme;
+      return MoneyPrivacy(
+        hidden: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SmartSpendSpacing.screen,
+            0,
+            SmartSpendSpacing.screen,
+            SmartSpendSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: SmartSpendSpacing.xxl,
+                    height: SmartSpendSpacing.xxl,
+                    decoration: BoxDecoration(
+                      color: colors.warning.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
+                    ),
+                    child: Icon(
+                      Icons.mic_off_rounded,
+                      color: colors.warning,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: SmartSpendSpacing.md),
+                  Expanded(
+                    child: Text(
+                      l10n.voiceNotSavedTitle,
+                      style: textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              ),
+              if (hasTranscript) ...[
+                const SizedBox(height: SmartSpendSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(SmartSpendSpacing.md),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.voiceHeardLabel,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                      const SizedBox(height: SmartSpendSpacing.xs),
+                      Text(
+                        '«${inlineName(trimmed)}»',
+                        style: textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: SmartSpendSpacing.md),
+              InlineMessage(
+                question?.trim().isNotEmpty == true
+                    ? question!.trim()
+                    : l10n.clarifyDefault,
+                tone: MessageTone.warning,
+              ),
+              const SizedBox(height: SmartSpendSpacing.lg),
+              SmartSpendButton(
+                key: const ValueKey('voice-restate-record-again'),
+                label: l10n.voiceRecordAgain,
+                icon: Icons.mic_rounded,
+                onPressed: () => Navigator.pop(
+                  sheetContext,
+                  VoiceRestatementAction.recordAgain,
+                ),
+              ),
+              if (hasTranscript) ...[
+                const SizedBox(height: SmartSpendSpacing.sm),
+                SmartSpendButton(
+                  key: const ValueKey('voice-restate-edit-words'),
+                  label: l10n.voiceEditWords,
+                  icon: Icons.edit_outlined,
+                  variant: ButtonVariant.secondary,
+                  onPressed: () => Navigator.pop(
+                    sheetContext,
+                    VoiceRestatementAction.editWords,
+                  ),
+                ),
+              ],
+              const SizedBox(height: SmartSpendSpacing.xs),
+              SmartSpendButton(
+                key: const ValueKey('voice-restate-dismiss'),
+                label: l10n.voiceIgnore,
+                variant: ButtonVariant.quiet,
+                onPressed: () =>
+                    Navigator.pop(sheetContext, VoiceRestatementAction.dismiss),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  return choice ?? VoiceRestatementAction.dismiss;
+}
+
+/// Removes an outbox item with an undo notice, also dismissing any linked server clarification
+/// so it cannot resurface from `expense.getPendingClarifications`.
+void dismissOutboxWithUndo(
+  BuildContext context,
+  WidgetRef ref,
+  OutboxItem item,
+) {
+  final l10n = AppLocalizations.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final api = ref.read(ledgerApiProvider);
+  final clarificationId = item.parse?.clarificationId;
+  final messenger = recordScaffoldMessengerKey.currentState;
+
+  container.read(hiddenOutboxIdsProvider.notifier).hide(item.id);
+  if (clarificationId != null) {
+    container
+        .read(hiddenClarificationIdsProvider.notifier)
+        .hide(clarificationId);
+  }
+  unawaited(SmartSpendHaptics.selection());
+
+  var undone = false;
+  showSmartSpendNotice(
+    context,
+    clarificationId != null
+        ? l10n.pendingQuestionDismissed
+        : l10n.outboxDismissedNotice,
+    undoLabel: l10n.undo,
+    messenger: messenger,
+    onUndo: () {
+      undone = true;
+      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
+      if (clarificationId != null) {
+        container
+            .read(hiddenClarificationIdsProvider.notifier)
+            .restore(clarificationId);
+      }
+    },
+  ).closed.then((_) async {
+    if (undone) return;
+    try {
+      if (clarificationId != null) {
+        try {
+          await api.dismissClarification(clarificationId);
+        } on ApiException catch (error) {
+          if (error.code != 'NOT_FOUND') rethrow;
+        }
+        container.invalidate(pendingClarificationsProvider);
+      }
+      await container.read(outboxProvider.notifier).discard(item);
+      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
+      if (clarificationId != null) {
+        container
+            .read(hiddenClarificationIdsProvider.notifier)
+            .restore(clarificationId);
+      }
+    } on Object {
+      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
+      if (clarificationId != null) {
+        container
+            .read(hiddenClarificationIdsProvider.notifier)
+            .restore(clarificationId);
+      }
+      if (context.mounted) {
+        unawaited(SmartSpendHaptics.error());
+        showSmartSpendNotice(
+          context,
+          l10n.pendingQuestionsFailed,
+          messenger: messenger,
+        );
+      }
+    }
+  });
+}
+
+/// Removes a server-only pending clarification with an undo notice.
+void dismissClarificationWithUndo(
+  BuildContext context,
+  WidgetRef ref,
+  PendingClarification item,
+) {
+  final l10n = AppLocalizations.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final api = ref.read(ledgerApiProvider);
+  final messenger = recordScaffoldMessengerKey.currentState;
+
+  container.read(hiddenClarificationIdsProvider.notifier).hide(item.id);
+  unawaited(SmartSpendHaptics.selection());
+
+  var undone = false;
+  showSmartSpendNotice(
+    context,
+    l10n.pendingQuestionDismissed,
+    undoLabel: l10n.undo,
+    messenger: messenger,
+    onUndo: () {
+      undone = true;
+      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
+    },
+  ).closed.then((_) async {
+    if (undone) return;
+    try {
+      await api.dismissClarification(item.id);
+      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
+      container.invalidate(pendingClarificationsProvider);
+    } on Object {
+      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
+      if (context.mounted) {
+        unawaited(SmartSpendHaptics.error());
+        showSmartSpendNotice(
+          context,
+          l10n.pendingQuestionsFailed,
+          messenger: messenger,
+        );
+      }
+    }
+  });
+}
+
+/// Asks the server's question about [item] until it is saved, dismissed, or left for later.
 Future<void> answerAndSave(
   BuildContext context,
   WidgetRef ref,
@@ -154,7 +405,8 @@ Future<void> answerAndSave(
     if (!context.mounted) return;
     final question =
         current.parse?.clarificationQuestion ?? l10n.clarifyDefault;
-    if (current.parse?.clarificationId == null) {
+    final clarificationId = current.parse?.clarificationId;
+    if (clarificationId == null) {
       // A question the server could not store cannot be answered here: the person rephrases the sentence.
       await ref.read(outboxProvider.notifier).discard(current);
       if (!current.isVoice && context.mounted) {
@@ -163,6 +415,19 @@ Future<void> answerAndSave(
       if (context.mounted) showSmartSpendNotice(context, question);
       return;
     }
+    String? contextText = current.isVoice
+        ? current.parse?.transcript
+        : current.text;
+    if (contextText == null || contextText.trim().isEmpty) {
+      final serverMatch = ref
+          .read(pendingClarificationsProvider)
+          .value
+          ?.where((entry) => entry.id == clarificationId)
+          .firstOrNull;
+      if (serverMatch != null && serverMatch.originalText.trim().isNotEmpty) {
+        contextText = serverMatch.originalText;
+      }
+    }
     final choice = await showSmartSpendSheet<Object>(
       context: context,
       scrollable: true,
@@ -170,13 +435,20 @@ Future<void> answerAndSave(
         hidden: false,
         child: _ClarifySheet(
           question: question,
+          originalText: contextText,
+          askAbout: current.parse?.askAbout,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
+          dismissLabel: l10n.clarifyDismiss,
           named: named,
         ),
       ),
     );
+    if (choice == _dismissClarifyChoice && context.mounted) {
+      dismissOutboxWithUndo(context, ref, current);
+      return;
+    }
     if (choice is SentenceCommitment && context.mounted) {
       await _payNamed(context, ref, current, choice);
       return;
@@ -214,8 +486,7 @@ Future<void> answerAndSave(
   }
 }
 
-/// Opens a server-owned question from a partial booking. The pending list retains
-/// the question when the person leaves it for later or the answer cannot be sent.
+/// Opens a server-owned question (from a partial booking, earlier session, or another device).
 Future<void> answerPartialQuestion(
   BuildContext context,
   WidgetRef ref,
@@ -224,19 +495,26 @@ Future<void> answerPartialQuestion(
   final l10n = AppLocalizations.of(context);
   var question = first;
   while (context.mounted) {
-    final answer = await showSmartSpendSheet<String>(
+    final choice = await showSmartSpendSheet<Object>(
       context: context,
       scrollable: true,
       builder: (sheetContext) => MoneyPrivacy(
         hidden: false,
         child: _ClarifySheet(
           question: question.question,
+          originalText: question.originalText,
           answerLabel: l10n.clarifyAnswerLabel,
           sendLabel: l10n.clarifySend,
           laterLabel: l10n.clarifyLater,
+          dismissLabel: l10n.clarifyDismiss,
         ),
       ),
     );
+    if (choice == _dismissClarifyChoice && context.mounted) {
+      dismissClarificationWithUndo(context, ref, question);
+      return;
+    }
+    final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
     try {
       final result = await ref
@@ -738,13 +1016,19 @@ class _ClarifySheet extends StatefulWidget {
     required this.answerLabel,
     required this.sendLabel,
     required this.laterLabel,
+    required this.dismissLabel,
+    this.originalText,
+    this.askAbout,
     this.named,
   });
 
   final String question;
+  final String? originalText;
+  final String? askAbout;
   final String answerLabel;
   final String sendLabel;
   final String laterLabel;
+  final String dismissLabel;
 
   /// A commitment the sentence names, offered as one tap.
   final SentenceCommitment? named;
@@ -755,16 +1039,25 @@ class _ClarifySheet extends StatefulWidget {
 
 class _ClarifySheetState extends State<_ClarifySheet> {
   final _answer = TextEditingController();
+  final _answerFocus = FocusNode();
 
   @override
   void dispose() {
     _answer.dispose();
+    _answerFocus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final l10n = AppLocalizations.of(context);
+    final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
+    final numeric = widget.askAbout == 'amount';
+    final contextLine = widget.originalText?.trim();
+    final hasContext = contextLine != null && contextLine.isNotEmpty;
+
+    final body = Padding(
       padding: const EdgeInsets.fromLTRB(
         SmartSpendSpacing.screen,
         0,
@@ -775,7 +1068,37 @@ class _ClarifySheetState extends State<_ClarifySheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.question, style: Theme.of(context).textTheme.titleLarge),
+          if (hasContext) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SmartSpendSpacing.md,
+                vertical: SmartSpendSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surfaceRaised,
+                borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.clarifyOriginalLabel,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: SmartSpendSpacing.xs),
+                  Text(
+                    '«${inlineName(contextLine)}»',
+                    style: textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+          ],
+          Text(widget.question, style: textTheme.titleLarge),
           const SizedBox(height: SmartSpendSpacing.lg),
           if (widget.named case final SentenceCommitment named) ...[
             SmartSpendButton(
@@ -783,8 +1106,8 @@ class _ClarifySheetState extends State<_ClarifySheet> {
               icon: Icons.check_rounded,
               variant: ButtonVariant.secondary,
               label: named.amount == null
-                  ? AppLocalizations.of(context).cmPayNamed(named.title)
-                  : AppLocalizations.of(context).cmPayNamedAmount(
+                  ? l10n.cmPayNamed(named.title)
+                  : l10n.cmPayNamedAmount(
                       named.title,
                       moneyText(context, named.amount!),
                     ),
@@ -794,24 +1117,56 @@ class _ClarifySheetState extends State<_ClarifySheet> {
           ],
           TextField(
             controller: _answer,
+            focusNode: _answerFocus,
             autofocus: true,
             maxLength: 200,
+            keyboardType: numeric
+                ? const TextInputType.numberWithOptions(decimal: true)
+                : TextInputType.text,
             textInputAction: TextInputAction.send,
             onSubmitted: (value) => Navigator.pop(context, value),
-            decoration: InputDecoration(labelText: widget.answerLabel),
+            decoration: InputDecoration(
+              labelText: widget.answerLabel,
+              hintText: numeric ? l10n.clarifyAmountHint : null,
+            ),
           ),
           const SizedBox(height: SmartSpendSpacing.sm),
           SmartSpendButton(
             label: widget.sendLabel,
             onPressed: () => Navigator.pop(context, _answer.text),
           ),
-          SmartSpendButton(
-            label: widget.laterLabel,
-            variant: ButtonVariant.quiet,
-            onPressed: () => Navigator.pop(context),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: SmartSpendSpacing.sm,
+            runSpacing: SmartSpendSpacing.xs,
+            children: [
+              SmartSpendButton(
+                key: const ValueKey('clarify-later'),
+                label: widget.laterLabel,
+                variant: ButtonVariant.quiet,
+                expand: false,
+                onPressed: () => Navigator.pop(context),
+              ),
+              SmartSpendButton(
+                key: const ValueKey('clarify-dismiss'),
+                label: widget.dismissLabel,
+                variant: ButtonVariant.quiet,
+                expand: false,
+                onPressed: () => Navigator.pop(context, _dismissClarifyChoice),
+              ),
+            ],
           ),
         ],
       ),
     );
+
+    return numeric
+        ? SmartSpendKeyboardAccessory(
+            focusNodes: [_answerFocus],
+            doneLabel: l10n.keyboardDone,
+            child: body,
+          )
+        : body;
   }
 }
