@@ -17,10 +17,12 @@ import { invalidateMemoryUserCache } from "../ai-memory";
 import { readSlot, SLOT_NAMES, slotExpiry, slotMeta } from "../ai-memory/slots";
 import {
   observedMemoryTime,
+  putEpisode,
   putMemory,
   withMemoryOwnerLock,
   type MemoryTransaction,
 } from "../ai-memory/slot-store";
+import { enforceMemoryCaps } from "../ai-memory/caps";
 import { contentHash } from "../ai-memory/text-utils";
 import { neverKeptUnasked } from "./brain/never-kept";
 import {
@@ -561,22 +563,11 @@ export const databaseDeps: PostCallDeps = {
         eq(aiMemoryItems.userType, user.userType),
       );
       if (memory.summary) {
-        const content = `مكالمة ${dayLabel(user.endedAt ?? new Date())}: ${memory.summary}`;
-        await tx
-          .insert(aiMemoryItems)
-          .values({
-            userId: user.userId,
-            userType: user.userType,
-            memoryType: "summary",
-            content,
-            contentHash: contentHash(content),
-            importance: 40,
-            status: "active",
-            metadata,
-          })
-          .onDuplicateKeyUpdate({
-            set: { status: "active", updatedAt: new Date() },
-          });
+        // One episode per call; the caps below fold older ones into the month's digest (api/services/ai-memory/caps.ts).
+        await putEpisode(tx, user, {
+          content: `مكالمة ${dayLabel(user.endedAt ?? new Date())}: ${memory.summary}`,
+          metadata,
+        });
       }
       const said = user.endedAt ?? new Date();
       for (const fact of memory.facts) {
@@ -623,6 +614,9 @@ export const databaseDeps: PostCallDeps = {
             .set({ status: "done" })
             .where(and(scope, inArray(aiMemoryItems.id, settled)));
       }
+      // The call's summary and facts are in: hold the user's memory to its caps (each fact already did; this folds the
+      // episodes and settles anything the closed follow-ups changed).
+      await enforceMemoryCaps(tx, user);
       return true;
     });
     await invalidateMemoryUserCache(user.userId, user.userType).catch(
