@@ -9,7 +9,11 @@ import {
   users,
 } from "../../../db/schema";
 import { db } from "../../queries/connection";
+import { enforceMemoryCaps } from "./caps";
+import { profileRouteOf, routeStatement } from "./profile-route";
+import { sectionOf } from "./sections";
 import { readSlot, slotMeta } from "./slots";
+import { contentHash } from "./text-utils";
 
 export type MemoryTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -100,7 +104,20 @@ export function observedMemoryTime(metadata: unknown): number {
   return day ? Date.parse(`${day}T00:00:00Z`) : 0;
 }
 
-/** Returns false for an older delayed write. Replacement and insertion either both commit or neither does. */
+
+function validUntilOf(raw: Record<string, unknown>): Date | null {
+  return slotMeta({ validUntil: raw.validUntil }).validUntil;
+}
+
+/**
+ * Writes one memory and holds the user's memory to its caps (caps.ts). Returns false for an older delayed write, or
+ * for a statement the profile already answers with a newer value. Replacement and insertion either both commit or
+ * neither does.
+ *
+ * Where the memory goes is decided here, so every writer gets the same rules: its section follows its slot and type
+ * (sections.ts); a payday or income statement is written to the profile and not kept as a memory (profile-route.ts); what
+ * was just written is never the one a full section pushes out.
+ */
 export async function putMemory(
   tx: MemoryTransaction,
   owner: MemoryOwner,
@@ -117,12 +134,27 @@ export async function putMemory(
     eq(aiMemoryItems.userId, owner.userId),
     eq(aiMemoryItems.userType, owner.userType),
   );
-  if (slot) {
-    const inSlot = and(
-      scope,
-      eq(aiMemoryItems.status, "active"),
-      sql`JSON_UNQUOTE(JSON_EXTRACT(${aiMemoryItems.metadata}, '$.slot')) = ${slot}`,
-    );
+  const inSlot = slot
+    ? and(
+        scope,
+        eq(aiMemoryItems.status, "active"),
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${aiMemoryItems.metadata}, '$.slot')) = ${slot}`,
+      )
+    : undefined;
+  if (slot && profileRouteOf(slot)) {
+    const outcome = await routeStatement(owner, slot, String(record.content), observedAt);
+    if (outcome !== "kept") {
+      // The profile has it now: an older memory of the same thing is retired, and nothing is kept beside the profile.
+      if (inSlot) await tx.update(aiMemoryItems).set({ status: "replaced" }).where(inSlot);
+      if (replaces)
+        await tx
+          .update(aiMemoryItems)
+          .set({ status: "replaced" })
+          .where(and(scope, eq(aiMemoryItems.id, replaces)));
+      return outcome === "routed";
+    }
+  }
+  if (inSlot) {
     const current = await tx
       .select({ metadata: aiMemoryItems.metadata })
       .from(aiMemoryItems)
@@ -142,6 +174,8 @@ export async function putMemory(
       .set({ status: "replaced" })
       .where(and(scope, eq(aiMemoryItems.id, replaces)));
   const metadata = { ...raw, observedAt: observedAt.toISOString() };
+  const section = sectionOf(String(record.memoryType ?? "fact"), slot, raw.explicit === true);
+  const validUntil = validUntilOf(raw);
   await tx
     .insert(aiMemoryItems)
     .values({
@@ -149,6 +183,8 @@ export async function putMemory(
       userId: owner.userId,
       userType: owner.userType,
       status: "active",
+      section,
+      validUntil,
       metadata,
     })
     .onDuplicateKeyUpdate({
@@ -156,9 +192,44 @@ export async function putMemory(
         status: "active",
         memoryType: record.memoryType,
         importance: record.importance,
+        section,
+        validUntil,
         metadata,
         updatedAt: new Date(),
       },
     });
+  const [stored] = await tx
+    .select({ id: aiMemoryItems.id })
+    .from(aiMemoryItems)
+    .where(and(scope, eq(aiMemoryItems.contentHash, record.contentHash)))
+    .limit(1);
+  await enforceMemoryCaps(tx, owner, { protect: stored ? [stored.id] : [] });
   return true;
+}
+
+/**
+ * The summary of a call: one episode. The same text twice is the same call written twice and changes nothing. Older
+ * episodes fold into monthly digests (caps.ts) when the writer holds the caps afterwards.
+ */
+export async function putEpisode(
+  tx: MemoryTransaction,
+  owner: MemoryOwner,
+  episode: { content: string; metadata: Record<string, unknown>; importance?: number },
+): Promise<void> {
+  await tx
+    .insert(aiMemoryItems)
+    .values({
+      userId: owner.userId,
+      userType: owner.userType,
+      memoryType: "summary",
+      section: "episode",
+      content: episode.content,
+      contentHash: contentHash(episode.content),
+      importance: episode.importance ?? 40,
+      status: "active",
+      metadata: episode.metadata,
+    })
+    .onDuplicateKeyUpdate({
+      set: { status: "active", section: "episode", updatedAt: new Date() },
+    });
 }

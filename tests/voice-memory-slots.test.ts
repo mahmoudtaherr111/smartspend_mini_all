@@ -254,7 +254,7 @@ describe("remembered things with a slot", () => {
     async () => {
       const fact = (content: string) => ({
         type: "fact" as const,
-        slot: "income.payday",
+        slot: "housing.rent",
         content,
         importance: 70,
         replaces: null,
@@ -274,7 +274,7 @@ describe("remembered things with a slot", () => {
       const current = await databaseDeps.existing(call("2026-09-26T12:00:00Z"));
       expect(
         current
-          .filter((row) => row.slot === "income.payday")
+          .filter((row) => row.slot === "housing.rent")
           .map((row) => row.content),
       ).toEqual(["بيقبض يوم 27"]);
     },
@@ -289,7 +289,7 @@ describe("remembered things with a slot", () => {
         facts: [
           {
             type: "fact",
-            slot: "income.payday",
+            slot: "housing.rent",
             content: "بيقبض يوم 25",
             importance: 70,
             replaces: null,
@@ -306,7 +306,7 @@ describe("remembered things with a slot", () => {
               memoryType: "fact",
               content: "بيقبض يوم 27",
               contentHash: contentHash("بيقبض يوم 27"),
-              metadata: { slot: "income.payday" },
+              metadata: { slot: "housing.rent" },
             },
             new Date("2026-09-23T12:00:00Z"),
           );
@@ -321,16 +321,16 @@ describe("remembered things with a slot", () => {
 
   itWithDatabase("keeps one current value per slot, for this user only", async () => {
     await databaseDeps.write({ ...other, endedAt: new Date("2026-09-01T10:00:00Z") }, "vc_other", {
-      summary: "", closes: [], facts: [{ type: "fact", slot: "income.payday", content: "حساب تاني بيقبض يوم 1", importance: 70, replaces: null }],
+      summary: "", closes: [], facts: [{ type: "fact", slot: "housing.rent", content: "حساب تاني بيقبض يوم 1", importance: 70, replaces: null }],
     });
     await databaseDeps.write(call("2026-09-02T10:00:00Z"), "vc_one", {
-      summary: "", closes: [], facts: [{ type: "fact", slot: "income.payday", content: "مرتبه بينزل يوم 25", importance: 70, replaces: null }],
+      summary: "", closes: [], facts: [{ type: "fact", slot: "housing.rent", content: "مرتبه بينزل يوم 25", importance: 70, replaces: null }],
     });
     await databaseDeps.write(call("2026-09-20T10:00:00Z"), "vc_two", {
-      summary: "", closes: [], facts: [{ type: "fact", slot: "income.payday", content: "مرتبه بقى بينزل يوم 27", importance: 70, replaces: null }],
+      summary: "", closes: [], facts: [{ type: "fact", slot: "housing.rent", content: "مرتبه بقى بينزل يوم 27", importance: 70, replaces: null }],
     });
     const mine = await databaseDeps.existing(call("2026-09-21T10:00:00Z"));
-    expect(mine.filter((item) => item.slot === "income.payday").map((item) => [item.content, item.day])).toEqual([["مرتبه بقى بينزل يوم 27", "2026-09-20"]]);
+    expect(mine.filter((item) => item.slot === "housing.rent").map((item) => [item.content, item.day])).toEqual([["مرتبه بقى بينزل يوم 27", "2026-09-20"]]);
     const theirs = await databaseDeps.existing({ ...other, endedAt: null });
     expect(theirs.map((item) => item.content)).toEqual(["حساب تاني بيقبض يوم 1"]);
   });
@@ -354,7 +354,7 @@ describe("remembered things with a slot", () => {
       summary: "اتكلم عن الموبايل.",
       closes: [],
       facts: [
-        { type: "fact", slot: "income.payday", content: "مرتبه بينزل يوم 25", importance: 70, replaces: null },
+        { type: "fact", slot: "housing.rent", content: "مرتبه بينزل يوم 25", importance: 70, replaces: null },
         { type: "plan", slot: "goal:phone", content: "بيحوش لموبايل بتلاتين ألف", importance: 80, replaces: null },
         { type: "refusal", slot: "refusal:food_budget", content: "مش عايز ميزانية للأكل دلوقتي", importance: 60, replaces: null },
         { type: "followup", slot: "followup:installment_amount", content: "هيشوف قيمة القسط ويقولها", importance: 60, replaces: null },

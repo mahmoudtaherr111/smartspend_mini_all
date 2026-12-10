@@ -1914,6 +1914,15 @@ export const aiMemoryItems = mysqlTable(
     sourceConversationId: int("source_conversation_id"),
     sourceMessageId: int("source_message_id"),
     status: varchar("status", { length: 30 }).notNull().default("active"),
+    /**
+     * Which part of the user's memory this belongs to (profile, thread, boundary, episode, note;
+     * api/services/ai-memory/sections.ts). Each section has a cap the stores enforce.
+     */
+    section: varchar("section", { length: 20 }).notNull().default("note"),
+    /** When a declined offer, a follow-up or a time-bound fact stops being true; the same instant as metadata.validUntil. */
+    validUntil: datetime("valid_until"),
+    /** The last time a call or a search used it; the note nobody uses leaves first when a section is full. */
+    lastUsedAt: datetime("last_used_at"),
     metadata: json("metadata"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").default(
@@ -1922,6 +1931,8 @@ export const aiMemoryItems = mysqlTable(
   },
   (t) => [
     index("ai_memory_user_idx").on(t.userId, t.userType, t.status),
+    index("ai_memory_section_idx").on(t.userId, t.userType, t.status, t.section),
+    index("ai_memory_valid_until_idx").on(t.status, t.validUntil),
     uniqueIndex("ai_memory_hash_unique_idx").on(t.userId, t.userType, t.contentHash),
     index("ai_memory_type_idx").on(t.memoryType),
     index("ai_memory_updated_idx").on(t.updatedAt),

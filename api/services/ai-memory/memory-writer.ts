@@ -7,6 +7,8 @@ import {
   aiMemoryItems,
 } from "../../../db/schema";
 import { db } from "../../queries/connection";
+import { enforceMemoryCaps } from "./caps";
+import { sectionOf } from "./sections";
 import { withMemoryOwnerLock } from "./slot-store";
 import { createLogger } from "../../lib/log";
 const log = createLogger("memory-writer");
@@ -691,12 +693,14 @@ export async function writeConversationMemory(
           sourceConversationId: input.conversationId,
           sourceMessageId: memory.sourceMessageId,
           status: "active",
+          section: sectionOf(memory.type, null),
           metadata: memory.metadata,
         })
         .onDuplicateKeyUpdate({
           set: {
             importance: memory.importance,
             status: "active",
+            section: sectionOf(memory.type, null),
             metadata: memory.metadata,
           },
         });
@@ -713,6 +717,9 @@ export async function writeConversationMemory(
         .limit(1);
       if (stored) indexed.push({ id: stored.id, content: memory.content });
     }
+    // What this turn wrote stays; a section that is now over its cap loses its least useful (caps.ts).
+    if (built.memories.length)
+      await enforceMemoryCaps(tx, input, { protect: indexed.map((item) => item.id) });
     return built;
   });
   for (const item of indexed)
