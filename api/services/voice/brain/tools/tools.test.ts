@@ -70,8 +70,6 @@ vi.mock("../../text-model", () => ({ askTextModel: vi.fn() }));
 vi.mock("../../../../lib/ai-ledger", () => ({ recordAiLedger: vi.fn(async () => undefined) }));
 vi.mock("../../../../lib/redis-client", () => ({ cacheGet: vi.fn(async () => null), cacheSet: vi.fn(async () => undefined) }));
 
-import { executeAiGateway } from "../../../../lib/ai-gateway";
-import { askTextModel } from "../../text-model";
 import { getCategoryTotal, getFinanceSummary, getFinanceTransactions } from "../../../finance-semantic-layer/resolvers";
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";

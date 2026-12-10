@@ -8,6 +8,7 @@
 import { env } from "../../../lib/env";
 import { geminiFallbackChain, mapModelName } from "../../../lib/model-mapper";
 import { getSystemSettings } from "../../../lib/settings-cache";
+import { VOICE_ANALYST_MODELS } from "../../../../contracts/voice-models";
 import type { ToolDeclaration } from "../engine/types";
 
 export type AnalystLevel = "low" | "medium" | "high";
@@ -47,7 +48,8 @@ export async function analystKeys(): Promise<string[]> {
 export async function analystModels(): Promise<string[]> {
   const settings = await getSystemSettings();
   const chosen = mapModelName(settings.voice_analyst_model || "gemini-3.8-flash");
-  return [...new Set([chosen, ...geminiFallbackChain(chosen)])];
+  // The chosen model, the other analyst models, then the shared chain: Google overloads models one by one.
+  return [...new Set([chosen, ...VOICE_ANALYST_MODELS.map((model) => model.id), ...geminiFallbackChain(chosen)])];
 }
 
 export class AnalystModelError extends Error {
@@ -59,6 +61,9 @@ export class AnalystModelError extends Error {
   }
 }
 
+/** One model gets this long per step; a model that hangs (Google under load) gives way to the next. */
+const ATTEMPT_MS = 5_000;
+
 async function callOnce(
   model: string,
   key: string,
@@ -66,15 +71,18 @@ async function callOnce(
   signal: AbortSignal,
 ): Promise<StepAnswer> {
   let res: Response;
+  const attempt = AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
   try {
     res = await fetch(`${ENDPOINT}/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify(body),
-      signal,
+      signal: attempt,
     });
   } catch (error) {
+    // The whole analysis ran out of time: stop. Only this attempt did: the model is too slow now, try the next.
     if (signal.aborted) throw new AnalystModelError("timeout", "analyst_timeout");
+    if (attempt.aborted) throw new AnalystModelError("overloaded", "attempt_timeout");
     throw new AnalystModelError("network", error instanceof Error ? error.message : "network");
   }
   if (!res.ok) {
@@ -129,8 +137,10 @@ export async function analystStep(input: {
     },
   };
   // A model that does not take a thinking level answers 400: asked again without it once.
-  const { thinkingConfig: _level, ...plainConfig } = body.generationConfig;
-  const plainBody = { ...body, generationConfig: plainConfig };
+  const plainBody = {
+    ...body,
+    generationConfig: { temperature: body.generationConfig.temperature, maxOutputTokens: body.generationConfig.maxOutputTokens },
+  };
   let last: AnalystModelError = new AnalystModelError("network", "no_answer");
   for (const model of models) {
     for (const key of keys) {

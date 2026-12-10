@@ -27,7 +27,7 @@ import { DraftBook } from "./drafts";
 import { FactLedger } from "./facts";
 
 const identity = { callId: "vc_coach00000000", userId: 7, userType: "local" as const, plan: "pro", role: "user" };
-const options = (_advisor = true) => ({
+const options = () => ({
   model: "gemini-4-live", voiceName: "ar-eg-csagent-2", thinkingLevel: "minimal" as const,
   maxSeconds: 300, costBudgetUsd: null, client: "web",
 });

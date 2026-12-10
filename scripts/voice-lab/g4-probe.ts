@@ -28,6 +28,7 @@ const VOICE = arg("voice", "Kore");
 const LANG = arg("lang", "");
 const OUT = arg("out", join(".agents", "designs", "2026-12-10-voice-v3", "lab", new Date().toISOString().replace(/[:.]/g, "-")));
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw provider frames of every shape
 type Json = Record<string, any>;
 interface Stamped {
   t: number;

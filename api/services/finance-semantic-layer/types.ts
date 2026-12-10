@@ -108,6 +108,11 @@ export interface FinanceTextTotal {
   places: Array<{ name: string; amount: number; count: number }>;
   /** The period held more rows than one read takes (ROW_LIMIT): the newest were counted. */
   partial?: true;
+  /**
+   * The text matched nothing as written, so the closest word of the user's own records was used (one or two letters
+   * apart: "طلابات" for "طلبات"); the answer must say which word was counted.
+   */
+  matchedAs?: string;
 }
 
 export interface FinanceClassificationTrace {

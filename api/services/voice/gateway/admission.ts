@@ -53,7 +53,9 @@ export interface SeatRequest {
  */
 export function admissionLimits(
   settings: Record<string, string | undefined>,
-  _model: string,
+  // One pool per Live model: the model names the pool (`admitCall`), the caps are the same for every model today.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  model?: string,
 ): AdmissionLimits {
   const defaults = settingDefaults();
   const read = (key: string, fallback: number) => {

@@ -539,7 +539,17 @@ export async function getTextSpendingTotal(
   const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "text_total"), period.key, needle || "none");
   return withFinanceCache(key, financeCacheTtl(period.key), async () => {
     const loaded = await loadRowsForPeriod(ctx, period);
-    const rows = needle ? loaded.filter((row) => isSpendingRow(row) && rowText(row).includes(needle)) : [];
+    let rows = needle ? loaded.filter((row) => isSpendingRow(row) && rowText(row).includes(needle)) : [];
+    // Nothing as written (a word heard or typed a letter off): the closest word of the user's own records, if one is
+    // clearly closest. Never a guess across more than two letters, never for words of fewer than four.
+    let matchedAs: string | undefined;
+    if (!rows.length && needle.length >= 4) {
+      const closest = closestRecordWord(needle, loaded.filter(isSpendingRow));
+      if (closest) {
+        matchedAs = closest;
+        rows = loaded.filter((row) => isSpendingRow(row) && rowText(row).includes(closest));
+      }
+    }
     const places = new Map<string, { amount: number; count: number }>();
     for (const row of rows) {
       const name = row.placeHint || row.description || text;
@@ -558,6 +568,7 @@ export async function getTextSpendingTotal(
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 5),
       ...(loaded.length >= ROW_LIMIT ? { partial: true as const } : {}),
+      ...(matchedAs ? { matchedAs } : {}),
     };
   });
 }
@@ -795,6 +806,50 @@ function goalFacts(need: DataNeed, result: FinanceGoalProgress): ResolvedFact[] 
   }
 
   return facts;
+}
+
+/** Letters apart (insert, delete, replace), stopping early once past `max`. */
+export function editDistanceWithin(a: string, b: string, max: number): number | null {
+  if (Math.abs(a.length - b.length) > max) return null;
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, current[j]);
+    }
+    if (best > max) return null;
+    previous = current;
+  }
+  return previous[b.length] <= max ? previous[b.length] : null;
+}
+
+/**
+ * The word of the user's records closest to `needle` (normalized, without spaces): within one letter for words up to
+ * six letters and two for longer ones, and only when no other word is as close.
+ */
+export function closestRecordWord(needle: string, rows: ExpenseRow[]): string | undefined {
+  const max = needle.length >= 7 ? 2 : 1;
+  const words = new Set<string>();
+  for (const row of rows) {
+    for (const value of [row.description, row.placeHint, row.rawText]) {
+      for (const word of normalizeLookupText(String(value ?? "")).split(/[\s,.،]+/)) if (word.length >= 3) words.add(word);
+    }
+  }
+  let best: string | undefined;
+  let bestDistance = Infinity;
+  let tie = false;
+  for (const word of words) {
+    const distance = editDistanceWithin(needle, word, max);
+    if (distance === null) continue;
+    if (distance < bestDistance) {
+      best = word;
+      bestDistance = distance;
+      tie = false;
+    } else if (distance === bestDistance && word !== best) tie = true;
+  }
+  return best && !tie ? best : undefined;
 }
 
 function normalizeLookupText(text: string): string {

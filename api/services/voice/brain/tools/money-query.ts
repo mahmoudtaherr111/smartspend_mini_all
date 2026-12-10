@@ -1423,16 +1423,19 @@ async function answer(
       : undefined);
   if (shop) {
     const total = await getTextSpendingTotal(finance, shop, input);
+    const named = total.matchedAs ?? shop;
     return outcome(
       {
-        title: `المصروف على ${shop}`,
+        title: `المصروف على ${named}`,
         facts: total.transactionCount
-          ? [{ label: `المصروف على ${shop}`, value: total.totalExpense }]
+          ? [{ label: `المصروف على ${named}`, value: total.totalExpense }]
           : [],
         extra: total.transactionCount
           ? {
               count: total.transactionCount,
               places: total.places.map((place) => place.name),
+              // The words as sent matched nothing; the closest word of the user's records was counted.
+              ...(total.matchedAs ? { searched_as: total.matchedAs } : {}),
             }
           : {},
         coverage: total.partial

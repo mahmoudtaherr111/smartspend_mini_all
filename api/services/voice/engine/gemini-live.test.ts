@@ -58,13 +58,13 @@ describe("buildLiveSetup", () => {
 describe("buildLiveSetup on gemini-4-live", () => {
   const g4 = { ...setup, model: "gemini-4-live", languageCode: "ar-EG", vocabulary: ["جمعية", "إنستاباي"], silenceMs: 600 };
   it("sends the session's thinking level, the Egyptian speech language and the words to expect", () => {
-    const message = (buildLiveSetup(g4, null) as { setup: Record<string, any> }).setup;
+    const message = (buildLiveSetup(g4, null) as { setup: Record<string, Record<string, Record<string, unknown>>> }).setup;
     expect(message.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     expect(message.generationConfig.speechConfig.languageCode).toBe("ar-EG");
     expect(message.inputAudioTranscription).toEqual({ customVocabulary: ["جمعية", "إنستاباي"] });
     expect(message.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(600);
     // History is sent as ordinary turns on gemini-4-live, not through the 3.8 flag.
-    expect((buildLiveSetup({ ...g4, history: [{ role: "user", text: "أهلا" }] }, null) as { setup: Record<string, any> }).setup.historyConfig).toBeUndefined();
+    expect((buildLiveSetup({ ...g4, history: [{ role: "user", text: "أهلا" }] }, null) as { setup: Record<string, unknown> }).setup.historyConfig).toBeUndefined();
   });
 
   it("thinks only above MINIMAL", () => {
