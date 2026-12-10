@@ -94,10 +94,7 @@ class ShapeCard extends StatelessWidget {
                     ),
                     const SizedBox(width: SmartSpendSpacing.sm),
                     Expanded(child: Text(title, style: textTheme.titleSmall)),
-                    if (working)
-                      StatusTag(l10n.iosShapeWorking)
-                    else if (common)
-                      StatusTag(l10n.iosShapeCommon),
+                    if (working) StatusTag(l10n.iosShapeWorking),
                   ],
                 ),
                 const SizedBox(height: SmartSpendSpacing.sm),

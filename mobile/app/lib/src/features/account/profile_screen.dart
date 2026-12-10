@@ -21,10 +21,13 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _nameController = TextEditingController();
+  final _professionController = TextEditingController();
   bool _saving = false;
+  bool _professionLoaded = false;
   String? _selectedAvatar;
   String _initialName = '';
   String? _initialAvatar;
+  String _initialProfession = '';
 
   static const _avatarPresets = [
     '👤',
@@ -41,7 +44,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   bool get _isDirty =>
       _nameController.text.trim() != _initialName ||
-      _selectedAvatar != _initialAvatar;
+      _selectedAvatar != _initialAvatar ||
+      _professionController.text.trim() != _initialProfession;
 
   @override
   void initState() {
@@ -57,6 +61,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _selectedAvatar = user.avatarUrl;
     }
     _nameController.addListener(_onFormChanged);
+    _professionController.addListener(_onFormChanged);
   }
 
   void _onFormChanged() {
@@ -66,6 +71,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     _nameController
+      ..removeListener(_onFormChanged)
+      ..dispose();
+    _professionController
       ..removeListener(_onFormChanged)
       ..dispose();
     super.dispose();
@@ -96,19 +104,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _save() async {
     final l10n = AppLocalizations.of(context);
     final name = _nameController.text.trim();
+    final profession = _professionController.text.trim();
     if (name.isEmpty) return;
 
     setState(() => _saving = true);
     try {
-      await ref
-          .read(accountRepositoryProvider)
-          .updateUserInfo(name: name, avatar: _selectedAvatar);
+      final repo = ref.read(accountRepositoryProvider);
+      if (name != _initialName || _selectedAvatar != _initialAvatar) {
+        await repo.updateUserInfo(name: name, avatar: _selectedAvatar);
+      }
+      if (profession != _initialProfession) {
+        await repo.updateProfession(profession);
+      }
       await ref.read(sessionProvider.notifier).refresh();
-      ref.invalidate(userProfileProvider);
+      ref
+        ..invalidate(userProfileProvider)
+        ..invalidate(nextPersonalQuestionProvider);
       if (!mounted) return;
       setState(() {
         _initialName = name;
         _initialAvatar = _selectedAvatar;
+        _initialProfession = profession;
       });
       showSmartSpendNotice(context, l10n.profileSaved);
     } on ApiException catch (e) {
@@ -131,6 +147,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       SignedIn(:final user) => user,
       _ => null,
     };
+    ref.watch(userProfileProvider).whenData((profile) {
+      if (!_professionLoaded) {
+        _professionLoaded = true;
+        _initialProfession = profile.profession ?? '';
+        _professionController.text = _initialProfession;
+      }
+    });
     final isPhoneUser = user?.kind == AccountKind.phone;
 
     return PopScope(
@@ -224,6 +247,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 decoration: InputDecoration(
                   labelText: l10n.profileName,
                   prefixIcon: const Icon(Icons.person_outline),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+                  ),
+                ),
+              ),
+              const SizedBox(height: SmartSpendSpacing.md),
+              TextField(
+                controller: _professionController,
+                enabled: !_saving,
+                maxLength: 60,
+                decoration: InputDecoration(
+                  labelText: l10n.profileProfessionLabel,
+                  helperText: l10n.profileProfessionHint,
+                  helperMaxLines: 2,
+                  counterText: '',
+                  prefixIcon: const Icon(Icons.work_outline_rounded),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(SmartSpendRadii.md),
                   ),

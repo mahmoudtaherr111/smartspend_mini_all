@@ -2999,7 +2999,7 @@ abstract class AppLocalizations {
   /// No description provided for @moneyPrefsTitle.
   ///
   /// In ar, this message translates to:
-  /// **'المرتب والميزانية'**
+  /// **'تفضيلات الفلوس'**
   String get moneyPrefsTitle;
 
   /// No description provided for @moneyPrefsSalaryDay.
@@ -7199,37 +7199,37 @@ abstract class AppLocalizations {
   /// No description provided for @appHowDoIRecordMy.
   ///
   /// In ar, this message translates to:
-  /// **'إزاي أسجل مصاريفي؟'**
+  /// **'إزاي أسجّل مصاريفي بسرعة؟'**
   String get appHowDoIRecordMy;
 
   /// No description provided for @appTypeASentenceRecordYour.
   ///
   /// In ar, this message translates to:
-  /// **'اكتب جملة، أو سجّل بصوتك، أو صوّر الفاتورة.'**
+  /// **'من شاشة «تسجيل»، اكتب أو سجّل بصوتك بالمصري عادي زي «قهوة 50 وأوبر 120»، أو صوّر الفاتورة. تقدر تقول أكتر من عملية في نفس الجملة والتطبيق بيقسّمهم ويصنّفهم لوحده.'**
   String get appTypeASentenceRecordYour;
 
   /// No description provided for @appIsMyFinancialDataSafe.
   ///
   /// In ar, this message translates to:
-  /// **'بياناتي في أمان؟'**
+  /// **'بياناتي في أمان؟ وإزاي أصدّرها أو أحذف حسابي؟'**
   String get appIsMyFinancialDataSafe;
 
   /// No description provided for @appOnlyYourAccountCanReach.
   ///
   /// In ar, this message translates to:
-  /// **'بياناتك مربوطة بحسابك بس، وتقدر تقفل التطبيق برمز أو بصمة.'**
+  /// **'بياناتك مربوطة بحسابك بس، وتقدر تقفل التطبيق ببصمة أو رمز وتخفي المبالغ من «الإعدادات ← الأمان والخصوصية»، ومن نفس الإعدادات تقدر تصدّر نسخة من بياناتك أو تحذف حسابك بالكامل.'**
   String get appOnlyYourAccountCanReach;
 
   /// No description provided for @appHowDoIChangeWhen.
   ///
   /// In ar, this message translates to:
-  /// **'إزاي أغير بداية شهري؟'**
+  /// **'إزاي أغيّر يوم القبض وبداية شهري المالي؟'**
   String get appHowDoIChangeWhen;
 
   /// No description provided for @appFromMoreMoneyPreferencesChoose.
   ///
   /// In ar, this message translates to:
-  /// **'من «المزيد» ثم «تفضيلات الفلوس» اختار يوم القبض.'**
+  /// **'من «المزيد» ← «الإعدادات» ← «تفضيلات الفلوس»، فعّل يوم القبض واختار اليوم. التقويم والإحصائيات وشاشة التسجيل هيتحسبوا تلقائيًا من يوم قبضك لحد القبض اللي بعده.'**
   String get appFromMoreMoneyPreferencesChoose;
 
   /// No description provided for @appWhenWillSupportAnswer.
@@ -7463,7 +7463,7 @@ abstract class AppLocalizations {
   /// No description provided for @captureAutomaticBody.
   ///
   /// In ar, this message translates to:
-  /// **'عملياتك بتتسجل تلقائيًا. البيانات الناقصة بتفضل منتظرة دليل واضح.'**
+  /// **'عملياتك بتتسجل تلقائيًا أول ما توصل رسالة من البنك.'**
   String get captureAutomaticBody;
 
   /// No description provided for @captureAutomaticBodyOff.
@@ -11389,6 +11389,180 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اتشالت القايمة كلها.'**
   String get pendingTrayClearedNotice;
+
+  /// No description provided for @moneyPrefsFixedPaydayToggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عندي يوم قبض ثابت'**
+  String get moneyPrefsFixedPaydayToggle;
+
+  /// No description provided for @moneyPrefsCalendarMonthHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'شهرك المالي هيتحسب من أول كل شهر ميلادي (يوم 1 لآخر الشهر).'**
+  String get moneyPrefsCalendarMonthHint;
+
+  /// No description provided for @moneyPrefsCyclePreview.
+  ///
+  /// In ar, this message translates to:
+  /// **'شهرك المالي: من يوم {start} ليوم {end}'**
+  String moneyPrefsCyclePreview(String start, String end);
+
+  /// No description provided for @profileProfessionLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشغل أو المهنة (اختياري)'**
+  String get profileProfessionLabel;
+
+  /// No description provided for @profileProfessionHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثلاً: مهندس، دكتورة، محاسب — سمارت بيناديك بلقبك في المكالمات.'**
+  String get profileProfessionHint;
+
+  /// No description provided for @captureSettingsButton.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعدادات رسايل البنك'**
+  String get captureSettingsButton;
+
+  /// No description provided for @captureStatusActive.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل التلقائي شغّال'**
+  String get captureStatusActive;
+
+  /// No description provided for @captureStatusAllSet.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل العمليات مكتملة'**
+  String get captureStatusAllSet;
+
+  /// No description provided for @captureSectionNeedsReview.
+  ///
+  /// In ar, this message translates to:
+  /// **'محتاج مراجعتك'**
+  String get captureSectionNeedsReview;
+
+  /// No description provided for @captureSectionCompleted.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجلت بالكامل'**
+  String get captureSectionCompleted;
+
+  /// No description provided for @captureEmptyHistory.
+  ///
+  /// In ar, this message translates to:
+  /// **'لسه مفيش رسايل بنك اتسجلت. أول رسالة توصلك هتظهر هنا.'**
+  String get captureEmptyHistory;
+
+  /// No description provided for @captureRowActions.
+  ///
+  /// In ar, this message translates to:
+  /// **'خيارات العملية'**
+  String get captureRowActions;
+
+  /// No description provided for @captureUndoRecording.
+  ///
+  /// In ar, this message translates to:
+  /// **'تراجع عن التسجيل'**
+  String get captureUndoRecording;
+
+  /// No description provided for @notificationsFilterAdmin.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإدارة'**
+  String get notificationsFilterAdmin;
+
+  /// No description provided for @notificationsAdminBadge.
+  ///
+  /// In ar, this message translates to:
+  /// **'لوحة الإدارة'**
+  String get notificationsAdminBadge;
+
+  /// No description provided for @sessionsCountSingle.
+  ///
+  /// In ar, this message translates to:
+  /// **'داخل من الموبايل ده بس'**
+  String get sessionsCountSingle;
+
+  /// No description provided for @sessionsCountMultiple.
+  ///
+  /// In ar, this message translates to:
+  /// **'داخل من {count} أجهزة'**
+  String sessionsCountMultiple(int count);
+
+  /// No description provided for @sessionsSectionCurrent.
+  ///
+  /// In ar, this message translates to:
+  /// **'الجهاز الحالي'**
+  String get sessionsSectionCurrent;
+
+  /// No description provided for @sessionsSectionOthers.
+  ///
+  /// In ar, this message translates to:
+  /// **'أجهزة تانية'**
+  String get sessionsSectionOthers;
+
+  /// No description provided for @sessionsRevokeOthers.
+  ///
+  /// In ar, this message translates to:
+  /// **'اخرج من كل الأجهزة التانية'**
+  String get sessionsRevokeOthers;
+
+  /// No description provided for @sessionsRevokeOthersConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'تخرج من كل الأجهزة التانية وتسيب الموبايل ده بس؟'**
+  String get sessionsRevokeOthersConfirm;
+
+  /// No description provided for @sessionsRevokeOthersDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'خرجت من كل الأجهزة التانية.'**
+  String get sessionsRevokeOthersDone;
+
+  /// No description provided for @sessionsDeviceBrowserNamed.
+  ///
+  /// In ar, this message translates to:
+  /// **'{browser} · {os}'**
+  String sessionsDeviceBrowserNamed(String browser, String os);
+
+  /// No description provided for @helpFaqCaptureQ.
+  ///
+  /// In ar, this message translates to:
+  /// **'إزاي أربط رسايل البنك عشان تتسجّل لوحدها؟'**
+  String get helpFaqCaptureQ;
+
+  /// No description provided for @helpFaqCaptureA.
+  ///
+  /// In ar, this message translates to:
+  /// **'من «المزيد» ← «رسايل البنك» تقدر تفعّل التسجيل التلقائي (بالاختصارات على الآيفون أو إشعارات التطبيقات على أندرويد). أي عملية بتتسجل فورًا وتقدر تراجعها أو تتراجع عنها في أي وقت.'**
+  String get helpFaqCaptureA;
+
+  /// No description provided for @helpFaqPaydayLeftQ.
+  ///
+  /// In ar, this message translates to:
+  /// **'إزاي «المتاح لحد القبض» بيتحسب في التقويم؟'**
+  String get helpFaqPaydayLeftQ;
+
+  /// No description provided for @helpFaqPaydayLeftA.
+  ///
+  /// In ar, this message translates to:
+  /// **'التطبيق بيجمع رصيد محافظك النقدية (الكاش وحسابات البنك والمحافظ، بدون الكريدت) ويطرح منها الالتزامات اللي ميعادها قبل يوم القبض ولسه مادفعتش.'**
+  String get helpFaqPaydayLeftA;
+
+  /// No description provided for @helpFaqCardsQ.
+  ///
+  /// In ar, this message translates to:
+  /// **'إيه الفرق بين كارت الديبت والكريدت في المحافظ؟'**
+  String get helpFaqCardsQ;
+
+  /// No description provided for @helpFaqCardsA.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح.'**
+  String get helpFaqCardsA;
 }
 
 class _AppLocalizationsDelegate

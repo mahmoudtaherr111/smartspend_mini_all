@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/transaction_detail_screen.dart';
@@ -10,9 +11,8 @@ import 'capture_activity_api.dart';
 import 'capture_activity_providers.dart';
 import 'capture_controller.dart';
 
-/// The latest bank payments, already saved. Nothing opens on its own: a payment saved without knowing what it was
-/// for carries a quiet «حدد التصنيف» mark, and a tap opens the transaction, where the person picks its category.
-/// Never asks permission to record a payment.
+/// The latest bank payments, organized into "Needs your review" and "Recorded" so the user can scan what arrived
+/// and fix missing categories or accounts in one tap.
 class CaptureOverviewCard extends ConsumerStatefulWidget {
   const CaptureOverviewCard({super.key});
   @override
@@ -23,6 +23,7 @@ class CaptureOverviewCard extends ConsumerStatefulWidget {
 class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
   late final AppLifecycleListener _lifecycle;
   bool _undoing = false;
+
   @override
   void initState() {
     super.initState();
@@ -81,61 +82,250 @@ class _CaptureOverviewCardState extends ConsumerState<CaptureOverviewCard> {
         refreshLedger(ref);
       }
     });
+
     final l10n = AppLocalizations.of(context);
+    final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final muted = textTheme.bodySmall?.copyWith(
-      color: context.smartSpendColors.mutedForeground,
-    );
     final online = ref.watch(networkStatusProvider);
     final items = activity.value ?? const <CaptureActivityItem>[];
-    final toFile = items
-        .where(
-          (item) =>
-              item.needsPurpose ||
-              item.needsWallet ||
-              item.needsOwnPair ||
-              item.needsSameCheck,
-        )
-        .length;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(SmartSpendSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.captureAutomaticTitle, style: textTheme.titleMedium),
-            const SizedBox(height: SmartSpendSpacing.xs),
-            Text(
-              server.aiReading
-                  ? l10n.captureAutomaticBody
-                  : l10n.captureAutomaticStopped,
-            ),
-            if (toFile > 0) ...[
-              const SizedBox(height: SmartSpendSpacing.xs),
-              Text(l10n.captureToFile(toFile), style: muted),
-            ],
-            for (final item in items)
-              _ActivityRow(
-                item: item,
-                undoing: _undoing,
-                online: online,
-                onUndo: () => _undo(item.eventId!),
-              ),
-            if (activity.hasError)
-              SmartSpendButton(
-                label: l10n.retry,
-                variant: ButtonVariant.quiet,
-                onPressed: () => ref.invalidate(captureActivityProvider),
-              ),
-          ],
+    final toFile = items.where((item) => item.needsAnswer).length;
+    final reviewItems = items.where((item) => item.needsReview).toList();
+    final completedItems = items.where((item) => !item.needsReview).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StatusStrip(
+          active: server.aiReading,
+          headline: server.aiReading
+              ? l10n.captureStatusActive
+              : l10n.captureAutomaticStopped,
+          subtitle: toFile > 0
+              ? l10n.captureToFile(toFile)
+              : l10n.captureStatusAllSet,
+          hasPending: toFile > 0,
         ),
+        if (activity.isLoading && items.isEmpty) ...[
+          const SizedBox(height: SmartSpendSpacing.xl),
+          const Center(child: CircularProgressIndicator.adaptive()),
+        ] else if (activity.hasError && items.isEmpty) ...[
+          const SizedBox(height: SmartSpendSpacing.lg),
+          ErrorState(
+            message: l10n.captureReviewFailed,
+            retryLabel: l10n.retry,
+            onRetry: () => ref.invalidate(captureActivityProvider),
+          ),
+        ] else if (items.isEmpty) ...[
+          const SizedBox(height: SmartSpendSpacing.lg),
+          EmptyState(
+            icon: Icons.sms_outlined,
+            title: l10n.captureStatusActive,
+            message: l10n.captureEmptyHistory,
+          ),
+        ] else ...[
+          if (reviewItems.isNotEmpty) ...[
+            const SizedBox(height: SmartSpendSpacing.lg),
+            _SectionHeading(
+              title: l10n.captureSectionNeedsReview,
+              count: reviewItems.length,
+              highlight: true,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            _ActivityGroupCard(
+              items: reviewItems,
+              undoing: _undoing,
+              online: online,
+              onUndo: _undo,
+            ),
+          ],
+          if (completedItems.isNotEmpty) ...[
+            const SizedBox(height: SmartSpendSpacing.lg),
+            _SectionHeading(
+              title: l10n.captureSectionCompleted,
+              count: completedItems.length,
+              highlight: false,
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+            _ActivityGroupCard(
+              items: completedItems,
+              undoing: _undoing,
+              online: online,
+              onUndo: _undo,
+            ),
+          ],
+          if (activity.hasError) ...[
+            const SizedBox(height: SmartSpendSpacing.md),
+            SmartSpendButton(
+              label: l10n.retry,
+              variant: ButtonVariant.quiet,
+              onPressed: () => ref.invalidate(captureActivityProvider),
+            ),
+          ],
+        ],
+        if (textTheme.bodySmall != null && colors.border.a >= 0)
+          const SizedBox(height: SmartSpendSpacing.md),
+      ],
+    );
+  }
+}
+
+class _StatusStrip extends StatelessWidget {
+  const _StatusStrip({
+    required this.active,
+    required this.headline,
+    required this.subtitle,
+    required this.hasPending,
+  });
+
+  final bool active;
+  final String headline;
+  final String subtitle;
+  final bool hasPending;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
+    final dotColor = active ? colors.accent : colors.warning;
+
+    return Container(
+      padding: const EdgeInsets.all(SmartSpendSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(SmartSpendRadii.lg),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: SmartSpendSpacing.xs),
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dotColor,
+              ),
+            ),
+          ),
+          const SizedBox(width: SmartSpendSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(headline, style: textTheme.titleSmall),
+                const SizedBox(height: SmartSpendSpacing.xs / 2),
+                Text(
+                  subtitle,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: hasPending ? colors.warning : colors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// One message: what it became, its line and amount, and undo while it can be taken back. A recorded one opens its
-/// transaction.
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({
+    required this.title,
+    required this.count,
+    required this.highlight,
+  });
+
+  final String title;
+  final int count;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: SmartSpendSpacing.xs),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              style: textTheme.labelLarge?.copyWith(
+                color: highlight ? colors.warning : colors.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(width: SmartSpendSpacing.sm),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SmartSpendSpacing.sm,
+              vertical: SmartSpendSpacing.xs / 2,
+            ),
+            decoration: BoxDecoration(
+              color: highlight
+                  ? colors.warning.withValues(alpha: 0.14)
+                  : colors.surfaceRaised,
+              borderRadius: BorderRadius.circular(SmartSpendRadii.pill),
+            ),
+            child: Text(
+              '$count',
+              style: textTheme.labelSmall?.copyWith(
+                color: highlight ? colors.warning : colors.mutedForeground,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityGroupCard extends StatelessWidget {
+  const _ActivityGroupCard({
+    required this.items,
+    required this.undoing,
+    required this.online,
+    required this.onUndo,
+  });
+
+  final List<CaptureActivityItem> items;
+  final bool undoing;
+  final bool online;
+  final ValueChanged<int> onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SmartSpendRadii.lg),
+        side: BorderSide(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: colors.border),
+            _ActivityRow(
+              item: items[i],
+              undoing: undoing,
+              online: online,
+              onUndo: () => onUndo(items[i].eventId!),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One captured bank message: semantic icon, clean title + amount on line 1, date/time + missing chips on line 2,
+/// and overflow undo action so rows stay calm and scannable.
 class _ActivityRow extends StatelessWidget {
   const _ActivityRow({
     required this.item,
@@ -149,66 +339,223 @@ class _ActivityRow extends StatelessWidget {
   final bool online;
   final VoidCallback onUndo;
 
+  String _stateLabel(AppLocalizations l10n) => switch (item.state) {
+    'recorded' => l10n.captureStateRecorded,
+    'held' => l10n.captureStateHeld,
+    'removed' => l10n.captureStateRemoved,
+    'processing' => l10n.captureStateProcessing,
+    'delayed' => switch (item.reason) {
+      'server_upgrade' => l10n.captureStateDelayedUpgrade,
+      'over_budget' => l10n.captureStateDelayedBudget,
+      _ => l10n.captureStateDelayed,
+    },
+    'failed' => l10n.captureStateFailed,
+    _ => l10n.captureStateWaiting,
+  };
+
+  (IconData, Color, Color) _iconStyle(SmartSpendColors colors) {
+    if (item.state == 'failed' || item.state == 'held') {
+      return (
+        Icons.error_outline_rounded,
+        colors.danger,
+        colors.danger.withValues(alpha: 0.12),
+      );
+    }
+    if (item.state == 'processing' ||
+        item.state == 'delayed' ||
+        item.state == 'waiting') {
+      return (
+        Icons.schedule_rounded,
+        colors.warning,
+        colors.warning.withValues(alpha: 0.14),
+      );
+    }
+    if (item.state == 'removed') {
+      return (
+        Icons.remove_circle_outline_rounded,
+        colors.mutedForeground,
+        colors.surfaceRaised,
+      );
+    }
+    if (item.isIncoming) {
+      return (
+        Icons.south_west_rounded,
+        colors.accent,
+        colors.accent.withValues(alpha: 0.12),
+      );
+    }
+    if (item.needsAnswer) {
+      return (
+        Icons.edit_note_rounded,
+        colors.warning,
+        colors.warning.withValues(alpha: 0.14),
+      );
+    }
+    return (
+      Icons.north_east_rounded,
+      colors.mutedForeground,
+      colors.surfaceRaised,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final expenseId = item.expenseId;
-    final state = switch (item.state) {
-      'recorded' => l10n.captureStateRecorded,
-      'held' => l10n.captureStateHeld,
-      'removed' => l10n.captureStateRemoved,
-      'processing' => l10n.captureStateProcessing,
-      'delayed' => switch (item.reason) {
-        'server_upgrade' => l10n.captureStateDelayedUpgrade,
-        'over_budget' => l10n.captureStateDelayedBudget,
-        _ => l10n.captureStateDelayed,
-      },
-      'failed' => l10n.captureStateFailed,
-      _ => l10n.captureStateWaiting,
-    };
+    final stateLabel = _stateLabel(l10n);
     final title = item.title;
     final open = item.state == 'recorded' && expenseId != null;
+    final (icon, iconColor, iconBg) = _iconStyle(colors);
+
+    final words = DateWords.of(context);
+    final timeLabel = item.at != null
+        ? '${words.day(item.at!.toLocal(), now: cairoNow())} · ${words.clock(item.at!.toLocal())}'
+        : null;
+
+    final missingLabels = [
+      if (item.needsPurpose) l10n.captureNeedsPurpose,
+      if (item.needsWallet) l10n.captureNeedsWallet,
+      if (item.needsOwnPair) l10n.captureNeedsOwnPair,
+      if (item.needsSameCheck) l10n.captureNeedsSameCheck,
+    ];
+
     return InkWell(
       onTap: open
           ? () => context.push(TransactionDetailScreen.pathFor(expenseId))
           : null,
-      borderRadius: BorderRadius.circular(SmartSpendRadii.md),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.symmetric(
+          horizontal: SmartSpendSpacing.md,
+          vertical: SmartSpendSpacing.md,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (title != null && title.isNotEmpty)
-              Text(
-                inlineName(title),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodyMedium,
-              ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: SmartSpendSpacing.sm,
-              runSpacing: SmartSpendSpacing.xs,
-              children: [
-                Text(state, style: textTheme.bodySmall),
-                if (item.needsPurpose) StatusTag(l10n.captureNeedsPurpose),
-                if (item.needsWallet) StatusTag(l10n.captureNeedsWallet),
-                if (item.needsOwnPair) StatusTag(l10n.captureNeedsOwnPair),
-                if (item.needsSameCheck) StatusTag(l10n.captureNeedsSameCheck),
-                if (item.amount case final num amount) AmountText(amount),
-                if (item.canUndo && item.eventId != null)
-                  SmartSpendButton(
-                    label: l10n.undo,
-                    variant: ButtonVariant.quiet,
-                    expand: false,
-                    onPressed: online && !undoing ? onUndo : null,
-                  ),
-              ],
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+              child: Icon(icon, size: 18, color: iconColor),
             ),
+            const SizedBox(width: SmartSpendSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: SmartSpendSpacing.sm,
+                    runSpacing: SmartSpendSpacing.xs / 2,
+                    children: [
+                      Text(
+                        title != null && title.isNotEmpty
+                            ? inlineName(title)
+                            : stateLabel,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleSmall,
+                      ),
+                      if (item.amount case final num amount)
+                        AmountText(
+                          amount,
+                          kind: item.isIncoming
+                              ? AmountKind.income
+                              : AmountKind.neutral,
+                          style: textTheme.titleSmall,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: SmartSpendSpacing.xs),
+                  Wrap(
+                    spacing: SmartSpendSpacing.xs,
+                    runSpacing: SmartSpendSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (timeLabel != null)
+                        Text(
+                          timeLabel,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        )
+                      else if (item.state != 'recorded' ||
+                          title == null ||
+                          title.isEmpty)
+                        Text(
+                          stateLabel,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      for (final label in missingLabels)
+                        _AttentionTag(label: label),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (item.canUndo && item.eventId != null)
+              PopupMenuButton<String>(
+                key: ValueKey('capture-row-actions-${item.eventId}'),
+                tooltip: l10n.captureRowActions,
+                enabled: online && !undoing,
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  size: 20,
+                  color: online && !undoing
+                      ? colors.mutedForeground
+                      : colors.mutedForeground.withValues(alpha: 0.4),
+                ),
+                onSelected: (choice) {
+                  if (choice == 'undo') onUndo();
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem<String>(
+                    value: 'undo',
+                    child: Text(l10n.captureUndoRecording),
+                  ),
+                ],
+              )
+            else if (open)
+              Padding(
+                padding: const EdgeInsets.only(top: SmartSpendSpacing.xs),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: colors.mutedForeground,
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AttentionTag extends StatelessWidget {
+  const _AttentionTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SmartSpendSpacing.sm,
+        vertical: SmartSpendSpacing.xs / 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(SmartSpendRadii.pill),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: colors.warning),
       ),
     );
   }

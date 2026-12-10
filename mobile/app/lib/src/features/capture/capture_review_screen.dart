@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../ledger/ledger_providers.dart';
 import '../more/bank_capture_card.dart';
+import 'capture_activity_providers.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
 import 'capture_overview_card.dart';
@@ -24,22 +26,48 @@ class CaptureReviewScreen extends ConsumerWidget {
     if (automatic) {
       final consentGiven = server?.consented == true && server?.enabled == true;
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.captureAutomaticTitle)),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(SmartSpendSpacing.screen),
-          // The list of messages, then this phone's setup and settings: the More tab opens this page with one row
-          // once capture runs.
-          child: consentGiven
-              ? const Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CaptureOverviewCard(),
-                    SizedBox(height: SmartSpendSpacing.lg),
-                    BankCaptureCard(),
-                  ],
-                )
-              : const BankCaptureCard(),
+        appBar: AppBar(
+          title: Text(l10n.captureAutomaticTitle),
+          actions: [
+            if (consentGiven)
+              IconButton(
+                key: const ValueKey('capture-settings-sheet-button'),
+                tooltip: l10n.captureSettingsButton,
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => showSmartSpendSheet<void>(
+                  context: context,
+                  scrollable: true,
+                  builder: (_) => const Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      SmartSpendSpacing.screen,
+                      0,
+                      SmartSpendSpacing.screen,
+                      SmartSpendSpacing.xl,
+                    ),
+                    child: BankCaptureCard(),
+                  ),
+                ),
+              ),
+          ],
         ),
+        body: consentGiven
+            ? RefreshIndicator(
+                onRefresh: () async {
+                  ref
+                    ..invalidate(captureActivityProvider)
+                    ..invalidate(captureServerStatusProvider)
+                    ..invalidate(captureStatusProvider);
+                  await ref.read(captureActivityProvider.future);
+                },
+                child: ListView(
+                  padding: const EdgeInsets.all(SmartSpendSpacing.screen),
+                  children: const [CaptureOverviewCard()],
+                ),
+              )
+            : const SingleChildScrollView(
+                padding: EdgeInsets.all(SmartSpendSpacing.screen),
+                child: BankCaptureCard(),
+              ),
       );
     }
     final pending = ref.watch(capturePendingProvider);

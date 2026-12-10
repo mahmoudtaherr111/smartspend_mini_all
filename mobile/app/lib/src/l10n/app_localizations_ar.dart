@@ -1743,7 +1743,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get phoneChangeSuccess => 'اتغيّر رقمك.';
 
   @override
-  String get moneyPrefsTitle => 'المرتب والميزانية';
+  String get moneyPrefsTitle => 'تفضيلات الفلوس';
 
   @override
   String get moneyPrefsSalaryDay => 'يوم نزول المرتب (أول شهرك)';
@@ -4107,25 +4107,26 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get appHowDoIRecordMy => 'إزاي أسجل مصاريفي؟';
+  String get appHowDoIRecordMy => 'إزاي أسجّل مصاريفي بسرعة؟';
 
   @override
   String get appTypeASentenceRecordYour =>
-      'اكتب جملة، أو سجّل بصوتك، أو صوّر الفاتورة.';
+      'من شاشة «تسجيل»، اكتب أو سجّل بصوتك بالمصري عادي زي «قهوة 50 وأوبر 120»، أو صوّر الفاتورة. تقدر تقول أكتر من عملية في نفس الجملة والتطبيق بيقسّمهم ويصنّفهم لوحده.';
 
   @override
-  String get appIsMyFinancialDataSafe => 'بياناتي في أمان؟';
+  String get appIsMyFinancialDataSafe =>
+      'بياناتي في أمان؟ وإزاي أصدّرها أو أحذف حسابي؟';
 
   @override
   String get appOnlyYourAccountCanReach =>
-      'بياناتك مربوطة بحسابك بس، وتقدر تقفل التطبيق برمز أو بصمة.';
+      'بياناتك مربوطة بحسابك بس، وتقدر تقفل التطبيق ببصمة أو رمز وتخفي المبالغ من «الإعدادات ← الأمان والخصوصية»، ومن نفس الإعدادات تقدر تصدّر نسخة من بياناتك أو تحذف حسابك بالكامل.';
 
   @override
-  String get appHowDoIChangeWhen => 'إزاي أغير بداية شهري؟';
+  String get appHowDoIChangeWhen => 'إزاي أغيّر يوم القبض وبداية شهري المالي؟';
 
   @override
   String get appFromMoreMoneyPreferencesChoose =>
-      'من «المزيد» ثم «تفضيلات الفلوس» اختار يوم القبض.';
+      'من «المزيد» ← «الإعدادات» ← «تفضيلات الفلوس»، فعّل يوم القبض واختار اليوم. التقويم والإحصائيات وشاشة التسجيل هيتحسبوا تلقائيًا من يوم قبضك لحد القبض اللي بعده.';
 
   @override
   String get appWhenWillSupportAnswer => 'الدعم بيرد إمتى؟';
@@ -4262,7 +4263,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get captureAutomaticBody =>
-      'عملياتك بتتسجل تلقائيًا. البيانات الناقصة بتفضل منتظرة دليل واضح.';
+      'عملياتك بتتسجل تلقائيًا أول ما توصل رسالة من البنك.';
 
   @override
   String get captureAutomaticBodyOff =>
@@ -6538,4 +6539,104 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pendingTrayClearedNotice => 'اتشالت القايمة كلها.';
+
+  @override
+  String get moneyPrefsFixedPaydayToggle => 'عندي يوم قبض ثابت';
+
+  @override
+  String get moneyPrefsCalendarMonthHint =>
+      'شهرك المالي هيتحسب من أول كل شهر ميلادي (يوم 1 لآخر الشهر).';
+
+  @override
+  String moneyPrefsCyclePreview(String start, String end) {
+    return 'شهرك المالي: من يوم $start ليوم $end';
+  }
+
+  @override
+  String get profileProfessionLabel => 'الشغل أو المهنة (اختياري)';
+
+  @override
+  String get profileProfessionHint =>
+      'مثلاً: مهندس، دكتورة، محاسب — سمارت بيناديك بلقبك في المكالمات.';
+
+  @override
+  String get captureSettingsButton => 'إعدادات رسايل البنك';
+
+  @override
+  String get captureStatusActive => 'التسجيل التلقائي شغّال';
+
+  @override
+  String get captureStatusAllSet => 'كل العمليات مكتملة';
+
+  @override
+  String get captureSectionNeedsReview => 'محتاج مراجعتك';
+
+  @override
+  String get captureSectionCompleted => 'اتسجلت بالكامل';
+
+  @override
+  String get captureEmptyHistory =>
+      'لسه مفيش رسايل بنك اتسجلت. أول رسالة توصلك هتظهر هنا.';
+
+  @override
+  String get captureRowActions => 'خيارات العملية';
+
+  @override
+  String get captureUndoRecording => 'تراجع عن التسجيل';
+
+  @override
+  String get notificationsFilterAdmin => 'الإدارة';
+
+  @override
+  String get notificationsAdminBadge => 'لوحة الإدارة';
+
+  @override
+  String get sessionsCountSingle => 'داخل من الموبايل ده بس';
+
+  @override
+  String sessionsCountMultiple(int count) {
+    return 'داخل من $count أجهزة';
+  }
+
+  @override
+  String get sessionsSectionCurrent => 'الجهاز الحالي';
+
+  @override
+  String get sessionsSectionOthers => 'أجهزة تانية';
+
+  @override
+  String get sessionsRevokeOthers => 'اخرج من كل الأجهزة التانية';
+
+  @override
+  String get sessionsRevokeOthersConfirm =>
+      'تخرج من كل الأجهزة التانية وتسيب الموبايل ده بس؟';
+
+  @override
+  String get sessionsRevokeOthersDone => 'خرجت من كل الأجهزة التانية.';
+
+  @override
+  String sessionsDeviceBrowserNamed(String browser, String os) {
+    return '$browser · $os';
+  }
+
+  @override
+  String get helpFaqCaptureQ => 'إزاي أربط رسايل البنك عشان تتسجّل لوحدها؟';
+
+  @override
+  String get helpFaqCaptureA =>
+      'من «المزيد» ← «رسايل البنك» تقدر تفعّل التسجيل التلقائي (بالاختصارات على الآيفون أو إشعارات التطبيقات على أندرويد). أي عملية بتتسجل فورًا وتقدر تراجعها أو تتراجع عنها في أي وقت.';
+
+  @override
+  String get helpFaqPaydayLeftQ => 'إزاي «المتاح لحد القبض» بيتحسب في التقويم؟';
+
+  @override
+  String get helpFaqPaydayLeftA =>
+      'التطبيق بيجمع رصيد محافظك النقدية (الكاش وحسابات البنك والمحافظ، بدون الكريدت) ويطرح منها الالتزامات اللي ميعادها قبل يوم القبض ولسه مادفعتش.';
+
+  @override
+  String get helpFaqCardsQ => 'إيه الفرق بين كارت الديبت والكريدت في المحافظ؟';
+
+  @override
+  String get helpFaqCardsA =>
+      'كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح.';
 }

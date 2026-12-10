@@ -1467,6 +1467,7 @@ model {
   smartspend.api.trpc.profile.deleteMyAccount -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.profile.dismissOnboarding -[writes]-> smartspend.mysql.user_profiles
   smartspend.api.trpc.profile.getInAppNotifications -[reads]-> smartspend.mysql.in_app_notifications
+  smartspend.api.trpc.profile.getInAppNotifications -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.profile.getMyProfile -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.trpc.profile.getNextOnboardingQuestion -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.trpc.profile.getNextOnboardingQuestion -[uses]-> smartspend.api.modules.ai-insights
@@ -1501,8 +1502,11 @@ model {
   smartspend.api.trpc.profile.updateContact -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.updateContact -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.updateContact -[writes]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.profile.updateProfile -[uses]-> smartspend.api.modules.ai-insights
+  smartspend.api.trpc.profile.updateProfile -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.profile.updateProfile -[writes]-> smartspend.mysql.user_profiles
   smartspend.api.trpc.profile.updateSmartProfile -[uses]-> smartspend.api.modules.ai-insights
+  smartspend.api.trpc.profile.updateSmartProfile -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.profile.updateUserInfo -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.profile.updateUserInfo -[writes]-> smartspend.mysql.users
   smartspend.api.trpc.seo.delete -[writes]-> smartspend.mysql.seo_pages
@@ -1516,6 +1520,7 @@ model {
   smartspend.api.trpc.session.listMine -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.session.listMine -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.session.revokeMine -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.session.revokeOthers -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.session.stats -[reads]-> smartspend.mysql.sessions
   smartspend.api.trpc.session.trackEvent -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.trpc.support.assign -[reads]-> smartspend.mysql.local_users

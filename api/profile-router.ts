@@ -17,7 +17,8 @@ import {
   userContacts,
   scheduledCashflows,
 } from "../db/schema";
-import { eq, and, gte, lt, desc, sql, isNotNull } from "drizzle-orm";
+import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
 
 import {
@@ -309,24 +310,29 @@ export const profileRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // Keep the structured smart profile and legacy columns in sync so AI reports
+      // and older mobile builds never disagree on monthly income or goal.
+      const financialPatch: Record<string, unknown> = {};
+      if (input.monthlyIncome !== undefined) {
+        financialPatch.averageMonthlyIncome = input.monthlyIncome;
+      }
+      if (input.financialGoal !== undefined) {
+        financialPatch.primaryGoal = input.financialGoal;
+      }
+      await updateSmartProfile(ctx.user.id, ctx.user.type, {
+        ...(Object.keys(financialPatch).length > 0 ? { financialInfo: financialPatch } : {}),
+        profileCompleted: true,
+      });
       await db
-        .insert(userProfiles)
-        .values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          monthlyIncome: input.monthlyIncome?.toString(),
-          financialGoal: input.financialGoal,
-          profileCompleted: true,
-          lastAskedAt: new Date(),
-        })
-        .onDuplicateKeyUpdate({
-          set: {
-            monthlyIncome: input.monthlyIncome?.toString(),
-            financialGoal: input.financialGoal,
-            profileCompleted: true,
-            lastAskedAt: new Date(),
-          },
-        });
+        .update(userProfiles)
+        .set({ lastAskedAt: new Date() })
+        .where(
+          and(
+            eq(userProfiles.userId, ctx.user.id),
+            eq(userProfiles.userType, ctx.user.type),
+          ),
+        );
+      await bumpFinanceCacheGen(ctx.user.id, ctx.user.type).catch(() => {});
       return { success: true };
     }),
 
@@ -347,6 +353,9 @@ export const profileRouter = router({
         ctx.user.type,
         input,
       );
+      if (input.financialInfo || input.preferences) {
+        await bumpFinanceCacheGen(ctx.user.id, ctx.user.type).catch(() => {});
+      }
       return { success: true, profile };
     }),
 
@@ -649,14 +658,46 @@ export const profileRouter = router({
 
   // ─── Get In-App Notifications (The Bell) ───
   getInAppNotifications: authedProcedure.query(async ({ ctx }) => {
-    return await db.select()
-      .from(inAppNotifications)
-      .where(and(
-        eq(inAppNotifications.userId, ctx.user.id as number),
-        eq(inAppNotifications.userType, ctx.user.type)
-      ))
-      .orderBy(desc(inAppNotifications.createdAt))
-      .limit(50);
+    const ownerScope = and(
+      eq(inAppNotifications.userId, ctx.user.id as number),
+      eq(inAppNotifications.userType, ctx.user.type),
+    );
+    const nonAdminFilter = or(
+      isNull(inAppNotifications.actionUrl),
+      ne(inAppNotifications.actionUrl, ADMIN_ALERT_URL),
+    );
+
+    if (ctx.user.role !== "admin") {
+      return await db
+        .select()
+        .from(inAppNotifications)
+        .where(and(ownerScope, nonAdminFilter))
+        .orderBy(desc(inAppNotifications.createdAt))
+        .limit(50);
+    }
+
+    // Admins see both their own user notifications and admin alerts, without a burst of
+    // operational alerts evicting personal finance notifications from the 50-row cap.
+    const [personal, adminAlerts] = await Promise.all([
+      db
+        .select()
+        .from(inAppNotifications)
+        .where(and(ownerScope, nonAdminFilter))
+        .orderBy(desc(inAppNotifications.createdAt))
+        .limit(50),
+      db
+        .select()
+        .from(inAppNotifications)
+        .where(and(ownerScope, eq(inAppNotifications.actionUrl, ADMIN_ALERT_URL)))
+        .orderBy(desc(inAppNotifications.createdAt))
+        .limit(30),
+    ]);
+
+    return [...personal, ...adminAlerts].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
   }),
 
   markInAppNotificationRead: authedProcedure

@@ -82,6 +82,7 @@ flowchart LR
   router_adminWhatsapp -.-> tbl_whatsapp_contacts
   router_adminWhatsapp ==> tbl_system_settings
   router_adminWhatsapp ==> tbl_whatsapp_messages
+  router_profile --> sys_platform
   router_profile ==> tbl_in_app_notifications
   router_profile ==> tbl_push_subscriptions
   screens_accounts --> router_profile

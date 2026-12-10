@@ -65,6 +65,7 @@ const {
   invalidatePrincipal,
   purgeExpiredSessions,
   revokeAllSessions,
+  revokeOtherSessions,
   revokeSession,
   revokeSessionByToken,
   setPlan,
@@ -159,6 +160,17 @@ describe("housekeeping", () => {
   it("ending every session of a user bumps once, even when there are no rows left", async () => {
     state.sessions = [];
     await expect(revokeAllSessions("local", 3)).resolves.toBe(0);
+    expect(bumped).toHaveBeenCalledWith("local", 3);
+  });
+
+  it("revoking other sessions clears their cached tokens and bumps auth version", async () => {
+    state.sessions = [
+      { id: 10, userId: 3, userType: "local", tokenHash: "b".repeat(64), token: null },
+      { id: 11, userId: 3, userType: "local", tokenHash: "c".repeat(64), token: null },
+    ];
+    await expect(revokeOtherSessions("local", 3, "a".repeat(64))).resolves.toBe(2);
+    expect(cacheMock.cacheDel).toHaveBeenCalledWith(`sess:${"b".repeat(64)}`);
+    expect(cacheMock.cacheDel).toHaveBeenCalledWith(`sess:${"c".repeat(64)}`);
     expect(bumped).toHaveBeenCalledWith("local", 3);
   });
 });

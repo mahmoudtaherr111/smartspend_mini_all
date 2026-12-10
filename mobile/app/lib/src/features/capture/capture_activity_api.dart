@@ -13,6 +13,9 @@ final class CaptureActivityItem {
     this.reason,
     this.title,
     this.walletId,
+    this.source,
+    this.kind,
+    this.at,
     this.needsPurpose = false,
     this.needsWallet = false,
     this.needsOwnPair = false,
@@ -29,6 +32,11 @@ final class CaptureActivityItem {
         reason: json['reason'] as String?,
         title: json['title'] as String?,
         walletId: (json['walletId'] as num?)?.toInt(),
+        source: json['source'] as String?,
+        kind: json['kind'] as String?,
+        at: json['at'] != null
+            ? DateTime.tryParse(json['at'].toString())
+            : null,
         needsPurpose: json['needsPurpose'] == true,
         needsWallet: json['needsWallet'] == true,
         needsOwnPair: json['needsOwnPair'] == true,
@@ -50,9 +58,30 @@ final class CaptureActivityItem {
   /// The card or wallet the payment landed on, when one is known: the short notice opens its page.
   final int? walletId;
 
+  /// Bank/wallet catalog source slug when known.
+  final String? source;
+
+  /// Movement kind reported by capture (e.g. transfer_in, transfer_out, purchase, bill).
+  final String? kind;
+
+  /// When the bank message arrived / was recorded.
+  final DateTime? at;
+
+  /// Whether this captured movement represents incoming money.
+  bool get isIncoming =>
+      kind == 'transfer_in' ||
+      kind == 'salary' ||
+      kind == 'deposit' ||
+      kind == 'refund' ||
+      kind == 'cash_in';
+
   /// The person still has something to tell about it (its purpose, account, pair or a possible repeat).
   bool get needsAnswer =>
       needsPurpose || needsWallet || needsOwnPair || needsSameCheck;
+
+  /// Whether this row should appear in the top "Needs your review" section.
+  bool get needsReview =>
+      needsAnswer || (state != 'recorded' && state != 'removed');
 
   /// Saved without knowing what it was for: marked «حدد التصنيف», and a tap opens the transaction to pick it.
   final bool needsPurpose;
@@ -74,7 +103,7 @@ final class CaptureActivityApi {
   Future<List<CaptureActivityItem>> activity() async {
     final raw = await _client.query(
       Procedures.capture.activity,
-      input: {'limit': 8},
+      input: {'limit': 30},
     );
     return [
       for (final item in raw is List<Object?> ? raw : const [])

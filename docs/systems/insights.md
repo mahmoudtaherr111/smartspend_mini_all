@@ -113,7 +113,10 @@ printable HTML file that the browser downloads.
   the text that reads used to append to the stored behaviour, so rows that grew are cleaned on their next save.
 - **Saving** (`saveSmartProfile`): one upsert of every section. If it fails, only the older columns are saved.
 - **Editing** (`updateSmartProfile`, behind `profile.updateSmartProfile` in Settings):
-  merges the patch section by section and marks the onboarding questions whose fields are now filled as answered.
+  merges the patch section by section, keeps `financialInfo.salaryDay` / `hasFixedSalary` and `preferences.salaryDay`
+  synchronized as one payday source of truth, marks the onboarding questions whose fields are now filled as answered,
+  and bumps the user's finance cache generation when financial or preference fields change. `profile.updateProfile`
+  delegates through `updateSmartProfile` so legacy `monthly_income` and `financialInfo.averageMonthlyIncome` stay aligned.
 - **Onboarding.** Three questions, defined once in `contracts/profile-fields.ts#PROFILE_FIELDS` with what each answer
   changes: the monthly income (the spending limit and warning before budgets exist), the payday (months run payday to
   payday) and the work (the voice call's title, e.g. «يا باشمهندس»). `api/services/adaptive-question-engine.ts#getNextOnboardingQuestion`

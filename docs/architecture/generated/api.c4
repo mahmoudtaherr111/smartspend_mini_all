@@ -3068,7 +3068,7 @@ model {
       }
     }
     session = router 'session' {
-      description 'api/session-router.ts — 5 procedures.'
+      description 'api/session-router.ts — 6 procedures.'
       metadata {
         file 'api/session-router.ts'
       }
@@ -3093,6 +3093,16 @@ model {
         }
       }
       revokeMine = procedure 'session.revokeMine' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/session-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      revokeOthers = procedure 'session.revokeOthers' {
         #mutation #authed #uncalled
         technology 'authedProcedure'
         description 'mutation · authedProcedure · no caller in src/'

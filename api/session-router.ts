@@ -4,29 +4,42 @@ import { sessionMetadataFields } from "./lib/admin-safe-fields";
 import { db } from "./queries/connection";
 import { sessions, userAnalytics } from "../db/schema";
 import { eq, desc, and, sql, count, gte } from "drizzle-orm";
-import { revokeSession } from "./lib/access-control";
+import { revokeOtherSessions, revokeSession } from "./lib/access-control";
 
 import { hashSessionToken } from "./lib/session-validation";
+
+function readCurrentTokenHash(req: unknown): string | null {
+  try {
+    const readHeader = (name: string): string | undefined =>
+      req && typeof req === "object" && "header" in req && typeof (req as { header?: unknown }).header === "function"
+        ? (req as { header(n: string): string | undefined }).header(name)
+        : (req as Request | undefined)?.headers?.get(name) ?? undefined;
+
+    const authHeader = readHeader("authorization");
+    let token: string | undefined;
+    if (authHeader?.startsWith("Bearer ")) {
+      token = authHeader.slice(7).trim();
+    }
+    if (!token) {
+      const cookie = readHeader("cookie") ?? "";
+      for (const name of ["smartspend_token", "google_session"]) {
+        const match = cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+        if (match?.[1]) {
+          token = decodeURIComponent(match[1]);
+          break;
+        }
+      }
+    }
+    return token ? hashSessionToken(token).hex : null;
+  } catch {
+    return null;
+  }
+}
 
 export const sessionRouter = router({
   // ─── My Sessions ───
   listMine: authedProcedure.query(async ({ ctx }) => {
-    let currentTokenHash: string | null = null;
-    try {
-      const authHeader =
-        "header" in ctx.req && typeof (ctx.req as unknown as { header?: unknown }).header === "function"
-          ? (ctx.req as unknown as { header(name: string): string | undefined }).header("authorization")
-          : (ctx.req as Request).headers?.get("authorization");
-      let token: string | undefined;
-      if (authHeader?.startsWith("Bearer ")) {
-        token = authHeader.slice(7).trim();
-      }
-      if (token) {
-        currentTokenHash = hashSessionToken(token).hex;
-      }
-    } catch {
-      // No readable token: no session is marked as this one.
-    }
+    const currentTokenHash = readCurrentTokenHash(ctx.req);
 
     const rows = await db
       .select({
@@ -38,6 +51,7 @@ export const sessionRouter = router({
         and(
           eq(sessions.userId, ctx.user.id),
           eq(sessions.userType, ctx.user.type),
+          gte(sessions.expiresAt, new Date()),
         ),
       )
       .orderBy(desc(sessions.createdAt));
@@ -66,6 +80,14 @@ export const sessionRouter = router({
 
       return { success: true };
     }),
+
+  // ─── Revoke All Other Sessions ───
+  revokeOthers: authedProcedure.mutation(async ({ ctx }) => {
+    const currentTokenHash = readCurrentTokenHash(ctx.req);
+    if (!currentTokenHash) return { success: true, revoked: 0 };
+    const revoked = await revokeOtherSessions(ctx.user.type, ctx.user.id, currentTokenHash);
+    return { success: true, revoked };
+  }),
 
   // ─── Session Stats (Admin only) ───
   stats: adminProcedure.query(async () => {

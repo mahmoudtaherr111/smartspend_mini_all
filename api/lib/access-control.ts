@@ -11,7 +11,7 @@
  * session are the operations in this file, they always invalidate what they must, and
  * `tests/knowledge/architecture.test.ts` refuses a write to `role`, `plan` or `sessions` anywhere else.
  */
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, lt, ne } from "drizzle-orm";
 import { localUsers, sessions, users } from "../../db/schema";
 import { db } from "../queries/connection";
 
@@ -139,6 +139,38 @@ export async function revokeAllSessions(userType: SessionUserType, userId: numbe
   }
 
   await db.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.userType, userType)));
+  for (const row of rows) {
+    const key = sessionCacheKey(row);
+    if (key) await cacheDel(key);
+  }
+  await bumpAuthVersion(userType, userId);
+  return rows.length;
+}
+
+/** Ends every session of one user except the caller's current token hash. */
+export async function revokeOtherSessions(
+  userType: SessionUserType,
+  userId: number,
+  keepTokenHash: string,
+): Promise<number> {
+  const rows = await db.query.sessions.findMany({
+    where: and(
+      eq(sessions.userId, userId),
+      eq(sessions.userType, userType),
+      ne(sessions.tokenHash, keepTokenHash),
+    ),
+  });
+  if (rows.length === 0) return 0;
+
+  await db
+    .delete(sessions)
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        eq(sessions.userType, userType),
+        ne(sessions.tokenHash, keepTokenHash),
+      ),
+    );
   for (const row of rows) {
     const key = sessionCacheKey(row);
     if (key) await cacheDel(key);

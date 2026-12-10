@@ -178,10 +178,12 @@ void main() {
     await _openBankMessages(app, tester);
     app.container.read(networkStatusProvider.notifier).unreachable();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('تراجع'));
+    final menuButton = find.byKey(const ValueKey('capture-row-actions-3'));
+    await tester.ensureVisible(menuButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تراجع'), warnIfMissed: false);
+    await tester.tap(menuButton, warnIfMissed: false);
     await tester.pumpAndSettle();
+    expect(find.text('تراجع عن التسجيل'), findsNothing);
     expect(app.api.paths, isNot(contains('capture.answer')));
   });
 }

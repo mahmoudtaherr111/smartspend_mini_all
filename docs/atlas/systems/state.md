@@ -14,11 +14,11 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-09 31453902 | 2026-12-09 31453902 | 9 | — | — | 8 | 2 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-09 31453902 | 2026-12-09 31453902 | 10 | — | — | 4 | 2 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-09 31453902 | 2026-12-09 31453902 | 6 | — | — | 2 | 2 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-11-30 de04ce8b | 2026-11-30 de04ce8b | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-09 31453902 | 2026-12-09 31453902 | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-11-29 9da4fdad | 2026-11-29 9da4fdad | 16 | **1** | — | 7 | — |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-10 2080741a | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 2080741a | 2026-12-09 31453902 | 11 | — | 1 | 10 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-10 2080741a | 2026-12-10 2080741a | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-11-30 abdf5761 | 2026-11-30 abdf5761 | 4 | — | — | 3 | 1 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-10 2080741a | 2026-12-10 2080741a | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-09 ca865b7a | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-09 ca865b7a | 2026-12-09 ca865b7a | 12 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-09 d7c7435a | 2026-12-09 d7c7435a | 5 | — | — | 1 | 7 |

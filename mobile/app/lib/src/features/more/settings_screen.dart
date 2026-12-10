@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../account/account_providers.dart';
 import '../account/delete_account_sheet.dart';
 import '../account/money_preferences_screen.dart';
 import '../account/onboarding_questions_screen.dart';
@@ -17,14 +19,16 @@ import '../notifications/notification_settings_screen.dart';
 import 'language_card.dart';
 
 /// What a person sets once and rarely opens again, so the More tab can hold only what they come back for.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   static const path = '/more/settings';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hasPersonalQuestions =
+        ref.watch(nextPersonalQuestionProvider).value != null;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: SingleChildScrollView(
@@ -62,12 +66,13 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: l10n.calWhenYourFinancialMonthStarts,
                   onTap: () => context.push(MoneyPreferencesScreen.path),
                 ),
-                GroupedRow(
-                  icon: Icons.psychology_outlined,
-                  title: l10n.calPersonalQuestions,
-                  subtitle: l10n.calHelpTheAssistantUnderstandYou,
-                  onTap: () => context.push(OnboardingQuestionsScreen.path),
-                ),
+                if (hasPersonalQuestions)
+                  GroupedRow(
+                    icon: Icons.psychology_outlined,
+                    title: l10n.calPersonalQuestions,
+                    subtitle: l10n.calHelpTheAssistantUnderstandYou,
+                    onTap: () => context.push(OnboardingQuestionsScreen.path),
+                  ),
                 GroupedRow(
                   icon: Icons.file_download_outlined,
                   title: l10n.calExportMyData,

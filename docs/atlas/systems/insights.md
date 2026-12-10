@@ -69,6 +69,7 @@ flowchart LR
   router_ai ==> tbl_monthly_behavior_snapshots
   router_export --> mod_ai_insights
   router_profile --> mod_ai_insights
+  router_profile --> sys_ai_center
   router_profile --> sys_platform
   router_profile -.-> tbl_expenses
   router_profile -.-> tbl_onboarding_questions

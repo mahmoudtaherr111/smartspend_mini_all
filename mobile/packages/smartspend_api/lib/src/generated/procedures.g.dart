@@ -325,6 +325,7 @@ final class SessionProcedures {
 
   ApiQuery get listMine => const ApiQuery('session.listMine', builder: 'authedProcedure');
   ApiMutation get revokeMine => const ApiMutation('session.revokeMine', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get revokeOthers => const ApiMutation('session.revokeOthers', builder: 'authedProcedure');
   ApiMutation get trackEvent => const ApiMutation('session.trackEvent', builder: 'authedProcedure', hasInput: true);
 }
 

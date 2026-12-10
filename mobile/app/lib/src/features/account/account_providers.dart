@@ -52,9 +52,11 @@ final class UserProfile {
     this.userType = 'local',
     this.monthlyIncome,
     this.financialGoal,
+    this.hasFixedSalary = false,
     this.salaryDay = 1,
     this.currency = 'EGP',
     this.decimalPlaces = 2,
+    this.profession,
     this.profileCompleted = false,
     this.rawPreferences = const {},
   });
@@ -63,19 +65,63 @@ final class UserProfile {
     final prefs = json['preferences'] is Map<String, Object?>
         ? json['preferences']! as Map<String, Object?>
         : const <String, Object?>{};
+    final financialInfo = json['financialInfo'] is Map<String, Object?>
+        ? json['financialInfo']! as Map<String, Object?>
+        : const <String, Object?>{};
+    final basicInfo = json['basicInfo'] is Map<String, Object?>
+        ? json['basicInfo']! as Map<String, Object?>
+        : const <String, Object?>{};
+    final legacy = json['legacy'] is Map<String, Object?>
+        ? json['legacy']! as Map<String, Object?>
+        : const <String, Object?>{};
+
+    int? readInt(Object? raw) => switch (raw) {
+      final num value => value.toInt(),
+      final String value => int.tryParse(value),
+      _ => null,
+    };
+
+    double? readDouble(Object? raw) => switch (raw) {
+      final num value => value.toDouble(),
+      final String value => double.tryParse(value),
+      _ => null,
+    };
+
+    final rawFinancialDay = readInt(financialInfo['salaryDay']);
+    final rawPrefDay =
+        readInt(prefs['salaryDay']) ?? readInt(json['salaryDay']);
+    final explicitFixed = financialInfo['hasFixedSalary'];
+    final hasFixedSalary = explicitFixed is bool
+        ? explicitFixed
+        : (rawFinancialDay != null && rawFinancialDay >= 1) ||
+              (rawPrefDay != null && rawPrefDay > 1);
+    final resolvedDay = hasFixedSalary
+        ? (rawFinancialDay ?? rawPrefDay ?? 1).clamp(1, 31)
+        : 1;
+
+    final rawProfession = basicInfo['profession'] as String?;
+    final profession = rawProfession != null && rawProfession.trim().isNotEmpty
+        ? rawProfession.trim()
+        : null;
 
     return UserProfile(
       userId: json['userId'] as int? ?? 0,
       userType: json['userType'] as String? ?? 'local',
-      monthlyIncome: json['monthlyIncome'] != null
-          ? double.tryParse(json['monthlyIncome'].toString())
-          : null,
-      financialGoal: json['financialGoal'] as String?,
-      salaryDay: prefs['salaryDay'] as int? ?? (json['salaryDay'] as int? ?? 1),
+      monthlyIncome:
+          readDouble(financialInfo['averageMonthlyIncome']) ??
+          readDouble(legacy['monthlyIncome']) ??
+          readDouble(json['monthlyIncome']),
+      financialGoal:
+          financialInfo['primaryGoal'] as String? ??
+          legacy['financialGoal'] as String? ??
+          json['financialGoal'] as String?,
+      hasFixedSalary: hasFixedSalary,
+      salaryDay: resolvedDay,
       currency:
           prefs['currency'] as String? ??
           (json['currency'] as String? ?? 'EGP'),
-      decimalPlaces: prefs['decimalPlaces'] as int? ?? 2,
+      decimalPlaces: readInt(prefs['decimalPlaces']) ?? 2,
+      profession: profession,
       profileCompleted: json['profileCompleted'] as bool? ?? false,
       rawPreferences: prefs,
     );
@@ -85,9 +131,11 @@ final class UserProfile {
   final String userType;
   final double? monthlyIncome;
   final String? financialGoal;
+  final bool hasFixedSalary;
   final int salaryDay;
   final String currency;
   final int decimalPlaces;
+  final String? profession;
   final bool profileCompleted;
   final Map<String, Object?> rawPreferences;
 }
@@ -98,7 +146,7 @@ final class AccountRepository {
   final TrpcClient _client;
 
   Future<UserProfile> getMyProfile() async {
-    final data = await _client.query(Procedures.profile.getMyProfile);
+    final data = await _client.query(Procedures.profile.getSmartProfile);
     if (data is Map<String, Object?>) {
       return UserProfile.fromJson(data);
     }
@@ -112,16 +160,38 @@ final class AccountRepository {
     );
   }
 
-  Future<void> updateMoneyPreferences({
-    int? salaryDay,
-    String? currency,
-    int? decimalPlaces,
-  }) async {
+  Future<void> updateProfession(String? profession) async {
+    final cleaned = profession?.trim();
     await _client.mutate(
       Procedures.profile.updateSmartProfile,
       input: {
+        'basicInfo': {
+          'profession': cleaned != null && cleaned.isNotEmpty ? cleaned : null,
+        },
+      },
+    );
+  }
+
+  Future<void> updateMoneyPreferences({
+    required bool hasFixedSalary,
+    int? salaryDay,
+    double? monthlyIncome,
+    String? currency,
+    int? decimalPlaces,
+  }) async {
+    final normalizedDay = hasFixedSalary && salaryDay != null
+        ? salaryDay.clamp(1, 31)
+        : null;
+    await _client.mutate(
+      Procedures.profile.updateSmartProfile,
+      input: {
+        'financialInfo': {
+          'hasFixedSalary': hasFixedSalary,
+          'salaryDay': normalizedDay,
+          'averageMonthlyIncome': monthlyIncome,
+        },
         'preferences': {
-          'salaryDay': ?salaryDay,
+          'salaryDay': normalizedDay,
           'currency': ?currency,
           'decimalPlaces': ?decimalPlaces,
         },
@@ -174,6 +244,10 @@ final class AccountRepository {
       Procedures.session.revokeMine,
       input: {'sessionId': sessionId},
     );
+  }
+
+  Future<void> revokeOtherSessions() async {
+    await _client.mutate(Procedures.session.revokeOthers);
   }
 
   Future<void> deleteMyAccount({

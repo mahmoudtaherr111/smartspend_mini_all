@@ -5,14 +5,21 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
-import '../auth/session_controller.dart';
 import 'account_providers.dart';
 
-/// Screen listing active logins and device sessions with revoke controls (ACC-04, GAP-25).
-class SessionsScreen extends ConsumerWidget {
+/// Simple active-devices screen: shows how many devices are signed in, separates this phone from other devices,
+/// and offers one-tap sign-out of all other devices.
+class SessionsScreen extends ConsumerStatefulWidget {
   const SessionsScreen({super.key});
 
   static const path = '/more/sessions';
+
+  @override
+  ConsumerState<SessionsScreen> createState() => _SessionsScreenState();
+}
+
+class _SessionsScreenState extends ConsumerState<SessionsScreen> {
+  bool _revokingAll = false;
 
   IconData _deviceIcon(String? userAgent) {
     final ua = userAgent?.toLowerCase() ?? '';
@@ -24,7 +31,8 @@ class SessionsScreen extends ConsumerWidget {
     }
     if (ua.contains('macintosh') ||
         ua.contains('windows') ||
-        ua.contains('linux')) {
+        ua.contains('linux') ||
+        ua.contains('mozilla')) {
       return Icons.computer_rounded;
     }
     return Icons.devices_other_rounded;
@@ -46,79 +54,88 @@ class SessionsScreen extends ConsumerWidget {
         ua.contains('windows') ||
         ua.contains('linux') ||
         ua.contains('mozilla')) {
+      final browser = ua.contains('edg/')
+          ? 'Edge'
+          : ua.contains('firefox')
+          ? 'Firefox'
+          : ua.contains('chrome') || ua.contains('crios')
+          ? 'Chrome'
+          : ua.contains('safari')
+          ? 'Safari'
+          : null;
+      final os = ua.contains('windows')
+          ? 'Windows'
+          : ua.contains('macintosh')
+          ? 'Mac'
+          : ua.contains('linux')
+          ? 'Linux'
+          : null;
+      if (browser != null && os != null) {
+        return inlineName(l10n.sessionsDeviceBrowserNamed(browser, os));
+      }
       return l10n.sessionsDeviceWeb;
     }
     if (isCurrent) {
       return l10n.sessionsDeviceCurrent;
     }
-    return userAgent != null && userAgent.trim().isNotEmpty
-        ? userAgent
-        : l10n.sessionsDeviceUnknown;
+    return l10n.sessionsDeviceUnknown;
   }
 
-  Future<void> _revoke(
-    BuildContext context,
-    WidgetRef ref,
-    UserSession session,
-  ) async {
+  Future<void> _revokeOne(UserSession session) async {
     final l10n = AppLocalizations.of(context);
-    final isCurrent = session.isCurrent;
-
-    final confirmed = await showDialog<bool>(
+    final confirmed = await confirmInSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.sessionsRevoke),
-        content: Text(
-          isCurrent
-              ? l10n.sessionsRevokeCurrentWarning
-              : l10n.sessionsRevokeConfirm,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.signOutCancel),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.sessionsRevoke),
-          ),
-        ],
-      ),
+      title: l10n.sessionsRevoke,
+      message: l10n.sessionsRevokeConfirm,
+      confirmLabel: l10n.sessionsRevoke,
+      cancelLabel: l10n.signOutCancel,
     );
-
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !mounted) return;
 
     try {
       await ref.read(accountRepositoryProvider).revokeSession(session.id);
-      if (!context.mounted) return;
-
-      if (isCurrent) {
-        await ref.read(sessionProvider.notifier).signOut();
-      } else {
-        ref.invalidate(userSessionsProvider);
-        showSmartSpendNotice(
-          context,
-          AppLocalizations.of(context).appSignedOutOfThatDevice,
-        );
-      }
+      if (!mounted) return;
+      ref.invalidate(userSessionsProvider);
+      showSmartSpendNotice(context, l10n.appSignedOutOfThatDevice);
     } on ApiException catch (e) {
-      if (!context.mounted) return;
-      showSmartSpendNotice(context, e.message);
+      if (mounted) showSmartSpendNotice(context, e.message);
     } on Object {
-      if (!context.mounted) return;
-      showSmartSpendNotice(context, l10n.genericActionFailed);
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
+    }
+  }
+
+  Future<void> _revokeOthers() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await confirmInSheet(
+      context: context,
+      title: l10n.sessionsRevokeOthers,
+      message: l10n.sessionsRevokeOthersConfirm,
+      confirmLabel: l10n.sessionsRevokeOthers,
+      cancelLabel: l10n.signOutCancel,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _revokingAll = true);
+    try {
+      await ref.read(accountRepositoryProvider).revokeOtherSessions();
+      if (!mounted) return;
+      ref.invalidate(userSessionsProvider);
+      showSmartSpendNotice(context, l10n.sessionsRevokeOthersDone);
+    } on ApiException catch (e) {
+      if (mounted) showSmartSpendNotice(context, e.message);
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
+    } finally {
+      if (mounted) setState(() => _revokingAll = false);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final words = DateWords.of(context);
 
     final sessionsAsync = ref.watch(userSessionsProvider);
 
@@ -135,131 +152,170 @@ class SessionsScreen extends ConsumerWidget {
         ),
         data: (sessions) {
           if (sessions.isEmpty) {
-            return Center(
-              child: Text(AppLocalizations.of(context).appNoSessionsRecorded),
-            );
+            return Center(child: Text(l10n.appNoSessionsRecorded));
           }
+
+          final currentSession = sessions.where((s) => s.isCurrent).firstOrNull;
+          final otherSessions = sessions.where((s) => !s.isCurrent).toList();
 
           return RefreshIndicator(
             onRefresh: () => ref.refresh(userSessionsProvider.future),
-            child: ListView.separated(
+            child: ListView(
               padding: const EdgeInsets.all(SmartSpendSpacing.screen),
-              itemCount: sessions.length,
-              separatorBuilder: (ctx, i) =>
-                  const SizedBox(height: SmartSpendSpacing.sm),
-              itemBuilder: (ctx, i) {
-                final s = sessions[i];
-                // Only the session the server names as this phone's: a guess could mark another device, whose
-                // sign-out would then not be the one the dialog describes.
-                final isCurrent = s.isCurrent;
-                final icon = _deviceIcon(s.userAgent);
-                final name = _deviceName(
-                  s.userAgent,
-                  l10n,
-                  isCurrent: isCurrent,
-                );
-
-                return Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                    side: BorderSide(
-                      color: isCurrent ? colors.accent : colors.border,
-                      width: isCurrent ? 2 : 1,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
+                  child: Text(
+                    sessions.length == 1
+                        ? l10n.sessionsCountSingle
+                        : l10n.sessionsCountMultiple(sessions.length),
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.mutedForeground,
                     ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(SmartSpendSpacing.md),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: colors.accent.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(
-                              SmartSpendRadii.md,
-                            ),
-                          ),
-                          child: Icon(icon, color: colors.accent),
+                ),
+                if (currentSession != null) ...[
+                  GroupedSection(
+                    title: l10n.sessionsSectionCurrent,
+                    children: [
+                      _SessionRow(
+                        icon: _deviceIcon(currentSession.userAgent),
+                        name: _deviceName(
+                          currentSession.userAgent,
+                          l10n,
+                          isCurrent: true,
                         ),
-                        const SizedBox(width: SmartSpendSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
-                                      style: textTheme.titleSmall,
-                                    ),
-                                  ),
-                                  if (isCurrent)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: SmartSpendSpacing.sm,
-                                        vertical: SmartSpendSpacing.xs / 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.accent.withValues(
-                                          alpha: 0.15,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          SmartSpendRadii.sm,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        l10n.sessionsCurrentDevice,
-                                        style: textTheme.labelSmall?.copyWith(
-                                          color: colors.accent,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: SmartSpendSpacing.xs),
-                              if (s.createdAt != null)
-                                Text(
-                                  AppLocalizations.of(context).appActiveSince(
-                                    DateWords.of(context).day(
-                                      s.createdAt!.toLocal(),
-                                      now: cairoNow(),
-                                    ),
-                                  ),
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: colors.mutedForeground,
-                                  ),
+                        subtitle: currentSession.createdAt != null
+                            ? l10n.appActiveSince(
+                                words.day(
+                                  currentSession.createdAt!.toLocal(),
+                                  now: cairoNow(),
                                 ),
-                              const SizedBox(height: SmartSpendSpacing.sm),
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: colors.danger,
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.logout_rounded,
-                                    size: 16,
-                                  ),
-                                  label: Text(l10n.sessionsRevoke),
-                                  onPressed: () => _revoke(context, ref, s),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                              )
+                            : null,
+                        badge: l10n.sessionsCurrentDevice,
+                      ),
+                    ],
                   ),
-                );
-              },
+                ],
+                if (otherSessions.isNotEmpty) ...[
+                  GroupedSection(
+                    title: l10n.sessionsSectionOthers,
+                    children: [
+                      for (final s in otherSessions)
+                        _SessionRow(
+                          icon: _deviceIcon(s.userAgent),
+                          name: _deviceName(
+                            s.userAgent,
+                            l10n,
+                            isCurrent: false,
+                          ),
+                          subtitle: s.createdAt != null
+                              ? l10n.appActiveSince(
+                                  words.day(
+                                    s.createdAt!.toLocal(),
+                                    now: cairoNow(),
+                                  ),
+                                )
+                              : null,
+                          actionLabel: l10n.sessionsRevoke,
+                          onAction: _revokingAll ? null : () => _revokeOne(s),
+                        ),
+                    ],
+                  ),
+                  if (currentSession != null) ...[
+                    const SizedBox(height: SmartSpendSpacing.md),
+                    SmartSpendButton(
+                      label: l10n.sessionsRevokeOthers,
+                      variant: ButtonVariant.secondary,
+                      busy: _revokingAll,
+                      onPressed: _revokingAll ? null : _revokeOthers,
+                    ),
+                  ],
+                ],
+              ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SessionRow extends StatelessWidget {
+  const _SessionRow({
+    required this.icon,
+    required this.name,
+    this.subtitle,
+    this.badge,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String name;
+  final String? subtitle;
+  final String? badge;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SmartSpendSpacing.md,
+        vertical: SmartSpendSpacing.md,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: badge != null
+                  ? colors.accent.withValues(alpha: 0.14)
+                  : colors.surfaceRaised,
+              borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+            ),
+            child: Icon(
+              icon,
+              size: 20,
+              color: badge != null ? colors.accent : colors.mutedForeground,
+            ),
+          ),
+          const SizedBox(width: SmartSpendSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: textTheme.titleSmall),
+                if (subtitle != null) ...[
+                  const SizedBox(height: SmartSpendSpacing.xs / 2),
+                  Text(
+                    subtitle!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (badge != null)
+            StatusTag(badge!)
+          else if (actionLabel != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: colors.danger,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: onAction,
+              child: Text(actionLabel!),
+            ),
+        ],
       ),
     );
   }

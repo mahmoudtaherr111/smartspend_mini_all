@@ -379,8 +379,12 @@ void main() {
       );
     await app.pump(tester);
     await _openMore(tester);
-    // Capture runs, so More keeps one row; the switches are on the bank messages page.
+    // Capture runs, so More keeps one row; the switches live in the settings sheet on the bank messages page.
     await tester.tap(find.text('بتتسجل لوحدها. اضغط تشوف الرسايل والإعدادات.'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('capture-settings-sheet-button')),
+    );
     await tester.pumpAndSettle();
 
     final toggle = find.widgetWithText(SwitchListTile, 'اسألني اتصرفت في إيه');

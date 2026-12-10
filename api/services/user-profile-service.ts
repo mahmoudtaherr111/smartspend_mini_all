@@ -6,6 +6,7 @@ import {
   users,
   userContacts,
 } from "../../db/schema";
+import { PROFILE_FIELD_KEYS } from "../../contracts/profile-fields";
 import { normalizeRelationship, parseNameAndRelationship, isRelationshipTerm } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { createLogger } from "../lib/log";
@@ -647,9 +648,42 @@ export async function updateSmartProfile(
   const current = await getSmartProfile(userId, userType);
   const next = mergeSmartProfilePatch(current, patch);
 
+  // Single source of truth for payday: financialInfo.salaryDay + hasFixedSalary.
+  // Older builds write preferences.salaryDay only; mirror either direction so
+  // Calendar, Stats, Coach, AI reports and Money Preferences never disagree.
+  const patchedFinancialPayday =
+    patch.financialInfo !== undefined &&
+    ("salaryDay" in patch.financialInfo || "hasFixedSalary" in patch.financialInfo);
+  const patchedPrefPayday =
+    patch.preferences !== undefined && "salaryDay" in patch.preferences;
+
+  if (patchedPrefPayday && !patchedFinancialPayday) {
+    const rawDay = patch.preferences?.salaryDay;
+    const day = rawDay === null || rawDay === "" ? 0 : Number(rawDay);
+    const fixed = Number.isInteger(day) && day >= 1 && day <= 31;
+    next.financialInfo.hasFixedSalary = fixed;
+    next.financialInfo.salaryDay = fixed ? day : null;
+    next.preferences.salaryDay = fixed ? day : null;
+  } else if (patchedFinancialPayday) {
+    const hasFixed = next.financialInfo.hasFixedSalary;
+    const day = Number(next.financialInfo.salaryDay);
+    if (hasFixed === false || !Number.isInteger(day) || day < 1 || day > 31) {
+      next.financialInfo.hasFixedSalary = false;
+      next.financialInfo.salaryDay = null;
+      next.preferences.salaryDay = null;
+    } else {
+      next.financialInfo.hasFixedSalary = true;
+      next.financialInfo.salaryDay = day;
+      next.preferences.salaryDay = day;
+    }
+  }
+
   // Sync: when profile is edited directly, mark corresponding onboarding questions as answered
-  if (patch.financialInfo || patch.lifestyleInfo || patch.basicInfo) {
+  if (patch.financialInfo || patch.lifestyleInfo || patch.basicInfo || patchedPrefPayday) {
     next.onboardingAnswers = syncOnboardingAnswersFromProfile(next);
+    if (PROFILE_FIELD_KEYS.every((key) => Boolean(next.onboardingAnswers[key]))) {
+      next.profileCompleted = true;
+    }
   }
 
   await saveSmartProfile(userId, userType, next);
@@ -697,9 +731,14 @@ function syncOnboardingAnswersFromProfile(
     markAnswered("income_sources", fi.incomeSources);
   if (fi.primaryGoal) markAnswered("app_goal", fi.primaryGoal);
   if (fi.hasFixedSalary && fi.salaryDay) markAnswered("salary_day", fi.salaryDay);
-  // "No fixed day" is an answer too (0), so the payday question is not asked again.
-  if (fi.hasFixedSalary === false && !answers.salary_day) {
-    answers.salary_day = { value: 0, skipped: false, answeredAt: now, updatedAt: now };
+  // "No fixed day" is an answer too (0), so the payday question is not asked again and stays in sync.
+  if (fi.hasFixedSalary === false) {
+    answers.salary_day = {
+      value: 0,
+      skipped: false,
+      answeredAt: answers.salary_day?.answeredAt ?? now,
+      updatedAt: now,
+    };
   }
   if (fi.hasDebt !== null && fi.hasDebt !== undefined)
     markAnswered("has_debt", fi.hasDebt);

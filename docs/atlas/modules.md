@@ -663,7 +663,7 @@ The smart profile and the contacts it reads from user_contacts, adaptive onboard
 | `api/services/personal-context-builder.ts` | `classification` | — | — | — |
 | `api/services/pro-report-engine.ts` | — | — | — | — |
 | `api/services/report-personalization-engine.ts` | — | — | — | — |
-| `api/services/user-profile-service.ts` | `classification`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_contacts`, `user_profiles` |
+| `api/services/user-profile-service.ts` | `classification`, `contracts`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_contacts`, `user_profiles` |
 
 ### `web-shell` — Web app shell
 

@@ -4153,25 +4153,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appHowDoIRecordMy => 'How do I record my spending?';
+  String get appHowDoIRecordMy => 'How do I record my spending quickly?';
 
   @override
   String get appTypeASentenceRecordYour =>
-      'Type a sentence, record your voice, or photograph a receipt.';
+      'From the Record tab, type or speak naturally like \"coffee 50 and uber 120\", or scan a receipt. You can mention multiple expenses in one sentence and the app splits and categorizes them automatically.';
 
   @override
-  String get appIsMyFinancialDataSafe => 'Is my financial data safe?';
+  String get appIsMyFinancialDataSafe =>
+      'Is my data safe, and how do I export or delete it?';
 
   @override
   String get appOnlyYourAccountCanReach =>
-      'Only your account can reach your data, and the app can lock with a PIN or fingerprint.';
+      'Only your account can access your data. You can lock the app with biometrics or a PIN and hide amounts from Settings > Security & Privacy, and export a copy or delete your account anytime from Settings.';
 
   @override
-  String get appHowDoIChangeWhen => 'How do I change when my month starts?';
+  String get appHowDoIChangeWhen =>
+      'How do I change my payday and financial month start?';
 
   @override
   String get appFromMoreMoneyPreferencesChoose =>
-      'From More > Money preferences, choose your payday.';
+      'Go to More > Settings > Money Preferences, turn on fixed payday, and pick your day. Calendar, Stats, and Record will automatically run from one payday to the next.';
 
   @override
   String get appWhenWillSupportAnswer => 'When will support answer?';
@@ -4309,7 +4311,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureAutomaticBody =>
-      'Payments are recorded automatically. Missing financial facts wait for clear evidence.';
+      'Your payments are recorded automatically as bank messages arrive.';
 
   @override
   String get captureAutomaticBodyOff =>
@@ -6590,4 +6592,107 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pendingTrayClearedNotice => 'Cleared the list.';
+
+  @override
+  String get moneyPrefsFixedPaydayToggle => 'I have a fixed payday';
+
+  @override
+  String get moneyPrefsCalendarMonthHint =>
+      'Your financial month will run from the 1st to the end of each calendar month.';
+
+  @override
+  String moneyPrefsCyclePreview(String start, String end) {
+    return 'Financial month: day $start to day $end';
+  }
+
+  @override
+  String get profileProfessionLabel => 'Work or profession (optional)';
+
+  @override
+  String get profileProfessionHint =>
+      'e.g. Engineer, Doctor — Smart addresses you by title in calls.';
+
+  @override
+  String get captureSettingsButton => 'Bank messages settings';
+
+  @override
+  String get captureStatusActive => 'Automatic capture is on';
+
+  @override
+  String get captureStatusAllSet => 'All transactions complete';
+
+  @override
+  String get captureSectionNeedsReview => 'Needs your review';
+
+  @override
+  String get captureSectionCompleted => 'Recorded';
+
+  @override
+  String get captureEmptyHistory =>
+      'No bank messages recorded yet. Your first one will appear here.';
+
+  @override
+  String get captureRowActions => 'Transaction options';
+
+  @override
+  String get captureUndoRecording => 'Undo recording';
+
+  @override
+  String get notificationsFilterAdmin => 'Admin';
+
+  @override
+  String get notificationsAdminBadge => 'Admin console';
+
+  @override
+  String get sessionsCountSingle => 'Signed in on this phone only';
+
+  @override
+  String sessionsCountMultiple(int count) {
+    return 'Signed in on $count devices';
+  }
+
+  @override
+  String get sessionsSectionCurrent => 'Current device';
+
+  @override
+  String get sessionsSectionOthers => 'Other devices';
+
+  @override
+  String get sessionsRevokeOthers => 'Sign out of all other devices';
+
+  @override
+  String get sessionsRevokeOthersConfirm =>
+      'Sign out of all other devices and stay signed in only here?';
+
+  @override
+  String get sessionsRevokeOthersDone => 'Signed out of all other devices.';
+
+  @override
+  String sessionsDeviceBrowserNamed(String browser, String os) {
+    return '$browser · $os';
+  }
+
+  @override
+  String get helpFaqCaptureQ =>
+      'How do I connect bank messages for automatic recording?';
+
+  @override
+  String get helpFaqCaptureA =>
+      'Go to More > Bank Messages to enable automatic capture (via Shortcuts on iPhone or app notifications on Android). Each payment is recorded automatically and you can review or undo anytime.';
+
+  @override
+  String get helpFaqPaydayLeftQ =>
+      'How is \"Left until payday\" calculated in Calendar?';
+
+  @override
+  String get helpFaqPaydayLeftA =>
+      'The app sums your cash and bank wallet balances (excluding credit cards) and subtracts unpaid commitments due before your next payday.';
+
+  @override
+  String get helpFaqCardsQ =>
+      'What is the difference between debit and credit cards in Wallets?';
+
+  @override
+  String get helpFaqCardsA =>
+      'A debit card deducts from your actual bank balance, while a credit card tracks what you owe against your credit limit and is excluded from your available cash balance.';
 }

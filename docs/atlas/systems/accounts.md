@@ -28,7 +28,7 @@ flowchart LR
     router_auth["auth API · 5 procedures"]
     router_localAuth["localAuth API · 13 procedures"]
     router_profile["profile API · 6 procedures"]
-    router_session["session API · 5 procedures"]
+    router_session["session API · 6 procedures"]
     router_webauthn["webauthn API · 6 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -117,7 +117,9 @@ flowchart LR
   end
   ext_google_oauth{{"Google OAuth 2.0"}}
   ext_turnstile{{"Cloudflare Turnstile"}}
+  sys_ai_center[["AI Center (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
+  sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
@@ -236,6 +238,8 @@ flowchart LR
   router_localAuth ==> tbl_local_users
   router_profile --> mod_accounts
   router_profile --> mod_auth
+  router_profile --> sys_ai_center
+  router_profile --> sys_insights
   router_profile --> sys_notifications
   router_profile --> sys_platform
   router_profile ==> tbl_local_users
@@ -306,6 +310,7 @@ flowchart LR
 | `session.listAll` | query | `adminProcedure` | `sessions` | — | — |
 | `session.listMine` | query | `authedProcedure` | `sessions` | — | — |
 | `session.revokeMine` | mutation | `authedProcedure` | — | — | — |
+| `session.revokeOthers` | mutation | `authedProcedure` | — | — | — |
 | `session.stats` | query | `adminProcedure` | `sessions` | — | — |
 | `session.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | — |
 | `webauthn.checkHasPasskey` | query | `authedProcedure` | `user_credentials` | — | `App shell`, `More`, `Settings` |
@@ -415,7 +420,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Admin console, support and growth tools](admin.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 

@@ -14,6 +14,10 @@ import 'support/test_app.dart';
 FakeApi _api() => FakeApi()
   ..answer('localAuth.me', (_) => phoneUser())
   ..answer(
+    'profile.getSmartProfile',
+    (_) => {'userId': 42, 'preferences': <String, Object?>{}},
+  )
+  ..answer(
     'profile.getMyProfile',
     (_) => {'userId': 42, 'preferences': <String, Object?>{}},
   )
@@ -178,6 +182,13 @@ void main() {
     ) async {
       var alerts = true;
       final api = _api()
+        ..answer(
+          'profile.getSmartProfile',
+          (_) => {
+            'userId': 42,
+            'preferences': {'alertsEnabled': alerts},
+          },
+        )
         ..answer(
           'profile.getMyProfile',
           (_) => {

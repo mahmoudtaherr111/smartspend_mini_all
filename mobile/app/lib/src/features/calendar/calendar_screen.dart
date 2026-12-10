@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../account/money_preferences_screen.dart';
 import '../commitments/add_commitment_screen.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
@@ -197,33 +198,53 @@ class _PaydayMonthBanner extends StatelessWidget {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(
+    return Padding(
+      padding: const EdgeInsets.symmetric(
         horizontal: SmartSpendSpacing.screen,
         vertical: SmartSpendSpacing.xs,
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: SmartSpendSpacing.md,
-        vertical: SmartSpendSpacing.sm,
-      ),
-      decoration: BoxDecoration(
+      child: Material(
         color: colors.accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
-        border: Border.all(color: colors.accent.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: colors.accent),
-          const SizedBox(width: SmartSpendSpacing.sm),
-          Expanded(
-            child: Text(
-              AppLocalizations.of(
-                context,
-              ).calYourFinancialMonthStartsOn('$salaryDay', '${salaryDay - 1}'),
-              style: textTheme.bodySmall?.copyWith(color: colors.foreground),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
+          side: BorderSide(color: colors.accent.withValues(alpha: 0.2)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
+          onTap: () => context.push(MoneyPreferencesScreen.path),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SmartSpendSpacing.md,
+              vertical: SmartSpendSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: colors.accent,
+                ),
+                const SizedBox(width: SmartSpendSpacing.sm),
+                Expanded(
+                  child: Text(
+                    AppLocalizations.of(context).calYourFinancialMonthStartsOn(
+                      '$salaryDay',
+                      '${salaryDay - 1}',
+                    ),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.foreground,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.mutedForeground,
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

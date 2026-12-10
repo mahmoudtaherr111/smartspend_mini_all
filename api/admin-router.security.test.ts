@@ -254,7 +254,8 @@ describe("administrator response data minimization", () => {
     const ctx = context("user", "oauth");
     const result = await sessionRouter.createCaller(ctx).listMine();
     expect(result[0]).not.toHaveProperty("token");
-    expect(execute.mock.calls[0][1]).toEqual([ctx.user!.id, "oauth"]);
+    expect(execute.mock.calls[0][1].slice(0, 2)).toEqual([ctx.user!.id, "oauth"]);
+    expect(execute.mock.calls[0][1]).toHaveLength(3);
   });
 });
 

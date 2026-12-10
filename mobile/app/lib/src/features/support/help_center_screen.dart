@@ -25,24 +25,17 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
   bool _submitting = false;
   Timer? _draftTimer;
 
-  List<({String q, String a})> get _faqs => [
-    (
-      q: AppLocalizations.of(context).appHowDoIRecordMy,
-      a: AppLocalizations.of(context).appTypeASentenceRecordYour,
-    ),
-    (
-      q: AppLocalizations.of(context).appIsMyFinancialDataSafe,
-      a: AppLocalizations.of(context).appOnlyYourAccountCanReach,
-    ),
-    (
-      q: AppLocalizations.of(context).appHowDoIChangeWhen,
-      a: AppLocalizations.of(context).appFromMoreMoneyPreferencesChoose,
-    ),
-    (
-      q: AppLocalizations.of(context).appWhenWillSupportAnswer,
-      a: AppLocalizations.of(context).appOurTeamReadsEveryTicket,
-    ),
-  ];
+  List<({String q, String a})> get _faqs {
+    final l10n = AppLocalizations.of(context);
+    return [
+      (q: l10n.appHowDoIRecordMy, a: l10n.appTypeASentenceRecordYour),
+      (q: l10n.helpFaqCaptureQ, a: l10n.helpFaqCaptureA),
+      (q: l10n.appHowDoIChangeWhen, a: l10n.appFromMoreMoneyPreferencesChoose),
+      (q: l10n.helpFaqPaydayLeftQ, a: l10n.helpFaqPaydayLeftA),
+      (q: l10n.helpFaqCardsQ, a: l10n.helpFaqCardsA),
+      (q: l10n.appIsMyFinancialDataSafe, a: l10n.appOnlyYourAccountCanReach),
+    ];
+  }
 
   @override
   void initState() {

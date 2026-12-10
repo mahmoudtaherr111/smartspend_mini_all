@@ -147,8 +147,10 @@ push keys never offers an unusable permission prompt after sign-in.
   `local_session` cookie, then the `google_session` cookie. The resolved user is cached in Redis for up to 15 minutes
   under the token hash together with the user's auth version. Without a cached copy, the JWT is verified, the session
   row must exist and be unexpired (`validateActiveSessionToken`), and the role and plan are read from the user table.
-- **Revocation.** Logout deletes the session row and its cached copy and clears the cookies. Bumping the auth version
-  (`bumpAuthVersion`) drops every cached session of a user at once; phone changes and `session.revokeMine` do it.
+- **Revocation.** Logout deletes the session row and its cached copy and clears the cookies. `session.listMine`
+  returns only active (non-expired) sessions and flags the caller's current token. Bumping the auth version
+  (`bumpAuthVersion`) drops every cached session of a user at once; phone changes, `session.revokeMine`, and
+  `session.revokeOthers` (`revokeOtherSessions`, which ends every session except the caller's current one) do it.
   Revoking every session (`revokeAllSessions`: sign-out everywhere, a password change) also revokes the device tokens
   phones send captured bank notifications with ([bank and wallet messages](bank-messages.md),
   `api/lib/capture/devices.ts#revokeAllCaptureDevices`).

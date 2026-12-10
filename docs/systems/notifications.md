@@ -72,9 +72,12 @@ runs; a stored template still holding the previous default title and body is upd
   tells an open app to refresh the bell; a tap focuses the app (or opens it) at the resolved destination. The
   Firebase token is requested with the app's own service worker. The prompt does not appear in a session where the
   passkey suggestion already did.
-- The bell fetches the latest 50 in-app notifications every minute and shows the unread count; the list is grouped
-  Today / Yesterday / Earlier with an icon per kind (read from the destination, as the table has no type), relative
-  time and an unread dot. Opening one marks it read and goes to its destination; "تعليم الكل كمقروء" marks all.
+- The bell (`profile.getInAppNotifications`) fetches the latest 50 personal in-app notifications every minute and shows
+  the unread count; operational alerts targeting `/admin` are never returned to non-admin users, while admins receive up
+  to 30 `/admin` alerts alongside their 50 personal notifications so operational bursts never evict personal finance
+  notifications. The list is grouped Today / Yesterday / Earlier with an icon per kind (read from the destination, as
+  the table has no type), relative time and an unread dot. Opening one marks it read and goes to its destination;
+  "تعليم الكل كمقروء" marks all.
 - Settings › Notifications shows whether this device gets them (on, off, blocked by the browser, or iPhone where
   only the Home-Screen app can) and the budget-alerts switch.
 

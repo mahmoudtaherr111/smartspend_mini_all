@@ -47,5 +47,35 @@ void main() {
 
     expect(find.textContaining('IP'), findsNothing);
     expect(find.textContaining('197.32'), findsNothing);
+    expect(find.text('داخل من الموبايل ده بس'), findsOneWidget);
+    expect(find.text('اخرج من كل الأجهزة التانية'), findsNothing);
   });
+
+  testWidgets(
+    'shows count and lets user sign out all other devices in one tap',
+    (tester) async {
+      final api = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'session.listMine',
+          (_) => [_session(1), _session(2, current: true)],
+        )
+        ..answer(
+          'session.revokeOthers',
+          (_) => {'success': true, 'revoked': 1},
+        );
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(SessionsScreen.path);
+      await tester.pumpAndSettle();
+
+      expect(find.text('داخل من 2 أجهزة'), findsOneWidget);
+      await tester.tap(find.text('اخرج من كل الأجهزة التانية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اخرج من كل الأجهزة التانية').last);
+      await tester.pumpAndSettle();
+
+      expect(api.paths, contains('session.revokeOthers'));
+    },
+  );
 }

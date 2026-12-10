@@ -4,6 +4,9 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../calendar/calendar_providers.dart';
+import '../ledger/ledger_providers.dart';
+import '../stats/stats_providers.dart';
 import 'account_providers.dart';
 
 /// Screen presenting personalization onboarding questions (ACC-13).
@@ -90,7 +93,15 @@ class _OnboardingQuestionsScreenState
       await ref
           .read(accountRepositoryProvider)
           .submitOnboardingAnswer(key: key, value: answer);
-      ref.invalidate(nextPersonalQuestionProvider);
+      ref
+        ..invalidate(nextPersonalQuestionProvider)
+        ..invalidate(userProfileProvider)
+        ..invalidate(salaryDayProvider)
+        ..invalidate(currentMonthProvider)
+        ..invalidate(monthSummaryProvider)
+        ..invalidate(monthStatsProvider)
+        ..invalidate(calendarMonthStatsProvider)
+        ..invalidate(coachOverviewProvider);
       if (!mounted) return;
       await _loadNext();
     } on ApiException catch (e) {
@@ -166,7 +177,8 @@ class _OnboardingQuestionsScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _currentQuestion!['title'] as String? ??
+                    _currentQuestion!['text'] as String? ??
+                        _currentQuestion!['title'] as String? ??
                         _currentQuestion!['question'] as String? ??
                         '',
                     style: textTheme.titleLarge,

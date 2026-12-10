@@ -10,7 +10,9 @@ import '../../core/deep_links.dart';
 import '../../l10n/app_localizations.dart';
 import 'notification_providers.dart';
 
-/// Notification Inbox Screen with read/unread filtering, date grouping, and deep link navigation (NOT-01, FND-10).
+enum _InboxFilter { all, unread, admin }
+
+/// Notification Inbox Screen with read/unread/admin filtering, date grouping, timestamps, and deep link navigation.
 class NotificationInboxScreen extends ConsumerStatefulWidget {
   const NotificationInboxScreen({super.key});
 
@@ -23,7 +25,10 @@ class NotificationInboxScreen extends ConsumerStatefulWidget {
 
 class _NotificationInboxScreenState
     extends ConsumerState<NotificationInboxScreen> {
-  bool _showOnlyUnread = false;
+  _InboxFilter _filter = _InboxFilter.all;
+
+  static bool _isAdminAlert(InAppNotificationItem item) =>
+      item.actionUrl?.trim() == '/admin';
 
   String _dateGroupKey(DateTime dt, AppLocalizations l10n) {
     final now = cairoNow();
@@ -61,8 +66,14 @@ class _NotificationInboxScreenState
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final words = DateWords.of(context);
 
     final notifsAsync = ref.watch(inAppNotificationsProvider);
+    final allItems = notifsAsync.value ?? const <InAppNotificationItem>[];
+    final hasAdminAlerts = allItems.any(_isAdminAlert);
+    final effectiveFilter = !hasAdminAlerts && _filter == _InboxFilter.admin
+        ? _InboxFilter.all
+        : _filter;
 
     return Scaffold(
       appBar: AppBar(
@@ -82,20 +93,34 @@ class _NotificationInboxScreenState
               horizontal: SmartSpendSpacing.screen,
               vertical: SmartSpendSpacing.sm,
             ),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: Text(l10n.notificationsFilterAll),
-                  selected: !_showOnlyUnread,
-                  onSelected: (val) => setState(() => _showOnlyUnread = !val),
-                ),
-                const SizedBox(width: SmartSpendSpacing.sm),
-                ChoiceChip(
-                  label: Text(l10n.notificationsFilterUnread),
-                  selected: _showOnlyUnread,
-                  onSelected: (val) => setState(() => _showOnlyUnread = val),
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: Text(l10n.notificationsFilterAll),
+                    selected: effectiveFilter == _InboxFilter.all,
+                    onSelected: (_) =>
+                        setState(() => _filter = _InboxFilter.all),
+                  ),
+                  const SizedBox(width: SmartSpendSpacing.sm),
+                  ChoiceChip(
+                    label: Text(l10n.notificationsFilterUnread),
+                    selected: effectiveFilter == _InboxFilter.unread,
+                    onSelected: (_) =>
+                        setState(() => _filter = _InboxFilter.unread),
+                  ),
+                  if (hasAdminAlerts) ...[
+                    const SizedBox(width: SmartSpendSpacing.sm),
+                    ChoiceChip(
+                      label: Text(l10n.notificationsFilterAdmin),
+                      selected: effectiveFilter == _InboxFilter.admin,
+                      onSelected: (_) =>
+                          setState(() => _filter = _InboxFilter.admin),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -109,9 +134,12 @@ class _NotificationInboxScreenState
                 ),
               ),
               data: (items) {
-                final filtered = _showOnlyUnread
-                    ? items.where((item) => !item.isRead).toList()
-                    : items;
+                final filtered = switch (effectiveFilter) {
+                  _InboxFilter.all => items,
+                  _InboxFilter.unread =>
+                    items.where((item) => !item.isRead).toList(),
+                  _InboxFilter.admin => items.where(_isAdminAlert).toList(),
+                };
 
                 if (filtered.isEmpty) {
                   return Center(
@@ -135,7 +163,6 @@ class _NotificationInboxScreenState
                   );
                 }
 
-                // Group by date
                 final groups = <String, List<InAppNotificationItem>>{};
                 for (final item in filtered) {
                   final group = _dateGroupKey(item.createdAt, l10n);
@@ -182,36 +209,87 @@ class _NotificationInboxScreenState
                                   const Divider(height: 1),
                               itemBuilder: (ctx, i) {
                                 final item = groupItems[i];
+                                final isAdmin = _isAdminAlert(item);
                                 final targetRoute = resolveAppRoute(
                                   item.actionUrl,
                                 );
+                                final clockLabel = words.clock(
+                                  item.createdAt.toLocal(),
+                                );
+
                                 return ListTile(
                                   onTap: () => _handleTap(item),
-                                  leading: Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: item.isRead
-                                          ? Colors.transparent
-                                          : colors.accent,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    item.title,
-                                    style: item.isRead
-                                        ? textTheme.bodyMedium
-                                        : textTheme.titleSmall,
+                                  leading: isAdmin
+                                      ? Icon(
+                                          Icons.admin_panel_settings_outlined,
+                                          size: 20,
+                                          color: item.isRead
+                                              ? colors.mutedForeground
+                                              : colors.warning,
+                                        )
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: SmartSpendSpacing.xs,
+                                          ),
+                                          child: Container(
+                                            width: 10,
+                                            height: 10,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: item.isRead
+                                                  ? Colors.transparent
+                                                  : colors.accent,
+                                            ),
+                                          ),
+                                        ),
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.title,
+                                          style: item.isRead
+                                              ? textTheme.bodyMedium
+                                              : textTheme.titleSmall,
+                                        ),
+                                      ),
+                                      const SizedBox(
+                                        width: SmartSpendSpacing.xs,
+                                      ),
+                                      Text(
+                                        clockLabel,
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: colors.mutedForeground,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   subtitle: Padding(
                                     padding: const EdgeInsets.only(
                                       top: SmartSpendSpacing.xs,
                                     ),
-                                    child: Text(
-                                      item.body,
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.mutedForeground,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.body,
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: colors.mutedForeground,
+                                          ),
+                                        ),
+                                        if (isAdmin) ...[
+                                          const SizedBox(
+                                            height: SmartSpendSpacing.xs,
+                                          ),
+                                          Text(
+                                            l10n.notificationsAdminBadge,
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: colors.warning,
+                                                ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                   trailing: targetRoute != null
