@@ -38,7 +38,8 @@ export function factMetric(text: string): FactMetric | undefined {
   const nouns: Array<[FactMetric, RegExp]> = [
     ["spending", /مصروف|مصاريف|صرفت|اجمالي الصرف/],
     ["income", /مرتب|راتب|دخل|قبضت/],
-    ["balance", /رصيد|ارصده|ارصدة|معاك|معايا/],
+    // "معاك" is a balance ("فاضل معاك ألف"), but not after a verb of reaching a sum: "عملت معاكي 265" is the spending.
+    ["balance", /رصيد|ارصده|ارصدة|(?<!(?:عملت|عملو|جت|جات|طلعت|كلفت|وصلت|خلصت|بقت|بقى)\s)معا(?:ك|يا)/],
     ["debt", /ديون|دين|سلف|مديون/],
     ["budget", /ميزاني/],
     ["goal", /هدف|اهداف/],

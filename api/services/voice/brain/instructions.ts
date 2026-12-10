@@ -117,6 +117,7 @@ ${input.snapshot.text}`;
 
 /** Every tool answer of the request is in and the model has said nothing for a while. */
 export const REPLY_NUDGE = "(ملاحظة من التطبيق: نتايج الأدوات وصلتك. قول للمستخدم الإجابة دلوقتي في جملة أو اتنين.)";
+export const TURN_NUDGE = "(ملاحظة من التطبيق: المستخدم خلص كلامه ومستني ردك. رد عليه دلوقتي في جملة أو اتنين، ولو رفض حاجة كنت عارضها الغيها وقوله إنها اتلغت.)";
 
 /** The first user-turn note: open the call, or continue it after a reconnect without greeting again. */
 export function openingNote(resumed: boolean, recent: TranscriptLine[]): string {

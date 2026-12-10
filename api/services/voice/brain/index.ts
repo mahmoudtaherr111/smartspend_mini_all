@@ -21,7 +21,7 @@ import {
 } from "./claims";
 import { DraftBook } from "./drafts";
 import { FactLedger } from "./facts";
-import { buildInstruction, openingNote, REPLY_NUDGE } from "./instructions";
+import { buildInstruction, openingNote, REPLY_NUDGE, TURN_NUDGE } from "./instructions";
 import { markAsked } from "./profile-questions";
 import { loadCallSnapshot } from "./snapshot";
 import { analyzeTool } from "./tools/analyze";
@@ -171,7 +171,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
     openingNote,
 
-    replyNudge: () => REPLY_NUDGE,
+    replyNudge: (after) => (after === "turn" ? TURN_NUDGE : REPLY_NUDGE),
 
     appNote(text) {
       const inner = text

@@ -300,6 +300,19 @@ describe("a call's turns", () => {
     await app.waitFor("ended");
   });
 
+  it("tells a model that does not answer the user's turn at all to answer it", async () => {
+    const { app, live } = await startCall();
+    // gemini-4-live may choose to stay silent on a turn («لا الغي»): no tool, no audio.
+    app.send({ type: "text", text: "لا الغي" });
+    await live.waitFor(
+      (m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[answer now]",
+      2_000,
+    );
+    expect(incidents).toContain("no_reply_after_turn");
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
   it("tells the model a read answers the request the user replaced while it ran", async () => {
     tools = {
       read_balance: {

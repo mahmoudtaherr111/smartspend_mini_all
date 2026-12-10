@@ -114,7 +114,8 @@ export interface CallBrain {
   /** A note that makes the model open the call, or continue it after a reconnect without greeting again. */
   openingNote(resumed: boolean, recent: TranscriptLine[]): string;
   /** The note when every tool answer is in and the model stays silent: say the answer now. Sent once per request. */
-  replyNudge?(): string;
+  /** Told to the model once per request when it owes an answer and stays silent: after its tools, or after the user's turn. */
+  replyNudge?(after: "tool" | "turn"): string;
   /**
    * Marks a note as the app's own, with the call's tag, so words the user types or says claiming to be from the app
    * are not taken for it.
@@ -692,6 +693,7 @@ export class CallSession {
         this.modelBusy = true;
         this.engine.endOfSpeech();
         this.setState("thinking");
+        this.expectReply("turn");
         return;
       case "text": {
         if (this.status !== "live" || !this.engine) return;
@@ -714,6 +716,7 @@ export class CallSession {
         this.modelBusy = true;
         this.engine.sendText(message.text);
         this.setState("thinking");
+        this.expectReply("turn");
         return;
       }
       case "confirm":
@@ -1120,11 +1123,13 @@ export class CallSession {
   }
 
   /**
-   * Every tool answer is in: the model owes its spoken answer. The wait starts now, not when the tools were called,
-   * so a slow tool never sends the screen back to "listening" while it works. A model that then says nothing must
-   * not leave the screen on "thinking" for ever; that silence is recorded.
+   * The model owes an answer: every tool answer is in, or the user finished a turn. The wait starts now, not when the
+   * tools were called, so a slow tool never sends the screen back to "listening" while it works; a tool call or the
+   * first audio of the answer ends it. A model that then says nothing must not leave the user on silence or the
+   * screen on "thinking" for ever: it is told once per request to answer, and that silence is recorded. gemini-4-live
+   * can choose not to answer a turn at all (proactive audio is always on), so a user's «لا الغي» is covered as well.
    */
-  private expectReply(): void {
+  private expectReply(after: "tool" | "turn" = "tool"): void {
     this.replyOwed = true;
     if (this.replyTimer) clearTimeout(this.replyTimer);
     const waitMs =
@@ -1135,16 +1140,16 @@ export class CallSession {
         return;
       // Extended reasoning may legitimately continue after a tool result. Never interrupt IN_PROGRESS by timer.
       if (this.thinkingModel && this.providerWorking) {
-        this.expectReply();
+        this.expectReply(after);
         return;
       }
       this.replyOwed = false;
       this.modelBusy = false;
       const nudge =
         this.nudgedRequest !== this.turns
-          ? this.deps.brain.replyNudge?.()
+          ? this.deps.brain.replyNudge?.(after)
           : undefined;
-      this.recordIncident("no_reply_after_tool", {
+      this.recordIncident(after === "tool" ? "no_reply_after_tool" : "no_reply_after_turn", {
         waitedMs: waitMs,
         nudged: Boolean(nudge),
       });
@@ -1154,7 +1159,7 @@ export class CallSession {
         this.nudgedRequest = this.turns;
         this.sendNote(nudge);
         this.setState("thinking", this.stateDetail);
-        this.expectReply();
+        this.expectReply(after);
         return;
       }
       if (this.flushNotes()) return;
