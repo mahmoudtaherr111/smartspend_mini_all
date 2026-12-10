@@ -106,6 +106,53 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_daily_cost_cap_usd_pro", default: "0.50" },
   { key: "voice_daily_cost_cap_usd_ultra", default: "1.50" },
 
+  // ── Market data for the voice advisor (api/services/market, decision 0072): facts with source and time, never advice ──
+  { key: "market_enabled_gold", default: "true" },
+  { key: "market_enabled_fx", default: "true" },
+  { key: "market_enabled_certificates", default: "true" },
+  { key: "market_enabled_egx", default: "true" },
+  { key: "market_enabled_search", default: "true" },
+  // Minutes a looked-up answer is kept for everyone before it is looked up again.
+  { key: "market_ttl_gold_minutes", default: "20" },
+  { key: "market_ttl_fx_minutes", default: "60" },
+  { key: "market_ttl_certificates_minutes", default: "1440" },
+  { key: "market_ttl_egx_minutes", default: "15" },
+  { key: "market_ttl_search_minutes", default: "60" },
+  // The text model with Google Search that looks prices up; when it is out of quota or overloaded the next model of the
+  // shared chain answers. The keys are tried in the fixed order of text-model work (ai_api_key_3, then _2, then
+  // ai_api_key), moving to the next key only when one is refused (401/403), never on a quota (429).
+  { key: "market_model", default: "gemini-3.5-flash-lite" },
+  { key: "market_lookup_timeout_ms", default: "6000" },
+  { key: "market_lookup_deadline_ms", default: "10000" },
+  // JSON { "usd": [min, max], ... }: the believable range of each value; a number outside it is a misreading.
+  { key: "market_bounds", default: "" },
+  { key: "market_gold_parity_tolerance_pct", default: "20" },
+  { key: "market_fx_tolerance_pct", default: "8" },
+  // A grounded number must appear in the line the model quotes from the page.
+  { key: "market_require_evidence", default: "true" },
+  // When Google Search is refused: answer with a computed, labelled reference price (gold from the world price and the
+  // exchange rate, a currency's mid-market rate), or with nothing.
+  { key: "market_gold_parity_fallback", default: "true" },
+  { key: "market_fx_reference_fallback", default: "true" },
+  // Lookups a model answers (a cache hit is free): per user a Cairo day, per call, and for everyone a day (0 = none).
+  { key: "market_user_daily_lookups", default: "40" },
+  { key: "market_call_lookups", default: "8" },
+  { key: "market_global_daily_lookups", default: "500" },
+  { key: "market_search_user_daily", default: "10" },
+  { key: "market_search_call", default: "3" },
+  // USD one Google Search query is counted at (the provider's published price per query), on top of the tokens.
+  { key: "market_search_fee_usd", default: "0.014" },
+  // Seconds a refused search is not asked again (free key out of quota), and a failed lookup is not repeated.
+  { key: "market_grounding_backoff_seconds", default: "300" },
+  { key: "market_failure_cooldown_seconds", default: "90" },
+  // The search's sites (one per line or comma) and topics; empty keeps the built-in lists (contracts/market.ts).
+  { key: "market_search_domains", default: "" },
+  { key: "market_search_topics", default: "" },
+  // Certificates and deposits the admin keeps: JSON { "updatedAt": "YYYY-MM-DD", "rows": [...] } (contracts/market.ts),
+  // used as is while updatedAt is at most this many days old.
+  { key: "market_certificates_table", default: "" },
+  { key: "market_certificates_fresh_days", default: "7" },
+
   // ── Legacy model selectors (reports + ultra fallback) ──
   {
     key: "ai_model_free",

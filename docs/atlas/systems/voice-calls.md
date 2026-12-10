@@ -23,6 +23,7 @@ flowchart LR
     ws__api_voice_v2["WebSocket /api/voice/v2"]
   end
   subgraph g_modules["Code modules"]
+    mod_market_data["Market data"]
     mod_voice["Voice"]
     mod_web_voice_call["Live voice call UI"]
   end
@@ -41,7 +42,9 @@ flowchart LR
     tbl_voice_usage[("voice_usage")]
   end
   ext_capacitor{{"Capacitor native shell"}}
+  ext_exchange_rates{{"ExchangeRate-API (reference exchange rates)"}}
   ext_gemini{{"Google Gemini API"}}
+  ext_gold_api{{"gold-api.com (world gold price)"}}
   sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
@@ -50,6 +53,11 @@ flowchart LR
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
   job_voice_call_memory --> mod_voice
+  mod_market_data --> ext_exchange_rates
+  mod_market_data --> ext_gemini
+  mod_market_data --> ext_gold_api
+  mod_market_data --> sys_ai_platform
+  mod_market_data --> sys_platform
   mod_voice --> ext_gemini
   mod_voice --> sys_ai_center
   mod_voice --> sys_ai_platform
@@ -84,6 +92,7 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
+| `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
 | `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 39 |
 | `web-voice-call` — Live voice call UI | The live voice call in the app. The call: a store any screen can start the call from (src/lib/voice/call-store.ts), which keeps it running across pages; microphone capture filtered down to 16 kHz with speech detection that sends audio only while the user speaks; the /api/voice/v2 socket client that resumes a dropped call; playback of the assistant's voice; and the call screen with its cards, the Home button and the AI Center tab (src/components/voice). | 13 |
 
@@ -127,7 +136,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | System | Kind | Modules |
 | --- | --- | --- |
 | Capacitor native shell | native-runtime | `web-voice-call` |
-| Google Gemini API | ai-provider | `voice` |
+| ExchangeRate-API (reference exchange rates) | market-data | `market-data` |
+| Google Gemini API | ai-provider | `market-data`, `voice` |
+| gold-api.com (world gold price) | market-data | `market-data` |
 
 ## Other systems
 
@@ -139,19 +150,33 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | yes | `api/services/voice/gateway/index.ts`, `api/services/voice/text-model.ts` |
+| `GEMINI_API_KEY` | yes | `api/services/market/grounded-model.ts`, `api/services/voice/gateway/index.ts`, `api/services/voice/text-model.ts` |
 | `BASE_URL` | frontend | `src/lib/voice/audio-io.ts` |
 
 ## Source its explanation describes
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>57 files and declarations</summary>
+<details><summary>71 files and declarations</summary>
 
 - `api/boot.ts#job:voice-call-memory`
 - `api/boot.ts#ws:/api/voice/v2`
 - `api/server.ts#ws:/api/voice/v2`
 - `api/services/entitlements/voice.ts`
+- `api/services/market/certificates.ts`
+- `api/services/market/config.ts`
+- `api/services/market/egx.ts`
+- `api/services/market/fx.ts`
+- `api/services/market/gold.ts`
+- `api/services/market/grounded-lookup.ts`
+- `api/services/market/grounded-model.ts`
+- `api/services/market/index.ts`
+- `api/services/market/reference-sources.ts`
+- `api/services/market/search.ts`
+- `api/services/market/serve.ts`
+- `api/services/market/shared-state.ts`
+- `api/services/market/test-kit.ts`
+- `api/services/market/types.ts`
 - `api/services/voice/admin-stats.ts`
 - `api/services/voice/app-calls.ts`
 - `api/services/voice/brain/claims.ts`

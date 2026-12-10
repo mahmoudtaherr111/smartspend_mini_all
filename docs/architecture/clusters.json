@@ -173,6 +173,16 @@
       ]
     },
     {
+      "id": "market-data",
+      "title": "Market data",
+      "description": "The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table.",
+      "paths": [
+        "api/services/market/**",
+        "contracts/market.ts",
+        "scripts/voice-lab/market-smoke.ts"
+      ]
+    },
+    {
       "id": "ai-providers",
       "title": "AI provider access",
       "description": "Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the rest over the OpenAI shape), the provider registry, model name mapping, routing and fallback chains in the order the admin set, prompt caching at each provider (a Gemini context cache, Claude and GPT-5.6 cache marks, an OpenAI cache key) once a prompt is busy enough to pay for it, what each call cost and its row in the AI cost ledger, and the sealing of the provider keys saved in the admin console, which move to a new secret on their own.",

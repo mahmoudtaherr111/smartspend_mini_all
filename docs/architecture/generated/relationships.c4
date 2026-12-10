@@ -597,6 +597,13 @@ model {
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.users
+  smartspend.api.modules.market-data -[imports]-> smartspend.api.modules.ai-governance
+  smartspend.api.modules.market-data -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.market-data -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.market-data -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.market-data -[uses]-> exchange-rates
+  smartspend.api.modules.market-data -[uses]-> gemini
+  smartspend.api.modules.market-data -[uses]-> gold-api
   smartspend.api.modules.notifications -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.notifications -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.notifications -[imports]-> smartspend.shared.contracts

@@ -198,6 +198,14 @@ Checked against the code; each one names where it lives.
 ## Voice capacity settings
 The settings registry defines `voice_standard_input_tpm`, `voice_standard_reserved_tpm`, `voice_ultra_input_tpm` and `voice_ultra_reserved_tpm`. Admission reads them through the shared settings accessor, combines them with per-model seat caps, and reserves 20% headroom. Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
 
+## Market data settings
+The registry defines the `market_*` settings of the market data service (`api/services/market`, decision 0072): a
+switch and a cache lifetime in minutes per kind (`market_enabled_*`, `market_ttl_*_minutes`), the model with Google
+Search (`market_model`), sanity bounds as JSON (`market_bounds`, merged over the defaults in `contracts/market.ts`),
+the lookup quotas and the per-query search fee, the backoff after a refused search, the search sites and topics, and
+the certificates table as JSON (`market_certificates_table`). The service reads them through `getSystemSettings()`
+with its own defaults for a blank or malformed value; the plans page has a "السوق" tab that edits them.
+
 ## Related systems
 - [Accounts, sign-in and security](accounts.md): sessions, the principal cache and the auth version.
 - [Admin console, support and growth tools](admin.md): the settings screen and the error log.
