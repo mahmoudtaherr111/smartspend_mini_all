@@ -9,10 +9,14 @@
  * (`guard.ts`); this file only makes it well-formed.
  *
  * Output tokens cost several times what input tokens do, so the reply is as short as it can be
- * read: one- and two-letter keys, a field left out when it has nothing to say, and `q` left out
- * (or "*") when the event is the whole sentence. No field is nullable, which Gemini's response
- * schema, OpenAI-style JSON Schema and Anthropic's output format do not agree on. The parser
- * also reads the long names, so a model that spells a key out is still understood.
+ * read: one- and two-letter keys, and an optional field left out when it has nothing to say.
+ * The fields the guard and the policy decide on are required, each with its own "nothing" value:
+ * the quote (`q`, "*" when the event is the whole sentence), the person (`p`, `pr`, `pl`) and the
+ * doubt (`db`, "none" when sure). Models left optional `q` and `db` out even where the sentence
+ * needed them (decision 0070). No field is nullable, which Gemini's
+ * response schema, OpenAI-style JSON Schema and Anthropic's output format do not agree on. The parser
+ * also reads the long names and a missing field, so a model that spells a key out or drops one is
+ * still understood.
  *
  * Why: docs/decisions/0052-understanding-engine.md.
  */
@@ -22,7 +26,7 @@ import { arabicIndicToAscii } from "../arabic-number-parser";
 import type { StructuredSchema } from "../llm-router";
 
 /** Bump when the reply's shape or the meaning of a field changes; stored with every reading. */
-export const READING_CONTRACT_VERSION = "3";
+export const READING_CONTRACT_VERSION = "4";
 
 export const FLOWS = ["out", "in"] as const;
 export type Flow = (typeof FLOWS)[number];
@@ -119,7 +123,7 @@ export const READING_SCHEMA: StructuredSchema = {
           d: STRING(),
           db: ENUM(DOUBTS),
         },
-        required: ["a", "k", "f", "c", "s", "p", "pr", "pl"],
+        required: ["q", "a", "k", "f", "c", "s", "p", "pr", "pl", "db"],
       },
     },
     x: {

@@ -38,13 +38,14 @@ accept a setting to switch back to it.
 The [engine design](../decisions/0052-understanding-engine.md) uses a model to read the sentence and code to verify
 the reading. The accounting movement and the spending purpose are independent fields.
 
-- `api/lib/understanding/contract.ts`: the reply a model returns for one sentence (`READING_SCHEMA`: short keys, a
-  field left out when it has nothing to say and no quote when the event is the whole sentence, since output tokens
-  cost the most) and
+- `api/lib/understanding/contract.ts`: the reply a model returns for one sentence (`READING_SCHEMA`: short keys, and
+  an optional field left out when it has nothing to say, since output tokens cost the most; the quote, the person and
+  the doubt are required with their "nothing" values, `q` "*" for an event that is the whole sentence and `db` "none",
+  because models left them out where they were needed, [decision 0070](../decisions/0070-the-reading-always-says-its-quote-and-doubt.md)) and
   `parseReply`, which turns any reply into a well-formed `Reading` or null. A reply with several events and no quotes
-  (Gemini 3.1 Flash Lite began leaving them out in December 2026) has each event's clause cut from the sentence between
-  its written amounts at a «و» or a comma (`clausesByAmount`); when that cut is not certain the quotes stay the whole
-  sentence and the guard asks. Each event carries the person's own
+  (a provider that ignores the schema, as Gemini Flash Lite did before quotes were required) has each event's clause
+  cut from the sentence between its written amounts at a «و» or a comma (`clausesByAmount`); when that cut is not
+  certain the quotes stay the whole sentence and the guard asks. Each event carries the person's own
   words, the amount, the ledger kind and flow (`contracts/ledger-movement.ts`), a category and subcategory id of
   taxonomy v2 (`contracts/taxonomy.ts`), the person, role and relation, a reference to a commitment and a wallet, a
   date and the model's own doubt.
@@ -139,6 +140,10 @@ Checked against the code; each one names where it lives.
    The website has no receipt capture. (People a recording names become contacts
    when the entry is saved, as for typed text; voice seconds are counted per Cairo calendar month, `voiceMonth` in
    `api/services/entitlements/voice.ts`.)
+3. **Gap.** A doubt that only meaning reveals is still often not raised: on 2026-12-10 Gemini 3.5 Flash-Lite set no
+   doubt on «حاسبت على القعدة 400» or «اديت يوسف 50 مصروف» (development set) with prompt 11, and such an event is saved
+   when auto-save is on. The guard checks numbers, words and references, not whether a place or a name allows two
+   purposes (`api/lib/understanding/guard.ts`); the prompt's rule 10 and its two examples are the only defence.
 
 ## Related systems
 - [Money](money.md): lists, statistics, wallets, budgets, and the rollups these saves feed.
@@ -159,7 +164,7 @@ parse/save flow again. Lists can opt into fee grouping; existing clients retain 
 text/voice classification decisions or the explicit review of manually entered drafts.
 
 On a fresh configuration, recording starts in review mode. Automated saving requires an explicit understanding_auto_save=true. The evaluation harness enables that policy for measurement. Under the understanding engine, amount evidence belongs to the quoted event. Unit prices, totals, contradicted dates, dropped events, repaired subcategories and incomplete personal context can require review. An explicitly foreign-currency reading asks for a restatement in Egyptian pounds before producing ledger items. The authenticated taxonomy.get query returns the versioned purpose labels. Flutter review receives these labels alongside the filing used by the ledger, the direction, date and reasons for review. Typed retries and transcribed voice drafts use the outbox.
-The reading schema requires the person, their role and stated relationship, with empty values when nobody was named. A proposed name missing from the sentence requires review. Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment.
+The reading schema requires the person, their role and stated relationship, with empty values when nobody was named, and every event's quote and doubt. The prompt's examples are written with every required key, and a test holds the examples, the keys the prompt marks (always) and the schema's required list together. A proposed name missing from the sentence requires review. Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment.
 
 ### Choosing a spending purpose
 

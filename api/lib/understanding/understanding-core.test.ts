@@ -8,7 +8,7 @@ import { CATEGORIES } from "../../../contracts/categories";
 import { MOVEMENT_KINDS } from "../../../contracts/ledger-movement";
 import { TAXONOMY, categoryAllowsKind, categoryOfMovementKind } from "../../../contracts/taxonomy";
 import { storedFiling, storedShape } from "./bridge";
-import { clausesByAmount, parseReply, toAmount, extractJson, type ReadEvent, type Reading } from "./contract";
+import { clausesByAmount, parseReply, READING_SCHEMA, toAmount, extractJson, type ReadEvent, type Reading } from "./contract";
 import { guardReading, type GuardContext } from "./guard";
 import { numberMentions, quoteIsFromText, sourceOfAmount } from "./numbers";
 import { decide, DEFAULT_POLICY, type PolicyFacts } from "./policy";
@@ -582,6 +582,20 @@ describe("the prompt", () => {
         expect(structural, `${sentence} / ${item.quote}`).toEqual([]);
       }
     }
+  });
+
+  it("writes every key the schema requires in its examples, and marks exactly those keys (always)", () => {
+    const system = buildSystemPrompt();
+    const eventSchema = (READING_SCHEMA.properties as Record<string, { items: { required: string[] } }>).e.items;
+    const required = eventSchema.required;
+    for (const [, sentence, json] of system.matchAll(/SENTENCE: «(.+?)»\n(\{.+\})/g)) {
+      for (const event of (JSON.parse(json) as { e: Array<Record<string, unknown>> }).e) {
+        for (const key of required) expect(event, `${sentence} / ${key}`).toHaveProperty(key);
+      }
+    }
+    // The "- a (always)", "- k and f (always)", "- p, pr, pl (always)" lines of the event's keys.
+    const marked = [...system.matchAll(/^- ([a-z, ]+?) \(always\)/gm)].flatMap((match) => match[1].split(/,\s*|\s+and\s+/));
+    expect(new Set(marked)).toEqual(new Set(required));
   });
 
   it("fences the sentence so it cannot pose as context or close its own quotes", () => {

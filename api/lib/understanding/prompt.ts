@@ -18,7 +18,7 @@ import { TAXONOMY, TAXONOMY_VERSION, type TaxonomyCategory } from "../../../cont
 import { foldForMatch } from "./numbers";
 
 /** Bump on any change to the instructions or examples; stored with every reading. */
-export const PROMPT_VERSION = "10";
+export const PROMPT_VERSION = "11";
 
 export interface PromptPerson {
   name: string;
@@ -202,6 +202,35 @@ const EXAMPLES: Array<{ context?: string; sentence: string; reply: unknown }> = 
     sentence: "هو أنا صرفت كام على الأكل الأسبوع ده؟",
     reply: { events: [], ignored: [{ quote: "هو أنا صرفت كام على الأكل الأسبوع ده؟", why: "question" }], numbers: [], ask: "", ask_about: "none" },
   },
+  // The doubt the guard cannot see: the place or the word allows more than one purpose (rule 10).
+  {
+    sentence: "دفعت 300 في المول",
+    reply: {
+      events: [
+        { quote: "دفعت 300 في المول", amount: 300, kind: "spending", flow: "out", category: "shopping", sub: "other", what: "المول", person: "", person_role: "none", person_relation: "", commitment: "", installments: 0, wallet: "", date: "", doubt: "category" },
+      ],
+      ignored: [], numbers: [], ask: "", ask_about: "none",
+    },
+  },
+  {
+    sentence: "جبت حاجات من الصيدلية ب 250",
+    reply: {
+      events: [
+        { quote: "جبت حاجات من الصيدلية ب 250", amount: 250, kind: "spending", flow: "out", category: "health", sub: "pharmacy", what: "حاجات من الصيدلية", person: "", person_role: "none", person_relation: "", commitment: "", installments: 0, wallet: "", date: "", doubt: "category" },
+      ],
+      ignored: [], numbers: [], ask: "", ask_about: "none",
+    },
+  },
+  // Beside «بعت لسامح 800»: family with no purpose is family support (rule 4), and the rail is never the category.
+  {
+    sentence: "بعت لأختي 1000 على انستاباي",
+    reply: {
+      events: [
+        { quote: "بعت لأختي 1000 على انستاباي", amount: 1000, kind: "spending", flow: "out", category: "family_support", sub: "relatives", what: "فلوس لأختي", person: "أختي", person_role: "to", person_relation: "أخت", commitment: "", installments: 0, wallet: "", date: "", doubt: "none" },
+      ],
+      ignored: [], numbers: [], ask: "", ask_about: "none",
+    },
+  },
 ];
 
 interface LongEvent {
@@ -217,23 +246,23 @@ interface LongReply {
 }
 
 /**
- * An example as a model should write it (`contract.ts`): short keys, nothing empty, and no quote when the event is
- * the whole sentence. The examples above are kept with full names so they can be read.
+ * An example as a model should write it (`contract.ts`): short keys, every required key with its "nothing" value
+ * (`q` "*" when the event is the whole sentence, `p` "", `pr` "none", `pl` "", `db` "none"), and any other key left
+ * out when empty. The examples above are kept with full names so they can be read.
  */
 function shortReply(reply: unknown, sentence: string): Record<string, unknown> {
   const long = reply as LongReply;
   const alone = long.events.length === 1 && long.ignored.length === 0;
   const out: Record<string, unknown> = {
     e: long.events.map((event) => ({
-      ...(alone && event.quote === sentence ? {} : { q: event.quote }),
+      q: alone && event.quote === sentence ? "*" : event.quote,
       a: event.amount, k: event.kind, f: event.flow, c: event.category, s: event.sub,
       ...(event.what ? { w: event.what } : {}),
-      ...(event.person ? { p: event.person, pr: event.person_role } : {}),
-      ...(event.person_relation ? { pl: event.person_relation } : {}),
+      p: event.person, pr: event.person ? event.person_role : "none", pl: event.person ? event.person_relation : "",
       ...(event.commitment ? { cm: event.commitment, i: event.installments } : {}),
       ...(event.wallet ? { wl: event.wallet } : {}),
       ...(event.date ? { d: event.date } : {}),
-      ...(event.doubt !== "none" ? { db: event.doubt } : {}),
+      db: event.doubt,
     })),
   };
   if (long.ignored.length) out.x = long.ignored.map((item) => ({ q: item.quote, y: item.why }));
@@ -262,7 +291,7 @@ export function buildSystemPrompt(detail: PromptDetail = "full"): string {
   const prompt = `You read what a person in Egypt typed or dictated about their money, in Egyptian Arabic (sometimes Franco-Arabic or English, sometimes a noisy speech-to-text transcript), and return the finished money events in it as JSON. You do not chat, advise or explain.
 
 # What to return
-One JSON object. Keys are short on purpose; leave a key out when it has nothing to say.
+One JSON object. Keys are short on purpose. A key marked (always) is always written, with its "nothing" value when it has nothing to say; leave any other key out when it has nothing to say.
 {"e":[events],"x":[clauses set aside],"n":[numbers that are not money],"ask":"…","about":"…"}. "e" is always present (it may be []).
 
 An event is money that ALREADY moved. Its keys:
@@ -277,12 +306,12 @@ An event is money that ALREADY moved. Its keys:
   personal_transfer: money to or from a person outside the family with no reason said.
 - c and s (always): category and subcategory ids from the taxonomy below; s must belong to c; use "other" when no subcategory fits. Movement categories are tied to their kinds.
 - w: two to five of the person's words naming the thing.
-- q: the person's own words for this event, copied from the sentence exactly as written. Leave q out when the sentence is this one event; write it only when the sentence holds more than one event or a clause set aside.
-- p, pr, pl (always present): copy the named person or family reference from the sentence even if they are absent from CONTACTS. Use p="", pr="none", pl="" when the event names nobody. Use pl="" for a named person whose relationship was not stated. Preserve the person as spoken («ماما», «ابني يوسف»; «السباك» is NOT a person, it is a service); their role pr: to (paid or given to), from (received from), for (bought or paid on their behalf), with; and pl, what they are to the user when the sentence says it, as one word («ابني» = ابن, «ماما» = أم, «صاحبي» = صاحب, «جاري» = جار, «المدام» = زوجة).
+- q (always): the person's own words for this event, copied from the sentence exactly as written. Write "*" only when the sentence is this one event and nothing else; when it holds more than one event or a clause set aside, every event's q is its own words.
+- p, pr, pl (always): copy the named person or family reference from the sentence even if they are absent from PEOPLE. Use p="", pr="none", pl="" when the event names nobody. Use pl="" for a named person whose relationship was not stated. Preserve the person as spoken («ماما», «ابني يوسف»; «السباك» is NOT a person, it is a service); their role pr: to (paid or given to), from (received from), for (bought or paid on their behalf), with; and pl, what they are to the user when the sentence says it, as one word («ابني» = ابن, «ماما» = أم, «صاحبي» = صاحب, «جاري» = جار, «المدام» = زوجة).
 - cm and i: when the event pays one of the COMMITMENTS listed in the context, its reference (c1, c2…) and how many instalments it pays (1 unless the sentence says more). Never invent a reference.
 - wl: when the sentence says which of the listed WALLETS the money came from or went to, its reference.
 - d: YYYY-MM-DD only when the sentence says a day other than today («امبارح», «أول امبارح», «يوم 5», «الجمعة اللي فاتت»), worked out from TODAY in the context. When it names a past time without a day («الشهر اللي فات», «من كام يوم», «الأسبوع اللي فات»), leave d out and set db to "date".
-- db: leave out when you are sure. Otherwise the ONE thing you are least sure of: amount, flow, kind, category, purpose (what the money was for is not said), person, commitment, date, split (how amounts divide between events). Raising a doubt is always better than guessing: the person will be shown the event to confirm.
+- db (always): "none" when you are sure. Otherwise the ONE thing you are least sure of: amount, flow, kind, category, purpose (what the money was for is not said), person, commitment, date, split (how amounts divide between events). Raising a doubt is always better than guessing: the person will be shown the event to confirm.
 
 x: clauses that mention money but are not finished events, each {"q": the clause, "y": why}: negated (did not happen, cancelled), planned (will or wants to), question, chatter, instruction (telling the app what to do), already_counted.
 n: every number in the sentence that is NOT an event's amount, each {"t": the number as written, "r": its role}: quantity, date, time, label (a bus line, a model, a street, a corrected-away price), name (part of a name: «مستشفى 57357»), phone, percent, count (number of instalments, months, people), total (a stated total of amounts you listed separately), unit_price.
