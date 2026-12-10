@@ -2,12 +2,46 @@
 /// api/services/voice/gateway/start-call.ts). The field names are the server's; a call's id is a string (`vc_...`).
 library;
 
+/// What the server says a voice sounds like (`voices[].gender`). Anything else it may add later reads as neutral.
+enum VoiceGender {
+  female,
+  male,
+  neutral;
+
+  static VoiceGender parse(Object? raw) => switch (raw) {
+    'female' => VoiceGender.female,
+    'male' => VoiceGender.male,
+    _ => VoiceGender.neutral,
+  };
+}
+
 /// One voice the person may pick, with the Arabic label the server gives it.
 final class VoiceChoice {
-  const VoiceChoice({required this.id, required this.label});
+  const VoiceChoice({
+    required this.id,
+    required this.label,
+    this.gender = VoiceGender.neutral,
+  });
 
   final String id;
   final String label;
+  final VoiceGender gender;
+}
+
+/// The voice a call starts with: the one the person chose last when the admin still offers it, else the server's
+/// default, else the first on the list. Null when no voice is offered, and the server then picks its own.
+VoiceChoice? preselectedVoice(
+  List<VoiceChoice> offered, {
+  String? remembered,
+  String? serverDefault,
+}) {
+  for (final wanted in [remembered, serverDefault]) {
+    if (wanted == null) continue;
+    for (final voice in offered) {
+      if (voice.id == wanted) return voice;
+    }
+  }
+  return offered.isEmpty ? null : offered.first;
 }
 
 /// `voice.eligibility`: whether the call shows at all, and what the plan allows.
@@ -37,6 +71,7 @@ final class VoiceEligibility {
               VoiceChoice(
                 id: voice['id']! as String,
                 label: (voice['label'] as String?) ?? '',
+                gender: VoiceGender.parse(voice['gender']),
               ),
       ],
       defaultVoice: json['defaultVoice'] as String?,

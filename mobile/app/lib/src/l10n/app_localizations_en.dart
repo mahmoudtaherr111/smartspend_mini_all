@@ -6904,6 +6904,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'The microphone is on during the call so Smart can hear you and answer by voice. The audio is processed during the call only and is not saved.';
 
   @override
+  String get callVoiceTitle => 'Choose Smart\'s voice';
+
+  @override
+  String get callVoiceBody =>
+      'Smart will talk to you in this voice for the whole call. We will remember your choice for next time.';
+
+  @override
+  String get callVoiceFemale => 'Female voice';
+
+  @override
+  String get callVoiceMale => 'Male voice';
+
+  @override
+  String get callVoiceNeutral => 'Neutral voice';
+
+  @override
+  String callVoiceOption(String name, String kind) {
+    return '$name, $kind';
+  }
+
+  @override
+  String get callVoiceStart => 'Start the call';
+
+  @override
   String get callBarTitle => 'Call in progress';
 
   @override

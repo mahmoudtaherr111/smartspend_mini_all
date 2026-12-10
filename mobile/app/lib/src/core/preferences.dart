@@ -51,6 +51,7 @@ final class DevicePreferences {
     this.supportDraftMessage,
     this.iosShortcutsPicked = const [],
     this.iosShortcutsTurnedOn = const [],
+    this.callVoice,
   });
 
   final AppLanguage language;
@@ -69,6 +70,10 @@ final class DevicePreferences {
   /// The words they said they turned on: waiting for a first message to prove it (`shortcutRuns`).
   final List<String> iosShortcutsTurnedOn;
 
+  /// The id of the voice this phone's person picked last for the live call. It is preselected next time while the
+  /// admin still offers it.
+  final String? callVoice;
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
@@ -77,6 +82,7 @@ final class DevicePreferences {
     String? supportDraftMessage,
     List<String>? iosShortcutsPicked,
     List<String>? iosShortcutsTurnedOn,
+    String? callVoice,
   }) => DevicePreferences(
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
@@ -85,6 +91,7 @@ final class DevicePreferences {
     supportDraftMessage: supportDraftMessage ?? this.supportDraftMessage,
     iosShortcutsPicked: iosShortcutsPicked ?? this.iosShortcutsPicked,
     iosShortcutsTurnedOn: iosShortcutsTurnedOn ?? this.iosShortcutsTurnedOn,
+    callVoice: callVoice ?? this.callVoice,
   );
 
   Map<String, Object?> toJson() => {
@@ -97,6 +104,7 @@ final class DevicePreferences {
     if (iosShortcutsPicked.isNotEmpty) 'iosShortcutsPicked': iosShortcutsPicked,
     if (iosShortcutsTurnedOn.isNotEmpty)
       'iosShortcutsTurnedOn': iosShortcutsTurnedOn,
+    'callVoice': ?callVoice,
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -117,6 +125,10 @@ final class DevicePreferences {
         },
         iosShortcutsPicked: _words(json['iosShortcutsPicked']),
         iosShortcutsTurnedOn: _words(json['iosShortcutsTurnedOn']),
+        callVoice: switch (json['callVoice']) {
+          final String id when id.isNotEmpty && id.length <= 64 => id,
+          _ => null,
+        },
       );
 }
 
