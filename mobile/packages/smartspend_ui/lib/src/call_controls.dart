@@ -197,6 +197,10 @@ class CallControlButton extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: enabled ? background : colors.surface,
+                      // A plain control needs an outline to be seen against the screen (WCAG 1.4.11).
+                      border: destructive || selected
+                          ? null
+                          : Border.all(color: colors.mutedForeground),
                     ),
                     child: Icon(
                       icon,

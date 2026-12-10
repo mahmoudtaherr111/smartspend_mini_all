@@ -351,8 +351,16 @@ class _LiveView extends ConsumerWidget {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     // A small phone, large text or the keyboard: the orb gives its room to the words and the cards.
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    // A draft waiting for an answer needs the room more than the orb does.
+    final draftWaiting = call.cards.any(
+      (entry) =>
+          entry.card is VoiceDraftCard &&
+          (entry.card as VoiceDraftCard).status == VoiceDraftStatus.pending,
+    );
     final cramped =
-        keyboardOpen || MediaQuery.sizeOf(context).height / scale < 560;
+        keyboardOpen ||
+        draftWaiting ||
+        MediaQuery.sizeOf(context).height / scale < 560;
 
     return Column(
       children: [
