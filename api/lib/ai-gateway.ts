@@ -41,7 +41,8 @@ export type AiPurpose =
   | "goal"
   | "sms"
   | "business"
-  | "embedding";
+  | "embedding"
+  | "voice_analyst";
 
 export type AiTier = "free" | "pro" | "ultra";
 export type UserType = "oauth" | "local";

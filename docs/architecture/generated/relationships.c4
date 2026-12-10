@@ -704,6 +704,7 @@ model {
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_usage
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.modules.voice -[uses]-> anthropic
   smartspend.api.modules.voice -[uses]-> gemini
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_action_memory
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_memory_embeddings

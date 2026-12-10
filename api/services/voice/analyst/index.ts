@@ -8,11 +8,11 @@
  */
 import { recordAiLedger } from "../../../lib/ai-ledger";
 import { createLogger } from "../../../lib/log";
-import { textModelCostUsd } from "../gateway/pricing";
 import type { ToolRunOutcome } from "../gateway/call-session";
 import { extractSpokenNumbers } from "../brain/validator";
 import type { ToolContext, VoiceTool } from "../brain/tools/types";
-import { analystStep, AnalystModelError, type AnalystLevel, type GeminiContent, type GeminiPart } from "./gemini";
+import { AnalystModelError, type AnalystLevel } from "./gemini";
+import { analystProviderStep, type AnalystTurn } from "./providers";
 
 const log = createLogger("voice-analyst");
 
@@ -115,44 +115,43 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   const deadline = AbortSignal.timeout(budget.ms);
   const signal = AbortSignal.any([ctx.signal, deadline]);
   const toolMap = new Map(input.tools.map((tool) => [tool.declaration.name, tool]));
-  const contents: GeminiContent[] = [
-    {
-      role: "user",
-      parts: [{ text: `Today in Cairo: ${ctx.now().toISOString().slice(0, 10)}.\nQUESTION: ${input.question}` }],
-    },
+  const turns: AnalystTurn[] = [
+    { role: "user", text: `Today in Cairo: ${ctx.now().toISOString().slice(0, 10)}.\nQUESTION: ${input.question}` },
   ];
+  const tier = ctx.identity.plan === "pro" || ctx.identity.plan === "ultra" ? ctx.identity.plan : "free";
   let costUsd = 0;
   let promptTokens = 0;
   let outputTokens = 0;
   let model: string | null = null;
+  let provider = "gemini";
   let steps = 0;
   let finalText = "";
   try {
     for (; steps < budget.steps; steps++) {
       const last = steps === budget.steps - 1;
-      const answer = await analystStep({
+      const answer = await analystProviderStep({
         system: ANALYST_SYSTEM,
-        contents,
+        turns,
         // The last step must answer: no tools, so the model writes its JSON with what it has.
         tools: last ? [] : input.tools.map((tool) => tool.declaration),
         level: input.level,
         signal,
         maxOutputTokens: budget.maxOutputTokens,
-        pinned: model ?? undefined,
+        pinned: model ? { provider, model } : undefined,
+        tier,
       });
       model = answer.model;
+      provider = answer.provider;
       promptTokens += answer.promptTokens;
-      outputTokens += answer.outputTokens + answer.thoughtTokens;
-      costUsd += textModelCostUsd(answer.model, answer.promptTokens, answer.outputTokens + answer.thoughtTokens);
-      const calls = answer.parts.filter((part) => part.functionCall);
-      contents.push({ role: "model", parts: answer.parts });
-      if (!calls.length) {
-        finalText = answer.parts.filter((part) => part.text && !part.thought).map((part) => part.text).join("");
+      outputTokens += answer.outputTokens;
+      costUsd += answer.costUsd;
+      turns.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
+      if (!answer.calls.length) {
+        finalText = answer.text;
         break;
       }
-      const responses: GeminiPart[] = await Promise.all(
-        calls.map(async (part) => {
-          const call = part.functionCall!;
+      const results = await Promise.all(
+        answer.calls.map(async (call) => {
           const tool = toolMap.get(call.name);
           let response: Record<string, unknown>;
           if (!tool) response = { ok: false, error: "unknown_tool" };
@@ -165,15 +164,15 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
               response = { ok: false, error: error instanceof Error && /^[a-z_]+$/.test(error.message) ? error.message : "tool_failed" };
             }
           }
-          return { functionResponse: { name: call.name, id: call.id, response } };
+          return { id: call.id, name: call.name, response };
         }),
       );
-      contents.push({ role: "user", parts: responses });
+      turns.push({ role: "tool", results });
     }
   } catch (error) {
     const code = error instanceof AnalystModelError ? error.code : deadline.aborted ? "timeout" : "failed";
     log.warn({ event: "voice.analyst_failed", callId: ctx.identity.callId, code, steps, level: input.level }, "Analysis did not finish");
-    await recordCost(ctx, model, promptTokens, outputTokens, costUsd, input.level, steps);
+    await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps);
     return {
       steps,
       model,
@@ -190,7 +189,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       },
     };
   }
-  await recordCost(ctx, model, promptTokens, outputTokens, costUsd, input.level, steps);
+  await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps);
   const parsed = parseAnswer(finalText);
   if (!parsed?.say) {
     return { steps, model, outcome: { costUsd, response: { ok: false, error: "no_answer", say: "قول إنك محتاج توضيح بسيط، واسأل سؤال واحد يحدد المطلوب." } } };
@@ -230,6 +229,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
 
 async function recordCost(
   ctx: ToolContext,
+  provider: string,
   model: string | null,
   promptTokens: number,
   completionTokens: number,
@@ -242,7 +242,7 @@ async function recordCost(
     userId: ctx.identity.userId,
     userType: ctx.identity.userType,
     channel: "voice_analyst",
-    providerSlug: "gemini",
+    providerSlug: provider,
     modelId: model,
     promptTokens,
     completionTokens,

@@ -148,9 +148,12 @@ voices with gender and pitch; a neutral voice speaks without gendered forms). Th
 characters: the owner chose accuracy over a compact prompt, and the tests hold it under 11,000.
 
 `analyze` (`api/services/voice/brain/tools/analyze.ts`) hands the question to the analyst
-(`api/services/voice/analyst/index.ts#runAnalysis`): a text model (`voice_analyst_model`, default
-`gemini-3.8-flash`, then the shared chain) through Google's REST `generateContent` with native function calling and a
-thinking level, on the text-model key (`ai_api_key_3` first; another key only when one is refused, never on quota).
+(`api/services/voice/analyst/index.ts#runAnalysis`): a text model with native function calling and a thinking level,
+on the admin's AI routes for the purpose `voice_analyst` when there are any (in their order; OpenAI-compatible
+providers such as DeepSeek, Anthropic's Claude, or Gemini; `api/services/voice/analyst/providers.ts`), else on
+Google's REST `generateContent` with `voice_analyst_model` (default `gemini-3.8-flash`, then the other analyst models
+and the shared chain), on the text-model key (`ai_api_key_3` first; another key only when one is refused, never on
+quota). Each model gets five or six seconds a step, so one that hangs under load gives way to the next.
 The level is the depth the live model asked for (`quick`, `normal`, `deep` → low, medium, high), never above the
 plan's; each level has hard limits (4, 6 and 9 steps; 6, 10 and 16 seconds); the last step is made without tools so the
 model writes its answer. It reads and computes with the call's own read-only tools: `money_query`, `calculate`,
@@ -173,7 +176,7 @@ spent at a shop over the whole period), where the money went, a comparison with 
 never said while every amount the model understood is one they did: the model misquoted them, so it is sent back to
 resend their own words instead of asking the user (`needs: "user_words"`). Each item keeps what the parser found beyond its category, through the same helpers as the expense form (`contracts/expense-save.ts`): a refund's direction (saved negative in its category, and shown as "مرتجع"), a loan's or gam3eya's way, the person beside a purpose. A draft mixing kinds (spending and a refund) has no single total. With a `clarification_id` it finishes an entry left waiting: the words the user first typed, read from the database, with their answer in brackets, joined as `expense.answerClarification` joins them; the numbers of those first words count as heard from the user. If the question asks for a fresh statement, only the answer is parsed and the original words do not supply amounts. The entry is closed only when the draft is confirmed |
 | `change_draft` | Drafts a goal, budget, wallet, profile detail (never age or gender) or recategorization through the action runtime, or undoing what this call recorded. The runtime's pending action is created with the draft, so every confirmation runs that one id; cancelling the draft cancels it |
-| `confirm` / `cancel` | Executes or drops a draft through the gate below; an executed write marks every figure read before it out of date and tells the model so (`records_changed`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice; a budget or a wallet is written by its screen's own procedure (`budget.create`, `wallet.createWallet`, `wallet.updateWallet`, with their ownership, limits and ledger lock) and the runtime's pending row closed; a commitment with a date goes through `commitments.create` (plan feature, active limit, filing); other actions run through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
+| `confirm` / `cancel` | Executes or drops a draft through the gate below; an executed write marks every figure read before it out of date and tells the model so (`records_changed`) and refreshes the call's facts in the live session (`contextUpdate`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice, and kept in the AI action memory as `expense.create` (source `voice_call`), so the chat can undo them; a budget or a wallet is written by its screen's own procedure (`budget.create`, `wallet.createWallet`, `wallet.updateWallet`, with their ownership, limits and ledger lock) and the runtime's pending row closed; a commitment with a date goes through `commitments.create` (plan feature, active limit, filing); other actions run through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
 | `memory` | Searches the AI memory, remembers what the user asks it to (never age or gender; a fact with an amount is kept as a note the tool tells the model counts nowhere and must not be called recorded, and it points to `commitment_add`), deletes a memory by id when asked to forget it (and hands its text to the post-call summary to leave out, see [after the call](#after-the-call)), lists what the app knows when asked ("إنت عارف عني إيه": job, payday, income, goal, monthly debt payment, the eight latest memories, and the screen where they can be seen and deleted), and saves the answer to the call's profile question, or its refusal, through `profile.submitOnboardingAnswer` once the answer fits the question's type |
 | `app_help` | Steps from the site guide, with a card that opens the screen where that is certain (`ROUTES` in `api/services/voice/brain/tools/app-help.ts`: cards and wallets at `/wallets`, the plan at `/plan`), or says the guide has nothing, with what the call can and cannot do: it can keep plans, in-app reminders and commitments, and it sends nothing outside the app |
 | `calculate` | Every sum of the call and of the analyst (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. Nothing is written when a step fails |
@@ -477,9 +480,9 @@ Checked against the code; each one names where it lives.
    the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`).
    Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping
    names are ambiguous, while linked progress counts fully paid due dates separately.
-3. **Gap.** The opening context (CALL FACTS) is not refreshed during a session when the records change: the model is
-   told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`). gemini-4-live
-   takes `contextUpdate` (`GeminiLiveEngine#updateContext`, verified in the lab), and the call does not use it yet.
+3. **Gap.** The opening context (CALL FACTS) is refreshed after the call's own writes (`CallSession#refreshContext`),
+   but not when the records change elsewhere during the call (a bank message, another device): then the model is told
+   and a stale figure said is recorded, not stopped (`api/services/voice/brain/validator.ts`).
 4. **Debt.** An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the
    runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel and after an
    app-procedure write only); nothing can confirm it from the call.
@@ -488,10 +491,6 @@ Checked against the code; each one names where it lives.
    gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and
    the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only
    (`api/services/market/grounded-model.ts`).
-6. **Gap.** Expense writes and undo from a call leave no `ai_action_memory` row, so the chat cannot undo them
-   (`api/services/voice/brain/tools/record.ts#execute`).
-7. **Gap.** The analyst runs on Google's REST API only; an admin AI route for another provider is not read yet
-   (`api/services/voice/analyst/gemini.ts`), only `voice_analyst_model` and the shared Gemini chain.
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

@@ -38,6 +38,7 @@ flowchart LR
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
   end
+  ext_anthropic{{"Anthropic Claude API"}}
   ext_exchange_rates{{"ExchangeRate-API (reference exchange rates)"}}
   ext_gemini{{"Google Gemini API"}}
   ext_gold_api{{"gold-api.com (world gold price)"}}
@@ -55,6 +56,7 @@ flowchart LR
   mod_market_data --> ext_gold_api
   mod_market_data --> sys_ai_platform
   mod_market_data --> sys_platform
+  mod_voice --> ext_anthropic
   mod_voice --> ext_gemini
   mod_voice --> mod_market_data
   mod_voice --> sys_ai_center
@@ -88,7 +90,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 40 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 41 |
 
 ## API procedures
 
@@ -139,6 +141,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | System | Kind | Modules |
 | --- | --- | --- |
+| Anthropic Claude API | ai-provider | `voice` |
 | ExchangeRate-API (reference exchange rates) | market-data | `market-data` |
 | Google Gemini API | ai-provider | `market-data`, `voice` |
 | gold-api.com (world gold price) | market-data | `market-data` |
@@ -159,7 +162,7 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>60 files and declarations</summary>
+<details><summary>61 files and declarations</summary>
 
 - `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
@@ -183,6 +186,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/admin-stats.ts`
 - `api/services/voice/analyst/gemini.ts`
 - `api/services/voice/analyst/index.ts`
+- `api/services/voice/analyst/providers.ts`
 - `api/services/voice/app-calls.ts`
 - `api/services/voice/brain/claims.ts`
 - `api/services/voice/brain/drafts.ts`

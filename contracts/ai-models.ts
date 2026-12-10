@@ -15,6 +15,9 @@ export const AI_ROUTED_PURPOSES = [
   { id: "ocr", label: "قراءة صور الإيصالات (Gemini بس)" },
   { id: "goal", label: "تحليل الأهداف" },
   { id: "business", label: "اقتراحات فئات النشاط التجاري" },
+  // The live call's deep thinking (api/services/voice/analyst): with no model here, the server's Gemini keys and
+  // `voice_analyst_model`. Any provider with tool calling works (Gemini, OpenAI-compatible such as DeepSeek, Claude).
+  { id: "voice_analyst", label: "المحلل في المكالمة الصوتية" },
 ] as const;
 
 export type AiRoutedPurpose = (typeof AI_ROUTED_PURPOSES)[number]["id"];

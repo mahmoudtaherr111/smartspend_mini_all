@@ -15,6 +15,9 @@ vi.mock("./gemini", async () => {
   };
 });
 vi.mock("../../../lib/ai-ledger", () => ({ recordAiLedger: vi.fn(async () => undefined) }));
+const routes = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock("../../../lib/ai-gateway", () => ({ resolveAdminRoutes: vi.fn(async () => ({ preferred: routes.list[0] ?? null, routes: routes.list })) }));
+vi.mock("../../../lib/ai-pricing", () => ({ aiCallCost: vi.fn(async () => ({ usd: 0.001, egp: 0.05, priced: true, rateSource: "published" })) }));
 
 import { DraftBook } from "../brain/drafts";
 import { FactLedger } from "../brain/facts";
@@ -47,6 +50,7 @@ const readFood: VoiceTool = {
 beforeEach(() => {
   steps.answers = [];
   steps.seen = [];
+  routes.list = [];
 });
 
 describe("chooseLevel", () => {
@@ -95,5 +99,25 @@ describe("runAnalysis", () => {
     await runAnalysis({ question: "حللي الشهر", level: "low", tools: [readFood] }, context());
     const last = steps.seen.at(-1) as { tools: unknown[] };
     expect(last.tools).toEqual([]);
+  });
+
+  it("runs on the admin's OpenAI-compatible route when one is set for voice_analyst, with tools", async () => {
+    routes.list = [{ slug: "deepseek", protocol: "openai", baseUrl: "https://api.deepseek.test/v1", apiKey: "k", model: "deepseek-chat", priority: 0, providerId: 3, suppressReasoning: false }];
+    const bodies: Array<Record<string, unknown>> = [];
+    const answers = [
+      { choices: [{ message: { content: null, tool_calls: [{ id: "t1", function: { name: "money_query", arguments: "{}" } }] } }], usage: { prompt_tokens: 500, completion_tokens: 20 } },
+      { choices: [{ message: { content: '{"say":"صرفت 2450 على الأكل."}' } }], usage: { prompt_tokens: 600, completion_tokens: 40 } },
+    ];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      bodies.push(JSON.parse(String((init as RequestInit).body)));
+      return new Response(JSON.stringify(answers.shift()), { status: 200 });
+    });
+    const result = await runAnalysis({ question: "الأكل؟", level: "low", tools: [readFood] }, context());
+    fetchMock.mockRestore();
+    expect(result.model).toBe("deepseek-chat");
+    expect(String(result.outcome.response.answer)).toContain("2450");
+    expect(bodies[0].tools).toBeDefined();
+    // The tool's answer goes back as a tool message tied to its call.
+    expect(JSON.stringify(bodies[1].messages)).toContain('"tool_call_id":"t1"');
   });
 });

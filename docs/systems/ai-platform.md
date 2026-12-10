@@ -98,6 +98,9 @@ voice note and `ai.speechToText`: the plan's service, model and key slot (Free i
 Goal analysis, business suggestions and receipt images ask the console's models for `goal`, `business` and `ocr`
 (`api/lib/feature-routes.ts#resolveFeatureRoutes`, receipts the first Gemini one), then Gemini on the server's key
 with the feature's default model.
+The live call's analyst asks the console's models for `voice_analyst` (any provider with tool calling: OpenAI-compatible,
+Anthropic or Gemini; `api/services/voice/analyst/providers.ts`), then Google with the text-model key and
+`voice_analyst_model` (see [voice calls](voice-calls.md#the-advisor-and-the-analyst)).
 Classification keeps the console's order route by route (`keepAdminOrder` in `buildProviderChain`), and Free uses
 its own classification models once it has some, else Pro's (`api/lib/understanding/routes.ts#classificationTier`).
 
