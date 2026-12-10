@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+
+const writes = vi.hoisted(() => ({ inserted: [] as unknown[], updated: [] as unknown[] }));
+
+vi.mock("../../../../queries/connection", () => ({
+  db: {
+    insert: () => ({ values: (row: unknown) => { writes.inserted.push(row); return Promise.resolve(); } }),
+    update: () => ({ set: (row: unknown) => ({ where: () => { writes.updated.push(row); return Promise.resolve(); } }) }),
+  },
+}));
+vi.mock("../../../finance-semantic-layer/cache", () => ({ getFinanceCacheGen: vi.fn(async () => 1) }));
+
+import { DraftBook } from "../drafts";
+import { FactLedger } from "../facts";
+import { executeDraft } from "./record";
+import type { ToolContext, VoiceAppCalls } from "./types";
+
+function context(): ToolContext {
+  return {
+    identity: { callId: "vc_undomemory0000", userId: 7, userType: "local", plan: "pro", role: "user" },
+    ledger: new FactLedger(),
+    drafts: new DraftBook(() => Date.now()),
+    app: {
+      saveExpenses: async () => ({ ids: [101, 102] }),
+      deleteExpenses: async () => ({ deleted: 2 }),
+      dismissClarification: async () => undefined,
+    } as unknown as VoiceAppCalls,
+    signal: new AbortController().signal,
+    now: () => new Date(),
+    salaryDay: async () => 25,
+    openClarifications: [],
+  };
+}
+
+describe("a call's expense write in the AI action memory", () => {
+  it("is kept like the chat's, so the chat can undo it, and marked undone when the call undoes it", async () => {
+    const ctx = context();
+    const draft = ctx.drafts.add({
+      kind: "expenses",
+      title: "تسجيل",
+      lines: [{ label: "مواصلات", amount: 50 }],
+      payload: { items: [{ amount: 50, type: "expense", category: "مواصلات" }, { amount: 70, type: "expense", category: "أكل" }], rawText: "خمسين مواصلات وسبعين فطار" },
+    });
+    expect((await executeDraft(draft, ctx)).ok).toBe(true);
+    expect(writes.inserted[0]).toMatchObject({
+      actionName: "expense.create",
+      status: "executed",
+      payload: { expenseIds: [101, 102], source: "voice_call", draftId: draft.id },
+    });
+
+    const undo = ctx.drafts.add({ kind: "undo", title: "إلغاء", lines: [{ label: "آخر تسجيل" }], payload: { ids: [101, 102] } });
+    expect((await executeDraft(undo, ctx)).ok).toBe(true);
+    expect(writes.updated).toContainEqual({ status: "undone" });
+  });
+});

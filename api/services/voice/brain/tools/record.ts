@@ -6,6 +6,9 @@
  * disagreement becomes one question about that number. Nothing is written without a draft, the gate in
  * drafts.ts, and a result read back from the write itself; only then may the assistant say it is done.
  */
+import { and, eq, sql } from "drizzle-orm";
+import { aiActionMemory } from "../../../../../db/schema";
+import { db } from "../../../../queries/connection";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import {
   actionSummary,
@@ -632,6 +635,7 @@ async function execute(
           ? `اتسجلت ${operations(payload.items.length)}`
           : `اتسجلت ${operations(payload.items.length)} بإجمالي ${spellAmount(draft.total, { exact: true }).text}`;
     ctx.drafts.settle(draft.id, "executed", { resultIds: ids, message });
+    await rememberCallWrite(ctx, draft.id, ids, message);
     await recordsChanged(ctx);
     return { ok: true, message };
   }
@@ -643,10 +647,12 @@ async function execute(
       deleted === ids.length
         ? "اتلغى آخر تسجيل"
         : `اتلغى ${deleted} من ${ids.length} بس`;
-    if (undone && deleted === ids.length)
+    if (undone && deleted === ids.length) {
       ctx.drafts.settle(undone.id, "cancelled", {
         message: `${undone.message ?? undone.title} (اتلغى)`,
       });
+      await forgetCallWrite(ctx, undone.id);
+    }
     ctx.drafts.settle(draft.id, "executed", { message });
     await recordsChanged(ctx);
     return { ok: true, message };
@@ -682,6 +688,42 @@ async function execute(
   ctx.drafts.settle(draft.id, "executed", { message });
   await recordsChanged(ctx);
   return { ok: true, message };
+}
+
+/**
+ * An expense saved by the call is kept in the AI action memory like one saved from the chat (`expense.create` with its
+ * ids), so «الغي آخر حاجة» in the chat can undo it too. Nothing said is stored: the summary is the receipt line.
+ */
+async function rememberCallWrite(ctx: ToolContext, draftId: string, expenseIds: number[], summary: string): Promise<void> {
+  if (!expenseIds.length) return;
+  await db
+    .insert(aiActionMemory)
+    .values({
+      userId: ctx.identity.userId,
+      userType: ctx.identity.userType,
+      actionName: "expense.create",
+      status: "executed",
+      summary,
+      payload: { expenseIds, source: "voice_call", callId: ctx.identity.callId, draftId },
+    })
+    .catch(() => undefined);
+}
+
+/** The call undid its own write: its action memory is marked undone, so the chat does not try to undo it again. */
+async function forgetCallWrite(ctx: ToolContext, draftId: string): Promise<void> {
+  await db
+    .update(aiActionMemory)
+    .set({ status: "undone" })
+    .where(
+      and(
+        eq(aiActionMemory.userId, ctx.identity.userId),
+        eq(aiActionMemory.userType, ctx.identity.userType),
+        eq(aiActionMemory.actionName, "expense.create"),
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${aiActionMemory.payload}, '$.draftId')) = ${draftId}`,
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${aiActionMemory.payload}, '$.callId')) = ${ctx.identity.callId}`,
+      ),
+    )
+    .catch(() => undefined);
 }
 
 /** Runs a budget or wallet draft through the app's procedure; null for the kinds the action runtime runs. */

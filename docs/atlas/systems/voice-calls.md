@@ -23,6 +23,7 @@ flowchart LR
     mod_voice["Voice"]
   end
   subgraph g_tables["MySQL tables"]
+    tbl_ai_action_memory[("ai_action_memory")]
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
     tbl_ai_summaries[("ai_summaries")]
@@ -69,6 +70,7 @@ flowchart LR
   mod_voice -.-> tbl_users
   mod_voice -.-> tbl_voice_usage
   mod_voice -.-> tbl_voice_user_overrides
+  mod_voice ==> tbl_ai_action_memory
   mod_voice ==> tbl_ai_memory_embeddings
   mod_voice ==> tbl_ai_memory_items
   mod_voice ==> tbl_pending_clarifications
@@ -118,6 +120,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
+| `ai_action_memory` | F | `voice` | — |
 | `ai_memory_embeddings` | F | `voice` | — |
 | `ai_memory_items` | F | `voice` | `voice` |
 | `ai_summaries` | C | — | `voice` |
