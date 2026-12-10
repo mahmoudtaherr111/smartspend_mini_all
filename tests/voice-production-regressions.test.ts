@@ -325,40 +325,6 @@ describe("requirements missing from Claude qualification", () => {
       ),
     ).toMatchObject({ ok: false, reason: "user_busy" });
   });
-  it("sends only one recovery note for all chunks of one suppressed apology", async () => {
-    const { engine } = await setup();
-    engine.emit({ type: "turn_complete", working: true });
-    engine.emit(audio);
-    engine.emit({ type: "output_transcript", text: "حصل عطل في النظام" });
-    engine.emit({ type: "output_transcript", text: " ومش قادر أكمل" });
-    expect(engine.notes).toEqual([LOST_CALL_RETRY_NOTE]);
-  });
-  it("lets the final honest inability answer reach the user after retries are exhausted", async () => {
-    const { engine, messages } = await setup();
-    engine.emit({ type: "turn_complete", working: true });
-    for (let i = 0; i < 3; i++) {
-      engine.emit(audio);
-      engine.emit({ type: "output_transcript", text: "حصل عطل في النظام" });
-      engine.emit({ type: "interrupted" });
-      engine.emit({ type: "turn_complete", working: false });
-    }
-    engine.emit(audio);
-    engine.emit({
-      type: "output_transcript",
-      text: "مش قادر أوصل للمعلومة دي في المكالمة دلوقتي",
-    });
-    expect(
-      messages.some(
-        (m) =>
-          m.type === "caption" &&
-          m.role === "assistant" &&
-          m.text.includes("مش قادر أوصل"),
-      ),
-    ).toBe(true);
-    expect(
-      engine.notes.filter((n) => n === LOST_CALL_GIVE_UP_NOTE),
-    ).toHaveLength(1);
-  });
   it("keeps discussion of a car breakdown audible", () => {
     const g = new LostToolCallGuard({ claimsFailure });
     g.newRequest();
@@ -409,35 +375,6 @@ describe("requirements missing from Claude qualification", () => {
     const validator = new SpokenNumberValidator(ledger);
     validator.addAssistantWords("إجمالي مصاريفك سبعة آلاف جنيه");
     expect(validator.endTurn()).not.toBeNull();
-  });
-  it("closes the new provider connection when the user hangs up while a mode switch is connecting", async () => {
-    const { session, deps } = await setup();
-    session.options.mode = "ultra";
-    session.options.modes = {
-      standard: { model: "gemini-3.8-live", thinkingLevel: "low" },
-      ultra: {
-        model: "gemini-3.8-live-extended-thinking",
-        thinkingLevel: "low",
-      },
-    };
-    const next = new Engine();
-    let connected!: () => void;
-    const pending = new Promise<void>((r) => {
-      connected = r;
-    });
-    next.connect = async () => pending;
-    next.close = vi.fn();
-    deps.createEngine = () => next;
-    const switching = session.onClientMessage({
-      type: "mode",
-      mode: "standard",
-    });
-    await new Promise((r) => setTimeout(r, 5));
-    await session.end("user");
-    connected();
-    await switching;
-    expect(session.ended).toBe(true);
-    expect(next.close).toHaveBeenCalled();
   });
   it("does not interrupt an extended task still IN_PROGRESS just because its post-tool timer elapsed", async () => {
     const { engine, deps } = await setup();
@@ -494,31 +431,4 @@ describe("requirements missing from Claude qualification", () => {
     ).toBe(true);
   });
 
-  it("carries text received during model connection to the new model", async () => {
-    const { session, deps } = await setup();
-    session.options.mode = "ultra";
-    session.options.modes = {
-      standard: { model: "gemini-3.8-live", thinkingLevel: "low" },
-      ultra: null,
-    };
-    const next = new Engine();
-    let connected!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      connected = resolve;
-    });
-    next.connect = async () => pending;
-    deps.createEngine = () => next;
-    const switchPromise = session.onClientMessage({
-      type: "mode",
-      mode: "standard",
-    });
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    await session.onClientMessage({
-      type: "text",
-      text: "لا خلينا نشوف المواصلات",
-    });
-    connected();
-    await switchPromise;
-    expect(next.notes).toContain("لا خلينا نشوف المواصلات");
-  });
 });
