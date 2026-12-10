@@ -53,9 +53,11 @@ first call wrote that month, never dictation seconds.
 3. `api/services/voice/gateway/call-session.ts#CallSession` builds the call's brain
    (`api/services/voice/brain/index.ts#createCallBrain`): the snapshot (`api/services/voice/brain/snapshot.ts`: the Cairo day, name and a
    title from the profession (`api/services/voice/brain/honorific.ts`), today's and the salary cycle's spending, days to payday, the last
-   recorded day, one observation, what is remembered about the user (`memoryBrief`: up to five things they said, each
-   with its day, slotted ones first; up to two follow-ups left open; up to two offers they declined; the last call's
-   summary; expired ones left out), and the next of the Home card's profile questions (`contracts/profile-fields.ts`: income, payday, work) the app has no answer
+   recorded day, one observation, what is remembered about the user (`memoryBrief`, which is
+   `buildCallMemoryBrief` in `api/services/ai-memory/call-brief.ts`: chosen to fit `memory_brief_chars`, 1,600 by default:
+   open or due threads first, then what they asked not to be pushed on and the declined offers, then what they told us
+   with its day, then the last call's line; payday and income are the profile's and never repeated; expired ones left
+   out), and the next of the Home card's profile questions (`contracts/profile-fields.ts`: income, payday, work) the app has no answer
    to, from `api/services/voice/brain/profile-questions.ts`, unless the app asked one in the last day; offering one
    starts that day's pause, `user_profiles.last_asked_at`, which the Home card shares; the row is created if missing), the instructions
    (`api/services/voice/brain/instructions.ts`, kept short because they are billed every turn) and nine tools. It connects the engine
@@ -306,7 +308,11 @@ follow-ups closed, and nothing about age, gender, health, religion or a judgment
 (`api/services/voice/brain/never-kept.ts`). The summary is written to `ai_memory_items` as a `summary` ("مكالمة 23/9:
 …"), the facts under their own types, both with `metadata.source` `voice_call`, the call id and the day, and a fact's
 slot and end in `metadata.slot` and `metadata.validUntil`; a replaced memory becomes `replaced`, a closed follow-up
-`done`. In the call, `memory remember` takes the same slots, so "افتكر إن مرتبي بقى يوم 27" replaces the old payday. Then the words are deleted and the call's `memory_status` becomes `saved` (or `empty`), with the
+`done`. Memory has sections with caps (decision 0071; [AI Center](ai-center.md#memory)): each write goes through `putMemory` or
+`putEpisode` and then `enforceMemoryCaps` in the same transaction, so the newest five episodes stay whole and older ones
+fold into a digest per month, and a section over its cap loses its least useful row. A fact in the `income.payday` or
+`income.monthly` slot is written to the profile (as `profile.submitOnboardingAnswer` would) and not kept as a memory, so
+"افتكر إن مرتبي بقى يوم 27" in a call changes the payday the finance periods use; other slots replace the old value as before. Then the words are deleted and the call's `memory_status` becomes `saved` (or `empty`), with the
 model and tokens in `voice_calls.metrics.memory`. A failure leaves the words for another try; after three the words are
 dropped and the status is `failed`. The `voice-call-memory` job (every ten minutes, in `api/boot.ts`) tries again the
 calls still pending and marks `expired` those whose words are gone after an hour.

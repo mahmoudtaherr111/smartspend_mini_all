@@ -78,6 +78,7 @@
     },
     "ai-center": {
       "files": {
+        "api/boot.ts#job:memory-consolidation": "a61b1a72fd4f",
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
         "api/chat-router.ts": "bbbb93398866",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
@@ -99,19 +100,26 @@
         "api/services/ai-kernel/response-normalizer.ts": "f377c8f16290",
         "api/services/ai-kernel/retrieval-policy.ts": "a62a9621df27",
         "api/services/ai-kernel/types.ts": "152c3885727c",
+        "api/services/ai-memory/call-brief.ts": "7ba3fb63911d",
+        "api/services/ai-memory/caps.ts": "8f39baaca4cf",
+        "api/services/ai-memory/consolidation.ts": "5df88b04d15f",
+        "api/services/ai-memory/digest-model.ts": "30d6be012c3f",
         "api/services/ai-memory/embedding-backfill.ts": "bfb865759e02",
-        "api/services/ai-memory/embedding-client.ts": "eaef45fb15c6",
+        "api/services/ai-memory/embedding-client.ts": "06adaf357651",
         "api/services/ai-memory/embedding-settings.ts": "5858ad27f0b6",
-        "api/services/ai-memory/index.ts": "a069183c6110",
+        "api/services/ai-memory/episodes.ts": "057de1212428",
+        "api/services/ai-memory/index.ts": "8a8f019e662a",
         "api/services/ai-memory/memory-retriever.ts": "7491c600777f",
-        "api/services/ai-memory/memory-writer.ts": "36f17e66c771",
+        "api/services/ai-memory/memory-writer.ts": "e2f4a5cc8ed0",
+        "api/services/ai-memory/profile-route.ts": "aec37afac16b",
         "api/services/ai-memory/qdrant-vector-store.ts": "b2699ec5a25d",
         "api/services/ai-memory/quantized-vector-store.ts": "1710be3303f3",
         "api/services/ai-memory/retrieval-enhancements.ts": "7d2d6c01f0ea",
-        "api/services/ai-memory/slot-store.ts": "288d9eeb84ac",
+        "api/services/ai-memory/sections.ts": "938ffc8ec953",
+        "api/services/ai-memory/slot-store.ts": "e4e091ee4cde",
         "api/services/ai-memory/slots.ts": "9f5df189b523",
         "api/services/ai-memory/text-utils.ts": "4669ecc99d2b",
-        "api/services/ai-memory/types.ts": "0f4b17b0bd67",
+        "api/services/ai-memory/types.ts": "a72654d05200",
         "api/services/ai-memory/vector-store.ts": "168cd18f91ad",
         "api/services/finance-semantic-layer/cache.ts": "97f130a7f70e",
         "api/services/finance-semantic-layer/category-matcher.ts": "34e7bad90d79",
@@ -133,9 +141,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "05db1979579d"
       },
-      "checked": "2026-12-09 31453902",
-      "arabic": "d370c69efb69",
-      "arabicChecked": "2026-12-09 31453902"
+      "checked": "2026-12-10 c3739263",
+      "arabic": "49e69e129e1d",
+      "arabicChecked": "2026-12-10 c3739263"
     },
     "ai-platform": {
       "files": {
@@ -500,7 +508,7 @@
         "api/boot.ts#GET /sitemap.xml": "4c2af6ff5731",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "a82d7cf62077",
+        "api/boot.ts#rest-of-file": "887eefe85d05",
         "api/context.ts": "fb91749f00ed",
         "api/jobs/data-retention-job.ts": "228376a325ea",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
@@ -513,7 +521,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "582e81ba427e",
+        "api/lib/system-settings-registry.ts": "4638735a2816",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "58a85b81ca53",
         "api/router.ts": "6c6fc16e39c4",
@@ -545,13 +553,13 @@
         "contracts/voice-models.ts": "900951ef83ec",
         "contracts/voice-protocol.ts": "0a986f6adbdc",
         "db/relations.ts": "7b30bc29c524",
-        "db/schema.ts": "531ce42b8ea6",
+        "db/schema.ts": "9dadfc5d0153",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "fd23d6defcf9"
       },
-      "checked": "2026-12-09 d7c7435a",
-      "arabic": "809063d61d52",
-      "arabicChecked": "2026-12-09 d7c7435a"
+      "checked": "2026-12-10 c3739263",
+      "arabic": "da5cf4971bc4",
+      "arabicChecked": "2026-12-10 c3739263"
     },
     "voice-calls": {
       "files": {
@@ -570,7 +578,7 @@
         "api/services/voice/brain/instructions.ts": "c5bf64f7517f",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
-        "api/services/voice/brain/snapshot.ts": "6f2f54006727",
+        "api/services/voice/brain/snapshot.ts": "85739c69cdef",
         "api/services/voice/brain/spoken.ts": "b6da37fdc23b",
         "api/services/voice/brain/tools/app-help.ts": "61ebdc662211",
         "api/services/voice/brain/tools/calculate.ts": "70da29e0a57e",
@@ -595,7 +603,7 @@
         "api/services/voice/gateway/socket.ts": "ca83b68fd3ce",
         "api/services/voice/gateway/start-call.ts": "8f7b0a25e73f",
         "api/services/voice/gateway/store.ts": "bef55c259fc4",
-        "api/services/voice/post-call.ts": "942efa8928dd",
+        "api/services/voice/post-call.ts": "e4780740cb8c",
         "api/services/voice/text-model.ts": "761f53a3d212",
         "api/voice-router.ts": "33365281ae1c",
         "scripts/vite-voice.ts": "661d231ec37f",
@@ -613,9 +621,9 @@
         "src/lib/voice/pcm-player.ts": "dec5be50ba1a",
         "src/lib/voice/speech-detector.ts": "69cc55d954de"
       },
-      "checked": "2026-12-09 31453902",
-      "arabic": "21bc936b27d8",
-      "arabicChecked": "2026-12-09 31453902"
+      "checked": "2026-12-10 c3739263",
+      "arabic": "e7f2e43dae9c",
+      "arabicChecked": "2026-12-10 c3739263"
     },
     "web-app": {
       "files": {

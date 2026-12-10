@@ -14,7 +14,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `security` | Request security | 12 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake` | `turnstile` |
 | `platform` | Platform services | 15 | `ai-providers`, `contracts`, `database`, `notifications`, `storage`, `whatsapp` | `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `security`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 5 | `platform` | `accounts`, `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
-| `contracts` | Shared contracts | 17 | — | `ai-actions`, `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared`, `web-voice-call` | — |
+| `contracts` | Shared contracts | 17 | — | `ai-actions`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared`, `web-voice-call` | — |
 | `billing` | Billing | 8 | `auth`, `contracts`, `database`, `platform` | `api-core`, `api-routers` | `google-oauth`, `paymob` |
 | `ledger` | Ledger writer and aggregates | 12 | `ai-providers`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
 | `coaching` | Commitments and coaching plans | 6 | `ai-insights`, `ai-kernel`, `arabic-nlp`, `capture-catalog`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `ai-actions`, `api-core`, `api-routers`, `capture-intake`, `ledger`, `understanding`, `voice` | — |
@@ -22,10 +22,10 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `jobs` | Scheduled job bodies | 7 | `ai-governance`, `ai-insights`, `ai-providers`, `api-routers`, `auth`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `api-core` | — |
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `ledger`, `platform` | `firebase`, `web-push` |
 | `whatsapp` | WhatsApp | 4 | `database`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `platform` | `whatsapp` |
-| `voice` | Voice | 39 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `site-guide` | `api-core`, `api-routers` | `gemini` |
+| `voice` | Voice | 39 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `site-guide` | `ai-memory`, `api-core`, `api-routers` | `gemini` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `understanding` | — |
-| `arabic-nlp` | Arabic and Egyptian text processing | 11 | `classification` | `ai-kernel`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
+| `arabic-nlp` | Arabic and Egyptian text processing | 11 | `classification` | `ai-kernel`, `ai-memory`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
 | `capture-intake` | Capture intake | 25 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | `accounts`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `finance-semantic-layer`, `jobs`, `ledger` | — |
 | `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake` | `gemini` |
 | `capture-catalog` | Capture catalog | 4 | `arabic-nlp`, `contracts`, `database`, `platform`, `storage` | `api-core`, `api-routers`, `capture-intake`, `coaching`, `ledger` | — |
@@ -35,11 +35,11 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-insights`, `ai-kernel`, `api-routers`, `arabic-nlp`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `voice` | `gemini` |
 | `ai-kernel` | AI Center kernel | 12 | `ai-governance`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `database`, `finance-semantic-layer`, `platform`, `site-guide` | `api-routers`, `coaching` | — |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
-| `ai-memory` | AI memory | 14 | `ai-governance`, `ai-providers`, `database`, `platform` | `ai-actions`, `ai-kernel`, `api-core`, `api-routers`, `voice` | `qdrant` |
+| `ai-memory` | AI memory | 21 | `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-kernel`, `api-core`, `api-routers`, `voice` | `qdrant` |
 | `finance-semantic-layer` | Finance semantic layer | 10 | `capture-intake`, `classification`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-kernel`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
 | `site-guide` | Site guide | 5 | — | `ai-kernel`, `voice` | — |
 | `storage` | File storage | 5 | — | `api-core`, `capture-catalog`, `platform` | `object-storage` |
-| `ai-insights` | AI insights and reports | 8 | `classification`, `contracts`, `database`, `platform` | `ai-actions`, `api-routers`, `coaching`, `jobs`, `voice` | — |
+| `ai-insights` | AI insights and reports | 8 | `classification`, `contracts`, `database`, `platform` | `ai-actions`, `ai-memory`, `api-routers`, `coaching`, `jobs`, `voice` | — |
 | `web-shell` | Web app shell | 23 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit`, `web-voice-call` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared`, `web-voice-call` | `capacitor`, `firebase` |
 | `web-pages` | Web pages | 16 | `contracts`, `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit`, `web-voice-call` | `web-shell` | — |
 | `web-ui-kit` | UI primitives | 55 | `web-hooks`, `web-lib` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-insights`, `web-pages`, `web-shared`, `web-shell`, `web-voice-call` | — |
@@ -327,7 +327,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/brain/instructions.ts` | — | — | — | — |
 | `api/services/voice/brain/never-kept.ts` | — | — | — | — |
 | `api/services/voice/brain/profile-questions.ts` | `ai-insights`, `arabic-nlp`, `contracts`, `database` | — | `user_profiles` | `user_profiles` |
-| `api/services/voice/brain/snapshot.ts` | `ai-insights`, `ai-memory`, `database`, `finance-semantic-layer`, `platform` | — | `ai_memory_items`, `expenses`, `local_users`, `users` | — |
+| `api/services/voice/brain/snapshot.ts` | `ai-insights`, `ai-memory`, `database`, `finance-semantic-layer`, `platform` | — | `expenses`, `local_users`, `users` | — |
 | `api/services/voice/brain/spoken.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/app-help.ts` | `site-guide` | — | — | — |
 | `api/services/voice/brain/tools/calculate.ts` | — | — | — | — |
@@ -594,15 +594,22 @@ Long-term memory about each user: conversation capsules and running summaries, m
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `api/services/ai-memory/call-brief.ts` | `database`, `platform` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/ai-memory/caps.ts` | `database`, `platform` | — | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` |
+| `api/services/ai-memory/consolidation.ts` | `ai-insights`, `database`, `platform` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/ai-memory/digest-model.ts` | `ai-governance`, `ai-providers`, `platform`, `voice` | — | — | — |
 | `api/services/ai-memory/embedding-backfill.ts` | `database` | — | `ai_memory_embeddings`, `ai_memory_items` | `ai_memory_embeddings` |
 | `api/services/ai-memory/embedding-client.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
 | `api/services/ai-memory/embedding-settings.ts` | `ai-providers`, `platform` | — | — | — |
+| `api/services/ai-memory/episodes.ts` | — | — | — | — |
 | `api/services/ai-memory/index.ts` | — | — | — | — |
 | `api/services/ai-memory/memory-retriever.ts` | `database`, `platform` | — | `ai_action_memory`, `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items` | — |
 | `api/services/ai-memory/memory-writer.ts` | `database`, `platform` | — | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations`, `chat_messages` | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations` |
+| `api/services/ai-memory/profile-route.ts` | `ai-insights`, `arabic-nlp`, `contracts` | — | — | — |
 | `api/services/ai-memory/qdrant-vector-store.ts` | — | `qdrant` | — | — |
 | `api/services/ai-memory/quantized-vector-store.ts` | — | — | — | — |
 | `api/services/ai-memory/retrieval-enhancements.ts` | — | — | — | — |
+| `api/services/ai-memory/sections.ts` | `platform` | — | — | — |
 | `api/services/ai-memory/slot-store.ts` | `database` | — | `ai_memory_items`, `chat_conversations`, `chat_messages`, `local_users`, `users` | `ai_conversation_summaries`, `ai_memory_items` |
 | `api/services/ai-memory/slots.ts` | — | — | — | — |
 | `api/services/ai-memory/text-utils.ts` | — | — | — | — |

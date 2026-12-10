@@ -17,6 +17,7 @@ flowchart LR
     screens_web_app["Screens of Web and mobile app shell"]
   end
   subgraph g_api["API, routes and jobs"]
+    job_memory_consolidation["Job · memory-consolidation"]
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
     router_chat["chat API · 10 procedures"]
   end
@@ -58,6 +59,7 @@ flowchart LR
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
+  job_memory_consolidation --> mod_ai_memory
   job_memory_embedding_backfill --> mod_ai_memory
   mod_ai_actions --> mod_ai_memory
   mod_ai_actions --> mod_finance_semantic_layer
@@ -86,7 +88,10 @@ flowchart LR
   mod_ai_kernel -.-> tbl_user_contacts
   mod_ai_memory --> ext_qdrant
   mod_ai_memory --> sys_ai_platform
+  mod_ai_memory --> sys_expense_capture
+  mod_ai_memory --> sys_insights
   mod_ai_memory --> sys_platform
+  mod_ai_memory --> sys_voice_calls
   mod_ai_memory -.-> tbl_ai_action_memory
   mod_ai_memory -.-> tbl_chat_messages
   mod_ai_memory -.-> tbl_local_users
@@ -171,7 +176,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
 | `ai-kernel` — AI Center kernel | Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces. | 12 |
-| `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 14 |
+| `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 10 |
 | `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 5 |
 | `web-ai` — AI Center UI | AI Center screens: the chatbot, the AI memory manager and the monthly AI report. | 3 |
@@ -195,6 +200,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
+| `memory-consolidation` | job, `10 * * * *` | `api/boot.ts` |
 | `memory-embedding-backfill` | job, `*/20 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -245,8 +251,9 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>54 files and declarations</summary>
+<details><summary>62 files and declarations</summary>
 
+- `api/boot.ts#job:memory-consolidation`
 - `api/boot.ts#job:memory-embedding-backfill`
 - `api/chat-router.ts`
 - `api/services/action-runtime/artifacts.ts`
@@ -268,15 +275,22 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/ai-kernel/response-normalizer.ts`
 - `api/services/ai-kernel/retrieval-policy.ts`
 - `api/services/ai-kernel/types.ts`
+- `api/services/ai-memory/call-brief.ts`
+- `api/services/ai-memory/caps.ts`
+- `api/services/ai-memory/consolidation.ts`
+- `api/services/ai-memory/digest-model.ts`
 - `api/services/ai-memory/embedding-backfill.ts`
 - `api/services/ai-memory/embedding-client.ts`
 - `api/services/ai-memory/embedding-settings.ts`
+- `api/services/ai-memory/episodes.ts`
 - `api/services/ai-memory/index.ts`
 - `api/services/ai-memory/memory-retriever.ts`
 - `api/services/ai-memory/memory-writer.ts`
+- `api/services/ai-memory/profile-route.ts`
 - `api/services/ai-memory/qdrant-vector-store.ts`
 - `api/services/ai-memory/quantized-vector-store.ts`
 - `api/services/ai-memory/retrieval-enhancements.ts`
+- `api/services/ai-memory/sections.ts`
 - `api/services/ai-memory/slot-store.ts`
 - `api/services/ai-memory/slots.ts`
 - `api/services/ai-memory/text-utils.ts`

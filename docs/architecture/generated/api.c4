@@ -3679,6 +3679,14 @@ model {
         file 'api/boot.ts'
       }
     }
+    memory-consolidation = job 'memory-consolidation' {
+      technology 'cron 10 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '10 * * * *'
+        file 'api/boot.ts'
+      }
+    }
     memory-embedding-backfill = job 'memory-embedding-backfill' {
       technology 'cron */20 * * * *'
       description 'Scheduled in api/boot.ts.'
