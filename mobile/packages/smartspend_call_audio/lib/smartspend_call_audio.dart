@@ -82,7 +82,8 @@ class _PigeonCallAudio implements CallAudio {
       _api.requestMicrophonePermission();
 
   @override
-  Future<bool> requestBluetoothPermission() => _api.requestBluetoothPermission();
+  Future<bool> requestBluetoothPermission() =>
+      _api.requestBluetoothPermission();
 
   @override
   Future<void> start(api.CallAudioConfig config) => _api.start(config);

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_call_audio/smartspend_call_audio.dart';
@@ -107,22 +105,25 @@ void main() {
     );
   });
 
-  test('play() carries the PCM bytes and mute and route their values', () async {
-    final played = answer('play', null);
-    final muted = answer('setMuted', null);
-    final routed = answer('setRoute', null);
-    answer('flushPlayback', null);
+  test(
+    'play() carries the PCM bytes and mute and route their values',
+    () async {
+      final played = answer('play', null);
+      final muted = answer('setMuted', null);
+      final routed = answer('setRoute', null);
+      answer('flushPlayback', null);
 
-    final audio = CallAudio();
-    await audio.play(Uint8List.fromList([1, 2, 3, 4]));
-    await audio.setMuted(true);
-    await audio.setRoute(CallAudioRoute.earpiece);
-    await audio.flushPlayback();
+      final audio = CallAudio();
+      await audio.play(Uint8List.fromList([1, 2, 3, 4]));
+      await audio.setMuted(true);
+      await audio.setRoute(CallAudioRoute.earpiece);
+      await audio.flushPlayback();
 
-    expect((played.single! as List<Object?>).single, [1, 2, 3, 4]);
-    expect((muted.single! as List<Object?>).single, true);
-    expect((routed.single! as List<Object?>).single, CallAudioRoute.earpiece);
-  });
+      expect((played.single! as List<Object?>).single, [1, 2, 3, 4]);
+      expect((muted.single! as List<Object?>).single, true);
+      expect((routed.single! as List<Object?>).single, CallAudioRoute.earpiece);
+    },
+  );
 
   test('events arrive typed: frames, route changes, interruptions', () async {
     final eventChannel = EventChannel(eventsChannelName, pigeonMethodCodec);

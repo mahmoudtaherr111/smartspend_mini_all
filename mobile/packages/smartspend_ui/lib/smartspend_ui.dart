@@ -5,6 +5,7 @@ library;
 export 'src/bidi.dart';
 export 'src/bottom_sheet.dart';
 export 'src/buttons.dart';
+export 'src/call_controls.dart';
 export 'src/categories.dart';
 export 'src/charts.dart';
 export 'src/date_picker.dart';

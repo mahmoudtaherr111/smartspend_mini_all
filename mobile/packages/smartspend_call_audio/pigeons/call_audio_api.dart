@@ -7,11 +7,11 @@ import 'package:pigeon/pigeon.dart';
   PigeonOptions(
     dartOut: 'lib/src/call_audio_api.g.dart',
     dartPackageName: 'smartspend_call_audio',
-    kotlinOut:
-        'android/src/main/kotlin/com/smartspend/smartspend_call_audio/CallAudioApi.g.kt',
-    kotlinOptions: KotlinOptions(package: 'com.smartspend.smartspend_call_audio'),
-    swiftOut:
-        'ios/smartspend_call_audio/Sources/smartspend_call_audio/CallAudioApi.g.swift',
+    kotlinOut: 'android/src/main/kotlin/com/smartspend/smartspend_call_audio/CallAudioApi.g.kt',
+    kotlinOptions: KotlinOptions(
+      package: 'com.smartspend.smartspend_call_audio',
+    ),
+    swiftOut: 'ios/smartspend_call_audio/Sources/smartspend_call_audio/CallAudioApi.g.swift',
   ),
 )
 /// Where the call's sound comes out and goes in.

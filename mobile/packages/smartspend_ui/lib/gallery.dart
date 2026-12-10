@@ -341,6 +341,40 @@ class ComponentGallery extends StatelessWidget {
               ),
             ),
           ),
+          const SectionHeader('المكالمة'),
+          const Center(
+            child: CallOrb(
+              mood: CallOrbMood.speaking,
+              level: 0.6,
+              size: 160,
+              semanticLabel: 'سمارت بيتكلم',
+            ),
+          ),
+          const SizedBox(height: SmartSpendSpacing.md),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: SmartSpendSpacing.lg,
+            runSpacing: SmartSpendSpacing.md,
+            children: [
+              CallControlButton(
+                icon: Icons.mic_off,
+                label: 'الميكروفون مقفول',
+                selected: true,
+                onPressed: () {},
+              ),
+              CallControlButton(
+                icon: Icons.call_end,
+                label: 'إنهاء',
+                destructive: true,
+                onPressed: () {},
+              ),
+              CallControlButton(
+                icon: Icons.volume_up,
+                label: 'السماعة',
+                onPressed: () {},
+              ),
+            ],
+          ),
           const SectionHeader('الرمز السري'),
           const Center(
             child: PinDots(
