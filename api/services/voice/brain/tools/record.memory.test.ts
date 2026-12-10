@@ -5,6 +5,7 @@ const writes = vi.hoisted(() => ({ inserted: [] as unknown[], updated: [] as unk
 vi.mock("../../../../queries/connection", () => ({
   db: {
     insert: () => ({ values: (row: unknown) => { writes.inserted.push(row); return Promise.resolve(); } }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ name: "CIB", provider: "bank", lastFourDigits: "1234", balance: "900.00" }] }) }) }),
     update: () => ({ set: (row: unknown) => ({ where: () => { writes.updated.push(row); return Promise.resolve(); } }) }),
   },
 }));
@@ -13,6 +14,7 @@ vi.mock("../../../finance-semantic-layer/cache", () => ({ getFinanceCacheGen: vi
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
 import { executeDraft } from "./record";
+import { runAppAction } from "./app-actions";
 import type { ToolContext, VoiceAppCalls } from "./types";
 
 function context(): ToolContext {
@@ -51,5 +53,23 @@ describe("a call's expense write in the AI action memory", () => {
     const undo = ctx.drafts.add({ kind: "undo", title: "إلغاء", lines: [{ label: "آخر تسجيل" }], payload: { ids: [101, 102] } });
     expect((await executeDraft(undo, ctx)).ok).toBe(true);
     expect(writes.updated).toContainEqual({ status: "undone" });
+  });
+
+  it("keeps a budget or wallet the call wrote through the app, with what the chat's undo needs", async () => {
+    const ctx = context();
+    ctx.app = {
+      ...ctx.app,
+      createBudget: async () => ({ budgetId: 41 }),
+      updateWallet: async () => undefined,
+    } as unknown as VoiceAppCalls;
+    writes.inserted = [];
+    expect(await runAppAction("budget.create", { title: "أكل", monthlyLimit: 3000 }, ctx)).toContain("ميزانية أكل");
+    expect(await runAppAction("wallet.update", { walletId: 9, balance: 1200 }, ctx)).toContain("اتعدل");
+    expect(writes.inserted).toMatchObject([
+      { actionName: "budget.create", payload: { budgetId: 41, source: "voice_call" } },
+      { actionName: "wallet.update", payload: { walletId: 9, previous: { balance: "900.00" } } },
+    ]);
+    // A kind with no entry is left to the action runtime.
+    expect(await runAppAction("goal.create", {}, ctx)).toBeNull();
   });
 });

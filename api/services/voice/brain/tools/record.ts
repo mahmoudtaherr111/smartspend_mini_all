@@ -39,6 +39,7 @@ import {
   type ToolContext,
   type VoiceTool,
 } from "./types";
+import { rememberCallAction, runAppAction } from "./app-actions";
 import { COACH_ACTIONS, COACH_FIELDS_SCHEMA, coachDraft, executeCoachDraft } from "./coach";
 
 interface ExpenseDraftPayload {
@@ -665,7 +666,7 @@ async function execute(
   const action = draft.payload as ActionDraftPayload;
   // Budgets and wallets are written by their own screens' procedures (ownership, limits, the ledger lock, a credit
   // card's position), never by the runtime's copy of that logic; the runtime's pending row is then closed.
-  const direct = await executeThroughApp(action, ctx);
+  const direct = await runAppAction(action.actionName, action.payload as Record<string, unknown>, ctx);
   if (direct) {
     await dropRuntimeAction(draft, ctx).catch(() => undefined);
     ctx.drafts.settle(draft.id, "executed", { message: direct });
@@ -696,17 +697,7 @@ async function execute(
  */
 async function rememberCallWrite(ctx: ToolContext, draftId: string, expenseIds: number[], summary: string): Promise<void> {
   if (!expenseIds.length) return;
-  await db
-    .insert(aiActionMemory)
-    .values({
-      userId: ctx.identity.userId,
-      userType: ctx.identity.userType,
-      actionName: "expense.create",
-      status: "executed",
-      summary,
-      payload: { expenseIds, source: "voice_call", callId: ctx.identity.callId, draftId },
-    })
-    .catch(() => undefined);
+  await rememberCallAction(ctx, "expense.create", summary, { expenseIds, draftId });
 }
 
 /** The call undid its own write: its action memory is marked undone, so the chat does not try to undo it again. */
@@ -724,44 +715,6 @@ async function forgetCallWrite(ctx: ToolContext, draftId: string): Promise<void>
       ),
     )
     .catch(() => undefined);
-}
-
-/** Runs a budget or wallet draft through the app's procedure; null for the kinds the action runtime runs. */
-async function executeThroughApp(action: ActionDraftPayload, ctx: ToolContext): Promise<string | null> {
-  const payload = action.payload as Record<string, unknown>;
-  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
-  const money = (value: unknown) => (value === undefined || value === null || value === "" ? undefined : String(value));
-  switch (action.actionName) {
-    case "budget.create": {
-      const limit = Number(payload.monthlyLimit);
-      await ctx.app.createBudget(ctx.identity, {
-        title: text(payload.title) ?? "ميزانية",
-        category: text(payload.category),
-        monthlyLimit: limit,
-        linkedGoalId: Number(payload.linkedGoalId) || undefined,
-      });
-      return `اتعملت ميزانية ${text(payload.title) ?? ""} بحد ${spellAmount(limit, { exact: true }).text} في الشهر`.replace(/\s+/g, " ");
-    }
-    case "wallet.create":
-      await ctx.app.createWallet(ctx.identity, {
-        name: text(payload.name) ?? "حساب",
-        provider: text(payload.provider) ?? "other",
-        lastFourDigits: text(payload.lastFourDigits),
-        balance: money(payload.balance),
-      });
-      return `اتضاف ${text(payload.name) ?? "الحساب"}`;
-    case "wallet.update":
-      await ctx.app.updateWallet(ctx.identity, {
-        id: Number(payload.walletId),
-        name: text(payload.name),
-        provider: text(payload.provider),
-        lastFourDigits: text(payload.lastFourDigits),
-        balance: money(payload.balance),
-      });
-      return `اتعدل ${text(payload.name) ?? "الحساب"}`;
-    default:
-      return null;
-  }
 }
 
 /** Said with every executed write: the call's earlier figures are out of date until read again. */

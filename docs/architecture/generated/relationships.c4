@@ -699,6 +699,7 @@ model {
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.monthly_reports
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.user_profiles
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.users
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_call_incidents
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_calls

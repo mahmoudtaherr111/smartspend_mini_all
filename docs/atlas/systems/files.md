@@ -338,6 +338,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/brain/snapshot.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/spoken.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/analyze.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/brain/tools/app-actions.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/app-help.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/calculate.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/coach.ts` | [voice-calls](voice-calls.md) |
