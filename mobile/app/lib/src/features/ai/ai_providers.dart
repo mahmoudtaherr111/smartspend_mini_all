@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
+import '../auth/session_controller.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
+import 'voice/voice_models.dart';
 
 final aiApiProvider = Provider<AiApi>(
   (ref) => AiApi(ref.watch(trpcClientProvider)),
@@ -350,13 +352,16 @@ final yearlyInsightsFamily = FutureProvider.family<String?, String>((
       (res['summary'] as String?);
 });
 
-/// Voice call eligibility (AI-09).
+/// Whether the live call shows at all (`voice.eligibility`). It follows the session: another account on the phone
+/// never sees the previous one's answer.
 final voiceEligibilityProvider = FutureProvider<VoiceEligibility>((ref) async {
+  ref.watch(sessionProvider);
   return ref.watch(aiApiProvider).getVoiceEligibility();
 });
 
 /// Past voice call history (AI-10).
 final pastVoiceCallsProvider = FutureProvider<List<VoiceCallItem>>((ref) async {
+  ref.watch(sessionProvider);
   return ref.watch(aiApiProvider).listVoiceCalls();
 });
 

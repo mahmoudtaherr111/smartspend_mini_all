@@ -3547,5 +3547,96 @@
   "helpFaqPaydayLeftQ": "إزاي «المتاح لحد القبض» بيتحسب في التقويم؟",
   "helpFaqPaydayLeftA": "التطبيق بيجمع رصيد محافظك النقدية (الكاش وحسابات البنك والمحافظ، بدون الكريدت) ويطرح منها الالتزامات اللي ميعادها قبل يوم القبض ولسه مادفعتش.",
   "helpFaqCardsQ": "إيه الفرق بين كارت الديبت والكريدت في المحافظ؟",
-  "helpFaqCardsA": "كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح."
+  "helpFaqCardsA": "كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح.",
+  "callStatusConnecting": "بنوصّل المكالمة…",
+  "callStatusListening": "سامعك. اتكلم.",
+  "callStatusListeningText": "اكتب سؤالك تحت.",
+  "callStatusUserSpeaking": "بسمعك…",
+  "callStatusThinking": "بيفكّر…",
+  "callStatusSpeaking": "سمارت بيتكلم",
+  "callStatusAwaiting": "في مسودة مستنية ردّك",
+  "callStatusReconnecting": "الخط قطع. بنرجّعه…",
+  "callWaitRecords": "بيراجع حساباتك…",
+  "callWaitReport": "بيجهّز التقرير…",
+  "callWaitMemory": "بيفتكر…",
+  "callWaitPrice": "بيدوّر على السعر…",
+  "callWaitGuide": "بيشوف الخطوات…",
+  "callWaitSaving": "بيسجّل…",
+  "callWaitAnalysis": "بيحلّل السؤال…",
+  "callWaitMarket": "بيشوف سعر السوق…",
+  "callWaitSearch": "بيدوّر…",
+  "callDurationLabel": "مدة المكالمة {time}",
+  "@callDurationLabel": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "callMicOn": "الميكروفون",
+  "callMicOff": "الميكروفون مقفول",
+  "callRouteLabel": "الصوت",
+  "callRouteSpeaker": "السماعة",
+  "callRouteEarpiece": "سماعة الودن",
+  "callRouteBluetooth": "بلوتوث",
+  "callRouteWired": "السماعات",
+  "callRoutePickerTitle": "الصوت يطلع منين؟",
+  "callRouteBluetoothAllow": "سماعات البلوتوث",
+  "callEnd": "إنهاء",
+  "callMinimize": "صغّر المكالمة",
+  "callTypeHint": "اكتب لسمارت",
+  "callSend": "ابعت",
+  "callTypeToggle": "اكتب",
+  "callNoticeMicDenied": "الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.",
+  "callNoticeAudioUnavailable": "الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.",
+  "callNoticeInterrupted": "مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.",
+  "callFailedCouldNotStart": "ماقدرناش نبدأ المكالمة. اتأكد من النت وجرّب تاني.",
+  "callFailedCouldNotReach": "ماقدرناش نوصل للمكالمة. اتأكد من النت وجرّب تاني.",
+  "callFailedUseChat": "كمّل في الشات",
+  "callUnavailable": "المكالمة الصوتية مش متاحة دلوقتي.",
+  "callEndTimeLimit": "الوقت المسموح للمكالمة خلص.",
+  "callEndMonthUsed": "دقايق المكالمات بتاعة الشهر ده خلصت.",
+  "callEndDailyCap": "وصلت لحد المكالمات النهارده.",
+  "callEndInactive": "قفلنا المكالمة لأنها سكتت فترة طويلة.",
+  "callEndProvider": "الخدمة وقفت لحظة. جرّب تاني بعد شوية.",
+  "callEndNetwork": "الخط قطع ومرجعش. المكالمة اتقفلت.",
+  "callEndServer": "المكالمة اتقفلت. جرّب تاني.",
+  "callSummaryDone": "اتسجّل",
+  "callSummaryNotDone": "ماتنفّذش",
+  "callSummaryNothing": "مفيش حاجة اتسجّلت في المكالمة دي.",
+  "callClose": "تمام",
+  "callDraftConfirm": "تأكيد",
+  "callDraftCancel": "إلغاء",
+  "callDraftExecuting": "بينفّذ…",
+  "callDraftDone": "اتعملت",
+  "callDraftCancelled": "اتلغت",
+  "callDraftExpired": "المسودة انتهت",
+  "callDraftFailed": "ما اتعملتش",
+  "callDraftTapOnly": "التأكيد من هنا بالضغط بس",
+  "callCardTotal": "الإجمالي",
+  "callPriceSource": "المصدر: {source}",
+  "@callPriceSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "callPriceAsOf": "الساعة {time}",
+  "@callPriceAsOf": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "callGuideOpen": "افتح الصفحة",
+  "callIntroTitle": "كلّم سمارت بصوتك",
+  "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.",
+  "callBarTitle": "مكالمة شغالة",
+  "callBarOpen": "افتح المكالمة",
+  "callNotifTitle": "مكالمة سمارت",
+  "callNotifText": "المكالمة شغالة. اضغط للرجوع ليها.",
+  "callNotifChannel": "المكالمة الصوتية",
+  "callCaptionsOf": "الكلام على الشاشة"
 }

@@ -6639,4 +6639,226 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get helpFaqCardsA =>
       'كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح.';
+
+  @override
+  String get callStatusConnecting => 'بنوصّل المكالمة…';
+
+  @override
+  String get callStatusListening => 'سامعك. اتكلم.';
+
+  @override
+  String get callStatusListeningText => 'اكتب سؤالك تحت.';
+
+  @override
+  String get callStatusUserSpeaking => 'بسمعك…';
+
+  @override
+  String get callStatusThinking => 'بيفكّر…';
+
+  @override
+  String get callStatusSpeaking => 'سمارت بيتكلم';
+
+  @override
+  String get callStatusAwaiting => 'في مسودة مستنية ردّك';
+
+  @override
+  String get callStatusReconnecting => 'الخط قطع. بنرجّعه…';
+
+  @override
+  String get callWaitRecords => 'بيراجع حساباتك…';
+
+  @override
+  String get callWaitReport => 'بيجهّز التقرير…';
+
+  @override
+  String get callWaitMemory => 'بيفتكر…';
+
+  @override
+  String get callWaitPrice => 'بيدوّر على السعر…';
+
+  @override
+  String get callWaitGuide => 'بيشوف الخطوات…';
+
+  @override
+  String get callWaitSaving => 'بيسجّل…';
+
+  @override
+  String get callWaitAnalysis => 'بيحلّل السؤال…';
+
+  @override
+  String get callWaitMarket => 'بيشوف سعر السوق…';
+
+  @override
+  String get callWaitSearch => 'بيدوّر…';
+
+  @override
+  String callDurationLabel(String time) {
+    return 'مدة المكالمة $time';
+  }
+
+  @override
+  String get callMicOn => 'الميكروفون';
+
+  @override
+  String get callMicOff => 'الميكروفون مقفول';
+
+  @override
+  String get callRouteLabel => 'الصوت';
+
+  @override
+  String get callRouteSpeaker => 'السماعة';
+
+  @override
+  String get callRouteEarpiece => 'سماعة الودن';
+
+  @override
+  String get callRouteBluetooth => 'بلوتوث';
+
+  @override
+  String get callRouteWired => 'السماعات';
+
+  @override
+  String get callRoutePickerTitle => 'الصوت يطلع منين؟';
+
+  @override
+  String get callRouteBluetoothAllow => 'سماعات البلوتوث';
+
+  @override
+  String get callEnd => 'إنهاء';
+
+  @override
+  String get callMinimize => 'صغّر المكالمة';
+
+  @override
+  String get callTypeHint => 'اكتب لسمارت';
+
+  @override
+  String get callSend => 'ابعت';
+
+  @override
+  String get callTypeToggle => 'اكتب';
+
+  @override
+  String get callNoticeMicDenied =>
+      'الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.';
+
+  @override
+  String get callNoticeAudioUnavailable =>
+      'الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.';
+
+  @override
+  String get callNoticeInterrupted =>
+      'مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.';
+
+  @override
+  String get callFailedCouldNotStart =>
+      'ماقدرناش نبدأ المكالمة. اتأكد من النت وجرّب تاني.';
+
+  @override
+  String get callFailedCouldNotReach =>
+      'ماقدرناش نوصل للمكالمة. اتأكد من النت وجرّب تاني.';
+
+  @override
+  String get callFailedUseChat => 'كمّل في الشات';
+
+  @override
+  String get callUnavailable => 'المكالمة الصوتية مش متاحة دلوقتي.';
+
+  @override
+  String get callEndTimeLimit => 'الوقت المسموح للمكالمة خلص.';
+
+  @override
+  String get callEndMonthUsed => 'دقايق المكالمات بتاعة الشهر ده خلصت.';
+
+  @override
+  String get callEndDailyCap => 'وصلت لحد المكالمات النهارده.';
+
+  @override
+  String get callEndInactive => 'قفلنا المكالمة لأنها سكتت فترة طويلة.';
+
+  @override
+  String get callEndProvider => 'الخدمة وقفت لحظة. جرّب تاني بعد شوية.';
+
+  @override
+  String get callEndNetwork => 'الخط قطع ومرجعش. المكالمة اتقفلت.';
+
+  @override
+  String get callEndServer => 'المكالمة اتقفلت. جرّب تاني.';
+
+  @override
+  String get callSummaryDone => 'اتسجّل';
+
+  @override
+  String get callSummaryNotDone => 'ماتنفّذش';
+
+  @override
+  String get callSummaryNothing => 'مفيش حاجة اتسجّلت في المكالمة دي.';
+
+  @override
+  String get callClose => 'تمام';
+
+  @override
+  String get callDraftConfirm => 'تأكيد';
+
+  @override
+  String get callDraftCancel => 'إلغاء';
+
+  @override
+  String get callDraftExecuting => 'بينفّذ…';
+
+  @override
+  String get callDraftDone => 'اتعملت';
+
+  @override
+  String get callDraftCancelled => 'اتلغت';
+
+  @override
+  String get callDraftExpired => 'المسودة انتهت';
+
+  @override
+  String get callDraftFailed => 'ما اتعملتش';
+
+  @override
+  String get callDraftTapOnly => 'التأكيد من هنا بالضغط بس';
+
+  @override
+  String get callCardTotal => 'الإجمالي';
+
+  @override
+  String callPriceSource(String source) {
+    return 'المصدر: $source';
+  }
+
+  @override
+  String callPriceAsOf(String time) {
+    return 'الساعة $time';
+  }
+
+  @override
+  String get callGuideOpen => 'افتح الصفحة';
+
+  @override
+  String get callIntroTitle => 'كلّم سمارت بصوتك';
+
+  @override
+  String get callIntroBody =>
+      'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
+
+  @override
+  String get callBarTitle => 'مكالمة شغالة';
+
+  @override
+  String get callBarOpen => 'افتح المكالمة';
+
+  @override
+  String get callNotifTitle => 'مكالمة سمارت';
+
+  @override
+  String get callNotifText => 'المكالمة شغالة. اضغط للرجوع ليها.';
+
+  @override
+  String get callNotifChannel => 'المكالمة الصوتية';
+
+  @override
+  String get callCaptionsOf => 'الكلام على الشاشة';
 }

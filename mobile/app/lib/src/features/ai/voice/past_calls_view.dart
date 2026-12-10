@@ -4,258 +4,180 @@ import 'package:intl/intl.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
-
 import '../ai_providers.dart';
+import 'voice_call_screen.dart';
+import 'voice_models.dart';
+import 'voice_protocol.dart';
 
-/// Screen view displaying past voice calls history (AI-10).
-///
-/// NOTE on Privacy:
-/// In accordance with privacy rules, voice recordings and text transcripts are never
-/// stored in the database. Only metadata (timestamp, call duration, status) is retained.
+/// The person's recent calls: when, how long and how each ended. Never what was said: the call's words are not
+/// stored (docs/decisions, no transcripts).
 class PastCallsView extends ConsumerWidget {
-  final VoidCallback onStartNewCall;
-
   const PastCallsView({super.key, required this.onStartNewCall});
+
+  final VoidCallback onStartNewCall;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final callsAsync = ref.watch(pastVoiceCallsProvider);
+    final l10n = AppLocalizations.of(context);
+    final calls = ref.watch(pastVoiceCallsProvider);
 
-    return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(pastVoiceCallsProvider);
-        },
-        child: callsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(SmartSpendSpacing.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: Colors.redAccent,
-                  ),
-                  const SizedBox(height: SmartSpendSpacing.md),
-                  Text(
-                    AppLocalizations.of(context).aiWeCanTLoadYour3,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: SmartSpendSpacing.lg),
-                  ElevatedButton(
-                    onPressed: () => ref.invalidate(pastVoiceCallsProvider),
-                    child: Text(AppLocalizations.of(context).aiTryAgain),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          data: (calls) {
-            if (calls.isEmpty) {
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  const SizedBox(height: 80),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SmartSpendSpacing.xxl,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(SmartSpendSpacing.xl),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primaryContainer
-                                .withValues(alpha: 0.4),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.phone_in_talk,
-                            size: 64,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.xl),
-                        Text(
-                          AppLocalizations.of(context).aiNoPastCalls,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.md),
-                        Text(
-                          AppLocalizations.of(context).aiTalkToTheAssistantIn,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.xl),
-                        FilledButton.icon(
-                          onPressed: onStartNewCall,
-                          icon: const Icon(Icons.call),
-                          label: Text(
-                            AppLocalizations.of(context).aiStartANewCall,
-                          ),
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.xxl),
-                        _buildPrivacyCard(context),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }
+    Future<void> refresh() async {
+      ref.invalidate(pastVoiceCallsProvider);
+      await ref
+          .read(pastVoiceCallsProvider.future)
+          .catchError((Object _) => const <VoiceCallItem>[]);
+    }
 
-            return ListView.separated(
-              padding: const EdgeInsets.all(SmartSpendSpacing.lg),
-              itemCount: calls.length + 1,
-              separatorBuilder: (context, index) =>
+    final cached = calls.value;
+    if (cached == null) {
+      if (calls.hasError) {
+        return ErrorState(
+          message: l10n.aiWeCanTLoadYour3,
+          retryLabel: l10n.aiTryAgain,
+          onRetry: () => ref.invalidate(pastVoiceCallsProvider),
+        );
+      }
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: cached.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                EmptyState(
+                  icon: Icons.phone_in_talk,
+                  title: l10n.aiNoPastCalls,
+                  message: l10n.aiTalkToTheAssistantIn,
+                  actionLabel: l10n.aiStartANewCall,
+                  onAction: onStartNewCall,
+                ),
+                _PrivacyNote(text: l10n.aiYourPrivacyNeitherTheAudio),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(SmartSpendSpacing.screen),
+              itemCount: cached.length + 2,
+              separatorBuilder: (_, _) =>
                   const SizedBox(height: SmartSpendSpacing.sm),
               itemBuilder: (context, index) {
                 if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: SmartSpendSpacing.md,
-                    ),
-                    child: _buildPrivacyCard(context),
+                  return SmartSpendButton(
+                    label: l10n.aiStartANewCall,
+                    icon: Icons.call,
+                    onPressed: onStartNewCall,
                   );
                 }
-                final call = calls[index - 1];
-                final durationMin = call.durationSeconds ~/ 60;
-                final durationSec = call.durationSeconds % 60;
-                final durationText = durationMin > 0
-                    ? AppLocalizations.of(context)
-                          .aiP0MinP1Sec('$durationMin', '$durationSec')
-                    : AppLocalizations.of(context).aiP0Sec('$durationSec');
+                if (index == cached.length + 1) {
+                  return _PrivacyNote(text: l10n.aiYourPrivacyNeitherTheAudio);
+                }
+                return _CallRow(call: cached[index - 1]);
+              },
+            ),
+    );
+  }
+}
 
-                return Card(
-                  elevation: 0,
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.4),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant
-                          .withValues(alpha: 0.4),
+class _CallRow extends StatelessWidget {
+  const _CallRow({required this.call});
+
+  final VoiceCallItem call;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
+    final minutes = call.billedSeconds ~/ 60;
+    final seconds = call.billedSeconds % 60;
+    final length = minutes > 0
+        ? l10n.aiP0MinP1Sec('$minutes', '$seconds')
+        : l10n.aiP0Sec('$seconds');
+    final reason = endReasonText(l10n, VoiceEndReason.parse(call.endReason));
+    final clean = call.endReason == null || call.endReason == 'user';
+    final when = DateFormat('d/M  HH:mm').format(call.startedAt);
+
+    return Semantics(
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(SmartSpendSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(SmartSpendRadii.md),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              clean ? Icons.call : Icons.call_missed,
+              color: clean ? colors.accent : colors.warning,
+            ),
+            const SizedBox(width: SmartSpendSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.aiVoiceCall,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: colors.foreground,
                     ),
                   ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: SmartSpendSpacing.lg,
-                      vertical: SmartSpendSpacing.sm,
+                  Text(
+                    when,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
                     ),
-                    leading: CircleAvatar(
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .primaryContainer,
-                      child: Icon(
-                        Icons.phone,
-                        color: Theme.of(context).colorScheme.primary,
+                  ),
+                  Text(
+                    l10n.aiDurationP0(length),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  if (reason != null)
+                    Text(
+                      reason,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.mutedForeground,
                       ),
                     ),
-                    title: Text(
-                      AppLocalizations.of(context).aiVoiceCall,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: SmartSpendSpacing.xs),
-                        Text(
-                          DateFormat('yyyy-MM-dd HH:mm').format(call.startedAt),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                        const SizedBox(height: SmartSpendSpacing.xs / 2),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: 14,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                            const SizedBox(width: SmartSpendSpacing.xs),
-                            Text(
-                              AppLocalizations.of(context)
-                                  .aiDurationP0(durationText),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    trailing: call.status == 'completed'
-                        ? const Icon(
-                            Icons.check_circle_outline,
-                            color: Colors.green,
-                            size: 20,
-                          )
-                        : const Icon(
-                            Icons.call_missed,
-                            color: Colors.orange,
-                            size: 20,
-                          ),
-                  ),
-                );
-              },
-            );
-          },
+                ],
+              ),
+            ),
+          ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: onStartNewCall,
-        icon: const Icon(Icons.call),
-        label: Text(AppLocalizations.of(context).aiNewCall),
       ),
     );
   }
+}
 
-  Widget _buildPrivacyCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(SmartSpendSpacing.md),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest
-            .withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant
-              .withValues(alpha: 0.3),
-        ),
-      ),
+class _PrivacyNote extends StatelessWidget {
+  const _PrivacyNote({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    return Padding(
+      padding: const EdgeInsets.all(SmartSpendSpacing.screen),
       child: Row(
         children: [
           Icon(
             Icons.privacy_tip_outlined,
             size: 20,
-            color: Theme.of(context).colorScheme.primary,
+            color: colors.mutedForeground,
           ),
           const SizedBox(width: SmartSpendSpacing.sm),
           Expanded(
             child: Text(
-              AppLocalizations.of(context).aiYourPrivacyNeitherTheAudio,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              text,
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: colors.mutedForeground),
             ),
           ),
         ],

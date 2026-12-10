@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The microphone of the live call. A runtime permission: the app explains it, then the plugin asks. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Echo cancellation and the call mode need the audio settings. A normal permission: granted at install. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Keeps the call alive with the screen locked or the app in the background: a foreground service of type
+         microphone, with an ongoing notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Android 12 and newer: listing and choosing a Bluetooth headset. Asked only when the person opens the route
+         choice. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <application>
+        <service
+            android:name=".CallAudioService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+    </application>
+</manifest>

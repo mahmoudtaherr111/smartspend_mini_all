@@ -6695,4 +6695,229 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get helpFaqCardsA =>
       'A debit card deducts from your actual bank balance, while a credit card tracks what you owe against your credit limit and is excluded from your available cash balance.';
+
+  @override
+  String get callStatusConnecting => 'Connecting the call…';
+
+  @override
+  String get callStatusListening => 'Listening. Go ahead.';
+
+  @override
+  String get callStatusListeningText => 'Type your question below.';
+
+  @override
+  String get callStatusUserSpeaking => 'Listening to you…';
+
+  @override
+  String get callStatusThinking => 'Thinking…';
+
+  @override
+  String get callStatusSpeaking => 'Smart is speaking';
+
+  @override
+  String get callStatusAwaiting => 'A draft is waiting for your answer';
+
+  @override
+  String get callStatusReconnecting => 'The line dropped. Reconnecting…';
+
+  @override
+  String get callWaitRecords => 'Checking your records…';
+
+  @override
+  String get callWaitReport => 'Preparing the report…';
+
+  @override
+  String get callWaitMemory => 'Remembering…';
+
+  @override
+  String get callWaitPrice => 'Looking up the price…';
+
+  @override
+  String get callWaitGuide => 'Finding the steps…';
+
+  @override
+  String get callWaitSaving => 'Saving…';
+
+  @override
+  String get callWaitAnalysis => 'Analysing your question…';
+
+  @override
+  String get callWaitMarket => 'Checking the market price…';
+
+  @override
+  String get callWaitSearch => 'Searching…';
+
+  @override
+  String callDurationLabel(String time) {
+    return 'Call length $time';
+  }
+
+  @override
+  String get callMicOn => 'Microphone';
+
+  @override
+  String get callMicOff => 'Microphone off';
+
+  @override
+  String get callRouteLabel => 'Sound';
+
+  @override
+  String get callRouteSpeaker => 'Speaker';
+
+  @override
+  String get callRouteEarpiece => 'Earpiece';
+
+  @override
+  String get callRouteBluetooth => 'Bluetooth';
+
+  @override
+  String get callRouteWired => 'Headphones';
+
+  @override
+  String get callRoutePickerTitle => 'Where should the sound come out?';
+
+  @override
+  String get callRouteBluetoothAllow => 'Bluetooth headsets';
+
+  @override
+  String get callEnd => 'End';
+
+  @override
+  String get callMinimize => 'Minimise the call';
+
+  @override
+  String get callTypeHint => 'Type to Smart';
+
+  @override
+  String get callSend => 'Send';
+
+  @override
+  String get callTypeToggle => 'Type';
+
+  @override
+  String get callNoticeMicDenied =>
+      'The microphone is not allowed. You can type to Smart and it will answer by voice. To speak, allow the microphone in the phone\'s settings.';
+
+  @override
+  String get callNoticeAudioUnavailable =>
+      'Sound is not working right now. You can type to Smart and it will answer.';
+
+  @override
+  String get callNoticeInterrupted =>
+      'Another call or app took the sound. We carry on when it is back.';
+
+  @override
+  String get callFailedCouldNotStart =>
+      'We could not start the call. Check your connection and try again.';
+
+  @override
+  String get callFailedCouldNotReach =>
+      'We could not reach the call. Check your connection and try again.';
+
+  @override
+  String get callFailedUseChat => 'Continue in the chat';
+
+  @override
+  String get callUnavailable => 'The voice call is not available right now.';
+
+  @override
+  String get callEndTimeLimit => 'The time allowed for the call is up.';
+
+  @override
+  String get callEndMonthUsed => 'This month\'s call minutes are used up.';
+
+  @override
+  String get callEndDailyCap => 'You reached today\'s call limit.';
+
+  @override
+  String get callEndInactive =>
+      'We ended the call because it was silent for a long time.';
+
+  @override
+  String get callEndProvider =>
+      'The service stopped for a moment. Try again shortly.';
+
+  @override
+  String get callEndNetwork =>
+      'The line dropped and did not come back. The call is closed.';
+
+  @override
+  String get callEndServer => 'The call was closed. Try again.';
+
+  @override
+  String get callSummaryDone => 'Saved';
+
+  @override
+  String get callSummaryNotDone => 'Not carried out';
+
+  @override
+  String get callSummaryNothing => 'Nothing was saved in this call.';
+
+  @override
+  String get callClose => 'Done';
+
+  @override
+  String get callDraftConfirm => 'Confirm';
+
+  @override
+  String get callDraftCancel => 'Cancel';
+
+  @override
+  String get callDraftExecuting => 'Carrying it out…';
+
+  @override
+  String get callDraftDone => 'Done';
+
+  @override
+  String get callDraftCancelled => 'Cancelled';
+
+  @override
+  String get callDraftExpired => 'The draft expired';
+
+  @override
+  String get callDraftFailed => 'It did not go through';
+
+  @override
+  String get callDraftTapOnly => 'This one is confirmed only by tapping here';
+
+  @override
+  String get callCardTotal => 'Total';
+
+  @override
+  String callPriceSource(String source) {
+    return 'Source: $source';
+  }
+
+  @override
+  String callPriceAsOf(String time) {
+    return 'As of $time';
+  }
+
+  @override
+  String get callGuideOpen => 'Open the page';
+
+  @override
+  String get callIntroTitle => 'Talk to Smart by voice';
+
+  @override
+  String get callIntroBody =>
+      'The microphone is on during the call so Smart can hear you and answer by voice. The audio is processed during the call only and is not saved.';
+
+  @override
+  String get callBarTitle => 'Call in progress';
+
+  @override
+  String get callBarOpen => 'Open the call';
+
+  @override
+  String get callNotifTitle => 'Smart call';
+
+  @override
+  String get callNotifText => 'The call is on. Tap to go back to it.';
+
+  @override
+  String get callNotifChannel => 'Voice call';
+
+  @override
+  String get callCaptionsOf => 'Captions';
 }

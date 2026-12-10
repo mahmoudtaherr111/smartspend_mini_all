@@ -24,6 +24,8 @@ import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
+import 'package:smartspend_app/src/features/ai/voice/voice_call_controller.dart';
+import 'package:smartspend_app/src/features/ai/voice/voice_call_screen.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
@@ -32,6 +34,8 @@ import 'package:smartspend_app/src/features/lock/lock_store.dart';
 import 'package:smartspend_app/src/features/plans/store_purchases.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../support/fake_call_audio.dart';
+import '../support/fake_voice_socket.dart';
 import '../support/sample_calendar.dart';
 import '../support/sample_commitments.dart';
 import '../support/sample_money.dart';
@@ -380,6 +384,9 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
   ('ai-report', true, answerSampleMoney, _aiTab(1)),
   ('ai-compare', true, answerSampleMoney, _aiTab(2)),
   ('ai-yearly', true, answerSampleMoney, _aiTab(3)),
+  ('voice-call', true, answerSampleMoney, _openCall()),
+  ('voice-call-draft', true, answerSampleMoney, _openCall(draft: true)),
+  ('voice-call-ended', true, answerSampleMoney, _openCall(ended: true)),
   for (final path in const [
     '/more/settings',
     '/more/profile',
@@ -556,6 +563,92 @@ Future<void> _openAi(WidgetTester tester, AppLanguage language) async {
   await tester.pumpAndSettle();
 }
 
+/// The sockets of the call screens drawn here: a call is started on a fake socket and told what the server would say.
+final _callSockets = FakeVoiceSocketFactory();
+
+/// The live call screen: connected and listening, with a draft waiting for «تأكيد», or ended with its summary.
+Reach _openCall({
+  bool draft = false,
+  bool ended = false,
+}) => (tester, language) async {
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(SmartSpendApp)),
+  );
+  final controller = container.read(voiceCallControllerProvider.notifier);
+  unawaited(
+    controller.start(
+      const VoiceCallLaunch(
+        callId: 'vc_0123456789abcdef',
+        ticket: 'tk_abcdefghijklmnopqrstuvwxyz',
+        maxSeconds: 300,
+        notification: CallNotificationTexts(
+          title: 'call',
+          text: 'call',
+          channelName: 'call',
+          endLabel: 'end',
+        ),
+      ),
+      microphoneAllowed: true,
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump(const Duration(milliseconds: 50));
+  final socket = _callSockets.last;
+  socket.receive(readyMessage());
+  if (draft || ended) {
+    socket.receive({
+      'type': 'caption',
+      'role': 'user',
+      'text': language == AppLanguage.english
+          ? 'I spent 50 on transport and 70 on breakfast'
+          : 'دفعت 50 مواصلات و70 فطار',
+    });
+  }
+  if (draft) {
+    socket.receive({
+      'type': 'card',
+      'card': {
+        'kind': 'draft',
+        'draftId': 'draft_0123456789',
+        'title': language == AppLanguage.english ? 'Two expenses' : 'مصروفين',
+        'items': [
+          {
+            'label': language == AppLanguage.english ? 'Transport' : 'مواصلات',
+            'amount': 50,
+          },
+          {
+            'label': language == AppLanguage.english ? 'Breakfast' : 'فطار',
+            'amount': 70,
+          },
+        ],
+        'total': 120,
+        'status': 'pending',
+        'expiresAt': '2099-01-01T00:00:00.000Z',
+      },
+    });
+  }
+  if (ended) {
+    socket.receive({
+      'type': 'ended',
+      'reason': 'time_limit',
+      'summary': {
+        'done': [
+          language == AppLanguage.english
+              ? 'Saved two expenses, 120 EGP'
+              : 'اتسجّل مصروفين بـ 120 ج.م',
+        ],
+        'notDone': <Object?>[],
+        'billedSeconds': 95,
+      },
+    });
+    socket.drop();
+  }
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump(const Duration(milliseconds: 50));
+  unawaited(openVoiceCallScreen(tester.element(find.byType(Scaffold).first)));
+  await tester.pumpAndSettle();
+};
+
 Reach _aiTab(int index) => (tester, language) async {
   await _openAi(tester, language);
   final tab = find.byType(Tab).at(index);
@@ -647,6 +740,8 @@ Future<void> _open(
             DevicePreferences(language: language),
           ),
           storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
+          callAudioProvider.overrideWithValue(FakeCallAudio()),
+          voiceSocketFactoryProvider.overrideWithValue(_callSockets.call),
         ],
         child: LogoImageScope(
           imageFor: _logoImage,

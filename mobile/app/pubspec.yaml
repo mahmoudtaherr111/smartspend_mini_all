@@ -44,6 +44,8 @@ dependencies:
   share_plus: ^13.3.1
   smartspend_api:
     path: ../packages/smartspend_api
+  smartspend_call_audio:
+    path: ../packages/smartspend_call_audio
   smartspend_ui:
     path: ../packages/smartspend_ui
   url_launcher: ^6.3.3
