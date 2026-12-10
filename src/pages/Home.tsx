@@ -34,7 +34,6 @@ import { DebtsPanel } from "@/components/debts/DebtsPanel";
 import { SeasonsPanel } from "@/components/seasons/SeasonsPanel";
 import { InstallmentsPanel } from "@/components/installments/InstallmentsPanel";
 import { PushNotificationPrompt } from "@/components/notifications/PushNotificationPrompt";
-import { CallSmartButton } from "@/components/voice/CallSmartButton";
 import { toast } from "sonner";
 
 const FinancialGoalsPanel = lazy(() =>
@@ -251,7 +250,6 @@ export default function Home() {
           currentStreak={profile?.gamification?.currentStreak || 0}
         />
 
-        <CallSmartButton />
 
         <HomeSummaryCards
           totalIncome={summary?.totalIncome}

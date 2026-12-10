@@ -81,7 +81,6 @@ import { appHelpTool } from "./app-help";
 import { lookup, marketPriceTool } from "./market-price";
 import { memoryTool } from "./memory";
 import { customPeriodProblem, moneyQuery, periodFor } from "./money-query";
-import { derivable, thinkTool } from "./think";
 import type { ToolContext } from "./types";
 
 let ctx: ToolContext;
@@ -400,59 +399,6 @@ describe("market_price", () => {
   });
 });
 
-describe("think", () => {
-  it("keeps only numbers from the data, what the user said, or one step of arithmetic on them", () => {
-    const allowed = derivable([9_000, 4_500, 3]);
-    expect(allowed(4_500)).toBe(true);
-    expect(allowed(13_500)).toBe(true);
-    expect(allowed(1_500)).toBe(true);
-    expect(allowed(7_777)).toBe(false);
-    // Pounds times pounds is no amount anyone has: 9,000 × 4,500 passed before.
-    expect(allowed(40_500_000)).toBe(false);
-    expect(allowed(27_000)).toBe(true);
-  });
-
-  it("holds the verdict and the alternative to the same numbers as the reasons", async () => {
-    vi.mocked(executeAiGateway).mockResolvedValueOnce({
-      text: JSON.stringify({
-        verdict: "تقدر تشتريه لو حطيت 3333 كل شهر",
-        reasons: [],
-        numbers: [],
-        alternative: "استنى لما يبقى معاك 8888",
-        missing: "الفلوس اللي معاك دلوقتي",
-      }),
-      model: "gemini-3.5-flash-lite",
-      usage: { promptTokens: 10, completionTokens: 10, reasoningTokens: 0 },
-    } as never);
-    const result = await thinkTool.run({ question: "أقدر أشتري موبايل؟" }, ctx);
-    expect(result.response).toMatchObject({ verdict: null, alternative: null, missing: "الفلوس اللي معاك دلوقتي" });
-  });
-
-  it("drops an invented number and the reason that carries it", async () => {
-    ctx.drafts.heardUser("معايا تسعة آلاف في الحساب");
-    vi.mocked(executeAiGateway).mockResolvedValueOnce({
-      text: JSON.stringify({
-        verdict: "رأيي تستنى للمرتب",
-        reasons: ["الفاضل بعد المصروف 6200 بس", "هتحتاج 7777 للإيجار"],
-        numbers: [{ label: "الفاضل", value: 6_200 }, { label: "الإيجار", value: 7_777 }],
-        alternative: "موديل أرخص",
-        missing: null,
-      }),
-      model: "gemini-3.5-flash-lite",
-      usage: { promptTokens: 1_000, completionTokens: 200, reasoningTokens: 100 },
-    } as never);
-    const result = await thinkTool.run({ question: "أقدر أشتري موبايل بخمستاشر ألف؟" }, ctx);
-    // A fast model with a time budget: the caller is waiting on the line.
-    expect(vi.mocked(executeAiGateway).mock.calls[0][0]).toMatchObject({ forceModelId: "gemini-3.5-flash-lite", attemptTimeoutMs: 5_000, deadlineMs: 9_000 });
-    expect(result.response).toMatchObject({ ok: true, verdict: "رأيي تستنى للمرتب", numbers: [{ label: "الفاضل" }] });
-    expect(result.response.numbers).toHaveLength(1);
-    expect(result.response.reasons).toEqual(["الفاضل بعد المصروف ست آلاف وميتين بس"]);
-    expect(ctx.ledger.allows(6_200, false)).toBe(true);
-    // 1,000 in and 300 out (thinking included) at 3.5 Flash Lite's rates.
-    expect(result.costUsd).toBeCloseTo((1_000 * 0.3 + 300 * 2.5) / 1_000_000, 10);
-  });
-});
-
 describe("app_help", () => {
   it("returns the guide's steps and a screen to open", async () => {
     const result = await appHelpTool.run({ question: "إزاي أربط رسايل البنك SMS" }, ctx);
@@ -495,9 +441,10 @@ describe("memory", () => {
 
 describe("instructions", () => {
   it("stay short: they are billed again on every turn", () => {
-    const instruction = buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, voiceGender: "female" });
-    // About 1,200 tokens of mostly English text.
-    expect(instruction.length).toBeLessThan(5_200);
+    const instruction = buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, voiceGender: "female", noteTag: "#abc123" });
+    // About 2,600 tokens of mostly English text: the owner chose accuracy over a compact prompt (2026-12-09); the
+    // context is re-read every turn, so it must not grow without a measured reason.
+    expect(instruction.length).toBeLessThan(11_000);
     expect(instruction).toContain("EGYPTIAN ARABIC");
     expect(instruction).toContain("أنا فاهمة");
   });

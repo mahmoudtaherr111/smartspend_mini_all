@@ -5,6 +5,7 @@
  */
 import WebSocket from "ws";
 import {
+  VOICE_RESUME_GRACE_MS,
   parseVoiceClientMessage,
   type VoiceClientMessage,
   type VoiceServerMessage,
@@ -64,16 +65,20 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
   const register = (session: CallSession) => {
     sessions.set(session.callId, session);
   };
-  const sessionDeps = (identity: CallIdentity): CallSessionDeps => {
+  /** Drops a call from this server's registry only when the registered session is the one that stopped. */
+  const forget = (callId: string, session: CallSession | null) => {
+    if (!session || sessions.get(callId) === session) sessions.delete(callId);
+  };
+  const sessionDeps = (identity: CallIdentity, owner: { session: CallSession | null }): CallSessionDeps => {
     const base = deps.sessionDeps(identity);
     return {
       ...base,
       onEnded: (callId, reason) => {
-        sessions.delete(callId);
+        forget(callId, owner.session);
         base.onEnded?.(callId, reason);
       },
       onReleased: (callId) => {
-        sessions.delete(callId);
+        forget(callId, owner.session);
         base.onReleased?.(callId);
       },
     };
@@ -98,17 +103,21 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
         plan: payload.plan,
         role: payload.role,
       };
+      const owner: { session: CallSession | null } = { session: null };
       const session = new CallSession(identity, {
         model: payload.model,
         voiceName: payload.voiceName,
-        thinkingLevel: payload.thinkingLevel,
-        coach: payload.coach === true,
-        mode: payload.mode ?? "standard",
-        modes: payload.modes,
+        thinkingLevel: payload.thinkingLevel ?? "minimal",
+        languageCode: payload.languageCode,
+        vocabulary: payload.vocabulary,
+        silenceMs: payload.silenceMs,
+        analysis: payload.analysis,
+        searchesPerDay: payload.searchesPerDay,
         maxSeconds: payload.maxSeconds,
         costBudgetUsd: payload.costBudgetUsd,
         client: payload.client,
-      }, sessionDeps(identity));
+      }, sessionDeps(identity, owner));
+      owner.session = session;
       register(session);
       bind(session);
       await session.attach(channel, false);
@@ -127,11 +136,29 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
       return local;
     }
     const stored = await deps.loadState(resume.callId);
+    // The hold is the owning server's timer; a state left behind by a server that died is not resumable for hours.
+    if (stored?.savedAt && Date.now() - stored.savedAt > VOICE_RESUME_GRACE_MS + 60_000) {
+      refuse(channel, "ticket", "المكالمة خلصت. ابدأ مكالمة جديدة.");
+      return null;
+    }
     if (!stored) {
       refuse(channel, "ticket", "المكالمة خلصت. ابدأ مكالمة جديدة.");
       return null;
     }
-    const session = CallSession.restore(stored, sessionDeps(stored.identity));
+    // Two resumes racing for a call no server here holds: the second one joins the first instead of restoring twice.
+    const racing = sessions.get(resume.callId);
+    if (racing && !racing.ended) {
+      if (!racing.verifyResumeToken(resume.token)) {
+        refuse(channel, "ticket", "مش قادر أرجّع المكالمة دي. ابدأ مكالمة جديدة.");
+        return null;
+      }
+      bind(racing);
+      await racing.attach(channel, true);
+      return racing;
+    }
+    const owner: { session: CallSession | null } = { session: null };
+    const session = CallSession.restore(stored, sessionDeps(stored.identity, owner));
+    owner.session = session;
     if (!session.verifyResumeToken(resume.token)) {
       refuse(channel, "ticket", "مش قادر أرجّع المكالمة دي. ابدأ مكالمة جديدة.");
       return null;

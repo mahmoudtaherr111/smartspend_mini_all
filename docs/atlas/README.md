@@ -24,20 +24,20 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 | Fact | Count |
 | --- | --- |
-| Tables | 91 |
-| Tables with relations | 75 |
+| Tables | 92 |
+| Tables with relations | 76 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 30 |
-| tRPC procedures | 325 |
-| — queries | 138 |
-| — mutations | 187 |
+| tRPC procedures | 332 |
+| — queries | 143 |
+| — mutations | 189 |
 | Procedure builders | 15 |
 | HTTP routes (outside tRPC) | 13 |
 | WebSocket upgrade prefixes | 2 |
-| Scheduled jobs | 25 |
+| Scheduled jobs | 26 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 545 |
+| Runtime source files | 533 |
 | Clusters | 46 |
 | External systems in use | 19 |
 | Validated server env vars | 63 |
@@ -47,4 +47,4 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 Gaps the generator found between the code and the hand-maintained maps in `docs/architecture/`, or code patterns it cannot read.
 
-None.
+- docs/architecture/systems.json: the job "voice-abandoned-calls" belongs to no system.

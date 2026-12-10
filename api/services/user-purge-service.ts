@@ -76,6 +76,7 @@ import {
   captureDevices,
   voiceCalls,
   voiceCallIncidents,
+  voiceUserOverrides,
 } from "../../db/schema";
 
 export type PurgeUserType = "oauth" | "local";
@@ -207,6 +208,7 @@ export async function purgeUserData(
   await tx.delete(voiceUsage).where(userScope(voiceUsage, userId, userType));
   await tx.delete(voiceCallIncidents).where(userScope(voiceCallIncidents, userId, userType));
   await tx.delete(voiceCalls).where(userScope(voiceCalls, userId, userType));
+  await tx.delete(voiceUserOverrides).where(userScope(voiceUserOverrides, userId, userType));
   await tx.delete(adClicks).where(userScope(adClicks, userId, userType));
   await tx.delete(adImpressions).where(userScope(adImpressions, userId, userType));
   await tx.delete(inAppNotifications).where(userScope(inAppNotifications, userId, userType));

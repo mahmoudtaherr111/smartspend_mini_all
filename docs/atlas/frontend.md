@@ -32,7 +32,7 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 
 ### `App shell` — `src/App.tsx`
 
-59 files in its import closure (not counting `src/components/ui/`).
+46 files in its import closure (not counting `src/components/ui/`).
 
 | Procedure | Calls | Files |
 | --- | --- | --- |
@@ -42,9 +42,6 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 | `analytics.trackEvent` | useMutation | `src/hooks/useSessionTracker.ts` |
 | `auth.logout` | useMutation | `src/hooks/useAuth.ts` |
 | `auth.me` | useQuery, utils.invalidate, utils.setData | `src/hooks/useAuth.ts` |
-| `chat.clearAllMemories` | useMutation | `src/components/ai/AIMemoryManager.tsx` |
-| `chat.forgetMemory` | useMutation | `src/components/ai/AIMemoryManager.tsx` |
-| `chat.listMemories` | useQuery, utils.invalidate | `src/components/ai/AIMemoryManager.tsx`, `src/components/voice/VoiceCallHost.tsx` |
 | `localAuth.logout` | useMutation | `src/hooks/useAuth.ts` |
 | `localAuth.me` | useQuery, utils.invalidate, utils.setData | `src/hooks/useAuth.ts` |
 | `profile.getInAppNotifications` | useQuery, utils.invalidate | `src/components/NotificationBell.tsx`, `src/components/notifications/NotificationList.tsx` |
@@ -52,8 +49,6 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 | `profile.markAllInAppNotificationsRead` | useMutation | `src/components/notifications/NotificationList.tsx` |
 | `profile.markInAppNotificationRead` | useMutation | `src/components/notifications/NotificationList.tsx` |
 | `profile.updateSmartProfile` | useMutation | `src/hooks/useBiometricOnboarding.ts` |
-| `voice.eligibility` | utils.invalidate | `src/components/voice/VoiceCallHost.tsx` |
-| `voice.listCalls` | utils.invalidate | `src/components/voice/VoiceCallHost.tsx` |
 | `webauthn.checkHasPasskey` | useQuery, utils.invalidate | `src/hooks/useBiometricOnboarding.ts`, `src/hooks/usePasskeyEnrolment.ts` |
 | `webauthn.generateRegistrationOptions` | useMutation | `src/hooks/usePasskeyEnrolment.ts` |
 | `webauthn.verifyRegistration` | useMutation | `src/hooks/usePasskeyEnrolment.ts` |
@@ -62,7 +57,7 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 
 ### `AICenter` — `src/pages/AICenter.tsx`
 
-30 files in its import closure (not counting `src/components/ui/`).
+20 files in its import closure (not counting `src/components/ui/`).
 
 | Procedure | Calls | Files |
 | --- | --- | --- |
@@ -84,7 +79,6 @@ Browser routes come from `src/App.tsx`. For each page, the generator follows imp
 | `export.monthlyReportHtml` | useMutation | `src/components/insights/AIInsights.tsx` |
 | `localAuth.logout` | useMutation | `src/hooks/useAuth.ts` |
 | `localAuth.me` | useQuery, utils.invalidate, utils.setData | `src/hooks/useAuth.ts` |
-| `voice.eligibility` | useQuery | `src/hooks/useVoiceCallEntry.ts` |
 
 ### `AuthCallback` — `src/pages/AuthCallback.tsx`
 
@@ -94,7 +88,7 @@ _None._
 
 ### `Home` — `src/pages/Home.tsx`
 
-56 files in its import closure (not counting `src/components/ui/`).
+47 files in its import closure (not counting `src/components/ui/`).
 
 | Procedure | Calls | Files |
 | --- | --- | --- |
@@ -144,7 +138,6 @@ _None._
 | `profile.listContacts` | useQuery | `src/components/bank-capture/CaptureOverview.tsx` |
 | `profile.savePushSubscription` | useMutation | `src/hooks/usePushNotifications.ts` |
 | `profile.submitOnboardingAnswer` | useMutation | `src/components/OnboardingCard.tsx` |
-| `voice.eligibility` | useQuery | `src/hooks/useVoiceCallEntry.ts` |
 
 ### `Landing` — `src/pages/Landing.tsx`
 

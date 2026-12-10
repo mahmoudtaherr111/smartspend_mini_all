@@ -105,6 +105,7 @@ flowchart LR
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
     tbl_voice_usage[("voice_usage")]
+    tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
     tbl_whatsapp_messages[("whatsapp_messages")]
   end
@@ -225,6 +226,7 @@ flowchart LR
   mod_api_routers ==> tbl_user_wallets
   mod_api_routers ==> tbl_users
   mod_api_routers ==> tbl_voice_usage
+  mod_api_routers ==> tbl_voice_user_overrides
   mod_api_routers ==> tbl_whatsapp_messages
   mod_database --> ext_mysql
   mod_database --> mod_platform
@@ -407,6 +409,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_call_incidents` | E | `jobs` | — |
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
+| `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | — | `api-routers`, `jobs` |
 | `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers` |
 

@@ -32,12 +32,17 @@ export async function callStateAvailable(): Promise<boolean> {
   );
 }
 
+/** Stores a ticket; throws when it could not be stored, so the caller rolls the call back instead of handing out a dud. */
 export async function putTicket<T>(ticket: string, payload: T): Promise<void> {
-  await cacheSet(
-    ticketKey(ticket),
-    TICKET_TTL_SECONDS,
-    JSON.stringify(payload),
-  );
+  const raw = JSON.stringify(payload);
+  const client = await getRedisClient();
+  if (client) {
+    const reply = await client.set(ticketKey(ticket), raw, { EX: TICKET_TTL_SECONDS });
+    if (reply !== "OK") throw new Error("voice_ticket_not_stored");
+    return;
+  }
+  if (!getCacheRuntimeStatus().memoryFallbackAllowed) throw new Error("voice_ticket_not_stored");
+  await cacheSet(ticketKey(ticket), TICKET_TTL_SECONDS, raw);
 }
 
 /** Returns the ticket's payload once; a second take of the same ticket gets null. */
@@ -81,23 +86,33 @@ redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
 return 1
 `;
 
+/**
+ * `saved`; `superseded` when another server owns the call now or it ended (this server must let go); `unavailable` when
+ * the store cannot be reached (Redis down or reconnecting): the call keeps going and tries again, it is not lost.
+ */
+export type SaveCallResult = "saved" | "superseded" | "unavailable";
+
 /** An older server cannot overwrite a takeover or recreate an ended call. */
 export async function saveCallState<T>(
   callId: string,
   state: T,
-): Promise<boolean> {
+): Promise<SaveCallResult> {
   const raw = JSON.stringify(state);
   const client = await getRedisClient();
-  if (client)
-    return (
-      Number(
+  if (client) {
+    try {
+      const reply = Number(
         await client.eval(SAVE_CALL_LUA, {
           keys: [callKey(callId)],
           arguments: [raw, String(CALL_STATE_TTL_SECONDS)],
         }),
-      ) === 1
-    );
-  if (!getCacheRuntimeStatus().memoryFallbackAllowed) return false;
+      );
+      return reply === 1 ? "saved" : "superseded";
+    } catch {
+      return "unavailable";
+    }
+  }
+  if (!getCacheRuntimeStatus().memoryFallbackAllowed) return "unavailable";
   const previous = await cacheGet(callKey(callId));
   const next = state as { epoch?: number; owner?: string; revision?: number };
   if (previous) {
@@ -112,15 +127,48 @@ export async function saveCallState<T>(
       (prior.epoch ?? 0) > (next.epoch ?? 0) ||
       ((prior.epoch ?? 0) === (next.epoch ?? 0) && prior.owner !== next.owner)
     )
-      return false;
+      return "superseded";
     if (
       (prior.epoch ?? 0) === (next.epoch ?? 0) &&
       (prior.revision ?? 0) > (next.revision ?? 0)
     )
-      return true;
+      return "saved";
   }
   await cacheSet(callKey(callId), CALL_STATE_TTL_SECONDS, raw);
-  return true;
+  return "saved";
+}
+
+/**
+ * What the store knows about a call, told apart: its state, `closed` (a tombstone: it ended), `missing` (never stored
+ * or expired) or `unavailable` (the store could not be read). Only `closed` means another server ended it.
+ */
+export type CallStateRead<T> =
+  | { kind: "state"; state: T }
+  | { kind: "closed" }
+  | { kind: "missing" }
+  | { kind: "unavailable" };
+
+export async function readCallState<T>(callId: string): Promise<CallStateRead<T>> {
+  const client = await getRedisClient();
+  let raw: string | null;
+  if (client) {
+    try {
+      raw = await client.get(callKey(callId));
+    } catch {
+      return { kind: "unavailable" };
+    }
+  } else if (getCacheRuntimeStatus().memoryFallbackAllowed) {
+    raw = await cacheGet(callKey(callId));
+  } else {
+    return { kind: "unavailable" };
+  }
+  if (!raw) return { kind: "missing" };
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed?.closed ? { kind: "closed" } : { kind: "state", state: parsed as T };
+  } catch {
+    return { kind: "missing" };
+  }
 }
 
 export async function loadCallState<T>(callId: string): Promise<T | null> {

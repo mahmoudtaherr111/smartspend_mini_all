@@ -2312,6 +2312,32 @@ export const voiceCallIncidents = mysqlTable(
   ],
 );
 
+/**
+ * The admin's exceptions to one user's voice limits (api/services/entitlements/voice.ts): extra minutes this month and
+ * per-user caps that replace the plan's. Null means "the plan's value".
+ */
+export const voiceUserOverrides = mysqlTable(
+  "voice_user_overrides",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    /** Forced on (true) or off (false) for this user; null follows the plan. */
+    enabled: boolean("enabled"),
+    extraMinutesMonth: int("extra_minutes_month").notNull().default(0),
+    maxCallSeconds: int("max_call_seconds"),
+    callsPerDay: int("calls_per_day"),
+    dailyCostCapUsd: decimal("daily_cost_cap_usd", { precision: 10, scale: 4 }),
+    monthlyCostCapUsd: decimal("monthly_cost_cap_usd", { precision: 10, scale: 4 }),
+    monthlyTokenCap: int("monthly_token_cap"),
+    note: varchar("note", { length: 200 }),
+    updatedByAdminId: int("updated_by_admin_id"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("voice_user_overrides_user_uq").on(t.userId, t.userType)],
+);
+
 // ─── Admin Action Audit Logs (GAP-36) ───
 export const adminAuditLogs = mysqlTable(
   "admin_audit_logs",

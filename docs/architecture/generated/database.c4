@@ -707,6 +707,14 @@ model {
         storageClass 'E'
       }
     }
+    voice_user_overrides = table 'voice_user_overrides' {
+      #classA #dualOwner
+      description '14 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'voiceUserOverrides'
+        storageClass 'A'
+      }
+    }
     whatsapp_contacts = table 'whatsapp_contacts' {
       #classA #dualOwner
       description '13 columns, 2 indexes, storage class A.'

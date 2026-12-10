@@ -3226,9 +3226,49 @@ model {
       }
     }
     voice = router 'voice' {
-      description 'api/voice-router.ts — 4 procedures.'
+      description 'api/voice-router.ts — 11 procedures.'
       metadata {
         file 'api/voice-router.ts'
+      }
+      adminCalls = procedure 'voice.adminCalls' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      adminDeleteOverride = procedure 'voice.adminDeleteOverride' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      adminOverrides = procedure 'voice.adminOverrides' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      adminSetOverride = procedure 'voice.adminSetOverride' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
       }
       adminStats = procedure 'voice.adminStats' {
         #query #admin #uncalled
@@ -3240,10 +3280,40 @@ model {
           procedureKind 'query'
         }
       }
+      adminTotals = procedure 'voice.adminTotals' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      adminUserLimits = procedure 'voice.adminUserLimits' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      adminVoices = procedure 'voice.adminVoices' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
       eligibility = procedure 'voice.eligibility' {
-        #query #authed
+        #query #authed #uncalled
         technology 'authedProcedure'
-        description 'query · authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
         metadata {
           file 'api/voice-router.ts'
           builder 'authedProcedure'
@@ -3251,9 +3321,9 @@ model {
         }
       }
       listCalls = procedure 'voice.listCalls' {
-        #query #authed
+        #query #authed #uncalled
         technology 'authedProcedure'
-        description 'query · authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
         metadata {
           file 'api/voice-router.ts'
           builder 'authedProcedure'
@@ -3756,6 +3826,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '*/30 * * * *'
+        file 'api/boot.ts'
+      }
+    }
+    voice-abandoned-calls = job 'voice-abandoned-calls' {
+      technology 'cron */5 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '*/5 * * * *'
         file 'api/boot.ts'
       }
     }

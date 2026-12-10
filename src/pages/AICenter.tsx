@@ -1,19 +1,18 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { MessageSquare, Phone, BarChart3, Sparkles } from "lucide-react";
+import { MessageSquare, BarChart3, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useHaptics } from "@/hooks/useHaptics";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const AIChatbot = lazy(() => import("@/components/ai/AIChatbot"));
-const VoiceCallTab = lazy(() => import("@/components/voice/VoiceCallTab"));
 const AIMonthlyReport = lazy(() => import("@/components/ai/AIMonthlyReport"));
 
 import { useLanguage } from "@/i18n/context";
 import type { MessageKey } from "@/i18n/ar";
 
-type AITab = "chat" | "voice" | "report";
+type AITab = "chat" | "report";
 
 interface AITabConfig {
   id: AITab;
@@ -36,15 +35,6 @@ const aiTabs: AITabConfig[] = [
     descKey: "aiCenter.tab.chatDesc",
   },
   {
-    id: "voice",
-    labelKey: "aiCenter.tab.voice",
-    icon: Phone,
-    gradient: "from-emerald-500 to-teal-600",
-    bgActive: "bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/30",
-    textActive: "text-emerald-600 dark:text-emerald-400",
-    descKey: "aiCenter.tab.voiceDesc",
-  },
-  {
     id: "report",
     labelKey: "aiCenter.tab.report",
     icon: BarChart3,
@@ -56,7 +46,7 @@ const aiTabs: AITabConfig[] = [
 ];
 
 function normalizeAiTab(value: string | null): AITab {
-  return value === "voice" || value === "report" || value === "chat" ? value : "chat";
+  return value === "report" || value === "chat" ? value : "chat";
 }
 
 function TabSkeleton() {
@@ -76,10 +66,9 @@ export default function AICenter() {
   const { lightTap } = useHaptics();
 
   // Keep-alive tracker: once a tab has been activated, keep it mounted to preserve
-  // chat message history, voice streams, uncommitted drafts, and scroll positions.
+  // chat message history, uncommitted drafts, and scroll positions.
   const [mountedTabs, setMountedTabs] = useState<Record<AITab, boolean>>(() => ({
     chat: true,
-    voice: activeTab === "voice",
     report: activeTab === "report",
   }));
 
@@ -163,23 +152,6 @@ export default function AICenter() {
           >
             <Suspense fallback={<TabSkeleton />}>
               <AIChatbot />
-            </Suspense>
-          </div>
-        )}
-
-        {/* Voice Call Tab Keep-Alive */}
-        {mountedTabs.voice && (
-          <div
-            className={cn(
-              "h-full w-full absolute inset-0 transition-opacity duration-200",
-              activeTab === "voice"
-                ? "opacity-100 z-10 pointer-events-auto"
-                : "opacity-0 z-0 pointer-events-none invisible"
-            )}
-            aria-hidden={activeTab !== "voice"}
-          >
-            <Suspense fallback={<TabSkeleton />}>
-              <VoiceCallTab />
             </Suspense>
           </div>
         )}

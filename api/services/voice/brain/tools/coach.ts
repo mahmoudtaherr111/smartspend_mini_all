@@ -300,10 +300,29 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
     case "reminder_cancel":
       await cancelReminder(user, payload.stepId);
       return "اتلغى التذكير";
-    case "commitment_add":
-      // The draft's key: the same commitment confirmed twice in one call is saved once.
-      await createCashflow(user, { ...payload.cashflow, clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64) });
-      return `اتسجل ${payload.cashflow.direction === "in" ? "الدخل الجاي" : "الالتزام"}: ${payload.cashflow.title}`;
+    case "commitment_add": {
+      // Through the commitments screen's procedure (plan feature, active limit, filing, contacts), with the draft's
+      // key: the same commitment confirmed twice in one call is saved once.
+      const c = payload.cashflow;
+      const debtToPerson = c.kind === "debt" && c.contactId && c.amount;
+      if (!debtToPerson && !c.startDay) {
+        // A commitment whose date the user does not know yet: the screen's form needs a date, so it is kept as an
+        // undated schedule row (listed, never counted) until they give one.
+        await createCashflow(user, { ...c, clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64) });
+        return `اتسجل ${c.direction === "in" ? "الدخل الجاي" : "الالتزام"}: ${c.title}`;
+      }
+      await ctx.app.createCommitment(ctx.identity, {
+        kind: c.kind,
+        direction: c.direction,
+        title: c.title,
+        contactId: c.contactId ?? null,
+        clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64),
+        ...(debtToPerson
+          ? { shape: "balance", totalAmount: c.amount, repayment: c.startDay ? "once" : "flexible", startDay: c.startDay }
+          : { shape: "recurring", amount: c.amount, amountVaries: !c.amount, recurrence: c.recurrence, startDay: c.startDay, endDay: c.endDay ?? null }),
+      });
+      return `اتسجل ${c.direction === "in" ? "الدخل الجاي" : "الالتزام"}: ${c.title}`;
+    }
     case "budget_update": {
       await ctx.app.updateBudget(ctx.identity, payload.budgetId, {
         ...(payload.monthlyLimit !== undefined ? { monthlyLimit: payload.monthlyLimit } : {}),

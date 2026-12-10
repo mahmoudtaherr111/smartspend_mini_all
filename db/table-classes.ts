@@ -143,6 +143,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   voice_usage: "E",
   voice_calls: "E",
   voice_call_incidents: "E",
+  voice_user_overrides: "A",
   api_key_errors: "E",
   scheduled_job_runs: "E",
   profile_learning_events: "E",

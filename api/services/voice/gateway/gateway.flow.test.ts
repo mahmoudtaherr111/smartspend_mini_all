@@ -13,7 +13,6 @@ import {
   type FakeLiveConnection,
 } from "../../../../tests/helpers/fake-gemini-live";
 import { AppClient, until } from "../../../../tests/helpers/voice-app-client";
-import { claimsFailure, LOST_CALL_RETRY_NOTE } from "../brain/claims";
 import { GeminiLiveEngine } from "../engine/gemini-live";
 import type {
   CallBrain,
@@ -46,16 +45,8 @@ function brainFor(
       };
     },
     openingNote: () => "[greet]",
-    modeNote: (mode) => `[mode:${mode}]`,
     replyNudge: () => "[answer now]",
     writes: (name) => name === "confirm",
-    claimsFailure,
-    lostToolCallNote: (retry, afterTools) =>
-      !retry
-        ? "[give up]"
-        : afterTools
-          ? "[use the results]"
-          : LOST_CALL_RETRY_NOTE,
     forgotten: () => ["مرتبه بينزل يوم 25"],
     async runTool(call) {
       const plan = tools[call.name];
@@ -136,17 +127,9 @@ describe("a call's turns", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  const MODES = {
-    standard: { model: "gemini-3.8-live", thinkingLevel: "low" as const },
-    ultra: {
-      model: "gemini-3.8-live-extended-thinking",
-      thinkingLevel: "low" as const,
-    },
-  };
-
   async function startCall(
-    model = "gemini-3.8-live",
-    modes?: TicketPayload["modes"],
+    model = "gemini-4-live",
+    thinkingLevel: TicketPayload["thinkingLevel"] = "minimal",
   ): Promise<{ app: AppClient; live: FakeLiveConnection }> {
     const ticket = `tk_${Math.random().toString(36).slice(2, 14)}`;
     tickets.set(ticket, {
@@ -156,14 +139,11 @@ describe("a call's turns", () => {
       plan: "pro",
       role: "user",
       model,
-      voiceName: "Kore",
-      thinkingLevel: "high",
+      voiceName: "ar-eg-csagent-2",
+      thinkingLevel,
       maxSeconds: 120,
       costBudgetUsd: null,
       client: "web",
-      coach: true,
-      mode: "standard",
-      modes,
     });
     const session = fake.nextSession();
     const app = await AppClient.connect(url);
@@ -245,9 +225,9 @@ describe("a call's turns", () => {
     await app.waitFor("ended");
   });
 
-  it("follows the extended-thinking model: speaking a line is not the end of the task, IDLE is", async () => {
+  it("follows a thinking session: speaking a line is not the end of the task, IDLE is", async () => {
     tools = {};
-    const { app, live } = await startCall("gemini-3.8-live-extended-thinking");
+    const { app, live } = await startCall("gemini-4-live", "low");
     app.send({ type: "text", text: "أقدر أشتري موبايل؟" });
     live.sendInteractionStatus("IN_PROGRESS");
     live.sendAudio(Buffer.from([1, 2]));
@@ -290,46 +270,6 @@ describe("a call's turns", () => {
     await app.waitFor("ended");
   });
 
-  it("keeps the extended model's apology for a tool call it lost from the user, and asks for the tool again", async () => {
-    tools = {
-      read_balance: {
-        ms: 10,
-        outcome: { response: { ok: true, balance: 5000 } },
-      },
-    };
-    const { app, live } = await startCall("gemini-3.8-live-extended-thinking");
-    app.send({ type: "text", text: "معايا كام؟" });
-    live.sendInteractionStatus("IN_PROGRESS");
-    live.sendAudio(Buffer.from([1, 1]));
-    live.sendOutputTranscript("هشوفلك الرصيد.");
-    live.sendTurnComplete("IN_PROGRESS");
-    // No toolCall ever comes; the model apologises for a failure that did not happen.
-    live.sendAudio(Buffer.from([9, 9]));
-    live.sendOutputTranscript("يا فندم حصل خطأ في النظام");
-    await live.waitFor(
-      (m) =>
-        m.clientContent?.turns?.[0]?.parts?.[0]?.text === LOST_CALL_RETRY_NOTE,
-    );
-    live.sendAudio(Buffer.from([9, 8]));
-    live.sendInterrupted();
-    await app.waitFor("interrupted");
-    expect(app.audio.map((frame) => [...frame])).toEqual([[1, 1]]);
-    const captions = app.messages.flatMap((m) =>
-      m.type === "caption" && m.role === "assistant" ? [m.text] : [],
-    );
-    expect(captions.join(" ")).not.toContain("خطأ");
-    expect(incidents).toContain("lost_tool_call");
-    // The retry works: the answer is heard.
-    live.sendToolCall([{ id: "r1", name: "read_balance" }]);
-    await live.waitFor((m) => Boolean(m.toolResponse));
-    live.sendAudio(Buffer.from([5, 5]));
-    live.sendOutputTranscript("معاك خمس تلاف.");
-    live.sendTurnComplete("IDLE");
-    await until(() => app.audio.some((frame) => frame[0] === 5));
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-  });
-
   it("tells a model that stays silent after its tool answers to answer, once a request, then gives up waiting", async () => {
     tools = {
       read_balance: {
@@ -355,52 +295,6 @@ describe("a call's turns", () => {
     expect(
       incidents.filter((kind) => kind === "no_reply_after_tool"),
     ).toHaveLength(2);
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-  });
-
-  it("keeps an apology after the tools answered from the user, and tells the model to use the results", async () => {
-    tools = {
-      read_balance: {
-        ms: 10,
-        outcome: { response: { ok: true, balance: 5000 } },
-      },
-    };
-    const { app, live } = await startCall("gemini-3.8-live-extended-thinking");
-    app.send({ type: "text", text: "معايا كام؟" });
-    live.sendInteractionStatus("IN_PROGRESS");
-    live.sendAudio(Buffer.from([1, 1]));
-    live.sendTurnComplete("IN_PROGRESS");
-    live.sendToolCall([{ id: "r1", name: "read_balance" }]);
-    await live.waitFor((m) => Boolean(m.toolResponse));
-    live.sendAudio(Buffer.from([9, 9]));
-    live.sendOutputTranscript("أنا بعتذر جداً، حصل عطل فني");
-    await live.waitFor(
-      (m) =>
-        m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[use the results]",
-    );
-    live.sendInterrupted();
-    await app.waitFor("interrupted");
-    expect(app.audio.map((frame) => frame[0])).toEqual([1]);
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-  });
-
-  it("releases a real answer that follows a filler after a short hold", async () => {
-    tools = {};
-    const { app, live } = await startCall("gemini-3.8-live-extended-thinking");
-    app.send({ type: "text", text: "المرتب بيطير" });
-    live.sendInteractionStatus("IN_PROGRESS");
-    live.sendAudio(Buffer.from([1, 1]));
-    live.sendTurnComplete("IN_PROGRESS");
-    live.sendAudio(Buffer.from([2, 2]));
-    live.sendOutputTranscript("طيب ");
-    await delay(100);
-    // Held: too few words yet to tell an answer from an apology.
-    expect(app.audio.map((frame) => frame[0])).toEqual([1]);
-    live.sendOutputTranscript("خلينا نبص سوا على أكتر حاجة بتصرف عليها");
-    await until(() => app.audio.some((frame) => frame[0] === 2));
-    expect(incidents).not.toContain("lost_tool_call");
     app.send({ type: "end" });
     await app.waitFor("ended");
   });
@@ -435,91 +329,6 @@ describe("a call's turns", () => {
       balance: 5000,
       earlier_request: expect.stringContaining("طلب قبل"),
     });
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-  });
-
-  it("switches a call to Ultra Thinking with its conversation, and tells the app", async () => {
-    tools = {};
-    const { app, live } = await startCall("gemini-3.8-live", MODES);
-    app.send({ type: "text", text: "نفسي أجيب موبايل بتلاتين ألف" });
-    live.sendOutputTranscript("حلو، خلينا نشوف.");
-    live.sendAudio(Buffer.from([1]));
-    live.sendTurnComplete();
-    await until(() =>
-      app.messages.some((m) => m.type === "caption" && m.role === "assistant"),
-    );
-    const next = fake.nextSession();
-    app.send({ type: "mode", mode: "ultra" });
-    const ultra = await next;
-    expect((ultra.received[0].setup as { model?: string }).model).toBe(
-      "models/gemini-3.8-live-extended-thinking",
-    );
-    // The new session gets the conversation first, as history, then the note about the switch.
-    const history = await ultra.waitFor((m) => Boolean(m.clientContent));
-    expect(
-      history.clientContent?.turns.map((t) => [t.role, t.parts[0].text]),
-    ).toEqual([
-      ["user", "نفسي أجيب موبايل بتلاتين ألف"],
-      ["model", "حلو، خلينا نشوف."],
-    ]);
-    await ultra.waitFor(
-      (m) =>
-        (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "") ===
-        "[mode:ultra]",
-    );
-    await until(() =>
-      app.messages.some(
-        (m) => m.type === "mode" && m.status === "active" && m.mode === "ultra",
-      ),
-    );
-    expect(
-      app.messages
-        .filter((m) => m.type === "mode")
-        .map((m) => m.type === "mode" && m.status),
-    ).toEqual(["switching", "active"]);
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-    void live;
-  });
-
-  it("goes back to the mode it was in, and says so, when the new model cannot connect", async () => {
-    tools = {};
-    const { app } = await startCall("gemini-3.8-live", MODES);
-    fake.rejectModels(["gemini-3.8-live-extended-thinking"]);
-    app.send({ type: "text", text: "المرتب بيطير" });
-    const back = fake.nextSession(5_000);
-    app.send({ type: "mode", mode: "ultra" });
-    const standard = await back;
-    expect((standard.received[0].setup as { model?: string }).model).toBe(
-      "models/gemini-3.8-live",
-    );
-    await until(() =>
-      app.messages.some((m) => m.type === "mode" && m.status === "refused"),
-    );
-    expect(app.messages.filter((m) => m.type === "mode").at(-1)).toMatchObject({
-      mode: "standard",
-      status: "refused",
-      message: expect.stringContaining("كملنا عادي"),
-    });
-    expect(app.messages.some((m) => m.type === "ended")).toBe(false);
-    app.send({ type: "end" });
-    await app.waitFor("ended");
-  });
-
-  it("refuses Ultra Thinking when the call was not offered it", async () => {
-    tools = {};
-    const { app } = await startCall("gemini-3.8-live", {
-      standard: MODES.standard,
-      ultra: null,
-    });
-    app.send({ type: "mode", mode: "ultra" });
-    await until(() => app.messages.some((m) => m.type === "mode"));
-    expect(app.messages.find((m) => m.type === "mode")).toMatchObject({
-      mode: "standard",
-      status: "refused",
-    });
-    expect(fake.connections).toHaveLength(1);
     app.send({ type: "end" });
     await app.waitFor("ended");
   });

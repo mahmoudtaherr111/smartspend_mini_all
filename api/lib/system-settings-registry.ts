@@ -52,59 +52,76 @@ export const SETTINGS: SettingDef[] = [
   // Previously renderable and unsaveable: the field existed, the write was discarded.
   { key: "nvidia_api_key", default: "", secret: true },
 
-  // ── AI voice call: whether each plan may call, minutes a month, seconds a call ──
+  // ── Live voice call (api/services/voice; docs/systems/voice-calls.md). Every plan limit below is the admin's, per plan. ──
+  // Whether the plan may call, minutes a month, seconds a call, calls a day.
   { key: "voice_call_enabled_free", default: "true" },
-  { key: "voice_call_limit_free", default: "2" },
-  { key: "voice_call_duration_free", default: "60" },
+  { key: "voice_call_limit_free", default: "10" },
+  { key: "voice_call_duration_free", default: "180" },
+  { key: "voice_calls_per_day_free", default: "3" },
   { key: "voice_call_enabled_pro", default: "true" },
-  { key: "voice_call_limit_pro", default: "30" },
-  { key: "voice_call_duration_pro", default: "300" },
+  { key: "voice_call_limit_pro", default: "120" },
+  { key: "voice_call_duration_pro", default: "600" },
+  { key: "voice_calls_per_day_pro", default: "20" },
   { key: "voice_call_enabled_ultra", default: "true" },
-  { key: "voice_call_limit_ultra", default: "999999" },
+  { key: "voice_call_limit_ultra", default: "600" },
   { key: "voice_call_duration_ultra", default: "1200" },
+  { key: "voice_calls_per_day_ultra", default: "50" },
+  // Money caps per plan in USD (provider cost at Google's published rates: the live session, the analyst, searches,
+  // the summary). 0 means no cap. Tokens a month per plan, 0 means no cap.
+  { key: "voice_daily_cost_cap_usd_free", default: "0.10" },
+  { key: "voice_daily_cost_cap_usd_pro", default: "0.75" },
+  { key: "voice_daily_cost_cap_usd_ultra", default: "2.00" },
+  { key: "voice_monthly_cost_cap_usd_free", default: "0.50" },
+  { key: "voice_monthly_cost_cap_usd_pro", default: "6" },
+  { key: "voice_monthly_cost_cap_usd_ultra", default: "25" },
+  { key: "voice_monthly_token_cap_free", default: "0" },
+  { key: "voice_monthly_token_cap_pro", default: "0" },
+  { key: "voice_monthly_token_cap_ultra", default: "0" },
+  // Deep analysis (the analyst, api/services/voice/analyst): the highest level a plan gets (off | low | medium | high)
+  // and how many analyses one call may run.
+  { key: "voice_analysis_max_level_free", default: "medium" },
+  { key: "voice_analysis_max_level_pro", default: "high" },
+  { key: "voice_analysis_max_level_ultra", default: "high" },
+  { key: "voice_analyses_per_call_free", default: "3" },
+  { key: "voice_analyses_per_call_pro", default: "10" },
+  { key: "voice_analyses_per_call_ultra", default: "20" },
+  // Market lookups and in-domain web searches a user may run a day, per plan.
+  { key: "voice_searches_per_day_free", default: "5" },
+  { key: "voice_searches_per_day_pro", default: "30" },
+  { key: "voice_searches_per_day_ultra", default: "60" },
 
-  // ── Live voice call v2 (api/services/voice). Minutes a month and seconds a call are the keys above. ──
-  // "true" stops every call at once; there is no other call to fall back to.
-  { key: "voice_v2_kill_switch", default: "false" },
-  { key: "voice_v2_model", default: "gemini-3.8-live" },
-  // Per-plan model; empty means voice_v2_model.
-  { key: "voice_v2_model_free", default: "" },
-  { key: "voice_v2_model_pro", default: "" },
-  { key: "voice_v2_model_ultra", default: "" },
-  // Only read by gemini-3.8-live-extended-thinking: low | medium | high.
-  { key: "voice_v2_thinking_level", default: "low" },
-  // The coach call (api/services/voice/brain/coach-instructions.ts), given to the users on the allowlist
-  // ("local:12,oauth:7") and to this percent of the others, by a stable hash of the user; it talks on the plan's
-  // model. 0 and an empty list mean nobody: the standard call is unchanged for everyone. A coach user of a plan
-  // with Ultra Thinking enabled may switch the call to the coach model at the coach thinking level (LOW is the level
-  // being qualified; decision 0017).
-  { key: "voice_coach_model", default: "gemini-3.8-live-extended-thinking" },
-  { key: "voice_coach_thinking_level", default: "low" },
-  { key: "voice_coach_rollout_percent", default: "0" },
-  { key: "voice_coach_allowlist", default: "" },
-  { key: "voice_ultra_enabled_free", default: "false" },
-  { key: "voice_ultra_enabled_pro", default: "false" },
-  { key: "voice_ultra_enabled_ultra", default: "false" },
-  // Capacity (api/services/voice/gateway/admission.ts): live calls at once across all servers, per model pool, set
-  // from the Google project's real limits (AI Studio → Rate limits); 0 means no cap. One live call per user.
+  // "true" stops every call at once, live ones included (they end within a checkpoint).
+  { key: "voice_kill_switch", default: "false" },
+  // The Live model and the session's thinking level. gemini-4-live at MINIMAL: measured 2026-12-10, it called the
+  // tool in 8 of 8 tries in ~1 s, against 3 of 8 in ~15 s at LOW (lab under .agents/designs/2026-12-10-voice-v3).
+  // Deep thinking belongs to the analyst, whose level is chosen per question.
+  { key: "voice_model", default: "gemini-4-live" },
+  { key: "voice_model_free", default: "" },
+  { key: "voice_model_pro", default: "" },
+  { key: "voice_model_ultra", default: "" },
+  { key: "voice_session_thinking", default: "minimal" },
+  // The speech language and the voices the app offers (Google's Egyptian Arabic prebuilt voices, ids from
+  // scripts/voice-lab/list-voices.ts), first is the default.
+  { key: "voice_language_code", default: "ar-EG" },
+  { key: "voice_voices", default: "ar-eg-csagent-2,ar-eg-csagent-9,ar-eg-podcaster-9,ar-eg-concierge-4" },
+  // Words the speech recognition should expect, one per line or comma (Egyptian money words, wallets, banks).
+  {
+    key: "voice_vocabulary",
+    default: "جمعية,فودافون كاش,إنستاباي,اتصالات كاش,أورنج كاش,فوري,ميزة,البنك الأهلي,بنك مصر,سي آي بي,تمنمية,ربعمية,خمسمية,ستمية,سبعمية,تسعمية,جنيه,قرش",
+  },
+  // Silence (ms) after which Google ends a turn itself; the app's own speech end comes first.
+  { key: "voice_silence_ms", default: "700" },
+  // Capacity (api/services/voice/gateway/admission.ts): live calls at once across all servers, from the project's
+  // input tokens a minute (AI Studio → Rate limits) and what one call needs a minute; 0 means no cap.
   { key: "voice_max_concurrent_calls", default: "20" },
   { key: "voice_standard_input_tpm", default: "65000" },
-  { key: "voice_standard_reserved_tpm", default: "30000" },
-  { key: "voice_ultra_input_tpm", default: "65000" },
-  { key: "voice_ultra_reserved_tpm", default: "60000" },
-  { key: "voice_ultra_max_concurrent_calls", default: "3" },
+  { key: "voice_standard_reserved_tpm", default: "20000" },
   { key: "voice_max_calls_per_user", default: "1" },
-  // The text model with Google Search that looks up gold and currency prices for the call. A fast one: the caller
-  // is waiting on the line (the next model of the chain answers after five seconds).
-  { key: "voice_price_model", default: "gemini-3.5-flash-lite" },
-  // The text model the call's think tool asks (a plan, a what-if, can I afford it); fast for the same reason.
-  { key: "voice_think_model", default: "gemini-3.5-flash-lite" },
+  // The analyst's text model (a Gemini id; an admin AI route for purpose `voice_analyst` takes precedence) and the
+  // fallbacks the chain tries when it is busy.
+  { key: "voice_analyst_model", default: "gemini-3.8-flash" },
   // The text model that writes a call's summary and what to remember after it ends.
   { key: "voice_memory_model", default: "gemini-3.8-flash" },
-  // Safety cap on provider cost per user per Cairo day, in USD.
-  { key: "voice_daily_cost_cap_usd_free", default: "0.10" },
-  { key: "voice_daily_cost_cap_usd_pro", default: "0.50" },
-  { key: "voice_daily_cost_cap_usd_ultra", default: "1.50" },
 
   // ── Legacy model selectors (reports + ultra fallback) ──
   {

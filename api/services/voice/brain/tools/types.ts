@@ -117,6 +117,13 @@ export interface VoiceAppCalls {
    * one, "not_in_plan" when the plan does not include businesses.
    */
   business(identity: CallIdentity): Promise<{ id: number; name: string } | "none" | "not_in_plan">;
+  /** A new budget through the budget screen's procedure (its ownership, amount and purpose checks). */
+  createBudget(identity: CallIdentity, input: { title: string; category?: string; monthlyLimit: number; linkedGoalId?: number }): Promise<{ budgetId: number }>;
+  /** A new wallet or account through the wallets screen's procedure (ledger lock, digits rules, its facts). */
+  createWallet(identity: CallIdentity, input: { name: string; provider: string; lastFourDigits?: string; balance?: string }): Promise<{ walletId: number }>;
+  updateWallet(identity: CallIdentity, input: { id: number; name?: string; provider?: string; lastFourDigits?: string; balance?: string }): Promise<void>;
+  /** A commitment through the commitments screen's procedure (plan feature, active limit, filing, contacts). */
+  createCommitment(identity: CallIdentity, input: Record<string, unknown>): Promise<{ id: number }>;
   /** Changes a budget's monthly limit or pauses/resumes it (the budget screen's procedure, which checks ownership). */
   updateBudget(identity: CallIdentity, budgetId: number, change: { monthlyLimit?: number; status?: "active" | "paused" }): Promise<void>;
   /** A question the parser opened for the home screen that the call has answered itself. */
@@ -148,6 +155,8 @@ export interface ToolContext {
   /** What the user asked to forget during the call, handed to the post-call summary with the words (never stored). */
   forgotten?: string[];
   beforeWrite?: (draftId: string) => Promise<boolean>;
+  /** Deep analysis left in this call: the plan's highest level, how many it allows and how many ran. */
+  analysis?: { maxLevel: "off" | "low" | "medium" | "high"; perCall: number; used: number };
 }
 
 export interface VoiceTool {

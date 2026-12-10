@@ -1,7 +1,11 @@
 /**
  * The live call's server side, assembled: Gemini Live engines with the admin's keys, a fresh brain per call, the
  * call rows in MySQL, the call state in Redis, and the `/api/voice/v2` socket. `createVoiceUpgradeHandler` is how
- * both server entry points (`api/boot.ts`, `api/server.ts`) route voice WebSocket upgrades, the old call's path included.
+ * both server entry points (`api/boot.ts`, `api/server.ts`) route voice WebSocket upgrades.
+ *
+ * Keys, one Google project per workload (limits are per project; one workload is never spread over projects to get
+ * round a quota): live calls run on `ai_api_key`, with `ai_api_key_2` only when the first cannot open a session for
+ * a reason other than quota; the call's text models (analyst, market, summary) run on `ai_api_key_3` first.
  */
 import type { IncomingMessage } from "http";
 import type { Duplex } from "stream";
@@ -17,7 +21,7 @@ import type { CallIdentity } from "./call-session";
 import { mysqlCallPersistence } from "./persistence";
 import { admissionLimits, admitCall, releaseCall, tripBreaker } from "./admission";
 import { createVoiceSocketHandler } from "./socket";
-import { deleteCallState, loadCallState, saveCallState, saveTranscript, takeTicket } from "./store";
+import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
 import { unifiedUser } from "../app-calls";
 import { resolveVoiceEntitlements } from "../../entitlements/voice";
@@ -51,22 +55,16 @@ export function createVoiceGateway(
         async hold(model, joining) {
           const settings = await getSystemSettings();
           const currentUser = await unifiedUser(identity);
-          // Duration and cost were granted for this plan. A changed plan needs a fresh grant.
-          if (String(currentUser.plan ?? "free") !== identity.plan) return false;
+          // The call keeps the time and budget it was granted; a plan change ends it only when the new plan (or the
+          // admin's kill switch or the user's override) no longer allows calls, never on an upgrade.
           identity.role = String(currentUser.role ?? "user");
           const entitlement = resolveVoiceEntitlements(
             currentUser,
             settings,
-            { usedSecondsThisMonth: 0, spentTodayUsd: 0 },
+            { usedSecondsThisMonth: 0, spentTodayUsd: 0, spentMonthUsd: 0, tokensThisMonth: 0, callsToday: 0 },
             "",
           );
           if (entitlement.killSwitch || !entitlement.enabled) return false;
-          if (
-            joining &&
-            model.includes("extended-thinking") &&
-            !entitlement.ultra
-          )
-            return false;
           const seat = { pool: model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } };
           return (
             await admitCall(
@@ -87,6 +85,7 @@ export function createVoiceGateway(
       persistence: mysqlCallPersistence,
       saveState: saveCallState,
       loadState: loadCallState,
+      readState: readCallState,
       deleteState: deleteCallState,
       saveTranscript,
       onEnded: (callId) => (options.onCallEnded ?? rememberCall)(callId, identity),

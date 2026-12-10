@@ -57,7 +57,7 @@ suite("voice shared state on real Redis", () => {
         owner: "old",
         value: 1,
       }),
-    ).toBe(true);
+    ).toBe("saved");
     expect(
       await saveCallState(callId, {
         epoch: 2,
@@ -65,7 +65,7 @@ suite("voice shared state on real Redis", () => {
         owner: "new",
         value: 4,
       }),
-    ).toBe(true);
+    ).toBe("saved");
     expect(
       await saveCallState(callId, {
         epoch: 1,
@@ -73,7 +73,7 @@ suite("voice shared state on real Redis", () => {
         owner: "old",
         value: 90,
       }),
-    ).toBe(false);
+    ).toBe("superseded");
     expect(
       await saveCallState(callId, {
         epoch: 2,
@@ -81,7 +81,7 @@ suite("voice shared state on real Redis", () => {
         owner: "new",
         value: 2,
       }),
-    ).toBe(true);
+    ).toBe("saved");
     expect(await loadCallState(callId)).toMatchObject({
       owner: "new",
       value: 4,
@@ -92,9 +92,9 @@ suite("voice shared state on real Redis", () => {
         revision: 5,
         owner: "competitor",
       }),
-    ).toBe(false);
+    ).toBe("superseded");
     await deleteCallState(callId);
-    expect(await saveCallState(callId, { epoch: 3, owner: "new" })).toBe(false);
+    expect(await saveCallState(callId, { epoch: 3, owner: "new" })).toBe("superseded");
     expect(await loadCallState(callId)).toBeNull();
   });
 });

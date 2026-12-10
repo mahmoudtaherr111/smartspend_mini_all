@@ -37,7 +37,6 @@ flowchart LR
   sys_expense_capture[["Recording spending (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
-  sys_voice_calls[["Live voice assistant (system)"]]
   mod_web_growth --> mod_web_hooks
   mod_web_growth --> mod_web_shell
   mod_web_hooks --> ext_capacitor
@@ -58,7 +57,6 @@ flowchart LR
   mod_web_pages --> sys_expense_capture
   mod_web_pages --> sys_money
   mod_web_pages --> sys_platform
-  mod_web_pages --> sys_voice_calls
   mod_web_shared --> mod_web_hooks
   mod_web_shared --> mod_web_lib
   mod_web_shared --> mod_web_shell
@@ -74,7 +72,6 @@ flowchart LR
   mod_web_shell --> mod_web_shared
   mod_web_shell --> mod_web_ui_kit
   mod_web_shell --> sys_accounts
-  mod_web_shell --> sys_voice_calls
   mod_web_ui_kit --> mod_web_hooks
   mod_web_ui_kit --> mod_web_lib
 ```
@@ -114,9 +111,9 @@ _None._
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Live voice assistant](voice-calls.md).
+Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md).
 
 ## Environment variables
 

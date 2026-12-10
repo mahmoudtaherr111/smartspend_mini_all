@@ -4,7 +4,8 @@
  * can replace Gemini Live without the call, its tools or its checks changing.
  */
 
-export type ThinkingLevel = "low" | "medium" | "high";
+/** `minimal`: gemini-4-live's fast default (no background reasoning, tools may be scheduled); the others reason. */
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
 export type ToolScheduling = "INTERRUPT" | "WHEN_IDLE" | "SILENT";
 
 /** A tool as the model sees it: a name, when to use it, and JSON-schema parameters. */
@@ -20,8 +21,14 @@ export interface EngineSetup {
   voiceName: string;
   systemInstruction: string;
   tools: ToolDeclaration[];
-  /** Only read by models with configurable thinking. */
+  /** The session's thinking level, fixed for its life (gemini-4-live cannot change it mid-session). */
   thinkingLevel?: ThinkingLevel;
+  /** BCP-47 speech language (`ar-EG`); the provider's default when absent. */
+  languageCode?: string;
+  /** Words the provider's speech recognition should expect (Egyptian money words, bank and wallet names). */
+  vocabulary?: string[];
+  /** Silence after speech before the provider ends the user's turn itself (the app's own `speech_end` comes first). */
+  silenceMs?: number;
   /** Context the provider keeps before it starts dropping the oldest turns. */
   compression: { triggerTokens: number; targetTokens: number };
   /** Continue an earlier provider session (after a dropped connection) instead of starting a new one. */
@@ -68,13 +75,13 @@ export type EngineEvent =
   /** The model generated all of an utterance; the app may still be playing it. */
   | { type: "generation_complete" }
   /**
-   * The model finished speaking an utterance. `working`: the extended-thinking model said in the same message that it
-   * is still IN_PROGRESS (a filler before a tool or more reasoning), so the task is not done.
+   * The model finished speaking an utterance. `working`: a thinking session said in the same message that it is still
+   * IN_PROGRESS (a filler before a tool or more reasoning), so the task is not done.
    */
   | { type: "turn_complete"; working?: boolean }
   /**
-   * The provider is still working on the task (reasoning, or waiting for a tool's answer): the extended-thinking
-   * model's `interactionStatus: IN_PROGRESS`, sent once when it starts.
+   * The provider is still working on the task (reasoning, or waiting for a tool's answer): a thinking session's
+   * `interactionStatus: IN_PROGRESS`, sent once when it starts.
    */
   | { type: "working" }
   /** Nothing is in progress any more: the user may speak. */
@@ -104,6 +111,11 @@ export interface VoiceEngine {
    */
   sendText(text: string): void;
   sendToolResults(results: ToolCallResult[]): void;
+  /**
+   * Replaces the system instruction and/or the tools mid-session (gemini-4-live's `contextUpdate`), so the call's
+   * facts follow the records without a new session. False when the engine cannot.
+   */
+  updateContext?(update: { systemInstruction?: string; tools?: ToolDeclaration[] }): boolean;
   close(): void;
   onEvent(listener: (event: EngineEvent) => void): void;
 }

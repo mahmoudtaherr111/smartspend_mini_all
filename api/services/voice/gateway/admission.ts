@@ -46,35 +46,28 @@ export interface SeatRequest {
   user: { id: number; type: string };
 }
 
-/** The admin's caps for a model's pool: the extended-thinking model has its own (it spends several times the tokens). */
+/**
+ * The admin's caps for a model's pool: seats from the project's input tokens a minute and what one call reserves
+ * (with 20% headroom), never more than the configured maximum. One pool per Live model; the session's thinking level
+ * is fixed per call (MINIMAL by default), and deep thinking runs on the analyst's text-model quota, not this pool's.
+ */
 export function admissionLimits(
   settings: Record<string, string | undefined>,
-  model: string,
+  _model: string,
 ): AdmissionLimits {
   const defaults = settingDefaults();
   const read = (key: string, fallback: number) => {
     const value = Number.parseInt(String(settings[key] ?? defaults[key] ?? ""), 10);
     return Number.isFinite(value) && value >= 0 ? value : fallback;
   };
-  const extended = model.includes("extended-thinking");
-  const configured = extended
-    ? read("voice_ultra_max_concurrent_calls", 3)
-    : read("voice_max_concurrent_calls", 20);
-  const tpm = extended
-    ? read("voice_ultra_input_tpm", 0)
-    : read("voice_standard_input_tpm", 0);
-  const reserved = extended
-    ? read("voice_ultra_reserved_tpm", 60_000)
-    : read("voice_standard_reserved_tpm", 30_000);
-  // Leave 20% headroom. A seat reserves estimated input TPM; it is not a quota guarantee for unbounded context.
-  const capacity =
-    tpm > 0 ? Math.floor((tpm * 0.8) / Math.max(1, reserved)) : null;
+  const configured = read("voice_max_concurrent_calls", 20);
+  const tpm = read("voice_standard_input_tpm", 0);
+  const reserved = read("voice_standard_reserved_tpm", 20_000);
+  // A seat reserves estimated input TPM; it is not a quota guarantee for unbounded context.
+  const capacity = tpm > 0 ? Math.floor((tpm * 0.8) / Math.max(1, reserved)) : null;
   return {
     ...(capacity !== null && capacity < 1 ? { unavailable: true } : {}),
-    poolMax:
-      capacity === null
-        ? configured
-        : Math.min(configured || Infinity, Math.max(1, capacity)),
+    poolMax: capacity === null ? configured : Math.min(configured || Infinity, Math.max(1, capacity)),
     userMax: read("voice_max_calls_per_user", 1),
   };
 }

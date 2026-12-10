@@ -12,19 +12,13 @@ Solid arrows: calls and uses. Thick arrows: writes a table. Dotted arrows: reads
 
 ```mermaid
 flowchart LR
-  subgraph g_screens["Screens"]
-    screens_ai_center["Screens of AI Center"]
-    screens_money["Screens of Money: expenses, wallets, budgets, goals and businesses"]
-    screens_web_app["Screens of Web and mobile app shell"]
-  end
   subgraph g_api["API, routes and jobs"]
     job_voice_call_memory["Job · voice-call-memory"]
-    router_voice["voice API · 4 procedures"]
+    router_voice["voice API · 11 procedures"]
     ws__api_voice_v2["WebSocket /api/voice/v2"]
   end
   subgraph g_modules["Code modules"]
     mod_voice["Voice"]
-    mod_web_voice_call["Live voice call UI"]
   end
   subgraph g_tables["MySQL tables"]
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
@@ -39,16 +33,16 @@ flowchart LR
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
     tbl_voice_usage[("voice_usage")]
+    tbl_voice_user_overrides[("voice_user_overrides")]
   end
-  ext_capacitor{{"Capacitor native shell"}}
   ext_gemini{{"Google Gemini API"}}
+  sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_center[["AI Center (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
-  sys_web_app[["Web and mobile app shell (system)"]]
   job_voice_call_memory --> mod_voice
   mod_voice --> ext_gemini
   mod_voice --> sys_ai_center
@@ -63,37 +57,40 @@ flowchart LR
   mod_voice -.-> tbl_monthly_reports
   mod_voice -.-> tbl_users
   mod_voice -.-> tbl_voice_usage
+  mod_voice -.-> tbl_voice_user_overrides
   mod_voice ==> tbl_ai_memory_embeddings
   mod_voice ==> tbl_ai_memory_items
   mod_voice ==> tbl_pending_clarifications
   mod_voice ==> tbl_user_profiles
   mod_voice ==> tbl_voice_call_incidents
   mod_voice ==> tbl_voice_calls
-  mod_web_voice_call --> ext_capacitor
-  mod_web_voice_call --> sys_ai_center
-  mod_web_voice_call --> sys_platform
-  mod_web_voice_call --> sys_web_app
   router_voice --> mod_voice
+  router_voice --> sys_accounts
   router_voice -.-> tbl_voice_calls
-  screens_ai_center --> router_voice
-  screens_money --> router_voice
-  screens_web_app --> router_voice
+  router_voice ==> tbl_voice_user_overrides
 ```
 
 ## Code modules
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 39 |
-| `web-voice-call` — Live voice call UI | The live voice call in the app. The call: a store any screen can start the call from (src/lib/voice/call-store.ts), which keeps it running across pages; microphone capture filtered down to 16 kHz with speech detection that sends audio only while the user speaks; the /api/voice/v2 socket client that resumes a dropped call; playback of the assistant's voice; and the call screen with its cards, the Home button and the AI Center tab (src/components/voice). | 13 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 40 |
+| `web-voice-call` — Live voice call UI | The live voice call in the app. The call: a store any screen can start the call from (src/lib/voice/call-store.ts), which keeps it running across pages; microphone capture filtered down to 16 kHz with speech detection that sends audio only while the user speaks; the /api/voice/v2 socket client that resumes a dropped call; playback of the assistant's voice; and the call screen with its cards, the Home button and the AI Center tab (src/components/voice). | 0 |
 
 ## API procedures
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
+| `voice.adminCalls` | query | `adminProcedure` | `voice_calls` | — | — |
+| `voice.adminDeleteOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
+| `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | — |
+| `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
 | `voice.adminStats` | query | `adminProcedure` | — | — | — |
-| `voice.eligibility` | query | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home` |
-| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | `App shell` |
+| `voice.adminTotals` | query | `adminProcedure` | `voice_calls` | — | — |
+| `voice.adminUserLimits` | query | `adminProcedure` | — | — | — |
+| `voice.adminVoices` | query | `adminProcedure` | — | — | — |
+| `voice.eligibility` | query | `authedProcedure` | — | — | — |
+| `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | — |
 | `voice.startCall` | mutation | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -119,43 +116,43 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_profiles` | A | `voice` | `voice` |
 | `users` | A | — | `voice` |
 | `voice_call_incidents` | E | `voice` | `voice` |
-| `voice_calls` | E | `voice` | `voice`, `voice.listCalls` |
+| `voice_calls` | E | `voice` | `voice`, `voice.adminCalls`, `voice.adminTotals`, `voice.listCalls` |
 | `voice_usage` | E | — | `voice` |
+| `voice_user_overrides` | A | `voice.adminDeleteOverride`, `voice.adminSetOverride` | `voice`, `voice.adminOverrides` |
 
 ## Outside systems
 
 | System | Kind | Modules |
 | --- | --- | --- |
-| Capacitor native shell | native-runtime | `web-voice-call` |
 | Google Gemini API | ai-provider | `voice` |
 
 ## Other systems
 
-Depends on: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
 
-Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md).
 
 ## Environment variables
 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | yes | `api/services/voice/gateway/index.ts`, `api/services/voice/text-model.ts` |
-| `BASE_URL` | frontend | `src/lib/voice/audio-io.ts` |
+| `GEMINI_API_KEY` | yes | `api/services/voice/analyst/gemini.ts`, `api/services/voice/gateway/index.ts`, `api/services/voice/text-model.ts` |
 
 ## Source its explanation describes
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>57 files and declarations</summary>
+<details><summary>45 files and declarations</summary>
 
 - `api/boot.ts#job:voice-call-memory`
 - `api/boot.ts#ws:/api/voice/v2`
 - `api/server.ts#ws:/api/voice/v2`
 - `api/services/entitlements/voice.ts`
 - `api/services/voice/admin-stats.ts`
+- `api/services/voice/analyst/gemini.ts`
+- `api/services/voice/analyst/index.ts`
 - `api/services/voice/app-calls.ts`
 - `api/services/voice/brain/claims.ts`
-- `api/services/voice/brain/coach-instructions.ts`
 - `api/services/voice/brain/drafts.ts`
 - `api/services/voice/brain/facts.ts`
 - `api/services/voice/brain/honorific.ts`
@@ -165,6 +162,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/brain/profile-questions.ts`
 - `api/services/voice/brain/snapshot.ts`
 - `api/services/voice/brain/spoken.ts`
+- `api/services/voice/brain/tools/analyze.ts`
 - `api/services/voice/brain/tools/app-help.ts`
 - `api/services/voice/brain/tools/calculate.ts`
 - `api/services/voice/brain/tools/coach.ts`
@@ -173,7 +171,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/brain/tools/money-query.ts`
 - `api/services/voice/brain/tools/record.ts`
 - `api/services/voice/brain/tools/reports.ts`
-- `api/services/voice/brain/tools/think.ts`
 - `api/services/voice/brain/tools/types.ts`
 - `api/services/voice/brain/validator.ts`
 - `api/services/voice/brain/voices.ts`
@@ -192,18 +189,5 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/text-model.ts`
 - `api/voice-router.ts`
 - `scripts/vite-voice.ts`
-- `src/components/voice/CallSmartButton.tsx`
-- `src/components/voice/VoiceCallCards.tsx`
-- `src/components/voice/VoiceCallHost.tsx`
-- `src/components/voice/VoiceCallScreen.tsx`
-- `src/components/voice/VoiceCallTab.tsx`
-- `src/hooks/useVoiceCallEntry.ts`
-- `src/lib/voice/audio-io.ts`
-- `src/lib/voice/call-connection.ts`
-- `src/lib/voice/call-controller.ts`
-- `src/lib/voice/call-store.ts`
-- `src/lib/voice/downsampler.ts`
-- `src/lib/voice/pcm-player.ts`
-- `src/lib/voice/speech-detector.ts`
 
 </details>

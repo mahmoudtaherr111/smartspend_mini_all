@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { trpc } from "@admin/lib/trpc";
 import { Confirm } from "../ui/Confirm";
 import { LoadError, Loading } from "../ui/states";
+import { UserLimits } from "./plans/voice/UserLimits";
 import {
   ACCOUNT,
   CHANNEL,
@@ -171,6 +172,14 @@ export function Person() {
           <div className="mt-3 flex flex-wrap gap-3 text-sm">
             <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/ai/classifications?person=${type}:${id}`}>كل الجمل اللي سجلها</Link>
             <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/ai/calls?person=${type}:${id}`}>كل نداءاته للذكاء</Link>
+          </div>
+        </Section>
+
+        <Section title="المكالمات الصوتية" note="حدود المكالمة الحية للشخص ده دلوقتي: باقته واستثناؤه لو فيه، واللي استهلكه.">
+          <UserLimits userId={p.id} userType={p.type} plan={p.plan ?? undefined} />
+          <div className="mt-3 flex flex-wrap gap-3 text-sm">
+            <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/plans?tab=voice&view=exceptions&user=${type}:${id}`}>تعديل استثناءه في المكالمة</Link>
+            <Link className="text-emerald-700 hover:underline dark:text-emerald-400" to={`/plans?tab=voice&view=cost&user=${type}:${id}`}>كل مكالماته وتكلفتها</Link>
           </div>
         </Section>
 

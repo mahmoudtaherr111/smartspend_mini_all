@@ -77,5 +77,6 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `seed-default-templates` | once at boot | `api/notification-engine.ts` | — | — |
 | `smart-activity-notifications` | `0 20 * * *` | `api/notification-engine.ts` | — | — |
 | `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
+| `voice-abandoned-calls` | `*/5 * * * *` | `api/services/voice/gateway/persistence.ts` | — | — |
 | `voice-call-memory` | `*/10 * * * *` | `api/services/voice/post-call.ts` | — | — |
 | `whatsapp-outbox` | `* * * * *` | `api/lib/whatsapp/outbox.ts` | — | — |

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PLAN_FEATURE_DEFAULTS, PLAN_FEATURE_LABELS, planFeatureKey, type PlanFeature } from "@contracts/plan-features";
 import { Button } from "@admin/kit/button";
 import { SettingsEditor } from "../../ui/SettingsEditor";
@@ -72,7 +72,11 @@ const TABS = [
 
 /** What each plan may do and how much of it: one table per kind of setting, saved with the save bar. */
 export function Plans() {
-  const [open, setOpen] = useState<(typeof TABS)[number]["id"]>("features");
+  // «?tab=voice» opens the call tab, as the person page links to it.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab");
+  const open = TABS.find((tab) => tab.id === asked)?.id ?? "features";
+  const setOpen = (id: (typeof TABS)[number]["id"]) => setParams({ tab: id }, { replace: true });
   return (
     <div>
       <PageHeader

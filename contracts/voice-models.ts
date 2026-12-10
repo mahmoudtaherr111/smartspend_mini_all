@@ -4,13 +4,23 @@
  */
 
 /**
- * Live models for the call itself. The plain one is the default; the extended-thinking one reasons in the background
- * and is the coach call's model. Both have the same per-token prices; what a call costs is measured from its tokens
- * (thinking included), never a fixed factor from an earlier test.
+ * Live models for the call itself. gemini-4-live (released 2026-12-02) runs every call; its thinking level is fixed
+ * for a session, so the session stays at MINIMAL (fast, reliable tool calls) and deep reasoning goes to the analyst.
+ * What a call costs is measured from its tokens (thinking included), never a fixed factor from an earlier test.
  */
-export const VOICE_LIVE_MODELS = [
-  { id: "gemini-3.8-live", label: "Gemini 3.8 Live (الافتراضي)" },
-  { id: "gemini-3.8-live-extended-thinking", label: "Gemini 3.8 Live Extended Thinking (بيفكر في الخلفية)" },
+export const VOICE_LIVE_MODELS = [{ id: "gemini-4-live", label: "Gemini 4 Live" }] as const;
+
+/** The live session's thinking level (MINIMAL recommended: lab 2026-12-10, see the settings registry). */
+export const VOICE_SESSION_THINKING = ["minimal", "low", "medium", "high"] as const;
+
+/** How deep the analyst may think on one question; `off` turns deep analysis off for a plan. */
+export const VOICE_ANALYSIS_LEVELS = ["off", "low", "medium", "high"] as const;
+
+/** Text models the analyst can run on when no admin AI route is set for it (strongest reasoning first). */
+export const VOICE_ANALYST_MODELS = [
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (أقوى تفكير)" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (متوازن)" },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite (سريع ورخيص)" },
 ] as const;
 
 /** Google's text models, strongest first: the chain a busy model falls back along. */
@@ -20,4 +30,3 @@ export const GEMINI_TEXT_MODELS = [
   { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite (الأرخص)" },
 ] as const;
 
-export const VOICE_THINKING_LEVELS = ["low", "medium", "high"] as const;

@@ -61,7 +61,13 @@ beforeEach(() => {
     identity: { callId: "vc_coachtool0000", userId: 7, userType: "local", plan: "pro", role: "user" },
     ledger: new FactLedger(),
     drafts: new DraftBook(() => clock.now),
-    app: {} as VoiceAppCalls,
+    app: {
+      // The commitments screen's procedure; recorded like a schedule row so the assertions read the same.
+      createCommitment: async (_identity: unknown, input: Record<string, unknown>) => {
+        calls.cashflows.push({ ...input, amount: input.amount ?? input.totalAmount });
+        return { id: 5 };
+      },
+    } as unknown as VoiceAppCalls,
     signal: new AbortController().signal,
     now: () => new Date(clock.now),
     salaryDay: async () => 25,

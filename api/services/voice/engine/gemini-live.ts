@@ -27,41 +27,60 @@ const object = (value: unknown): Json =>
 /** The Live API answers in camelCase; older payloads and some SDK paths use snake_case. */
 const field = (value: Json, camel: string, snake: string): unknown => value[camel] ?? value[snake];
 
-export function isThinkingModel(model: string): boolean {
-  return model.includes("extended-thinking");
+/**
+ * What a Live model accepts, from the model id: `gemini-4-live` takes a thinking level (MINIMAL by default) and a
+ * speech language, and schedules tool answers only at MINIMAL; the 3.8 models are kept for old stored calls.
+ */
+export function liveCapabilities(model: string): { generation4: boolean; legacyThinking: boolean } {
+  return { generation4: model.startsWith("gemini-4"), legacyThinking: model.includes("extended-thinking") };
+}
+
+/** The session reasons in the background and reports IN_PROGRESS/IDLE itself. */
+export function sessionThinks(setup: Pick<EngineSetup, "model" | "thinkingLevel">): boolean {
+  const caps = liveCapabilities(setup.model);
+  if (caps.legacyThinking) return true;
+  return caps.generation4 && (setup.thinkingLevel ?? "minimal") !== "minimal";
 }
 
 /** The first message of a session. Exported for tests. */
 export function buildLiveSetup(setup: EngineSetup, handle: string | null): Json {
-  const thinking = isThinkingModel(setup.model);
+  const caps = liveCapabilities(setup.model);
+  const level = (setup.thinkingLevel ?? (caps.legacyThinking ? "low" : "minimal")).toUpperCase();
+  const thinkingConfig = caps.generation4 || caps.legacyThinking ? { thinkingConfig: { thinkingLevel: level } } : {};
   return {
     setup: {
       model: `models/${setup.model}`,
       generationConfig: {
         responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: setup.voiceName } } },
-        // The thinking model rejects thinkingConfig anywhere but here; the standard model rejects it outright.
-        ...(thinking ? { thinkingConfig: { thinkingLevel: (setup.thinkingLevel ?? "low").toUpperCase() } } : {}),
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: setup.voiceName } },
+          ...(setup.languageCode ? { languageCode: setup.languageCode } : {}),
+        },
+        ...thinkingConfig,
       },
       systemInstruction: { parts: [{ text: setup.systemInstruction }] },
-      inputAudioTranscription: {},
+      inputAudioTranscription: setup.vocabulary?.length ? { customVocabulary: setup.vocabulary.slice(0, 1_000) } : {},
       outputAudioTranscription: {},
-      // The app decides when the user finished (src/lib/voice/speech-detector.ts) and says so with audioStreamEnd;
-      // it sends at most 200 ms of a pause inside a sentence. Google's own end-of-turn detection waits longer, so it
-      // only decides when the app cannot, and the user talking over the assistant still interrupts it.
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 1_000 } },
+      // The app decides when the user finished (its own speech detector) and says so with audioStreamEnd. Google's
+      // end-of-turn detection is the fallback; its docs advise 500-800 ms (100-200 ms cuts people off).
+      realtimeInputConfig: {
+        automaticActivityDetection: { silenceDurationMs: setup.silenceMs ?? 700, prefixPaddingMs: 200 },
+      },
       sessionResumption: handle ? { handle } : {},
-      // A fresh session that continues a call takes its history first (sent right after setupComplete).
-      ...(!handle && setup.history?.length ? { historyConfig: { initialHistoryInClientContent: true } } : {}),
+      // 3.8 takes a fresh session's history through this flag; gemini-4-live takes it as ordinary turns.
+      ...(!handle && setup.history?.length && !caps.generation4 ? { historyConfig: { initialHistoryInClientContent: true } } : {}),
       contextWindowCompression: {
         triggerTokens: String(setup.compression.triggerTokens),
         slidingWindow: { targetTokens: String(setup.compression.targetTokens) },
       },
-      ...(setup.tools.length
-        ? { tools: [{ functionDeclarations: setup.tools.map((tool) => ({ ...tool, behavior: "NON_BLOCKING" })) }] }
-        : {}),
+      ...(setup.tools.length ? { tools: toolsPayload(setup.tools) } : {}),
     },
   };
+}
+
+/** Tools as Live takes them: NON_BLOCKING, so the model can keep talking while a tool runs. */
+function toolsPayload(tools: EngineSetup["tools"]): Json[] {
+  return [{ functionDeclarations: tools.map((tool) => ({ ...tool, behavior: "NON_BLOCKING" })) }];
 }
 
 function count(value: unknown): number {
@@ -120,6 +139,8 @@ export interface GeminiLiveOptions {
 }
 
 const MAX_BACKLOG_BYTES = 64 * 1024; // about two seconds of 16 kHz speech held while reconnecting
+/** Messages other than audio held while reconnecting (the end of a turn, typed words, tool answers, notes). */
+const MAX_PENDING_MESSAGES = 50;
 
 export class GeminiLiveEngine implements VoiceEngine {
   readonly name = "gemini_live";
@@ -132,6 +153,8 @@ export class GeminiLiveEngine implements VoiceEngine {
   private reconnecting = false;
   private backlog: Buffer[] = [];
   private backlogBytes = 0;
+  /** Non-audio messages sent while reconnecting, replayed in order on the new connection. */
+  private pending: Json[] = [];
   private readonly pendingTools = new Set<string>();
   private goAwayDeadline: ReturnType<typeof setTimeout> | null = null;
   private reconnectWhenToolsSettle = false;
@@ -163,27 +186,49 @@ export class GeminiLiveEngine implements VoiceEngine {
   }
 
   endOfSpeech(): void {
-    if (!this.reconnecting) this.send({ realtimeInput: { audioStreamEnd: true } });
+    this.sendOrHold({ realtimeInput: { audioStreamEnd: true } });
   }
 
   sendText(text: string): void {
-    this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
+    this.sendOrHold({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
   }
 
   sendToolResults(results: ToolCallResult[]): void {
-    const thinking = isThinkingModel(this.setup?.model ?? "");
+    const thinking = this.setup ? sessionThinks(this.setup) : false;
     for (const result of results) this.pendingTools.delete(result.id);
-    this.send({
+    this.sendOrHold({
       toolResponse: {
         functionResponses: results.map((result) => ({
           id: result.id,
           name: result.name,
-          // The thinking model rejects scheduling; the standard one reads it inside the response.
+          // A thinking session rejects scheduling; a MINIMAL one reads it inside the response (verified on gemini-4-live).
           response: thinking ? result.response : { ...result.response, scheduling: result.scheduling ?? "WHEN_IDLE" },
         })),
       },
     });
     if (this.reconnectWhenToolsSettle && this.pendingTools.size === 0) void this.reconnect("go_away");
+  }
+
+  updateContext(update: { systemInstruction?: string; tools?: EngineSetup["tools"] }): boolean {
+    if (!this.setup || !liveCapabilities(this.setup.model).generation4) return false;
+    if (update.systemInstruction !== undefined) this.setup = { ...this.setup, systemInstruction: update.systemInstruction };
+    if (update.tools !== undefined) this.setup = { ...this.setup, tools: update.tools };
+    this.sendOrHold({
+      contextUpdate: {
+        ...(update.systemInstruction !== undefined ? { systemInstruction: { parts: [{ text: update.systemInstruction }] } } : {}),
+        ...(update.tools !== undefined ? { tools: { tools: update.tools.length ? toolsPayload(update.tools) : [] } } : {}),
+      },
+    });
+    return true;
+  }
+
+  /** While reconnecting, a message waits for the new connection instead of going to the closing one. */
+  private sendOrHold(message: Json): void {
+    if (this.reconnecting) {
+      if (this.pending.length < MAX_PENDING_MESSAGES) this.pending.push(message);
+      return;
+    }
+    this.send(message);
   }
 
   close(): void {
@@ -271,9 +316,11 @@ export class GeminiLiveEngine implements VoiceEngine {
           this.bind(ws);
           const history = this.handle ? [] : setup.history ?? [];
           if (history.length) {
-            // History ends with turnComplete: the provider then takes live input; the history itself is not answered.
+            // 3.8 (historyConfig): history ends with turnComplete and is not answered. gemini-4-live takes it as context
+            // turns without turnComplete, so the model waits for the next real turn.
+            const generation4 = liveCapabilities(setup.model).generation4;
             ws.send(JSON.stringify({
-              clientContent: { turns: history.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] })), turnComplete: true },
+              clientContent: { turns: history.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] })), turnComplete: !generation4 },
             }));
           }
           resolve(ws);
@@ -328,9 +375,9 @@ export class GeminiLiveEngine implements VoiceEngine {
     // The model has produced everything for this utterance (audio may still be playing at the app).
     if (field(content, "generationComplete", "generation_complete") === true) this.emit({ type: "generation_complete" });
 
-    const thinking = isThinkingModel(this.setup?.model ?? "");
-    // The extended-thinking model says when the whole task is done (IDLE) apart from when it stops speaking
-    // (turnComplete): it may speak a line, then keep reasoning or wait for a tool (IN_PROGRESS).
+    const thinking = this.setup ? sessionThinks(this.setup) : false;
+    // A thinking session says when the whole task is done (IDLE) apart from when it stops speaking (turnComplete):
+    // it may speak a line, then keep reasoning or wait for a tool (IN_PROGRESS).
     const status = field(message, "interactionStatus", "interaction_status")
       ?? field(content, "interactionStatus", "interaction_status");
     if (field(content, "turnComplete", "turn_complete") === true) {
@@ -419,6 +466,10 @@ export class GeminiLiveEngine implements VoiceEngine {
         for (const pcm of this.backlog) this.sendAudio(pcm);
         this.backlog = [];
         this.backlogBytes = 0;
+        // What the call sent meanwhile, in order: the end of a turn, typed words, notes. Tool answers of the old
+        // connection are dropped: their call ids belong to it, and the model asks again if it still needs them.
+        const held = this.pending.splice(0).filter((message) => !("toolResponse" in message));
+        for (const message of held) this.send(message);
         this.emit({ type: "reconnected" });
         return;
       } catch {

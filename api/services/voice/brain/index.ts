@@ -12,44 +12,33 @@ import type {
   SpeechCheck,
 } from "../gateway/call-session";
 import {
-  claimsFailure,
   claimsDone,
   DONE_CLAIM_NOTE,
   DoneClaimCheck,
   FAILURE_CLAIM_NOTE,
-  FALSE_FAILURE_AFTER_TOOLS_NOTE,
   FailureClaimCheck,
-  LOST_CALL_GIVE_UP_NOTE,
-  LOST_CALL_RETRY_NOTE,
   WrittenAmountCheck,
 } from "./claims";
 import { DraftBook } from "./drafts";
 import { FactLedger } from "./facts";
-import { buildCoachInstruction } from "./coach-instructions";
-import {
-  buildInstruction,
-  modeNote,
-  openingNote,
-  REPLY_NUDGE,
-} from "./instructions";
+import { buildInstruction, openingNote, REPLY_NUDGE } from "./instructions";
 import { markAsked } from "./profile-questions";
 import { loadCallSnapshot } from "./snapshot";
+import { analyzeTool } from "./tools/analyze";
 import { appHelpTool } from "./tools/app-help";
 import { calculateTool } from "./tools/calculate";
 import { marketPriceTool } from "./tools/market-price";
 import { memoryTool } from "./tools/memory";
-import { moneyQuery, moneyQueryCoach } from "./tools/money-query";
+import { moneyQueryCoach } from "./tools/money-query";
 import {
   cancelTool,
   changeDraftCoachTool,
-  changeDraftTool,
   confirmTool,
   dropRuntimeAction,
   executeDraft,
   RECORDS_CHANGED_SAY,
   recordDraftTool,
 } from "./tools/record";
-import { thinkTool } from "./tools/think";
 import type { ToolContext, VoiceAppCalls, VoiceTool } from "./tools/types";
 import {
   correctionNote,
@@ -58,28 +47,18 @@ import {
   type Mismatch,
 } from "./validator";
 import { spellAmount } from "./spoken";
-import { VOICE_CHOICES } from "./voices";
+import { voiceGender } from "./voices";
 
 export type { VoiceAppCalls } from "./tools/types";
 
-export const VOICE_TOOLS: VoiceTool[] = [
-  moneyQuery,
-  recordDraftTool,
-  changeDraftTool,
-  confirmTool,
-  cancelTool,
-  memoryTool,
-  appHelpTool,
-  thinkTool,
-  marketPriceTool,
-];
-
 /**
- * The coach call's tools: no text model judges for it; the live model reasons and every sum is `calculate`.
+ * The advisor's tools (v3, every user): reads of every money domain, the calculator, drafts behind the consent gate,
+ * memory, the app guide, market prices, and `analyze` for anything that needs real thinking.
  */
-export const COACH_TOOLS: VoiceTool[] = [
+export const VOICE_TOOLS: VoiceTool[] = [
   moneyQueryCoach,
   calculateTool,
+  analyzeTool,
   recordDraftTool,
   changeDraftCoachTool,
   confirmTool,
@@ -106,12 +85,12 @@ export function createCallBrain(options: BrainOptions): CallBrain {
   const openClarifications: number[] = [];
   const toolMap = (list: VoiceTool[]) =>
     new Map(list.map((tool) => [tool.declaration.name, tool]));
-  let tools = toolMap(options.tools ?? VOICE_TOOLS);
+  const tools = toolMap(options.tools ?? VOICE_TOOLS);
+  const analysis = { maxLevel: "medium" as "off" | "low" | "medium" | "high", perCall: 3, used: 0 };
   const records: { seen: number | null } = { seen: null };
   const forgotten: string[] = [];
   /** The call's own mark on the app's notes, unknown to the user (never sent to the app, never spoken). */
   let noteTag = `#${randomBytes(3).toString("hex")}`;
-  let coach = false;
   let explicitRequestBoundary = false;
   let receiptPending = false;
   let receiptDraftId: string | null = null;
@@ -136,9 +115,10 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     now,
     openClarifications,
     records,
-    coach,
+    coach: true,
     forgotten,
     beforeWrite,
+    analysis,
     salaryDay: () =>
       getProfileSnapshot({
         userId: identity.userId,
@@ -168,35 +148,22 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
   return {
     async prepare(identity, callOptions) {
-      coach = callOptions.coach === true;
-      tools = toolMap(options.tools ?? (coach ? COACH_TOOLS : VOICE_TOOLS));
-      const snapshot = await loadCallSnapshot(identity, ledger, now(), {
-        refs: coach,
-      });
+      if (callOptions.analysis) {
+        analysis.maxLevel = callOptions.analysis.maxLevel;
+        analysis.perCall = callOptions.analysis.perCall;
+      }
+      const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true });
       if (snapshot.question)
         await markAsked(identity.userId, identity.userType, now()).catch(
           () => undefined,
         );
-      const voiceGender =
-        VOICE_CHOICES[callOptions.voiceName]?.gender ?? "female";
       return {
-        instruction: coach
-          ? buildCoachInstruction({
-              snapshot,
-              voiceGender,
-              noteTag,
-              mode: callOptions.mode,
-              ultraAvailable: Boolean(callOptions.modes?.ultra),
-              variant: callOptions.instructionVariant,
-            })
-          : buildInstruction({ snapshot, voiceGender, noteTag }),
+        instruction: buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag }),
         tools: [...tools.values()].map((tool) => tool.declaration),
       };
     },
 
     openingNote,
-
-    modeNote,
 
     replyNudge: () => REPLY_NUDGE,
 
@@ -214,8 +181,10 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         return call.args?.metric === "report" ? "report" : "records";
       const byTool: Record<string, VoiceWaitDetail> = {
         memory: "memory",
-        think: "thinking",
-        market_price: "price",
+        calculate: "thinking",
+        analyze: "analysis",
+        market_price: "market",
+        market: "market",
         app_help: "guide",
         record_draft: "saving",
         change_draft: "saving",
@@ -338,18 +307,8 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
     onAssistantPresented: (text) => drafts.heardAssistant(text),
 
-    claimsFailure,
     claimsUnconfirmedDone: (text) => completionBlocked() && claimsDone(text),
     unconfirmedDoneNote: completionNote,
-
-    lostToolCallNote: (retry, afterTools) => {
-      if (!retry) failures.providerFailed();
-      return !retry
-        ? LOST_CALL_GIVE_UP_NOTE
-        : afterTools
-          ? FALSE_FAILURE_AFTER_TOOLS_NOTE
-          : LOST_CALL_RETRY_NOTE;
-    },
 
     onTurnEnd() {
       claims.endTurn();
@@ -430,6 +389,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       receiptPending,
       receiptDraftId,
       forgotten: [...forgotten],
+      analysis: { ...analysis },
     }),
 
     restore(state) {
@@ -444,6 +404,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         receiptPending?: boolean;
         receiptDraftId?: string | null;
         forgotten?: string[];
+        analysis?: typeof analysis;
       };
       ledger.restore(saved.ledger);
       drafts.restore(saved.drafts);
@@ -459,6 +420,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       receiptPending = saved.receiptPending === true;
       receiptDraftId = saved.receiptDraftId ?? null;
       forgotten.splice(0, forgotten.length, ...(saved.forgotten ?? []));
+      if (saved.analysis) Object.assign(analysis, saved.analysis);
     },
   };
 }

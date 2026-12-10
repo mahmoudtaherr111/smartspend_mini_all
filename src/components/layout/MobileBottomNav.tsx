@@ -35,7 +35,6 @@ import {
 import { useLanguage } from "@/i18n/context";
 import type { MessageKey } from "@/i18n/ar";
 import { useBiometricLock } from "@/providers/BiometricLockProvider";
-import { useVoiceCallView } from "@/lib/voice/call-store";
 import {
   addNativeHotActionListener,
   addNativeTabSelectedListener,
@@ -162,7 +161,6 @@ export function MobileBottomNav() {
   const { lightTap, mediumTap } = useHaptics();
   const { isKeyboardOpen } = useVirtualKeyboard();
   const biometricLock = useBiometricLock({ optional: true });
-  const voiceCallView = useVoiceCallView();
 
   // Only a month the user picked travels between tabs; otherwise Home opens the month holding today, which with a
   // payday is not always the calendar month.
@@ -227,16 +225,13 @@ export function MobileBottomNav() {
   const isBiometricOverlayActive = Boolean(
     biometricLock?.isLocked || biometricLock?.isPrivacyMaskActive,
   );
-  const isVoiceCallFullscreen =
-    voiceCallView.phase !== "idle" && !voiceCallView.minimized;
 
   const shouldShowNativeBar =
     isNativeIos &&
     isRouteVisible &&
     !isKeyboardOpen &&
     !isDesktopViewport &&
-    !isBiometricOverlayActive &&
-    !isVoiceCallFullscreen;
+    !isBiometricOverlayActive;
 
   const nativeTheme: LiquidGlassTheme =
     resolvedTheme === "dark" ? "dark" : "light";

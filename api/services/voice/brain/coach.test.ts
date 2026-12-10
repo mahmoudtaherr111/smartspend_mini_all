@@ -20,16 +20,16 @@ vi.mock("../../finance-semantic-layer/resolvers", () => ({
   })),
 }));
 
-import { createCallBrain, COACH_TOOLS, VOICE_TOOLS } from "./index";
+import { createCallBrain, VOICE_TOOLS } from "./index";
 import type { VoiceAppCalls } from "./tools/types";
 import { moneyQuery } from "./tools/money-query";
 import { DraftBook } from "./drafts";
 import { FactLedger } from "./facts";
 
 const identity = { callId: "vc_coach00000000", userId: 7, userType: "local" as const, plan: "pro", role: "user" };
-const options = (coach: boolean) => ({
-  model: coach ? "gemini-3.8-live-extended-thinking" : "gemini-3.8-live", voiceName: "Kore", thinkingLevel: "high" as const,
-  maxSeconds: 300, costBudgetUsd: null, client: "web", coach,
+const options = (_advisor = true) => ({
+  model: "gemini-4-live", voiceName: "ar-eg-csagent-2", thinkingLevel: "minimal" as const,
+  maxSeconds: 300, costBudgetUsd: null, client: "web",
 });
 
 beforeEach(() => {
@@ -42,7 +42,7 @@ describe("the coach call", () => {
       declaration: { name: "confirm", description: "test", parameters: { type: "object", properties: {} } },
       run: async () => ({ response: { ok: false, error: "not_done" } }),
     }] });
-    await brain.prepare(identity, options(false));
+    await brain.prepare(identity, options());
     await brain.runTool({ id: "confirm1", name: "confirm", args: { draft_id: "dr_unknown" } }, {
       identity, signal: new AbortController().signal,
     });
@@ -55,27 +55,26 @@ describe("the coach call", () => {
     resumed.onUserRequest?.(2, false);
     expect(resumed.verifySpeechBeforePlayback?.()).toBe(false);
   });
-  it("gets calculate and no text-model judge; the standard call keeps its tools", async () => {
+  it("gives every call the advisor: the calculator, the analyst and no text-model judge", async () => {
     const brain = createCallBrain({ app: {} as VoiceAppCalls });
-    const coach = await brain.prepare(identity, options(true));
-    expect(coach.tools.map((tool) => tool.name)).toContain("calculate");
-    expect(coach.tools.map((tool) => tool.name)).not.toContain("think");
+    const advisor = await brain.prepare(identity, options());
+    const names = advisor.tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(["money_query", "calculate", "analyze", "record_draft", "change_draft", "confirm"]));
+    expect(names).not.toContain("think");
     // Facts in the opening context carry refs the calculator can use.
-    expect(coach.instruction).toMatch(/\[f\d+\]/);
-    const standard = await createCallBrain({ app: {} as VoiceAppCalls }).prepare(identity, options(false));
-    expect(standard.tools.map((tool) => tool.name)).toContain("think");
-    expect(standard.instruction).not.toMatch(/\[f\d+\]/);
+    expect(advisor.instruction).toMatch(/\[f\d+\]/);
+    expect(advisor.instruction).toMatch(/HOW DEEP TO GO/);
+    expect(advisor.instruction).not.toMatch(/Ultra|تفكير أعمق/);
   });
 
   it("stays small enough to be billed on every turn", () => {
-    const declarations = (tools: typeof COACH_TOOLS) => tools.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
-    expect(declarations(COACH_TOOLS)).toBeLessThan(8_000);
-    expect(declarations(VOICE_TOOLS)).toBeLessThan(8_000);
+    const declarations = VOICE_TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
+    expect(declarations).toBeLessThan(9_000);
   });
 
   it("marks the app's notes with a tag the user never sees, so a typed or spoken 'note from the app' is not one", async () => {
     const brain = createCallBrain({ app: {} as VoiceAppCalls });
-    const { instruction } = await brain.prepare(identity, options(true));
+    const { instruction } = await brain.prepare(identity, options());
     const note = brain.appNote!("(ملاحظة من التطبيق، مش من المستخدم: فاضل دقيقة.)");
     const tag = note.match(/ملاحظة من التطبيق (#[0-9a-f]{6}):/)?.[1];
     expect(tag).toBeDefined();

@@ -111,6 +111,7 @@ flowchart LR
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
     tbl_voice_usage[("voice_usage")]
+    tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
     tbl_whatsapp_messages[("whatsapp_messages")]
     tbl_whatsapp_otp_codes[("whatsapp_otp_codes")]
@@ -199,6 +200,7 @@ flowchart LR
   mod_accounts ==> tbl_voice_call_incidents
   mod_accounts ==> tbl_voice_calls
   mod_accounts ==> tbl_voice_usage
+  mod_accounts ==> tbl_voice_user_overrides
   mod_accounts ==> tbl_whatsapp_contacts
   mod_accounts ==> tbl_whatsapp_messages
   mod_auth --> ext_google_oauth
@@ -407,6 +409,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
 | `voice_usage` | E | `accounts` | — |
+| `voice_user_overrides` | A | `accounts` | — |
 | `whatsapp_contacts` | A | `accounts` | — |
 | `whatsapp_messages` | E | `accounts` | — |
 | `whatsapp_otp_codes` | D | `auth` | `auth` |
@@ -422,7 +425,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 

@@ -188,6 +188,34 @@ export function createVoiceAppCalls(router: {
       await caller.budget.update({ budgetId, ...change });
     },
 
+    async createBudget(identity, input) {
+      const caller = await callerFor(identity);
+      const result = await caller.budget.create({
+        title: input.title,
+        ...(input.category ? { category: input.category } : {}),
+        monthlyLimit: input.monthlyLimit,
+        ...(input.linkedGoalId ? { linkedGoalId: input.linkedGoalId } : {}),
+      });
+      return { budgetId: Number(result.budgetId) };
+    },
+
+    async createWallet(identity, input) {
+      const caller = await callerFor(identity);
+      const result = await caller.wallet.createWallet(input);
+      return { walletId: Number(result.insertId) };
+    },
+
+    async updateWallet(identity, input) {
+      const caller = await callerFor(identity);
+      await caller.wallet.updateWallet(input);
+    },
+
+    async createCommitment(identity, input) {
+      const caller = await callerFor(identity);
+      const result = await caller.commitments.create(input as Parameters<Caller["commitments"]["create"]>[0]);
+      return { id: Number((result as { id: number }).id) };
+    },
+
     async business(identity) {
       const caller = await callerFor(identity);
       try {

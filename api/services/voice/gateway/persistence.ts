@@ -30,15 +30,22 @@ export interface CallFinal extends Omit<CallProgress, "status"> {
   failed: boolean;
 }
 
+/** Statuses a call can still change from; `ended` and `failed` are final and never written again. */
+const OPEN_STATUSES = ["starting", "live", "reconnecting"] as const;
+
 export interface CallPersistence {
   /** Durable one-time permission for one draft, also when a stale server or a reconnect tries again. */
   claimWrite?(callId: string, draftId: string): Promise<boolean>;
   markLive(callId: string): Promise<void>;
   checkpoint(callId: string, progress: CallProgress): Promise<void>;
+  /**
+   * Writes the call's final row once. A second finalize (another server, a late grace timer) changes nothing and
+   * answers `alreadyFinal`, so its older numbers never overwrite the first and its ledger rows are not written twice.
+   */
   finalize(
     callId: string,
     final: CallFinal,
-  ): Promise<void | { keepTranscript: boolean }>;
+  ): Promise<void | { keepTranscript: boolean; alreadyFinal?: boolean }>;
   incident(
     call: { callId: string; userId: number; userType: string },
     kind: string,
@@ -74,7 +81,8 @@ export const mysqlCallPersistence: CallPersistence = {
         connectedAt: new Date(),
         lastCheckpointAt: new Date(),
       })
-      .where(eq(voiceCalls.id, callId));
+      // An ended call is never brought back to life by a late writer.
+      .where(and(eq(voiceCalls.id, callId), inArray(voiceCalls.status, [...OPEN_STATUSES])));
   },
 
   async checkpoint(callId, progress) {
@@ -92,11 +100,11 @@ export const mysqlCallPersistence: CallPersistence = {
         costUsd: usd(progress.costUsd),
         lastCheckpointAt: new Date(),
       })
-      .where(eq(voiceCalls.id, callId));
+      .where(and(eq(voiceCalls.id, callId), inArray(voiceCalls.status, [...OPEN_STATUSES])));
   },
 
   async finalize(callId, final) {
-    await db
+    const [result] = await db
       .update(voiceCalls)
       .set({
         status: final.failed ? "failed" : "ended",
@@ -113,7 +121,8 @@ export const mysqlCallPersistence: CallPersistence = {
         memoryStatus: sql`CASE WHEN ${voiceCalls.memoryStatus} = 'suppressed' THEN 'suppressed' ELSE ${final.memoryStatus} END`,
         lastCheckpointAt: new Date(),
       })
-      .where(eq(voiceCalls.id, callId));
+      .where(and(eq(voiceCalls.id, callId), inArray(voiceCalls.status, [...OPEN_STATUSES])));
+    if (result.affectedRows !== 1) return { keepTranscript: false, alreadyFinal: true };
     // The live session's own cost goes to the AI cost ledger; the tools' text models write their own rows.
     const [call] = await db
       .select({
@@ -131,7 +140,7 @@ export const mysqlCallPersistence: CallPersistence = {
       const segments = final.metrics.modelSegments as
         | Array<{ model: string; usage: UsageTotals; billedSeconds: number }>
         | undefined;
-      for (const segment of segments?.length
+      const list = segments?.length
         ? segments
         : [
             {
@@ -139,7 +148,8 @@ export const mysqlCallPersistence: CallPersistence = {
               usage: final.tokens,
               billedSeconds: final.billedSeconds,
             },
-          ]) {
+          ];
+      for (const [index, segment] of list.entries()) {
         if (
           !sum(segment.usage.input) &&
           !sum(segment.usage.output) &&
@@ -156,8 +166,9 @@ export const mysqlCallPersistence: CallPersistence = {
           completionTokens: sum(segment.usage.output),
           reasoningTokens: segment.usage.thoughts,
           costUsd: usageCostUsd(segment.usage),
-          traceId: callId,
-          metadata: { billedSeconds: segment.billedSeconds },
+          // One row per model segment: the ledger's trace id is unique, so a shared id kept only the first segment.
+          traceId: `${callId}:${index}`,
+          metadata: { billedSeconds: segment.billedSeconds, callId },
         });
       }
     }
@@ -191,39 +202,64 @@ export const mysqlCallPersistence: CallPersistence = {
 
 /**
  * Calls a server stopped holding (a crash or a deploy) stay "live" forever unless someone closes them. Their billed
- * seconds are already checkpointed; this only marks them ended so the history and the admin views are right.
+ * seconds, tokens and cost are checkpointed every 15 seconds; closing one marks it ended and gives the AI cost ledger
+ * the provider cost it never got (a crashed call has no finalize). With a user, only that user's calls (a new call
+ * cleans up first); without, every stale call in bounded batches (the `voice-abandoned-calls` job).
  */
 export async function closeAbandonedCalls(
-  user: { userId: number; userType: string },
+  user: { userId: number; userType: string } | null,
   olderThanMs = 3 * 60_000,
+  limit = 200,
 ): Promise<number> {
   const cutoff = new Date(Date.now() - olderThanMs);
   const stale = await db
-    .select({ id: voiceCalls.id })
+    .select({
+      id: voiceCalls.id,
+      userId: voiceCalls.userId,
+      userType: voiceCalls.userType,
+      model: voiceCalls.model,
+      tokens: voiceCalls.tokens,
+      billedSeconds: voiceCalls.billedSeconds,
+    })
     .from(voiceCalls)
     .where(
       and(
-        eq(voiceCalls.userId, user.userId),
-        eq(voiceCalls.userType, user.userType),
-        inArray(voiceCalls.status, ["starting", "live", "reconnecting"]),
+        user ? eq(voiceCalls.userId, user.userId) : undefined,
+        user ? eq(voiceCalls.userType, user.userType) : undefined,
+        inArray(voiceCalls.status, [...OPEN_STATUSES]),
         or(
           lt(voiceCalls.lastCheckpointAt, cutoff),
-          and(
-            isNull(voiceCalls.lastCheckpointAt),
-            lt(voiceCalls.startedAt, cutoff),
-          ),
+          and(isNull(voiceCalls.lastCheckpointAt), lt(voiceCalls.startedAt, cutoff)),
         ),
       ),
-    );
-  if (stale.length === 0) return 0;
-  await db
-    .update(voiceCalls)
-    .set({ status: "ended", endReason: "server", endedAt: new Date() })
-    .where(
-      inArray(
-        voiceCalls.id,
-        stale.map((row) => row.id),
-      ),
-    );
-  return stale.length;
+    )
+    .limit(limit);
+  let closed = 0;
+  for (const call of stale) {
+    const [result] = await db
+      .update(voiceCalls)
+      .set({ status: "ended", endReason: "server", endedAt: new Date() })
+      .where(and(eq(voiceCalls.id, call.id), inArray(voiceCalls.status, [...OPEN_STATUSES])));
+    if (result.affectedRows !== 1) continue;
+    closed++;
+    const usage = (call.tokens ?? null) as UsageTotals | null;
+    const sum = (side: Record<string, number> | undefined) =>
+      Object.values(side ?? {}).reduce((total, tokens) => total + (Number(tokens) || 0), 0);
+    if (!usage || (!sum(usage.input) && !sum(usage.output) && !usage.thoughts)) continue;
+    await recordAiLedger({
+      userId: call.userId,
+      userType: call.userType,
+      channel: "voice_call",
+      providerSlug: "gemini",
+      modelId: call.model,
+      promptTokens: sum(usage.input),
+      completionTokens: sum(usage.output),
+      reasoningTokens: usage.thoughts ?? 0,
+      costUsd: usageCostUsd(usage),
+      traceId: `${call.id}:abandoned`,
+      metadata: { billedSeconds: call.billedSeconds, callId: call.id, abandoned: true },
+    });
+  }
+  if (closed) log.info({ event: "voice.abandoned_closed", count: closed }, "Closed calls no server holds");
+  return closed;
 }

@@ -15,12 +15,18 @@ vi.mock("../../../queries/connection", () => ({
 vi.mock("../../entitlements/voice", () => ({
   getVoiceEntitlements: vi.fn(async () => ({
     blockedReason: null,
-    model: "gemini-3.8-live",
-    thinkingLevel: "low",
+    model: "gemini-4-live",
+    thinkingLevel: "minimal",
+    languageCode: "ar-EG",
+    voices: ["ar-eg-csagent-2", "ar-eg-csagent-9"],
+    vocabulary: [],
+    silenceMs: 700,
+    analysis: { maxLevel: "medium", perCall: 3 },
+    searchesPerDay: 5,
+    costBudgetUsd: null,
     month: "2026-10",
     allowedCallSeconds: 180,
     remainingSecondsThisMonth: 1200,
-    ultra: null,
   })),
 }));
 
@@ -37,6 +43,7 @@ vi.mock("../../../lib/settings-cache", () => ({
 vi.mock("./store", () => ({
   callStateAvailable: vi.fn(async () => true),
   putTicket: vi.fn(async () => undefined),
+  deleteCallState: vi.fn(async () => undefined),
 }));
 
 vi.mock("./persistence", () => ({
@@ -81,7 +88,7 @@ describe("startVoiceCall multi-device handling", () => {
     mockDb.update.mockReturnValue({ set: updateSet });
 
     const selectWhere = vi.fn(async () => [
-      { id: "vc_old123", status: "reconnecting", model: "gemini-3.8-live" },
+      { id: "vc_old123", model: "gemini-4-live" },
     ]);
     const selectFrom = vi.fn(() => ({ where: selectWhere }));
     mockDb.select.mockReturnValue({ from: selectFrom });
@@ -104,57 +111,19 @@ describe("startVoiceCall multi-device handling", () => {
     expect(result.kind).toBe("ok");
   });
 
-  it("returns canTakeover when another device is still actively live", async () => {
-    vi.mocked(admitCall).mockResolvedValueOnce({
-      ok: false,
-      reason: "user_busy",
-      inUse: 1,
-    });
-
-    const selectWhere = vi.fn(async () => [
-      { id: "vc_live456", status: "live", model: "gemini-3.8-live" },
-    ]);
-    const selectFrom = vi.fn(() => ({ where: selectWhere }));
-    mockDb.select.mockReturnValue({ from: selectFrom });
-
+  it("keeps a call that is live on another device: the new one is refused, the old one is not ended", async () => {
+    vi.mocked(admitCall).mockResolvedValueOnce({ ok: false, reason: "user_busy", inUse: 1 });
+    const selectWhere = vi.fn(async () => []);
+    mockDb.select.mockReturnValue({ from: vi.fn(() => ({ where: selectWhere })) });
     const result = await startVoiceCall(user, { client: "web" });
-
     expect(result.kind).toBe("blocked");
-    if (result.kind === "blocked") {
-      expect(result.reason).toBe("user_busy");
-      expect(result.canTakeover).toBe(true);
-      expect(result.activeCallId).toBe("vc_live456");
-    }
+    if (result.kind === "blocked") expect(result.reason).toBe("user_busy");
+    expect(mockDb.update).not.toHaveBeenCalled();
   });
 
-  it("terminates the live call and admits the new device when takeover is true", async () => {
-    vi.mocked(admitCall)
-      .mockResolvedValueOnce({ ok: false, reason: "user_busy", inUse: 1 })
-      .mockResolvedValueOnce({ ok: true, inUse: 1 });
-
-    const updateWhere = vi.fn(async () => undefined);
-    const updateSet = vi.fn(() => ({ where: updateWhere }));
-    mockDb.update.mockReturnValue({ set: updateSet });
-
-    const selectWhere = vi.fn(async () => [
-      { id: "vc_live456", status: "live", model: "gemini-3.8-live" },
-    ]);
-    const selectFrom = vi.fn(() => ({ where: selectWhere }));
-    mockDb.select.mockReturnValue({ from: selectFrom });
-
-    const result = await startVoiceCall(user, { client: "web", takeover: true });
-
-    expect(updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "ended",
-        endReason: "takeover",
-      }),
-    );
-    expect(releaseCall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        callId: "vc_live456",
-      }),
-    );
-    expect(result.kind).toBe("ok");
+  it("gives the call the admin's voice when the asked one is not offered", async () => {
+    vi.mocked(admitCall).mockResolvedValueOnce({ ok: true, inUse: 1 });
+    const result = await startVoiceCall(user, { client: "android", voice: "Kore" });
+    expect(result.kind === "ok" && result.voice).toBe("ar-eg-csagent-2");
   });
 });

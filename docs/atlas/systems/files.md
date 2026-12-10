@@ -302,9 +302,10 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/user-profile-service.ts` | [insights](insights.md) |
 | `api/services/user-purge-service.ts` | [accounts](accounts.md) |
 | `api/services/voice/admin-stats.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/analyst/gemini.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/analyst/index.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/app-calls.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/claims.ts` | [voice-calls](voice-calls.md) |
-| `api/services/voice/brain/coach-instructions.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/drafts.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/facts.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/honorific.ts` | [voice-calls](voice-calls.md) |
@@ -314,6 +315,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/brain/profile-questions.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/snapshot.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/spoken.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/brain/tools/analyze.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/app-help.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/calculate.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/coach.ts` | [voice-calls](voice-calls.md) |
@@ -322,7 +324,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/brain/tools/money-query.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/record.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/reports.ts` | [voice-calls](voice-calls.md) |
-| `api/services/voice/brain/tools/think.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/types.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/validator.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/voices.ts` | [voice-calls](voice-calls.md) |
@@ -477,11 +478,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `src/components/ui/toggle-group.tsx` | [web-app](web-app.md) |
 | `src/components/ui/toggle.tsx` | [web-app](web-app.md) |
 | `src/components/ui/tooltip.tsx` | [web-app](web-app.md) |
-| `src/components/voice/CallSmartButton.tsx` | [voice-calls](voice-calls.md) |
-| `src/components/voice/VoiceCallCards.tsx` | [voice-calls](voice-calls.md) |
-| `src/components/voice/VoiceCallHost.tsx` | [voice-calls](voice-calls.md) |
-| `src/components/voice/VoiceCallScreen.tsx` | [voice-calls](voice-calls.md) |
-| `src/components/voice/VoiceCallTab.tsx` | [voice-calls](voice-calls.md) |
 | `src/components/wallets/DigitalBankingSuite.tsx` | [money](money.md) |
 | `src/components/wallets/WalletBalanceKind.tsx` | [money](money.md) |
 | `src/hooks/use-mobile.ts` | [web-app](web-app.md) |
@@ -502,7 +498,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `src/hooks/useSessionTracker.ts` | [web-app](web-app.md) |
 | `src/hooks/useSheetManager.ts` | [web-app](web-app.md) |
 | `src/hooks/useVirtualKeyboard.ts` | [web-app](web-app.md) |
-| `src/hooks/useVoiceCallEntry.ts` | [voice-calls](voice-calls.md) |
 | `src/i18n/LanguagePreferenceSync.tsx` | [web-app](web-app.md) |
 | `src/i18n/LanguageProvider.tsx` | [web-app](web-app.md) |
 | `src/i18n/ar.ts` | [web-app](web-app.md) |
@@ -524,13 +519,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `src/lib/transactionDisplay.ts` | [web-app](web-app.md) |
 | `src/lib/turnstile-config.ts` | [web-app](web-app.md) |
 | `src/lib/utils.ts` | [web-app](web-app.md) |
-| `src/lib/voice/audio-io.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/call-connection.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/call-controller.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/call-store.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/downsampler.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/pcm-player.ts` | [voice-calls](voice-calls.md) |
-| `src/lib/voice/speech-detector.ts` | [voice-calls](voice-calls.md) |
 | `src/main.tsx` | [web-app](web-app.md) |
 | `src/pages/AICenter.tsx` | [ai-center](ai-center.md) |
 | `src/pages/AuthCallback.tsx` | [accounts](accounts.md) |

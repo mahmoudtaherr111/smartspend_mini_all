@@ -21,8 +21,9 @@ const limits = { poolMax: 2, userMax: 1 };
 
 describe("voice admission (one process, no Redis)", () => {
   it("applies quota defaults when older database settings have no new capacity keys", () => {
-    expect(admissionLimits({ voice_max_concurrent_calls: "20" }, "gemini-3.8-live").poolMax).toBe(1);
-    expect(admissionLimits({}, "gemini-3.8-live-extended-thinking").unavailable).toBe(true);
+    // 65k × 0.8 ÷ 20k: two seats from the registry defaults.
+    expect(admissionLimits({ voice_max_concurrent_calls: "20" }, "gemini-4-live").poolMax).toBe(2);
+    expect(admissionLimits({ voice_standard_reserved_tpm: "60000" }, "gemini-4-live").unavailable).toBe(true);
   });
   beforeEach(() => resetAdmissionMemory());
 
@@ -33,12 +34,12 @@ describe("voice admission (one process, no Redis)", () => {
         voice_standard_reserved_tpm: "30000",
         voice_max_concurrent_calls: "20",
       },
-      "gemini-3.8-live",
+      "gemini-4-live",
     );
     expect(caps.poolMax).toBe(1);
     const tooSmall = admissionLimits(
       { voice_standard_input_tpm: "1000" },
-      "gemini-3.8-live",
+      "gemini-4-live",
     );
     expect(
       await admitCall(

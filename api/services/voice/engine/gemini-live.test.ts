@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeGeminiLive, type LiveClientMessage } from "../../../../tests/helpers/fake-gemini-live";
-import { GeminiLiveEngine, buildLiveSetup, isQuotaRefusal, readLiveUsage } from "./gemini-live";
+import { GeminiLiveEngine, buildLiveSetup, isQuotaRefusal, readLiveUsage, sessionThinks } from "./gemini-live";
 import type { EngineEvent, EngineSetup } from "./types";
 
 const setup: EngineSetup = {
@@ -34,7 +34,7 @@ describe("buildLiveSetup", () => {
     expect(message.inputAudioTranscription).toEqual({});
     expect(message.outputAudioTranscription).toEqual({});
     expect(message.sessionResumption).toEqual({});
-    expect(message.realtimeInputConfig).toEqual({ automaticActivityDetection: { silenceDurationMs: 1_000 } });
+    expect(message.realtimeInputConfig).toEqual({ automaticActivityDetection: { silenceDurationMs: 700, prefixPaddingMs: 200 } });
     expect(message.contextWindowCompression).toEqual({ triggerTokens: "16000", slidingWindow: { targetTokens: "8000" } });
     expect(message.tools?.[0].functionDeclarations[0].behavior).toBe("NON_BLOCKING");
     expect(message.generationConfig?.thinkingConfig).toBeUndefined();
@@ -55,6 +55,25 @@ describe("buildLiveSetup", () => {
     expect((buildLiveSetup(setup, null).setup as Record<string, unknown>).historyConfig).toBeUndefined();
   });
 });
+describe("buildLiveSetup on gemini-4-live", () => {
+  const g4 = { ...setup, model: "gemini-4-live", languageCode: "ar-EG", vocabulary: ["جمعية", "إنستاباي"], silenceMs: 600 };
+  it("sends the session's thinking level, the Egyptian speech language and the words to expect", () => {
+    const message = (buildLiveSetup(g4, null) as { setup: Record<string, any> }).setup;
+    expect(message.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
+    expect(message.generationConfig.speechConfig.languageCode).toBe("ar-EG");
+    expect(message.inputAudioTranscription).toEqual({ customVocabulary: ["جمعية", "إنستاباي"] });
+    expect(message.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(600);
+    // History is sent as ordinary turns on gemini-4-live, not through the 3.8 flag.
+    expect((buildLiveSetup({ ...g4, history: [{ role: "user", text: "أهلا" }] }, null) as { setup: Record<string, any> }).setup.historyConfig).toBeUndefined();
+  });
+
+  it("thinks only above MINIMAL", () => {
+    expect(sessionThinks({ model: "gemini-4-live", thinkingLevel: "minimal" })).toBe(false);
+    expect(sessionThinks({ model: "gemini-4-live", thinkingLevel: "low" })).toBe(true);
+    expect(sessionThinks({ model: "gemini-3.8-live-extended-thinking" })).toBe(true);
+  });
+});
+
 
 describe("readLiveUsage", () => {
   it("splits tokens by direction and modality", () => {

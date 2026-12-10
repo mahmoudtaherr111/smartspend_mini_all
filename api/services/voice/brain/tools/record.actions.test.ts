@@ -30,13 +30,15 @@ function context(clock = { now: 1_000_000 }): ToolContext {
     identity: { callId: "vc_test0000000000", userId: 7, userType: "local", plan: "pro", role: "user" },
     ledger: new FactLedger(),
     drafts: new DraftBook(() => clock.now),
-    app: {} as VoiceAppCalls,
+    app: { createBudget: async () => { budgets.push(1); return { budgetId: 9 }; } } as unknown as VoiceAppCalls,
     signal: new AbortController().signal,
     now: () => new Date(clock.now),
     salaryDay: async () => 25,
     openClarifications: [],
   };
 }
+
+const budgets: number[] = [];
 
 describe("an action drafted in a call", () => {
   it("is made durable once, with the draft, and runs once however confirmation arrives", async () => {
@@ -59,7 +61,9 @@ describe("an action drafted in a call", () => {
     ]);
     expect(results.map((result) => result.response.ok)).toEqual([true, false]);
     expect(runtime.created).toBe(1);
-    expect(runtime.confirmed).toEqual([71]);
+    // A budget is written once, by the budget screen's own procedure, never by the runtime's copy of it.
+    expect(budgets).toHaveLength(1);
+    expect(runtime.confirmed).toEqual([]);
   });
 
   it("drops its pending action when the user cancels it", async () => {

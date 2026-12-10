@@ -227,6 +227,12 @@ scheduleProtectedJob("*/10 * * * *", "voice-call-memory", async () => {
   await sweepCallMemories();
 });
 
+// Calls no server holds any more (a crash, a deploy): ended, and their checkpointed cost given to the AI ledger.
+scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
+  const { closeAbandonedCalls } = await import("./services/voice/gateway/persistence");
+  await closeAbandonedCalls(null);
+});
+
 // Daily smart inactivity and conversion notifications cron at 8:00 PM (20:00)
 scheduleProtectedJob("0 20 * * *", "smart-activity-notifications", async () => {
   console.log("[Cron] Running daily smart activity notifications check...");

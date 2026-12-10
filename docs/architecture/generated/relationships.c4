@@ -101,6 +101,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_call_incidents
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_calls
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_usage
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-governance
@@ -294,6 +295,7 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.users
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_usage
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.api-routers -[uses]-> fireworks
@@ -347,6 +349,7 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.users
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_usage
+  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.arabic-nlp -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.auth -[imports]-> smartspend.api.modules.capture-intake
@@ -688,6 +691,7 @@ model {
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_call_incidents
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_usage
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.voice -[uses]-> gemini
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_memory_embeddings
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_memory_items
@@ -726,6 +730,7 @@ model {
   smartspend.api.scheduler.seed-default-templates -[uses]-> smartspend.api.modules.notifications
   smartspend.api.scheduler.smart-activity-notifications -[uses]-> smartspend.api.modules.notifications
   smartspend.api.scheduler.taxonomy-migration -[uses]-> smartspend.api.modules.jobs
+  smartspend.api.scheduler.voice-abandoned-calls -[uses]-> smartspend.api.modules.voice
   smartspend.api.scheduler.voice-call-memory -[uses]-> smartspend.api.modules.voice
   smartspend.api.scheduler.whatsapp-outbox -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.ai-providers
@@ -1543,7 +1548,18 @@ model {
   smartspend.api.trpc.support.respond -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.support.respond -[writes]-> smartspend.mysql.support_tickets
   smartspend.api.trpc.taxonomy.get -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.voice.adminCalls -[reads]-> smartspend.mysql.voice_calls
+  smartspend.api.trpc.voice.adminCalls -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminDeleteOverride -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.voice.adminDeleteOverride -[writes]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.trpc.voice.adminOverrides -[reads]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.trpc.voice.adminSetOverride -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.voice.adminSetOverride -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.trpc.voice.adminStats -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminTotals -[reads]-> smartspend.mysql.voice_calls
+  smartspend.api.trpc.voice.adminTotals -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminUserLimits -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminVoices -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.eligibility -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.listCalls -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.trpc.voice.startCall -[uses]-> smartspend.api.modules.voice
@@ -1665,7 +1681,6 @@ model {
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-shared
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-shell
   smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-ui-kit
-  smartspend.web.modules.web-pages -[imports]-> smartspend.web.modules.web-voice-call
   smartspend.web.modules.web-shared -[imports]-> smartspend.shared.contracts
   smartspend.web.modules.web-shared -[imports]-> smartspend.web.modules.web-account
   smartspend.web.modules.web-shared -[imports]-> smartspend.web.modules.web-hooks
@@ -1679,18 +1694,10 @@ model {
   smartspend.web.modules.web-shell -[imports]-> smartspend.web.modules.web-pages
   smartspend.web.modules.web-shell -[imports]-> smartspend.web.modules.web-shared
   smartspend.web.modules.web-shell -[imports]-> smartspend.web.modules.web-ui-kit
-  smartspend.web.modules.web-shell -[imports]-> smartspend.web.modules.web-voice-call
   smartspend.web.modules.web-shell -[uses]-> capacitor
   smartspend.web.modules.web-shell -[uses]-> firebase
   smartspend.web.modules.web-ui-kit -[imports]-> smartspend.web.modules.web-hooks
   smartspend.web.modules.web-ui-kit -[imports]-> smartspend.web.modules.web-lib
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.shared.contracts
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.web.modules.web-ai
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.web.modules.web-hooks
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.web.modules.web-lib
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.web.modules.web-shell
-  smartspend.web.modules.web-voice-call -[imports]-> smartspend.web.modules.web-ui-kit
-  smartspend.web.modules.web-voice-call -[uses]-> capacitor
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.ai.compareMonths
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.ai.generateMonthlyInsights
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.ai.getCachedMonthlyInsights
@@ -1709,7 +1716,6 @@ model {
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.export.monthlyReportHtml
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.localAuth.logout
   smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.localAuth.me
-  smartspend.web.pages.AICenter -[calls]-> smartspend.api.trpc.voice.eligibility
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.getUserLimits
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.parseExpense
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.ai.parseVoiceExpense
@@ -1756,7 +1762,6 @@ model {
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.profile.listContacts
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.profile.savePushSubscription
   smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.profile.submitOnboardingAnswer
-  smartspend.web.pages.Home -[calls]-> smartspend.api.trpc.voice.eligibility
   smartspend.web.pages.Landing -[calls]-> smartspend.api.trpc.seo.getPage
   smartspend.web.pages.Login -[calls]-> smartspend.api.trpc.auth.googleUrl
   smartspend.web.pages.Login -[calls]-> smartspend.api.trpc.auth.logout
@@ -1908,9 +1913,6 @@ model {
   smartspend.web.shell -[calls]-> smartspend.api.trpc.analytics.trackEvent
   smartspend.web.shell -[calls]-> smartspend.api.trpc.auth.logout
   smartspend.web.shell -[calls]-> smartspend.api.trpc.auth.me
-  smartspend.web.shell -[calls]-> smartspend.api.trpc.chat.clearAllMemories
-  smartspend.web.shell -[calls]-> smartspend.api.trpc.chat.forgetMemory
-  smartspend.web.shell -[calls]-> smartspend.api.trpc.chat.listMemories
   smartspend.web.shell -[calls]-> smartspend.api.trpc.localAuth.logout
   smartspend.web.shell -[calls]-> smartspend.api.trpc.localAuth.me
   smartspend.web.shell -[calls]-> smartspend.api.trpc.profile.getInAppNotifications
@@ -1918,8 +1920,6 @@ model {
   smartspend.web.shell -[calls]-> smartspend.api.trpc.profile.markAllInAppNotificationsRead
   smartspend.web.shell -[calls]-> smartspend.api.trpc.profile.markInAppNotificationRead
   smartspend.web.shell -[calls]-> smartspend.api.trpc.profile.updateSmartProfile
-  smartspend.web.shell -[calls]-> smartspend.api.trpc.voice.eligibility
-  smartspend.web.shell -[calls]-> smartspend.api.trpc.voice.listCalls
   smartspend.web.shell -[calls]-> smartspend.api.trpc.webauthn.checkHasPasskey
   smartspend.web.shell -[calls]-> smartspend.api.trpc.webauthn.generateRegistrationOptions
   smartspend.web.shell -[calls]-> smartspend.api.trpc.webauthn.verifyRegistration

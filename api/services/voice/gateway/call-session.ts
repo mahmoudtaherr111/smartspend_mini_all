@@ -9,7 +9,6 @@
 import { randomBytes, randomUUID } from "crypto";
 import {
   VOICE_RESUME_GRACE_MS,
-  type VoiceMode,
   type VoiceCallState,
   type VoiceCard,
   type VoiceClientMessage,
@@ -27,6 +26,7 @@ import type {
   ToolScheduling,
   VoiceEngine,
 } from "../engine/types";
+import { sessionThinks } from "../engine/gemini-live";
 import type { CallPersistence } from "./persistence";
 import { LostToolCallGuard } from "./lost-call-guard";
 import {
@@ -51,21 +51,20 @@ export interface CallIdentity {
 }
 
 export interface CallOptions {
-  /** The current mode's model and level; a mode switch replaces them. */
+  /** The Live model and its session thinking level (fixed for the session: gemini-4-live cannot change it mid-call). */
   model: string;
   voiceName: string;
   thinkingLevel: ThinkingLevel;
-  /** The coach call; absent in calls stored before it existed, which are standard calls. */
-  coach?: boolean;
-  /** The current mode; absent in calls stored before modes existed (standard). */
-  mode?: VoiceMode;
-  /** A candidate instruction under evaluation (scripts/voice-eval); never set for users. */
-  instructionVariant?: "lean";
-  /** What each mode runs on. Absent: the call cannot switch. */
-  modes?: {
-    standard: { model: string; thinkingLevel: ThinkingLevel };
-    ultra: { model: string; thinkingLevel: ThinkingLevel } | null;
-  };
+  /** BCP-47 speech language for the provider (`ar-EG`), when the model takes one. */
+  languageCode?: string;
+  /** Words the provider's speech recognition should expect. */
+  vocabulary?: string[];
+  /** Silence after which the provider ends a turn itself. */
+  silenceMs?: number;
+  /** Deep analysis this call may run (the plan's highest level and how many). */
+  analysis?: { maxLevel: "off" | "low" | "medium" | "high"; perCall: number };
+  /** Market lookups and searches a user may run a day. */
+  searchesPerDay?: number;
   maxSeconds: number;
   /** Provider cost this call may still spend under the user's daily cap; null means no cap. */
   costBudgetUsd: number | null;
@@ -109,8 +108,6 @@ export interface CallBrain {
   ): Promise<{ instruction: string; tools: ToolDeclaration[] }>;
   /** A note that makes the model open the call, or continue it after a reconnect without greeting again. */
   openingNote(resumed: boolean, recent: TranscriptLine[]): string;
-  /** The note after the user switched the call's mode: continue without greeting, in the new mode's way. */
-  modeNote?(mode: VoiceMode): string;
   /** The note when every tool answer is in and the model stays silent: say the answer now. Sent once per request. */
   replyNudge?(): string;
   /**
@@ -144,15 +141,8 @@ export interface CallBrain {
   onTurnEnd?(): SpeechCheck | null;
   /** Draft read-backs and the first receipt after a write are checked before any audio or captions leave. */
   verifySpeechBeforePlayback?(): boolean;
-  /** Whether words claim a technical failure; lets the call hold back the extended model's lost-call apology. */
-  claimsFailure?(text: string): boolean;
   claimsUnconfirmedDone?(text: string): boolean;
   unconfirmedDoneNote?(): string;
-  /**
-   * The note after a false apology was held back: call the tool again (none was called), answer from the results it
-   * has (`afterTools`), or with no retries left say plainly that the answer cannot be reached now.
-   */
-  lostToolCallNote?(retry: boolean, afterTools: boolean): string;
   /** A tap on a draft card. */
   onCardAction?(
     action: "confirm" | "cancel",
@@ -175,8 +165,16 @@ export interface CallSessionDeps {
   createEngine(): VoiceEngine | Promise<VoiceEngine>;
   brain: CallBrain;
   persistence: CallPersistence;
-  saveState(callId: string, state: StoredCall): Promise<void | boolean>;
+  /**
+   * `saved`; `superseded` (or `false`) when another server owns the call or it ended; `unavailable` when the store
+   * could not be reached: the call keeps going and tries again.
+   */
+  saveState(callId: string, state: StoredCall): Promise<void | boolean | "saved" | "superseded" | "unavailable">;
   loadState(callId: string): Promise<StoredCall | null>;
+  /** Tells a tombstone (another server ended the call) apart from a store that cannot be read; see store.ts. */
+  readState?(
+    callId: string,
+  ): Promise<{ kind: "state"; state: StoredCall } | { kind: "closed" } | { kind: "missing" } | { kind: "unavailable" }>;
   deleteState(callId: string): Promise<void>;
   saveTranscript(callId: string, lines: TranscriptLine[]): Promise<void>;
   onEnded?(callId: string, reason: VoiceEndReason): void;
@@ -185,7 +183,6 @@ export interface CallSessionDeps {
   /**
    * The call's seat in its model's shared pool (gateway/admission.ts): taken or renewed on connecting and at every
    * checkpoint, given back when the call ends. `quota` tells the pool the provider refused this model for quota.
-   * `joining` is a mode switch: a new session on that model, which a quota pause holds back like a new call.
    */
   seat?: {
     hold(model: string, joining?: boolean): Promise<boolean>;
@@ -197,8 +194,8 @@ export interface CallSessionDeps {
   inactiveMs?: number;
   toolTimeoutMs?: number;
   /**
-   * How long the screen shows "thinking" after the last tool answer before assuming the model will not speak (the
-   * standard model; the extended-thinking one says IDLE itself, and waits twice this before the screen gives up).
+   * How long the screen shows "thinking" after the last tool answer before assuming the model will not speak (a
+   * session that thinks says IDLE itself, and waits twice this before the screen gives up).
    */
   replyWaitMs?: number;
   /** Hard deadline for one request, including reasoning before any tool. */
@@ -207,6 +204,8 @@ export interface CallSessionDeps {
 
 /** What goes to Redis so another server can continue the call. */
 export interface StoredCall {
+  /** When this state was written; a resume after the hold has passed is refused even if the store still has it. */
+  savedAt?: number;
   identity: CallIdentity;
   options: CallOptions;
   resumeTokenHash: string;
@@ -219,7 +218,6 @@ export interface StoredCall {
   /** Absent in calls stored before utterances were counted apart from the user's turns. */
   utterances?: number;
   requestEpoch?: number;
-  recovery?: { retries: number; finished: boolean };
   previewRecovery?: { retries: number; finished: boolean };
   toolCalls: number;
   incidents: number;
@@ -236,7 +234,6 @@ export interface StoredCall {
 
 export interface ModelSegment {
   model: string;
-  mode: VoiceMode;
   thinkingLevel: ThinkingLevel | null;
   billedMs: number;
   usage: UsageTotals;
@@ -283,8 +280,10 @@ export class CallSession {
   private connectionGeneration = 0;
   private readonly pendingEngines = new Set<VoiceEngine>();
   private readonly heldModels = new Set<string>();
-  private readonly switchInput: Array<Buffer | VoiceClientMessage> = [];
-  private switchInputBytes = 0;
+  /** Consecutive checkpoints whose state could not be stored (Redis unreachable): the call ends only after several. */
+  private storeFailures = 0;
+  /** Typed messages in the last minute: each one is a billed model turn, so a client cannot send them without limit. */
+  private textTimes: number[] = [];
   /** The model's spoken utterances (each `turn_complete`); a thinking model says several per request. */
   private utterances = 0;
   private toolCalls = 0;
@@ -312,22 +311,25 @@ export class CallSession {
   private modelBusy = false;
   /** App notes held until the model is idle, so they never cut off what it is saying. */
   private notes: string[] = [];
+  /** The model is speaking an utterance (audio or words since its last turn end). */
+  private speakingUtterance = false;
+  /**
+   * Tool answers that came back while the model was still saying its line before the tool ("ثواني أراجعلك"): held
+   * until that line ends. Measured on gemini-4-live (2026-12-10): an answer sent mid-line was taken in silently in
+   * 5 of 6 tries and the number never said; held until the line ended, it was said in 6 of 6.
+   */
+  private heldResults: Array<{ engine: VoiceEngine; result: ToolCallResult }> = [];
   private lastClientAudioAt = 0;
   private readonly cancelledTools = new Set<string>();
-  /** The extended-thinking model's lost-call apology held back (lost-call-guard.ts); null on other models. */
-  private guard: LostToolCallGuard | null = null;
+  /** Holds a draft's read-back that claims it is done before consent (lost-call-guard.ts), so it is never heard. */
   private previewGuard: LostToolCallGuard | null = null;
   private guardTimer: ReturnType<typeof setTimeout> | null = null;
   private protectedSpeech: { epoch: number; audio: Buffer[]; words: string[]; bytes: number; chars: number } | null = null;
   private protectedSpeechTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressOldProtectedSpeech = false;
-  private lostToolCalls = 0;
   private readonly toolAborts = new Map<string, AbortController>();
   private attachChain: Promise<void> = Promise.resolve();
 
-  /** A mode switch is under way: a second one waits for it. */
-  private switching = false;
-  private modeSwitches = 0;
   private modelSegments: ModelSegment[] = [];
 
   constructor(
@@ -341,9 +343,6 @@ export class CallSession {
         claimsFailure: deps.brain.claimsUnconfirmedDone.bind(deps.brain),
         maxRetries: 1,
       });
-    const claimsFailure = deps.brain.claimsFailure?.bind(deps.brain);
-    if (claimsFailure && options.model.includes("extended-thinking"))
-      this.guard = new LostToolCallGuard({ claimsFailure });
   }
 
   /** A call that another server (or this one, before a restart) was running. */
@@ -356,7 +355,6 @@ export class CallSession {
     session.billedMs = stored.billedMs;
     session.turns = stored.turns;
     session.requestEpoch = stored.requestEpoch ?? stored.turns;
-    session.guard?.restore(stored.recovery);
     session.previewGuard?.restore(stored.previewRecovery);
     session.utterances = stored.utterances ?? 0;
     session.toolCalls = stored.toolCalls;
@@ -369,10 +367,7 @@ export class CallSession {
       : [
           {
             model: stored.options.model,
-            mode: stored.options.mode ?? "standard",
-            thinkingLevel: stored.options.model.includes("extended-thinking")
-              ? stored.options.thinkingLevel
-              : null,
+            thinkingLevel: stored.options.thinkingLevel ?? null,
             billedMs: stored.billedMs,
             usage: structuredClone(stored.usage),
             toolCostUsd: stored.toolCostUsd ?? 0,
@@ -425,6 +420,15 @@ export class CallSession {
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
     if (this.channel && this.channel !== channel) this.channel.close(4001);
+    // The app came back while this server still runs the call (a network switch it noticed before we did): bill the
+    // time so far and close the provider session first, so it neither leaks nor reconnects on its own; the new
+    // engine resumes it on the same handle.
+    if (this.engine || this.connectedSince !== null) {
+      this.accrue();
+      this.stopTicker();
+      this.closeEngine();
+      if (this.status === "live") this.status = "reconnecting";
+    }
     this.channel = channel;
     this.epoch += 1;
     // Claim the call before the engine connects, so the server that lost it sees the new owner.
@@ -486,8 +490,6 @@ export class CallSession {
       codec: "pcm16",
       maxSeconds: this.options.maxSeconds,
       resumed,
-      mode: this.options.mode ?? "standard",
-      ultraAvailable: Boolean(this.options.modes?.ultra),
     });
     this.setState("listening");
     this.modelBusy = true;
@@ -533,6 +535,9 @@ export class CallSession {
           systemInstruction: instruction,
           tools,
           thinkingLevel: this.options.thinkingLevel,
+          languageCode: this.options.languageCode,
+          vocabulary: this.options.vocabulary,
+          silenceMs: this.options.silenceMs,
           compression: COMPRESSION,
           resumptionHandle: handle ?? undefined,
           history,
@@ -587,6 +592,7 @@ export class CallSession {
           "Starting a fresh provider session",
         );
         this.handle = null;
+        history = this.historyForNewSession();
         try {
           this.engine = await attempt(null);
           return "ok";
@@ -615,18 +621,31 @@ export class CallSession {
     );
   }
 
-  private async onGraceExpired(epoch: number): Promise<void> {
+  private async onGraceExpired(epoch: number, attempt = 0): Promise<void> {
     if (this.status !== "reconnecting" || this.epoch !== epoch) return;
-    // Another server may have picked the call up; then it is theirs to end.
-    const stored = await this.deps.loadState(this.callId).catch(() => null);
-    if (
-      stored &&
-      (stored.owner !== VOICE_INSTANCE_ID || stored.epoch > this.epoch)
-    ) {
+    // Another server may have picked the call up, or already ended it: then it is theirs, never finalized twice.
+    const owner = await this.currentOwner();
+    if (owner === "other" || owner === "closed") {
       this.releaseLocally();
       return;
     }
+    if (owner === "unavailable" && attempt < 3) {
+      this.graceTimer = setTimeout(() => void this.onGraceExpired(epoch, attempt + 1), 5_000);
+      return;
+    }
     await this.end("network");
+  }
+
+  /** Who holds the call in the shared store: this server, another one, nobody (ended), or unknown (store down). */
+  private async currentOwner(): Promise<"self" | "other" | "closed" | "missing" | "unavailable"> {
+    if (this.deps.readState) {
+      const read = await this.deps.readState(this.callId).catch(() => ({ kind: "unavailable" as const }));
+      if (read.kind !== "state") return read.kind;
+      return read.state.owner !== VOICE_INSTANCE_ID || read.state.epoch > this.epoch ? "other" : "self";
+    }
+    const stored = await this.deps.loadState(this.callId).catch(() => null);
+    if (!stored) return "missing";
+    return stored.owner !== VOICE_INSTANCE_ID || stored.epoch > this.epoch ? "other" : "self";
   }
 
   /** Forgets the call on this server without ending it, after another server took it over. */
@@ -640,10 +659,6 @@ export class CallSession {
   }
 
   onClientAudio(pcm: Buffer): void {
-    if (this.switching && this.status === "live") {
-      this.queueSwitchInput(pcm);
-      return;
-    }
     if (this.status !== "live" || !this.engine) return;
     if (!this.audioRequestOpen) {
       this.audioRequestOpen = true;
@@ -657,10 +672,6 @@ export class CallSession {
   }
 
   async onClientMessage(message: VoiceClientMessage): Promise<void> {
-    if (this.switching && !["end", "ping", "mode"].includes(message.type)) {
-      this.queueSwitchInput(message);
-      return;
-    }
     switch (message.type) {
       case "speech_end":
         if (this.status !== "live" || !this.engine) return;
@@ -673,8 +684,16 @@ export class CallSession {
         this.engine.endOfSpeech();
         this.setState("thinking");
         return;
-      case "text":
+      case "text": {
         if (this.status !== "live" || !this.engine) return;
+        // Each typed line is a billed model turn: a quick correction is fine, a flood is not (30 a minute).
+        const now = Date.now();
+        this.textTimes = this.textTimes.filter((t) => now - t < 60_000);
+        if (this.textTimes.length >= 30) {
+          this.send({ type: "notice", kind: "degraded", message: "استنى لحظة قبل الرسالة اللي جاية." });
+          return;
+        }
+        this.textTimes.push(now);
         this.turns += 1;
         this.audioRequestOpen = false;
         this.beginRequest();
@@ -687,9 +706,7 @@ export class CallSession {
         this.engine.sendText(message.text);
         this.setState("thinking");
         return;
-      case "mode":
-        await this.switchMode(message.mode);
-        return;
+      }
       case "confirm":
       case "cancel": {
         if (!(await this.persistState())) return;
@@ -723,32 +740,13 @@ export class CallSession {
     }
   }
 
-  // ─── Modes ────────────────────────────────────────────────────────
-
-  private queueSwitchInput(input: Buffer | VoiceClientMessage): void {
-    this.switchInputBytes += Buffer.isBuffer(input)
-      ? input.length
-      : JSON.stringify(input).length;
-    // Never replay half a spoken amount. A bounded buffer either carries the whole input or ends explicitly.
-    if (this.switchInputBytes > 320_000 || this.switchInput.length >= 600) {
-      this.send({
-        type: "notice",
-        kind: "degraded",
-        message:
-          "التحويل أخد وقت أطول من المتوقع. افتح مكالمة جديدة وقول طلبك تاني.",
-      });
-      void this.end("network");
-      return;
-    }
-    this.switchInput.push(Buffer.isBuffer(input) ? Buffer.from(input) : input);
-  }
+  // ─── Requests ─────────────────────────────────────────────────────
 
   private beginRequest(audio = false): void {
     if (this.protectedSpeech) this.suppressOldProtectedSpeech = true;
     this.discardProtectedSpeech();
     this.requestEpoch += 1;
     this.deps.brain.onUserRequest?.(this.requestEpoch, audio);
-    this.guard?.newRequest();
     this.previewGuard?.newRequest();
     if (this.deps.brain.awaitingConfirmation?.())
       this.previewGuard?.toolCalled();
@@ -791,167 +789,10 @@ export class CallSession {
     return out;
   }
 
-  /**
-   * The user switched the call to the other mode. The switch waits for running tools, takes a seat in the new model's
-   * pool (a quota pause refuses it), and opens a fresh session on the new model with the conversation as history; the
-   * brain's state (drafts, facts, consent) is the server's and carries over. If the new model cannot connect, the call
-   * says so and goes back to the mode it was in: never a silent change of model.
-   */
-  private async switchMode(target: VoiceMode): Promise<void> {
-    const current = this.options.mode ?? "standard";
-    if (this.status !== "live" || !this.engine || this.switching) return;
-    if (target === current) {
-      this.send({ type: "mode", mode: current, status: "active" });
-      return;
-    }
-    const config =
-      target === "ultra"
-        ? this.options.modes?.ultra
-        : this.options.modes?.standard;
-    if (!config) {
-      this.send({
-        type: "mode",
-        mode: current,
-        status: "refused",
-        message: "التفكير الأعمق مش متاح في باقتك دلوقتي.",
-      });
-      return;
-    }
-    if (
-      this.runningTools > 0 ||
-      this.pendingWrites > 0 ||
-      this.deps.brain.awaitingConfirmation?.()
-    ) {
-      this.send({
-        type: "mode",
-        mode: current,
-        status: "refused",
-        message: "استنى ثانية لحد ما يخلص اللي بيعمله، وجرب تاني.",
-      });
-      return;
-    }
-    this.switching = true;
-    const connectionDeadline = setTimeout(() => {
-      if (!this.switching || this.status !== "live") return;
-      this.send({
-        type: "notice",
-        kind: "degraded",
-        message:
-          "التحويل أخد وقت أطول من المتوقع. افتح مكالمة جديدة وجرب تاني.",
-      });
-      void this.end("provider");
-    }, 30_000);
-    let transitionOpened = false;
-    try {
-      this.send({ type: "mode", mode: target, status: "switching" });
-      if (
-        this.deps.seat &&
-        !(await this.deps.seat.hold(config.model, true).catch(() => false))
-      ) {
-        this.send({
-          type: "mode",
-          mode: current,
-          status: "refused",
-          message: "التفكير الأعمق عليه ضغط دلوقتي. كمل عادي وجرب بعد شوية.",
-        });
-        return;
-      }
-      this.heldModels.add(config.model);
-      const previous = {
-        mode: current,
-        model: this.options.model,
-        thinkingLevel: this.options.thinkingLevel,
-      };
-      const history = this.historyForNewSession();
-      this.stopTicker();
-      this.accrue();
-      transitionOpened = true;
-      this.send({ type: "interrupted" });
-      this.closeEngine();
-      this.handle = null;
-      this.useModel(target, config);
-      this.setState("thinking");
-      let result = await this.connectEngine(false, history);
-      if (this.status !== "live") return;
-      if (result !== "ok") {
-        if (config.model !== previous.model) {
-          await this.deps.seat
-            ?.release(config.model, true)
-            .catch(() => undefined);
-          this.heldModels.delete(config.model);
-        }
-        this.useModel(previous.mode, previous);
-        result = await this.connectEngine(false, history);
-        if (this.status !== "live") return;
-        if (result !== "ok") {
-          await this.end("provider");
-          return;
-        }
-        this.send({
-          type: "mode",
-          mode: previous.mode,
-          status: "refused",
-          message: "مقدرتش أشغّل التفكير الأعمق دلوقتي، فكملنا عادي.",
-        });
-        this.afterModeConnected(previous.mode);
-        return;
-      }
-      if (previous.model !== config.model) {
-        await this.deps.seat
-          ?.release(previous.model, true)
-          .catch(() => undefined);
-        this.heldModels.delete(previous.model);
-      }
-      this.modeSwitches += 1;
-      this.send({ type: "mode", mode: target, status: "active" });
-      this.afterModeConnected(target);
-    } finally {
-      clearTimeout(connectionDeadline);
-      this.switching = false;
-      if (this.status === "live") {
-        if (transitionOpened) {
-          this.connectedSince = Date.now();
-          this.startTicker();
-        }
-        const inputs = this.switchInput.splice(0);
-        this.switchInputBytes = 0;
-        for (const input of inputs) {
-          if (Buffer.isBuffer(input)) this.onClientAudio(input);
-          else await this.onClientMessage(input);
-        }
-      } else {
-        this.switchInput.length = 0;
-        this.switchInputBytes = 0;
-        for (const model of this.heldModels)
-          await this.deps.seat?.release(model).catch(() => undefined);
-        this.heldModels.clear();
-      }
-    }
-  }
-
-  private useModel(
-    mode: VoiceMode,
-    config: { model: string; thinkingLevel: ThinkingLevel },
-  ): void {
-    this.options = {
-      ...this.options,
-      mode,
-      model: config.model,
-      thinkingLevel: config.thinkingLevel,
-    };
-    const claimsFailure = this.deps.brain.claimsFailure?.bind(this.deps.brain);
-    this.guard =
-      claimsFailure && config.model.includes("extended-thinking")
-        ? new LostToolCallGuard({ claimsFailure })
-        : null;
-    this.openModelSegment();
-  }
-
   private openModelSegment(): void {
     this.modelSegments.push({
       model: this.options.model,
-      mode: this.options.mode ?? "standard",
-      thinkingLevel: this.thinkingModel ? this.options.thinkingLevel : null,
+      thinkingLevel: this.options.thinkingLevel ?? null,
       billedMs: 0,
       usage: emptyUsage(),
       toolCostUsd: 0,
@@ -976,15 +817,6 @@ export class CallSession {
     });
   }
 
-  private afterModeConnected(mode: VoiceMode): void {
-    this.lastActivity = Date.now();
-    this.modelBusy = true;
-    const note = this.deps.brain.modeNote?.(mode);
-    if (note && this.engine) this.engine.sendText(this.tagged(note));
-    this.setState("thinking");
-    void this.persistState();
-  }
-
   // ─── Engine events ────────────────────────────────────────────────
 
   private onEngineEvent(engine: VoiceEngine, event: EngineEvent): void {
@@ -992,6 +824,7 @@ export class CallSession {
     switch (event.type) {
       case "audio": {
         if (this.suppressOldProtectedSpeech) return;
+        this.speakingUtterance = true;
         this.replyStarted();
         this.modelBusy = true;
         this.lastActivity = Date.now();
@@ -1054,9 +887,7 @@ export class CallSession {
             });
             void this.end("provider");
           }
-        } else if (verdict.kind === "drop")
-          this.onLostToolCall(verdict.retry, verdict.afterTools);
-        else if (verdict.kind === "hold") this.armGuardTimer();
+        } else if (verdict.kind === "hold") this.armGuardTimer();
         else if (verdict.kind === "release") this.releaseHeld(verdict);
         else if (verdict.kind === "pass") this.assistantSaid(event.text);
         return;
@@ -1064,8 +895,6 @@ export class CallSession {
       case "tool_calls": {
         this.suppressOldProtectedSpeech = false;
         this.discardProtectedSpeech();
-        const held = this.guard?.toolCalled();
-        if (held?.kind === "release") this.releaseHeld(held);
         this.modelBusy = true;
         this.replyStarted();
         this.setState("thinking", this.deps.brain.waitDetail?.(event.calls));
@@ -1092,10 +921,11 @@ export class CallSession {
         }
         return;
       case "interrupted":
+        this.speakingUtterance = false;
+        this.flushHeldResults();
         this.suppressOldProtectedSpeech = false;
         this.discardProtectedSpeech();
         this.replyStarted();
-        this.guard?.interrupted();
         this.previewGuard?.interrupted();
         this.send({ type: "interrupted" });
         return;
@@ -1104,6 +934,8 @@ export class CallSession {
         this.finishProtectedSpeech();
         return;
       case "turn_complete": {
+        this.speakingUtterance = false;
+        this.flushHeldResults();
         if (this.suppressOldProtectedSpeech) { this.suppressOldProtectedSpeech = false; this.discardProtectedSpeech(); }
         this.finishProtectedSpeech();
         const held = this.activeSpeechGuard()?.utteranceEnded(
@@ -1112,7 +944,7 @@ export class CallSession {
         if (held?.kind === "release") this.releaseHeld(held);
         this.utterances += 1;
         this.applySpeechCheck(this.deps.brain.onTurnEnd?.() ?? null);
-        // The extended-thinking model may stop speaking and keep working: until it says IDLE it is thinking.
+        // A thinking session may stop speaking and keep working: until it says IDLE it is thinking.
         if (this.thinkingModel && this.state === "speaking")
           this.setState("thinking", this.stateDetail);
         return;
@@ -1171,8 +1003,9 @@ export class CallSession {
     }
   }
 
+  /** The session reasons in the background (gemini-4-live above MINIMAL): it reports IN_PROGRESS and IDLE itself. */
   private get thinkingModel(): boolean {
-    return this.options.model.includes("extended-thinking");
+    return sessionThinks(this.options);
   }
 
   private playAudio(pcm: Buffer): void {
@@ -1185,9 +1018,7 @@ export class CallSession {
   }
 
   private activeSpeechGuard(): LostToolCallGuard | null {
-    return this.previewGuard && this.deps.brain.awaitingConfirmation?.()
-      ? this.previewGuard
-      : this.guard;
+    return this.previewGuard && this.deps.brain.awaitingConfirmation?.() ? this.previewGuard : null;
   }
 
   private holdProtectedSpeech(): NonNullable<CallSession["protectedSpeech"]> {
@@ -1278,21 +1109,6 @@ export class CallSession {
   }
 
   /**
-   * The extended model lost its own tool call and began apologising for a failure no tool had: the apology was held
-   * back and is dropped; the model is asked to call the tool again, or, with no retries left, to say plainly that it
-   * cannot reach that information in this call.
-   */
-  private onLostToolCall(retry: boolean, afterTools: boolean): void {
-    if (this.guardTimer) clearTimeout(this.guardTimer);
-    this.guardTimer = null;
-    this.lostToolCalls += 1;
-    this.recordIncident("lost_tool_call", { retry, afterTools });
-    const note = this.deps.brain.lostToolCallNote?.(retry, afterTools);
-    if (note) this.sendNote(note, true);
-    void this.persistState();
-  }
-
-  /**
    * Every tool answer is in: the model owes its spoken answer. The wait starts now, not when the tools were called,
    * so a slow tool never sends the screen back to "listening" while it works. A model that then says nothing must
    * not leave the screen on "thinking" for ever; that silence is recorded.
@@ -1373,6 +1189,15 @@ export class CallSession {
       : true;
   }
 
+  /** Sends the tool answers held while the model finished its line, in the order they came back. */
+  private flushHeldResults(): void {
+    if (!this.heldResults.length) return;
+    const held = this.heldResults.splice(0).filter((item) => item.engine === this.engine);
+    if (!held.length || !this.engine) return;
+    this.engine.sendToolResults(held.map((item) => item.result));
+    this.expectReply();
+  }
+
   /** Sends the notes held while the model was busy, as one turn. True when there were any. */
   private flushNotes(): boolean {
     if (!this.notes.length || !this.engine) return false;
@@ -1421,7 +1246,6 @@ export class CallSession {
           };
         }
         this.runningTools = Math.max(0, this.runningTools - 1);
-        if (result) this.guard?.toolAnswered(result.response.ok !== false);
         if (
           !result ||
           !engine ||
@@ -1430,8 +1254,9 @@ export class CallSession {
           this.cancelledTools.has(call.id)
         )
           return;
-        if (!(await this.persistState())) return;
-        engine.sendToolResults([result]);
+        if (!(await this.persistState()) && this.status !== "live") return;
+        if (this.speakingUtterance && !this.thinkingModel) this.heldResults.push({ engine, result });
+        else engine.sendToolResults([result]);
         if (this.runningTools === 0) this.expectReply();
       }),
     );
@@ -1611,14 +1436,10 @@ export class CallSession {
     const limitMs =
       this.options.maxSeconds * 1000 +
       (this.extended ? CONFIRMATION_GRACE_MS : 0);
-    if (
-      !this.warned &&
-      billed >= this.options.maxSeconds * 1000 - WARNING_BEFORE_MS &&
-      this.options.maxSeconds * 1000 > WARNING_BEFORE_MS * 2
-    ) {
-      this.warnEnding(
-        Math.round((this.options.maxSeconds * 1000 - billed) / 1000),
-      );
+    // A minute's warning, or a quarter of a short call (at least 15 seconds) so short calls are warned too.
+    const warnBefore = Math.min(WARNING_BEFORE_MS, Math.max(15_000, (this.options.maxSeconds * 1000) / 4));
+    if (!this.warned && this.options.maxSeconds >= 40 && billed >= this.options.maxSeconds * 1000 - warnBefore) {
+      this.warnEnding(Math.round((this.options.maxSeconds * 1000 - billed) / 1000));
     }
     if (billed >= limitMs) {
       if (!this.extended && this.deps.brain.awaitingConfirmation?.()) {
@@ -1638,8 +1459,10 @@ export class CallSession {
     ) {
       this.lastCheckpoint = Date.now();
       if (!(await this.persistState())) {
-        if (this.status === "live") await this.end("server");
-        return;
+        // Released to another server: nothing to do here. Store unreachable: keep the call and try again; only a
+        // store that stays down for about a minute ends it, with the time so far billed.
+        if (this.status === "live" && this.storeFailures >= 4) await this.end("server");
+        if (this.status !== "live") return;
       }
       const [, held] = await Promise.all([
         this.checkpoint(),
@@ -1663,10 +1486,10 @@ export class CallSession {
       type: "notice",
       kind: "time_warning",
       secondsLeft,
-      message: "فاضل حوالي دقيقة على نهاية المكالمة.",
+      message: secondsLeft >= 50 ? "فاضل حوالي دقيقة على نهاية المكالمة." : `فاضل حوالي ${Math.max(10, Math.round(secondsLeft / 5) * 5)} ثانية على نهاية المكالمة.`,
     });
     this.sendNote(
-      "(ملاحظة من التطبيق، مش من المستخدم: فاضل حوالي دقيقة على نهاية المكالمة. لو فيه حاجة مهمة مفتوحة خلّصها، " +
+      "(ملاحظة من التطبيق، مش من المستخدم: وقت المكالمة قرب يخلص. لو فيه حاجة مهمة مفتوحة خلّصها، " +
         "وقول للمستخدم بجملة قصيرة إن الوقت قرب يخلص. متبدأش موضوع جديد.)",
     );
   }
@@ -1721,15 +1544,10 @@ export class CallSession {
 
   private metrics(): Record<string, unknown> {
     return {
-      profile: this.options.coach ? "coach" : "standard",
-      thinkingLevel: this.thinkingModel ? this.options.thinkingLevel : null,
+      thinkingLevel: this.options.thinkingLevel,
       utterances: this.utterances,
       requestEpoch: this.requestEpoch,
-      recovery: this.guard?.snapshot(),
       previewRecovery: this.previewGuard?.snapshot(),
-      lostToolCalls: this.lostToolCalls,
-      mode: this.options.mode ?? "standard",
-      modeSwitches: this.modeSwitches,
       modelSegments: this.segmentsNow(),
       toolCostUsd: this.toolCostUsd,
       firstAudioMs: {
@@ -1770,6 +1588,7 @@ export class CallSession {
 
   private stored(): StoredCall {
     return {
+      savedAt: Date.now(),
       identity: this.identity,
       options: this.options,
       resumeTokenHash: this.resumeTokenHash,
@@ -1781,7 +1600,6 @@ export class CallSession {
       turns: this.turns,
       utterances: this.utterances,
       requestEpoch: this.requestEpoch,
-      recovery: this.guard?.snapshot(),
       previewRecovery: this.previewGuard?.snapshot(),
       toolCalls: this.toolCalls,
       incidents: this.incidents,
@@ -1802,12 +1620,19 @@ export class CallSession {
     try {
       this.stateRevision += 1;
       const saved = await this.deps.saveState(this.callId, this.stored());
-      if (saved === false) {
+      if (saved === false || saved === "superseded") {
         this.releaseLocally();
         return false;
       }
+      if (saved === "unavailable") {
+        this.storeFailures += 1;
+        log.warn({ event: "voice.state_store_unavailable", callId: this.callId, failures: this.storeFailures }, "Call state store unreachable");
+        return false;
+      }
+      this.storeFailures = 0;
       return true;
     } catch (error) {
+      this.storeFailures += 1;
       log.warn(
         { event: "voice.state_save_failed", callId: this.callId, err: error },
         "Call state not saved",
@@ -1826,9 +1651,10 @@ export class CallSession {
     this.replyStarted();
     if (this.guardTimer) clearTimeout(this.guardTimer);
     this.guardTimer = null;
-    this.guard?.interrupted();
     this.previewGuard?.interrupted();
     this.notes = [];
+    this.heldResults = [];
+    this.speakingUtterance = false;
     this.runningTools = 0;
     this.modelBusy = false;
     for (const abort of this.toolAborts.values()) abort.abort();
@@ -1844,11 +1670,9 @@ export class CallSession {
     if (this.status === "ended") return;
     // A delayed end on the old socket must not finalize or tombstone the new owner's call.
     if (this.resumeTokenHash) {
-      const current = await this.deps.loadState(this.callId).catch(() => null);
-      if (
-        current &&
-        (current.owner !== VOICE_INSTANCE_ID || current.epoch > this.epoch)
-      ) {
+      const owner = await this.currentOwner();
+      // Another server owns it, or already ended it (a tombstone): it is not ours to finalize.
+      if (owner === "other" || owner === "closed") {
         this.releaseLocally();
         return;
       }

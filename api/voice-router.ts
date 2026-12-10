@@ -1,17 +1,36 @@
 /**
  * The live call's procedures: whether the user can call and how many minutes are left, starting a call
- * (a single-use ticket for the /api/voice/v2 socket), the user's recent calls, and the admin's dashboard. The call itself runs on the
- * socket; see docs/systems/voice-calls.md.
+ * (a single-use ticket for the /api/voice/v2 socket), the user's recent calls, and the admin's controls: the calls
+ * dashboard, every call with its exact cost, totals, and per-user exceptions to the plan's limits. The call itself
+ * runs on the socket; see docs/systems/voice-calls.md.
  */
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
-import { voiceCalls } from "../db/schema";
+import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { voiceCalls, voiceUserOverrides } from "../db/schema";
 import { adminProcedure, authedProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
-import { getVoiceEntitlements } from "./services/entitlements/voice";
+import { logAdminAction } from "./lib/admin-audit";
+import { getVoiceEntitlements, loadVoiceOverride, totalTokens } from "./services/entitlements/voice";
 import { loadVoiceStats } from "./services/voice/admin-stats";
-import { DEFAULT_VOICE, VOICE_CHOICES } from "./services/voice/brain/voices";
+import { EGYPTIAN_VOICES, resolveVoice, voiceGender, voiceLabel } from "./services/voice/brain/voices";
 import { startVoiceCall } from "./services/voice/gateway/start-call";
+import { usageCostUsd, type UsageTotals } from "./services/voice/gateway/pricing";
+
+const userRef = z.object({ userId: z.number().int().positive(), userType: z.enum(["oauth", "local"]) });
+
+/** What one call cost, split: the live session (from its tokens) and the text models its tools asked (analyst, market). */
+function costBreakdown(row: { costUsd: string | null; tokens: unknown; metrics: unknown }) {
+  const metrics = (row.metrics ?? {}) as { toolCostUsd?: number; memory?: { costUsd?: number } };
+  const live = row.tokens ? usageCostUsd(row.tokens as UsageTotals) : 0;
+  const tools = Number(metrics.toolCostUsd ?? 0);
+  const memory = Number(metrics.memory?.costUsd ?? 0);
+  return {
+    totalUsd: Number((Number(row.costUsd ?? 0) + memory).toFixed(6)),
+    liveUsd: Number(live.toFixed(6)),
+    toolsUsd: Number(tools.toFixed(6)),
+    memoryUsd: Number(memory.toFixed(6)),
+  };
+}
 
 export const voiceRouter = router({
   eligibility: authedProcedure.query(async ({ ctx }) => {
@@ -19,23 +38,20 @@ export const voiceRouter = router({
     return {
       // The ways into the call show unless the plan has no calls or the admin stopped them for everyone.
       available: entitlements.enabled && !entitlements.killSwitch,
-      // Ultra Thinking (تفكير أعمق) is offered to this user: the call screen shows its switch.
-      ultraAvailable: Boolean(entitlements.ultra),
       enabled: entitlements.enabled,
       blockedReason: entitlements.blockedReason,
       minutesLeft: Math.floor(entitlements.remainingSecondsThisMonth / 60),
       maxCallSeconds: entitlements.allowedCallSeconds,
-      voices: Object.entries(VOICE_CHOICES).map(([id, voice]) => ({ id, label: voice.labelAr, gender: voice.gender })),
-      defaultVoice: DEFAULT_VOICE,
+      callsLeftToday: entitlements.callsPerDay > 0 ? Math.max(0, entitlements.callsPerDay - entitlements.callsToday) : null,
+      voices: entitlements.voices.map((id) => ({ id, label: voiceLabel(id), gender: voiceGender(id) })),
+      defaultVoice: resolveVoice(undefined, entitlements.voices),
     };
   }),
 
   startCall: authedProcedure
     .input(z.object({
-      voice: z.string().max(20).optional(),
+      voice: z.string().max(40).optional(),
       client: z.enum(["web", "pwa", "android", "ios"]).default("web"),
-      mode: z.enum(["standard", "ultra"]).optional(),
-      takeover: z.boolean().optional(),
     }))
     .mutation(({ ctx, input }) =>
       startVoiceCall({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role }, input)),
@@ -60,4 +76,186 @@ export const voiceRouter = router({
   adminStats: adminProcedure
     .input(z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7) }))
     .query(({ input }) => loadVoiceStats(input.days)),
+
+  /** Every call with what it cost exactly (USD at Google's published rates), newest first, optionally for one user. */
+  adminCalls: adminProcedure
+    .input(z.object({
+      days: z.number().int().min(1).max(366).default(30),
+      user: userRef.optional(),
+      before: z.string().datetime().optional(),
+      limit: z.number().int().min(1).max(200).default(50),
+    }))
+    .query(async ({ input }) => {
+      const since = new Date(Date.now() - input.days * 86_400_000);
+      const rows = await db
+        .select({
+          id: voiceCalls.id,
+          userId: voiceCalls.userId,
+          userType: voiceCalls.userType,
+          startedAt: voiceCalls.startedAt,
+          status: voiceCalls.status,
+          endReason: voiceCalls.endReason,
+          model: voiceCalls.model,
+          client: voiceCalls.client,
+          billedSeconds: voiceCalls.billedSeconds,
+          turns: voiceCalls.turns,
+          toolCalls: voiceCalls.toolCalls,
+          costUsd: voiceCalls.costUsd,
+          tokens: voiceCalls.tokens,
+          metrics: voiceCalls.metrics,
+        })
+        .from(voiceCalls)
+        .where(
+          and(
+            gte(voiceCalls.startedAt, since),
+            input.before ? lt(voiceCalls.startedAt, new Date(input.before)) : undefined,
+            input.user ? eq(voiceCalls.userId, input.user.userId) : undefined,
+            input.user ? eq(voiceCalls.userType, input.user.userType) : undefined,
+          ),
+        )
+        .orderBy(desc(voiceCalls.startedAt))
+        .limit(input.limit);
+      return {
+        calls: rows.map((row) => {
+          const metrics = (row.metrics ?? {}) as { analyses?: number; searches?: number; thinkingLevel?: string };
+          return {
+            id: row.id,
+            user: { userId: row.userId, userType: row.userType },
+            startedAt: row.startedAt,
+            status: row.status,
+            endReason: row.endReason,
+            model: row.model,
+            client: row.client,
+            billedSeconds: row.billedSeconds,
+            turns: row.turns,
+            toolCalls: row.toolCalls,
+            tokens: totalTokens(row.tokens),
+            cost: costBreakdown(row),
+            analyses: Number(metrics.analyses ?? 0),
+            searches: Number(metrics.searches ?? 0),
+          };
+        }),
+        nextBefore: rows.length === input.limit ? rows[rows.length - 1].startedAt.toISOString() : null,
+      };
+    }),
+
+  /** Totals over a period: calls, minutes, tokens and USD, overall and per day (Cairo days are the dashboard's). */
+  adminTotals: adminProcedure
+    .input(z.object({ days: z.number().int().min(1).max(366).default(30) }))
+    .query(async ({ input }) => {
+      const since = new Date(Date.now() - input.days * 86_400_000);
+      const rows = await db
+        .select({
+          startedAt: voiceCalls.startedAt,
+          userId: voiceCalls.userId,
+          userType: voiceCalls.userType,
+          billedSeconds: voiceCalls.billedSeconds,
+          costUsd: voiceCalls.costUsd,
+          tokens: voiceCalls.tokens,
+          metrics: voiceCalls.metrics,
+          toolCalls: voiceCalls.toolCalls,
+        })
+        .from(voiceCalls)
+        .where(gte(voiceCalls.startedAt, since))
+        .limit(100_000);
+      const byDay = new Map<string, { calls: number; seconds: number; usd: number; tokens: number }>();
+      const callers = new Set<string>();
+      const total = { calls: 0, seconds: 0, tokens: 0, usd: 0, liveUsd: 0, toolsUsd: 0, memoryUsd: 0, toolCalls: 0 };
+      for (const row of rows) {
+        const cost = costBreakdown(row);
+        const tokens = totalTokens(row.tokens);
+        total.calls += 1;
+        total.seconds += row.billedSeconds ?? 0;
+        total.tokens += tokens;
+        total.usd += cost.totalUsd;
+        total.liveUsd += cost.liveUsd;
+        total.toolsUsd += cost.toolsUsd;
+        total.memoryUsd += cost.memoryUsd;
+        total.toolCalls += row.toolCalls ?? 0;
+        callers.add(`${row.userType}:${row.userId}`);
+        const day = row.startedAt.toISOString().slice(0, 10);
+        const entry = byDay.get(day) ?? { calls: 0, seconds: 0, usd: 0, tokens: 0 };
+        entry.calls += 1;
+        entry.seconds += row.billedSeconds ?? 0;
+        entry.usd += cost.totalUsd;
+        entry.tokens += tokens;
+        byDay.set(day, entry);
+      }
+      const round = (n: number) => Number(n.toFixed(6));
+      return {
+        days: input.days,
+        callers: callers.size,
+        calls: total.calls,
+        minutes: Math.round(total.seconds / 6) / 10,
+        tokens: total.tokens,
+        toolCalls: total.toolCalls,
+        usd: { total: round(total.usd), live: round(total.liveUsd), tools: round(total.toolsUsd), memory: round(total.memoryUsd) },
+        usdPerMinute: total.seconds ? round(total.usd / (total.seconds / 60)) : 0,
+        perDay: [...byDay.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([day, entry]) => ({ day, ...entry, usd: round(entry.usd) })),
+      };
+    }),
+
+  /** Google's Egyptian Arabic voices the admin can offer (`voice_voices`), with their gender, pitch and Arabic name. */
+  adminVoices: adminProcedure.query(() => ({
+    voices: Object.entries(EGYPTIAN_VOICES).map(([id, voice]) => ({ id, gender: voice.gender, pitch: voice.pitch, label: voiceLabel(id) })),
+  })),
+
+  /** Exceptions to the plan's limits, one row per user that has one. */
+  adminOverrides: adminProcedure.query(async () => {
+    const rows = await db.select().from(voiceUserOverrides).orderBy(desc(voiceUserOverrides.updatedAt)).limit(500);
+    return { overrides: rows };
+  }),
+
+  /** One user's limits as the call sees them now (plan + override + usage), for the admin's user view. */
+  adminUserLimits: adminProcedure.input(userRef.extend({ plan: z.string().max(20).optional() })).query(async ({ input }) => {
+    const entitlements = await getVoiceEntitlements({ id: input.userId, type: input.userType, plan: input.plan, role: "user" });
+    return { entitlements, override: await loadVoiceOverride({ id: input.userId, type: input.userType }) };
+  }),
+
+  adminSetOverride: adminProcedure
+    .input(userRef.extend({
+      enabled: z.boolean().nullable().default(null),
+      extraMinutesMonth: z.number().int().min(0).max(100_000).default(0),
+      maxCallSeconds: z.number().int().min(0).max(7_200).nullable().default(null),
+      callsPerDay: z.number().int().min(0).max(1_000).nullable().default(null),
+      dailyCostCapUsd: z.number().min(0).max(1_000).nullable().default(null),
+      monthlyCostCapUsd: z.number().min(0).max(10_000).nullable().default(null),
+      monthlyTokenCap: z.number().int().min(0).max(2_000_000_000).nullable().default(null),
+      note: z.string().max(200).nullable().default(null),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const values = {
+        enabled: input.enabled,
+        extraMinutesMonth: input.extraMinutesMonth,
+        maxCallSeconds: input.maxCallSeconds,
+        callsPerDay: input.callsPerDay,
+        dailyCostCapUsd: input.dailyCostCapUsd === null ? null : input.dailyCostCapUsd.toFixed(4),
+        monthlyCostCapUsd: input.monthlyCostCapUsd === null ? null : input.monthlyCostCapUsd.toFixed(4),
+        monthlyTokenCap: input.monthlyTokenCap,
+        note: input.note,
+        updatedByAdminId: ctx.user.id,
+        updatedAt: new Date(),
+      };
+      await db
+        .insert(voiceUserOverrides)
+        .values({ userId: input.userId, userType: input.userType, ...values })
+        .onDuplicateKeyUpdate({ set: values });
+      await logAdminAction(ctx, {
+        action: "SET_VOICE_OVERRIDE",
+        targetType: "user",
+        targetId: input.userId,
+        details: { userType: input.userType, ...values, updatedAt: undefined },
+      });
+      return { ok: true };
+    }),
+
+  adminDeleteOverride: adminProcedure.input(userRef).mutation(async ({ ctx, input }) => {
+    await db
+      .delete(voiceUserOverrides)
+      .where(and(eq(voiceUserOverrides.userId, input.userId), eq(voiceUserOverrides.userType, input.userType)));
+    await logAdminAction(ctx, { action: "DELETE_VOICE_OVERRIDE", targetType: "user", targetId: input.userId, details: { userType: input.userType } });
+    return { ok: true };
+  }),
 });
