@@ -194,6 +194,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/understanding/routes.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/unified-normalizer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/voice-intake-gate.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/voice-settings.ts` | [platform](platform.md) |
 | `api/lib/whatsapp/client.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/outbox.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/templates.ts` | [notifications](notifications.md) |

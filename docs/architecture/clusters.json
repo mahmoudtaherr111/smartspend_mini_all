@@ -56,7 +56,7 @@
     {
       "id": "platform",
       "title": "Platform services",
-      "description": "Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings, business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors.",
+      "description": "Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors.",
       "paths": [
         "api/lib/env.ts",
         "api/lib/log.ts",
@@ -65,6 +65,7 @@
         "api/lib/shared-generation.ts",
         "api/lib/cache-keys.ts",
         "api/lib/settings-cache.ts",
+        "api/lib/voice-settings.ts",
         "api/lib/client-platform.ts",
         "api/lib/system-settings-registry.ts",
         "api/lib/app-time.ts",

@@ -239,20 +239,20 @@
         "api/boot.ts#job:daily-subscription-expiry": "3559570d054c",
         "api/jobs/subscription-expiry-job.ts": "e14ed390535e",
         "api/lib/paymob.ts": "026fedc0cf46",
-        "api/lib/plan-catalog.ts": "76e329c0f380",
+        "api/lib/plan-catalog.ts": "2535a917cfb5",
         "api/lib/store-billing/apple-app-store-verifier.ts": "b0702e56a260",
         "api/lib/store-billing/entitlement.ts": "8d5d28bf4d04",
         "api/lib/store-billing/google-play-verifier.ts": "56e6d0d49152",
         "api/lib/store-billing/index.ts": "7e292b91fe44",
         "api/lib/store-billing/ledger.ts": "9d0052160521",
         "api/lib/subscription-service.ts": "0713a862027e",
-        "api/pro-router.ts": "2a09064f0874",
+        "api/pro-router.ts": "716ef29d55c0",
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-11-25 1435873a",
-      "arabic": "d0cbe844bbcb",
-      "arabicChecked": "2026-11-25 1435873a"
+      "checked": "2026-12-10 195714b6",
+      "arabic": "df1fe5f05b4e",
+      "arabicChecked": "2026-12-10 195714b6"
     },
     "expense-capture": {
       "files": {
@@ -522,6 +522,7 @@
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "d5a0e599b593",
+        "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "6876b8eace8f",
         "api/queries/connection.ts": "58a85b81ca53",
         "api/router.ts": "6c6fc16e39c4",
@@ -536,7 +537,7 @@
         "api/services/storage/s3-driver.ts": "93478c2f095d",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
-        "contracts/ai-models.ts": "8f81389d15f7",
+        "contracts/ai-models.ts": "b001c292ea94",
         "contracts/capture-intake.ts": "aa2358019d1b",
         "contracts/capture.ts": "2ed592545c93",
         "contracts/categories.ts": "9d45d59db95d",
@@ -558,9 +559,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "56aabeda1650"
       },
-      "checked": "2026-12-10 f337e74f",
-      "arabic": "0ef407a031ce",
-      "arabicChecked": "2026-12-10 f337e74f"
+      "checked": "2026-12-10 195714b6",
+      "arabic": "adcef4f1c3e0",
+      "arabicChecked": "2026-12-10 195714b6"
     },
     "voice-calls": {
       "files": {
@@ -627,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-10 32649a01",
-      "arabic": "a7f5562e942c",
-      "arabicChecked": "2026-12-10 32649a01"
+      "checked": "2026-12-10 195714b6",
+      "arabic": "c4c60c1aa135",
+      "arabicChecked": "2026-12-10 195714b6"
     },
     "web-app": {
       "files": {

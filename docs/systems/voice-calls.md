@@ -354,8 +354,10 @@ The Flutter app is the only client (the parked website's call was removed with v
 `mobile/app/lib/src/features/ai/voice/` and its audio in the native plugin `mobile/packages/smartspend_call_audio`
 (Kotlin and Swift behind a Pigeon contract, `mobile/AGENTS.md` rule 4):
 - **Ways in.** Shown only while `voice.eligibility` says `available` (the plan has calls and the admin has not stopped
-  them), with the minutes left; a refusal shows the server's own Egyptian message. The call starts with the admin's
-  default voice (there is no voice picker in the app yet; `voices` is parsed).
+  them), with the minutes left; a refusal shows the server's own Egyptian message. When the admin offers more than one
+  voice, a sheet lets the user pick one before the call (labelled with its gender in words, not by colour alone); the
+  pick is remembered in the app preferences file as `callVoice` and sent as `voice` to `voice.startCall`, and a voice the
+  server no longer offers gives way to the default (`mobile/app/lib/src/features/ai/voice/voice_picker_sheet.dart`).
 - **Audio.** One native engine per platform for capture and playback, so echo cancellation knows the assistant's
   voice: on iOS an `AVAudioEngine` with voice processing in a `playAndRecord`/`voiceChat` session; on Android
   `AudioRecord` (`VOICE_COMMUNICATION`) and `AudioTrack` (`USAGE_VOICE_COMMUNICATION`) on one audio session with the
@@ -452,7 +454,9 @@ held until the model is idle, a read that answers a replaced request marked as s
 running and then as done. `api/services/voice/gateway/admission.test.ts` holds the pool, the one
 call per user (id and type together), renewal of a held seat, expiry of a dead server's seat and the breaker.
 `scripts/voice-eval/run.ts` evaluates the call against the real Gemini Live model: the cases of
-`scripts/voice-eval/corpus.ts` (a tuning set and a held-out set), each on a fresh fabricated user
+`scripts/voice-eval/corpus.ts` (a tuning set and a held-out set), or cases drawn per run from a seed by
+`scripts/voice-eval/generated.ts` (`--split generated`: the request families, varied phrasing, and figures checked
+against the fixture's own rows), each on a fresh fabricated user
 (`scripts/voice-eval/fixtures.ts`: a salaried user with loans, a gam3eya, an installment plan, wallets, a goal, a
 budget and a business with its own spending) in a database whose name must end in `_eval`, typed turn by turn through
 `CallSession`, the brain, the analyst and the app's own procedures, with each arm (`v3`, `v3:<level>`, `v3-noanalyst`)
@@ -483,9 +487,10 @@ Checked against the code; each one names where it lives.
 3. **Gap.** The opening context (CALL FACTS) is refreshed after the call's own writes (`CallSession#refreshContext`),
    but not when the records change elsewhere during the call (a bank message, another device): then the model is told
    and a stale figure said is recorded, not stopped (`api/services/voice/brain/validator.ts`).
-4. **Debt.** An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the
-   runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel and after an
-   app-procedure write only); nothing can confirm it from the call.
+4. **Debt.** An action draft that expires untouched, or that an expense or coach draft replaces, leaves its runtime
+   action pending until the runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on
+   cancel, on a newer action draft, on a confirm that finds it expired and after an app-procedure write); nothing can
+   confirm it from the call.
 5. **Gap.** Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota),
    while the same request without the tool was answered. Until a key has grounding quota, the market service answers
    gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and

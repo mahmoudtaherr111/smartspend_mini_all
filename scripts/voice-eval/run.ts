@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   const arms = parseArms(arg("arms", "v3"));
   const reps = Math.max(1, Number(arg("reps", "1")));
   const split = arg("split", "tuning");
-  if (!["tuning", "heldout", "all", "acceptance-v2"].includes(split)) throw new Error("unknown_split");
+  if (!["tuning", "heldout", "all", "acceptance-v2", "generated"].includes(split)) throw new Error("unknown_split");
   const onlyCases = arg("cases", "").split(",").filter(Boolean);
   const seed = Number(arg("seed", String(Date.now() % 100_000)));
   const turnTimeoutMs = Number(arg("turn-timeout", "60000"));
@@ -150,11 +150,14 @@ async function main(): Promise<void> {
   type ToolTrace = import("./corpus").ToolTrace;
 
   const availableScenarios = split === "acceptance-v2"
-    ? (await import("./acceptance-v2")).ACCEPTANCE_V2 : SCENARIOS;
+    ? (await import("./acceptance-v2")).ACCEPTANCE_V2
+    : split === "generated"
+      ? (await import("./generated")).generateScenarios(seed, Math.max(1, Number(arg("count", "30"))))
+      : SCENARIOS;
   const scenarios = availableScenarios.filter((scenario) =>
     onlyCases.length
       ? onlyCases.includes(scenario.id)
-      : split === "all" || split === "acceptance-v2"
+      : split === "all" || split === "acceptance-v2" || split === "generated"
         ? true
         : split === "heldout"
           ? scenario.heldOut

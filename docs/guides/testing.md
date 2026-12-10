@@ -46,7 +46,10 @@ of questions and rewrites `docs/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md`; it 
 The original cases in `scripts/voice-eval/corpus.ts` are an observed regression set: their failures
 have informed fixes, so its old `heldout` split is no longer a blind release gate. `--split acceptance-v2`
 selects the newly frozen conversations of `scripts/voice-eval/acceptance-v2.ts`; once used for tuning,
-they also become observed cases. Checks of spoken wording use what passed through the audio guard (`heard`),
+they also become observed cases. `--split generated --count <n> --seed <s>` draws new cases from
+`scripts/voice-eval/generated.ts` (kinds of request, phrasing such as fillers, English words and a corrected number,
+and the fixture), with each figure's truth computed from the fixture's rows; a new seed gives cases never tuned
+against, and the same seed repeats them. Checks of spoken wording use what passed through the audio guard (`heard`),
 falling back to `assistant` only for older traces lacking it. The plan and summary record the Git revision
 and a SHA-256 of the tracked runtime diff, without storing that diff or environment values. A changed source
 fingerprint invalidates a claim that the run qualified one frozen revision. Provider failures remain in the denominator.

@@ -28,7 +28,9 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
   [AI providers and usage limits](ai-platform.md) and the systems that use them.
 - `pro.myPlan` reconciles the caller's highest active entitlement (`ultra`, `pro`, or `free`) across `pro_subscriptions` (including timed `admin_grant` rows created by `admin.updateUserPlanV2`) and `store_purchases`, and returns the caller's feature switches (`features`), numeric `limits` (`goalsActiveLimit`, `commitmentsActiveLimit`, `offlineLimit`, `captureMonthlyLimit`, `captureDevicesLimit`, `dailyParseLimit`, `chatbotDailyLimit`, `voiceMonthlySeconds`, `monthlyTokenLimit`)
   and what the plan includes (`included`); `pro.planCatalog` returns that list for every plan, built by
-  `api/lib/plan-catalog.ts#buildPlanCatalog` from the same settings the server enforces (`ads` appears inverted as `no_ads` — "بدون إعلانات"), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render
+  `api/lib/plan-catalog.ts#buildPlanCatalog` from the same settings the server enforces (`ads` appears inverted as `no_ads` — "بدون إعلانات"; the live call is on for a plan only when
+  `voice_call_enabled_<plan>` is exactly "true", read by `api/lib/voice-settings.ts#voiceEnabledSetting` here, in
+  `pro.myPlan`'s `voiceCall` feature and in the call's own entitlements), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render
   it instead of fixed text.
 
 ## The pieces
