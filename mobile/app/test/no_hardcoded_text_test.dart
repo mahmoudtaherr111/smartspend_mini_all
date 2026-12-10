@@ -16,9 +16,6 @@ const _allowed = {
   'features/ai/ai_api.dart',
   // Season names as the server's calendar has them.
   'features/seasons/season_models.dart',
-  // Hidden until the call has audio (decision 0040).
-  'features/ai/voice/voice_call_models.dart',
-  'features/ai/voice/voice_call_controller.dart',
   // Sent to the server as the business description.
   'features/business/business_api.dart',
   // Legal pages wait for a lawyer's reviewed text; they are not to be translated by a model.

@@ -76,7 +76,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>عشان تفتح SmartSpend بوشّك بدل الرمز السري.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>علشان تسجّل مصاريفك بصوتك.</string>
+	<string>علشان تسجّل مصاريفك بصوتك، وتكلّم سمارت في المكالمة المباشرة.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>علشان تحفظ التقارير والفواتير في معرض الصور.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -106,8 +106,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- audio keeps a live call going with the screen locked or the app in the background (smartspend_call_audio). -->
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UILaunchStoryboardName</key>

@@ -11563,6 +11563,426 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'كارت الديبت بيخصم من رصيدك الفعلي في البنك، أما كارت الكريدت فبيتابع «عليك كام» والمتاح من الحد الائتماني، ومابيتخصمش من رصيدك النقدي المتاح.'**
   String get helpFaqCardsA;
+
+  /// No description provided for @callStatusConnecting.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنوصّل المكالمة…'**
+  String get callStatusConnecting;
+
+  /// No description provided for @callStatusListening.
+  ///
+  /// In ar, this message translates to:
+  /// **'سامعك. اتكلم.'**
+  String get callStatusListening;
+
+  /// No description provided for @callStatusListeningText.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب سؤالك تحت.'**
+  String get callStatusListeningText;
+
+  /// No description provided for @callStatusUserSpeaking.
+  ///
+  /// In ar, this message translates to:
+  /// **'بسمعك…'**
+  String get callStatusUserSpeaking;
+
+  /// No description provided for @callStatusThinking.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيفكّر…'**
+  String get callStatusThinking;
+
+  /// No description provided for @callStatusSpeaking.
+  ///
+  /// In ar, this message translates to:
+  /// **'سمارت بيتكلم'**
+  String get callStatusSpeaking;
+
+  /// No description provided for @callStatusAwaiting.
+  ///
+  /// In ar, this message translates to:
+  /// **'في مسودة مستنية ردّك'**
+  String get callStatusAwaiting;
+
+  /// No description provided for @callStatusReconnecting.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخط قطع. بنرجّعه…'**
+  String get callStatusReconnecting;
+
+  /// No description provided for @callWaitRecords.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيراجع حساباتك…'**
+  String get callWaitRecords;
+
+  /// No description provided for @callWaitReport.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيجهّز التقرير…'**
+  String get callWaitReport;
+
+  /// No description provided for @callWaitMemory.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيفتكر…'**
+  String get callWaitMemory;
+
+  /// No description provided for @callWaitPrice.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيدوّر على السعر…'**
+  String get callWaitPrice;
+
+  /// No description provided for @callWaitGuide.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيشوف الخطوات…'**
+  String get callWaitGuide;
+
+  /// No description provided for @callWaitSaving.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيسجّل…'**
+  String get callWaitSaving;
+
+  /// No description provided for @callWaitAnalysis.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيحلّل السؤال…'**
+  String get callWaitAnalysis;
+
+  /// No description provided for @callWaitMarket.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيشوف سعر السوق…'**
+  String get callWaitMarket;
+
+  /// No description provided for @callWaitSearch.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيدوّر…'**
+  String get callWaitSearch;
+
+  /// No description provided for @callDurationLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'مدة المكالمة {time}'**
+  String callDurationLabel(String time);
+
+  /// No description provided for @callMicOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'الميكروفون'**
+  String get callMicOn;
+
+  /// No description provided for @callMicOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'الميكروفون مقفول'**
+  String get callMicOff;
+
+  /// No description provided for @callRouteLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصوت'**
+  String get callRouteLabel;
+
+  /// No description provided for @callRouteSpeaker.
+  ///
+  /// In ar, this message translates to:
+  /// **'السماعة'**
+  String get callRouteSpeaker;
+
+  /// No description provided for @callRouteEarpiece.
+  ///
+  /// In ar, this message translates to:
+  /// **'سماعة الودن'**
+  String get callRouteEarpiece;
+
+  /// No description provided for @callRouteBluetooth.
+  ///
+  /// In ar, this message translates to:
+  /// **'بلوتوث'**
+  String get callRouteBluetooth;
+
+  /// No description provided for @callRouteWired.
+  ///
+  /// In ar, this message translates to:
+  /// **'السماعات'**
+  String get callRouteWired;
+
+  /// No description provided for @callRoutePickerTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصوت يطلع منين؟'**
+  String get callRoutePickerTitle;
+
+  /// No description provided for @callRouteBluetoothAllow.
+  ///
+  /// In ar, this message translates to:
+  /// **'سماعات البلوتوث'**
+  String get callRouteBluetoothAllow;
+
+  /// No description provided for @callEnd.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنهاء'**
+  String get callEnd;
+
+  /// No description provided for @callMinimize.
+  ///
+  /// In ar, this message translates to:
+  /// **'صغّر المكالمة'**
+  String get callMinimize;
+
+  /// No description provided for @callTypeHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب لسمارت'**
+  String get callTypeHint;
+
+  /// No description provided for @callSend.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابعت'**
+  String get callSend;
+
+  /// No description provided for @callTypeToggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب'**
+  String get callTypeToggle;
+
+  /// No description provided for @callNoticeMicDenied.
+  ///
+  /// In ar, this message translates to:
+  /// **'الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.'**
+  String get callNoticeMicDenied;
+
+  /// No description provided for @callNoticeAudioUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.'**
+  String get callNoticeAudioUnavailable;
+
+  /// No description provided for @callNoticeInterrupted.
+  ///
+  /// In ar, this message translates to:
+  /// **'مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.'**
+  String get callNoticeInterrupted;
+
+  /// No description provided for @callFailedCouldNotStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نبدأ المكالمة. اتأكد من النت وجرّب تاني.'**
+  String get callFailedCouldNotStart;
+
+  /// No description provided for @callFailedCouldNotReach.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نوصل للمكالمة. اتأكد من النت وجرّب تاني.'**
+  String get callFailedCouldNotReach;
+
+  /// No description provided for @callFailedUseChat.
+  ///
+  /// In ar, this message translates to:
+  /// **'كمّل في الشات'**
+  String get callFailedUseChat;
+
+  /// No description provided for @callUnavailable.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكالمة الصوتية مش متاحة دلوقتي.'**
+  String get callUnavailable;
+
+  /// No description provided for @callEndTimeLimit.
+  ///
+  /// In ar, this message translates to:
+  /// **'الوقت المسموح للمكالمة خلص.'**
+  String get callEndTimeLimit;
+
+  /// No description provided for @callEndMonthUsed.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقايق المكالمات بتاعة الشهر ده خلصت.'**
+  String get callEndMonthUsed;
+
+  /// No description provided for @callEndDailyCap.
+  ///
+  /// In ar, this message translates to:
+  /// **'وصلت لحد المكالمات النهارده.'**
+  String get callEndDailyCap;
+
+  /// No description provided for @callEndInactive.
+  ///
+  /// In ar, this message translates to:
+  /// **'قفلنا المكالمة لأنها سكتت فترة طويلة.'**
+  String get callEndInactive;
+
+  /// No description provided for @callEndProvider.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخدمة وقفت لحظة. جرّب تاني بعد شوية.'**
+  String get callEndProvider;
+
+  /// No description provided for @callEndNetwork.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخط قطع ومرجعش. المكالمة اتقفلت.'**
+  String get callEndNetwork;
+
+  /// No description provided for @callEndServer.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكالمة اتقفلت. جرّب تاني.'**
+  String get callEndServer;
+
+  /// No description provided for @callSummaryDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتسجّل'**
+  String get callSummaryDone;
+
+  /// No description provided for @callSummaryNotDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماتنفّذش'**
+  String get callSummaryNotDone;
+
+  /// No description provided for @callSummaryNothing.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش حاجة اتسجّلت في المكالمة دي.'**
+  String get callSummaryNothing;
+
+  /// No description provided for @callClose.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام'**
+  String get callClose;
+
+  /// No description provided for @callDraftConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد'**
+  String get callDraftConfirm;
+
+  /// No description provided for @callDraftCancel.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء'**
+  String get callDraftCancel;
+
+  /// No description provided for @callDraftExecuting.
+  ///
+  /// In ar, this message translates to:
+  /// **'بينفّذ…'**
+  String get callDraftExecuting;
+
+  /// No description provided for @callDraftDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتعملت'**
+  String get callDraftDone;
+
+  /// No description provided for @callDraftCancelled.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتلغت'**
+  String get callDraftCancelled;
+
+  /// No description provided for @callDraftExpired.
+  ///
+  /// In ar, this message translates to:
+  /// **'المسودة انتهت'**
+  String get callDraftExpired;
+
+  /// No description provided for @callDraftFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما اتعملتش'**
+  String get callDraftFailed;
+
+  /// No description provided for @callDraftTapOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'التأكيد من هنا بالضغط بس'**
+  String get callDraftTapOnly;
+
+  /// No description provided for @callCardTotal.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإجمالي'**
+  String get callCardTotal;
+
+  /// No description provided for @callPriceSource.
+  ///
+  /// In ar, this message translates to:
+  /// **'المصدر: {source}'**
+  String callPriceSource(String source);
+
+  /// No description provided for @callPriceAsOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'الساعة {time}'**
+  String callPriceAsOf(String time);
+
+  /// No description provided for @callGuideOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح الصفحة'**
+  String get callGuideOpen;
+
+  /// No description provided for @callIntroTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلّم سمارت بصوتك'**
+  String get callIntroTitle;
+
+  /// No description provided for @callIntroBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.'**
+  String get callIntroBody;
+
+  /// No description provided for @callBarTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مكالمة شغالة'**
+  String get callBarTitle;
+
+  /// No description provided for @callBarOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح المكالمة'**
+  String get callBarOpen;
+
+  /// No description provided for @callNotifTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مكالمة سمارت'**
+  String get callNotifTitle;
+
+  /// No description provided for @callNotifText.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكالمة شغالة. اضغط للرجوع ليها.'**
+  String get callNotifText;
+
+  /// No description provided for @callNotifChannel.
+  ///
+  /// In ar, this message translates to:
+  /// **'المكالمة الصوتية'**
+  String get callNotifChannel;
+
+  /// No description provided for @callCaptionsOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكلام على الشاشة'**
+  String get callCaptionsOf;
 }
 
 class _AppLocalizationsDelegate

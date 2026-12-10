@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ios_liquid_glass/ios_liquid_glass.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../features/ai/voice/voice_call_bar.dart';
 import '../features/commitments/due_prompt.dart';
 import '../l10n/app_localizations.dart';
 import 'app_router.dart';
@@ -51,33 +52,40 @@ class AppShell extends StatelessWidget {
   ) {
     return Scaffold(
       body: CommitmentPromptHost(child: navigationShell),
-      bottomNavigationBar: SmartSpendNavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        destinations: [
-          for (final tab in appTabs)
-            SmartSpendDestination(
-              icon: tab.icon,
-              selectedIcon: tab.selectedIcon,
-              label: tab.label(l10n),
-            ),
-        ],
-        onSelected: onSelected,
-        // On iOS the bar is the native Liquid Glass one; everywhere else it falls back to the Flutter bar.
-        iosNativeBarBuilder:
-            (context, destinations, selectedIndex, onSelected, fallback) =>
-                IosLiquidGlassTabBar(
-                  items: [
-                    for (var i = 0; i < destinations.length; i++)
-                      IosLiquidGlassTabItem(
-                        id: appTabs[i].path,
-                        label: destinations[i].label,
-                        sfSymbol: _tabSfSymbols[i],
-                      ),
-                  ],
-                  selectedIndex: selectedIndex,
-                  onSelected: onSelected,
-                  fallback: (_) => fallback,
+      // A call the person went back from stays on a bar above the tabs.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const VoiceCallBar(),
+          SmartSpendNavigationBar(
+            selectedIndex: navigationShell.currentIndex,
+            destinations: [
+              for (final tab in appTabs)
+                SmartSpendDestination(
+                  icon: tab.icon,
+                  selectedIcon: tab.selectedIcon,
+                  label: tab.label(l10n),
                 ),
+            ],
+            onSelected: onSelected,
+            // On iOS the bar is the native Liquid Glass one; everywhere else it falls back to the Flutter bar.
+            iosNativeBarBuilder:
+                (context, destinations, selectedIndex, onSelected, fallback) =>
+                    IosLiquidGlassTabBar(
+                      items: [
+                        for (var i = 0; i < destinations.length; i++)
+                          IosLiquidGlassTabItem(
+                            id: appTabs[i].path,
+                            label: destinations[i].label,
+                            sfSymbol: _tabSfSymbols[i],
+                          ),
+                      ],
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                      fallback: (_) => fallback,
+                    ),
+          ),
+        ],
       ),
     );
   }

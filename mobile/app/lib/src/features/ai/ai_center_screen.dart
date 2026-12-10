@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 
@@ -13,13 +11,12 @@ import 'ai_providers.dart';
 import 'ai_report_view.dart';
 import 'ai_yearly_insights_view.dart';
 import 'voice/past_calls_view.dart';
-import 'voice/voice_call_controller.dart';
-import 'voice/voice_call_screen.dart';
+import 'voice/voice_call_launcher.dart';
 
 /// The central container screen for all AI features in SmartSpend AI (AI-01 through AI-11).
-/// Off until the call has real microphone and speaker audio: a person never sees a call that cannot talk.
-const liveCallsEnabled = false;
-
+///
+/// The call's button and its tab show only when the server says calls are available (`voice.eligibility`): the
+/// admin's kill switch and the plan's settings decide, not a flag in the app.
 class AiCenterScreen extends ConsumerStatefulWidget {
   const AiCenterScreen({super.key});
 
@@ -28,16 +25,18 @@ class AiCenterScreen extends ConsumerStatefulWidget {
 }
 
 class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+    with TickerProviderStateMixin {
+  /// The call tab sits after the comparison, before the yearly report.
+  static const _callsTabIndex = 3;
+
+  late TabController _tabController;
+  late bool _showCalls;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: liveCallsEnabled ? 5 : 4,
-      vsync: this,
-    );
+    _showCalls = ref.read(voiceEligibilityProvider).value?.available ?? false;
+    _tabController = TabController(length: _showCalls ? 5 : 4, vsync: this);
   }
 
   @override
@@ -46,92 +45,40 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
     super.dispose();
   }
 
-  Future<void> _startVoiceCall() async {
-    try {
-      final eligibility = await ref.read(voiceEligibilityProvider.future);
-      if (!mounted) return;
-
-      if (!eligibility.eligible) {
-        await showDialog<void>(
-          context: context,
-          builder: (dialogCtx) => AlertDialog(
-            title: Text(AppLocalizations.of(context).aiLiveCall),
-            content: Text(
-              eligibility.reason ??
-                  AppLocalizations.of(context).aiTheLiveCallComesWith,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: Text(AppLocalizations.of(context).aiCancel),
-              ),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(dialogCtx).pop();
-                  context.push('/more/plan');
-                },
-                child: Text(AppLocalizations.of(context).aiUpgrade),
-              ),
-            ],
-          ),
-        );
-        return;
-      }
-
-      // Show confirmation & preparation sheet before connecting
-      final l10n = AppLocalizations.of(context);
-      final confirmed = await confirmInSheet(
-        context: context,
-        title: l10n.aiStartALiveCall,
-        message: l10n.aiWeLlUseTheMicrophone,
-        confirmLabel: l10n.aiCall,
-        cancelLabel: l10n.aiCancel,
-        destructive: false,
+  /// The tabs change when the server's answer arrives; the person stays on the tab they were on.
+  void _syncTabs(bool show) {
+    if (show == _showCalls) return;
+    final old = _tabController;
+    var index = old.index;
+    if (show && index >= _callsTabIndex) index += 1;
+    if (!show && index > _callsTabIndex) index -= 1;
+    if (!show && index == _callsTabIndex) index = 0;
+    setState(() {
+      _showCalls = show;
+      _tabController = TabController(
+        length: show ? 5 : 4,
+        vsync: this,
+        initialIndex: index,
       );
-
-      if (!confirmed || !mounted) return;
-
-      // Start call session on server
-      final callSession = await ref.read(aiApiProvider).startVoiceCall();
-      final ticket = callSession['ticket'] as String?;
-      if (ticket == null) throw StateError('no call ticket');
-
-      if (!mounted) return;
-
-      // Initialize voice controller and navigate to call screen
-      await ref
-          .read(voiceCallControllerProvider.notifier)
-          .start(ticket: ticket);
-      if (!mounted) return;
-
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const VoiceCallScreen(),
-          fullscreenDialog: true,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        showSmartSpendNotice(
-          context,
-          AppLocalizations.of(context).aiWeCouldnTStartThe,
-        );
-      }
-    }
+    });
+    old.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(voiceEligibilityProvider, (previous, next) {
+      _syncTabs(next.value?.available ?? false);
+    });
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context).aiAiCenter),
         actions: [
           // Live Voice Call button (AI-09)
-          if (liveCallsEnabled)
+          if (_showCalls)
             IconButton(
               icon: const Icon(Icons.phone_in_talk_outlined),
               tooltip: AppLocalizations.of(context).aiLiveCall2,
-              onPressed: _startVoiceCall,
+              onPressed: () => startVoiceCallFlow(context, ref),
             ),
           // Long-term Memories list (AI-05)
           IconButton(
@@ -154,8 +101,7 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
             Tab(text: AppLocalizations.of(context).aiChat),
             Tab(text: AppLocalizations.of(context).aiMonthlyReport),
             Tab(text: AppLocalizations.of(context).aiCompareMonths),
-            if (liveCallsEnabled)
-              Tab(text: AppLocalizations.of(context).aiCalls),
+            if (_showCalls) Tab(text: AppLocalizations.of(context).aiCalls),
             Tab(text: AppLocalizations.of(context).aiYearlyReport),
           ],
         ),
@@ -173,7 +119,10 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
           const AiCompareView(),
 
           // 4. Past Voice Calls History (AI-10)
-          if (liveCallsEnabled) PastCallsView(onStartNewCall: _startVoiceCall),
+          if (_showCalls)
+            PastCallsView(
+              onStartNewCall: () => startVoiceCallFlow(context, ref),
+            ),
 
           // 5. Yearly Insights (AI-11)
           const AiYearlyInsightsView(),

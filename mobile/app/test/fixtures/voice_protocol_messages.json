@@ -1,0 +1,146 @@
+{
+  "note": "One example of every message of contracts/voice-protocol.ts. test/voice_protocol_fixtures_test.dart parses each with the Dart types and checks the lists below against the contract's own source, so a message or value added on the server fails a test here until the app knows it.",
+  "server": {
+    "ready": [
+      {
+        "type": "ready",
+        "callId": "vc_0123456789abcdef0123456789abcdef",
+        "resumeToken": "rt_abcdefghijklmnopqrstuvwxyz012345",
+        "codec": "pcm16",
+        "maxSeconds": 300,
+        "resumed": false
+      },
+      {
+        "type": "ready",
+        "callId": "vc_0123456789abcdef0123456789abcdef",
+        "resumeToken": "rt_abcdefghijklmnopqrstuvwxyz012345",
+        "codec": "pcm16",
+        "maxSeconds": 120,
+        "resumed": true
+      }
+    ],
+    "state": [
+      { "type": "state", "state": "connecting" },
+      { "type": "state", "state": "listening" },
+      { "type": "state", "state": "thinking", "detail": "records" },
+      { "type": "state", "state": "thinking", "detail": "analysis" },
+      { "type": "state", "state": "thinking", "detail": "market" },
+      { "type": "state", "state": "thinking", "detail": "search" },
+      { "type": "state", "state": "speaking" },
+      { "type": "state", "state": "awaiting_confirmation" },
+      { "type": "state", "state": "reconnecting" }
+    ],
+    "caption": [
+      { "type": "caption", "role": "user", "text": "صرفت كام على الأكل" },
+      { "type": "caption", "role": "assistant", "text": "صرفت 1,250 ج.م الشهر ده" }
+    ],
+    "card": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "fact",
+          "id": "f1",
+          "title": "الأكل والشرب",
+          "period": "أكتوبر 2026",
+          "items": [
+            { "label": "الإجمالي", "value": 1250.5 },
+            { "label": "من الدخل", "value": 18.4, "unit": "%" }
+          ],
+          "coverage": "الكاش اللي ما اتسجلش مش محسوب."
+        }
+      },
+      {
+        "type": "card",
+        "card": {
+          "kind": "draft",
+          "draftId": "draft_0123456789",
+          "title": "مصروفين",
+          "items": [
+            { "label": "مواصلات", "amount": 50 },
+            { "label": "فطار", "amount": 70, "detail": "محل الفول" }
+          ],
+          "total": 120,
+          "status": "pending",
+          "requiresTap": false,
+          "expiresAt": "2026-12-10T12:05:00.000Z"
+        }
+      },
+      {
+        "type": "card",
+        "card": {
+          "kind": "draft",
+          "draftId": "draft_0123456789",
+          "title": "مصروفين",
+          "items": [{ "label": "مواصلات", "amount": 50 }],
+          "status": "executed",
+          "expiresAt": "2026-12-10T12:05:00.000Z",
+          "message": "اتسجّلوا."
+        }
+      },
+      {
+        "type": "card",
+        "card": {
+          "kind": "guide",
+          "title": "إضافة محفظة",
+          "steps": ["افتح المزيد", "اختار المحافظ", "اضغط إضافة"],
+          "route": "/more/wallets"
+        }
+      },
+      {
+        "type": "card",
+        "card": {
+          "kind": "price",
+          "title": "جرام الدهب عيار 21",
+          "value": 4310,
+          "unit": "ج.م للجرام",
+          "source": "مصدر السعر",
+          "url": "https://example.com/gold",
+          "asOf": "2026-12-10T10:00:00.000Z"
+        }
+      }
+    ],
+    "interrupted": [{ "type": "interrupted" }],
+    "notice": [
+      { "type": "notice", "kind": "time_warning", "secondsLeft": 60, "message": "فاضل دقيقة على نهاية المكالمة." },
+      { "type": "notice", "kind": "reconnecting", "message": "الخط قطع." },
+      { "type": "notice", "kind": "degraded", "message": "الصوت ضعيف دلوقتي." }
+    ],
+    "ended": [
+      {
+        "type": "ended",
+        "reason": "user",
+        "summary": { "done": ["اتسجّل مصروف مواصلات 50 ج.م"], "notDone": [], "billedSeconds": 95 }
+      },
+      { "type": "ended", "reason": "network", "summary": null }
+    ],
+    "error": [
+      { "type": "error", "code": "provider_unavailable", "message": "الخدمة مش متاحة دلوقتي.", "fallback": "chat" },
+      { "type": "error", "code": "ticket", "message": "التذكرة خلصت." }
+    ],
+    "pong": [{ "type": "pong", "t": 1765360000000 }]
+  },
+  "removed": [{ "type": "mode", "mode": "ultra", "status": "active" }],
+  "unknown": [
+    { "type": "something_new", "x": 1 },
+    { "type": "card", "card": { "kind": "chart", "title": "رسم" } },
+    { "type": "state", "state": "dreaming" }
+  ],
+  "client": {
+    "hello": [
+      { "type": "hello", "v": 2, "ticket": "tk_abcdefghijklmnopqrstuvwxyz", "codecs": ["pcm16"], "client": "android" },
+      {
+        "type": "hello",
+        "v": 2,
+        "resume": { "callId": "vc_0123456789abcdef0123456789abcdef", "token": "rt_abcdefghijklmnopqrstuvwxyz012345" },
+        "codecs": ["pcm16"],
+        "client": "ios"
+      }
+    ],
+    "speech_end": [{ "type": "speech_end" }],
+    "text": [{ "type": "text", "text": "عايز أسجل مصروف" }],
+    "confirm": [{ "type": "confirm", "draftId": "draft_0123456789" }],
+    "cancel": [{ "type": "cancel", "draftId": "draft_0123456789" }],
+    "end": [{ "type": "end" }],
+    "ping": [{ "type": "ping", "t": 1765360000000 }]
+  }
+}

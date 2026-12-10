@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:smartspend_api/smartspend_api.dart';
 
 import 'ai_models.dart';
+import 'voice/voice_models.dart';
 
 /// Calls the tRPC chat, ai, voice, and export routers for AI Center.
 final class AiApi {
@@ -234,45 +235,32 @@ final class AiApi {
     return '';
   }
 
-  /// Checks voice call eligibility (AI-09).
+  /// Whether the live call shows at all, and what the plan allows (`voice.eligibility`).
   Future<VoiceEligibility> getVoiceEligibility() async {
     final res = await _client.query(Procedures.voice.eligibility);
-    if (res is Map<String, Object?>) {
-      return VoiceEligibility.fromJson(res);
-    }
-    return const VoiceEligibility(eligible: false);
+    if (res is Map<String, Object?>) return VoiceEligibility.fromJson(res);
+    return const VoiceEligibility(available: false);
   }
 
-  /// Initiates a live voice call session (AI-09).
-  Future<Map<String, Object?>> startVoiceCall() async {
-    final clientType = Platform.isIOS ? 'ios' : 'android';
+  /// Asks the server for a call (`voice.startCall`): a single-use ticket for the socket, or the reason it said no.
+  Future<VoiceStartResult> startVoiceCall({String? voice}) async {
     final res = await _client.mutate(
       Procedures.voice.startCall,
-      input: {'client': clientType},
+      input: {'client': Platform.isIOS ? 'ios' : 'android', 'voice': ?voice},
     );
-    if (res is Map<String, Object?>) {
-      return res;
-    }
-    return const {};
+    if (res is Map<String, Object?>) return VoiceStartResult.fromJson(res);
+    return const VoiceStartBlocked(reason: 'unavailable', message: null);
   }
 
-  /// Lists past voice calls (AI-10).
+  /// The person's recent calls (`voice.listCalls`).
   Future<List<VoiceCallItem>> listVoiceCalls() async {
     final res = await _client.query(Procedures.voice.listCalls);
-    if (res is Map<String, Object?>) {
-      final list = res['calls'] as List<Object?>? ?? const [];
-      return [
-        for (final item in list)
-          if (item is Map<String, Object?>) VoiceCallItem.fromJson(item),
-      ];
-    }
-    if (res is List<Object?>) {
-      return [
-        for (final item in res)
-          if (item is Map<String, Object?>) VoiceCallItem.fromJson(item),
-      ];
-    }
-    return const [];
+    final list = res is Map<String, Object?> ? res['calls'] : res;
+    if (list is! List<Object?>) return const [];
+    return [
+      for (final item in list)
+        if (item is Map<String, Object?>) ?VoiceCallItem.tryParse(item),
+    ];
   }
 }
 
