@@ -23,6 +23,8 @@ import {
   type StoreId,
 } from "./lib/store-billing";
 import { env } from "./lib/env";
+import { settingDefaults } from "./lib/system-settings-registry";
+import { voiceEnabledSetting } from "./lib/voice-settings";
 import { grantProSubscription } from "./lib/subscription-service";
 import {
   isPaymobConfigured,
@@ -52,7 +54,7 @@ function planFeatures(settings: Record<string, string>, plan: string, role: stri
     aiParse: role === "admin" || settings[`${id}_ai_parse`] !== "false",
     aiAnalysis: role === "admin" || settings[`${id}_ai_analysis`] !== "false",
     chatbot: role === "admin" || settings[`chatbot_enabled_${id}`] !== "false",
-    voiceCall: role === "admin" || settings[`voice_call_enabled_${id}`] !== "false",
+    voiceCall: role === "admin" || voiceEnabledSetting({ ...settingDefaults(), ...settings }[`voice_call_enabled_${id}`]),
     ads: role !== "admin" && isPlanFeatureEnabled(settings, id, "ads"),
   };
 }

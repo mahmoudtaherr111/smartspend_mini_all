@@ -8,12 +8,13 @@ const suite = describe.runIf(process.env.RUN_REDIS_INTEGRATION === "1");
 const run = `review_${randomUUID()}`;
 const keys: string[] = [];
 suite("voice shared state on real Redis", () => {
-  it("trips quota pauses atomically and never shortens a concurrent pause", async () => {
+  it("counts simultaneous quota refusals as one trip and never shortens the pause", async () => {
     const pool = `${run}_breaker`;
     keys.push(`voice:breaker:${pool}`, `voice:breaker:trips:${pool}`);
     const holds = await Promise.all([1, 2, 3].map(() => tripBreaker(pool)));
-    expect(holds.sort((a, b) => a - b)).toEqual([60000, 120000, 240000]);
-    expect((await breakerState(pool))?.retryAfterMs).toBeGreaterThan(239000);
+    expect(Math.max(...holds)).toBeLessThanOrEqual(60000);
+    expect(Math.min(...holds)).toBeGreaterThan(55000);
+    expect((await breakerState(pool))?.retryAfterMs).toBeLessThanOrEqual(60000);
   });
   afterAll(async () => {
     const client = await getRedisClient();
@@ -49,7 +50,7 @@ suite("voice shared state on real Redis", () => {
   });
   it("rejects older owners, preserves newer checkpoints and does not resurrect a closed call", async () => {
     const callId = `${run}_call`;
-    keys.push(`voice:call:${callId}`);
+    keys.push(`voice:call:{${callId}}`, `voice:call:meta:{${callId}}`);
     expect(
       await saveCallState(callId, {
         epoch: 1,

@@ -21,7 +21,10 @@ export const hashSecret = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
 
 const ticketKey = (ticket: string) => `voice:ticket:${hashSecret(ticket)}`;
-const callKey = (callId: string) => `voice:call:${callId}`;
+// Both keys of a call share one hash tag, so the check-and-set also runs on a Redis Cluster.
+const callKey = (callId: string) => `voice:call:{${callId}}`;
+/** The ownership fields alone, so the check-and-set never decodes the whole state (it can hold 24,000 characters). */
+const callMetaKey = (callId: string) => `voice:call:meta:{${callId}}`;
 const transcriptKey = (callId: string) => `voice:transcript:${callId}`;
 
 /** True when there is somewhere to keep call state: Redis, or the memory fallback where it is allowed. */
@@ -71,11 +74,14 @@ export async function takeTicket<T>(ticket: string): Promise<T | null> {
   }
 }
 
+// KEYS[1] the state, KEYS[2] its ownership fields; ARGV[1] the state, ARGV[2] the lifetime, ARGV[3] the new fields.
+// Only the small fields are decoded; a state saved before they existed falls back to decoding the state once.
 const SAVE_CALL_LUA = `
-local old = redis.call('GET', KEYS[1])
-local candidate = cjson.decode(ARGV[1])
-if old then
-  local previous = cjson.decode(old)
+local meta = redis.call('GET', KEYS[2])
+if not meta then meta = redis.call('GET', KEYS[1]) end
+local candidate = cjson.decode(ARGV[3])
+if meta then
+  local previous = cjson.decode(meta)
   if previous.closed then return 0 end
   local previousEpoch = tonumber(previous.epoch or 0)
   local nextEpoch = tonumber(candidate.epoch or 0)
@@ -83,6 +89,7 @@ if old then
   if previousEpoch == nextEpoch and tonumber(previous.revision or 0) > tonumber(candidate.revision or 0) then return 1 end
 end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[2])
 return 1
 `;
 
@@ -98,13 +105,15 @@ export async function saveCallState<T>(
   state: T,
 ): Promise<SaveCallResult> {
   const raw = JSON.stringify(state);
+  const fields = state as { epoch?: number; owner?: string; revision?: number };
+  const meta = JSON.stringify({ epoch: fields.epoch ?? 0, owner: fields.owner ?? "", revision: fields.revision ?? 0 });
   const client = await getRedisClient();
   if (client) {
     try {
       const reply = Number(
         await client.eval(SAVE_CALL_LUA, {
-          keys: [callKey(callId)],
-          arguments: [raw, String(CALL_STATE_TTL_SECONDS)],
+          keys: [callKey(callId), callMetaKey(callId)],
+          arguments: [raw, String(CALL_STATE_TTL_SECONDS), meta],
         }),
       );
       return reply === 1 ? "saved" : "superseded";
@@ -184,11 +193,9 @@ export async function loadCallState<T>(callId: string): Promise<T | null> {
 
 export async function deleteCallState(callId: string): Promise<void> {
   // A tombstone holds no user data, token or transcript; delayed checkpoints cannot resurrect the call.
-  await cacheSet(
-    callKey(callId),
-    CALL_STATE_TTL_SECONDS,
-    JSON.stringify({ closed: true }),
-  );
+  const tombstone = JSON.stringify({ closed: true });
+  await cacheSet(callKey(callId), CALL_STATE_TTL_SECONDS, tombstone);
+  await cacheSet(callMetaKey(callId), CALL_STATE_TTL_SECONDS, tombstone);
 }
 
 export interface TranscriptLine {

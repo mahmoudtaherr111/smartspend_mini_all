@@ -8,6 +8,7 @@
  * switch. Every row here comes from a setting the admin edits in the console.
  */
 import { settingDefaults } from "./system-settings-registry";
+import { voiceEnabledSetting } from "./voice-settings";
 import {
   PLAN_FEATURE_LABELS,
   PLAN_IDS,
@@ -71,7 +72,7 @@ export function buildPlanCatalogEntry(
     value: chatOn ? count(planNumber(settings, plan, "chatbot_daily_limit"), "رسالة في اليوم") : false,
   });
 
-  const callOn = settings[`voice_call_enabled_${plan}`] !== "false";
+  const callOn = voiceEnabledSetting({ ...settingDefaults(), ...settings }[`voice_call_enabled_${plan}`]);
   rows.push({
     key: "voice_call",
     label: "مكالمة مع المساعد",

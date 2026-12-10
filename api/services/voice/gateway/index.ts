@@ -24,7 +24,7 @@ import { createVoiceSocketHandler } from "./socket";
 import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
 import { unifiedUser } from "../app-calls";
-import { resolveVoiceEntitlements } from "../../entitlements/voice";
+import { loadVoiceOverride, resolveVoiceEntitlements } from "../../entitlements/voice";
 
 export interface VoiceGatewayOptions {
   appCalls: VoiceAppCalls;
@@ -63,8 +63,11 @@ export function createVoiceGateway(
             settings,
             { usedSecondsThisMonth: 0, spentTodayUsd: 0, spentMonthUsd: 0, tokensThisMonth: 0, callsToday: 0 },
             "",
+            // The admin's exception for this user counts mid-call too (a user let in by it is not cut off).
+            await loadVoiceOverride(currentUser).catch(() => null),
           );
-          if (entitlement.killSwitch || !entitlement.enabled) return false;
+          if (entitlement.killSwitch) return "stopped";
+          if (!entitlement.enabled) return "not_allowed";
           const seat = { pool: model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } };
           return (
             await admitCall(

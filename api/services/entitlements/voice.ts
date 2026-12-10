@@ -11,6 +11,7 @@ import { voiceCalls, voiceUsage, voiceUserOverrides } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { settingDefaults } from "../../lib/system-settings-registry";
+import { voiceEnabledSetting } from "../../lib/voice-settings";
 import { db } from "../../queries/connection";
 
 export type VoicePlan = "free" | "pro" | "ultra";
@@ -122,10 +123,7 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-/** The setting is on: only an explicit "true" (the same rule everywhere that reads `voice_call_enabled_<plan>`). */
-export function voiceEnabledSetting(value: string | undefined): boolean {
-  return String(value ?? "").trim().toLowerCase() === "true";
-}
+export { voiceEnabledSetting };
 
 /** The pure rule: settings, override and usage in, entitlements out. */
 export function resolveVoiceEntitlements(

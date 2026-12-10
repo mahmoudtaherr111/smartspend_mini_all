@@ -37,7 +37,7 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Scheduled jobs | 27 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 555 |
+| Runtime source files | 556 |
 | Clusters | 46 |
 | External systems in use | 21 |
 | Validated server env vars | 63 |
@@ -47,4 +47,4 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 Gaps the generator found between the code and the hand-maintained maps in `docs/architecture/`, or code patterns it cannot read.
 
-None.
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/lib/voice-settings.ts

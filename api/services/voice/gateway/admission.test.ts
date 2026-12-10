@@ -89,6 +89,8 @@ describe("voice admission (one process, no Redis)", () => {
   it("holds new calls on a model back after a quota refusal, longer each trip, and leaves other models alone", async () => {
     const now = 5_000_000;
     expect(await tripBreaker("extended", now)).toBe(60_000);
+    // A second refusal during the pause is the same burst.
+    expect(await tripBreaker("extended", now + 1_000)).toBe(59_000);
     expect(await admitCall({ pool: "extended", callId: "c1", user: user(1) }, limits, now + 1_000)).toMatchObject({ ok: false, reason: "provider_quota" });
     expect(await admitCall({ pool: "standard", callId: "c2", user: user(2) }, limits, now + 1_000)).toMatchObject({ ok: true });
     // A call already under way keeps its seat through the pause.

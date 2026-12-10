@@ -192,7 +192,11 @@ export interface CallSessionDeps {
    * checkpoint, given back when the call ends. `quota` tells the pool the provider refused this model for quota.
    */
   seat?: {
-    hold(model: string, joining?: boolean): Promise<boolean>;
+    /**
+     * `true` held; `false` no seat (pool full, quota pause, lost); `"stopped"` the admin's kill switch; `"not_allowed"`
+     * the user's plan or exception no longer allows calls. Only `true` is a seat.
+     */
+    hold(model: string, joining?: boolean): Promise<boolean | "stopped" | "not_allowed">;
     release(model: string, keepUser?: boolean): Promise<void>;
     quota(model: string): Promise<void>;
   };
@@ -457,18 +461,10 @@ export class CallSession {
       state: resumed ? "reconnecting" : "connecting",
     });
 
-    if (
-      this.deps.seat &&
-      !(await this.deps.seat.hold(this.options.model).catch(() => false))
-    ) {
-      this.send({
-        type: "error",
-        code: "provider_unavailable",
-        message:
-          "كل الخطوط مشغولة دلوقتي. جرب كمان دقيقة، أو كمل بالكتابة في الشات.",
-        fallback: "chat",
-      });
-      await this.end("provider", { failed: !resumed });
+    const seat = this.deps.seat ? await this.deps.seat.hold(this.options.model).catch(() => false as const) : true;
+    if (seat !== true) {
+      this.send(this.seatRefusal(seat));
+      await this.end(seat === false ? "provider" : "server", { failed: !resumed });
       return;
     }
     this.heldModels.add(this.options.model);
@@ -1192,7 +1188,7 @@ export class CallSession {
 
   private async beforeWrite(draftId: string): Promise<boolean> {
     if (this.status !== "live") return false;
-    if (this.deps.seat && !(await this.deps.seat.hold(this.options.model).catch(() => false))) return false;
+    if (this.deps.seat && (await this.deps.seat.hold(this.options.model).catch(() => false)) !== true) return false;
     if (this.ended) {
       const current = await this.deps.loadState(this.callId).catch(() => null);
       if (!current || current.owner === VOICE_INSTANCE_ID) await this.deps.seat?.release(this.options.model).catch(() => undefined);
@@ -1503,16 +1499,24 @@ export class CallSession {
         this.checkpoint(),
         this.deps.seat?.hold(this.options.model).catch(() => false),
       ]);
-      if (held === false) {
-        this.send({
-          type: "notice",
-          kind: "degraded",
-          message:
-            "مش قادرين نأمّن استمرار الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية.",
-        });
+      if (held !== undefined && held !== true) {
+        this.send(
+          held === false
+            ? { type: "notice", kind: "degraded", message: "مش قادرين نأمّن استمرار الاتصال دلوقتي. افتح مكالمة جديدة بعد شوية." }
+            : this.seatRefusal(held),
+        );
         await this.end("server");
       }
     }
+  }
+
+  /** What the user hears when the call has no seat: the real reason, never a generic line. */
+  private seatRefusal(reason: false | "stopped" | "not_allowed"): VoiceServerMessage {
+    if (reason === "stopped")
+      return { type: "error", code: "kill_switch", message: "المكالمات الصوتية متوقفة مؤقتاً. تقدر تكمل بالكتابة في الشات.", fallback: "chat" };
+    if (reason === "not_allowed")
+      return { type: "error", code: "not_allowed", message: "المكالمة الصوتية مش متاحة في باقتك دلوقتي.", fallback: "chat" };
+    return { type: "error", code: "provider_unavailable", message: "كل الخطوط مشغولة دلوقتي. جرب كمان دقيقة، أو كمل بالكتابة في الشات.", fallback: "chat" };
   }
 
   private warnEnding(secondsLeft: number): void {

@@ -253,7 +253,11 @@ export async function seatsInUse(
 
 const memoryBreakers = new Map<string, { until: number; trips: number[] }>();
 
+// A refusal during a pause already running is the same burst: it neither counts as another trip nor lengthens the
+// pause. Six simultaneous refusals used to escalate to a thirty-minute pause in one go.
 const BREAKER_LUA = `
+local running = redis.call('PTTL', KEYS[1])
+if running > 0 then return {tonumber(redis.call('GET', KEYS[2]) or '1'), running} end
 local trips = redis.call('INCR', KEYS[2])
 if trips == 1 then redis.call('PEXPIRE', KEYS[2], 3600000) end
 local hold = math.min(tonumber(ARGV[2]), tonumber(ARGV[1]) * 2 ^ math.min(trips - 1, 10))
@@ -310,6 +314,7 @@ export async function tripBreaker(
     }
   }
   const local = memoryBreakers.get(pool) ?? { until: 0, trips: [] };
+  if (local.until > now) return local.until - now;
   local.trips = [...local.trips.filter((at) => at > now - 60 * 60_000), now];
   const holdMs = Math.min(
     BREAKER_MAX_MS,
