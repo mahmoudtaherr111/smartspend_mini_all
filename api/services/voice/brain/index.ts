@@ -164,6 +164,11 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       };
     },
 
+    async refreshInstruction(identity, callOptions) {
+      const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true });
+      return buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag });
+    },
+
     openingNote,
 
     replyNudge: () => REPLY_NUDGE,

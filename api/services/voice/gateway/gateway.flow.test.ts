@@ -45,6 +45,7 @@ function brainFor(
       };
     },
     openingNote: () => "[greet]",
+    refreshInstruction: async () => "انت سمارت [fresh facts]",
     replyNudge: () => "[answer now]",
     writes: (name) => name === "confirm",
     forgotten: () => ["مرتبه بينزل يوم 25"],
@@ -329,6 +330,17 @@ describe("a call's turns", () => {
       balance: 5000,
       earlier_request: expect.stringContaining("طلب قبل"),
     });
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("refreshes the call's facts in the live session after a write lands", async () => {
+    tools = { confirm: { ms: 10, outcome: { response: { ok: true, done: "اتسجل" } } } };
+    const { app, live } = await startCall();
+    app.send({ type: "text", text: "آه سجلها" });
+    live.sendToolCall([{ id: "w1", name: "confirm" }]);
+    const update = await live.waitFor((m) => Boolean((m as { contextUpdate?: unknown }).contextUpdate));
+    expect(JSON.stringify(update)).toContain("[fresh facts]");
     app.send({ type: "end" });
     await app.waitFor("ended");
   });

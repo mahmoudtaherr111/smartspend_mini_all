@@ -106,6 +106,11 @@ export interface CallBrain {
     identity: CallIdentity,
     options: CallOptions,
   ): Promise<{ instruction: string; tools: ToolDeclaration[] }>;
+  /**
+   * The instruction again with today's figures, after a write changed the records; no side effects (no profile
+   * question is marked asked). The call hands it to the engine mid-session (gemini-4-live `contextUpdate`).
+   */
+  refreshInstruction?(identity: CallIdentity, options: CallOptions): Promise<string | null>;
   /** A note that makes the model open the call, or continue it after a reconnect without greeting again. */
   openingNote(resumed: boolean, recent: TranscriptLine[]): string;
   /** The note when every tool answer is in and the model stays silent: say the answer now. Sent once per request. */
@@ -1199,6 +1204,21 @@ export class CallSession {
       : true;
   }
 
+  /**
+   * The records changed through this call: the opening facts in the instruction are refreshed in the live session, so
+   * the model stops relying on figures that are no longer true (known issue: CALL FACTS were fixed for the session).
+   */
+  private async refreshContext(): Promise<void> {
+    const engine = this.engine;
+    if (!engine?.updateContext || !this.deps.brain.refreshInstruction) return;
+    try {
+      const instruction = await this.deps.brain.refreshInstruction(this.identity, this.options);
+      if (instruction && engine === this.engine && this.status === "live") engine.updateContext({ systemInstruction: instruction });
+    } catch (error) {
+      log.warn({ event: "voice.context_refresh_failed", callId: this.callId, err: error }, "Call facts not refreshed");
+    }
+  }
+
   /** Sends the tool answers held while the model finished its line, in the order they came back. */
   private flushHeldResults(): void {
     if (!this.heldResults.length) return;
@@ -1256,6 +1276,7 @@ export class CallSession {
           };
         }
         this.runningTools = Math.max(0, this.runningTools - 1);
+        if (result && result.response.ok === true && this.deps.brain.writes?.(call.name)) void this.refreshContext();
         if (
           !result ||
           !engine ||
