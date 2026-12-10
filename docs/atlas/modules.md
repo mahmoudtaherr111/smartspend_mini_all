@@ -12,9 +12,9 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `api-routers` | tRPC routers and HTTP sub-apps | 30 | `accounts`, `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `arabic-nlp`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `receipt-parsing`, `security`, `understanding`, `voice`, `whatsapp` | `ai-actions`, `api-core`, `jobs` | `fireworks`, `gemini`, `google-oauth`, `groq` |
 | `auth` | Authentication and sessions | 6 | `capture-intake`, `database`, `platform`, `security` | `api-core`, `api-routers`, `billing`, `capture-intake`, `jobs` | `google-oauth` |
 | `security` | Request security | 12 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake` | `turnstile` |
-| `platform` | Platform services | 15 | `ai-providers`, `contracts`, `database`, `notifications`, `storage`, `whatsapp` | `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `security`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
+| `platform` | Platform services | 15 | `ai-providers`, `contracts`, `database`, `notifications`, `storage`, `whatsapp` | `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `security`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 5 | `platform` | `accounts`, `ai-actions`, `ai-governance`, `ai-insights`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
-| `contracts` | Shared contracts | 17 | — | `ai-actions`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
+| `contracts` | Shared contracts | 18 | — | `ai-actions`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 8 | `auth`, `contracts`, `database`, `platform` | `api-core`, `api-routers` | `google-oauth`, `paymob` |
 | `ledger` | Ledger writer and aggregates | 12 | `ai-providers`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
 | `coaching` | Commitments and coaching plans | 6 | `ai-insights`, `ai-kernel`, `arabic-nlp`, `capture-catalog`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `ai-actions`, `api-core`, `api-routers`, `capture-intake`, `ledger`, `understanding`, `voice` | — |
@@ -23,8 +23,9 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `ledger`, `platform` | `firebase`, `web-push` |
 | `whatsapp` | WhatsApp | 4 | `database`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `platform` | `whatsapp` |
 | `voice` | Voice | 40 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `site-guide` | `ai-memory`, `api-core`, `api-routers` | `gemini` |
-| `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
-| `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `understanding` | — |
+| `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | — | `exchange-rates`, `gemini`, `gold-api` |
+| `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
+| `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `market-data`, `understanding` | — |
 | `arabic-nlp` | Arabic and Egyptian text processing | 11 | `classification` | `ai-kernel`, `ai-memory`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
 | `capture-intake` | Capture intake | 25 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | `accounts`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `finance-semantic-layer`, `jobs`, `ledger` | — |
 | `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake` | `gemini` |
@@ -62,9 +63,11 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `anthropic` | Anthropic Claude API | ai-provider | `ai-providers` | `api/lib/anthropic-client.ts`, `api/lib/llm-provider-chain.ts` |
 | `capacitor` | Capacitor native shell | native-runtime | `web-hooks`, `web-lib`, `web-shell` | `src/components/pwa/PwaInstallPrompt.tsx`, `src/hooks/useHaptics.ts`, `src/hooks/useNativeThemeSync.ts`, `src/hooks/useVirtualKeyboard.ts`, `src/lib/back-button-manager.ts`, `src/lib/native-ios-bridge.ts`, `src/pwa/register-sw.ts` |
 | `deepseek` | DeepSeek API | ai-provider | `ai-providers` | `api/lib/llm-provider-chain.ts` |
+| `exchange-rates` | ExchangeRate-API (reference exchange rates) | market-data | `market-data` | `api/services/market/reference-sources.ts` |
 | `firebase` | Firebase | push | `notifications`, `web-hooks`, `web-shell` | `api/services/firebase.ts`, `src/hooks/usePushNotifications.ts`, `src/pwa/firebase.ts` |
 | `fireworks` | Fireworks AI | ai-provider | `ai-providers`, `api-routers` | `api/chat-router.ts`, `api/lib/fireworks-client.ts`, `api/lib/llm-provider-chain.ts` |
-| `gemini` | Google Gemini API | ai-provider | `ai-providers`, `api-routers`, `capture-ai-reader`, `classification`, `receipt-parsing`, `voice` | `api/admin-router.ts`, `api/ai-router.ts`, `api/chat-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/classifier-contract.ts`, `api/lib/embedding-provider.ts`, `api/lib/llm-router.ts`, `api/lib/narrative-decomposer.ts`, `api/lib/prompt-cache.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/sms-ai-contract.ts`, `api/services/voice/analyst/gemini.ts`, `api/services/voice/engine/gemini-live.ts`, `api/services/voice/text-model.ts` |
+| `gemini` | Google Gemini API | ai-provider | `ai-providers`, `api-routers`, `capture-ai-reader`, `classification`, `market-data`, `receipt-parsing`, `voice` | `api/admin-router.ts`, `api/ai-router.ts`, `api/chat-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/classifier-contract.ts`, `api/lib/embedding-provider.ts`, `api/lib/llm-router.ts`, `api/lib/narrative-decomposer.ts`, `api/lib/prompt-cache.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/sms-ai-contract.ts`, `api/services/market/grounded-model.ts`, `api/services/voice/analyst/gemini.ts`, `api/services/voice/engine/gemini-live.ts`, `api/services/voice/text-model.ts` |
+| `gold-api` | gold-api.com (world gold price) | market-data | `market-data` | `api/services/market/reference-sources.ts` |
 | `google-oauth` | Google OAuth 2.0 | identity | `api-routers`, `auth`, `billing` | `api/auth-router.ts`, `api/lib/google-id-token.ts`, `api/lib/store-billing/google-play-verifier.ts` |
 | `groq` | Groq | ai-provider | `ai-providers`, `api-routers` | `api/ai-router.ts`, `api/lib/groq-client.ts`, `api/lib/llm-provider-chain.ts` |
 | `mysql` | MySQL | datastore | `database` | `api/queries/connection.ts` |
@@ -211,6 +214,7 @@ Types, limits and billing plans shared by the web app and the API.
 | `contracts/errors.ts` | — | — | — | — |
 | `contracts/expense-save.ts` | — | — | — | — |
 | `contracts/ledger-movement.ts` | — | — | — | — |
+| `contracts/market.ts` | — | — | — | — |
 | `contracts/notification-types.ts` | — | — | — | — |
 | `contracts/plan-features.ts` | — | — | — | — |
 | `contracts/plans.ts` | — | — | — | — |
@@ -355,6 +359,27 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/gateway/store.ts` | `platform` | — | — | — |
 | `api/services/voice/post-call.ts` | `ai-memory`, `ai-providers`, `database`, `platform` | — | `ai_memory_items`, `voice_calls` | `ai_memory_items`, `voice_calls` |
 | `api/services/voice/text-model.ts` | `ai-providers`, `platform` | `gemini` | — | — |
+
+### `market-data` — Market data
+
+The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table.
+
+| File | Imports from clusters | External systems referenced | Reads | Writes |
+| --- | --- | --- | --- | --- |
+| `api/services/market/certificates.ts` | `contracts`, `platform` | — | — | — |
+| `api/services/market/config.ts` | `ai-providers`, `contracts` | — | — | — |
+| `api/services/market/egx.ts` | `contracts` | — | — | — |
+| `api/services/market/fx.ts` | `contracts` | — | — | — |
+| `api/services/market/gold.ts` | `contracts` | — | — | — |
+| `api/services/market/grounded-lookup.ts` | `ai-governance`, `ai-providers`, `platform` | — | — | — |
+| `api/services/market/grounded-model.ts` | `platform` | `gemini` | — | — |
+| `api/services/market/index.ts` | `platform` | — | — | — |
+| `api/services/market/reference-sources.ts` | `platform` | `exchange-rates`, `gold-api` | — | — |
+| `api/services/market/search.ts` | `contracts`, `platform` | — | — | — |
+| `api/services/market/serve.ts` | `platform` | — | — | — |
+| `api/services/market/shared-state.ts` | `platform` | — | — | — |
+| `api/services/market/test-kit.ts` | — | — | — | — |
+| `api/services/market/types.ts` | — | — | — | — |
 
 ### `ai-providers` — AI provider access
 

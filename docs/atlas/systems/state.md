@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 90 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 92 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -12,7 +12,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-10 c2dd743f | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-09 31453902 | 2026-12-09 31453902 | 9 | — | — | 8 | 2 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 c3739263 | 2026-12-10 c3739263 | 10 | — | — | 4 | 2 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 c3739263 | behind the English page | 10 | — | — | 6 | 2 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-10 c3739263 | 2026-12-10 c3739263 | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-10 2080741a | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 2080741a | 2026-12-09 31453902 | 11 | — | 1 | 10 | 1 |
@@ -21,7 +21,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-10 2080741a | 2026-12-10 2080741a | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-09 ca865b7a | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-09 ca865b7a | 2026-12-09 ca865b7a | 12 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-10 c3739263 | 2026-12-10 c3739263 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-10 c3739263 | behind the English page | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (90 issue(s))
+## What is waiting (92 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (58)
+### Gaps (60)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -73,6 +73,8 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The speech detector's thresholds (`src/lib/voice/speech-detector.ts`) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places.
 - Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`). Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping names are ambiguous, while linked progress counts fully paid due dates separately. Business reading and writing use an explicit scope and recheck the feature and ownership at confirmation; they are no longer a missing capability.
 - The opening context (CALL FACTS) cannot be changed during a session: after the records change the model is told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`).
+- Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota), while the same request without the tool was answered. Until a key has grounding quota, the market service answers gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only (`api/services/market/grounded-model.ts`).
+- `market_price` and `voice_price_model` still serve the call; the market service is not yet called by a voice tool.
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).

@@ -21,6 +21,12 @@ model {
       hosts 'api.deepseek.com'
     }
   }
+  exchange-rates = external 'ExchangeRate-API (reference exchange rates)' {
+    technology 'market-data'
+    metadata {
+      hosts 'open.er-api.com'
+    }
+  }
   firebase = external 'Firebase' {
     technology 'push'
     metadata {
@@ -38,6 +44,12 @@ model {
     metadata {
       packages '@google/generative-ai'
       hosts 'generativelanguage.googleapis.com'
+    }
+  }
+  gold-api = external 'gold-api.com (world gold price)' {
+    technology 'market-data'
+    metadata {
+      hosts 'api.gold-api.com'
     }
   }
   google-oauth = external 'Google OAuth 2.0' {

@@ -26,6 +26,8 @@ export const CHANNEL: Record<string, string> = {
   voice_think: "تفكير في المكالمة",
   voice_price: "سعر في المكالمة",
   voice_memory: "ملخص المكالمة",
+  voice_market: "سعر أو معلومة سوق في المكالمة",
+  voice_market_search: "بحث مالي في المكالمة",
   capture: "قراءة رسالة بنك",
   ocr: "قراءة صورة إيصال",
   embedding: "ذاكرة المساعد",

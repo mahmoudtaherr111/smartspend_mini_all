@@ -15,6 +15,7 @@ has calls; the first call (`/api/voice/live`) was removed on 2026-09-25.
 | App side | `src/lib/voice/`, `src/components/voice/` | One call for the whole app: capture with speech detection, playback, the socket client, the call screen and its ways in |
 | Server side | `api/voice-router.ts`, `api/services/voice/`, `api/services/entitlements/voice.ts` | Who may call, the ticket, the `/api/voice/v2` socket, the Gemini Live engine, the brain and its tools |
 | Admin | `admin/src/pages/plans/VoiceCall.tsx`, `voice.adminStats` | Kill switch, models, cost caps, the calls dashboard |
+| Market data | `api/services/market/`, `contracts/market.ts`, `admin/src/pages/plans/MarketData.tsx` | Gold, currencies, certificates and Exchange quotes and an in-domain search, each fact with its page and time (decision 0072); not yet wired into a voice tool |
 
 ## The call
 
@@ -175,6 +176,33 @@ resend their own words instead of asking the user (`needs: "user_words"`). Each 
 | `calculate` | The coach call's arithmetic (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. Nothing is written when a step fails |
 | `think` | The standard call only. Hard questions go to a text model through `executeAiGateway` with the user's numbers: `voice_think_model` (default `gemini-3.5-flash-lite`, fast because the caller is waiting), then the next model of the chain after 5 seconds, and 9 seconds in all. Numbers it returns survive only if they come from the data, from the user, or one step of arithmetic on them (a product only with a count on one side); a verdict, alternative or missing fact carrying any other amount is dropped whole. This is a plausibility screen, not a check of meaning |
 | `market_price` | Gold or currency prices in Egypt from a text model with Google Search (`voice_price_model`, default `gemini-3.5-flash-lite`, through `askTextModel` with the same 5- and 9-second limits and the chain's other models), within sane bounds, cached 30 minutes for everyone. A price counts only when Google Search grounded it on a page: its source is that page (and its address, linked on the card), never a name the model wrote, and its time is when it was looked up on Cairo's clock; ungrounded, the call says it has no price |
+
+### Market data service
+`api/services/market/` is the service the voice server is to call for prices, rates and published facts about Egyptian
+finance (decision 0072); `market_price` above is the older tool it replaces and nothing in the call uses the service
+yet. `getMarketQuote({ kind: "gold" | "fx" | "certificates" | "egx", asset?, bank?, symbol? }, ctx)` returns facts, each
+with `source {name, url}`, `asOf` and `asOfDisplay` (Cairo), `stale` and a `basis` (`grounded`, `computed`, `reference`
+or `admin_table`), plus `notes` for the caller to say, `degraded`, `fromCache` and `costUsd` to add to the call's cost.
+`searchFinance(question, ctx)` answers an in-domain question from an allowlist of Egyptian finance sites. Failures are
+`ok: false` with a reason: `disabled`, `bad_request`, `search_unavailable` (Google Search refused, usually the free
+key's quota), `no_confirmed_value`, `timeout`, `provider_error`, `budget`, `quota`, `out_of_domain`, `advice_refused`.
+
+- Gold is one grounded anchor price (a gram of 21 or 24 karat) with the rest computed (21K = 24K x 0.875, 18K = 24K x
+  0.75, the gold pound = 8 g of 21K, the ounce = 31.1035 g of 24K) and checked against the world price
+  (`api.gold-api.com`). Currencies are the Central Bank's rate and the big banks' buy and sell rates, grounded and
+  checked against the reference rates (`open.er-api.com`). Certificates come from the admin's table
+  (`market_certificates_table`, edited on the plans page, tab "السوق") while it is at most
+  `market_certificates_fresh_days` old, else grounded search, else the old table marked stale. The Exchange is
+  grounded and information only: the service never recommends or forecasts (FRA Decree 57/2024).
+- A grounded value counts only with a real page behind it, inside the bounds (`market_bounds`), and shown in the
+  line the model quoted. When Google Search is refused, gold and a currency without a bank come back as a labelled
+  reference value (`degraded`), anything else as `search_unavailable`; the refusal is remembered for
+  `market_grounding_backoff_seconds`. A degraded answer is never cached; the rest is cached once for everyone
+  (`market_ttl_*_minutes`).
+- Before each model call: the general daily AI cost cap, the caller's `budgetRemainingUsd`, then quotas per user per
+  day, per call (`callId`) and for everyone. Each call is in the AI ledger under `voice_market` or
+  `voice_market_search`. Keys are tried `ai_api_key_3`, `_2`, `ai_api_key`, moving on only when a key is refused
+  (401/403), never on a quota.
 
 The tools reach the app through `api/services/voice/app-calls.ts#createVoiceAppCalls`, which calls the app's own
 tRPC procedures as the user, so a spoken expense is parsed, saved and undone exactly like a typed one.
@@ -423,6 +451,7 @@ Monthly minutes, seconds per call and whether a plan may call at all are in the 
 | what the screen says while a tool runs | `waitDetail` in `api/services/voice/brain/index.ts`, `WAITING` in `src/components/voice/VoiceCallScreen.tsx` | |
 | the number check and the confirmation gate | `api/services/voice/brain/validator.ts`, `api/services/voice/brain/drafts.ts` | `api/services/voice/brain/validator.test.ts`, `api/services/voice/brain/drafts.test.ts` |
 | Messages between the app and the server | `contracts/voice-protocol.ts` | `tests/voice-protocol.test.ts` |
+| prices, rates, certificates, the Exchange, the finance search | `api/services/market/`, `contracts/market.ts`, the `market_*` settings (`admin/src/pages/plans/MarketData.tsx`) | `api/services/market/*.test.ts`; live: `npx tsx scripts/voice-lab/market-smoke.ts` |
 | what is remembered after a call, and what never is | `api/services/voice/post-call.ts`, `api/services/voice/brain/never-kept.ts`, the `voice_memory_model` setting | `api/services/voice/post-call.test.ts` |
 | saying a waiting draft is done | `api/services/voice/brain/claims.ts` | `api/services/voice/brain/claims.test.ts` |
 | In the app: when the user is speaking, and what is sent | `src/lib/voice/speech-detector.ts`, `src/lib/voice/downsampler.ts` | `src/lib/voice/speech-detector.test.ts`, `src/lib/voice/downsampler.test.ts` |
@@ -507,6 +536,13 @@ Checked against the code; each one names where it lives.
 6. **Debt.** An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the
    runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel only); nothing
    can confirm it from the call.
+7. **Gap.** Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota),
+   while the same request without the tool was answered. Until a key has grounding quota, the market service answers
+   gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and
+   the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only
+   (`api/services/market/grounded-model.ts`).
+8. **Gap.** `market_price` and `voice_price_model` still serve the call; the market service is not yet called by a
+   voice tool.
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

@@ -79,6 +79,7 @@ export const READ_ONLY = new Set(["capture_financial_version"]);
 const GROUPS: { id: string; label: string; page?: { to: string; name: string }; test: (key: string) => boolean }[] = [
   { id: "plans", label: "الباقات والحدود", page: { to: "/plans", name: "الباقات والحدود" }, test: (k) => /^feature_|_(free|pro|ultra)$/.test(k) && !/^(voice_(?!limit_|per_req_)|capture_(?!monthly_limit_|devices_)|report_(provider|model|key_slot)_|ai_model_|stt_)/.test(k) && !/_stt_/.test(k) },
   { id: "voice", label: "المكالمة الصوتية", page: { to: "/plans", name: "الباقات والحدود ← المكالمة" }, test: (k) => /^voice_(?!limit_|per_req_)/.test(k) },
+  { id: "market", label: "بيانات السوق (دهب وعملات وشهادات وبورصة)", page: { to: "/plans", name: "الباقات والحدود ← السوق" }, test: (k) => /^market_/.test(k) },
   { id: "capture", label: "رسايل البنوك", page: { to: "/bank-messages", name: "رسايل البنوك" }, test: (k) => /^(capture_|sms_)/.test(k) },
   { id: "parser", label: "فهم الجمل", page: { to: "/ai/classifications", name: "التصنيف وسببه" }, test: (k) => /^(parser_|confidence_)/.test(k) },
   { id: "ai", label: "الذكاء الاصطناعي", page: { to: "/ai/setup", name: "إعداد الذكاء" }, test: (k) => /^(ai_|chatbot_|stt_|report_(provider|model|key_slot)_)|_stt_|_api_key/.test(k) },

@@ -267,6 +267,11 @@ views {
     include *
   }
 
+  view module_market_data of smartspend.api.modules.market-data {
+    title 'Module · Market data'
+    include *
+  }
+
   view module_notifications of smartspend.api.modules.notifications {
     title 'Module · Notifications'
     include *

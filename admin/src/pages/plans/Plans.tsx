@@ -5,6 +5,7 @@ import { SettingsEditor } from "../../ui/SettingsEditor";
 import { PageHeader } from "../../ui/states";
 import { PlanMatrix, type Row } from "./PlanMatrix";
 import { RecordingReach } from "./RecordingReach";
+import { MarketData } from "./MarketData";
 import { VoiceCall } from "./VoiceCall";
 
 const ALL_ON = { free: true, pro: true, ultra: true };
@@ -68,6 +69,7 @@ const TABS = [
   { id: "features", label: "المميزات" },
   { id: "limits", label: "الحدود" },
   { id: "voice", label: "المكالمة الصوتية" },
+  { id: "market", label: "السوق" },
 ] as const;
 
 /** What each plan may do and how much of it: one table per kind of setting, saved with the save bar. */
@@ -102,6 +104,7 @@ export function Plans() {
               </>
             )}
             {open === "voice" && <VoiceCall {...props} />}
+            {open === "market" && <MarketData {...props} />}
           </div>
         )}
       </SettingsEditor>

@@ -41,6 +41,8 @@
       "kind": "identity",
       "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]
     },
+    { "id": "gold-api", "title": "gold-api.com (world gold price)", "kind": "market-data", "hosts": ["api.gold-api.com"] },
+    { "id": "exchange-rates", "title": "ExchangeRate-API (reference exchange rates)", "kind": "market-data", "hosts": ["open.er-api.com"] },
     { "id": "paymob", "title": "Paymob (Accept)", "kind": "payments", "hosts": ["accept.paymob.com"] },
     { "id": "turnstile", "title": "Cloudflare Turnstile", "kind": "bot-protection", "hosts": ["challenges.cloudflare.com"] },
     { "id": "whatsapp", "title": "WhatsApp (Meta Cloud API)", "kind": "messaging", "hosts": ["graph.facebook.com"] },
@@ -101,6 +103,7 @@
     "sonner",
     "tailwind-merge",
     "vaul",
+    "vitest",
     "ws",
     "zod"
   ]
