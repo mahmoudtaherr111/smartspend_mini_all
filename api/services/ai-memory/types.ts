@@ -1,6 +1,15 @@
 import type { Artifact, DataNeed, ResolvedFact } from "../ai-kernel/types";
 
-export type MemoryType = "fact" | "agreement" | "preference" | "plan" | "action" | "summary";
+/** `refusal` (a declined offer) and `followup` (something to pick up next time) are written by the live call. */
+export type MemoryType =
+  | "fact"
+  | "agreement"
+  | "preference"
+  | "plan"
+  | "action"
+  | "summary"
+  | "refusal"
+  | "followup";
 
 export type EmbeddingDimensions = 256 | 768 | 1024;
 

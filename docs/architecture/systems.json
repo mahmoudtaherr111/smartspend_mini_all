@@ -59,7 +59,7 @@
       "routers": ["chat"],
       "pages": ["AICenter"],
       "flows": ["flow_ai_chat"],
-      "jobs": ["memory-embedding-backfill"]
+      "jobs": ["memory-embedding-backfill", "memory-consolidation"]
     },
     {
       "id": "insights",

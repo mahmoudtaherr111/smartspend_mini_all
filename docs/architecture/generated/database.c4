@@ -85,7 +85,7 @@ model {
     }
     ai_memory_items = table 'ai_memory_items' {
       #classF #dualOwner
-      description '13 columns, 6 indexes, storage class F.'
+      description '16 columns, 8 indexes, storage class F.'
       metadata {
         export 'aiMemoryItems'
         storageClass 'F'

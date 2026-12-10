@@ -233,6 +233,14 @@ scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
   await closeAbandonedCalls(null);
 });
 
+// The nightly pass over users' memory (api/services/ai-memory/consolidation.ts): expire, close, merge, move payday and
+// income to the profile, fold old calls into monthly digests, hold the caps, delete what is long gone. It ticks every
+// hour and runs in the Cairo hour the admin sets (memory_consolidation_hour, 3 by default), so the time needs no deploy.
+scheduleProtectedJob("10 * * * *", "memory-consolidation", async () => {
+  const { runMemoryConsolidation } = await import("./services/ai-memory/consolidation");
+  await runMemoryConsolidation();
+});
+
 // Daily smart inactivity and conversion notifications cron at 8:00 PM (20:00)
 scheduleProtectedJob("0 20 * * *", "smart-activity-notifications", async () => {
   console.log("[Cron] Running daily smart activity notifications check...");

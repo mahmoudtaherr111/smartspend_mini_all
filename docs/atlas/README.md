@@ -34,10 +34,10 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Procedure builders | 15 |
 | HTTP routes (outside tRPC) | 13 |
 | WebSocket upgrade prefixes | 2 |
-| Scheduled jobs | 26 |
+| Scheduled jobs | 27 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 533 |
+| Runtime source files | 540 |
 | Clusters | 46 |
 | External systems in use | 19 |
 | Validated server env vars | 63 |

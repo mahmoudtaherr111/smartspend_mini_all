@@ -173,6 +173,41 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   Google model); a provider out of quota or failing rests for a minute (a quarter of an hour for a refused key) and the
   next answers. The `memory-embedding-backfill` job (every 20 minutes, in `api/boot.ts`) gives up to 40 memories a run
   the vector of the current model they lack, so changing the model fills in older memories without a burst.
+- **Sections and caps** (decision 0071; `api/services/ai-memory/sections.ts`, `api/services/ai-memory/caps.ts`, `api/services/ai-memory/episodes.ts`). Before, nothing
+  bounded `ai_memory_items`: every call added a summary and up to six facts, the chat up to five items a turn, and the
+  readers looked only at a recent window, so an old thing that mattered fell out of it unseen. Now every row has a
+  `section` (a column; `sectionOf` files it by slot, then type): **profile** (a slot of the closed registry with no
+  home in the app, one value each, 20), **thread** (plans, agreements and follow-ups, 10), **boundary** (preferences and
+  declined offers, 10; a declined offer lasts 30 days), **episode** (call summaries: the newest 5 whole, older ones
+  folded into one digest per Cairo month, 12 digests at most) and **note** ("افتكر إن…" with no slot, 20; the one used
+  longest ago leaves first). The caps are `memory_cap_profile`, `memory_cap_threads`, `memory_cap_boundaries`,
+  `memory_cap_notes`, `memory_episodes_detailed` and `memory_episode_digests_max` in the settings registry. `putMemory`
+  (the voice call and its `memory remember`) and `writeConversationMemory` (the chat) both call `enforceMemoryCaps` in
+  the transaction that wrote, so no writer can leave a section over its cap; the row just written is never the one pushed
+  out, and what a full section loses becomes `expired` (deleted after `memory_inactive_retention_days`, 30). A folded
+  episode is deleted at once with its vector: its words live in the digest. Two columns support this beyond `section`:
+  `valid_until` (the end date as a column, beside `metadata.validUntil`) and `last_used_at` (set when a call's brief or a
+  recall used it, without moving `updated_at`). `MemoryType` now lists `refusal` and `followup`, which the call always wrote.
+- **The profile owns payday and income** (`api/services/ai-memory/profile-route.ts`). A statement in the `income.payday`
+  or `income.monthly` slot is written to the profile through `applyOnboardingAnswer` and `saveSmartProfile` (the path of
+  `profile.submitOnboardingAnswer`) and is not kept as a memory; a sentence with no single clear number is kept as said.
+  When the profile already differs, the newer wins by time; a delayed older statement is dropped. `housing.rent` has no
+  profile field, so it stays a profile-section memory until one exists (one line in `PROFILE_ROUTES`).
+- **The nightly pass** (`api/services/ai-memory/consolidation.ts`, job `memory-consolidation`, ticking hourly and running in
+  the Cairo hour `memory_consolidation_hour`, 3 by default; off with `memory_consolidation_enabled`). For users with
+  something to do (an end date passed, a section over its cap, a payday or income memory still to move, a digest to
+  rewrite, a change in the last day and a half), at most `memory_consolidation_max_users`: it expires what is past its
+  end (a finished follow-up closes), keeps the newest statement of a slot, merges repeats in a section (same words
+  or nearly, same numbers), moves old payday and income memories to the profile (or flags one the profile disagrees with
+  and cannot date as `metadata.profileConflict`, which the brief leaves out), enforces the caps, rewrites a joined
+  digest with a text model (`api/services/ai-memory/digest-model.ts`: `voice_memory_model` through `askTextModel`, the daily AI cost cap checked
+  first, at most `memory_digest_max_calls` a run, recorded in the AI ledger as channel `memory_digest`, the answer held
+  to a strict shape, nothing never-kept, and no number that was not in its input), and deletes inactive rows past
+  retention with their vectors. Every step reads what is there and converges, so a rerun changes nothing; it logs counts only.
+- **For the call**: `buildCallMemoryBrief` (`api/services/ai-memory/call-brief.ts`) picks what the call opens with within `memory_brief_chars` (1,600):
+  open or due threads first, then boundaries, other threads, profile facts the profile snapshot does not already say,
+  and the newest call's line. `recallMemory` asks one question of the same store through the retriever below. Both mark
+  what they returned as used.
 - **Reading** (`retrieveMemoryContext`): cached for five minutes per user and query, and invalidated by a generation
   counter. It scores recent capsules, active memories (leaving out a declined offer or follow-up past its end) and
   executed actions by words, importance and recency, and adds
@@ -180,7 +215,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   the vectors of the model that embedded the question only. Query embeddings are cached in Redis for two weeks; with no
   provider answering, a local stand-in vector says so in the trace (`embedding:fallback:…`) and matches nothing stored.
 - **Managing**: `chat.listMemories`, `chat.forgetMemory` and `chat.clearAllMemories`, behind the memory manager.
-  Forgetting deletes the memory and its embedding; nothing is kept behind a status. Deletion shares the account-row transaction lock with memory writers. A live call whose summary is not
+  Forgetting deletes the memory and its embedding; nothing the user can see is kept behind a status (rows the caps or
+  the nightly pass retired are invisible to every reader and deleted after the retention days). Deletion shares the account-row transaction lock with memory writers. A live call whose summary is not
   written yet is suppressed durably when a memory is forgotten, and its temporary words are deleted. The whole unfinished summary is omitted; finalization and delayed writers cannot reactivate it. Forgetting also clears conversation capsules and advances their processed-message watermark, so old chat messages cannot recreate the deleted memory. New messages may create new memories
   (`api/services/voice/post-call.ts#forgetInPendingCalls`) (migration
   `db/migrations/0024_purge_forgotten_memories.sql` removed the ones earlier versions kept as `forgotten`). The manager is
@@ -282,13 +318,18 @@ Checked against the code; each one names where it lives.
    the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of
    `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).
 2. **Debt.** The Qdrant, quantized on-disk and in-memory vector stores exported by `api/services/ai-memory/index.ts` are
-   used only by tests, and embedding calls do not reach the AI cost ledger (the providers report no token counts; Google's
-   free tier does not bill them).
+   used only by tests. Embedding calls reach the AI cost ledger (`channel: "embedding"`) with an estimated input of one
+   token per three characters, because the providers report no count here; the backfill job's calls carry the same estimate.
 3. **Debt.** `runAIKernelShadow` in `api/services/ai-kernel/index.ts` has no caller.
 4. **Gap.** A breakdown, lookup or category total over a period with more than 10,000 entries reads only the newest
    10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark
    it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers
    of those rows do not. Only the period's totals are exact at any size.
+5. **Gap.** Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) still
+   searches and lists with its own queries rather than `recallMemory`, and nothing in the app yet closes a thread when
+   the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass).
+   A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no
+   profile field, so it is kept as a memory.
 
 ## Related systems
 - [Live voice assistant](voice-calls.md): uses the finance layer, memory and action runtime from a call.
@@ -299,7 +340,10 @@ Checked against the code; each one names where it lives.
 - [Server platform and data](platform.md): Redis, the settings cache and the storage classes of the chat tables.
 
 ### Atomic memory updates
-`api/services/ai-memory/slot-store.ts` locks the identity row for the user id/type during writes, deletion and account purge. A slotted fact carries an exact observation timestamp; older delayed facts do not replace newer ones, and replacement/insertion roll back together. Conversation memory processes stored message ids after a durable watermark in the conversation metadata, skips deleted conversations, and checks active memory again after asynchronous embedding work. `tests/voice-memory-slots.test.ts` exercises concurrency, rollback, deletion and delayed writes on migrated MySQL.
+`api/services/ai-memory/slot-store.ts` locks the identity row for the user id/type during writes, deletion and account purge. A slotted fact carries an exact observation timestamp; older delayed facts do not replace newer ones, and replacement/insertion roll back together. Conversation memory processes stored message ids after a durable watermark in the conversation metadata, skips deleted conversations, and checks active memory again after asynchronous embedding work. `tests/voice-memory-slots.test.ts` exercises concurrency, rollback, deletion and delayed writes on migrated MySQL, and `tests/memory-sections.test.ts` the sections, caps, profile routing, nightly pass, digests, purge and the brief.
+
+Embeddings of a memory or a question are recorded in the AI ledger (channel `embedding`) with an input estimated from the
+text's length (the provider reports no count here), so their cost shows next to the rest.
 
 
 Confirmed expense-create and recategorize actions now use the shared ledger writer. Create carries an action-scoped idempotency key and preserves place/date. Recategorization and undo apply rollup deltas, keep later unrelated fields, and restore financial nature from the prior snapshot. Finance transaction filters and facts use economic buckets, excluding internal movement from ordinary spending queries.

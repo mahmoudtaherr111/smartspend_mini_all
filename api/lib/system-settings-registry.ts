@@ -263,6 +263,26 @@ export const SETTINGS: SettingDef[] = [
   { key: "ai_embedding_dimensions_memory", default: "768" },
   { key: "ai_embedding_dimensions_deep", default: "1024" },
 
+  // ── AI memory sections (api/services/ai-memory/sections.ts, decision 0071) ──
+  // How many things each part of a user's memory keeps; past it the least useful leaves first. Episodes are the
+  // summaries of calls: the newest few stay whole, older ones are folded into one digest per month.
+  { key: "memory_cap_profile", default: "20" },
+  { key: "memory_cap_threads", default: "10" },
+  { key: "memory_cap_boundaries", default: "10" },
+  { key: "memory_cap_notes", default: "20" },
+  { key: "memory_episodes_detailed", default: "5" },
+  { key: "memory_episode_digests_max", default: "12" },
+  // The characters the call's opening memory brief may use (about 400 tokens of Arabic).
+  { key: "memory_brief_chars", default: "1600" },
+  // The nightly pass (api/services/ai-memory/consolidation.ts): expire, close, merge, fold, enforce, purge.
+  { key: "memory_consolidation_enabled", default: "true" },
+  // The Cairo hour (0-23) the pass runs in, and the most users and model calls one run may take.
+  { key: "memory_consolidation_hour", default: "3" },
+  { key: "memory_consolidation_max_users", default: "300" },
+  { key: "memory_digest_max_calls", default: "40" },
+  // Days a replaced, closed, expired or folded memory is kept before it is deleted for good.
+  { key: "memory_inactive_retention_days", default: "30" },
+
   // ── Misc ──
   // The model that reads every bank message (api/lib/capture/model-reader.ts, decision 0049). "false" stops
   // every call.

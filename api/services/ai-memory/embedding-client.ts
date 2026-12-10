@@ -4,6 +4,7 @@
  * user and text. When no provider answers, a deterministic local vector stands in and says so (`fallback`): it is
  * never stored, and it matches no stored vector because its model is its own.
  */
+import { recordAiLedger } from "../../lib/ai-ledger";
 import { embedTexts, type EmbeddingTask } from "../../lib/embedding-provider";
 import { getRedisClient } from "../../lib/redis-client";
 import { buildDeterministicFallbackEmbedding } from "../ai-cost-policy";
@@ -12,6 +13,8 @@ import type { EmbedTextInput, EmbedTextResult, EmbeddingConfig, EmbeddingDimensi
 
 export const FALLBACK_EMBEDDING_MODEL = "local-fallback";
 const CACHE_SECONDS = 60 * 60 * 24 * 14;
+/** Arabic runs about three characters to a token in Google's tokenizer; the estimate leans high, never low. */
+const EMBEDDING_CHARACTERS_PER_TOKEN = 3;
 
 function clampDimensions(value: EmbeddingDimensions | undefined, fallback: EmbeddingDimensions): EmbeddingDimensions {
   return value === 256 || value === 768 || value === 1024 ? value : fallback;
@@ -60,6 +63,21 @@ export class MemoryEmbeddingClient {
     const vector = batch?.vectors[0];
     if (!batch || !vector) return fallback(input, dimensions, "no_embedding_provider_answered");
     if (redis) await redis.setEx(cacheKey(batch.model, dimensions, input, task), CACHE_SECONDS, JSON.stringify(vector)).catch(() => undefined);
+    // A paid call for a user's memory goes in the AI ledger (a cache hit and a local stand-in cost nothing). The provider
+    // reports no token count here, so the input is estimated from its length and the row says so.
+    const userId = Number(input.userId);
+    if (input.userId !== undefined && input.userId !== "" && Number.isInteger(userId) && input.userType) {
+      void recordAiLedger({
+        userId,
+        userType: input.userType,
+        channel: "embedding",
+        providerSlug: batch.provider,
+        modelId: batch.model,
+        promptTokens: Math.ceil(batch.characters / EMBEDDING_CHARACTERS_PER_TOKEN),
+        completionTokens: 0,
+        metadata: { estimatedTokens: true, task, dimensions },
+      });
+    }
     return { vector, model: batch.model, dimensions, provider: batch.provider, cacheHit: false };
   }
 }

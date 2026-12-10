@@ -36,6 +36,25 @@ export {
   writeConversationMemory,
 } from "./memory-writer";
 export {
+  buildCallMemoryBrief,
+  markMemoryUsed,
+  recallMemory,
+  selectBrief,
+  type BriefItem,
+  type CallMemoryBrief,
+  type RecalledMemory,
+} from "./call-brief";
+export { enforceMemoryCaps, type CapsResult } from "./caps";
+export { runMemoryConsolidation, type ConsolidationTotals } from "./consolidation";
+export {
+  DEFAULT_MEMORY_LIMITS,
+  loadMemoryLimits,
+  MEMORY_SECTIONS,
+  sectionOf,
+  type MemoryLimits,
+  type MemorySection,
+} from "./sections";
+export {
   invalidateMemoryUserCache,
   resolveMemoryDataNeeds,
   retrieveMemoryContext,

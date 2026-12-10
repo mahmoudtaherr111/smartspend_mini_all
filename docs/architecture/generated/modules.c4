@@ -41,7 +41,7 @@ model {
     ai-memory = module 'AI memory' {
       description 'Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests.'
       metadata {
-        files '14'
+        files '21'
         paths 'api/services/ai-memory/**'
       }
     }

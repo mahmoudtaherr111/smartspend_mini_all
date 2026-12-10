@@ -18,6 +18,7 @@ const JOB: Record<string, string> = {
   "taxonomy-migration": "نقل الفئات القديمة",
   "memory-embedding-backfill": "ذاكرة المساعد",
   "voice-call-memory": "ملخص المكالمات",
+  "memory-consolidation": "تنظيم ذاكرة المساعد",
   "smart-activity-notifications": "إشعارات التذكير بالتسجيل",
   "monthly-report-generation": "التقرير الشهري",
   "monthly-behavior-snapshots": "صورة سلوك الشهر",
