@@ -23,8 +23,8 @@ A record explains why the code looks the way it does. What the code does today i
 | [0013](0013-caching-as-one-system.md) | A cache is correct by its key, not by being cleared; one inventory of every cache |
 | [0014](0014-migrations-build-the-schema.md) | The migrations build the schema: a guarded reconcile migration, `db:doctor`, and a CI check |
 | [0015](0015-roles-before-categories.md) | Every number and every word gets its role before anything is classified |
-| [0016](0016-voice-coach-profile.md) | The coach call: the live model reasons, the app computes and writes, behind a rollout |
-| [0017](0017-ultra-thinking-mode.md) | Ultra Thinking: a mode the user switches to, on the extended model at LOW, off until qualified |
+| [0016](0016-voice-coach-profile.md) | (Superseded by 0073) The coach call: the live model reasons, the app computes and writes, behind a rollout |
+| [0017](0017-ultra-thinking-mode.md) | (Superseded by 0073) Ultra Thinking: a mode the user switches to, on the extended model at LOW, off until qualified |
 | [0018](0018-voice-production-boundaries.md) | Durable consent, distributed call ownership, recovery, memory forgetting and measured capacity |
 | [0019](0019-verify-consent-speech-before-playback.md) | Complete draft previews and write receipts are verified before audio or captions are released |
 | [0020](0020-optional-english-interface.md) | Optional English UI mode with Arabic source of truth and data stability |
@@ -96,3 +96,4 @@ A record explains why the code looks the way it does. What the code does today i
 | [0070](0070-the-reading-always-says-its-quote-and-doubt.md) | The reading always says its quote and its doubt: `q` ("*" for the whole sentence) and `db` ("none") are required like the person, the prompt marks the required keys and its examples carry them, three examples added for doubts of meaning and family money |
 | [0071](0071-memory-sections-and-caps.md) | Memory has sections with caps: profile, threads, boundaries, call episodes folded into monthly digests, notes; three columns on `ai_memory_items`; caps enforced at every write, a nightly pass for what time does; payday and income belong to the profile; a character-budgeted brief and `recallMemory` for the call |
 | [0072](0072-market-data-service.md) | A market data service for the voice advisor: facts with a source and a time, grounded or computed or labelled reference, one shared cache, quotas and a budget before each model call, information only (FRA 57/2024) |
+| [0073](0073-voice-v3-advisor-on-gemini-4-live.md) | The voice call is one advisor on gemini-4-live at MINIMAL, deep thinking by an analyst per question, tool answers held until the line ends, plan limits and per-user exceptions from the admin, one key per workload |

@@ -1,6 +1,6 @@
 /**
- * A text model for the call's work outside the live session (the post-call summary, a price lookup): Google's REST API
- * with the same keys as the call (the second key when the first is refused) and the model an admin picked in system
+ * A text model for the call's work outside the live session (the post-call summary, memory digests): Google's REST API
+ * with the text-model key (`ai_api_key_3` first; another key only when one is refused, never on quota) and the model an admin picked in system
  * settings, then the other models of the shared chain when that one is overloaded or out of quota (Google answers 503
  * during demand spikes, 429 once a model's daily quota is spent) or too slow. It does not go through the AI gateway's
  * routes, which serve the chat and reports and fall back to per-plan defaults.
@@ -22,7 +22,7 @@ export interface TextModelAnswer {
 
 export interface TextModelRequest {
   /** The system setting that names the model, and the model when it is empty. */
-  modelSetting: "voice_memory_model" | "voice_price_model";
+  modelSetting: "voice_memory_model";
   defaultModel: string;
   system?: string;
   prompt: string;
@@ -37,15 +37,19 @@ export interface TextModelRequest {
   search?: boolean;
 }
 
-/** A refused key is worth trying the next one; any other failure is the request's own. */
-const KEY_REFUSED = new Set([401, 403, 429]);
+/**
+ * A refused key (401/403) is worth trying the next one. A quota answer (429) is not: limits are per Google project,
+ * and one workload is never spread over projects to get round a quota; the next model of the chain answers instead.
+ */
+const KEY_REFUSED = new Set([401, 403]);
 
 export async function askTextModel(request: TextModelRequest): Promise<TextModelAnswer> {
   const startedAt = Date.now();
   const settings = await getSystemSettings();
   // The chosen model, then the others of the shared chain (api/lib/model-mapper.ts#geminiFallbackChain).
   const models = geminiFallbackChain(settings[request.modelSetting] || request.defaultModel);
-  const keys = [settings.ai_api_key || env.GEMINI_API_KEY || "", settings.ai_api_key_2 || ""].filter(Boolean);
+  // The call's text-model workload runs on its own project's key first (see gateway/index.ts).
+  const keys = [...new Set([settings.ai_api_key_3, settings.ai_api_key_2, settings.ai_api_key || env.GEMINI_API_KEY].filter((key): key is string => Boolean(key)))];
   if (!keys.length) throw new Error("no_api_key");
 
   let failure: Error = new Error("no_answer");

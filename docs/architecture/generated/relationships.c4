@@ -688,6 +688,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ledger
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.market-data
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.voice -[imports]-> smartspend.shared.contracts

@@ -135,7 +135,7 @@ schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with eac
 (20:00), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
 from bank messages to commitments (every ten; see [money](money.md#commitments-hub-التزاماتي)), the known services' logos (04:23), the captured messages left for the model (every minute), the
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty), the memory embedding
-backfill (every twenty), the live calls' memory (every ten; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
+backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
 (05:00), and subscription expiry with renewal reminders (06:00). With crons on, boot also seeds the default
 notification templates and the capture catalog, and runs the cashflow cutover once.
@@ -196,7 +196,7 @@ Checked against the code; each one names where it lives.
    learns nothing, and there is no e-mail or chat channel yet.
 
 ## Voice capacity settings
-The settings registry defines `voice_standard_input_tpm`, `voice_standard_reserved_tpm`, `voice_ultra_input_tpm` and `voice_ultra_reserved_tpm`. Admission reads them through the shared settings accessor, combines them with per-model seat caps, and reserves 20% headroom. Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
+The settings registry defines `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats). Admission reads them through the shared settings accessor, combines them with `voice_max_concurrent_calls`, and reserves 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
 
 ## Market data settings
 The registry defines the `market_*` settings of the market data service (`api/services/market`, decision 0072): a

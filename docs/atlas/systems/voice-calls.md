@@ -13,6 +13,7 @@ Solid arrows: calls and uses. Thick arrows: writes a table. Dotted arrows: reads
 ```mermaid
 flowchart LR
   subgraph g_api["API, routes and jobs"]
+    job_voice_abandoned_calls["Job · voice-abandoned-calls"]
     job_voice_call_memory["Job · voice-call-memory"]
     router_voice["voice API · 11 procedures"]
     ws__api_voice_v2["WebSocket /api/voice/v2"]
@@ -46,6 +47,7 @@ flowchart LR
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
+  job_voice_abandoned_calls --> mod_voice
   job_voice_call_memory --> mod_voice
   mod_market_data --> ext_exchange_rates
   mod_market_data --> ext_gemini
@@ -53,6 +55,7 @@ flowchart LR
   mod_market_data --> sys_ai_platform
   mod_market_data --> sys_platform
   mod_voice --> ext_gemini
+  mod_voice --> mod_market_data
   mod_voice --> sys_ai_center
   mod_voice --> sys_ai_platform
   mod_voice --> sys_expense_capture
@@ -107,6 +110,7 @@ flowchart LR
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
 | `/api/voice/v2` | websocket | `api/boot.ts`, `api/server.ts` |
+| `voice-abandoned-calls` | job, `*/5 * * * *` | `api/boot.ts` |
 | `voice-call-memory` | job, `*/10 * * * *` | `api/boot.ts` |
 
 ## Data
@@ -153,8 +157,9 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>59 files and declarations</summary>
+<details><summary>60 files and declarations</summary>
 
+- `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
 - `api/boot.ts#ws:/api/voice/v2`
 - `api/server.ts#ws:/api/voice/v2`
@@ -191,7 +196,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/brain/tools/app-help.ts`
 - `api/services/voice/brain/tools/calculate.ts`
 - `api/services/voice/brain/tools/coach.ts`
-- `api/services/voice/brain/tools/market-price.ts`
+- `api/services/voice/brain/tools/market.ts`
 - `api/services/voice/brain/tools/memory.ts`
 - `api/services/voice/brain/tools/money-query.ts`
 - `api/services/voice/brain/tools/record.ts`

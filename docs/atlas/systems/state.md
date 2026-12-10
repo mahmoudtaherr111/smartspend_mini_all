@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 92 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 91 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -12,24 +12,24 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-10 c2dd743f | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-09 31453902 | 2026-12-09 31453902 | 9 | — | — | 8 | 2 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 c3739263 | behind the English page | 10 | — | — | 6 | 2 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-10 c3739263 | 2026-12-10 c3739263 | 6 | — | — | 3 | 2 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 c3739263 | behind the English page | 10 | — | — | 6 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-10 2080741a | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 2080741a | 2026-12-09 31453902 | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-10 2080741a | 2026-12-10 2080741a | 16 | **1** | — | 7 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 11 | — | 1 | 10 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-10 f337e74f | 2026-12-10 2080741a | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-11-25 1435873a | 2026-11-25 1435873a | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-10 2080741a | 2026-12-10 2080741a | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-09 ca865b7a | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-09 ca865b7a | 2026-12-09 ca865b7a | 12 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-10 c3739263 | behind the English page | 5 | — | — | 1 | 7 |
-| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-11-25 2778d740 | 2026-11-25 2778d740 | 10 | — | — | 3 | 1 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 5 | — | — | 1 | 7 |
+| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
 ## Where the risk is
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (92 issue(s))
+## What is waiting (91 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -69,12 +69,12 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
-- A call does not go on with the screen locked or the app in the background: the page keeps the microphone only in the foreground, and the call resumes if the app comes back within the hold (`src/lib/voice/call-connection.ts`). Keeping it alive needs native work in the Android and iOS shells.
-- The speech detector's thresholds (`src/lib/voice/speech-detector.ts`) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places.
-- Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`). Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping names are ambiguous, while linked progress counts fully paid due dates separately. Business reading and writing use an explicit scope and recheck the feature and ownership at confirmation; they are no longer a missing capability.
-- The opening context (CALL FACTS) cannot be changed during a session: after the records change the model is told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`).
+- The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places, nor has the native echo cancellation been heard on the owner's phones (`mobile/packages/smartspend_call_audio`).
+- Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`). Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping names are ambiguous, while linked progress counts fully paid due dates separately.
+- The opening context (CALL FACTS) is not refreshed during a session when the records change: the model is told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`). gemini-4-live takes `contextUpdate` (`GeminiLiveEngine#updateContext`, verified in the lab), and the call does not use it yet.
 - Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota), while the same request without the tool was answered. Until a key has grounding quota, the market service answers gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only (`api/services/market/grounded-model.ts`).
-- `market_price` and `voice_price_model` still serve the call; the market service is not yet called by a voice tool.
+- Expense writes and undo from a call leave no `ai_action_memory` row, so the chat cannot undo them (`api/services/voice/brain/tools/record.ts#execute`).
+- The analyst runs on Google's REST API only; an admin AI route for another provider is not read yet (`api/services/voice/analyst/gemini.ts`), only `voice_analyst_model` and the shared Gemini chain.
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).
@@ -139,15 +139,14 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (26)
+### Debt (25)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 - Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer teaches nothing new. The form asks for a word in that case only when the person opens it.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
-- **Bug (provider).** On `gemini-3.8-live-extended-thinking`, a tool call sometimes never reaches the app: the model says a line, stays IN_PROGRESS, then apologises for a "system error" with no `toolCall` message and no provider error. In matched probes the standard model called the tool in 26 of 26 attempts. On 2026-09-30 at LOW, 42 of 49 single-tool probe runs passed (86%, 95% interval 73–93%) against 26 of 26 for the standard model, the same with a minimal raw setup and with the app's; between the filler and the apology only ~62 text tokens reach the model's context, so the call is also absent in the minimal harness; its internal cause is not established (`api/services/voice/engine/gemini-live.ts`). `LostToolCallGuard` keeps the apology from the user and asks again. The rate varies with time: in one later batch of 20 the first call was lost in 13, the retries rescued 10 and 3 still failed. The extended model also takes about 4.6 seconds longer to call a tool and ~6× the tokens per turn. Ultra Thinking stays off until it is qualified.
-- An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel only); nothing can confirm it from the call.
+- An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel and after an app-procedure write only); nothing can confirm it from the call.
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - The Qdrant, quantized on-disk and in-memory vector stores exported by `api/services/ai-memory/index.ts` are used only by tests. Embedding calls reach the AI cost ledger (`channel: "embedding"`) with an estimated input of one token per three characters, because the providers report no count here; the backfill job's calls carry the same estimate.

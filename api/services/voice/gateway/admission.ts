@@ -3,7 +3,7 @@
  * requests per day; the Live pages publish no concurrency figure), so every server takes a seat from one shared pool
  * per model before a call starts, and the call holds its seat while it lives:
  *
- * - a pool per model, capped by the admin (`voice_max_concurrent_calls`, `voice_ultra_max_concurrent_calls`) from the
+ * - a pool per model, capped by the admin (`voice_max_concurrent_calls`) from the
  *   project's real limits; 0 means no cap;
  * - one live call per user (`voice_max_calls_per_user`), whichever device or server holds it;
  * - seats expire unless renewed (the call renews on its checkpoint), so a server that dies leaks nothing for long;

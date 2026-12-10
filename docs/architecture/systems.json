@@ -47,7 +47,7 @@
       "extraPaths": ["scripts/vite-voice.ts"],
       "routers": ["voice"],
       "websockets": ["/api/voice/v2"],
-      "jobs": ["voice-call-memory"]
+      "jobs": ["voice-call-memory", "voice-abandoned-calls"]
     },
     {
       "id": "ai-center",

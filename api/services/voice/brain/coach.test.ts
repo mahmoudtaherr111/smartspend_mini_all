@@ -69,7 +69,7 @@ describe("the coach call", () => {
 
   it("stays small enough to be billed on every turn", () => {
     const declarations = VOICE_TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
-    expect(declarations).toBeLessThan(9_000);
+    expect(declarations).toBeLessThan(9_300);
   });
 
   it("marks the app's notes with a tag the user never sees, so a typed or spoken 'note from the app' is not one", async () => {

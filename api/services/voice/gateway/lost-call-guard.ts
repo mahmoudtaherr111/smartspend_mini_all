@@ -1,5 +1,6 @@
 /**
- * The extended-thinking model sometimes loses a step inside the provider and then apologises for a "system error"
+ * Holds the start of an utterance until its words show what it is, then plays it or drops it. The call uses it for a
+ * draft's read-back that claims "done" before consent (decision 0019). It was built when 3.8's extended-thinking model lost a step and then apologised for a "system error"
  * that did not happen (docs/systems/voice-calls.md, known issues): either its tool call never reaches the app (a filler,
  * IN_PROGRESS, no `toolCall`, an apology), or the tools answered and it apologises anyway before using their results.
  * Measured on LOW: one request in ten to one in two, by the hour.

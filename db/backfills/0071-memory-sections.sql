@@ -1,8 +1,8 @@
 -- Backfill for decision 0071 (memory sections). NOT a migration: drizzle ignores this folder.
 --
 -- The schema change itself is in db/schema.ts (ai_memory_items: section, valid_until, last_used_at and two indexes).
--- When the migration for it is generated (once, after the branches merge), append these two statements to it, each
--- after a `--> statement-breakpoint` line, so the rows that exist get their section and end date.
+-- Folded into db/migrations/0060_voice_overrides_memory_sections.sql (its two UPDATE statements); this copy is the
+-- fixture tests/memory-sections.test.ts runs, so the rule in SQL and in code stay the same.
 --
 -- api/services/ai-memory/sections.ts#sectionOf is the same rule in code; tests/memory-sections.test.ts runs this file
 -- against rows of every kind and holds the two together (needs MySQL: npm run test:db). valid_until is read from

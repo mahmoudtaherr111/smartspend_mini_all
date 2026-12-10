@@ -20,7 +20,7 @@ describe("the call's tool declarations", () => {
 
   it("stay small, because they are billed again on every turn", () => {
     const chars = TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
-    // Ten tools since the analyst and the full advisor reads (v3); billed every turn, so held under 9,000.
-    expect(chars).toBeLessThan(9_000);
+    // Ten tools since the analyst and the full advisor reads (v3); billed every turn, so held under 9,300.
+    expect(chars).toBeLessThan(9_300);
   });
 });

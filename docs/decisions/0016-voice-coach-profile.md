@@ -1,7 +1,9 @@
 # 0016. The coach call: the live model reasons, the app computes and writes, behind a rollout
 
+> Superseded by [0073](0073-voice-v3-advisor-on-gemini-4-live.md) on 2026-12-10: every call is one advisor on gemini-4-live, and deep thinking is the analyst.
+
 - Status: accepted, implemented in `api/services/entitlements/voice.ts` (who gets it),
-  `api/services/voice/brain/coach-instructions.ts`, `api/services/voice/brain/tools/calculate.ts` and
+  coach-instructions.ts (removed in 0073), `api/services/voice/brain/tools/calculate.ts` and
   `COACH_TOOLS` in `api/services/voice/brain/index.ts`; the rollout is at 0 until the call passes its qualification.
 - Decided and recorded: 2026-09-29. Point 2 amended by [0017](0017-ultra-thinking-mode.md): the coach talks on the plan's
   model, and its model and level became the Ultra Thinking mode the user switches to.

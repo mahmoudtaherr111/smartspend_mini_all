@@ -1,20 +1,17 @@
 /**
- * The coach evaluation: each case of scripts/voice-eval/corpus.ts, on a fresh synthetic user, through the real call
- * (CallSession, the brain and its tools, the app's procedures) and the real Gemini Live model, typed turn by turn.
+ * The voice evaluation: each case of scripts/voice-eval/corpus.ts, on a fresh synthetic user, through the real call
+ * (CallSession, the brain and its tools, the analyst, the app's procedures) and the real gemini-4-live, typed turn by turn.
  *
- *   npx tsx scripts/voice-eval/run.ts --arms coach:high,coach:medium,coach:low --reps 2 --split tuning
- *   npx tsx scripts/voice-eval/run.ts --cases consent-accept,debts-both-ways --arms coach:high
- *   npx tsx scripts/voice-eval/run.ts --cases budget-lower --arms coach-live --reps 3 --raw-text
+ *   npx tsx scripts/voice-eval/run.ts --arms v3 --reps 2 --split tuning
+ *   npx tsx scripts/voice-eval/run.ts --cases consent-accept,debts-both-ways --arms v3,v3:low
  *
- * Arms: `ultra:<level>` (Ultra Thinking: the coach with its Ultra section on gemini-3.8-live-extended-thinking),
- * `coach:<level>` (the coach without it on the extended model), `coach-live` (the coach on gemini-3.8-live) or
- * `standard` (the standard call on gemini-3.8-live). For each case and repetition the arms run back to back in a shuffled
- * order, so provider load falls on all of them alike. Typed turns test understanding and tools, not the
- * microphone: no result here says anything about speech recognition or playback.
+ * Arms: `v3` (gemini-4-live at MINIMAL with the analyst: what users get), `v3:<low|medium|high>` (the session itself
+ * thinking, for comparison), `v3-noanalyst`. For each case and repetition the arms run back to back in a shuffled
+ * order, so provider load falls on all of them alike. Typed turns test understanding and tools, not the microphone.
  *
  * It writes only to a database whose name ends in `_eval` (from VOICE_EVAL_DATABASE_URL, or DATABASE_URL with the
- * database renamed) and Redis database 7. Every run, failed and timed out ones included, is kept under
- * `.agents/smart-coach-20260929/eval/<run>/`, which git ignores: the users are fabricated, and no key is written.
+ * database renamed) and Redis database 7. Every run is kept under `.agents/designs/2026-12-10-voice-v3/eval/<run>/`,
+ * which git ignores: the users are fabricated, and no key is written.
  */
 import * as dotenv from "dotenv";
 import { mkdirSync, writeFileSync } from "fs";
@@ -57,62 +54,29 @@ if (process.env.REDIS_URL) {
 
 interface Arm {
   id: string;
-  coach: boolean;
   model: string;
-  level: "low" | "medium" | "high";
-  /** Ultra Thinking: the coach's instructions with its Ultra section, on the extended model. */
-  mode?: "standard" | "ultra";
-  /** The shorter instruction candidate. */
-  variant?: "lean";
+  /** The live session's thinking level (v3 runs MINIMAL; the others are comparison arms). */
+  level: "minimal" | "low" | "medium" | "high";
+  /** The highest analysis level the arm's plan allows. */
+  analysis: "off" | "low" | "medium" | "high";
 }
 
+/**
+ * `v3` (gemini-4-live at MINIMAL with the analyst up to high: what users get), `v3:<level>` for the session at
+ * another thinking level, `v3-noanalyst` with deep analysis off.
+ */
 function parseArms(spec: string): Arm[] {
   return spec
     .split(",")
     .map((raw) => raw.trim())
     .filter(Boolean)
     .map((raw) => {
-      if (raw === "standard")
-        return {
-          id: raw,
-          coach: false,
-          model: "gemini-3.8-live",
-          level: "low" as const,
-        };
-      // The coach's instructions and tools on the standard Live model: a comparison arm, not a setting anyone gets.
-      if (raw === "coach-live")
-        return {
-          id: raw,
-          coach: true,
-          model: "gemini-3.8-live",
-          level: "low" as const,
-        };
-      if (raw === "coach-lean")
-        return {
-          id: raw,
-          coach: true,
-          model: "gemini-3.8-live",
-          level: "low" as const,
-          variant: "lean" as const,
-        };
+      if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const };
+      if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
       const [kind, level] = raw.split(":");
-      if (level !== "low" && level !== "medium" && level !== "high")
-        throw new Error(`unknown arm ${raw}`);
-      if (kind === "ultra")
-        return {
-          id: raw,
-          coach: true,
-          model: "gemini-3.8-live-extended-thinking",
-          level,
-          mode: "ultra" as const,
-        };
-      if (kind !== "coach") throw new Error(`unknown arm ${raw}`);
-      return {
-        id: raw,
-        coach: true,
-        model: "gemini-3.8-live-extended-thinking",
-        level,
-      };
+      if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
+        return { id: raw, model: "gemini-4-live", level, analysis: "high" as const };
+      throw new Error(`unknown arm ${raw}`);
     });
 }
 
@@ -143,7 +107,7 @@ function percentile(values: number[], fraction: number): number | null {
 }
 
 async function main(): Promise<void> {
-  const arms = parseArms(arg("arms", "coach:high"));
+  const arms = parseArms(arg("arms", "v3"));
   const reps = Math.max(1, Number(arg("reps", "1")));
   const split = arg("split", "tuning");
   if (!["tuning", "heldout", "all", "acceptance-v2"].includes(split)) throw new Error("unknown_split");
@@ -208,7 +172,7 @@ async function main(): Promise<void> {
   const app = appCallsModule.createVoiceAppCalls(routerModule.appRouter);
 
   const runId = new Date().toISOString().replace(/[:.]/g, "-");
-  const dir = join(".agents", "smart-coach-20260929", "eval", runId);
+  const dir = join(".agents", "designs", "2026-12-10-voice-v3", "eval", runId);
   mkdirSync(dir, { recursive: true });
   // Record revision and a content fingerprint without storing source, secrets,
   // environment values or provider keys. The same fingerprint is checked at end.
@@ -376,21 +340,13 @@ async function main(): Promise<void> {
       identity,
       {
         model: arm.model,
-        voiceName: "Kore",
+        voiceName: "ar-eg-csagent-2",
         thinkingLevel: arm.level,
-        coach: arm.coach,
+        languageCode: "ar-EG",
+        analysis: { maxLevel: arm.analysis, perCall: 10 },
         maxSeconds: 900,
         costBudgetUsd: null,
         client: "web",
-        mode: arm.mode ?? "standard",
-        instructionVariant: arm.variant,
-        modes:
-          arm.mode === "ultra"
-            ? {
-                standard: { model: "gemini-3.8-live", thinkingLevel: "low" },
-                ultra: { model: arm.model, thinkingLevel: arm.level },
-              }
-            : undefined,
       },
       {
         createEngine: () => {

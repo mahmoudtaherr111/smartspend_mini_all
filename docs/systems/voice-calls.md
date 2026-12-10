@@ -1,34 +1,44 @@
 # Live voice assistant
 
-The live voice call: the app streams the user's voice over a WebSocket, the server bridges it to the Gemini Live
-API with a short financial context and a set of tools, streams the assistant's voice back, enforces the plan's call
-minutes, and keeps what the call should remember. It is open from Home and the AI Center to every user whose plan
-has calls; the first call (`/api/voice/live`) was removed on 2026-09-25.
+The live voice call (v3, decision 0073): the phone streams the user's voice over a WebSocket, the server bridges it to
+gemini-4-live with a short financial context and the advisor's tools, streams the assistant's Egyptian voice back,
+enforces the plan's limits, and keeps what the call should remember. Every caller gets one advisor: money in this
+app, answered at the depth each request needs, with deep thinking done by the analyst. The parked website's call was
+removed on 2026-12-10; the Flutter app is the only client.
 
 - Facts generated from the code, with diagrams: [docs/atlas/systems/voice-calls.md](../atlas/systems/voice-calls.md)
 - The same story for readers who do not read code: [docs/ar/systems/voice-calls.md](../ar/systems/voice-calls.md)
-- Folder rules while editing: `api/AGENTS.md`, `src/AGENTS.md`
+- Folder rules while editing: `api/AGENTS.md`, `mobile/AGENTS.md`
+- The lab behind the design: `scripts/voice-lab/g4-probe.ts` (what gemini-4-live accepts and how it behaves) and
+  `scripts/voice-lab/list-voices.ts` (Google's Egyptian voices)
 
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |
-| App side | `src/lib/voice/`, `src/components/voice/` | One call for the whole app: capture with speech detection, playback, the socket client, the call screen and its ways in |
-| Server side | `api/voice-router.ts`, `api/services/voice/`, `api/services/entitlements/voice.ts` | Who may call, the ticket, the `/api/voice/v2` socket, the Gemini Live engine, the brain and its tools |
-| Admin | `admin/src/pages/plans/VoiceCall.tsx`, `voice.adminStats` | Kill switch, models, cost caps, the calls dashboard |
-| Market data | `api/services/market/`, `contracts/market.ts`, `admin/src/pages/plans/MarketData.tsx` | Gold, currencies, certificates and Exchange quotes and an in-domain search, each fact with its page and time (decision 0072); not yet wired into a voice tool |
+| App side | `mobile/app/lib/src/features/ai/voice/`, `mobile/packages/smartspend_call_audio/` | The call in the Flutter app: native full-duplex audio with echo cancellation, speech detection, the socket client with resume, the call screen |
+| Server side | `api/voice-router.ts`, `api/services/voice/`, `api/services/entitlements/voice.ts` | Who may call, the ticket, the `/api/voice/v2` socket, the gemini-4-live engine, the brain and its tools |
+| The analyst | `api/services/voice/analyst/` | Deep thinking for one question at a time, on a text model with function calling |
+| Admin | `admin/src/pages/plans/VoiceCall.tsx`, `admin/src/pages/plans/voice/` | Kill switch, models, voices, per-plan limits, per-user exceptions, every call's cost and the totals |
+| Market data | `api/services/market/`, `contracts/market.ts`, `admin/src/pages/plans/MarketData.tsx` | Gold, currencies, certificates and Exchange quotes and an in-domain search, each fact with its page and time (decision 0072), used through the `market` tool |
 
 ## The call
 
 ### Who may call
-`api/services/entitlements/voice.ts#getVoiceEntitlements` returns one typed object: whether the plan may call
-(`voice_call_enabled_<plan>`), minutes a month (`voice_call_limit_<plan>`), seconds a call
-(`voice_call_duration_<plan>`), the model (`voice_v2_model_<plan>`, else `voice_v2_model`, default
-`gemini-3.8-live`), the thinking level for the extended-thinking model, a daily provider-cost cap in USD
-(`voice_daily_cost_cap_usd_<plan>`), whether the user gets [the coach call](#the-coach-call) (`coach`), and
-[Ultra Thinking](#ultra-thinking) (`ultra`: its model and level, or null when not offered);
-`voice_v2_kill_switch` stops every call and hides the ways in. Usage is the
-Cairo month's `voice_calls.billed_seconds` plus any `voice_usage` rows (source `gemini_voice_call`) the removed
-first call wrote that month, never dictation seconds.
+`api/services/entitlements/voice.ts#getVoiceEntitlements` returns one typed object, every limit the admin's per plan
+(`free`, `pro`, `ultra`): whether the plan may call (`voice_call_enabled_<plan>`, only an explicit `true`), minutes a
+month (`voice_call_limit_<plan>`), seconds a call (`voice_call_duration_<plan>`), calls a day
+(`voice_calls_per_day_<plan>`), daily and monthly provider-cost caps in USD (`voice_daily_cost_cap_usd_<plan>`,
+`voice_monthly_cost_cap_usd_<plan>`), tokens a month (`voice_monthly_token_cap_<plan>`), the analyst's highest level
+and how many analyses a call may run (`voice_analysis_max_level_<plan>`, `voice_analyses_per_call_<plan>`), searches a
+day (`voice_searches_per_day_<plan>`), the model (`voice_model_<plan>`, else `voice_model`, default `gemini-4-live`), the
+session's thinking level (`voice_session_thinking`, `minimal`), the speech language (`voice_language_code`, `ar-EG`),
+the voices offered (`voice_voices`, Google's Egyptian voice ids, the first the default), the words speech recognition
+should expect (`voice_vocabulary`) and the silence fallback (`voice_silence_ms`). The admin's exception for one user
+(`voice_user_overrides`: forced on or off, extra minutes this month, and any cap of its own) replaces the plan's values.
+`voice_kill_switch` stops every call, live ones included, and hides the ways in. Usage is the Cairo month's
+`voice_calls` (seconds, cost, tokens) and the Cairo day's calls and cost, plus any `voice_usage` rows (source
+`gemini_voice_call`) the retired first call wrote; never dictation seconds. The call's money budget is the smallest
+amount left under the day's and the month's caps.
 
 ### One call, step by step
 1. `voice.startCall` (`api/voice-router.ts`, `api/services/voice/gateway/start-call.ts#startVoiceCall`) checks the
@@ -36,9 +46,10 @@ first call wrote that month, never dictation seconds.
    call state; closes the user's calls a crashed server left open (`closeAbandonedCalls`); takes a seat for the call
    (`api/services/voice/gateway/admission.ts#admitCall`); writes the `voice_calls` row; and returns a ticket that opens
    one call within 60 seconds. Google's limits are per project and per model, so the seats are one pool per model
-   across all servers, capped by `voice_max_concurrent_calls` (standard model) and `voice_ultra_max_concurrent_calls`
-   (extended-thinking model), plus `voice_max_calls_per_user` live calls per user (the id and type together); 0 means
-   no cap. Seats live in Redis (a Lua step each), expire after 60 seconds unless the call renews them at its
+   across all servers: `voice_standard_input_tpm` × 0.8 ÷ `voice_standard_reserved_tpm` (2 seats with the defaults
+   65,000 and 20,000), never more than `voice_max_concurrent_calls`, plus `voice_max_calls_per_user` live calls per user
+   (the id and type together); 0 means no cap. When the user's other call is still `starting` or `reconnecting` on
+   another device, it is ended (`device_switched`) and its server told through a tombstone; a call that is live is not. Seats live in Redis (a Lua step each), expire after 60 seconds unless the call renews them at its
    checkpoints, and go back when the call ends. An explicit quota refusal from Google trips a breaker for that model:
    new calls on it wait a minute, doubling with each trip in the hour up to thirty minutes, while live calls keep their
    seats. A full pool, a second call of the same user and a paused model each get their own Egyptian message. `voice.eligibility` tells the app
@@ -61,30 +72,36 @@ first call wrote that month, never dictation seconds.
    out), and the next of the Home card's profile questions (`contracts/profile-fields.ts`: income, payday, work) the app has no answer
    to, from `api/services/voice/brain/profile-questions.ts`, unless the app asked one in the last day; offering one
    starts that day's pause, `user_profiles.last_asked_at`, which the Home card shares; the row is created if missing), the instructions
-   (`api/services/voice/brain/instructions.ts`, kept short because they are billed every turn) and nine tools. It connects the engine
-   (`api/services/voice/engine/gemini-live.ts#GeminiLiveEngine`): input and output transcription on, session
-   resumption, a context window of 16k tokens trimmed to 8k, tools NON_BLOCKING, the key in a header, and the second
-   key when the first cannot open a session — except for a quota refusal (a close reason or error naming quota or
-   RESOURCE_EXHAUSTED, or HTTP 429), which is never retried on another key: limits are per project, and spreading one
-   workload over projects to get round a quota is not the app's to do — and Google's own end-of-turn detection set to
-   wait a full second. Then it
-   sends `ready` (with a resume token, the mode and whether Ultra Thinking is offered) and an opening note that makes
-   the model greet without numbers. A fresh session that continues a call (a switch of mode) is given the call's last
-   lines first as history (`EngineSetup#history`), which the model does not answer.
+   (`api/services/voice/brain/instructions.ts`: the advisor, see [the advisor and the analyst](#the-advisor-and-the-analyst))
+   and ten tools. It connects the engine (`api/services/voice/engine/gemini-live.ts#GeminiLiveEngine`): gemini-4-live
+   with the session's thinking level (`MINIMAL`), the chosen Egyptian voice and `languageCode` `ar-EG`, input
+   transcription with the admin's vocabulary and output transcription, session resumption, a context window of 16k
+   tokens trimmed to 8k, tools NON_BLOCKING, Google's end-of-turn fallback at 700 ms with 200 ms of prefix (the app's
+   own `speech_end` comes first), the key in a header, and the second key when the first cannot open a session — except
+   for a quota refusal (a close reason or error naming quota or RESOURCE_EXHAUSTED, or HTTP 429), which is never retried
+   on another key: limits are per project, and spreading one workload over projects to get round a quota is not the
+   app's to do. Live's own Google Search is not enabled: searches go through the `market` tool, where the domain
+   policy, the quotas and the cache hold. Then it sends `ready` (with a resume token) and an opening note that makes
+   the model greet without numbers. A fresh session that continues a call (a resume handle Google no longer knows) is
+   given the call's last lines first as history, as ordinary turns without `turnComplete` on gemini-4-live
+   (`EngineSetup#history`), which the model does not answer.
 4. The app sends 16 kHz PCM only while the user speaks and `speech_end` when they stop, which the engine turns into
    `audioStreamEnd` so the model answers without waiting for silence. The model's 24 kHz audio, live captions,
    the state (listening, thinking, speaking, awaiting confirmation) and cards come back. Captions are shown, never
    stored. The state follows the work, not a timer: from a tool call it stays "thinking" while any tool of the call
-   runs, and once the last answer is in the standard model has 8 seconds to start speaking; the extended model is never nudged while it reports IN_PROGRESS (its 16-second check waits for that state to end);
-   a model still silent then is told once per request to give the answer now (`CallBrain#replyNudge`), and only a second
-   silence sends the screen back to listening; each silence is a `no_reply_after_tool` incident. The extended-thinking model reports its
-   task apart from its speech (`interactionStatus`): the engine turns IN_PROGRESS into `working` and IDLE into `idle`,
-   so a spoken filler line ends in "thinking", and only IDLE returns to "listening"; `turn_complete` says whether the
-   utterance ended while the model is still IN_PROGRESS. Each tool answer goes back to the
-   model the moment it is ready (`CallSession#runTools`), after verifying shared call ownership, never held behind a slower one. A read whose user spoke again
+   runs, and once the last answer is in a MINIMAL session has 8 seconds to start speaking (a thinking session is never
+   nudged while it reports IN_PROGRESS); a model still silent then is told once per request to give the answer now
+   (`CallBrain#replyNudge`), and only a second silence sends the screen back to listening; each silence is a
+   `no_reply_after_tool` incident. A session above MINIMAL reports its task apart from its speech
+   (`interactionStatus`): the engine turns IN_PROGRESS into `working` and IDLE into `idle`, so a spoken filler line ends
+   in "thinking", and only IDLE returns to "listening". Each tool answer goes back to the model as soon as it is ready
+   (`CallSession#runTools`), never held behind a slower one, with one exception: while the model is still saying its
+   line before the tool ("ثواني أراجعلك…"), the answer waits until that line ends (`CallSession#flushHeldResults`).
+   Measured on gemini-4-live (2026-12-10): an answer sent mid-line was taken in silently in 5 of 6 tries and the number
+   never said; held until the line ended, it was said in 6 of 6. A read whose user spoke again
    while it ran carries `earlier_request` ("this answers the request before the user's latest words"): without it both
    Live models took a balance read as the answer to the question that replaced it. The state carries what the call is waiting on
-   (`VoiceWaitDetail`: records, a report, memory, a calculation, a price, the guide, a draft), named by
+   (`VoiceWaitDetail`: records, a report, memory, a calculation, a deep analysis, a market lookup, the guide, a draft), named by
    `waitDetail` in the brain from the tools called, so the screen can say "بيراجع حساباتك…" or "بيجيب السعر…".
    Each tool call is logged with its name, how long it took, whether it answered and a refusal's short code
    (`voice.tool`), never its arguments or its answer. A tool that outlasts 12 seconds is stopped and answers an error,
@@ -95,67 +112,53 @@ first call wrote that month, never dictation seconds.
    only a correction of what is being said (a wrong number, "done" before consent) interrupts at once.
 5. A dropped app does not end the call: the engine is closed with its resumption handle kept, the state goes to
    Redis, and for 45 seconds a `hello` with the resume token continues the call on any server, which reconnects the
-   engine on the handle (or a fresh session with the last turns in its note). A server that lost a call to another
-   does not end it. A GoAway from Google moves the engine to a new connection on its own, after any tool answer
-   still owed on the old one.
-6. The call ends on the user's `end`, the time limit (a warning a minute before, and 30 seconds more when a draft
-   waits for an answer), the daily cost cap, 150 seconds of silence, the provider, or the network. The final row is
+   engine on the handle (or a fresh session with the last turns as history). The app coming back while this server
+   still runs the call (a network switch it noticed first) bills the time so far and closes the old provider session
+   before the new one opens, so it neither leaks nor resets the meter. A stored state older than the hold plus a
+   minute is not resumed, whatever Redis still keeps. A server that lost a call to another, or finds it ended there
+   (a tombstone), lets it go without finalizing it; a store it cannot read is asked again three times, five seconds
+   apart. A Redis that cannot be reached does not end the call: the call keeps going and ends with a notice only when
+   the store stays down for four checkpoints (about a minute). A GoAway from Google moves the engine to a new
+   connection on its own, after any tool answer still owed on the old one; what the call sends meanwhile (the end of a
+   turn, typed words, notes) waits for the new connection.
+6. The call ends on the user's `end`, the time limit (a warning a minute before, or a quarter of a short call and at
+   least 15 seconds, and 30 seconds more when a draft waits for an answer), the money budget, 150 seconds of silence,
+   the kill switch, the provider, or the network. Typed lines are limited to 30 a minute (each is a billed model turn). The final row is
    written, the words go to Redis for an hour for the post-call summary and are never written to MySQL, and the app
    gets the end card: what was done, what was not. Then the words are summarized into the AI memory
    ([after the call](#after-the-call)).
 
-### The coach call
-A second profile of the same call, for the users the admin chooses: those on `voice_coach_allowlist` ("local:12,
-oauth:7", the account type and id together) and the share `voice_coach_rollout_percent` of the others, placed by a
-stable hash of the user (`api/services/entitlements/voice.ts#coachBucket`), so raising the percent keeps everyone who
-had it. Nobody gets it by default. A coach call talks on the plan's model like any other call; the ticket and the
-call's state carry `coach`.
+### The advisor and the analyst
+Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`), built from the rules the
+coach had proved: understand the need behind everyday words, keep the thread, one question that changes the advice,
+the meanings not to mix (income and balance, left this month and available today, capacity and savings), consent
+before any write. It adds:
+- **Scope:** money in this app. A greeting is welcome; any other topic gets one friendly sentence and a turn back to
+  the user's money. No medical, legal or religious rulings.
+- **How deep to go,** by what a request needs, never by its wording: nothing to read (answer at once); one figure or
+  fact (one tool); something to record or change (a draft, read back, then consent); anything that needs several
+  figures, arithmetic in more than one step, a comparison with its reasons, a plan, a what-if, an affordability
+  judgement or an investment question (`analyze`).
+- **Markets and investing:** prices only from `market` with their source and time; projections at today's price and
+  said so; no predictions; information and calculations on the user's own money, comparisons for their goal, never a
+  pick of a stock, fund or certificate (FRA decree 57/2024).
 
-Its brain (`createCallBrain` with `coach`) has its own instructions
-(`api/services/voice/brain/coach-instructions.ts#buildCoachInstruction`: understand the need behind everyday
-words, keep the thread, one question that changes the advice, the coaching path from goal to one agreed step, the
-meanings not to mix — income and balance, left this month and available today, capacity and savings — and the
-consent rules) and its own tools (`COACH_TOOLS`): no `think`, and `calculate` for every sum. A shorter candidate of
-the same rules (`buildCoachInstruction` with `variant: "lean"`, about half the length) exists for evaluation only:
-the whole context is re-read on every model step, so the instruction's length is the call's main cost and quota driver;
-it is chosen by `CallOptions#instructionVariant`, which nothing sets for users. The facts in its opening
-context and in every tool answer carry a ref ("f12") that `calculate` takes.
+The voice gender comes from the chosen voice (`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic
+voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 10,000
+characters: the owner chose accuracy over a compact prompt, and the tests hold it under 11,000.
 
-The coach also follows up (`api/services/voice/brain/tools/coach.ts`, on the services of
-[commitments and plans](money.md#commitments-and-plans)): its `money_query` (`moneyQueryCoach`) adds `commitments`
-(what is due and free until payday, expected income apart, every unknown named) and `plan` (the accepted plan, each
-spending step's daily figure since it was agreed against its target, and the days with nothing recorded, said as
-possibly unrecorded rather than kept); its `change_draft` (`changeDraftCoachTool`) adds `plan_save`, `step_done`,
-`reminder_set` (a future day and hour on Cairo's clock), `reminder_cancel`, `commitment_add` (no date unless the user
-gave one; money owed on a date, "لازم أرجع لخالد التمنمية يوم 15", is offered here as kind `debt`, once, rather
-than kept as a memory; an incomplete one is refused with the fields to send, one date with no repetition being
-`once`, so the model asks the user only what they never said; contact linking uses `contact_id` or `contact_name` via `resolveCashflowContact`; saved under the draft's key `vc:<call>:<draft>`, so one draft is one commitment however often it is confirmed), `commitment_paid`, and
-`budget_update` (a budget's new monthly limit, an amount the user said, or pausing and resuming it, through
-`budget.update`; `money_query budgets` gives each budget's id and lists paused ones apart; in a coach call a
-`budget_create` for a category that already has a budget, or one whose words could not be read while budgets exist, is
-refused with those budgets and their ids so the change goes through `budget_update` instead of adding a second one; the coach drafts such a change only when
-asked for it, and answers a "لو عملت…؟" question without a draft). They are drafts of kind `coach` behind the same gate; an amount in one must be a fact
-the call read or computed or a number the user said, and a plan keeps the facts it was agreed on. The standard call
-refuses both reads and drafts (`ToolContext#coach`).
-
-### Ultra Thinking
-"تفكير أعمق" is a mode a coach user can switch the call into from the call screen, where the admin enabled it for the
-plan (`voice_ultra_enabled_<plan>`, off by default). It runs the coach on `voice_coach_model` (default
-`gemini-3.8-live-extended-thinking`) at `voice_coach_thinking_level` (default `low`: the level being qualified, see
-decision 0017) with an Ultra section in the instructions: read everything that bears on the question first, work out
-two or three options with `calculate`, then speak a short recommendation and offer the details. In the standard mode
-the coach may suggest the switch once for a question that needs a full plan. The mode is the product's, not Google's
-tier and not the admin role.
-
-`voice.startCall` takes the mode the app asks for (the one the user chose last) and starts in it only when it is
-offered; the ticket carries both modes' models (`TicketPayload#modes`). A switch during the call
-(`{type:"mode"}` from the app, `CallSession#switchMode`) refuses while a tool, unresolved write or pending confirmation exists, takes a seat in the new
-model's pool (a quota pause refuses it), closes the provider session and opens a fresh one on the new model with the
-call's last lines as history (`historyConfig.initialHistoryInClientContent`, at most 16 lines and 6,000 characters),
-then a note makes the model continue without greeting. Drafts, facts, consent and the meter are the server's and carry
-over; the old model's seat goes back. If the new model cannot connect, the call reconnects the mode it was in and
-says so ("مقدرتش أشغّل التفكير الأعمق دلوقتي، فكملنا عادي") — the model never changes silently. The app hears
-`mode` messages (`switching`, `active`, `refused` with why), and `ready` says the mode and whether Ultra is offered.
+`analyze` (`api/services/voice/brain/tools/analyze.ts`) hands the question to the analyst
+(`api/services/voice/analyst/index.ts#runAnalysis`): a text model (`voice_analyst_model`, default
+`gemini-3.8-flash`, then the shared chain) through Google's REST `generateContent` with native function calling and a
+thinking level, on the text-model key (`ai_api_key_3` first; another key only when one is refused, never on quota).
+The level is the depth the live model asked for (`quick`, `normal`, `deep` → low, medium, high), never above the
+plan's; each level has hard limits (4, 6 and 9 steps; 6, 10 and 16 seconds); the last step is made without tools so the
+model writes its answer. It reads and computes with the call's own read-only tools: `money_query`, `calculate`,
+`market` and memory search, so every figure it uses lands in the call's fact ledger. Its answer is a strict JSON shape
+(the answer to say, up to three options, assumptions, the one missing fact, an offer); any sentence carrying a money
+figure that the ledger does not hold and the user did not say is dropped before the live model sees it. A plan's
+analyses per call are counted in the brain's state. Each analysis is one row in the AI ledger (channel
+`voice_analyst`), and its cost joins the call's.
 
 ### The tools
 | Tool | What it does |
@@ -170,17 +173,17 @@ spent at a shop over the whole period), where the money went, a comparison with 
 never said while every amount the model understood is one they did: the model misquoted them, so it is sent back to
 resend their own words instead of asking the user (`needs: "user_words"`). Each item keeps what the parser found beyond its category, through the same helpers as the expense form (`contracts/expense-save.ts`): a refund's direction (saved negative in its category, and shown as "مرتجع"), a loan's or gam3eya's way, the person beside a purpose. A draft mixing kinds (spending and a refund) has no single total. With a `clarification_id` it finishes an entry left waiting: the words the user first typed, read from the database, with their answer in brackets, joined as `expense.answerClarification` joins them; the numbers of those first words count as heard from the user. If the question asks for a fresh statement, only the answer is parsed and the original words do not supply amounts. The entry is closed only when the draft is confirmed |
 | `change_draft` | Drafts a goal, budget, wallet, profile detail (never age or gender) or recategorization through the action runtime, or undoing what this call recorded. The runtime's pending action is created with the draft, so every confirmation runs that one id; cancelling the draft cancels it |
-| `confirm` / `cancel` | Executes or drops a draft through the gate below; an executed write marks every figure read before it out of date and tells the model so (`records_changed`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice; an action runs through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
-| `memory` | Searches the AI memory, remembers what the user asks it to (never age or gender; a fact with an amount is kept as a note the tool tells the model counts nowhere and must not be called recorded, and in the coach it points to `commitment_add`), deletes a memory by id when asked to forget it (and hands its text to the post-call summary to leave out, see [after the call](#after-the-call)), lists what the app knows when asked ("إنت عارف عني إيه": job, payday, income, goal, monthly debt payment, the eight latest memories, and the screen where they can be seen and deleted), and saves the answer to the call's profile question, or its refusal, through `profile.submitOnboardingAnswer` once the answer fits the question's type |
-| `app_help` | Steps from the site guide, with a card that opens the screen where that is certain (`ROUTES` in `api/services/voice/brain/tools/app-help.ts`: cards and wallets at `/wallets`, the plan at `/plan`), or says the guide has nothing, with what the call can and cannot do: the coach can keep plans, in-app reminders and commitments, the standard call cannot, and neither sends anything outside the app |
-| `calculate` | The coach call's arithmetic (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. Nothing is written when a step fails |
-| `think` | The standard call only. Hard questions go to a text model through `executeAiGateway` with the user's numbers: `voice_think_model` (default `gemini-3.5-flash-lite`, fast because the caller is waiting), then the next model of the chain after 5 seconds, and 9 seconds in all. Numbers it returns survive only if they come from the data, from the user, or one step of arithmetic on them (a product only with a count on one side); a verdict, alternative or missing fact carrying any other amount is dropped whole. This is a plausibility screen, not a check of meaning |
-| `market_price` | Gold or currency prices in Egypt from a text model with Google Search (`voice_price_model`, default `gemini-3.5-flash-lite`, through `askTextModel` with the same 5- and 9-second limits and the chain's other models), within sane bounds, cached 30 minutes for everyone. A price counts only when Google Search grounded it on a page: its source is that page (and its address, linked on the card), never a name the model wrote, and its time is when it was looked up on Cairo's clock; ungrounded, the call says it has no price |
+| `confirm` / `cancel` | Executes or drops a draft through the gate below; an executed write marks every figure read before it out of date and tells the model so (`records_changed`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice; a budget or a wallet is written by its screen's own procedure (`budget.create`, `wallet.createWallet`, `wallet.updateWallet`, with their ownership, limits and ledger lock) and the runtime's pending row closed; a commitment with a date goes through `commitments.create` (plan feature, active limit, filing); other actions run through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
+| `memory` | Searches the AI memory, remembers what the user asks it to (never age or gender; a fact with an amount is kept as a note the tool tells the model counts nowhere and must not be called recorded, and it points to `commitment_add`), deletes a memory by id when asked to forget it (and hands its text to the post-call summary to leave out, see [after the call](#after-the-call)), lists what the app knows when asked ("إنت عارف عني إيه": job, payday, income, goal, monthly debt payment, the eight latest memories, and the screen where they can be seen and deleted), and saves the answer to the call's profile question, or its refusal, through `profile.submitOnboardingAnswer` once the answer fits the question's type |
+| `app_help` | Steps from the site guide, with a card that opens the screen where that is certain (`ROUTES` in `api/services/voice/brain/tools/app-help.ts`: cards and wallets at `/wallets`, the plan at `/plan`), or says the guide has nothing, with what the call can and cannot do: it can keep plans, in-app reminders and commitments, and it sends nothing outside the app |
+| `calculate` | Every sum of the call and of the analyst (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. Nothing is written when a step fails |
+| `analyze` | Deep thinking on one question by the analyst ([the advisor and the analyst](#the-advisor-and-the-analyst)): the full question and a depth (`quick`, `normal`, `deep`), within the plan's level and count. Its answer, options, assumptions and missing fact come back grounded in the call's facts; the model says one short line first because it takes a few seconds |
+| `market` | Gold, currencies, bank certificates and deposits, and the Egyptian Exchange through the market service (`api/services/voice/brain/tools/market.ts`, [market data service](#market-data-service)), or `kind: search` for another money fact from outside the app that changes over time. Every figure enters the fact ledger with its source, time and basis (grounded, computed, reference, admin table); information only, never a pick or a forecast |
 
 ### Market data service
 `api/services/market/` is the service the voice server is to call for prices, rates and published facts about Egyptian
-finance (decision 0072); `market_price` above is the older tool it replaces and nothing in the call uses the service
-yet. `getMarketQuote({ kind: "gold" | "fx" | "certificates" | "egx", asset?, bank?, symbol? }, ctx)` returns facts, each
+finance (decision 0072), called by the `market` tool and by the analyst; it replaced `market_price` and
+`voice_price_model`. `getMarketQuote({ kind: "gold" | "fx" | "certificates" | "egx", asset?, bank?, symbol? }, ctx)` returns facts, each
 with `source {name, url}`, `asOf` and `asOfDisplay` (Cairo), `stale` and a `basis` (`grounded`, `computed`, `reference`
 or `admin_table`), plus `notes` for the caller to say, `degraded`, `fromCache` and `costUsd` to add to the call's cost.
 `searchFinance(question, ctx)` answers an in-domain question from an allowlist of Egyptian finance sites. Failures are
@@ -283,15 +286,6 @@ counts as theirs. Piasters are the fraction of the
   (`CallBrain#appNote`, "ملاحظة من التطبيق #a1b2c3"), which the instructions name as the only sign of a note from the
   app; the mark is never sent to the app or spoken, so words the user types or says claiming to be from the app are
   taken as theirs.
-- **A lost step.** On the extended-thinking model, `api/services/voice/gateway/lost-call-guard.ts#LostToolCallGuard`:
-  every utterance that continues a task (it starts after an utterance ended IN_PROGRESS, or after a dropped apology)
-  has its audio and words held for up to 0.9 seconds (or until 28 characters show what it is); a request's first
-  utterance is never held. If they claim a failure while no tool of the request failed
-  (`api/services/voice/brain/claims.ts#claimsFailure`), they are dropped unheard and unshown, a `lost_tool_call`
-  incident is recorded (with whether tools had answered), and a note asks the model to call the tool again (none was
-  called) or to answer from the results it has (they came back), without apologising; after two retries in one request
-  the note asks it to say plainly that it cannot reach that information in this call. Only the first suppressed text chunk triggers recovery; later chunks are suppressed without another note. The final inability answer is allowed. Transcript-first and audio-first continuations both enter the bounded hold. Anything else held is released
-  at once, in order. The standard model is never held.
 - **Claiming a failure.** `api/services/voice/brain/claims.ts#FailureClaimCheck`: a reply that says something broke
   ("حصل عطل", "مشكلة في النظام", "مش قادر أوصل") while no tool of the user's latest request failed is a
   `failure_claim_without_tool` incident (with how many tools that request called); twice a call, a note tells the
@@ -307,11 +301,11 @@ counts as theirs. Piasters are the fraction of the
   `done_claim_before_confirm` incident records that it happened and whether it was corrected.
   An undo draft is left out, because it speaks of what was recorded before.
 - **Cost.** `api/services/voice/gateway/pricing.ts` prices the provider's token counts (Google's published Live
-  rates) and the text models the tools ask (`textModelCostUsd`: `think`, a price lookup, which a cached price skips;
+  rates) and the text models the tools ask (`textModelCostUsd`: the analyst, a market lookup, which a cached value skips;
   thinking tokens count as output). A tool returns its cost, which joins the call's total and its daily cap
   (`toolCostUsd` in the metrics); the post-call summary's cost is kept with its tokens. The [AI cost ledger](ai-platform.md#how-a-call-is-recorded) gets the live
-  session when the call ends (`channel` `voice_call`, priced by modality), and `think`, each price lookup and the
-  summary on their own rows. The call's cost and tokens are checkpointed every 15 seconds with the billed seconds and first-audio
+  session when the call ends, one row per model segment (`channel` `voice_call`, trace id `<callId>:<n>`, priced by
+  modality), and each analysis (`voice_analyst`), each market lookup (`voice_market`) and the summary on their own rows. The call's cost and tokens are checkpointed every 15 seconds with the billed seconds and first-audio
   latency (`voice_calls.metrics`).
 
 ### After the call
@@ -353,116 +347,77 @@ routes. The next call's snapshot reads these memories, and the memory screen lab
 "ملخص مكالمة"; the end screen of a call opens that screen.
 
 ### In the app
-- **Ways in.** While the plan has calls and the admin has not stopped them (`voice.eligibility` says `available`), users get a "كلّم سمارت" button on Home
-  (`src/components/voice/CallSmartButton.tsx#CallSmartButton`, with the minutes left) and, in the AI Center's call
-  tab, a screen to pick one of four voices and start (`src/components/voice/VoiceCallTab.tsx`,
-  `src/components/voice/CallSmartButton.tsx#VoiceCallLauncher`). The first call opens with four lines
-  on what the call is and what is kept.
-- **One call for the whole app.** `src/lib/voice/call-store.ts#voiceCall` holds the call;
-  `src/components/voice/VoiceCallHost.tsx`, mounted in `src/App.tsx` for signed-in users, shows it on every page.
-  Shrinking the call (or the phone's Back button) turns it into a bar at the top of the app while the user moves
-  around; a guide card's button opens its screen and shrinks the call. The audio and socket code
-  (`src/lib/voice/call-controller.ts`) and the call screen load only when a call starts, and are fetched ahead of time
-  while a call button is on screen.
-- **The tap.** Browsers start sound and open the microphone only from a user's tap, so the tap itself creates the
-  AudioContext and asks for the microphone (echo cancellation, noise suppression, automatic gain) in
-  `src/lib/voice/audio-io.ts#primeCallAudio`, in parallel with `voice.startCall`. On iOS the page asks for the
-  play-and-record audio session so the voice comes from the speaker. The screen stays on for the call (Wake Lock).
-- **Hearing the user.** A worklet served from the app's own origin (`public/voice/capture-worklet.js`, because the
-  page's Content-Security-Policy blocks worklets built from `blob:` URLs) hands 20 ms blocks to
-  `src/lib/voice/downsampler.ts#Downsampler`, which filters out everything above 7 kHz before going down to 16 kHz so
-  the hiss of "س" and "ش" does not fold into the band the recognizer hears. `src/lib/voice/speech-detector.ts#SpeechDetector`
-  sends audio only while the user speaks: 300 ms from before the first syllable, pauses inside a sentence up to
-  200 ms, and `speech_end` after 450 ms of silence for a short answer or 700 ms after a longer sentence. Its noise
-  floor is the quietest frame of the last three seconds. While the assistant talks, interrupting it takes a louder
-  voice held for 100 ms, so its own voice from the speaker does not cut it off; the assistant's voice drops at once
-  and stops when the server says `interrupted`. Google's own end-of-turn detection waits a full second
-  (`realtimeInputConfig` in the engine's setup), so the app decides when a turn ends.
-- **The assistant's voice.** `src/lib/voice/pcm-player.ts#PcmPlayer` plays the 24 kHz chunks back to back after a
-  120 ms cushion, which grows by 40 ms (up to 300 ms) each time a reply runs dry.
-- **The line.** `src/lib/voice/call-connection.ts#CallConnection` connects to the WebSocket URL returned by
-  `src/lib/voice/call-controller.ts#voiceSocketUrl` (which delegates to `src/lib/api-url.ts#getWsUrl`, turning
-  `VITE_API_URL` into `wss:` / `ws:` for split deploys and Capacitor `capacitor://localhost` shells, or deriving it from
-  `window.location.href` on same-origin web), sends `hello` with the ticket, pings every 10 seconds and treats 25 silent seconds as a dead line. When the line drops it tries again at once, then after 1,
-  2, 3 and 5 seconds, and immediately when the network or the app comes back, with the resume token of the latest
-  `ready`, for up to 42 seconds (a little under the server's hold). On the server a socket that sends nothing for
-  45 seconds is closed, which stops the meter and holds the call for the app like any drop. Hanging up waits up to
-  4 seconds for the server's summary.
-- **The screen** (`src/components/voice/VoiceCallScreen.tsx`, cards in `src/components/voice/VoiceCallCards.tsx`): what the call is doing
-  (connecting, listening, the user speaking, thinking and what it is waiting on, speaking, waiting for consent,
-  bringing the line back), an orb
-  that follows the voices, what was said as captions (on by default, can be hidden, never stored), the cards (a
-  figure with its period and what it leaves out, a draft with confirm and cancel buttons, guide steps with a button
-  to the screen, a price with its source and time), typing instead of speaking, mute, and hang up. A refused
-  microphone keeps the call going by text. The end screen lists what was done and what was not and how long the call
-  was; a call that cannot start says why and offers the chat. Admins also see a trace (round trip, first-audio
-  latency, reconnects, frames sent, noise floor, playback queue).
-- **Ultra Thinking.** When `ready` says it is offered, the screen shows a "تفكير أعمق" switch under the call's state
-  (`src/components/voice/VoiceCallScreen.tsx#UltraSwitch`): pressed while the call is in that mode, with a line saying it is slower and
-  checks more; "بنشغّل…" while switching; a refusal shows why. The choice is remembered on the device
-  (`src/lib/voice/call-store.ts#preferredMode`) and the next call asks to start in it.
-- **After a confirmed draft** the app refreshes every query, so what the call recorded shows behind it at once.
-- **Signing out.** `VoiceCallHost` is mounted for one account (keyed by its type and id in `src/App.tsx`); when the
-  account signs out or another signs in, it unmounts and `voiceCall.signOut` (`src/lib/voice/call-store.ts`) ends the
-  call, closes the microphone and the line, and clears the screen, so nothing of the call is left for the next person.
-- **After the call** the end screen opens the memory screen (`src/components/ai/AIMemoryManager.tsx`, from
-  `VoiceCallHost`), looked at again six seconds later because the summary is written just after the call.
+The Flutter app is the only client (the parked website's call was removed with v3). Its call lives in
+`mobile/app/lib/src/features/ai/voice/` and its audio in the native plugin `mobile/packages/smartspend_call_audio`
+(Kotlin and Swift behind a Pigeon contract, `mobile/AGENTS.md` rule 4):
+- **Ways in.** Shown only while `voice.eligibility` says `available` (the plan has calls and the admin has not stopped
+  them), with the minutes left; the voices offered come from the same answer.
+- **Audio.** One native engine per platform for capture and playback, so echo cancellation knows the assistant's
+  voice: on iOS an `AVAudioEngine` with voice processing in a `playAndRecord`/`voiceChat` session; on Android
+  `AudioRecord` (`VOICE_COMMUNICATION`) and `AudioTrack` (`USAGE_VOICE_COMMUNICATION`) on one audio session with the
+  platform's echo canceller, noise suppressor and gain control, `MODE_IN_COMMUNICATION` and a foreground service of
+  type microphone, so the call goes on with the screen locked. 16 kHz PCM16 goes up only while the user speaks
+  (speech detection with pre-roll and a hangover, ported from the web client's rules); 24 kHz PCM16 plays with a small
+  cushion and is flushed at once on `interrupted`.
+- **The line.** `hello` with the ticket; after a drop, `hello` with the latest `ready.resumeToken` at once and after
+  1, 2, 3 and 5 seconds, up to 42 seconds, and again when the network comes back; a ping every 10 seconds, and 25
+  silent seconds count as a dead line.
+- **The screen.** From `smartspend_ui` components: what the call is doing (with the wait detail, including a deep
+  analysis and a market lookup), captions (shown, never stored), the cards (a figure, a draft with confirm and cancel,
+  guide steps, a price with its source and time), typing instead of speaking, mute, speaker, hang up; Back shrinks the
+  call to a bar; signing out ends it; a refused microphone keeps the call going by text.
 
 ### In the admin console
-The «الباقات والحدود» page's «المكالمة الصوتية» tab (`admin/src/pages/plans/VoiceCall.tsx`) edits the call's settings, saved with the save bar:
-- **Stop:** the kill switch (`voice_v2_kill_switch`) stops every call and hides the ways in.
-- **Models:** the default Live model (`voice_v2_model`) and one per plan (`voice_v2_model_<plan>`, empty means the
-  default), the thinking level for the extended-thinking model, and the text models of `think`, `market_price` and
-  the post-call summary.
-- **The coach and Ultra Thinking:** the coach's rollout percent and test accounts, Ultra's model and thinking level
-  (`voice_coach_*`; the hint names LOW as the level being qualified), and the plans Ultra is offered on
-  (`voice_ultra_enabled_<plan>`). The choices come from `contracts/voice-models.ts`, which `api/lib/model-mapper.ts` also
-  builds its fallback chain from.
-- **Cost:** the daily provider-cost cap per plan (`voice_daily_cost_cap_usd_<plan>`).
-- **Capacity:** live calls at once per model pool and per user (`voice_max_concurrent_calls`,
-  `voice_ultra_max_concurrent_calls`, `voice_max_calls_per_user`), to be set from the project's real limits in AI
-  Studio; the defaults (20, 3, 1) are placeholders, not measured capacity.
-- **Dashboard:** `voice.adminStats` (admin only, `api/services/voice/admin-stats.ts`) over the last day, 7 or 30
-  days: calls, callers, minutes, cost at Google and per minute (tools included), first-audio median and p95, tools
-  and reconnects per call, why calls ended, incidents by kind, post-call memory status, clients, minutes and cost per
-  model, coach profile, whether the call used Ultra Thinking and thinking level (from `voice_calls.metrics`), and the
-  25 latest calls. It reads `voice_calls` and `voice_call_incidents` only: counts, times
-  and costs, never what was said.
-Monthly minutes, seconds per call and whether a plan may call at all are in the card above it.
+The «الباقات والحدود» page's «المكالمة الصوتية» tab (`admin/src/pages/plans/VoiceCall.tsx`, sections in
+`admin/src/pages/plans/voice/`) has three views:
+- **Settings and limits:** the kill switch (`voice_kill_switch`, live calls end too); per plan every limit of
+  [who may call](#who-may-call); the Live model, the session's thinking level (MINIMAL recommended, with the lab's
+  reason), the analyst's and the summary's models; the voices offered, picked from Google's Egyptian voices
+  (`voice.adminVoices`), the first the default; the speech language, vocabulary and silence; capacity with the seats it
+  gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071).
+- **Cost and calls:** totals over 1, 7, 30 or 90 days (`voice.adminTotals`: calls, callers, minutes, tokens, USD split
+  into the live session, the tools' text models and the post-call summary, USD per minute, per day), the speed and
+  problems of `voice.adminStats`, and every call with its exact cost (`voice.adminCalls`: length, turns, tools,
+  analyses, searches, tokens, USD and its split), filtered by person.
+- **Per-user exceptions:** `voice.adminOverrides`, `voice.adminSetOverride`, `voice.adminDeleteOverride`, with the
+  person's effective limits beside the form (`voice.adminUserLimits`); every change is in the admin audit log. The
+  person page shows their voice limits and links here.
+All of it reads `voice_calls`, `voice_call_incidents` and `voice_user_overrides`: counts, times and costs, never what
+was said. Costs are Google's published rates applied to the tokens Google reported; the AI ledger keeps one row per
+model segment of a call (`<callId>:<n>`), one per analysis (`voice_analyst`) and per market lookup (`voice_market`).
+The market tab («السوق») is decision 0072's.
 
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
 | Which origins may open the socket | `api/lib/origin-policy.ts` | |
-| Who may call, minutes, model, the kill switch | `api/services/entitlements/voice.ts` and the `voice_v2_*` settings, set in `admin/src/pages/plans/VoiceCall.tsx` | `api/services/entitlements/voice.test.ts` |
-| the admin's dashboard | `api/services/voice/admin-stats.ts`, `voice.adminStats` in `api/voice-router.ts` | `api/services/voice/admin-stats.test.ts` |
+| Who may call and every plan limit, the kill switch, per-user exceptions | `api/services/entitlements/voice.ts`, the `voice_*` settings and `voice_user_overrides`, set in `admin/src/pages/plans/VoiceCall.tsx` and `admin/src/pages/plans/voice/` | `api/services/entitlements/voice.test.ts` |
+| the admin's dashboard, every call's cost, totals, exceptions | `api/services/voice/admin-stats.ts`, `voice.admin*` in `api/voice-router.ts`, `admin/src/pages/plans/voice/` | `api/services/voice/admin-stats.test.ts`, `admin/src/pages/plans/voice/helpers.test.ts` |
 | Which Gemini models can be chosen | `contracts/voice-models.ts` | `api/lib/model-mapper.test.ts` |
 | the socket, resume, time and cost limits, checkpoints | `api/services/voice/gateway/` | `api/services/voice/gateway/gateway.test.ts` |
 | seats per model and per user, the quota breaker | `api/services/voice/gateway/admission.ts` | `api/services/voice/gateway/admission.test.ts` |
-| holding back the extended model's lost-call apology | `api/services/voice/gateway/lost-call-guard.ts`, the notes in `api/services/voice/brain/claims.ts` | `api/services/voice/gateway/lost-call-guard.test.ts`, `api/services/voice/gateway/gateway.flow.test.ts` |
 | the connection to Gemini Live | `api/services/voice/engine/gemini-live.ts` | `api/services/voice/engine/gemini-live.test.ts` |
-| the coach call: who gets it, its instructions and tools | `api/services/entitlements/voice.ts`, `api/services/voice/brain/coach-instructions.ts`, `COACH_TOOLS` in `api/services/voice/brain/index.ts` | `api/services/entitlements/voice.test.ts`, `api/services/voice/brain/coach.test.ts` |
-| Ultra Thinking: who is offered it, its instructions, the switch | `api/services/entitlements/voice.ts`, `ULTRA_SECTION` in `api/services/voice/brain/coach-instructions.ts`, `CallSession#switchMode`, `src/components/voice/VoiceCallScreen.tsx#UltraSwitch` | `api/services/entitlements/voice.test.ts`, `api/services/voice/gateway/gateway.flow.test.ts`, `src/lib/voice/call-controller.test.ts` |
 | the calculator | `api/services/voice/brain/tools/calculate.ts` | `api/services/voice/brain/tools/calculate.test.ts` |
 | instructions, snapshot, how numbers are spoken | `api/services/voice/brain/instructions.ts`, `api/services/voice/brain/snapshot.ts`, `api/services/voice/brain/spoken.ts` | `api/services/voice/brain/spoken.test.ts` |
 | the tools | `api/services/voice/brain/tools/`, and `api/services/voice/app-calls.ts` for the procedures they call | `api/services/voice/brain/tools/*.test.ts`; `api/services/voice/brain/tools/declarations.test.ts` holds every field typed and all declarations under 6,500 characters |
 | the stored reports and waiting questions it reads | `api/services/voice/brain/tools/reports.ts` | `api/services/voice/brain/tools/reports.test.ts` |
 | which profile questions a call may ask, and how an answer is checked | `api/services/voice/brain/profile-questions.ts` | `api/services/voice/brain/profile-questions.test.ts` |
-| what the screen says while a tool runs | `waitDetail` in `api/services/voice/brain/index.ts`, `WAITING` in `src/components/voice/VoiceCallScreen.tsx` | |
+| what the screen says while a tool runs | `waitDetail` in `api/services/voice/brain/index.ts`, the call screen in `mobile/app/lib/src/features/ai/voice/` | |
+| deep thinking: when it runs, its levels, budgets and grounding | `api/services/voice/analyst/`, `api/services/voice/brain/tools/analyze.ts`, the `voice_analysis_*` and `voice_analyst_model` settings | `api/services/voice/analyst/analyst.test.ts` |
+| the advisor's scope, effort routing and investment rules | `api/services/voice/brain/instructions.ts` | `api/services/voice/brain/coach.test.ts`, `api/services/voice/brain/tools/tools.test.ts` |
+| the voices offered and their gender | `api/services/voice/brain/voices.ts`, `voice_voices`; ids from `scripts/voice-lab/list-voices.ts` | |
+| In the app: audio, the line, the screen | `mobile/packages/smartspend_call_audio/`, `mobile/app/lib/src/features/ai/voice/` | the package and app tests (`mobile/README.md`) |
 | the number check and the confirmation gate | `api/services/voice/brain/validator.ts`, `api/services/voice/brain/drafts.ts` | `api/services/voice/brain/validator.test.ts`, `api/services/voice/brain/drafts.test.ts` |
 | Messages between the app and the server | `contracts/voice-protocol.ts` | `tests/voice-protocol.test.ts` |
 | prices, rates, certificates, the Exchange, the finance search | `api/services/market/`, `contracts/market.ts`, the `market_*` settings (`admin/src/pages/plans/MarketData.tsx`) | `api/services/market/*.test.ts`; live: `npx tsx scripts/voice-lab/market-smoke.ts` |
 | what is remembered after a call, and what never is | `api/services/voice/post-call.ts`, `api/services/voice/brain/never-kept.ts`, the `voice_memory_model` setting | `api/services/voice/post-call.test.ts` |
 | saying a waiting draft is done | `api/services/voice/brain/claims.ts` | `api/services/voice/brain/claims.test.ts` |
-| In the app: when the user is speaking, and what is sent | `src/lib/voice/speech-detector.ts`, `src/lib/voice/downsampler.ts` | `src/lib/voice/speech-detector.test.ts`, `src/lib/voice/downsampler.test.ts` |
-| In the app: the line, resuming a dropped call | `src/lib/voice/call-connection.ts` | `src/lib/voice/call-connection.test.ts` |
-| In the app: what the screen shows, playback, mute, typing | `src/lib/voice/call-controller.ts`, `src/lib/api-url.ts#getWsUrl`, `src/lib/voice/pcm-player.ts`, `src/components/voice/` | `src/lib/voice/call-controller.test.ts`, `src/lib/voice/pcm-player.test.ts`, `src/lib/api-url.test.ts` |
-| Who sees the ways into the call | `src/components/voice/CallSmartButton.tsx`, `src/components/voice/VoiceCallTab.tsx` | |
 
 ## Rules for changes here
 1. A socket opens a call only with the single-use ticket `voice.startCall` gave the signed-in user: keep the ticket
    check before anything that reads user data or spends money.
-2. Never invent numbers in voice: exact figures come from `money_query` or `think`, never from the model.
+2. Never invent numbers in voice: exact figures come from `money_query`, `calculate`, `market` or the analyst's grounded
+   answer, never from the model.
 3. Actions stay two-step: a draft, then an explicit confirmation. High-risk actions must not run by voice.
 4. Never log what the user or the assistant said (golden rule 10 in the root `AGENTS.md`): the handler logs the user's
    events with the call id, tool names, times, counts and short codes — never a transcript, a reply or a tool's
@@ -484,73 +439,61 @@ as a quota refusal, GoAway, reconnects); the tests in
 figure alone, the profile questions and their answers, the stored reports, and every kind of `money_query`);
 `api/services/entitlements/voice.test.ts` and `tests/voice-protocol.test.ts`.
 `api/services/voice/gateway/gateway.flow.test.ts` runs turns over a real socket: a quick answer sent before a slow
-one, "thinking" held while a tool outlasts the reply wait, IN_PROGRESS and IDLE of the extended-thinking model, a
-tap's note held until the model is idle, a slow write reported as still running and then as done, the extended
-model's lost-call apology kept from the user and the retry heard, a real answer after a filler released, and a read
-that answers a replaced request marked as such, and a switch to Ultra Thinking (the new model's setup, the
-conversation as history, the note, `switching` then `active`), a refusal when it is not offered, and the way back
-with a message when the new model cannot connect. `api/services/voice/gateway/admission.test.ts` holds the pool, the one
+one, "thinking" held while a tool outlasts the reply wait, IN_PROGRESS and IDLE of a session that thinks, a tap's note
+held until the model is idle, a read that answers a replaced request marked as such, and a slow write reported as still
+running and then as done. `api/services/voice/gateway/admission.test.ts` holds the pool, the one
 call per user (id and type together), renewal of a held seat, expiry of a dead server's seat and the breaker.
 `scripts/voice-eval/run.ts` evaluates the call against the real Gemini Live model: the cases of
 `scripts/voice-eval/corpus.ts` (a tuning set and a held-out set), each on a fresh fabricated user
 (`scripts/voice-eval/fixtures.ts`: a salaried user with loans, a gam3eya, an installment plan, wallets, a goal, a
 budget and a business with its own spending) in a database whose name must end in `_eval`, typed turn by turn through
-`CallSession`, the brain and the app's own procedures, with each arm (`coach:low|medium|high`, `standard`) run back
-to back in a shuffled order. It checks tools, writes (expenses, new goals and budgets, every budget's limit and status, and commitments after the
+`CallSession`, the brain, the analyst and the app's own procedures, with each arm (`v3`, `v3:<level>`, `v3-noanalyst`)
+run back to back in a shuffled order; the traces go under `.agents/designs/2026-12-10-voice-v3/eval/`. It checks tools, writes (expenses, new goals and budgets, every budget's limit and status, and commitments after the
 call), incidents and false failure claims, and keeps every trace
 (failed and timed-out ones too) and a summary under the ignored `.agents/` folder: the pass rate over every attempt
 with its 95% interval (the rate without provider failures apart), per turn the first audio, tools done, the answer's
 first audio, listening again and the estimated end of playback, incidents, and the cost at paid rates (an estimate,
 not a bill). Typed turns measure understanding and tools, not the microphone.
 `api/services/voice/app-calls.test.ts` holds a refund's direction and a person from parse to save;
-`api/services/voice/brain/tools/record.actions.test.ts` holds that an action drafted in a call runs once. In the app, `src/lib/voice/` tests the
-resampler (a 12 kHz hiss removed, blocks of any size), the speech detector (pre-roll, pauses, the two hangovers,
-the assistant's own voice, a noise that stays), playback, the line (resume with the latest token, giving up, a silent
-line, hanging up while connecting) and a whole call through the controller with a fake socket and fake audio. The
-microphone, the speaker and the screen are checked by hand in a browser.
+`api/services/voice/brain/tools/record.actions.test.ts` holds that an action drafted in a call runs once, a budget
+through the budget screen's own procedure. `api/services/entitlements/voice.test.ts` holds every plan limit, the order
+they block in, the money budget and a user's exception. In the app, the package and app tests of `mobile/` cover the
+audio plugin's contract, the speech detector, the line and the call's state; the microphone, the speaker and the screen
+are checked by hand on phones.
 
 ## Known issues
 Checked against the code; each one names where it lives.
-1. **Gap.** A call does not go on with the screen locked or the app in the background: the page keeps the microphone
-   only in the foreground, and the call resumes if the app comes back within the hold (`src/lib/voice/call-connection.ts`).
-   Keeping it alive needs native work in the Android and iOS shells.
-2. **Gap.** The speech detector's thresholds (`src/lib/voice/speech-detector.ts`) are tuned on synthetic audio in
-   tests; they have not been checked against recordings of real users on phones in noisy places.
-3. **Gap.** Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads
+1. **Gap.** The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not
+   been checked against recordings of real users on phones in noisy places, nor has the native echo cancellation been
+   heard on the owner's phones (`mobile/packages/smartspend_call_audio`).
+2. **Gap.** Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads
    expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from
    the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`).
    Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping
-   names are ambiguous, while linked progress counts fully paid due dates separately. Business reading and writing
-   use an explicit scope and recheck the feature and ownership at confirmation; they are no longer a missing capability.
-4. **Bug (provider).** On `gemini-3.8-live-extended-thinking`, a tool call sometimes never reaches the app: the model
-   says a line, stays IN_PROGRESS, then apologises for a "system error" with no `toolCall` message and no provider
-   error. In matched probes the standard model called the tool in 26 of 26 attempts. On 2026-09-30 at LOW, 42 of 49 single-tool probe runs
-   passed (86%, 95% interval 73–93%) against 26 of 26 for the standard model, the same with a minimal raw setup and
-   with the app's; between the filler and the apology only ~62 text tokens reach the model's context, so the call is
-   also absent in the minimal harness; its internal cause is not established (`api/services/voice/engine/gemini-live.ts`). `LostToolCallGuard` keeps the
-   apology from the user and asks again. The rate varies with time: in one later batch of 20 the first call was lost in
-   13, the retries rescued 10 and 3 still failed. The extended model also takes about 4.6 seconds longer to call a
-   tool and ~6× the tokens per turn. Ultra Thinking stays off until it is qualified.
-5. **Gap.** The opening context (CALL FACTS) cannot be changed during a session: after the records change the model is
-   told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`).
-6. **Debt.** An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the
-   runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel only); nothing
-   can confirm it from the call.
-7. **Gap.** Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota),
+   names are ambiguous, while linked progress counts fully paid due dates separately.
+3. **Gap.** The opening context (CALL FACTS) is not refreshed during a session when the records change: the model is
+   told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`). gemini-4-live
+   takes `contextUpdate` (`GeminiLiveEngine#updateContext`, verified in the lab), and the call does not use it yet.
+4. **Debt.** An action draft that expires, or that a newer draft replaces, leaves its runtime action pending until the
+   runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel and after an
+   app-procedure write only); nothing can confirm it from the call.
+5. **Gap.** Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota),
    while the same request without the tool was answered. Until a key has grounding quota, the market service answers
    gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and
    the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only
    (`api/services/market/grounded-model.ts`).
-8. **Gap.** `market_price` and `voice_price_model` still serve the call; the market service is not yet called by a
-   voice tool.
+6. **Gap.** Expense writes and undo from a call leave no `ai_action_memory` row, so the chat cannot undo them
+   (`api/services/voice/brain/tools/record.ts#execute`).
+7. **Gap.** The analyst runs on Google's REST API only; an admin AI route for another provider is not read yet
+   (`api/services/voice/analyst/gemini.ts`), only `voice_analyst_model` and the shared Gemini chain.
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.
-- The 8/16-second post-tool wait never sends an interrupting nudge while Extended reports IN_PROGRESS. A separate 90-second deadline covers reasoning before tools; it gives a clear notice and ends an unanswered request, while a write already started remains an unknown outcome until its result.
-- Mode switches refuse running tools, unresolved writes and pending consent. Up to 320 KB/600 events of input are replayed in order after connection, or the call ends explicitly on overflow. Connection generations close engines opened after cancellation; switching time is not billed. Moving pools retains the user seat; Redis failure cannot silently use process-local admission in production.
+- The 8/16-second post-tool wait never sends an interrupting nudge while a thinking session reports IN_PROGRESS. A separate 90-second deadline covers reasoning before tools; it gives a clear notice and ends an unanswered request, while a write already started remains an unknown outcome until its result.
+- Connection generations close engines opened after cancellation; a re-attach on the same server closes the old engine and bills the time before the new one opens.
 - Redis call state uses owner/epoch/revision comparisons and a content-free tombstone after ending. A stale owner cannot overwrite a takeover. Every confirmed draft claims durable one-time write permission in `voice_calls.metrics.writeClaims` before execution; checkpoints preserve those claims. An unknown write must be inspected in the app, never blindly retried.
-- Model segments carry the effective model, mode, thinking level, time, provider tokens and tool cost through resumption. Admin statistics and the AI cost ledger attribute each segment to that model.
-- Capacity settings include input TPM and a per-call reservation for each mode; admission uses the smaller of the seat cap and 80% of input TPM divided by the reservation. The owner reported 65k TPM for standard; the visible AI Studio Free-tier project also shows 65k for Extended, with unlimited RPM/RPD. Defaults reserve 30k/60k TPM: one standard call and no Extended seat after headroom until its reservation is reduced on evidence or quota increased. These estimates do not guarantee capacity on arbitrary long calls. Ultra stays disabled until qualified.
+- Model segments carry the effective model, thinking level, time, provider tokens and tool cost through resumption. The AI cost ledger gets one row per segment (`<callId>:<n>`), and a call no server holds is closed by the `voice-abandoned-calls` job with its checkpointed cost.
+- Capacity: one pool per Live model; admission uses the smaller of the seat cap and 80% of input TPM divided by the per-call reservation (65,000 and 20,000 by default: two seats). In the lab four sessions opened and answered at once on each free key (2026-12-10); these estimates do not guarantee capacity on arbitrarily long calls. Call rows are written only while the call is open (`starting`, `live`, `reconnecting`); finalize runs once.
 - Claim checks recognize explicit technical failures instead of a bare «عطل». Number checks bind explicit financial nouns to the fact metric and reject stale facts as correction targets: a fact of another metric (a salary for a spending claim) never backs a number, while a fact whose label names no metric (a category total labelled «أكل وشرب») still can, since silence about the subject is not a different subject. A number the user said is always theirs to hear back:
 checked only against the old figure of the same subject, "قللها لألف وخمسمية" was corrected toward the old limit of
 2,000, four times in one evaluation call. This is a guard, not a complete proof of every sentence’s meaning.

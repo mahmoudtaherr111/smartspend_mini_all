@@ -158,7 +158,7 @@ export class GeminiLiveEngine implements VoiceEngine {
   private readonly pendingTools = new Set<string>();
   private goAwayDeadline: ReturnType<typeof setTimeout> | null = null;
   private reconnectWhenToolsSettle = false;
-  /** The extended-thinking model's last `interactionStatus`, so `working` is reported once per stretch of work. */
+  /** A thinking session's last `interactionStatus`, so `working` is reported once per stretch of work. */
   private interaction: "IN_PROGRESS" | "IDLE" | null = null;
 
   constructor(private readonly options: GeminiLiveOptions) {}

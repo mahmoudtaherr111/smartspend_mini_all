@@ -154,6 +154,8 @@ export interface CallBrain {
   awaitingConfirmation?(): boolean;
   /** What the end card lists. */
   summary?(): { done: string[]; notDone: string[] };
+  /** Counts for the admin's call list: deep analyses run and market lookups or searches made. */
+  usageCounts?(): { analyses: number; searches: number };
   /** What the user asked to forget during the call, saved with the words for the post-call summary to leave out. */
   forgotten?(): string[];
   /** Serializable brain state to carry across servers with the call. */
@@ -319,6 +321,12 @@ export class CallSession {
    * 5 of 6 tries and the number never said; held until the line ended, it was said in 6 of 6.
    */
   private heldResults: Array<{ engine: VoiceEngine; result: ToolCallResult }> = [];
+  /**
+   * The model finished its line while a tool still ran: its answer then goes with INTERRUPT scheduling, because an
+   * answer that arrives after the turn ended was taken in silently (eval 2026-12-10: a 5.7 s record_draft, never read
+   * back) — there is nothing left to interrupt.
+   */
+  private lineEndedDuringTools = false;
   private lastClientAudioAt = 0;
   private readonly cancelledTools = new Set<string>();
   /** Holds a draft's read-back that claims it is done before consent (lost-call-guard.ts), so it is never heard. */
@@ -893,6 +901,7 @@ export class CallSession {
         return;
       }
       case "tool_calls": {
+        this.lineEndedDuringTools = false;
         this.suppressOldProtectedSpeech = false;
         this.discardProtectedSpeech();
         this.modelBusy = true;
@@ -935,6 +944,7 @@ export class CallSession {
         return;
       case "turn_complete": {
         this.speakingUtterance = false;
+        if (this.runningTools > 0) this.lineEndedDuringTools = true;
         this.flushHeldResults();
         if (this.suppressOldProtectedSpeech) { this.suppressOldProtectedSpeech = false; this.discardProtectedSpeech(); }
         this.finishProtectedSpeech();
@@ -1256,7 +1266,11 @@ export class CallSession {
           return;
         if (!(await this.persistState()) && this.status !== "live") return;
         if (this.speakingUtterance && !this.thinkingModel) this.heldResults.push({ engine, result });
-        else engine.sendToolResults([result]);
+        else {
+          if (this.lineEndedDuringTools && !this.thinkingModel && !result.scheduling) result.scheduling = "INTERRUPT";
+          engine.sendToolResults([result]);
+        }
+        if (this.runningTools === 0) this.lineEndedDuringTools = false;
         if (this.runningTools === 0) this.expectReply();
       }),
     );
@@ -1544,6 +1558,7 @@ export class CallSession {
 
   private metrics(): Record<string, unknown> {
     return {
+      ...(this.deps.brain.usageCounts?.() ?? {}),
       thinkingLevel: this.options.thinkingLevel,
       utterances: this.utterances,
       requestEpoch: this.requestEpoch,

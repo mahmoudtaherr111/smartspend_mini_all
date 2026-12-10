@@ -421,6 +421,13 @@
       "when": 1796607026567,
       "tag": "0059_wallet_capture_source",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1796903808589,
+      "tag": "0060_voice_overrides_memory_sections",
+      "breakpoints": true
     }
   ]
 }

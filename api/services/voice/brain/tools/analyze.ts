@@ -5,6 +5,7 @@
 import { chooseLevel, runAnalysis } from "../../analyst";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import { calculateTool } from "./calculate";
+import { marketTool } from "./market";
 import { memoryTool } from "./memory";
 import { moneyQueryCoach } from "./money-query";
 import { str, type ToolContext, type VoiceTool } from "./types";
@@ -26,8 +27,6 @@ const readOnlyMemory: VoiceTool = {
   run: (args, ctx) => memoryTool.run({ ...args, op: args.op === "list" ? "list" : "search" }, ctx),
 };
 
-/** Extra tools the analyst can use when the call has them (the market service is added where it is wired). */
-export const analystExtraTools: VoiceTool[] = [];
 
 async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolRunOutcome> {
   const question = str(args.question, 800);
@@ -42,7 +41,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
   }
   allowance.used += 1;
   const { outcome } = await runAnalysis(
-    { question, level, tools: [moneyQueryCoach, calculateTool, readOnlyMemory, ...analystExtraTools] },
+    { question, level, tools: [moneyQueryCoach, calculateTool, readOnlyMemory, marketTool] },
     { ...ctx, coach: true },
   );
   return outcome;

@@ -27,7 +27,7 @@ import { loadCallSnapshot } from "./snapshot";
 import { analyzeTool } from "./tools/analyze";
 import { appHelpTool } from "./tools/app-help";
 import { calculateTool } from "./tools/calculate";
-import { marketPriceTool } from "./tools/market-price";
+import { marketTool } from "./tools/market";
 import { memoryTool } from "./tools/memory";
 import { moneyQueryCoach } from "./tools/money-query";
 import {
@@ -65,7 +65,7 @@ export const VOICE_TOOLS: VoiceTool[] = [
   cancelTool,
   memoryTool,
   appHelpTool,
-  marketPriceTool,
+  marketTool,
 ];
 
 export interface BrainOptions {
@@ -88,6 +88,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
   const tools = toolMap(options.tools ?? VOICE_TOOLS);
   const analysis = { maxLevel: "medium" as "off" | "low" | "medium" | "high", perCall: 3, used: 0 };
   const records: { seen: number | null } = { seen: null };
+  let searches = 0;
   const forgotten: string[] = [];
   /** The call's own mark on the app's notes, unknown to the user (never sent to the app, never spoken). */
   let noteTag = `#${randomBytes(3).toString("hex")}`;
@@ -209,6 +210,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         { once: true },
       );
       try {
+        if (call.name === "market") searches += 1;
         if (call.name === "confirm") {
           receiptPending = true;
           receiptDraftId = typeof call.args.draft_id === "string" ? call.args.draft_id : drafts.latestPending()?.id ?? null;
@@ -376,6 +378,8 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
     summary: () => drafts.summary(),
 
+    usageCounts: () => ({ analyses: analysis.used, searches }),
+
     forgotten: () => [...forgotten],
 
     snapshot: () => ({
@@ -390,6 +394,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       receiptDraftId,
       forgotten: [...forgotten],
       analysis: { ...analysis },
+      searches,
     }),
 
     restore(state) {
@@ -405,6 +410,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         receiptDraftId?: string | null;
         forgotten?: string[];
         analysis?: typeof analysis;
+        searches?: number;
       };
       ledger.restore(saved.ledger);
       drafts.restore(saved.drafts);
@@ -421,6 +427,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       receiptDraftId = saved.receiptDraftId ?? null;
       forgotten.splice(0, forgotten.length, ...(saved.forgotten ?? []));
       if (saved.analysis) Object.assign(analysis, saved.analysis);
+      searches = saved.searches ?? 0;
     },
   };
 }

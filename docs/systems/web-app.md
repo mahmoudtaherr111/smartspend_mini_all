@@ -12,7 +12,7 @@ public pages (landing, privacy, terms and the not-found page).
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Entry | `src/main.tsx` | Mounts React, registers the service worker, consumes a launch event before the first render, and marks a standalone PWA |
-| Shell | `src/App.tsx` | The providers, the route table and its guards, the layout, the error boundary, the per-account query cache, and, for signed-in users, the host of the live [voice call](voice-calls.md) (`src/components/voice/VoiceCallHost.tsx`), so a call keeps going, shrunk to a bar, on every page |
+| Shell | `src/App.tsx` | The providers, the route table and its guards, the layout, the error boundary, and the per-account query cache (the live [voice call](voice-calls.md) was removed from the website with v3; it is the Flutter app's) |
 | API client | `src/providers/trpc.ts`, `src/lib/api-url.ts` | The typed tRPC client, central API and WebSocket URL resolution (`VITE_API_URL` for Capacitor / split deploys, relative paths on same-origin web), the session cookie, form-draft preservation and what happens on a 401 |
 | Identity | `src/hooks/useAuth.ts` | The device's identity snapshot, the verified session, the role and plan helpers, and logout |
 | Offline cache | `src/lib/queryPersister.ts` | The answers kept in IndexedDB per account, and the identity snapshot |
@@ -60,7 +60,7 @@ away: the identity snapshot replayed from the device carries a name, avatar and 
 
 ## Talking to the API
 - One `httpBatchLink` to `/api/trpc`, or to `VITE_API_URL` (`resolveApiBaseUrl` in `src/providers/trpc.ts`, enforcing HTTPS in production) when the API is deployed separately or wrapped in Capacitor (`capacitor://localhost`), always with
-  cookies. Shared helpers in `src/lib/api-url.ts` (`getApiUrl`, `getAbsoluteApiUrl`, `getPublicOrigin`, `getWsUrl`) keep external links and WebSocket calls (`/api/voice/v2`) aligned with `VITE_API_URL` so `capacitor://localhost` never leaks out. The session is the HttpOnly `smartspend_token` (phone accounts and passkeys) or `google_session` cookie:
+  cookies. Shared helpers in `src/lib/api-url.ts` (`getApiUrl`, `getAbsoluteApiUrl`, `getPublicOrigin`, `getWsUrl`) keep external links and WebSocket URLs aligned with `VITE_API_URL` so `capacitor://localhost` never leaks out. The session is the HttpOnly `smartspend_token` (phone accounts and passkeys) or `google_session` cookie:
   no script on the page can read it, and the website never stores, reads or sends a token itself, nor passes one
   between tabs ([decision 0037](../decisions/0037-website-session-cookie-only.md); `tests/security/web-session-cookie.test.ts`).
   A token older builds left in `localStorage` is removed when the app starts.
@@ -87,7 +87,7 @@ away: the identity snapshot replayed from the device carries a name, avatar and 
     with Swift 6.2+ on iOS 26+ and falling back to `UIBlurEffect` glass on iOS 15–18. Touches outside the capsule and
     button pass straight through to the `WKWebView`. The bar hides automatically on non-tab routes (`/settings/*`),
     desktop viewports (`min-width: 1024px`), an open virtual keyboard, the app-lock or privacy mask overlay
-    (`useBiometricLock({ optional: true })`), or a fullscreen voice call, and sets `--native-tabbar-height` (`src/index.css`)
+    (`useBiometricLock({ optional: true })`), and sets `--native-tabbar-height` (`src/index.css`)
     so `.pb-nav-safe` clears it. Tapping the quick-record button switches to `/dashboard?tab=record`, emits
     `smartspend:quick-action`, and focuses `#expense-input`.
   - `SmartSpendNative` (`ios/App/App/Plugins/SmartSpendNativePlugin.swift`) exposes device capabilities, native
@@ -171,7 +171,7 @@ Checked against the code; each one names where it lives.
 - [Accounts, sign-in and security](accounts.md): the session behind every guard, and the app lock.
 - [Money: expenses, wallets, budgets, goals and businesses](money.md) and [Recording spending](expense-capture.md):
   the screens the shell hosts, and the offline queue.
-- [AI Center](ai-center.md) and [Live voice assistant](voice-calls.md): the workspace route and the call UI.
+- [AI Center](ai-center.md): the workspace route.
 - [Notifications and WhatsApp](notifications.md): push permission, the bell and Firebase.
 - [Plans and payments](billing.md): the plan strip and the upgrade screens.
 - [Admin console, support and growth tools](admin.md): the admin route, the ad banner and the usage events.

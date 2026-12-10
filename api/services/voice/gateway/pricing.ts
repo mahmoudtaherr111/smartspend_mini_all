@@ -1,8 +1,8 @@
 /**
  * What a call costs us at the provider, from the token counts it reports.
  *
- * These are Google's published Live API rates (gemini-3.8-live and -extended-thinking, paid tier), checked
- * 2026-09-22 on https://ai.google.dev/gemini-api/docs/pricing — a provider cost for the admin's cost view and the
+ * These are Google's published Live API rates (gemini-4-live: the same as 3.8 Live, paid tier), checked
+ * 2026-12-10 (and 2026-09-22 for 3.8) on https://ai.google.dev/gemini-api/docs/pricing — a provider cost for the admin's cost view and the
  * daily cost cap, not a price anyone pays us. The context is billed again on every turn, so the input counts of
  * every response add up; thinking tokens are billed as text output.
  */

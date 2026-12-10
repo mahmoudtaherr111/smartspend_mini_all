@@ -1,8 +1,10 @@
 # 0017. Ultra Thinking: a mode the user switches to, on the extended model at LOW, off until qualified
 
+> Superseded by [0073](0073-voice-v3-advisor-on-gemini-4-live.md) on 2026-12-10: every call is one advisor on gemini-4-live, and deep thinking is the analyst.
+
 - Status: accepted, implemented in `api/services/entitlements/voice.ts` (who is offered it),
-  `api/services/voice/gateway/call-session.ts#switchMode`, `api/services/voice/gateway/lost-call-guard.ts`,
-  `api/services/voice/gateway/admission.ts` and `src/components/voice/VoiceCallScreen.tsx`. Every plan's
+  call-session.ts#switchMode (removed in 0073), `api/services/voice/gateway/lost-call-guard.ts`,
+  `api/services/voice/gateway/admission.ts` and VoiceCallScreen.tsx (removed in 0073). Every plan's
   `voice_ultra_enabled_<plan>` is off until the mode passes its qualification. Amends 0016: the coach no longer runs on
   its own model; its model and level are Ultra Thinking's.
 - Decided and recorded: 2026-09-30.
