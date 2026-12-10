@@ -1,0 +1,25 @@
+name: smartspend_call_audio
+description: "The live call's audio: one native engine per platform for the microphone and the assistant's voice, so echo cancellation knows what the speaker plays."
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.0.10
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.smartspend.smartspend_call_audio
+        pluginClass: CallAudioPlugin
+      ios:
+        pluginClass: CallAudioPlugin

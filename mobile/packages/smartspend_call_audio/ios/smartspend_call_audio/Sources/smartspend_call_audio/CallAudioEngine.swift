@@ -1,0 +1,433 @@
+import AVFoundation
+import Flutter
+import Foundation
+import UIKit
+
+/// A flag the audio thread reads while the main thread sets it.
+private final class Flag {
+  private let lock = NSLock()
+  private var stored = false
+
+  var value: Bool {
+    get {
+      lock.lock()
+      defer { lock.unlock() }
+      return stored
+    }
+    set {
+      lock.lock()
+      stored = newValue
+      lock.unlock()
+    }
+  }
+}
+
+/// One call's audio on iOS: ONE `AVAudioEngine` for the microphone and for the assistant's voice, with voice
+/// processing (echo cancellation, noise suppression, gain) on the input, so the canceller knows what the speaker
+/// plays. The session is `.playAndRecord` in `.voiceChat` mode.
+///
+/// - Capture: the input tap is cut to mono, converted to 16 kHz PCM16 and handed out in 20 ms frames.
+/// - Playback: 24 kHz mono PCM16 chunks become buffers on an `AVAudioPlayerNode`; playing starts once the jitter
+///   cushion is queued (or 150 ms after the first chunk, for a short answer).
+/// - Route changes, interruptions (a phone call) and a media services reset are reported as events.
+///
+/// Every method is called on the main thread. `emit` may be called from any thread and hops to the main thread itself.
+final class CallAudioEngine {
+  private static let frameSamples = 320
+  private static let outputRate = 24_000.0
+  private static let maxCushionWait = 0.15
+
+  private let emit: (CallAudioEvent) -> Void
+  private let muted = Flag()
+  private let interrupted = Flag()
+
+  private var config: CallAudioConfig?
+  private var engine: AVAudioEngine?
+  private var player: AVAudioPlayerNode?
+  private var converter: AVAudioConverter?
+  private var monoInputFormat: AVAudioFormat?
+  private let targetFormat = AVAudioFormat(
+    commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: false)!
+  private let playbackFormat = AVAudioFormat(
+    commonFormat: .pcmFormatFloat32, sampleRate: CallAudioEngine.outputRate, channels: 1, interleaved: false)!
+
+  /// Bytes of 16 kHz PCM16 waiting for the rest of their frame; touched only by the audio thread.
+  private var pending = Data()
+
+  private var running = false
+  private var desiredRoute = CallAudioRoute.speaker
+  private var observers: [NSObjectProtocol] = []
+
+  // Playback state (main thread).
+  private var generation = 0
+  private var scheduled = 0
+  private var queuedFrames = 0
+  private var playing = false
+  private var carry: UInt8?
+  private var cushionTimer: Timer?
+
+  init(emit: @escaping (CallAudioEvent) -> Void) {
+    self.emit = emit
+  }
+
+  var isRunning: Bool { running }
+
+  // MARK: Start and stop
+
+  func start(config: CallAudioConfig) throws {
+    if running { stop() }
+    self.config = config
+    desiredRoute = config.startOnSpeaker ? .speaker : .earpiece
+    muted.value = false
+    interrupted.value = false
+    do {
+      try configureSession(config)
+      try buildEngine()
+    } catch {
+      stop()
+      throw error
+    }
+    running = true
+    observe()
+    applyRoute(desiredRoute)
+    emitRoute()
+  }
+
+  func stop() {
+    running = false
+    for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    observers.removeAll()
+    cushionTimer?.invalidate()
+    cushionTimer = nil
+    teardownEngine()
+    generation += 1
+    scheduled = 0
+    queuedFrames = 0
+    playing = false
+    carry = nil
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  func setMuted(_ value: Bool) {
+    muted.value = value
+  }
+
+  // MARK: Session and engine
+
+  private func configureSession(_ config: CallAudioConfig) throws {
+    let session = AVAudioSession.sharedInstance()
+    var options: AVAudioSession.CategoryOptions = []
+    if config.allowBluetooth { options.insert(.allowBluetooth) }
+    try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+    try session.setPreferredIOBufferDuration(0.02)
+    try session.setActive(true)
+  }
+
+  private func buildEngine() throws {
+    let engine = AVAudioEngine()
+    let capture = config?.captureMicrophone ?? true
+    if capture {
+      // Voice processing is what removes the assistant's voice from the microphone. On a device that refuses it
+      // (the simulator) the call still runs, only without the canceller.
+      try? engine.inputNode.setVoiceProcessingEnabled(true)
+    }
+
+    let player = AVAudioPlayerNode()
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
+
+    if capture {
+      let input = engine.inputNode
+      let inputFormat = input.outputFormat(forBus: 0)
+      guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0,
+        let mono = AVAudioFormat(
+          commonFormat: .pcmFormatFloat32, sampleRate: inputFormat.sampleRate, channels: 1, interleaved: false),
+        let converter = AVAudioConverter(from: mono, to: targetFormat)
+      else {
+        throw CallAudioFailure.code("microphone-unsupported")
+      }
+      monoInputFormat = mono
+      self.converter = converter
+      pending.removeAll(keepingCapacity: true)
+      input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+        self?.handleInput(buffer)
+      }
+    }
+
+    engine.prepare()
+    try engine.start()
+    self.engine = engine
+    self.player = player
+  }
+
+  private func teardownEngine() {
+    player?.stop()
+    if converter != nil { engine?.inputNode.removeTap(onBus: 0) }
+    engine?.stop()
+    player = nil
+    engine = nil
+    converter = nil
+    monoInputFormat = nil
+  }
+
+  /// The engine stopped under us (a route or configuration change) or media services were reset: start again.
+  private func restartEngine(rebuild: Bool) {
+    guard running, let config else { return }
+    do {
+      if rebuild {
+        teardownEngine()
+        try configureSession(config)
+        try buildEngine()
+        generation += 1
+        scheduled = 0
+        queuedFrames = 0
+        playing = false
+      } else if let engine, !engine.isRunning {
+        try engine.start()
+      }
+      applyRoute(desiredRoute)
+      emit(EngineRestartedEvent())
+    } catch {
+      emit(CallAudioErrorEvent(code: "engine-restart-failed"))
+    }
+  }
+
+  // MARK: Capture
+
+  /// Runs on the audio thread: channel 0 -> 16 kHz PCM16 -> 20 ms frames.
+  private func handleInput(_ buffer: AVAudioPCMBuffer) {
+    if muted.value || interrupted.value {
+      pending.removeAll(keepingCapacity: true)
+      return
+    }
+    guard let channel = buffer.floatChannelData?[0], let mono = monoInputFormat, let converter,
+      let source = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength)
+    else { return }
+    source.frameLength = buffer.frameLength
+    memcpy(source.floatChannelData![0], channel, Int(buffer.frameLength) * MemoryLayout<Float>.size)
+
+    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / mono.sampleRate) + 32
+    guard let converted = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return }
+    var supplied = false
+    var failure: NSError?
+    converter.convert(to: converted, error: &failure) { _, status in
+      if supplied {
+        status.pointee = .noDataNow
+        return nil
+      }
+      supplied = true
+      status.pointee = .haveData
+      return source
+    }
+    guard failure == nil, converted.frameLength > 0, let samples = converted.int16ChannelData?[0] else { return }
+    pending.append(Data(bytes: samples, count: Int(converted.frameLength) * 2))
+
+    let frameBytes = CallAudioEngine.frameSamples * 2
+    while pending.count >= frameBytes {
+      let frame = pending.prefix(frameBytes)
+      pending.removeFirst(frameBytes)
+      let event = MicFrameEvent(pcm16: FlutterStandardTypedData(bytes: Data(frame)))
+      emit(event)
+    }
+  }
+
+  // MARK: Playback
+
+  func play(_ data: Data) {
+    guard running, let player, let config else { return }
+    var bytes = [UInt8]()
+    bytes.reserveCapacity(data.count + 1)
+    if let held = carry { bytes.append(held) }
+    bytes.append(contentsOf: data)
+    carry = nil
+    if bytes.count % 2 == 1 { carry = bytes.removeLast() }
+    let frames = bytes.count / 2
+    guard frames > 0,
+      let buffer = AVAudioPCMBuffer(pcmFormat: playbackFormat, frameCapacity: AVAudioFrameCount(frames))
+    else { return }
+    buffer.frameLength = AVAudioFrameCount(frames)
+    let out = buffer.floatChannelData![0]
+    for index in 0..<frames {
+      let sample = Int16(bitPattern: UInt16(bytes[index * 2]) | UInt16(bytes[index * 2 + 1]) << 8)
+      out[index] = Float(sample) / 32768.0
+    }
+
+    let current = generation
+    scheduled += 1
+    queuedFrames += frames
+    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+      DispatchQueue.main.async { self?.bufferPlayed(generation: current) }
+    }
+
+    if !playing {
+      let cushion = Int(Double(config.playbackCushionMillis) / 1000 * CallAudioEngine.outputRate)
+      if queuedFrames >= cushion {
+        startPlaying()
+      } else if cushionTimer == nil {
+        cushionTimer = Timer.scheduledTimer(withTimeInterval: CallAudioEngine.maxCushionWait, repeats: false) {
+          [weak self] _ in
+          self?.cushionTimer = nil
+          self?.startPlaying()
+        }
+      }
+    }
+  }
+
+  func flushPlayback() {
+    generation += 1
+    cushionTimer?.invalidate()
+    cushionTimer = nil
+    player?.stop()
+    scheduled = 0
+    queuedFrames = 0
+    playing = false
+    carry = nil
+  }
+
+  private func startPlaying() {
+    cushionTimer?.invalidate()
+    cushionTimer = nil
+    guard running, let player, scheduled > 0 else { return }
+    if let engine, !engine.isRunning { try? engine.start() }
+    player.play()
+    playing = true
+  }
+
+  private func bufferPlayed(generation played: Int) {
+    guard played == generation, scheduled > 0 else { return }
+    scheduled -= 1
+    if scheduled == 0 {
+      queuedFrames = 0
+      playing = false
+      player?.pause()
+      emit(PlaybackDrainedEvent())
+    }
+  }
+
+  // MARK: Routes
+
+  func setRoute(_ route: CallAudioRoute) {
+    if route == .speaker || route == .earpiece { desiredRoute = route }
+    applyRoute(route)
+    emitRoute()
+  }
+
+  private func applyRoute(_ route: CallAudioRoute) {
+    let session = AVAudioSession.sharedInstance()
+    let inputs = session.availableInputs ?? []
+    do {
+      switch route {
+      case .speaker:
+        try session.overrideOutputAudioPort(.speaker)
+      case .earpiece:
+        try session.overrideOutputAudioPort(.none)
+        try session.setPreferredInput(inputs.first { $0.portType == .builtInMic })
+      case .bluetooth:
+        try session.overrideOutputAudioPort(.none)
+        try session.setPreferredInput(inputs.first { $0.portType == .bluetoothHFP })
+      case .wired:
+        try session.overrideOutputAudioPort(.none)
+        try session.setPreferredInput(inputs.first { $0.portType == .headsetMic })
+      }
+    } catch {
+      // The route stays as the system chose it; the person hears the call either way.
+    }
+  }
+
+  func currentRoute() -> CallAudioRoute {
+    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    for port in outputs {
+      switch port.portType {
+      case .builtInSpeaker: return .speaker
+      case .builtInReceiver: return .earpiece
+      case .bluetoothHFP, .bluetoothA2DP, .bluetoothLE: return .bluetooth
+      case .headphones, .headsetMic, .usbAudio: return .wired
+      default: continue
+      }
+    }
+    return desiredRoute
+  }
+
+  func availableRoutes() -> [CallAudioRoute] {
+    let session = AVAudioSession.sharedInstance()
+    var routes: [CallAudioRoute] = [.speaker]
+    if UIDevice.current.userInterfaceIdiom == .phone { routes.append(.earpiece) }
+    let inputs = session.availableInputs ?? []
+    if config?.allowBluetooth == true, inputs.contains(where: { $0.portType == .bluetoothHFP }) {
+      routes.append(.bluetooth)
+    }
+    let wired = session.currentRoute.outputs.contains { $0.portType == .headphones || $0.portType == .usbAudio }
+      || inputs.contains { $0.portType == .headsetMic }
+    if wired { routes.append(.wired) }
+    return routes
+  }
+
+  private func emitRoute() {
+    emit(RouteChangedEvent(route: currentRoute(), available: availableRoutes()))
+  }
+
+  // MARK: System notifications
+
+  private func observe() {
+    let center = NotificationCenter.default
+    let session = AVAudioSession.sharedInstance()
+    observers.append(
+      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) {
+        [weak self] note in
+        guard let self, self.running else { return }
+        let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+        switch reason {
+        case .newDeviceAvailable:
+          let available = self.availableRoutes()
+          if available.contains(.wired) {
+            self.applyRoute(.wired)
+          } else if available.contains(.bluetooth) {
+            self.applyRoute(.bluetooth)
+          }
+        case .oldDeviceUnavailable, .categoryChange, .override:
+          // The system drops the loudspeaker override when a headset goes away; ask for the person's choice again.
+          if self.currentRoute() != self.desiredRoute, !self.availableRoutes().contains(.wired) {
+            self.applyRoute(self.desiredRoute)
+          }
+        default:
+          break
+        }
+        self.emitRoute()
+      })
+    observers.append(
+      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) {
+        [weak self] note in
+        guard let self, self.running else { return }
+        let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        switch raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+        case .began:
+          self.interrupted.value = true
+          self.flushPlayback()
+          self.emit(InterruptionEvent(began: true))
+        case .ended:
+          self.interrupted.value = false
+          try? AVAudioSession.sharedInstance().setActive(true)
+          self.restartEngine(rebuild: false)
+          self.emit(InterruptionEvent(began: false))
+        default:
+          break
+        }
+      })
+    observers.append(
+      center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) {
+        [weak self] _ in
+        self?.restartEngine(rebuild: true)
+      })
+    observers.append(
+      center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) {
+        [weak self] _ in
+        guard let self, self.running, let engine = self.engine, !engine.isRunning else { return }
+        self.restartEngine(rebuild: true)
+      })
+  }
+}
+
+enum CallAudioFailure: Error {
+  case code(String)
+}
