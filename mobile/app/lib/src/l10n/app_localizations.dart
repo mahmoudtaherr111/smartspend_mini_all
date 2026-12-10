@@ -11948,6 +11948,48 @@ abstract class AppLocalizations {
   /// **'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.'**
   String get callIntroBody;
 
+  /// No description provided for @callVoiceTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار صوت سمارت'**
+  String get callVoiceTitle;
+
+  /// No description provided for @callVoiceBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.'**
+  String get callVoiceBody;
+
+  /// No description provided for @callVoiceFemale.
+  ///
+  /// In ar, this message translates to:
+  /// **'صوت نسائي'**
+  String get callVoiceFemale;
+
+  /// No description provided for @callVoiceMale.
+  ///
+  /// In ar, this message translates to:
+  /// **'صوت رجالي'**
+  String get callVoiceMale;
+
+  /// No description provided for @callVoiceNeutral.
+  ///
+  /// In ar, this message translates to:
+  /// **'صوت محايد'**
+  String get callVoiceNeutral;
+
+  /// No description provided for @callVoiceOption.
+  ///
+  /// In ar, this message translates to:
+  /// **'{name}، {kind}'**
+  String callVoiceOption(String name, String kind);
+
+  /// No description provided for @callVoiceStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابدأ المكالمة'**
+  String get callVoiceStart;
+
   /// No description provided for @callBarTitle.
   ///
   /// In ar, this message translates to:

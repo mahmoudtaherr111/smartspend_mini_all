@@ -3633,6 +3633,23 @@
   "callGuideOpen": "افتح الصفحة",
   "callIntroTitle": "كلّم سمارت بصوتك",
   "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.",
+  "callVoiceTitle": "اختار صوت سمارت",
+  "callVoiceBody": "سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.",
+  "callVoiceFemale": "صوت نسائي",
+  "callVoiceMale": "صوت رجالي",
+  "callVoiceNeutral": "صوت محايد",
+  "callVoiceOption": "{name}، {kind}",
+  "@callVoiceOption": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "callVoiceStart": "ابدأ المكالمة",
   "callBarTitle": "مكالمة شغالة",
   "callBarOpen": "افتح المكالمة",
   "callNotifTitle": "مكالمة سمارت",

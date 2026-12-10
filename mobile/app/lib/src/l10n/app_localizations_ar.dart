@@ -6845,6 +6845,30 @@ class AppLocalizationsAr extends AppLocalizations {
       'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
 
   @override
+  String get callVoiceTitle => 'اختار صوت سمارت';
+
+  @override
+  String get callVoiceBody =>
+      'سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.';
+
+  @override
+  String get callVoiceFemale => 'صوت نسائي';
+
+  @override
+  String get callVoiceMale => 'صوت رجالي';
+
+  @override
+  String get callVoiceNeutral => 'صوت محايد';
+
+  @override
+  String callVoiceOption(String name, String kind) {
+    return '$name، $kind';
+  }
+
+  @override
+  String get callVoiceStart => 'ابدأ المكالمة';
+
+  @override
   String get callBarTitle => 'مكالمة شغالة';
 
   @override
