@@ -256,7 +256,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 - Every filter applies to the whole period before a list is cut: `getFinanceTransactions` filters by type, category,
   an amount (within half a pound, a refund by its size) and a text (its description, words, shop and category)
   before `limit`, and says `partial` when the period held more than `ROW_LIMIT` entries. `getTextSpendingTotal` sums
-  the spending whose text holds a shop's name over every entry of the period, with the places it matched.
+  the spending whose text holds a shop's name over every entry of the period, with the places it matched; when the
+  words match nothing, the closest word of the user's own records (one letter apart, two for longer words, never a
+  tie) is counted and named in `matchedAs` (`closestRecordWord`).
   `getPersonTotal` gives a contact's spending and income apart (`totalExpense`, `totalIncome`); `listPersonNames` lists
   the names it can match (the user's contacts that are not silenced, at most twenty).
 - Results are cached per user (`api/services/finance-semantic-layer/cache.ts#withFinanceCache`): a minute for today,

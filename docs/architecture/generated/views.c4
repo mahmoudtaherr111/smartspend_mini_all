@@ -377,11 +377,6 @@ views {
     include *
   }
 
-  view module_web_voice_call of smartspend.web.modules.web-voice-call {
-    title 'Module · Live voice call UI'
-    include *
-  }
-
   view module_whatsapp of smartspend.api.modules.whatsapp {
     title 'Module · WhatsApp'
     include *

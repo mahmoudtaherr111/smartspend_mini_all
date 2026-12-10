@@ -12,8 +12,8 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-10 c2dd743f | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-09 31453902 | 2026-12-09 31453902 | 9 | — | — | 8 | 2 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 c3739263 | behind the English page | 10 | — | — | 6 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 6 | — | — | 3 | 2 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-10 13e9475b | 2026-12-10 13e9475b | 10 | — | — | 6 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-10 13e9475b | 2026-12-10 13e9475b | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-10 2080741a | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-10 f337e74f | 2026-12-10 2080741a | 16 | **1** | — | 7 | — |
@@ -69,7 +69,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
-- The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places, nor has the native echo cancellation been heard on the owner's phones (`mobile/packages/smartspend_call_audio`).
+- The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places, nor have the native echo cancellation, Bluetooth routes and the lock-screen service been heard on real phones. The plugin's Swift was written without a Mac: CI's iOS job is its first compile (`mobile/packages/smartspend_call_audio`).
 - Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`). Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping names are ambiguous, while linked progress counts fully paid due dates separately.
 - The opening context (CALL FACTS) is not refreshed during a session when the records change: the model is told, and a stale figure said is recorded, but not stopped (`api/services/voice/brain/validator.ts`). gemini-4-live takes `contextUpdate` (`GeminiLiveEngine#updateContext`, verified in the lab), and the call does not use it yet.
 - Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota), while the same request without the tool was answered. Until a key has grounding quota, the market service answers gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only (`api/services/market/grounded-model.ts`).

@@ -1,7 +1,8 @@
 # 0040. Device features are real or hidden
 
 The app must never show a feature that only looks like it works. Voice recording, receipts, sharing and store purchases
-now use maintained plugins, and the live call stays hidden until it carries real audio (`liveCallsEnabled`).
+now use maintained plugins, and the live call stayed hidden until it carried real audio. Since decision 0073 the call
+has native audio (`mobile/packages/smartspend_call_audio`) and shows when `voice.eligibility` says `available`.
 
 | Package | Why |
 | --- | --- |

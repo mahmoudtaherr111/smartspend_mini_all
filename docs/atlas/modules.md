@@ -44,7 +44,6 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `web-shell` | Web app shell | 23 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared` | `capacitor`, `firebase` |
 | `web-pages` | Web pages | 16 | `contracts`, `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-lib`, `web-shared`, `web-shell`, `web-ui-kit` | `web-shell` | — |
 | `web-ui-kit` | UI primitives | 55 | `web-hooks`, `web-lib` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-insights`, `web-pages`, `web-shared`, `web-shell` | — |
-| `web-voice-call` | Live voice call UI | 0 | — | — | — |
 | `web-ai` | AI Center UI | 3 | `web-hooks`, `web-insights`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages` | — |
 | `web-bank-capture` | Automatic bank capture activity | 1 | `web-lib`, `web-shell`, `web-ui-kit` | `web-pages` | — |
 | `web-capture` | Expense entry UI | 3 | `contracts`, `web-hooks`, `web-lib`, `web-shell`, `web-ui-kit` | `web-pages` | — |
@@ -812,12 +811,6 @@ shadcn and Radix UI primitives in src/components/ui/.
 | `src/components/ui/toggle-group.tsx` | `web-hooks`, `web-lib` | — | — | — |
 | `src/components/ui/toggle.tsx` | `web-hooks`, `web-lib` | — | — | — |
 | `src/components/ui/tooltip.tsx` | `web-lib` | — | — | — |
-
-### `web-voice-call` — Live voice call UI
-
-The live voice call in the app. The call: a store any screen can start the call from (src/lib/voice/call-store.ts), which keeps it running across pages; microphone capture filtered down to 16 kHz with speech detection that sends audio only while the user speaks; the /api/voice/v2 socket client that resumes a dropped call; playback of the assistant's voice; and the call screen with its cards, the Home button and the AI Center tab (src/components/voice).
-
-_None._
 
 ### `web-ai` — AI Center UI
 

@@ -351,14 +351,19 @@ The Flutter app is the only client (the parked website's call was removed with v
 `mobile/app/lib/src/features/ai/voice/` and its audio in the native plugin `mobile/packages/smartspend_call_audio`
 (Kotlin and Swift behind a Pigeon contract, `mobile/AGENTS.md` rule 4):
 - **Ways in.** Shown only while `voice.eligibility` says `available` (the plan has calls and the admin has not stopped
-  them), with the minutes left; the voices offered come from the same answer.
+  them), with the minutes left; a refusal shows the server's own Egyptian message. The call starts with the admin's
+  default voice (there is no voice picker in the app yet; `voices` is parsed).
 - **Audio.** One native engine per platform for capture and playback, so echo cancellation knows the assistant's
   voice: on iOS an `AVAudioEngine` with voice processing in a `playAndRecord`/`voiceChat` session; on Android
   `AudioRecord` (`VOICE_COMMUNICATION`) and `AudioTrack` (`USAGE_VOICE_COMMUNICATION`) on one audio session with the
   platform's echo canceller, noise suppressor and gain control, `MODE_IN_COMMUNICATION` and a foreground service of
-  type microphone, so the call goes on with the screen locked. 16 kHz PCM16 goes up only while the user speaks
+  type microphone with an «إنهاء» button, so the call goes on with the screen locked. The plugin's `capabilities()`
+  tells Dart what the phone supports; a refused microphone starts the engine for playback only and the call goes on by
+  text. 16 kHz PCM16 goes up only while the user speaks
   (speech detection with pre-roll and a hangover, ported from the web client's rules); 24 kHz PCM16 plays with a small
   cushion and is flushed at once on `interrupted`.
+- **The contract.** The Dart protocol types are tested against `mobile/app/test/fixtures/voice_protocol_messages.json`
+  and the contract's own source; `tests/voice-protocol-fixtures.test.ts` parses the same messages on the server.
 - **The line.** `hello` with the ticket; after a drop, `hello` with the latest `ready.resumeToken` at once and after
   1, 2, 3 and 5 seconds, up to 42 seconds, and again when the network comes back; a ping every 10 seconds, and 25
   silent seconds count as a dead line.
@@ -464,8 +469,9 @@ are checked by hand on phones.
 ## Known issues
 Checked against the code; each one names where it lives.
 1. **Gap.** The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not
-   been checked against recordings of real users on phones in noisy places, nor has the native echo cancellation been
-   heard on the owner's phones (`mobile/packages/smartspend_call_audio`).
+   been checked against recordings of real users on phones in noisy places, nor have the native echo cancellation,
+   Bluetooth routes and the lock-screen service been heard on real phones. The plugin's Swift was written without a
+   Mac: CI's iOS job is its first compile (`mobile/packages/smartspend_call_audio`).
 2. **Gap.** Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads
    expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from
    the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`).

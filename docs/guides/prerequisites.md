@@ -10,9 +10,11 @@ permission; a declaration alone does not establish that a feature works on a dev
 | Receipt | `receipt_image_service.dart` opens the system camera or gallery picker; iOS declares camera and photo-library usage descriptions. | Choose an existing image or enter the transaction manually. |
 | Voice recording | Android declares `RECORD_AUDIO`; iOS declares microphone usage. `audio_recorder_service.dart` records to a temporary file for speech-to-text. | Type the entry instead. |
 
-The Flutter AI Center's live call is disabled (`liveCallsEnabled` in `ai_center_screen.dart`): microphone and speaker
-audio are not yet connected. Do not treat the call screen or a manifest comment as evidence of a working background
-microphone service. The parked website's voice call is described separately in [live voice assistant](../systems/voice-calls.md).
+The Flutter live call ([live voice assistant](../systems/voice-calls.md)) uses the native audio plugin
+`mobile/packages/smartspend_call_audio`: Android declares `FOREGROUND_SERVICE_MICROPHONE`, `MODIFY_AUDIO_SETTINGS` and
+`BLUETOOTH_CONNECT` and runs a microphone foreground service during a call; iOS declares background `audio`. It shows
+only when `voice.eligibility` says `available`. Echo cancellation and Bluetooth routes still need checking on real phones
+(the device checklist is in `mobile/README.md`).
 
 For Android build variants and release artifacts, see [deployment](deploy.md#mobile) and
 `.github/workflows/android-release.yml`. Device behaviour still needs testing on real hardware.
