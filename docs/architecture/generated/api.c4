@@ -4,7 +4,7 @@
 model {
   extend smartspend.api.trpc {
     admin = router 'admin' {
-      description 'api/admin-router.ts — 57 procedures.'
+      description 'api/admin-router.ts — 32 procedures.'
       metadata {
         file 'api/admin-router.ts'
       }
@@ -19,16 +19,6 @@ model {
         }
       }
       checkProviderHealth = procedure 'admin.checkProviderHealth' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      clearAllApiKeyErrors = procedure 'admin.clearAllApiKeyErrors' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'
@@ -88,56 +78,6 @@ model {
           procedureKind 'mutation'
         }
       }
-      discoverProviderModels = procedure 'admin.discoverProviderModels' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      generateBackupExport = procedure 'admin.generateBackupExport' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      getAIClassificationStats = procedure 'admin.getAIClassificationStats' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getAICostOverview = procedure 'admin.getAICostOverview' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getActivityLog = procedure 'admin.getActivityLog' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
       getAiModels = procedure 'admin.getAiModels' {
         #query #admin #uncalled
         technology 'adminProcedure'
@@ -149,26 +89,6 @@ model {
         }
       }
       getAiProviders = procedure 'admin.getAiProviders' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getAiTelemetryOverview = procedure 'admin.getAiTelemetryOverview' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getAiTokenLedger = procedure 'admin.getAiTokenLedger' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -208,37 +128,7 @@ model {
           procedureKind 'query'
         }
       }
-      getClassificationLogs = procedure 'admin.getClassificationLogs' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
       getClassificationQuality = procedure 'admin.getClassificationQuality' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getDashboardStats = procedure 'admin.getDashboardStats' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getFounderMetrics = procedure 'admin.getFounderMetrics' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -298,97 +188,7 @@ model {
           procedureKind 'query'
         }
       }
-      getPipelineVersionStats = procedure 'admin.getPipelineVersionStats' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
       getSettings = procedure 'admin.getSettings' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getStorageRuntimeMetrics = procedure 'admin.getStorageRuntimeMetrics' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getUserAiQuota = procedure 'admin.getUserAiQuota' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getUserSessions = procedure 'admin.getUserSessions' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getUserSmartProfile = procedure 'admin.getUserSmartProfile' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      getVoiceUsageStats = procedure 'admin.getVoiceUsageStats' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      listAllUsers = procedure 'admin.listAllUsers' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      listStorePurchasesAdmin = procedure 'admin.listStorePurchasesAdmin' {
-        #query #admin #uncalled
-        technology 'adminProcedure'
-        description 'query · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'query'
-        }
-      }
-      listSubscriptionsAdmin = procedure 'admin.listSubscriptionsAdmin' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -438,27 +238,7 @@ model {
           procedureKind 'mutation'
         }
       }
-      saveAiModels = procedure 'admin.saveAiModels' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
       sendInstantNotification = procedure 'admin.sendInstantNotification' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      sendPushNotification = procedure 'admin.sendPushNotification' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'
@@ -479,26 +259,6 @@ model {
         }
       }
       toggleNotificationTemplate = procedure 'admin.toggleNotificationTemplate' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      triggerActivityCheck = procedure 'admin.triggerActivityCheck' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      triggerBackupDemo = procedure 'admin.triggerBackupDemo' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'
@@ -529,16 +289,6 @@ model {
         }
       }
       updateSettings = procedure 'admin.updateSettings' {
-        #mutation #admin #uncalled
-        technology 'adminProcedure'
-        description 'mutation · adminProcedure · no caller in src/'
-        metadata {
-          file 'api/admin-router.ts'
-          builder 'adminProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      updateUserPlan = procedure 'admin.updateUserPlan' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'
@@ -3585,6 +3335,15 @@ model {
         file 'api/boot.ts'
         method 'GET'
         path '/sitemap.xml'
+      }
+    }
+    get_sw_js = endpoint 'GET /sw.js' {
+      #http
+      description 'Declared in api/boot.ts.'
+      metadata {
+        file 'api/boot.ts'
+        method 'GET'
+        path '/sw.js'
       }
     }
     get_webhooks_whatsapp = endpoint 'GET /api/webhooks/whatsapp' {

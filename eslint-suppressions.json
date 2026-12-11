@@ -1,13 +1,13 @@
 {
   "api/admin-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 13
+      "count": 7
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 9
+      "count": 2
     },
     "no-console": {
-      "count": 5
+      "count": 3
     }
   },
   "api/admin-whatsapp-router.ts": {
@@ -164,9 +164,6 @@
   "api/lib/ai-gateway.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 10
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     },
     "no-console": {
       "count": 1

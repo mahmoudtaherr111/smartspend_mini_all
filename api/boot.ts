@@ -788,6 +788,30 @@ app.get("/robots.txt", (c) =>
       : "User-agent: *\nDisallow: /\n",
   ),
 );
+// The website's service worker, retired (decision 0050). A browser that once opened the website on this host keeps its
+// worker, which answers every page, /admin/ included, from the website it stored, so that browser saw the old console
+// inside the website instead of this one. The browser asks for /sw.js again to update the worker; without the website
+// the answer is this worker, which empties the stored copies, unregisters itself and reloads the open pages from the
+// server.
+const RETIRED_WEBSITE_WORKER = `// SmartSpend: the website is not served here; this worker removes the one it left behind.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) await caches.delete(key);
+    await self.registration.unregister();
+    for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url);
+  })());
+});
+`;
+app.get("/sw.js", (c, next) =>
+  env.SERVE_WEB_APP === "true"
+    ? next()
+    : c.body(RETIRED_WEBSITE_WORKER, 200, {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": "no-store",
+      }),
+);
+
 // The server's own front door when no website is served: what it is, nothing else.
 app.get("/", (c, next) => (env.SERVE_WEB_APP === "true" ? next() : c.json({ service: "smartspend-api", console: "/admin/" })));
 

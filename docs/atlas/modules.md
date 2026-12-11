@@ -25,7 +25,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `voice` | Voice | 42 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `platform`, `site-guide` | `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
-| `ai-governance` | AI usage and cost governance | 4 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `market-data`, `understanding` | — |
+| `ai-governance` | AI usage and cost governance | 3 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `market-data`, `understanding` | — |
 | `arabic-nlp` | Arabic and Egyptian text processing | 11 | `classification` | `ai-kernel`, `ai-memory`, `api-routers`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `understanding`, `voice` | — |
 | `capture-intake` | Capture intake | 25 | `arabic-nlp`, `auth`, `capture-ai-reader`, `capture-catalog`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding` | `accounts`, `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `finance-semantic-layer`, `jobs`, `ledger` | — |
 | `capture-ai-reader` | Message model reading | 7 | `ai-governance`, `ai-providers`, `capture-intake`, `classification`, `contracts`, `database`, `platform`, `security` | `api-routers`, `capture-intake` | `gemini` |
@@ -102,7 +102,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/admin-console-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `billing`, `contracts`, `database`, `platform`, `understanding` | — | `ai_token_ledgers`, `api_key_errors`, `capture_devices`, `classification_logs`, `expenses`, `local_users`, `pro_subscriptions`, `sessions`, `store_events`, `store_purchases`, `support_assignments`, `support_tickets`, `user_analytics`, `users` | — |
-| `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `auth`, `contracts`, `database`, `notifications`, `platform`, `security`, `understanding` | `gemini` | `admin_audit_logs`, `ads`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `classification_logs`, `expense_daily_rollups`, `expenses`, `local_users`, `notification_logs`, `notification_templates`, `onboarding_questions`, `pending_clarifications`, `pro_subscriptions`, `push_subscriptions`, `sessions`, `store_purchases`, `support_tickets`, `system_settings`, `user_dictionaries`, `users`, `voice_usage` | `ai_models`, `ai_providers`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_dictionaries`, `users` |
+| `api/admin-router.ts` | `accounts`, `ai-governance`, `ai-providers`, `api-core`, `auth`, `database`, `notifications`, `platform`, `security` | `gemini` | `admin_audit_logs`, `ai_models`, `ai_providers`, `ai_token_ledgers`, `classification_logs`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `push_subscriptions`, `system_settings`, `user_dictionaries`, `users` | `ai_models`, `ai_providers`, `local_users`, `notification_logs`, `notification_templates`, `pending_clarifications`, `pro_subscriptions`, `system_settings`, `user_dictionaries`, `users` |
 | `api/admin-whatsapp-router.ts` | `api-core`, `database`, `platform`, `security`, `whatsapp` | — | `local_users`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `system_settings`, `whatsapp_messages` |
 | `api/ads-router.ts` | `api-core`, `contracts`, `database`, `platform`, `security` | — | `ad_impressions`, `ads` | `ad_clicks`, `ad_impressions`, `ads` |
 | `api/ai-router.ts` | `ai-governance`, `ai-insights`, `ai-providers`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `security`, `understanding`, `voice` | `gemini`, `groq` | `ai_summaries`, `expenses`, `voice_usage` | `ai_summaries`, `monthly_behavior_snapshots`, `user_dictionaries`, `voice_usage` |
@@ -410,13 +410,12 @@ Provider clients (Claude through Anthropic's SDK, Gemini through Google's, the r
 
 ### `ai-governance` — AI usage and cost governance
 
-Per-plan token limits and per-request caps, burst counting, AI cost metrics and the admin cost overview, and the check of model-written numbers against facts.
+Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts.
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/lib/ai-usage-policy.ts` | `contracts`, `database`, `platform` | — | `ai_token_ledgers`, `classification_logs`, `user_analytics` | `local_users`, `user_analytics`, `users` |
 | `api/lib/feature-switches.ts` | `ai-providers`, `platform` | — | — | — |
-| `api/services/ai-cost-analytics.ts` | `database` | — | `user_analytics` | — |
 | `api/services/ai-cost-policy.ts` | `database`, `platform` | — | — | — |
 
 ### `arabic-nlp` — Arabic and Egyptian text processing

@@ -272,20 +272,19 @@ the console are Cairo time) and the console rule of `tests/knowledge/architectur
 Checked against the code; each one names where it lives.
 1. **Gap.** `logAdminAction` in `api/lib/admin-audit.ts` records actions in `admin_audit_logs` and the audit tab shows them, but
    not every procedure of `api/admin-router.ts` calls it yet, and a failed write of the trail does not stop the action.
-2. **Gap.** Nothing backs up the database from the console; `admin.triggerBackupDemo` (settings with secrets masked,
-   onboarding questions and ads) has no screen.
+2. **Gap.** Nothing backs up the database from the console; backups are the server's scripts
+   ([deploy](../guides/deploy.md)).
 3. **Gap.** No screen edits SEO pages (`seo.upsert`, `seo.list` and `seo.delete` have no caller); the sitemap is served
    at `/sitemap.xml` from the app's address.
 4. **Gap.** Ads show only in the mobile app (`mobile/app/lib/src/features/ads/sponsored_card.dart`), which records
    impressions and clicks; the website shows none.
-5. **Gap.** Procedures without a screen: `admin.sendPushNotification` (web push only), `admin.getAiTokenLedger`,
-   `admin.getPipelineVersionStats`, `admin.getStorageRuntimeMetrics`, `admin.updateUserPlan` (the console uses the
-   `V2` one), `admin.getAICostOverview`, `admin.getAIClassificationStats`, `admin.getVoiceUsageStats`,
-   `admin.getUserAiQuota`, `admin.getUserSmartProfile`, `admin.listAllUsers`, `admin.listSubscriptionsAdmin`,
-   `admin.listStorePurchasesAdmin`, `admin.getDashboardStats`, `admin.getFounderMetrics`, `admin.getActivityLog`,
-   `admin.getUserSessions`, `admin.discoverProviderModels`, `admin.saveAiModels`, the discount codes (store billing has
-   none), `support.getById` and every statistic of `analytics`. The console's own procedures cover
-   what these showed.
+5. **Gap.** Procedures outside `admin` without a screen: the discount codes (store billing has none),
+   `support.getById` and every statistic of `analytics`. The 25 `admin` procedures the old in-website console used and
+   no screen called were removed on 2026-12-11; every procedure left in `api/admin-router.ts` has a caller in `admin/`.
+   `tests/knowledge/architecture.test.ts` does not enforce that yet; `api/admin-router.security.test.ts` checks that
+   every `admin` and `adminConsole` procedure refuses anyone who is not an admin (a moderator gets `adminConsole.session`
+   and `adminConsole.supportTeam`), and that the people search and a person's page leave out passwords, identities and
+   session tokens.
 
 ## Voice capacity and release controls
 The voice settings expose per-model input TPM and the per-call reservation, in addition to seat caps. The effective cap reserves 20% headroom; 65k TPM and 30k reserved allows one standard call. A quota below one reservation refuses calls. Extended defaults to 65k TPM and 60k reserved and stays off until task qualification and capacity permit it. All capacity inputs have accessible names. Model-segment statistics attribute switched-call time and cost to each effective model. A hidden apology or a successful tool invocation is not a task-qualification result.

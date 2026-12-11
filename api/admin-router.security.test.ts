@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callTRPCProcedure } from "@trpc/server";
+import { adminConsoleRouter } from "./admin-console-router";
 import { adminRouter } from "./admin-router";
 import { adminWhatsappRouter } from "./admin-whatsapp-router";
 import { analyticsRouter } from "./analytics-router";
@@ -30,17 +31,20 @@ vi.mock("./queries/connection", async () => {
 });
 vi.mock("./notification-engine", () => ({
   sendPush: vi.fn(),
-  checkAndTriggerSmartActivityNotifications: vi.fn(),
-}));
-vi.mock("./services/user-profile-service", () => ({
-  getSmartProfile: vi.fn(),
 }));
 vi.mock("./services/pro-report-engine", () => ({
   wrapReportAsPrintableHtml: vi.fn(),
 }));
 
+// The console's own procedures, the two a moderator may also call excepted (they are checked below).
+const MODERATOR_CONSOLE_PROCEDURES = new Set(["session", "supportTeam"]);
+const adminOnlyConsole = Object.fromEntries(
+  Object.entries(adminConsoleRouter._def.record).filter(([name]) => !MODERATOR_CONSOLE_PROCEDURES.has(name)),
+);
+
 const administrativeRouter = router({
   admin: adminRouter,
+  adminConsole: router(adminOnlyConsole),
   adminWhatsapp: adminWhatsappRouter,
   analytics: router({
     getAllUserStats: analyticsRouter.getAllUserStats,
@@ -64,6 +68,10 @@ const administrativeRouter = router({
 
 // The support inbox is the one thing a moderator may open (decision 0041).
 const supportStaffRouter = router({
+  adminConsole: router({
+    session: adminConsoleRouter.session,
+    supportTeam: adminConsoleRouter.supportTeam,
+  }),
   support: router({
     listAll: supportRouter.listAll,
     respond: supportRouter.respond,
@@ -186,25 +194,17 @@ describe("all actual administrative procedures deny non-admin callers", () => {
 
 describe("administrator response data minimization", () => {
   for (const type of ["oauth", "local"] as const) {
-    it(`allows ${type} free-plan admin to list users without password hashes`, async () => {
-      const result = await adminRouter
+    it(`lets a ${type} admin find people without password hashes or identities`, async () => {
+      const result = await adminConsoleRouter
         .createCaller(context("admin", type))
-        .listAllUsers({ limit: 20 });
-      expect(result.users).toHaveLength(2);
-      expect(result.users.map((user) => user.userType).sort()).toEqual([
-        "local",
-        "oauth",
-      ]);
-      for (const user of result.users) {
-        expect(user).toMatchObject({
-          id: 42,
-          name: account.name,
-          role: "admin",
-          aiTokensUsed: 12,
-        });
-        expect(user).not.toHaveProperty("password");
-        expect(user).not.toHaveProperty("unionId");
-        expect(user).not.toHaveProperty("futureSecret");
+        .searchPeople({ query: "Test", limit: 20 });
+      expect(result).toHaveLength(2);
+      expect(result.map((person) => person.type).sort()).toEqual(["local", "oauth"]);
+      for (const person of result) {
+        expect(person).toMatchObject({ id: 42, name: account.name, role: "admin" });
+        expect(person).not.toHaveProperty("password");
+        expect(person).not.toHaveProperty("unionId");
+        expect(person).not.toHaveProperty("futureSecret");
       }
       expect(JSON.stringify(result)).not.toContain("SYNTHETIC_PASSWORD");
       expect(execute.mock.calls.map(([sql]) => sql).join("\n")).not.toMatch(
@@ -212,39 +212,27 @@ describe("administrator response data minimization", () => {
       );
     });
 
-    it(`allows ${type} admin to inspect sessions without login tokens`, async () => {
-      const result = await adminRouter
+    it(`shows a ${type} admin a person's devices without login tokens, scoped to both identity fields`, async () => {
+      const result = await adminConsoleRouter
         .createCaller(context("admin", type))
-        .getUserSessions({ userId: 42, userType: type });
-      expect(result[0]).toMatchObject({
-        id: 50,
-        ipAddress: session.ip_address,
-      });
-      expect(result[0]).not.toHaveProperty("token");
+        .person({ type, id: 42 });
       expect(JSON.stringify(result)).not.toContain("SYNTHETIC_SESSION");
-      const [sql, params] = execute.mock.calls[0];
-      expect(sql).not.toContain("`token`");
-      expect(sql).toContain("`sessions`.`user_id` = ?");
-      expect(sql).toContain("`sessions`.`user_type` = ?");
-      expect(params).toEqual([42, type]);
+      const sessionQueries = execute.mock.calls.filter(([sql]) => / from `sessions`/.test(sql));
+      expect(sessionQueries.length).toBeGreaterThan(0);
+      for (const [sql, params] of sessionQueries) {
+        expect(sql).not.toContain("`token`");
+        expect(sql).toContain("`sessions`.`user_id` = ?");
+        expect(sql).toContain("`sessions`.`user_type` = ?");
+        expect(params.slice(0, 2)).toEqual([42, type]);
+      }
     });
   }
 
-  it("keeps the activity log credential-free", async () => {
-    const result = await adminRouter
-      .createCaller(context("admin"))
-      .getActivityLog();
-    expect(result[0]).not.toHaveProperty("token");
-    expect(execute.mock.calls.map(([sql]) => sql).join("\n")).not.toContain(
-      "`token`",
-    );
-  });
-
-  it.each([{ limit: 0 }, { limit: 101 }, { page: 0 }, { page: 1.5 }])(
-    "bounds user-list pagination: %j",
+  it.each([{ limit: 0 }, { limit: 101 }, { query: "x".repeat(81) }])(
+    "bounds the people search: %j",
     async (input) => {
       await expect(
-        adminRouter.createCaller(context("admin")).listAllUsers(input),
+        adminConsoleRouter.createCaller(context("admin")).searchPeople(input),
       ).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(execute).not.toHaveBeenCalled();
     },

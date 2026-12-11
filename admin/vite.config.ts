@@ -20,7 +20,9 @@ export default defineConfig({
   // Its own dependency cache: sharing the web app's makes two dev servers invalidate each other in a reload loop.
   cacheDir: path.join(root, "node_modules/.vite-admin"),
   plugins: [
-    devServer({ entry: path.join(root, "api/boot.ts"), exclude: [/^\/(?!api\/).*/] }),
+    // The API, and /sw.js: the server answers it with the worker that removes the website's old one from a browser that
+    // opened the website on port 3000 before decision 0050 (api/boot.ts).
+    devServer({ entry: path.join(root, "api/boot.ts"), exclude: [/^\/(?!api\/|sw\.js$).*/] }),
     voiceDevServer(originPolicy.isAllowedWebSocketOrigin),
     react(),
   ],

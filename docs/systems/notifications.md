@@ -52,7 +52,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and last recorded 12 to 36 hours ago; once a day |
 | `pro_conversion_streak` | the same run | Free users with a streak of at least 4 who recorded in the last 36 hours; once a week |
 | `dormant_reactivation` | the same run | users whose last recorded day was 7 to 8 days ago; once a week |
-| Admin pushes, `admin.sendPushNotification` | on demand, though no screen calls it | everyone, Free users, paying users or one user; push only |
+| Admin pushes from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, or one user; push only, logged in `notification_logs` |
 
 The thresholds of the activity checks can be changed in a template's segment (`minStreak`, `inactivityDays`). The default
 templates (`DEFAULT_TEMPLATES`, short, in the house voice, no emoji) are created when their event type has none, by the

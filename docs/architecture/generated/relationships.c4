@@ -14,6 +14,7 @@ model {
   smartspend.api.http.get_robots_txt -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_sitemap_xml -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_sitemap_xml -[uses]-> smartspend.api.modules.platform
+  smartspend.api.http.get_sw_js -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.http.post_webhooks_apple-asn -[uses]-> smartspend.api.modules.billing
@@ -755,8 +756,6 @@ model {
   smartspend.api.trpc.admin.checkProviderHealth -[reads]-> smartspend.mysql.ai_providers
   smartspend.api.trpc.admin.checkProviderHealth -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.checkProviderHealth -[writes]-> smartspend.mysql.ai_providers
-  smartspend.api.trpc.admin.clearAllApiKeyErrors -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.clearAllApiKeyErrors -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.createNotificationTemplate -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.createNotificationTemplate -[writes]-> smartspend.mysql.notification_templates
   smartspend.api.trpc.admin.deleteAiProvider -[uses]-> smartspend.api.modules.ai-providers
@@ -770,43 +769,15 @@ model {
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.accounts
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.admin.deleteUser -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.discoverProviderModels -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.admin.generateBackupExport -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.getAIClassificationStats -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.trpc.admin.getAICostOverview -[uses]-> smartspend.api.modules.ai-governance
-  smartspend.api.trpc.admin.getActivityLog -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.getActivityLog -[reads]-> smartspend.mysql.sessions
-  smartspend.api.trpc.admin.getActivityLog -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.getAiModels -[reads]-> smartspend.mysql.ai_models
   smartspend.api.trpc.admin.getAiProviders -[reads]-> smartspend.mysql.ai_providers
   smartspend.api.trpc.admin.getAiProviders -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.admin.getAiTelemetryOverview -[reads]-> smartspend.mysql.ai_token_ledgers
-  smartspend.api.trpc.admin.getAiTelemetryOverview -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.admin.getAiTokenLedger -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.admin.getApiKeyErrors -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.getAuditLogs -[reads]-> smartspend.mysql.admin_audit_logs
   smartspend.api.trpc.admin.getAuditLogs -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.admin.getAuditLogs -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.getAvailableModels -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.getClassificationLogs -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.trpc.admin.getClassificationLogs -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.getClassificationLogs -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.getClassificationQuality -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.expense_daily_rollups
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.pro_subscriptions
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.sessions
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.store_purchases
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.support_tickets
-  smartspend.api.trpc.admin.getDashboardStats -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.admin.getDashboardStats -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.expenses
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.pro_subscriptions
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.store_purchases
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.support_tickets
-  smartspend.api.trpc.admin.getFounderMetrics -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.admin.getFounderMetrics -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.getLearnedRules -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.admin.getLearnedRules -[reads]-> smartspend.mysql.user_dictionaries
   smartspend.api.trpc.admin.getLearnedRules -[reads]-> smartspend.mysql.users
@@ -814,24 +785,7 @@ model {
   smartspend.api.trpc.admin.getNotificationStats -[reads]-> smartspend.mysql.push_subscriptions
   smartspend.api.trpc.admin.getNotificationTemplates -[reads]-> smartspend.mysql.notification_templates
   smartspend.api.trpc.admin.getPendingClarifications -[reads]-> smartspend.mysql.pending_clarifications
-  smartspend.api.trpc.admin.getPipelineVersionStats -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.trpc.admin.getPipelineVersionStats -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.admin.getSettings -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.getStorageRuntimeMetrics -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.getUserAiQuota -[reads]-> smartspend.mysql.ai_token_ledgers
-  smartspend.api.trpc.admin.getUserAiQuota -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.getUserAiQuota -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.admin.getUserAiQuota -[uses]-> smartspend.api.modules.ai-governance
-  smartspend.api.trpc.admin.getUserAiQuota -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.admin.getUserAiQuota -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.admin.getUserSessions -[reads]-> smartspend.mysql.sessions
-  smartspend.api.trpc.admin.getUserSmartProfile -[uses]-> smartspend.api.modules.ai-insights
-  smartspend.api.trpc.admin.getVoiceUsageStats -[reads]-> smartspend.mysql.voice_usage
-  smartspend.api.trpc.admin.listAllUsers -[reads]-> smartspend.mysql.expenses
-  smartspend.api.trpc.admin.listAllUsers -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.listAllUsers -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.admin.listStorePurchasesAdmin -[reads]-> smartspend.mysql.store_purchases
-  smartspend.api.trpc.admin.listSubscriptionsAdmin -[reads]-> smartspend.mysql.pro_subscriptions
   smartspend.api.trpc.admin.resetUserTokens -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.admin.resetUserTokens -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.admin.resetUserTokens -[uses]-> smartspend.api.modules.platform
@@ -845,32 +799,18 @@ model {
   smartspend.api.trpc.admin.resolveClarification -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.admin.revokeSession -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.admin.revokeSession -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.saveAiModels -[reads]-> smartspend.mysql.ai_models
-  smartspend.api.trpc.admin.saveAiModels -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.admin.saveAiModels -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.saveAiModels -[writes]-> smartspend.mysql.ai_models
   smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.push_subscriptions
   smartspend.api.trpc.admin.sendInstantNotification -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.admin.sendInstantNotification -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.admin.sendInstantNotification -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.sendInstantNotification -[writes]-> smartspend.mysql.notification_logs
-  smartspend.api.trpc.admin.sendPushNotification -[reads]-> smartspend.mysql.local_users
-  smartspend.api.trpc.admin.sendPushNotification -[reads]-> smartspend.mysql.push_subscriptions
-  smartspend.api.trpc.admin.sendPushNotification -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.admin.sendPushNotification -[uses]-> smartspend.api.modules.notifications
-  smartspend.api.trpc.admin.sendPushNotification -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.admin.sendPushNotification -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.admin.setUserTokenLimit -[reads]-> smartspend.mysql.system_settings
   smartspend.api.trpc.admin.setUserTokenLimit -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.setUserTokenLimit -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.setUserTokenLimit -[writes]-> smartspend.mysql.system_settings
   smartspend.api.trpc.admin.toggleNotificationTemplate -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.toggleNotificationTemplate -[writes]-> smartspend.mysql.notification_templates
-  smartspend.api.trpc.admin.triggerActivityCheck -[uses]-> smartspend.api.modules.notifications
-  smartspend.api.trpc.admin.triggerBackupDemo -[reads]-> smartspend.mysql.ads
-  smartspend.api.trpc.admin.triggerBackupDemo -[reads]-> smartspend.mysql.onboarding_questions
-  smartspend.api.trpc.admin.triggerBackupDemo -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.updateAiProvider -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.updateAiProvider -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateAiProvider -[writes]-> smartspend.mysql.ai_providers
@@ -879,8 +819,6 @@ model {
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.admin.updateSettings -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateSettings -[writes]-> smartspend.mysql.system_settings
-  smartspend.api.trpc.admin.updateUserPlan -[uses]-> smartspend.api.modules.auth
-  smartspend.api.trpc.admin.updateUserPlan -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateUserPlanV2 -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.admin.updateUserPlanV2 -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.updateUserPlanV2 -[writes]-> smartspend.mysql.pro_subscriptions

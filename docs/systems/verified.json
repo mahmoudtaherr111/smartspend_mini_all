@@ -61,7 +61,7 @@
     "admin": {
       "files": {
         "api/admin-console-router.ts": "542b46283772",
-        "api/admin-router.ts": "d064d8eb6e95",
+        "api/admin-router.ts": "854e83e7a951",
         "api/ads-router.ts": "4b92bd623916",
         "api/ai-setup-router.ts": "2be108463b4d",
         "api/analytics-router.ts": "5fd34da40d33",
@@ -72,9 +72,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-11 d71411eb",
-      "arabic": "1704a62fc6ce",
-      "arabicChecked": "2026-12-11 d71411eb"
+      "checked": "2026-12-11 f10633bf",
+      "arabic": "cb35fcee9325",
+      "arabicChecked": "2026-12-11 f10633bf"
     },
     "ai-center": {
       "files": {
@@ -149,7 +149,7 @@
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
-        "api/lib/ai-gateway.ts": "53fa3d514d5a",
+        "api/lib/ai-gateway.ts": "65a3153b0c39",
         "api/lib/ai-ledger.ts": "83e55502b112",
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
@@ -169,12 +169,11 @@
         "api/lib/provider-health.ts": "56a6f6eb8217",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
-        "api/services/ai-cost-analytics.ts": "f4b70f519855",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-10 33543296",
-      "arabic": "e02b61bf514a",
-      "arabicChecked": "2026-12-10 33543296"
+      "checked": "2026-12-11 f10633bf",
+      "arabic": "f6d1ea6dee70",
+      "arabicChecked": "2026-12-11 f10633bf"
     },
     "bank-messages": {
       "files": {
@@ -494,9 +493,9 @@
         "api/services/firebase.ts": "2181d9177c35",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-10 2080741a",
-      "arabic": "c2c9dad86302",
-      "arabicChecked": "2026-12-10 2080741a"
+      "checked": "2026-12-11 f10633bf",
+      "arabic": "90a103c5ab37",
+      "arabicChecked": "2026-12-11 f10633bf"
     },
     "platform": {
       "files": {
@@ -506,16 +505,17 @@
         "api/boot.ts#GET /health": "c7c09b6177c9",
         "api/boot.ts#GET /robots.txt": "7089e4cacdb2",
         "api/boot.ts#GET /sitemap.xml": "4c2af6ff5731",
+        "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "02eb9df93734",
+        "api/boot.ts#rest-of-file": "e3f22c8145d5",
         "api/context.ts": "fb91749f00ed",
         "api/jobs/data-retention-job.ts": "228376a325ea",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "fe6ce60846a0",
         "api/lib/env.ts": "2a48846c3eee",
-        "api/lib/error-logger.ts": "9cb0f25fe459",
+        "api/lib/error-logger.ts": "46a236162924",
         "api/lib/error-reporting.ts": "9891f7185094",
         "api/lib/log.ts": "65a6302d6f7d",
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
@@ -559,9 +559,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "56aabeda1650"
       },
-      "checked": "2026-12-11 d71411eb",
-      "arabic": "c1a9621cda17",
-      "arabicChecked": "2026-12-11 d71411eb"
+      "checked": "2026-12-11 f10633bf",
+      "arabic": "9848fb17846c",
+      "arabicChecked": "2026-12-11 f10633bf"
     },
     "voice-calls": {
       "files": {

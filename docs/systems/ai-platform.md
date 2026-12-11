@@ -24,7 +24,7 @@ the per-plan token budget every paid call is measured against, and the two place
 | Model catalogue | `api/lib/ai-provider-registry.ts` | A hand-written list of models with tiers, purposes and prices, plus the retired-name map |
 | Parse fallback | `resolveRoutingConfig` in `api/ai-router.ts` | What the typed and voice parse falls back to after the admin's routes: Gemini with the plan's model (`ai_model_free`, `ai_model_pro`, `ai_model_ultra`) and every built-in provider's key |
 | Budgets | `api/lib/ai-usage-policy.ts` | Per-plan monthly limits, per-request ceilings, the burst guard, and the token estimate |
-| Cost metrics | `api/services/ai-cost-policy.ts`, `api/services/ai-cost-analytics.ts` | A second, lighter accounting of AI work as `ai_cost_*` events, and the admin overview over them |
+| Cost metrics | `api/services/ai-cost-policy.ts` | A second, lighter accounting of AI work as `ai_cost_*` events |
 | Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center's chat kernel and by the monthly analysis when the admin assigned it no report model |
 | Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the user has left this cycle: AI tokens, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
 
@@ -255,7 +255,8 @@ what each call saves, which does not depend on the prompt's length).
   which the burst guard reads; bank messages do the same through `trackAiTokens`
   in `api/lib/ai-usage-policy.ts`, and receipts and goals through copies in their routers.
 - `recordAICostMetric` separately writes an `ai_cost_*` event into `user_analytics` with tokens, latency, route and
-  fallback flags; `loadAICostOverview` aggregates it for `admin.getAICostOverview`.
+  fallback flags. Nothing reads these events since the old console's cost overview was removed (the console's
+  «النداءات» reads the cost ledger); the retention job deletes them.
 
 ## Where to change what
 | To change | Edit | Check with |
@@ -286,8 +287,8 @@ what each call saves, which does not depend on the prompt's length).
 ## Tests
 `api/lib/llm-router.test.ts`, `api/lib/anthropic-client.test.ts`, `api/lib/prompt-cache.test.ts`, `api/lib/ai-route-order.test.ts`,
 `api/lib/provider-route-acceptance.test.ts`, `api/lib/admin-model-switch.test.ts`,
-`api/lib/model-mapper.test.ts`, `api/lib/ai-pricing.test.ts` (prices and the ledger split), `api/services/ai-cost-policy.test.ts` and
-`api/services/ai-cost-analytics.test.ts`; the provider keys in `api/lib/provider-key-crypto.test.ts` and
+`api/lib/model-mapper.test.ts`, `api/lib/ai-pricing.test.ts` (prices and the ledger split) and
+`api/services/ai-cost-policy.test.ts`; the provider keys in `api/lib/provider-key-crypto.test.ts` and
 `api/lib/provider-key-reseal.test.ts`.
 
 ## Known issues

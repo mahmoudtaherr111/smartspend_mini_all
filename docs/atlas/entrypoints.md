@@ -38,6 +38,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | GET | `/health` | http | `api/boot.ts` | — | — | — |
 | GET | `/robots.txt` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/sitemap.xml` | http | `api/boot.ts` | `api/lib/env.ts`, `api/seo-router.ts` | — | — |
+| GET | `/sw.js` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 
 ## WebSocket upgrades
 

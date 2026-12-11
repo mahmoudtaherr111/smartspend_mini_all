@@ -13,10 +13,9 @@ import { GoogleGenerativeAI, GoogleGenerativeAIAbortError } from "@google/genera
 import { callClaude, claudeTurns, listClaudeModels } from "./anthropic-client";
 import { db } from "../queries/connection";
 import { aiProviders, aiModels, users, localUsers } from "../../db/schema";
-import { eq, and, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { getSystemSettings } from "./settings-cache";
 import { TRPCError } from "@trpc/server";
-import { businessDateKey } from "./app-time";
 import { env } from "./env";
 import { createLogger } from "./log";
 import { aiCallCost, invalidateAiPricing } from "./ai-pricing";
@@ -214,19 +213,6 @@ export function computePromptAnatomy(params: {
     userInputTokens,
     toolSchemaTokens,
   };
-}
-
-// ─── Billing Period Resolution ──────────────────────────────────────
-
-export function resolveBillingPeriod(date: Date = new Date()): string {
-  try {
-    const key = businessDateKey(date);
-    return key.substring(0, 7); // "YYYY-MM"
-  } catch {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    return `${y}-${m}`;
-  }
 }
 
 // ─── In-Memory Model & Provider Cache ───────────────────────────────

@@ -21,7 +21,7 @@ describe("scoped query persistence", () => {
   it("never persists authentication or administrator query results", () => {
     expect(shouldPersistQueryKey([["auth", "me"]])).toBe(false);
     expect(shouldPersistQueryKey([["localAuth", "me"]])).toBe(false);
-    expect(shouldPersistQueryKey([["admin", "listAllUsers"]])).toBe(false);
+    expect(shouldPersistQueryKey([["admin", "getSettings"]])).toBe(false);
   });
 
   it("allows a regular personal finance query to be restored offline", () => {

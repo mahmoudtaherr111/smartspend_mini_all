@@ -18,6 +18,7 @@ flowchart LR
     http__health["GET /health"]
     http__robots_txt["GET /robots.txt"]
     http__sitemap_xml["GET /sitemap.xml"]
+    http__sw_js["GET /sw.js"]
     job_data_retention_lifecycle["Job · data-retention-lifecycle"]
     job_ops_watch["Job · ops-watch"]
     router_appConfig["appConfig API · 1 procedure"]
@@ -132,6 +133,7 @@ flowchart LR
   http__robots_txt --> mod_platform
   http__sitemap_xml --> mod_api_routers
   http__sitemap_xml --> mod_platform
+  http__sw_js --> mod_platform
   job_data_retention_lifecycle --> mod_jobs
   job_ops_watch --> mod_platform
   mod_api_core --> mod_api_routers
@@ -327,6 +329,7 @@ flowchart LR
 | `GET /health` | http | `api/boot.ts` |
 | `GET /robots.txt` | http | `api/boot.ts` |
 | `GET /sitemap.xml` | http | `api/boot.ts` |
+| `GET /sw.js` | http | `api/boot.ts` |
 | `data-retention-lifecycle` | job, `0 5 * * *` | `api/boot.ts` |
 | `ops-watch` | job, `*/15 * * * *` | `api/boot.ts` |
 
@@ -485,7 +488,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>58 files and declarations</summary>
+<details><summary>59 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -493,6 +496,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#GET /health`
 - `api/boot.ts#GET /robots.txt`
 - `api/boot.ts#GET /sitemap.xml`
+- `api/boot.ts#GET /sw.js`
 - `api/boot.ts#job:data-retention-lifecycle`
 - `api/boot.ts#job:ops-watch`
 - `api/boot.ts#rest-of-file`

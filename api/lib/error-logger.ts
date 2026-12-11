@@ -159,12 +159,3 @@ export async function resolveApiKeyError(errorId: number) {
     .where(eq(apiKeyErrors.id, errorId));
 }
 
-/**
- * Mark ALL unresolved errors as resolved (clear all).
- */
-export async function resolveAllApiKeyErrors() {
-  await db
-    .update(apiKeyErrors)
-    .set({ resolved: true, resolvedAt: new Date() })
-    .where(eq(apiKeyErrors.resolved, false));
-}
