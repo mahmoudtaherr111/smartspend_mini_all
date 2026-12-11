@@ -134,8 +134,9 @@ String _arabicKey(String word) {
   for (var index = 0; index < letters.length; index++) {
     final letter = letters[index];
     if (_arabicVowels.contains(letter)) {
-      if (index == 0 && (letter == 'و' || letter == 'ي'))
+      if (index == 0 && (letter == 'و' || letter == 'ي')) {
         out.write(letter == 'و' ? 'w' : 'y');
+      }
       continue;
     }
     out.write(

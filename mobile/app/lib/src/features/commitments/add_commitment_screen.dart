@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'brand_search.dart';
 import 'commitment_api.dart';
 import 'commitment_form.dart';
 import 'commitment_models.dart';
-import 'brand_search.dart';
 import 'commitment_ui.dart';
 import 'subscription_brands.dart';
 
