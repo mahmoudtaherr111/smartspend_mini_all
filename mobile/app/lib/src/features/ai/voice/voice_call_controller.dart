@@ -194,7 +194,9 @@ class VoiceCallController extends Notifier<VoiceCallState>
         return;
       }
       _audioRunning = true;
+      _statStartDone = true;
     } on Object catch (error) {
+      _statStartFailed = true;
       // The microphone or speaker cannot start: the call goes on by text, and the server is told why.
       if (generation != _generation) return;
       _reportAudioIssue(
@@ -219,6 +221,39 @@ class VoiceCallController extends Notifier<VoiceCallState>
 
   String? _pendingAudioIssue;
 
+  // What the phone's audio did in this call, sent to the server so a silent call can be explained (counts only).
+  int _statMicFrames = 0;
+  int _statSentChunks = 0;
+  int _statVoiceChunks = 0;
+  int _statPlayed = 0;
+  int _statDropped = 0;
+  int _statPlayErrors = 0;
+  int _statSpeechStarts = 0;
+  bool _statStartDone = false;
+  bool _statStartFailed = false;
+  Timer? _statsTimer;
+
+  Map<String, Object> _audioStats(String at) => {
+    'at': at,
+    'engineRunning': _audioRunning,
+    'startDone': _statStartDone,
+    'startFailed': _statStartFailed,
+    'micAllowed': state.micAvailable,
+    'micFrames': _statMicFrames,
+    'sentChunks': _statSentChunks,
+    'speechStarts': _statSpeechStarts,
+    'voiceChunks': _statVoiceChunks,
+    'played': _statPlayed,
+    'dropped': _statDropped,
+    'playErrors': _statPlayErrors,
+    'route': state.route.name,
+    'muted': state.muted,
+  };
+
+  void _sendAudioStats(String at) {
+    _connection?.sendText(VoiceClientMessages.audioStats(_audioStats(at)));
+  }
+
   void _onReady(VoiceReady message) {
     final issue = _pendingAudioIssue;
     if (issue != null && _connection?.sendText(issue) == true) {
@@ -233,6 +268,10 @@ class VoiceCallController extends Notifier<VoiceCallState>
           : state.maxSeconds,
       notice: stale ? () => null : null,
       waitDetail: () => null,
+    );
+    _statsTimer ??= Timer(
+      const Duration(seconds: 10),
+      () => _sendAudioStats('early'),
     );
     _clockTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (state.isLive) {
@@ -367,9 +406,18 @@ class VoiceCallController extends Notifier<VoiceCallState>
   }
 
   void _onAssistantAudio(Uint8List pcm) {
-    if (!_audioRunning) return;
+    _statVoiceChunks++;
+    if (!_audioRunning) {
+      _statDropped++;
+      return;
+    }
     _assistantAudioActive = true;
-    unawaited(_audio.play(pcm).catchError((Object _) {}));
+    _statPlayed++;
+    unawaited(
+      _audio.play(pcm).catchError((Object _) {
+        _statPlayErrors++;
+      }),
+    );
   }
 
   void _onReconnecting() {
@@ -462,6 +510,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void _onAudioEvent(CallAudioEvent event) {
     switch (event) {
       case MicFrameEvent():
+        _statMicFrames++;
         _onFrame(event.pcm16);
       case RouteChangedEvent():
         state = state.copyWith(
@@ -509,7 +558,10 @@ class VoiceCallController extends Notifier<VoiceCallState>
       frame,
       assistantSpeaking: _assistantAudioActive,
     );
-    if (step.speechStart) _onSpeechStart();
+    if (step.speechStart) {
+      _statSpeechStarts++;
+      _onSpeechStart();
+    }
     if (step.send.isNotEmpty) _outbox.addAll(step.send);
     if (step.speechStart || step.speechEnd || _outbox.length >= 2) {
       _flushOutbox();
@@ -540,6 +592,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
       );
     }
     _outbox.clear();
+    _statSentChunks++;
     _connection?.sendAudio(bytes.takeBytes());
   }
 
@@ -658,6 +711,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void end() {
     final connection = _connection;
     if (connection != null && connection.phase != VoiceConnectionPhase.closed) {
+      _sendAudioStats('end');
       connection.end();
       return;
     }
@@ -698,6 +752,17 @@ class VoiceCallController extends Notifier<VoiceCallState>
   void _teardown({bool keepState = false}) {
     _clockTimer?.cancel();
     _clockTimer = null;
+    _statsTimer?.cancel();
+    _statsTimer = null;
+    _statMicFrames = 0;
+    _statSentChunks = 0;
+    _statVoiceChunks = 0;
+    _statPlayed = 0;
+    _statDropped = 0;
+    _statPlayErrors = 0;
+    _statSpeechStarts = 0;
+    _statStartDone = false;
+    _statStartFailed = false;
     _deferredStateTimer?.cancel();
     _noticeTimer?.cancel();
     _deferredStatus = null;

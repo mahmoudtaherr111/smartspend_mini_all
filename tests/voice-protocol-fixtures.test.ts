@@ -31,3 +31,11 @@ describe("audio_issue", () => {
     expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_issue", code: "x".repeat(81) }))).toBeNull();
   });
 });
+
+describe("audio_stats", () => {
+  it("takes counts, flags and short codes, and refuses text or odd keys", () => {
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_stats", stats: { micFrames: 3, engineRunning: false, route: "speaker" } }))).not.toBeNull();
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_stats", stats: { note: "دفعت خمسين" } }))).toBeNull();
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_stats", stats: { "bad key": 1 } }))).toBeNull();
+  });
+});

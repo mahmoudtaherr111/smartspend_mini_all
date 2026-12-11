@@ -353,6 +353,18 @@ void main() {
         ),
         _examples(client, 'audio_issue').single,
       );
+      expect(
+        decode(
+          VoiceClientMessages.audioStats({
+            'at': 'early',
+            'engineRunning': true,
+            'micFrames': 500,
+            'played': 12,
+            'route': 'speaker',
+          }),
+        ),
+        _examples(client, 'audio_stats').single,
+      );
     });
 
     test('the protocol version and the text limit match the contract', () {

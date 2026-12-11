@@ -315,6 +315,8 @@ export class CallSession {
   /** Every tool answer is in and the model's spoken answer to them has not started yet. */
   private replyOwed = false;
   private audioIssues = 0;
+  private audioStatsReports = 0;
+  private clientAudio: Record<string, number | boolean | string> | null = null;
   private replyTimer: ReturnType<typeof setTimeout> | null = null;
   /** Tool calls still running. */
   private runningTools = 0;
@@ -747,6 +749,13 @@ export class CallSession {
         return;
       case "ping":
         this.send({ type: "pong", t: message.t });
+        return;
+      case "audio_stats":
+        // What the phone's audio did: kept in the call's metrics (the latest report) and logged, at most ten a call.
+        if (this.audioStatsReports >= 10) return;
+        this.audioStatsReports += 1;
+        this.clientAudio = message.stats;
+        log.info({ event: "voice.client_audio_stats", callId: this.callId, stats: message.stats }, "The phone's audio counts");
         return;
       case "audio_issue":
         // The phone's microphone or speaker failed: recorded with the platform's code (at most a few a call), so a
@@ -1598,6 +1607,7 @@ export class CallSession {
   private metrics(): Record<string, unknown> {
     return {
       ...(this.deps.brain.usageCounts?.() ?? {}),
+      ...(this.clientAudio ? { clientAudio: this.clientAudio } : {}),
       thinkingLevel: this.options.thinkingLevel,
       utterances: this.utterances,
       requestEpoch: this.requestEpoch,

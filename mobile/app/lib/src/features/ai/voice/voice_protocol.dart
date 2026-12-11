@@ -557,6 +557,10 @@ abstract final class VoiceClientMessages {
 
   static String ping(int t) => jsonEncode({'type': 'ping', 't': t});
 
+  /// Counts of the phone's audio (numbers, flags and short codes only), for the server's record of the call.
+  static String audioStats(Map<String, Object> stats) =>
+      jsonEncode({'type': 'audio_stats', 'stats': stats});
+
   /// The phone's audio engine failed: the platform's code only (letters, digits and `_.:-`, at most 80), never content.
   static String audioIssue(String code) {
     final safe = code.replaceAll(RegExp(r'[^A-Za-z0-9_.:\-]'), '_');

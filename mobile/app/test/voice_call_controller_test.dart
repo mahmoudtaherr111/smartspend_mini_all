@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/providers.dart';
@@ -411,6 +410,26 @@ void main() {
       call.dispose();
     });
   });
+
+  test(
+    'tells the server what its audio did, ten seconds in and when it ends',
+    () {
+      fakeAsync((async) {
+        final call = _Call()..goLive(async);
+        call.frames(async, _quiet, 20);
+        async.elapse(const Duration(seconds: 10));
+        final early = call.socket.sentOfType('audio_stats');
+        expect(early, hasLength(1));
+        final stats = early.single['stats'] as Map;
+        expect(stats['at'], 'early');
+        expect(stats['engineRunning'], isTrue);
+        expect(stats['micFrames'], 20);
+        call.controller.end();
+        expect(call.socket.sentOfType('audio_stats'), hasLength(2));
+        call.dispose();
+      });
+    },
+  );
 
   test(
     'a phone whose audio cannot start tells the server why, with the code only',

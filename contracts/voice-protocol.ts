@@ -47,7 +47,13 @@ export type VoiceClientMessage =
    * The phone's audio engine failed (it could not start, or stopped mid-call): a short code from the platform's own
    * error, never content, so the server can record why a call fell back to text.
    */
-  | { type: "audio_issue"; code: string };
+  | { type: "audio_issue"; code: string }
+  /**
+   * Counts from the phone's side of the audio, sent a few seconds into the call and when it ends: frames the microphone
+   * gave, audio sent, voice chunks received and played or dropped, whether the engine runs, and the route. Numbers,
+   * flags and short codes only, never content.
+   */
+  | { type: "audio_stats"; stats: Record<string, number | boolean | string> };
 
 // ─── Server → app ───────────────────────────────────────────────────
 
@@ -229,6 +235,20 @@ export function parseVoiceClientMessage(raw: string): VoiceClientMessage | null 
       return typeof value.draftId === "string" && ID.test(value.draftId) ? { type: value.type, draftId: value.draftId } : null;
     case "ping":
       return typeof value.t === "number" && Number.isFinite(value.t) ? { type: "ping", t: value.t } : null;
+    case "audio_stats": {
+      if (!isRecord(value.stats)) return null;
+      const entries = Object.entries(value.stats);
+      if (entries.length > 20) return null;
+      const stats: Record<string, number | boolean | string> = {};
+      for (const [key, item] of entries) {
+        if (!/^[A-Za-z]{1,24}$/.test(key)) return null;
+        if (typeof item === "number" && Number.isFinite(item)) stats[key] = item;
+        else if (typeof item === "boolean") stats[key] = item;
+        else if (typeof item === "string" && AUDIO_ISSUE.test(item)) stats[key] = item;
+        else return null;
+      }
+      return { type: "audio_stats", stats };
+    }
     case "audio_issue":
       return typeof value.code === "string" && AUDIO_ISSUE.test(value.code) ? { type: "audio_issue", code: value.code } : null;
     default:
