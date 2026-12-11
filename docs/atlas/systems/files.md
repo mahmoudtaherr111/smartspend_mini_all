@@ -327,6 +327,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/analyst/index.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/analyst/providers.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/app-calls.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/brain/call-so-far.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/claims.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/drafts.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/facts.ts` | [voice-calls](voice-calls.md) |
@@ -354,6 +355,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/engine/types.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/admission.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/call-session.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/context-window.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/index.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/lost-call-guard.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/persistence.ts` | [voice-calls](voice-calls.md) |

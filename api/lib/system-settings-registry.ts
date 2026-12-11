@@ -111,6 +111,9 @@ export const SETTINGS: SettingDef[] = [
   },
   // Silence (ms) after which Google ends a turn itself; the app's own speech end comes first.
   { key: "voice_silence_ms", default: "700" },
+  // Earlier audio (tokens, about 25 a second) the call's context may hold before the call moves at a quiet moment to
+  // a fresh session that has the conversation as text (decision 0074); 0 keeps it off. Off until measured live.
+  { key: "voice_context_renewal_audio_tokens", default: "0" },
   // Capacity (api/services/voice/gateway/admission.ts): live calls at once across all servers, from the project's
   // input tokens a minute (AI Studio → Rate limits) and what one call needs a minute; 0 means no cap.
   { key: "voice_max_concurrent_calls", default: "20" },

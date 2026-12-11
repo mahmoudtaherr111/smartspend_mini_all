@@ -6,7 +6,7 @@
  *   npx tsx scripts/voice-eval/run.ts --cases consent-accept,debts-both-ways --arms v3,v3:low
  *
  * Arms: `v3` (gemini-4-live at MINIMAL with the analyst: what users get), `v3:<low|medium|high>` (the session itself
- * thinking, for comparison), `v3-noanalyst`. For each case and repetition the arms run back to back in a shuffled
+ * thinking, for comparison), `v3-noanalyst`, `v3-renew` (v3 with the session renewed as text, decision 0074). For each case and repetition the arms run back to back in a shuffled
  * order, so provider load falls on all of them alike. Typed turns test understanding and tools, not the microphone.
  *
  * It writes only to a database whose name ends in `_eval` (from VOICE_EVAL_DATABASE_URL, or DATABASE_URL with the
@@ -59,6 +59,8 @@ interface Arm {
   level: "minimal" | "low" | "medium" | "high";
   /** The highest analysis level the arm's plan allows. */
   analysis: "off" | "low" | "medium" | "high";
+  /** Renew the provider session with the conversation as text (decision 0074). */
+  renewal?: { audioTokens: number; promptTokens?: number };
 }
 
 /**
@@ -72,6 +74,10 @@ function parseArms(spec: string): Arm[] {
     .filter(Boolean)
     .map((raw) => {
       if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const };
+      // Typed turns carry no audio, so this arm renews on the context's size: more often than a spoken call would,
+      // which makes it the harder test of whether the thread survives a renewal.
+      if (raw === "v3-renew")
+        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, renewal: { audioTokens: 1_500, promptTokens: 7_000 } };
       if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
@@ -350,6 +356,7 @@ async function main(): Promise<void> {
         maxSeconds: 900,
         costBudgetUsd: null,
         client: "web",
+        ...(arm.renewal ? { contextRenewal: arm.renewal } : {}),
       },
       {
         createEngine: () => {
