@@ -59,8 +59,10 @@ amount left under the day's and the month's caps.
    `hello` with the ticket (`contracts/voice-protocol.ts`). The session token never travels in the URL.
    In development, the console's `admin/vite.config.ts` (`npm run dev`, port 3000) and the parked website's
    `vite.config.ts` install `scripts/vite-voice.ts#voiceDevServer` on Vite's HTTP server: Hono's development plugin
-   handles HTTP requests only. The voice plugin loads the gateway, app-call adapter and router through Vite's SSR
-   module graph, sharing the ticket store with `voice.startCall`; it names them by their path on disk, since the
+   handles HTTP requests only. The voice plugin first loads the API's own entry (`api/boot.ts`, which loads `.env`),
+   then the gateway, app-call adapter and router through Vite's SSR module graph, sharing the ticket store with
+   `voice.startCall`; loaded alone, the voice modules met an empty environment whenever a call was the first request
+   the dev server saw; it names them by their path on disk, since the
    console's Vite root is `admin/`, where a root-relative `/api/...` names nothing. It keeps
    the same origin and exact-path checks, leaves Vite's HMR socket alone, and returns HTTP 503 if the modules
    cannot load. Frontend-only mode uses the existing WebSocket proxy to the standalone API instead.

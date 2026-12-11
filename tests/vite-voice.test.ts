@@ -10,6 +10,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const ROUTER = path.join(REPO_ROOT, "api/router.ts");
 const APP_CALLS = path.join(REPO_ROOT, "api/services/voice/app-calls.ts");
 const GATEWAY = path.join(REPO_ROOT, "api/services/voice/gateway/index.ts");
+const BOOT = path.join(REPO_ROOT, "api/boot.ts");
 
 describe("voice on the Vite HTTP server", () => {
   let server: ViteDevServer | undefined;
@@ -33,12 +34,19 @@ describe("voice on the Vite HTTP server", () => {
       optimizeDeps: { noDiscovery: true, include: [] },
     });
     const appRouter = {};
+    let bootLoaded = false;
     const appCalls = {};
     const createVoiceAppCalls = vi.fn((router) => {
       expect(router).toBe(appRouter);
       return appCalls;
     });
     const load = vi.spyOn(server, "ssrLoadModule").mockImplementation(async (id) => {
+      if (id === BOOT) {
+        bootLoaded = true;
+        return {};
+      }
+      // The environment is read by the voice modules: the API's entry (which loads `.env`) must come first.
+      if (!bootLoaded) throw new Error("voice loaded before the API entry");
       if (id === ROUTER) return { appRouter };
       if (id === APP_CALLS) return { createVoiceAppCalls };
       if (id !== GATEWAY) throw new Error("unexpected SSR module");
@@ -79,7 +87,8 @@ describe("voice on the Vite HTTP server", () => {
     const reply = new Promise<string>((resolve) => ws.once("message", (data) => resolve(data.toString())));
     ws.send("voice-test");
     expect(await reply).toBe("voice-test");
-    expect(load.mock.calls.map(([id]) => id).sort()).toEqual([ROUTER, APP_CALLS, GATEWAY].sort());
+    expect(load.mock.calls.map(([id]) => id)[0]).toBe(BOOT);
+    expect(load.mock.calls.map(([id]) => id).sort()).toEqual([BOOT, ROUTER, APP_CALLS, GATEWAY].sort());
   });
 
   // The console's dev server (`npm run dev`) has its Vite root in admin/, so a root-relative "/api/..." named nothing

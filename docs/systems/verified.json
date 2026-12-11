@@ -626,11 +626,11 @@
         "api/services/voice/post-call.ts": "e4780740cb8c",
         "api/services/voice/text-model.ts": "24e5c7ff2046",
         "api/voice-router.ts": "1685af473fcf",
-        "scripts/vite-voice.ts": "ce9e4877f025"
+        "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-11 7507bd75",
-      "arabic": "234946ccc547",
-      "arabicChecked": "2026-12-11 7507bd75"
+      "checked": "2026-12-11 a3804491",
+      "arabic": "2cdcb864e40a",
+      "arabicChecked": "2026-12-11 a3804491"
     },
     "web-app": {
       "files": {

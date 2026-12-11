@@ -25,11 +25,19 @@ export function voiceDevServer(isAllowedOrigin: (origin: string | undefined) => 
           socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
           return;
         }
-        void Promise.all([
-          server.ssrLoadModule(serverModule("api/services/voice/gateway/index.ts")),
-          server.ssrLoadModule(serverModule("api/services/voice/app-calls.ts")),
-          server.ssrLoadModule(serverModule("api/router.ts")),
-        ]).then(([gateway, calls, router]) => {
+        // The API's own entry first, as in production: it loads `.env` (`dotenv/config`) before anything reads the
+        // environment. Loaded on their own, the voice modules met an empty environment whenever a call was the first
+        // request the dev server saw, and every call was refused (503) until something else loaded the API.
+        void server
+          .ssrLoadModule(serverModule("api/boot.ts"))
+          .then(() =>
+            Promise.all([
+              server.ssrLoadModule(serverModule("api/services/voice/gateway/index.ts")),
+              server.ssrLoadModule(serverModule("api/services/voice/app-calls.ts")),
+              server.ssrLoadModule(serverModule("api/router.ts")),
+            ]),
+          )
+          .then(([gateway, calls, router]) => {
           if (socket.destroyed) return;
           const handle = gateway.createVoiceUpgradeHandler({
             isAllowedOrigin,
