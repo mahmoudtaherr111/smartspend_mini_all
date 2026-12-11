@@ -628,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-11 9a08e332",
-      "arabic": "39899260d992",
-      "arabicChecked": "2026-12-11 9a08e332"
+      "checked": "2026-12-11 04b07de2",
+      "arabic": "032e725f873a",
+      "arabicChecked": "2026-12-11 04b07de2"
     },
     "web-app": {
       "files": {

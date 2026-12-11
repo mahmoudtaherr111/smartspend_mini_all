@@ -462,7 +462,7 @@ against the fixture's own rows), each on a fresh fabricated user
 (`scripts/voice-eval/fixtures.ts`: a salaried user with loans, a gam3eya, an installment plan, wallets, a goal, a
 budget and a business with its own spending) in a database whose name must end in `_eval`, typed turn by turn through
 `CallSession`, the brain, the analyst and the app's own procedures, with each arm (`v3`, `v3:<level>`, `v3-noanalyst`)
-run back to back in a shuffled order; the traces go under `.agents/designs/2026-12-10-voice-v3/eval/`. It checks tools, writes (expenses, new goals and budgets, every budget's limit and status, and commitments after the
+run back to back in a shuffled order; the traces go under the ignored `.agents/` folder. It checks tools, writes (expenses, new goals and budgets, every budget's limit and status, and commitments after the
 call), incidents and false failure claims, and keeps every trace
 (failed and timed-out ones too) and a summary under the ignored `.agents/` folder: the pass rate over every attempt
 with its 95% interval (the rate without provider failures apart), per turn the first audio, tools done, the answer's
