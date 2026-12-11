@@ -509,16 +509,8 @@ async function changeDraft(
       : null;
   // A goal's target, a budget's limit or a wallet's balance is the user's number or one read in the call, never one
   // the model made up; the same rule coach drafts follow.
+  // Checked once the payload is known and an existing budget has been pointed to, before anything is made durable.
   const unheard = fields ? mapped!.amounts.filter((value) => !ctx.ledger.allows(value, false)) : [];
-  if (unheard.length) {
-    return {
-      response: {
-        ok: false,
-        error: "unknown_amount",
-        say: `المبلغ ${unheard.join("، ")} مش من كلام المستخدم ولا من رقم اتقرا في المكالمة. اسأله عن المبلغ بسؤال واحد.`,
-      },
-    };
-  }
   let payload: RuntimeActionPayload | null = null;
   try {
     if (actionName === "goal.create") {
@@ -587,6 +579,15 @@ async function changeDraft(
         say: "محتاج تفاصيل أكتر. اسأل عن الناقص بس بسؤال واحد.",
       },
     };
+  if (unheard.length) {
+    return {
+      response: {
+        ok: false,
+        error: "unknown_amount",
+        say: `المبلغ ${unheard.join("، ")} مش من كلام المستخدم ولا من رقم اتقرا في المكالمة. اسأله عن المبلغ بسؤال واحد.`,
+      },
+    };
+  }
 
   const summary =
     actionName === "goal.create"

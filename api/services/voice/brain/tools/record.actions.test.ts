@@ -117,7 +117,6 @@ describe("change_draft fields as the live call sends them", () => {
     runtime.validated = [];
     const result = await changeDraftTool.run({ action: "budget_create", fields: { category: "أكل", limit: 2_750 } }, context());
     expect(result.response).toMatchObject({ ok: false, error: "unknown_amount" });
-    expect(runtime.validated).toEqual([]);
     expect(runtime.created).toBe(0);
   });
 });
