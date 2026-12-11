@@ -586,7 +586,7 @@
         "api/services/market/types.ts": "cde1c9713ee4",
         "api/services/voice/admin-stats.ts": "377835dae587",
         "api/services/voice/analyst/gemini.ts": "0b702e698aa9",
-        "api/services/voice/analyst/index.ts": "a2b6a87df32d",
+        "api/services/voice/analyst/index.ts": "22bad6983135",
         "api/services/voice/analyst/providers.ts": "9b1fec1ff08d",
         "api/services/voice/app-calls.ts": "6a1b918fa4fc",
         "api/services/voice/brain/claims.ts": "3e99516a76c8",
@@ -628,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-11 c4d574fa",
-      "arabic": "65441a7509e7",
-      "arabicChecked": "2026-12-11 c4d574fa"
+      "checked": "2026-12-11 2e726e5c",
+      "arabic": "7630e82f2335",
+      "arabicChecked": "2026-12-11 2e726e5c"
     },
     "web-app": {
       "files": {

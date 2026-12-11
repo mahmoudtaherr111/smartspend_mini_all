@@ -120,4 +120,33 @@ describe("runAnalysis", () => {
     // The tool's answer goes back as a tool message tied to its call.
     expect(JSON.stringify(bodies[1].messages)).toContain('"tool_call_id":"t1"');
   });
+
+  it("hands the call what it already read when it cannot finish, and never asks it to talk about the time", async () => {
+    // One read succeeds, then the model is unavailable: the answer is built from the figure read.
+    steps.answers.push({ parts: [{ functionCall: { name: "money_query", args: {}, id: "c1" } }] });
+    const result = await runAnalysis({ question: "الأكل واخد قد إيه؟", level: "medium", tools: [readFood] }, context());
+    expect(result.outcome.response).toMatchObject({ ok: false });
+    expect(result.outcome.response.read).toEqual([expect.objectContaining({ label: "مصروف الأكل" })]);
+    expect(String(result.outcome.response.say)).not.toMatch(/خد وقت أطول من المسموح/);
+  });
+
+  it("keeps the last seconds for the answer: a step that starts late has no tools", async () => {
+    const realNow = Date.now;
+    let clock = realNow();
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    steps.answers.push({ parts: [{ functionCall: { name: "money_query", args: {}, id: "c1" } }] });
+    steps.answers.push({ parts: [{ text: '{"say":"صرفت 2450 على الأكل."}' }] });
+    const tool: VoiceTool = {
+      ...readFood,
+      async run(args, ctx) {
+        // The read itself takes most of the low level's six seconds.
+        clock += 3_000;
+        return readFood.run(args, ctx);
+      },
+    };
+    const result = await runAnalysis({ question: "الأكل؟", level: "low", tools: [tool] }, context());
+    vi.restoreAllMocks();
+    expect((steps.seen.at(-1) as { tools: unknown[] }).tools).toEqual([]);
+    expect(result.outcome.response).toMatchObject({ ok: true });
+  });
 });

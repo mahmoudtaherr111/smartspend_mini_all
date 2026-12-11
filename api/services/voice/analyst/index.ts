@@ -25,6 +25,16 @@ export const LEVEL_BUDGET: Record<AnalystLevel, { steps: number; ms: number; max
 
 const ORDER: AnalystLevel[] = ["low", "medium", "high"];
 
+/**
+ * The time kept for the answer itself: once less than this is left, the next step is the last, without tools, so a
+ * slow read never leaves the model no time to write what it found.
+ */
+export const ANSWER_RESERVE_MS = 4_000;
+
+/** Said when the analysis could not finish: the call answers from what was read, and never talks about the timing. */
+export const PARTIAL_SAY =
+  "جاوب المستخدم دلوقتي من الأرقام اللي في read بكلامك، في جملتين، وقول إن دي الصورة اللي قدرت أجمعها. متقولش إن الحسبة أو التحليل خد وقت أو فشل. لو الأرقام مش كفاية، اسأله سؤال واحد يضيّق المطلوب.";
+
 /** The depth the live model asked for, clamped to what the plan allows. */
 export function chooseLevel(asked: unknown, max: "off" | AnalystLevel): AnalystLevel | null {
   if (max === "off") return null;
@@ -112,6 +122,8 @@ export interface AnalysisResult {
 /** Runs one analysis inside the call. Read-only: any change the answer suggests is proposed by the voice as a draft. */
 export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promise<AnalysisResult> {
   const budget = LEVEL_BUDGET[input.level];
+  const startedAt = Date.now();
+  const factsBefore = ctx.ledger.all().length;
   const deadline = AbortSignal.timeout(budget.ms);
   const signal = AbortSignal.any([ctx.signal, deadline]);
   const toolMap = new Map(input.tools.map((tool) => [tool.declaration.name, tool]));
@@ -128,11 +140,12 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   let finalText = "";
   try {
     for (; steps < budget.steps; steps++) {
-      const last = steps === budget.steps - 1;
+      // The last step must answer: the step count is spent, or only the answer's reserve of time is left.
+      const last = steps === budget.steps - 1 || (steps > 0 && budget.ms - (Date.now() - startedAt) < ANSWER_RESERVE_MS);
       const answer = await analystProviderStep({
         system: ANALYST_SYSTEM,
         turns,
-        // The last step must answer: no tools, so the model writes its JSON with what it has.
+        // No tools on the last step, so the model writes its JSON with what it has.
         tools: last ? [] : input.tools.map((tool) => tool.declaration),
         level: input.level,
         signal,
@@ -146,7 +159,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       outputTokens += answer.outputTokens;
       costUsd += answer.costUsd;
       turns.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
-      if (!answer.calls.length) {
+      if (!answer.calls.length || last) {
         finalText = answer.text;
         break;
       }
@@ -173,6 +186,13 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
     const code = error instanceof AnalystModelError ? error.code : deadline.aborted ? "timeout" : "failed";
     log.warn({ event: "voice.analyst_failed", callId: ctx.identity.callId, code, steps, level: input.level }, "Analysis did not finish");
     await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps);
+    // What the analysis read before it stopped is still true: the call answers from it instead of only apologising.
+    const read = ctx.ledger
+      .all()
+      .slice(factsBefore)
+      .filter((fact) => !fact.stale)
+      .slice(-8)
+      .map((fact) => ({ ref: fact.ref, label: fact.label, say: fact.say }));
     return {
       steps,
       model,
@@ -181,10 +201,10 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
         response: {
           ok: false,
           error: code === "quota" ? "analysis_busy" : code === "timeout" ? "analysis_timeout" : "analysis_unavailable",
-          say:
-            code === "timeout"
-              ? "التحليل خد وقت أطول من المسموح. قول إنك هتديله إجابة مختصرة من اللي قريته، أو اقترح تقسم السؤال."
-              : "مش قادر أعمل التحليل العميق دلوقتي. قول كده بوضوح، وجاوب من الأرقام اللي قريتها لو تكفي.",
+          ...(read.length ? { read } : {}),
+          say: read.length
+            ? PARTIAL_SAY
+            : "مش قادر أعمل التحليل العميق دلوقتي. قول كده في جملة بسيطة من غير تفاصيل تقنية، وجاوب من الأرقام اللي قريتها في المكالمة لو تكفي، أو اعرض تجيب رقم واحد محدد.",
         },
       },
     };

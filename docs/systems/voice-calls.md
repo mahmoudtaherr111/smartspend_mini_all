@@ -154,7 +154,10 @@ on the admin's AI routes for the purpose `voice_analyst` when there are any (in 
 providers such as DeepSeek, Anthropic's Claude, or Gemini; `api/services/voice/analyst/providers.ts`), else on
 Google's REST `generateContent` with `voice_analyst_model` (default `gemini-3.8-flash`, then the other analyst models
 and the shared chain), on the text-model key (`ai_api_key_3` first; another key only when one is refused, never on
-quota). Each model gets five or six seconds a step, so one that hangs under load gives way to the next.
+quota). Each model gets five or six seconds a step, so one that hangs under load gives way to the next. The last four
+seconds of a level are kept for the answer (`ANSWER_RESERVE_MS`): a step that starts later has no tools. An analysis
+that still cannot finish hands the call the figures it read (`read`, at most eight) with an instruction to answer from
+them and never to talk about the timing (`PARTIAL_SAY`).
 The level is the depth the live model asked for (`quick`, `normal`, `deep` → low, medium, high), never above the
 plan's; each level has hard limits (4, 6 and 9 steps; 6, 10 and 16 seconds); the last step is made without tools so the
 model writes its answer. It reads and computes with the call's own read-only tools: `money_query`, `calculate`,
