@@ -21,8 +21,8 @@ const KIND_LABELS: Record<SubscriptionKind, string> = {
   club: "نادي أو جيم",
   insurance: "تأمين",
 };
-interface Form { id?: number; slug: string; name: string; nameAr: string; kind: SubscriptionKind; matchTokens: string; categoryId: string; subCategoryId: string; cycle: SubscriptionCycle; status: "active" | "disabled"; brandColor: string; logoUrl: string; appPackage: string; website: string; msStoreId: string }
-const EMPTY: Form = { slug: "", name: "", nameAr: "", kind: "service", matchTokens: "", categoryId: "subscriptions", subCategoryId: "streaming", cycle: "monthly", status: "active", brandColor: "", logoUrl: "", appPackage: "", website: "", msStoreId: "" };
+interface Form { id?: number; slug: string; name: string; nameAr: string; kind: SubscriptionKind; matchTokens: string; aliases: string; categoryId: string; subCategoryId: string; cycle: SubscriptionCycle; status: "active" | "disabled"; brandColor: string; logoUrl: string; appPackage: string; website: string; msStoreId: string }
+const EMPTY: Form = { slug: "", name: "", nameAr: "", kind: "service", matchTokens: "", aliases: "", categoryId: "subscriptions", subCategoryId: "streaming", cycle: "monthly", status: "active", brandColor: "", logoUrl: "", appPackage: "", website: "", msStoreId: "" };
 
 /** The service's mark as the app draws it: its logo, else its first letter on its colour. */
 function Mark({ name, brandColor, logoUrl }: { name: string; brandColor: string | null; logoUrl: string | null }) {
@@ -53,7 +53,7 @@ export function Subscriptions() {
   const status = trpc.captureAdmin.setSubscriptionStatus.useMutation({ onSuccess: () => void utils.captureAdmin.catalog.invalidate(), onError: (e) => toast.error(e.message) });
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (catalog.data?.subscriptions ?? []).filter((row) => !q || [row.name, row.nameAr, ...row.matchTokens].some((v) => v.toLowerCase().includes(q)));
+    return (catalog.data?.subscriptions ?? []).filter((row) => !q || [row.name, row.nameAr, ...row.aliases, ...row.matchTokens].some((v) => v.toLowerCase().includes(q)));
   }, [catalog.data, search]);
   if (catalog.isLoading) return <Loading />;
   if (!catalog.data) return <LoadError message="ماقدرناش نجيب الاشتراكات." onRetry={() => catalog.refetch()} />;
@@ -80,7 +80,7 @@ export function Subscriptions() {
             <Button size="sm" variant="ghost" disabled={fetchLogo.isPending || (!row.appPackage && !row.website)} title="من صفحة التطبيق على جوجل بلاي أو موقعهم"
               onClick={() => fetchLogo.mutate({ id: row.id })}>{row.fetchedLogoUrl ? "حدّث اللوجو" : "جيب اللوجو"}</Button>
             <Switch checked={row.status === "active"} aria-label={`تشغيل ${row.nameAr}`} onCheckedChange={(on) => status.mutate({ id: row.id, status: on ? "active" : "disabled" })} />
-            <Button size="sm" variant="outline" onClick={() => setForm({ id: row.id, slug: row.slug, name: row.name, nameAr: row.nameAr, kind: row.kind, matchTokens: row.matchTokens.join(", "),
+            <Button size="sm" variant="outline" onClick={() => setForm({ id: row.id, slug: row.slug, name: row.name, nameAr: row.nameAr, kind: row.kind, matchTokens: row.matchTokens.join(", "), aliases: row.aliases.join("، "),
               categoryId: row.categoryId, subCategoryId: row.subCategoryId, cycle: row.cycle, status: row.status, brandColor: row.brandColor ?? "", logoUrl: row.logoUrl ?? "", appPackage: row.appPackage ?? "", website: row.website ?? "", msStoreId: row.msStoreId ?? "" })}>عدّل</Button>
           </li>
         ))}
@@ -116,6 +116,9 @@ export function Subscriptions() {
                   </select>
                 </Field>
               </div>
+              <Field label="أسماء تانية بيقولوها عليه" hint="زي جي بي تي أو Claude Code، مفصولة بفاصلة: المكالمة والشات والبحث في الأبلكيشن بيلاقوه بيها. أي طريقة كتابة لنفس الاسم بتتفهم لوحدها، فاكتب بس الأسماء المختلفة.">
+                <Input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
+              </Field>
               <Field label="كلمات بتظهر في اسم التاجر" hint="زي netflix أو google *youtube، مفصولة بفاصلة.">
                 <Input dir="ltr" value={form.matchTokens} onChange={(e) => setForm({ ...form, matchTokens: e.target.value })} />
               </Field>
@@ -142,6 +145,7 @@ export function Subscriptions() {
               <Button className="w-full" disabled={save.isPending} onClick={() => save.mutate({ id: form.id, item: {
                 slug: form.slug.trim(), name: form.name.trim(), nameAr: form.nameAr.trim(), kind: form.kind,
                 matchTokens: form.matchTokens.split(/[,،]/).map((v) => v.trim().toLowerCase()).filter(Boolean),
+                aliases: form.aliases.split(/[,،]/).map((v) => v.trim()).filter(Boolean),
                 categoryId: form.categoryId, subCategoryId: form.subCategoryId, cycle: form.cycle, status: form.status,
                 brandColor: form.brandColor.trim() || null, logoUrl: form.logoUrl.trim() || null,
                 appPackage: form.appPackage.trim() || null, website: form.website.trim() || null, msStoreId: form.msStoreId.trim() || null,

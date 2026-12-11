@@ -16,6 +16,12 @@ export interface SeedSubscription {
   nameAr: string;
   kind?: SubscriptionKind;
   matchTokens: string[];
+  /**
+   * Other names people say it by that its two names and plain tokens do not already give (decision 0074): spelled-out
+   * letters («جي بي تي», «او اس ان»), a short form ("GPT", "Office"), a sound the consonant key reads differently
+   * («جيت هاب» against "github"). Never the bare app name of a membership («طلبات», «أوبر»): every order carries it.
+   */
+  aliases?: string[];
   categoryId: string;
   subCategoryId: string;
   cycle: SubscriptionCycle;
@@ -49,7 +55,7 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   // ─── Video ───
   { slug: "netflix", name: "Netflix", nameAr: "نتفليكس", appPackage: "com.netflix.mediaclient", website: "netflix.com", brandColor: "#E50914", matchTokens: ["netflix.com", "netflix"], ...streaming },
   { slug: "shahid", name: "Shahid", nameAr: "شاهد", appPackage: "net.mbc.shahid", website: "shahid.mbc.net", brandColor: "#12A784", matchTokens: ["shahid", "mbc shahid"], ...streaming },
-  { slug: "osn_plus", name: "OSN+", nameAr: "OSN+", appPackage: "com.osn.go", website: "osnplus.com", brandColor: "#0D1B2A", matchTokens: ["osn+", "osnplus", "osn plus"], ...streaming },
+  { slug: "osn_plus", name: "OSN+", nameAr: "OSN+", appPackage: "com.osn.go", website: "osnplus.com", brandColor: "#0D1B2A", aliases: ["OSN", "او اس ان"], matchTokens: ["osn+", "osnplus", "osn plus"], ...streaming },
   { slug: "watch_it", name: "WATCH IT", nameAr: "ووتش إت", appPackage: "com.watchit.vod", website: "watchit.com", brandColor: "#F4C430", matchTokens: ["watchit", "watch it"], ...streaming },
   { slug: "yango_play", name: "Yango Play", nameAr: "يانجو بلاي", appPackage: "com.yango.saft", website: "play.yango.com", brandColor: "#FC3F1D", matchTokens: ["yango play"], ...streaming },
   { slug: "tod", name: "TOD", nameAr: "تود", appPackage: "com.todtv.tod", website: "tod.tv", brandColor: "#6C2BD9", matchTokens: ["tod tv", "tod.tv"], ...streaming },
@@ -58,7 +64,7 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   { slug: "jawwy_tv", name: "Jawwy TV", nameAr: "جوي تي في", status: "disabled", website: "jawwy.tv", brandColor: "#6A1B9A", matchTokens: ["jawwy"], ...streaming },
   { slug: "viu", name: "Viu", nameAr: "فيو", appPackage: "com.vuclip.viu", website: "viu.com", brandColor: "#FFC107", matchTokens: ["viu"], ...streaming },
   { slug: "weyyak", name: "Weyyak", nameAr: "وياك", appPackage: "com.tva.z5", website: "weyyak.com", brandColor: "#E91E63", matchTokens: ["weyyak"], ...streaming },
-  { slug: "disney_plus", name: "Disney+", nameAr: "ديزني بلس", appPackage: "com.disney.disneyplus", website: "disneyplus.com", brandColor: "#113CCF", matchTokens: ["disney+", "disneyplus", "disney plus"], ...streaming },
+  { slug: "disney_plus", name: "Disney+", nameAr: "ديزني بلس", appPackage: "com.disney.disneyplus", website: "disneyplus.com", brandColor: "#113CCF", aliases: ["Disney", "ديزني"], matchTokens: ["disney+", "disneyplus", "disney plus"], ...streaming },
   { slug: "prime_video", name: "Amazon Prime Video", nameAr: "أمازون برايم", appPackage: "com.amazon.avod.thirdpartyclient", website: "primevideo.com", brandColor: "#00A8E1", matchTokens: ["prime video", "primevideo", "amazon prime"], ...streaming },
   { slug: "youtube_premium", name: "YouTube Premium", nameAr: "يوتيوب بريميوم", appPackage: "com.google.android.youtube", website: "youtube.com", brandColor: "#FF0000", matchTokens: ["youtube", "google *google"], ...streaming },
 
@@ -72,23 +78,23 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   { slug: "apple_music", name: "Apple Music", nameAr: "أبل ميوزك", appPackage: "com.apple.android.music", website: "music.apple.com", brandColor: "#FA243C", matchTokens: ["apple music"], ...music },
 
   // ─── AI tools ───
-  { slug: "chatgpt", name: "ChatGPT", nameAr: "شات جي بي تي", appPackage: "com.openai.chatgpt", website: "chatgpt.com", brandColor: "#10A37F", matchTokens: ["openai *chatgpt subscr", "chatgpt", "openai"], ...aiTools },
-  { slug: "claude", name: "Claude", nameAr: "كلود", appPackage: "com.anthropic.claude", website: "claude.ai", brandColor: "#D97757", matchTokens: ["claude.ai subscription", "anthropic", "claude.ai"], ...aiTools },
+  { slug: "chatgpt", name: "ChatGPT", nameAr: "شات جي بي تي", appPackage: "com.openai.chatgpt", website: "chatgpt.com", brandColor: "#10A37F", aliases: ["GPT", "جي بي تي", "OpenAI", "اوبن ايه اي"], matchTokens: ["openai *chatgpt subscr", "chatgpt", "openai"], ...aiTools },
+  { slug: "claude", name: "Claude", nameAr: "كلود", appPackage: "com.anthropic.claude", website: "claude.ai", brandColor: "#D97757", aliases: ["Claude Code", "كلود كود", "Anthropic"], matchTokens: ["claude.ai subscription", "anthropic", "claude.ai"], ...aiTools },
   { slug: "gemini", name: "Google Gemini", nameAr: "جيميني", appPackage: "com.google.android.apps.bard", website: "gemini.google.com", brandColor: "#4285F4", matchTokens: ["gemini", "google one ai"], ...aiTools },
   { slug: "perplexity", name: "Perplexity", nameAr: "بربلكسيتي", appPackage: "ai.perplexity.app.android", website: "perplexity.ai", brandColor: "#20808D", matchTokens: ["perplexity"], ...aiTools },
   { slug: "cursor", name: "Cursor", nameAr: "كيرسر", website: "cursor.com", brandColor: "#111111", matchTokens: ["cursor", "anysphere"], ...aiTools },
-  { slug: "github_copilot", name: "GitHub Copilot", nameAr: "جيت هاب كوبايلوت", appPackage: "com.github.android", website: "github.com", brandColor: "#24292F", matchTokens: ["github"], ...aiTools },
+  { slug: "github_copilot", name: "GitHub Copilot", nameAr: "جيت هاب كوبايلوت", appPackage: "com.github.android", website: "github.com", brandColor: "#24292F", aliases: ["Copilot", "كوبايلوت", "كوبايلت", "جيت هاب", "جيت هب"], matchTokens: ["github"], ...aiTools },
   { slug: "midjourney", name: "Midjourney", nameAr: "ميدجورني", website: "midjourney.com", brandColor: "#0B0B0B", matchTokens: ["midjourney"], ...aiTools },
 
   // ─── Software and storage ───
   { slug: "google_one", name: "Google One", nameAr: "جوجل وان", appPackage: "com.google.android.apps.subscriptions.red", website: "one.google.com", brandColor: "#4285F4", matchTokens: ["google storage", "google one"], ...software },
   { slug: "icloud", name: "iCloud+", nameAr: "آي كلاود", msStoreId: "9PKTQ5699M62", website: "icloud.com", brandColor: "#3693F3", matchTokens: ["icloud"], ...software },
-  { slug: "microsoft_365", name: "Microsoft 365", nameAr: "مايكروسوفت 365", appPackage: "com.microsoft.office.officehubrow", website: "microsoft365.com", brandColor: "#D83B01", matchTokens: ["microsoft 365", "microsoft*365", "office 365"], ...software },
+  { slug: "microsoft_365", name: "Microsoft 365", nameAr: "مايكروسوفت 365", appPackage: "com.microsoft.office.officehubrow", website: "microsoft365.com", brandColor: "#D83B01", aliases: ["Office 365", "Office", "اوفيس", "مايكروسوفت اوفيس"], matchTokens: ["microsoft 365", "microsoft*365", "office 365"], ...software },
   { slug: "adobe", name: "Adobe", nameAr: "أدوبي", website: "adobe.com", brandColor: "#FA0F00", matchTokens: ["adobe"], ...software },
   { slug: "canva", name: "Canva", nameAr: "كانفا", appPackage: "com.canva.editor", website: "canva.com", brandColor: "#00C4CC", matchTokens: ["canva"], ...software },
   { slug: "notion", name: "Notion", nameAr: "نوشن", appPackage: "notion.id", website: "notion.so", brandColor: "#000000", matchTokens: ["notion"], ...software },
   { slug: "dropbox", name: "Dropbox", nameAr: "دروب بوكس", appPackage: "com.dropbox.android", website: "dropbox.com", brandColor: "#0061FF", matchTokens: ["dropbox"], ...software },
-  { slug: "linkedin_premium", name: "LinkedIn Premium", nameAr: "لينكدإن بريميوم", appPackage: "com.linkedin.android", website: "linkedin.com", brandColor: "#0A66C2", matchTokens: ["linkedin"], ...software },
+  { slug: "linkedin_premium", name: "LinkedIn Premium", nameAr: "لينكدإن بريميوم", appPackage: "com.linkedin.android", website: "linkedin.com", brandColor: "#0A66C2", aliases: ["لينكدان"], matchTokens: ["linkedin"], ...software },
 
   { slug: "capcut", name: "CapCut Pro", nameAr: "كاب كات برو", appPackage: "com.lemon.lvoverseas", website: "capcut.com", brandColor: "#000000", matchTokens: ["capcut"], ...software },
   { slug: "zoom", name: "Zoom", nameAr: "زووم", appPackage: "us.zoom.videomeetings", website: "zoom.us", brandColor: "#0B5CFF", matchTokens: ["zoom.us", "zoom video"], ...software },
@@ -105,8 +111,8 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   { slug: "telegram_premium", name: "Telegram Premium", nameAr: "تليجرام بريميوم", appPackage: "org.telegram.messenger", website: "telegram.org", brandColor: "#26A5E4", matchTokens: ["telegram"], ...other },
 
   // ─── Games ───
-  { slug: "playstation_plus", name: "PlayStation Plus", nameAr: "بلايستيشن بلس", appPackage: "com.scee.psxandroid", website: "playstation.com", brandColor: "#003791", matchTokens: ["playstation", "sony interactive"], ...other },
-  { slug: "xbox_game_pass", name: "Xbox Game Pass", nameAr: "إكس بوكس جيم باس", appPackage: "com.microsoft.xboxone.smartglass", website: "xbox.com", brandColor: "#107C10", matchTokens: ["xbox", "microsoft*xbox"], ...other },
+  { slug: "playstation_plus", name: "PlayStation Plus", nameAr: "بلايستيشن بلس", appPackage: "com.scee.psxandroid", website: "playstation.com", brandColor: "#003791", aliases: ["PS Plus", "بلايستيشن", "بلاي ستيشن"], matchTokens: ["playstation", "sony interactive"], ...other },
+  { slug: "xbox_game_pass", name: "Xbox Game Pass", nameAr: "إكس بوكس جيم باس", appPackage: "com.microsoft.xboxone.smartglass", website: "xbox.com", brandColor: "#107C10", aliases: ["Game Pass", "جيم باس"], matchTokens: ["xbox", "microsoft*xbox"], ...other },
 
   // ─── Delivery and rides: only the membership's own name, never the app's, which every order carries ───
   { slug: "talabat_pro", name: "talabat pro", nameAr: "طلبات برو", appPackage: "com.talabat", website: "talabat.com", brandColor: "#FF5A00", matchTokens: ["talabat pro"], ...other },
@@ -114,10 +120,10 @@ export const SEED_SUBSCRIPTIONS: SeedSubscription[] = [
   { slug: "uber_one", name: "Uber One", nameAr: "أوبر وان", appPackage: "com.ubercab", website: "uber.com", brandColor: "#000000", matchTokens: ["uber one"], ...other },
 
   // ─── Phone and internet lines ───
-  { slug: "we", name: "WE", nameAr: "وي", appPackage: "com.ucare.we", website: "te.eg", matchTokens: ["telecom egypt", "my we"], ...homeLine },
+  { slug: "we", name: "WE", nameAr: "وي", appPackage: "com.ucare.we", website: "te.eg", aliases: ["المصرية للاتصالات", "Telecom Egypt", "تي اي داتا"], matchTokens: ["telecom egypt", "my we"], ...homeLine },
   { slug: "vodafone_eg", name: "Vodafone", nameAr: "فودافون", appPackage: "com.emeint.android.myservices", website: "vodafone.com.eg", brandColor: "#E60000", matchTokens: ["vodafone egypt"], ...phoneLine },
   { slug: "orange_eg", name: "Orange", nameAr: "أورنج", appPackage: "com.orange.mobinilandme", website: "orange.eg", brandColor: "#FF7900", matchTokens: ["orange egypt"], ...phoneLine },
-  { slug: "eand_eg", name: "e&", nameAr: "اتصالات", appPackage: "com.etisalat", website: "eand.com.eg", matchTokens: ["etisalat", "e& egypt"], ...phoneLine },
+  { slug: "eand_eg", name: "e&", nameAr: "اتصالات", appPackage: "com.etisalat", website: "eand.com.eg", aliases: ["Etisalat", "اتصالات مصر"], matchTokens: ["etisalat", "e& egypt"], ...phoneLine },
 
   // ─── Installment companies ───
   { slug: "valu", name: "valU", nameAr: "فاليو", appPackage: "com.efgh.customer", website: "valu.com.eg", matchTokens: ["valu"], ...installment },

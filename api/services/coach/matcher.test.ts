@@ -261,3 +261,24 @@ describe("decideMatch reads a name in any script and spelling (decision 0065)", 
     expect(decideMatch(payment({ text: "شاهدت فيلم", amount: 250, day: "2026-11-05" }), [shahid]).status).not.toBe("linked");
   });
 });
+
+describe("decideMatch reads a name said in pieces (decision 0074)", () => {
+  const chatgpt: MatchCommitment = {
+    id: 91, title: "ChatGPT", kind: "subscription", contactId: null, hints: [], aliases: ["ChatGPT", "شات جي بي تي"],
+    open: [{ dueDay: "2026-11-05", effectiveDay: "2026-11-05", remaining: 1000 }],
+  };
+  const claude: MatchCommitment = {
+    id: 92, title: "Claude", kind: "subscription", contactId: null, hints: [], aliases: ["Claude", "كلود", "Claude Code", "كلود كود"],
+    open: [{ dueDay: "2026-11-05", effectiveDay: "2026-11-05", remaining: 1000 }],
+  };
+  // Only its two names, as a commitment saved before the catalog had aliases: the name said in pieces still finds it.
+  it.each(["دفعت تشات جي بي تي", "اشتراك chat gpt اتدفع", "OPENAI *CHATGPT SUBSCR"])("links «%s» to ChatGPT", (text) => {
+    expect(decideMatch(payment({ text, amount: 1000, day: "2026-11-05" }), [chatgpt, claude])).toMatchObject({ status: "linked", cashflowId: 91 });
+  });
+  it("links «جددت كلود كود» to Claude, not to ChatGPT", () => {
+    expect(decideMatch(payment({ text: "جددت كلود كود", amount: 1000, day: "2026-11-05" }), [chatgpt, claude])).toMatchObject({ status: "linked", cashflowId: 92 });
+  });
+  it("does not link a payment that names neither", () => {
+    expect(decideMatch(payment({ text: "دفعت كهربا", amount: 1000, day: "2026-11-05" }), [chatgpt, claude]).status).not.toBe("linked");
+  });
+});

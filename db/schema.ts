@@ -1248,6 +1248,11 @@ export const subscriptionCatalog = mysqlTable(
     /** service | store */
     kind: varchar("kind", { length: 12 }).notNull().default("service"),
     matchTokens: json("match_tokens").notNull(),
+    /**
+     * Other names people say the service by («جي بي تي», "GPT", «او اس ان»): the one brand resolver reads them beside
+     * the English and Arabic names (api/lib/names/brand-names.ts, decision 0074). Null on rows written before them.
+     */
+    aliases: json("aliases"),
     categoryId: varchar("category_id", { length: 40 }).notNull(),
     subCategoryId: varchar("sub_category_id", { length: 40 }).notNull(),
     /** weekly | monthly | quarterly | yearly | varies */

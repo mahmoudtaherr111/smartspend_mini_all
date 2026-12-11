@@ -20,6 +20,7 @@
  */
 import Decimal from "decimal.js";
 import { normalizeArabic } from "../../lib/unified-normalizer";
+import { buildBrandIndex, findBrand } from "../../lib/names/brand-names";
 import { sameName } from "../../lib/names/name-key";
 import { addDays } from "./schedule";
 
@@ -167,6 +168,19 @@ function namedIn(name: string, words: Set<string>): boolean {
 }
 
 /**
+ * The commitment's names said as a run of words, however the words are split or joined (decision 0074): a commitment
+ * "ChatGPT" is paid by «دفعت شات جي بي تي 1000», and «شات جي بي تي» by "CHATGPT". Word-by-word `namedIn` cannot see
+ * these, since one side has one word and the other four.
+ */
+function runNamed(names: readonly string[], text: string): boolean {
+  const [first, ...rest] = names.filter((name) => name.trim());
+  if (!first || !text.trim()) return false;
+  const index = buildBrandIndex([{ slug: "it", kind: "it", name: first, nameAr: first, aliases: rest, status: "active" }]);
+  // The person already has the commitment, so its name may be an everyday word («شاهد»), as in `namedIn`.
+  return findBrand(index, text, { kinds: ["it"], cued: true }) !== null;
+}
+
+/**
  * The phrase a confirmed payment teaches: its naming words only (no numbers, no paying or renewing verbs, no generic
  * words such as «اشتراك»), sorted, at most 160 characters. «جددت اشتراك شاهد» teaches «شاهد», so next month's «دفعت
  * شاهد» finds it.
@@ -228,7 +242,8 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   // An installment is named only with the word "قسط": "دهان الشقة" is not the flat's installment, "دفعت قسط الشقة" is.
   const needsCue = INSTALLMENT_KINDS.has(commitment.kind) && ![...words].some((word) => INSTALLMENT_CUES.has(word));
   const suggested = payment.suggestedCashflowId === commitment.id && !needsCue;
-  if (!needsCue && (namedIn(commitment.title, words) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words)))) {
+  if (!needsCue && (namedIn(commitment.title, words) || (commitment.aliases ?? []).some((alias) => namedIn(alias, words))
+    || runNamed([commitment.title, ...(commitment.aliases ?? [])], payment.text))) {
     strong = true;
     total += 3;
   } else if (commitment.kind === "rent" && [...RENT_WORDS].some((word) => words.has(word))) {

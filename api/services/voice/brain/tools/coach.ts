@@ -6,6 +6,7 @@
  */
 import { businessDateKey, parseBusinessInstant } from "../../../../lib/app-time";
 import { CASHFLOW_KINDS, createCashflow, position, resolveCashflowContact, settle, type CashflowKind } from "../../../coach/cashflows";
+import { brandedTitle, commitmentBrand } from "../../../coach/commitment-brand";
 import { acceptPlan, activePlan, cancelReminder, setReminder, setStepStatus, STEP_KINDS, type StepKind } from "../../../coach/plans";
 import { addDays, daysBetween, isCalendarDay } from "../../../coach/schedule";
 import { getCategoryTotal, getFinanceBreakdown } from "../../../finance-semantic-layer/resolvers";
@@ -185,9 +186,19 @@ function planDraft(fields: Record<string, unknown>, ctx: ToolContext): Built {
   };
 }
 
+/** The commitment kind of a catalog entry, for a commitment the model sent as "other" (decision 0074). */
+const KIND_OF_ENTRY: Readonly<Record<string, CashflowKind>> = {
+  service: "subscription", club: "subscription", telecom: "bill", insurance: "bill", installment: "installment",
+};
+
 async function cashflowDraft(fields: Record<string, unknown>, ctx: ToolContext): Promise<Built> {
-  const title = str(fields.title, 120);
-  const kind = (CASHFLOW_KINDS as readonly string[]).includes(String(fields.kind)) ? (String(fields.kind) as CashflowKind) : "other";
+  const said = str(fields.title, 120);
+  const saidKind = (CASHFLOW_KINDS as readonly string[]).includes(String(fields.kind)) ? (String(fields.kind) as CashflowKind) : "other";
+  // «اعمل لي اشتراك تشات جي بي تي» is the catalog's ChatGPT, with its logo and filing: the draft carries the entry, and
+  // a title that was only the name becomes the catalog's name, so the person hears what will be saved (decision 0074).
+  const brand = said && fields.direction !== "in" ? await commitmentBrand(saidKind, said) : null;
+  const kind = saidKind === "other" && brand ? KIND_OF_ENTRY[brand.entry.kind] ?? saidKind : saidKind;
+  const title = said && brand ? brandedTitle(kind, said, brand) : said;
   const amount = knownAmount(ctx, fields.amount);
   const recurrence = ["once", "weekly", "monthly", "yearly"].includes(String(fields.recurrence)) ? String(fields.recurrence) : null;
   // Said to the model, not the user: the evaluation's model put the whole sentence in `words`, was refused, and asked
@@ -220,14 +231,14 @@ async function cashflowDraft(fields: Record<string, unknown>, ctx: ToolContext):
       cashflow: {
         kind, direction, title: savedTitle, amount, recurrence: recurrence as "monthly", startDay, endDay: day(fields.end_day),
         certainty: fields.certainty === "estimated" ? "estimated" : "confirmed", source: "voice",
-        contactId: contact?.id ?? null,
+        contactId: contact?.id ?? null, catalogSlug: brand?.slug ?? null,
       },
     },
     title: direction === "in" ? `دخل جاي: ${savedTitle}` : `التزام: ${savedTitle}`,
     lines: [{
       label: savedTitle,
       ...(amount ? { amount } : {}),
-      detail: `${startDay ? `من ${startDay}` : "الميعاد مش معروف"}${personDetail}${fields.certainty === "estimated" ? "، تقديري" : ""}`,
+      detail: `${startDay ? `من ${startDay}` : "الميعاد مش معروف"}${personDetail}${brand && savedTitle !== brand.entry.name ? `، ${brand.entry.name}` : ""}${fields.certainty === "estimated" ? "، تقديري" : ""}`,
     }],
   };
 }
@@ -316,6 +327,7 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
         direction: c.direction,
         title: c.title,
         contactId: c.contactId ?? null,
+        catalogSlug: c.catalogSlug ?? null,
         clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64),
         ...(debtToPerson
           ? { shape: "balance", totalAmount: c.amount, repayment: c.startDay ? "once" : "flexible", startDay: c.startDay }

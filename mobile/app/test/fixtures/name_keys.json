@@ -1,0 +1,422 @@
+{
+ "about": "Name keys from api/lib/names/brand-names.ts (nameKeys of the folded words, generic words left out). The server and the phone search (brand_search.dart) must give these keys. Decision 0074.",
+ "keys": [
+  {
+   "text": "شات جي بي تي",
+   "keys": [
+    "shtgbt"
+   ]
+  },
+  {
+   "text": "تشات جي بي تي",
+   "keys": [
+    "tshtgbt"
+   ]
+  },
+  {
+   "text": "chat gpt",
+   "keys": [
+    "shtgbt"
+   ]
+  },
+  {
+   "text": "ChatGPT",
+   "keys": [
+    "shtgbt"
+   ]
+  },
+  {
+   "text": "شات جبت",
+   "keys": [
+    "shtgbt"
+   ]
+  },
+  {
+   "text": "جي بي تي",
+   "keys": [
+    "gbt"
+   ]
+  },
+  {
+   "text": "GPT",
+   "keys": [
+    "gbt"
+   ]
+  },
+  {
+   "text": "نتفليكس",
+   "keys": [
+    "ntflks"
+   ]
+  },
+  {
+   "text": "نتفلكس",
+   "keys": [
+    "ntflks"
+   ]
+  },
+  {
+   "text": "Netflix",
+   "keys": [
+    "ntflks"
+   ]
+  },
+  {
+   "text": "neeetflix",
+   "keys": [
+    "ntflks"
+   ]
+  },
+  {
+   "text": "كلود كود",
+   "keys": [
+    "kldkd"
+   ]
+  },
+  {
+   "text": "Claude Code",
+   "keys": [
+    "kldkd"
+   ]
+  },
+  {
+   "text": "كلاود",
+   "keys": [
+    "kld"
+   ]
+  },
+  {
+   "text": "iCloud",
+   "keys": [
+    "kld"
+   ]
+  },
+  {
+   "text": "اي كلاود",
+   "keys": [
+    "kld"
+   ]
+  },
+  {
+   "text": "او اس ان",
+   "keys": [
+    "sn"
+   ]
+  },
+  {
+   "text": "OSN",
+   "keys": [
+    "sn"
+   ]
+  },
+  {
+   "text": "وي",
+   "keys": [
+    "w"
+   ]
+  },
+  {
+   "text": "WE",
+   "keys": [
+    "w"
+   ]
+  },
+  {
+   "text": "فودافون",
+   "keys": [
+    "fdfn"
+   ]
+  },
+  {
+   "text": "Vodafone",
+   "keys": [
+    "fdfn"
+   ]
+  },
+  {
+   "text": "سهولة",
+   "keys": [
+    "shlh",
+    "shl"
+   ]
+  },
+  {
+   "text": "Souhoola",
+   "keys": [
+    "shl"
+   ]
+  },
+  {
+   "text": "فاليو",
+   "keys": [
+    "fl"
+   ]
+  },
+  {
+   "text": "valU",
+   "keys": [
+    "fl"
+   ]
+  },
+  {
+   "text": "شاهد",
+   "keys": [
+    "shhd"
+   ]
+  },
+  {
+   "text": "Shahid",
+   "keys": [
+    "shhd"
+   ]
+  },
+  {
+   "text": "يوتيوب ميوزك",
+   "keys": [
+    "ytbmzk"
+   ]
+  },
+  {
+   "text": "YouTube Music",
+   "keys": [
+    "ytbmsk"
+   ]
+  },
+  {
+   "text": "بلاي ستيشن",
+   "keys": [
+    "blstshn"
+   ]
+  },
+  {
+   "text": "PlayStation Plus",
+   "keys": [
+    "blsttnbls"
+   ]
+  },
+  {
+   "text": "اوفيس",
+   "keys": [
+    "fs"
+   ]
+  },
+  {
+   "text": "Office 365",
+   "keys": [
+    "fs365"
+   ]
+  },
+  {
+   "text": "جيت هب",
+   "keys": [
+    "gthb"
+   ]
+  },
+  {
+   "text": "GitHub Copilot",
+   "keys": [
+    "gsbkblt"
+   ]
+  },
+  {
+   "text": "سبوتيفاي",
+   "keys": [
+    "sbtf"
+   ]
+  },
+  {
+   "text": "Spotify",
+   "keys": [
+    "sbtf"
+   ]
+  },
+  {
+   "text": "انغامي",
+   "keys": [
+    "nghm"
+   ]
+  },
+  {
+   "text": "Anghami",
+   "keys": [
+    "nghm"
+   ]
+  },
+  {
+   "text": "ديزني",
+   "keys": [
+    "dzn"
+   ]
+  },
+  {
+   "text": "Disney+",
+   "keys": [
+    "dsn"
+   ]
+  },
+  {
+   "text": "كريم",
+   "keys": [
+    "krm"
+   ]
+  },
+  {
+   "text": "اتصالات مصر",
+   "keys": [
+    "tsltmsr"
+   ]
+  },
+  {
+   "text": "Etisalat",
+   "keys": [
+    "tslt"
+   ]
+  },
+  {
+   "text": "شاااهد",
+   "keys": [
+    "shhd"
+   ]
+  },
+  {
+   "text": "Microsoft 365",
+   "keys": [
+    "mkrsft365"
+   ]
+  },
+  {
+   "text": "٣٦٥",
+   "keys": [
+    "365"
+   ]
+  }
+ ],
+ "search": [
+  {
+   "query": "شات جي بي تي",
+   "names": [
+    "ChatGPT",
+    "شات جي بي تي",
+    "GPT",
+    "جي بي تي"
+   ],
+   "found": true
+  },
+  {
+   "query": "تشات جي بي تي",
+   "names": [
+    "ChatGPT",
+    "شات جي بي تي"
+   ],
+   "found": true
+  },
+  {
+   "query": "chat gpt",
+   "names": [
+    "ChatGPT",
+    "شات جي بي تي"
+   ],
+   "found": true
+  },
+  {
+   "query": "جي بي تي",
+   "names": [
+    "ChatGPT",
+    "شات جي بي تي",
+    "GPT",
+    "جي بي تي"
+   ],
+   "found": true
+  },
+  {
+   "query": "شات ج",
+   "names": [
+    "ChatGPT",
+    "شات جي بي تي"
+   ],
+   "found": true
+  },
+  {
+   "query": "نتفليكس",
+   "names": [
+    "Netflix",
+    "نتفليكس"
+   ],
+   "found": true
+  },
+  {
+   "query": "netflx",
+   "names": [
+    "Netflix",
+    "نتفليكس"
+   ],
+   "found": true
+  },
+  {
+   "query": "كلود كود",
+   "names": [
+    "Claude",
+    "كلود",
+    "Claude Code",
+    "كلود كود"
+   ],
+   "found": true
+  },
+  {
+   "query": "كلود كود",
+   "names": [
+    "iCloud+",
+    "آي كلاود"
+   ],
+   "found": false
+  },
+  {
+   "query": "اشتراك شاهد",
+   "names": [
+    "Shahid VIP",
+    "شاهد"
+   ],
+   "found": true
+  },
+  {
+   "query": "وي",
+   "names": [
+    "WE",
+    "وي"
+   ],
+   "found": true
+  },
+  {
+   "query": "وي",
+   "names": [
+    "Vodafone",
+    "فودافون"
+   ],
+   "found": false
+  },
+  {
+   "query": "فودافون",
+   "names": [
+    "Netflix",
+    "نتفليكس"
+   ],
+   "found": false
+  },
+  {
+   "query": "سهولة",
+   "names": [
+    "Souhoola",
+    "سهولة"
+   ],
+   "found": true
+  },
+  {
+   "query": "اشتراك",
+   "names": [
+    "Netflix",
+    "نتفليكس"
+   ],
+   "found": false
+  }
+ ]
+}

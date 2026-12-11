@@ -27,6 +27,7 @@ import { createLogger } from "../log";
 import { watchGeneration } from "../shared-generation";
 import { SEED_SOURCES, type SeedSource } from "./seed-sources";
 import { SEED_SUBSCRIPTIONS, type SeedSubscription } from "./seed-subscriptions";
+import { buildBrandIndex, findBrand, type BrandIndex, type BrandMatch, type FindOptions } from "../names/brand-names";
 import { nameIn, nameKey } from "../names/name-key";
 
 const log = createLogger("capture-catalog");
@@ -55,6 +56,8 @@ export interface CatalogSubscription {
   nameAr: string;
   kind: SubscriptionKind;
   matchTokens: string[];
+  /** Other names people say it by, for the brand resolver (decision 0074). */
+  aliases: string[];
   categoryId: string;
   subCategoryId: string;
   cycle: SubscriptionCycle;
@@ -107,6 +110,7 @@ export const subscriptionInput = z
     nameAr: z.string().trim().min(2).max(100),
     kind: z.enum(SUBSCRIPTION_KINDS).default("service"),
     matchTokens: z.array(z.string().trim().min(2).max(60)).min(1).max(20),
+    aliases: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
     categoryId: z.string(),
     subCategoryId: z.string(),
     cycle: z.enum(SUBSCRIPTION_CYCLES).default("monthly"),
@@ -142,7 +146,11 @@ export function normalizeSourceInput(input: CaptureSourceInput): CaptureSourceIn
 }
 
 export function normalizeSubscriptionInput(input: SubscriptionInput): SubscriptionInput {
-  return { ...input, matchTokens: cleanList(input.matchTokens, (token) => token.toLowerCase().replace(/\s+/g, " ")) };
+  return {
+    ...input,
+    matchTokens: cleanList(input.matchTokens, (token) => token.toLowerCase().replace(/\s+/g, " ")),
+    aliases: cleanList(input.aliases ?? [], (alias) => alias.replace(/\s+/g, " ")),
+  };
 }
 
 /** Packages another source already claims: one app belongs to one source, or a notification would have two owners. */
@@ -196,6 +204,7 @@ export function subscriptionFromRow(row: typeof subscriptionCatalog.$inferSelect
     nameAr: row.nameAr,
     kind: oneOf(SUBSCRIPTION_KINDS, row.kind, "service"),
     matchTokens: stringList(row.matchTokens),
+    aliases: stringList(row.aliases),
     categoryId: row.categoryId,
     subCategoryId: row.subCategoryId,
     cycle: oneOf(SUBSCRIPTION_CYCLES, row.cycle, "varies"),
@@ -321,6 +330,25 @@ export function subscriptionForMerchant(catalog: CaptureCatalog, merchant: strin
   return named?.item ?? null;
 }
 
+// ─── Names: the one brand resolver over this catalog (decision 0074) ───
+
+const brandIndexes = new WeakMap<CaptureCatalog, BrandIndex>();
+
+/** The brand index of a catalog copy, built once per copy (a reload makes a new copy and so a new index). */
+function catalogBrandIndex(catalog: CaptureCatalog): BrandIndex {
+  let index = brandIndexes.get(catalog);
+  if (!index) {
+    index = buildBrandIndex(catalog.subscriptions);
+    brandIndexes.set(catalog, index);
+  }
+  return index;
+}
+
+/** The active catalog entry `text` names, whatever the script, spelling or splitting; null for none or a tie. */
+export function catalogBrandIn(catalog: CaptureCatalog, text: string, options: FindOptions = {}): BrandMatch | null {
+  return findBrand(catalogBrandIndex(catalog), text, options);
+}
+
 /** `token` inside `name` where it does not continue a longer word: "viu" is not inside "review". */
 function containsToken(name: string, token: string): boolean {
   let from = 0;
@@ -393,8 +421,8 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 const comparableSource = ({ slug, kind, nameAr, nameEn, countries, androidPackages, senderIds, aliases, notes, priority, status }: SeedRowValues<CaptureSource>) =>
   [slug, kind, nameAr, nameEn, countries, androidPackages, senderIds, aliases, notes, priority, status];
 
-const comparableSubscription = ({ slug, name, nameAr, kind, matchTokens, categoryId, subCategoryId, cycle, status, brandColor, appPackage, website, msStoreId }: SeedRowValues<CatalogSubscription>) =>
-  [slug, name, nameAr, kind, matchTokens, categoryId, subCategoryId, cycle, status, brandColor, appPackage, website, msStoreId];
+const comparableSubscription = ({ slug, name, nameAr, kind, matchTokens, aliases, categoryId, subCategoryId, cycle, status, brandColor, appPackage, website, msStoreId }: SeedRowValues<CatalogSubscription>) =>
+  [slug, name, nameAr, kind, matchTokens, aliases, categoryId, subCategoryId, cycle, status, brandColor, appPackage, website, msStoreId];
 
 /** Writes the seed to both tables (see `planSeedSync`). Runs at boot under a lock; safe to run again. */
 export async function syncCaptureSeed(): Promise<{ inserted: number; updated: number }> {

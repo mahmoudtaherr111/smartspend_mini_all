@@ -33,6 +33,20 @@ vi.mock("../../../finance-semantic-layer/resolvers", () => ({
   getFinanceBreakdown: vi.fn(async () => ({ items: [{ name: "2026-09-10", amount: 300, count: 2 }, { name: "2026-09-12", amount: 200, count: 1 }, { name: "2026-09-14", amount: 90, count: 1 }] })),
 }));
 vi.mock("../../../finance-semantic-layer/cache", () => ({ getFinanceCacheGen: vi.fn(async () => 1) }));
+// The catalog the brand resolver reads (decision 0074), from the seed instead of MySQL.
+vi.mock("../../../../lib/capture/catalog", async (original) => {
+  const actual = await original<typeof import("../../../../lib/capture/catalog")>();
+  const { SEED_SUBSCRIPTIONS } = await import("../../../../lib/capture/seed-subscriptions");
+  const catalog = {
+    version: "test", sources: [],
+    subscriptions: SEED_SUBSCRIPTIONS.map((seed, index) => ({
+      id: index + 1, slug: seed.slug, name: seed.name, nameAr: seed.nameAr, kind: seed.kind ?? "service", matchTokens: seed.matchTokens,
+      aliases: seed.aliases ?? [], categoryId: seed.categoryId, subCategoryId: seed.subCategoryId, cycle: seed.cycle, brandColor: null,
+      logoUrl: null, appPackage: null, website: null, msStoreId: null, status: "active" as const, origin: "seed" as const, adminEditedAt: null,
+    })),
+  };
+  return { ...actual, getCaptureCatalog: vi.fn(async () => catalog) };
+});
 // Unit tests run without MySQL (CI has none): the waiting classifier questions come from here, empty.
 vi.mock("./reports", async (original) => ({
   ...(await original<typeof import("./reports")>()),
@@ -211,6 +225,43 @@ describe("the coach's drafts", () => {
     ctx.drafts.heardUser("آه");
     await confirmTool.run({ draft_id: drafted.response.draft_id }, ctx);
     expect(calls.cashflows[0]).toMatchObject({ amount: 2_500, startDay: null, source: "voice" });
+  });
+
+  it("saves a subscription said in pieces as the catalog's service, with its brand (decision 0074)", async () => {
+    ctx.ledger.noteUserValue(1_000);
+    const drafted = await changeDraftCoachTool.run({
+      action: "commitment_add", fields: { kind: "subscription", direction: "out", title: "اشتراك تشات جي بي تي", amount: 1_000, recurrence: "monthly", start_day: "2026-10-01" },
+    }, ctx);
+    expect(drafted.card).toMatchObject({ title: "التزام: ChatGPT" });
+    ctx.drafts.heardAssistant();
+    clock.now += 1_000;
+    ctx.drafts.heardUser("آه");
+    await confirmTool.run({ draft_id: drafted.response.draft_id }, ctx);
+    expect(calls.cashflows[0]).toMatchObject({ title: "ChatGPT", catalogSlug: "chatgpt", kind: "subscription" });
+  });
+
+  it("links an installment to its company and keeps the words the person said", async () => {
+    ctx.ledger.noteUserValue(1_500);
+    const drafted = await changeDraftCoachTool.run({
+      action: "commitment_add", fields: { kind: "other", direction: "out", title: "قسط فاليو", amount: 1_500, recurrence: "monthly", start_day: "2026-10-05" },
+    }, ctx);
+    ctx.drafts.heardAssistant();
+    clock.now += 1_000;
+    ctx.drafts.heardUser("آه");
+    await confirmTool.run({ draft_id: drafted.response.draft_id }, ctx);
+    expect(calls.cashflows[0]).toMatchObject({ title: "قسط فاليو", catalogSlug: "valu", kind: "installment" });
+  });
+
+  it("links no brand to a debt to a person who shares a service's name", async () => {
+    ctx.ledger.noteUserValue(800);
+    const drafted = await changeDraftCoachTool.run({
+      action: "commitment_add", fields: { kind: "debt", direction: "out", title: "كريم", amount: 800, recurrence: "once", start_day: "2026-10-15" },
+    }, ctx);
+    ctx.drafts.heardAssistant();
+    clock.now += 1_000;
+    ctx.drafts.heardUser("آه");
+    await confirmTool.run({ draft_id: drafted.response.draft_id }, ctx);
+    expect((calls.cashflows[0] as { catalogSlug?: unknown }).catalogSlug ?? null).toBeNull();
   });
 
   it("changes a budget's limit to what the user said, or pauses and resumes it, only after consent", async () => {

@@ -32,4 +32,4 @@ asking a model costs on every sentence. Learning saved the whole sentence («ج�
 No word list per service and no model call is added; matching costs a few string operations. Names that are also
 everyday words («شاهد», «كريم», «طلبات») are marked (`ordinaryWord`) for the reader's use; the matcher needs no cue
 because the person already has the commitment. Names written as spelled-out letters («او اس ان» for OSN) still need
-the catalog's aliases.
+the catalog's aliases, which decision 0074 added with one resolver for names said in pieces.

@@ -56,6 +56,7 @@ import {
   type CoachUser,
 } from "./cashflows";
 import { logoOf } from "../../lib/capture/brand-logos";
+import { commitmentBrand } from "./commitment-brand";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
 import { isPaidCommitmentNarration } from "../ai-kernel/recording-intent";
 import { numberMentions } from "../../lib/understanding/numbers";
@@ -224,10 +225,15 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
     if (active.length >= limit) throw new TRPCError({ code: "FORBIDDEN", message: `باقتك فيها ${limit} التزامات شغالة. وقّف واحد أو رقّي باقتك.` });
   }
   const direction = input.direction ?? (["salary", "freelance"].includes(input.kind) ? "in" : "out");
+  // A service only named, not picked ("Netflix" typed without tapping its logo, a commitment from another path):
+  // linked to the catalog's entry so it has its logo and filing (decision 0074). The title stays as given; the call
+  // names its draft with the catalog's name itself (`brandedTitle`), so the person hears what will be saved.
+  const named = !input.catalogSlug && direction === "out" ? await commitmentBrand(input.kind, input.title, input.provider) : null;
+  const catalogSlug = input.catalogSlug ?? named?.slug ?? null;
   const title = input.title?.trim() || DEFAULT_TITLES[input.kind] || "التزام";
   // A subscription picked from the catalog is filed under the catalog's own subcategory (Netflix under «منصات
   // مشاهدة»), not the kind's general «عام», unless the person chose a category themselves.
-  const filedAs = !input.category && input.catalogSlug ? await catalogFiling(input.catalogSlug) : null;
+  const filedAs = !input.category && catalogSlug ? await catalogFiling(catalogSlug) : null;
   const contactId = await personId(user, input.contactId, input.contactName, input.contactRelation);
   const beneficiaryContactId = await personId(user, input.beneficiaryContactId, input.beneficiaryName, input.beneficiaryRelation);
   const base = {
@@ -238,7 +244,7 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
     source: input.source ?? "user" as const,
     shape: input.shape,
     provider: input.provider?.trim() || null,
-    catalogSlug: input.catalogSlug ?? null,
+    catalogSlug,
     contactId,
     beneficiaryContactId,
     paymentMethod: input.paymentMethod ?? null,
@@ -622,7 +628,7 @@ export async function commitmentDetail(user: CoachUser, id: number) {
   };
 }
 
-type Catalog = Map<string, { slug: string; name: string; nameAr: string; brandColor: string | null; logoUrl: string | null; matchTokens: string[] }>;
+type Catalog = Map<string, { slug: string; name: string; nameAr: string; brandColor: string | null; logoUrl: string | null; matchTokens: string[]; aliases: string[] }>;
 
 async function catalogFor(slugs: Array<string | null>): Promise<Catalog> {
   const wanted = [...new Set(slugs.filter((slug): slug is string => !!slug))];
@@ -631,6 +637,7 @@ async function catalogFor(slugs: Array<string | null>): Promise<Catalog> {
   return new Map(rows.map((row) => [row.slug, {
     slug: row.slug, name: row.name, nameAr: row.nameAr, brandColor: row.brandColor ?? null, logoUrl: logoOf(row),
     matchTokens: Array.isArray(row.matchTokens) ? (row.matchTokens as string[]) : [],
+    aliases: aliasesOf(row.aliases),
   }]));
 }
 
@@ -643,7 +650,12 @@ export async function subscriptionChoices(kinds: readonly string[] = ["service"]
   // The seed lists the services most people in Egypt pay for first; admin additions follow.
   return rows.sort((a, b) => a.id - b.id)
     .map((row) => ({ slug: row.slug, name: row.name, nameAr: row.nameAr, cycle: row.cycle, group: row.subCategoryId, kind: row.kind,
-      brandColor: row.brandColor ?? null, logoUrl: logoOf(row) }));
+      brandColor: row.brandColor ?? null, logoUrl: logoOf(row), aliases: aliasesOf(row.aliases) }));
+}
+
+/** The other names of a catalog row (decision 0074): the phone's search finds it by these too. */
+function aliasesOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((alias): alias is string => typeof alias === "string") : [];
 }
 
 function publicRow(row: CommitmentRow, catalog: Catalog) {
@@ -924,7 +936,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       candidates.push({
         id: row.id, title: row.title, kind: row.kind, contactId: row.contactId ?? null, beneficiaryName: row.beneficiaryName,
         provider: row.provider, open,
-        aliases: brand ? [brand.name, brand.nameAr, ...brand.matchTokens] : [],
+        aliases: brand ? [brand.name, brand.nameAr, ...brand.aliases, ...brand.matchTokens] : [],
         hints: hints.filter((hint) => hint.cashflowId === row.id).map((hint) => ({ kind: hint.kind, value: hint.value, weight: hint.weight })),
       });
     }
@@ -1004,7 +1016,7 @@ export async function commitmentForSentence(user: CoachUser, text: string) {
     const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
     const probe: MatchCommitment = {
       id: row.id, title: row.title, kind: row.kind, contactId: null, beneficiaryName: row.beneficiaryName, provider: row.provider,
-      aliases: brand ? [brand.name, brand.nameAr, ...brand.matchTokens] : [], hints: [], open: [{ dueDay: today, effectiveDay: today, remaining: 1 }],
+      aliases: brand ? [brand.name, brand.nameAr, ...brand.aliases, ...brand.matchTokens] : [], hints: [], open: [{ dueDay: today, effectiveDay: today, remaining: 1 }],
     };
     return decideMatch({ id: 0, amount: 1, text, contactId: null, day: today }, [probe]).status === "linked";
   });

@@ -28,6 +28,7 @@ class CatalogBrand {
     this.logoUrl,
     this.cycle = 'monthly',
     this.group = 'general_subscriptions',
+    this.aliases = const [],
   });
 
   factory CatalogBrand.fromJson(Map<String, Object?> json) => CatalogBrand(
@@ -38,6 +39,10 @@ class CatalogBrand {
     logoUrl: _string(json['logoUrl']),
     cycle: json['cycle'] as String? ?? 'monthly',
     group: json['group'] as String? ?? 'general_subscriptions',
+    aliases: [
+      for (final alias in json['aliases'] as List<Object?>? ?? const [])
+        if (alias is String && alias.trim().isNotEmpty) alias,
+    ],
   );
 
   final String slug;
@@ -49,6 +54,10 @@ class CatalogBrand {
 
   /// streaming | music | ai_tools | software | general_subscriptions: the picker's sections.
   final String group;
+
+  /// Other names people call it by («جي بي تي», "Claude Code"), set in the admin catalog: the search finds it by
+  /// these too (docs/decisions/0074-one-brand-resolver.md).
+  final List<String> aliases;
 }
 
 /// One due date of a commitment, with its status as the server decided it (mobile rule 8).

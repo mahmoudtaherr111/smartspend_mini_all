@@ -21,6 +21,7 @@ import {
 } from "./row-aggregators";
 import { resolveFinancePeriod } from "./period-resolver";
 import { businessDateKey } from "../../lib/app-time";
+import { catalogBrandIn, getCaptureCatalog } from "../../lib/capture/catalog";
 import type {
   FinanceBreakdown,
   FinanceCategoryTotal,
@@ -452,6 +453,33 @@ function rowText(row: ExpenseRow): string {
 }
 
 /**
+ * The catalog entry a looked-up text names ("ChatGPT", «شات جي بي تي», «جي بي تي»), and a test for rows that name the
+ * same entry however they were written (decision 0074): a question in English finds the rows recorded in Arabic.
+ * `version` goes into the cache key, since the answer depends on the catalog's names. A catalog that cannot be read
+ * adds nothing.
+ */
+async function brandLookup(text: string): Promise<{ version: string; slug: string | null; names: (row: ExpenseRow) => boolean }> {
+  const catalog = text.trim() ? await getCaptureCatalog().catch(() => null) : null;
+  // The person asks about it by name, so a name that is also a word («شاهد») counts in the question.
+  const brand = catalog ? catalogBrandIn(catalog, text, { cued: true }) : null;
+  if (!catalog || !brand) return { version: catalog?.version ?? "none", slug: null, names: () => false };
+  const seen = new Map<number, boolean>();
+  return {
+    version: catalog.version,
+    slug: brand.slug,
+    names: (row) => {
+      let named = seen.get(row.id);
+      if (named === undefined) {
+        const words = [row.description, row.rawText, row.placeHint].filter(Boolean).join(" ");
+        named = catalogBrandIn(catalog, words)?.slug === brand.slug;
+        seen.set(row.id, named);
+      }
+      return named;
+    },
+  };
+}
+
+/**
  * Transactions of a period, newest first. Every filter — type, category, an amount ("the forty pounds", within half a
  * pound, refunds by their size) and a text ("أوبر") — applies to all the period's rows before `limit` cuts the list,
  * so "not found" means not in the period, not "not among the latest few".
@@ -474,6 +502,7 @@ export async function getFinanceTransactions(
   const categoryKey = categories.length > 0 ? [...categories].sort().join("+") : "all";
   const amount = typeof input.amount === "number" && Number.isFinite(input.amount) ? Math.abs(input.amount) : undefined;
   const text = input.text ? normalizeLookupText(input.text).replace(/\s+/g, "") : "";
+  const brand = text ? await brandLookup(input.text ?? "") : null;
   const key = financeCacheKey(
     ctx.userId,
     ctx.userType,
@@ -484,6 +513,7 @@ export async function getFinanceTransactions(
     limit,
     amount ?? "any",
     text || "any",
+    ...(brand?.slug ? [`${brand.slug}@${brand.version}`] : []),
   );
 
   return withFinanceCache(key, Math.min(financeCacheTtl(period.key), 5 * 60), async () => {
@@ -499,7 +529,7 @@ export async function getFinanceTransactions(
       rows = rows.filter((row) => Math.abs(Math.abs(amountOf(row)) - amount) < 0.5);
     }
     if (text) {
-      rows = rows.filter((row) => rowText(row).includes(text));
+      rows = rows.filter((row) => rowText(row).includes(text) || Boolean(brand?.names(row)));
     }
 
     const transactions: FinanceTransactionFact[] = rows.slice(0, limit).map((row) => ({
@@ -536,10 +566,12 @@ export async function getTextSpendingTotal(
 ): Promise<FinanceTextTotal> {
   const period = resolveFinancePeriod(input, ctx);
   const needle = normalizeLookupText(text).replace(/\s+/g, "");
-  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "text_total"), period.key, needle || "none");
+  const brand = needle ? await brandLookup(text) : null;
+  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "text_total"), period.key, needle || "none",
+    ...(brand?.slug ? [`${brand.slug}@${brand.version}`] : []));
   return withFinanceCache(key, financeCacheTtl(period.key), async () => {
     const loaded = await loadRowsForPeriod(ctx, period);
-    let rows = needle ? loaded.filter((row) => isSpendingRow(row) && rowText(row).includes(needle)) : [];
+    let rows = needle ? loaded.filter((row) => isSpendingRow(row) && (rowText(row).includes(needle) || Boolean(brand?.names(row)))) : [];
     // Nothing as written (a word heard or typed a letter off): the closest word of the user's own records, if one is
     // clearly closest. Never a guess across more than two letters, never for words of fewer than four.
     let matchedAs: string | undefined;
