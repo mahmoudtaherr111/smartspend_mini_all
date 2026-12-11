@@ -36,6 +36,7 @@ import {
   type UsageTotals,
 } from "./pricing";
 import { hashSecret, type TranscriptLine } from "./store";
+import { compressionFor, ContextMeter, type ContextStats } from "./context-window";
 
 const log = createLogger("voice-call");
 
@@ -69,6 +70,11 @@ export interface CallOptions {
   /** Provider cost this call may still spend under the user's daily cap; null means no cap. */
   costBudgetUsd: number | null;
   client: string;
+  /**
+   * Renew the provider session at a quiet moment once the context holds this much earlier audio (or, for typed calls
+   * such as the evaluation, this many tokens in all), carrying the conversation as text (decision 0074). Absent: never.
+   */
+  contextRenewal?: { audioTokens: number; promptTokens?: number };
 }
 
 /** The app's end of the call, whatever socket carries it. */
@@ -111,6 +117,11 @@ export interface CallBrain {
    * question is marked asked). The call hands it to the engine mid-session (gemini-4-live `contextUpdate`).
    */
   refreshInstruction?(identity: CallIdentity, options: CallOptions): Promise<string | null>;
+  /**
+   * The figures this call already read, as text to add to `instruction` for a fresh session that continues the call
+   * without its tool answers (renewal, decision 0074); empty when there are none.
+   */
+  callSoFar?(instruction: string): string;
   /** A note that makes the model open the call, or continue it after a reconnect without greeting again. */
   openingNote(resumed: boolean, recent: TranscriptLine[]): string;
   /** The note when every tool answer is in and the model stays silent: say the answer now. Sent once per request. */
@@ -242,6 +253,8 @@ export interface StoredCall {
   warned: boolean;
   brain: unknown;
   modelSegments?: ModelSegment[];
+  /** What each model response re-read (context-window.ts); absent in calls stored before decision 0074. */
+  context?: ContextStats;
 }
 
 export interface ModelSegment {
@@ -261,7 +274,8 @@ export const EARLIER_REQUEST_NOTE =
   "النتيجة دي لطلب قبل كلام المستخدم الأخير. استخدمها بس لو لسه بترد على اللي طلبه دلوقتي.";
 const CONFIRMATION_GRACE_MS = 30_000;
 const TRANSCRIPT_MAX_CHARS = 24_000;
-const COMPRESSION = { triggerTokens: 16_000, targetTokens: 8_000 };
+/** The conversation lines a renewed session gets as history: the thread, not the whole call (its figures go apart). */
+const RENEWAL_HISTORY = { lines: 12, chars: 3_600 };
 
 function percentile(values: number[], fraction: number): number | null {
   if (!values.length) return null;
@@ -298,6 +312,11 @@ export class CallSession {
   private textTimes: number[] = [];
   /** The model's spoken utterances (each `turn_complete`); a thinking model says several per request. */
   private utterances = 0;
+  /** What each model response re-read, and when old audio has piled up enough to renew the session. */
+  private context = new ContextMeter();
+  private renewalRunning = false;
+  /** After a renewal that could not open a session, the next try waits a minute. */
+  private renewalRetryAt = 0;
   private toolCalls = 0;
   private incidents = 0;
   private reconnects = 0;
@@ -397,6 +416,7 @@ export class CallSession {
     session.firstAudioMs = stored.firstAudioMs;
     session.transcript = stored.transcript;
     session.warned = stored.warned;
+    session.context = ContextMeter.restore(stored.context);
     session.status = "reconnecting";
     deps.brain.restore?.(stored.brain);
     return session;
@@ -551,7 +571,7 @@ export class CallSession {
           languageCode: this.options.languageCode,
           vocabulary: this.options.vocabulary,
           silenceMs: this.options.silenceMs,
-          compression: COMPRESSION,
+          compression: compressionFor(instruction, tools),
           resumptionHandle: handle ?? undefined,
           history,
         });
@@ -800,7 +820,7 @@ export class CallSession {
   }
 
   /** The call's words so far, as history for a fresh session: the latest lines, within a size the context can carry. */
-  private historyForNewSession(): Array<{
+  private historyForNewSession(limits = { lines: 16, chars: 6_000 }): Array<{
     role: "user" | "model";
     text: string;
   }> {
@@ -810,7 +830,7 @@ export class CallSession {
       if (line.role === "forgotten") continue;
       const text = line.text.replace(/\s+/g, " ").trim().slice(0, 600);
       if (!text) continue;
-      if (out.length >= 16 || chars + text.length > 6_000) break;
+      if (out.length >= limits.lines || chars + text.length > limits.chars) break;
       chars += text.length;
       out.unshift({ role: line.role === "user" ? "user" : "model", text });
     }
@@ -997,8 +1017,12 @@ export class CallSession {
             ? "awaiting_confirmation"
             : "listening",
         );
+        void this.maybeRenew();
         return;
       case "usage":
+        this.context.add(event.usage);
+        // The response's counts often arrive just after its turn ended: the quiet moment may already be here.
+        void this.maybeRenew();
         addUsage(this.usage, event.usage);
         addUsage(
           this.modelSegments[this.modelSegments.length - 1].usage,
@@ -1231,10 +1255,73 @@ export class CallSession {
     const engine = this.engine;
     if (!engine?.updateContext || !this.deps.brain.refreshInstruction) return;
     try {
-      const instruction = await this.deps.brain.refreshInstruction(this.identity, this.options);
+      const fresh = await this.deps.brain.refreshInstruction(this.identity, this.options);
+      // A renewed session holds the call's earlier figures in its instruction (no tool answers): keep them there.
+      const instruction = fresh && this.context.renewals > 0 ? fresh + (this.deps.brain.callSoFar?.(fresh) ?? "") : fresh;
       if (instruction && engine === this.engine && this.status === "live") engine.updateContext({ systemInstruction: instruction });
     } catch (error) {
       log.warn({ event: "voice.context_refresh_failed", callId: this.callId, err: error }, "Call facts not refreshed");
+    }
+  }
+
+  /**
+   * Nothing is in flight: the model is idle and has nothing owed, no tool runs, no note or answer waits, the user is
+   * not speaking and no draft waits for their yes (its id lives in a tool answer a renewed session would not have).
+   */
+  private quietForRenewal(): boolean {
+    return (
+      this.status === "live" &&
+      this.state === "listening" &&
+      !this.audioRequestOpen &&
+      !this.modelBusy &&
+      !this.providerWorking &&
+      !this.replyOwed &&
+      !this.speakingUtterance &&
+      this.runningTools === 0 &&
+      this.pendingWrites === 0 &&
+      this.notes.length === 0 &&
+      this.heldResults.length === 0 &&
+      !this.protectedSpeech &&
+      !this.deps.brain.awaitingConfirmation?.() &&
+      Date.now() - this.lastClientAudioAt > 500
+    );
+  }
+
+  /**
+   * Old audio has piled up in the provider's context and is billed again on every response at the audio rate. At a
+   * quiet moment the call moves to a fresh session holding the conversation's last lines and the figures read so far
+   * as text (decision 0074), opened beside the live one, so the user never waits on it. Off unless the admin set
+   * `voice_context_renewal_audio_tokens`.
+   */
+  private async maybeRenew(): Promise<void> {
+    const rule = this.options.contextRenewal;
+    const engine = this.engine;
+    if (!rule || !engine?.renew || this.renewalRunning || !this.deps.brain.refreshInstruction) return;
+    const last = this.context.last;
+    const due = (rule.audioTokens > 0 && last.audio >= rule.audioTokens) || (Boolean(rule.promptTokens) && last.total >= rule.promptTokens!);
+    if (!due || Date.now() < this.renewalRetryAt || !this.quietForRenewal()) return;
+    this.renewalRunning = true;
+    try {
+      const fresh = await this.deps.brain.refreshInstruction(this.identity, this.options);
+      if (!fresh || engine !== this.engine || !this.quietForRenewal()) return;
+      const instruction = fresh + (this.deps.brain.callSoFar?.(fresh) ?? "");
+      const history = this.historyForNewSession(RENEWAL_HISTORY);
+      const before = last;
+      const outcome = await engine.renew({ systemInstruction: instruction, history }, () => engine === this.engine && this.quietForRenewal());
+      if (outcome === "renewed") {
+        this.context.renewed();
+        this.handle = null;
+        void this.persistState();
+        log.info({ event: "voice.session_renewed", callId: this.callId, audioTokens: before.audio, promptTokens: before.total, lines: history.length }, "Provider session renewed");
+      } else if (outcome === "failed") {
+        this.renewalRetryAt = Date.now() + 60_000;
+        log.warn({ event: "voice.session_renew_failed", callId: this.callId }, "Provider session not renewed");
+      }
+    } catch (error) {
+      this.renewalRetryAt = Date.now() + 60_000;
+      log.warn({ event: "voice.session_renew_failed", callId: this.callId, err: error }, "Provider session not renewed");
+    } finally {
+      this.renewalRunning = false;
     }
   }
 
@@ -1613,6 +1700,7 @@ export class CallSession {
       requestEpoch: this.requestEpoch,
       previewRecovery: this.previewGuard?.snapshot(),
       modelSegments: this.segmentsNow(),
+      context: this.context.snapshot(),
       toolCostUsd: this.toolCostUsd,
       firstAudioMs: {
         count: this.firstAudioMs.length,
@@ -1675,6 +1763,7 @@ export class CallSession {
       warned: this.warned,
       brain: this.deps.brain.snapshot?.() ?? null,
       modelSegments: this.segmentsNow().map((segment) => ({ ...segment })),
+      context: this.context.snapshot(),
     };
   }
 

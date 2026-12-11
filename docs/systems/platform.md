@@ -196,7 +196,7 @@ Checked against the code; each one names where it lives.
    learns nothing, and there is no e-mail or chat channel yet.
 
 ## Voice capacity settings
-The settings registry defines `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats). Admission reads them through the shared settings accessor, combines them with `voice_max_concurrent_calls`, and reserves 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
+The settings registry defines `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats). Admission reads them through the shared settings accessor, combines them with `voice_max_concurrent_calls`, and reserves 20% headroom. `voice_context_renewal_audio_tokens` (0 by default, off) is when a call moves to a fresh provider session to stop paying for its earlier audio (see [voice calls](voice-calls.md), decision 0074). Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
 
 ## Market data settings
 The registry defines the `market_*` settings of the market data service (`api/services/market`, decision 0072): a

@@ -51,6 +51,8 @@ function payload(overrides: Partial<TicketPayload> = {}): TicketPayload {
   };
 }
 
+let makeBrain: () => CallBrain = fakeBrain;
+
 describe("the /api/voice/v2 socket", () => {
   let fake: FakeGeminiLive;
   let server: Server;
@@ -68,10 +70,11 @@ describe("the /api/voice/v2 socket", () => {
     rows.incidents = [];
     graceMs = 2_000;
     silenceMs = 45_000;
+    makeBrain = fakeBrain;
     fake = await FakeGeminiLive.start();
     const sessionDeps = (): CallSessionDeps => ({
       createEngine: () => new GeminiLiveEngine({ apiKeys: ["test-key"], url: fake.url }),
-      brain: fakeBrain(),
+      brain: makeBrain(),
       persistence,
       saveState: async (callId, state) => { states.set(callId, JSON.parse(JSON.stringify(state))); },
       loadState: async (callId) => states.get(callId) ?? null,
@@ -239,5 +242,77 @@ describe("the /api/voice/v2 socket", () => {
     const ended = await app.waitFor("ended", 5_000);
     expect(ended.reason).toBe("time_limit");
     expect(rows.finals[0].billedSeconds).toBeGreaterThanOrEqual(1);
+  });
+  describe("renewing the provider session (decision 0074)", () => {
+    function renewingBrain(waiting = () => false): CallBrain {
+      return {
+        ...fakeBrain(),
+        refreshInstruction: async () => "انت سمارت، محدثة",
+        callSoFar: () => "\n\nREAD EARLIER IN THIS CALL: [f1] المصروف",
+        awaitingConfirmation: waiting,
+      };
+    }
+
+    async function talkOnce(live: Awaited<ReturnType<typeof startCall>>["live"], audioTokens: number) {
+      live.sendInputTranscript("صرفت كام النهارده");
+      live.sendAudio(Buffer.from([1, 2]));
+      live.sendOutputTranscript("تلتمية وعشرين");
+      live.sendTurnComplete();
+      live.sendUsage({ prompt: { text: 5_000, audio: audioTokens }, response: { audio: 200 } });
+    }
+
+    it("moves a quiet call to a fresh session carrying its last lines and figures as text", async () => {
+      makeBrain = () => renewingBrain();
+      const { app, live, ready } = await startCall(payload({ model: "gemini-4-live", thinkingLevel: "minimal", contextRenewalAudioTokens: 1_500 }));
+      await live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]");
+      const fresh = fake.nextSession();
+      await talkOnce(live, 2_000);
+      const next = await fresh;
+      expect(JSON.stringify(next.setup)).toContain("READ EARLIER IN THIS CALL");
+      expect(next.setup.sessionResumption).toEqual({});
+      const history = await next.waitFor((m) => Boolean(m.clientContent));
+      expect(history.clientContent).toEqual({
+        turns: [{ role: "user", parts: [{ text: "صرفت كام النهارده" }] }, { role: "model", parts: [{ text: "تلتمية وعشرين" }] }],
+        turnComplete: false,
+      });
+      await until(() => (states.get(ready.callId)?.context?.renewals === 1 ? true : undefined), 2_000);
+      // The user's next words go to the fresh session; nothing was said to the app about it.
+      app.ws.send(Buffer.alloc(640), { binary: true });
+      await next.waitFor((m) => Boolean(m.realtimeInput?.audio));
+      expect(app.messages.some((m) => m.type === "error")).toBe(false);
+      app.send({ type: "end" });
+      await app.waitFor("ended");
+    });
+
+    it("never renews while a draft waits for the user's yes, nor below the setting", async () => {
+      makeBrain = () => renewingBrain(() => true);
+      const waiting = await startCall(payload({ model: "gemini-4-live", thinkingLevel: "minimal", contextRenewalAudioTokens: 1_500 }));
+      await waiting.live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]");
+      await talkOnce(waiting.live, 5_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(fake.connections).toHaveLength(1);
+      waiting.app.send({ type: "end" });
+      await waiting.app.waitFor("ended");
+
+      makeBrain = () => renewingBrain();
+      const low = await startCall(payload({ model: "gemini-4-live", thinkingLevel: "minimal", contextRenewalAudioTokens: 1_500 }));
+      await low.live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]");
+      await talkOnce(low.live, 1_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(fake.connections).toHaveLength(2);
+      low.app.send({ type: "end" });
+      await low.app.waitFor("ended");
+    });
+
+    it("is off when the setting is not given", async () => {
+      makeBrain = () => renewingBrain();
+      const { app, live } = await startCall(payload({ model: "gemini-4-live", thinkingLevel: "minimal" }));
+      await live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]");
+      await talkOnce(live, 50_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(fake.connections).toHaveLength(1);
+      app.send({ type: "end" });
+      await app.waitFor("ended");
+    });
   });
 });

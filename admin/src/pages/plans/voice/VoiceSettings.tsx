@@ -189,6 +189,9 @@ export function VoiceSettings({ formData, updateField }: Props) {
           <Field label="مدة السكوت اللي بتنهي الدور" hint="بالمللي ثانية، من 300 لـ 2000. أقل = رد أسرع لكن ممكن يقاطع اللي بيفكر.">
             <NumberInput label="مدة السكوت" value={value("voice_silence_ms")} onChange={(v) => updateField("voice_silence_ms", v)} unit="مللي ثانية" />
           </Field>
+          <Field label="تجديد الجلسة بعد صوت قديم قده" hint="لما الصوت القديم في سياق المكالمة يوصل للرقم ده (حوالي 25 توكن في الثانية)، المكالمة بتنقل في لحظة هدوء لجلسة جديدة فيها الكلام مكتوب بدل الصوت، فتكلفة كل رد تقل. 0 = مقفول. جرّب 1500 وقارن التكلفة والجودة قبل ما تسيبه.">
+            <NumberInput label="تجديد الجلسة" value={value("voice_context_renewal_audio_tokens")} onChange={(v) => updateField("voice_context_renewal_audio_tokens", v)} unit="توكن صوت" />
+          </Field>
           <div className="md:col-span-2">
             <Field label="كلمات المفروض الموديل يتوقعها" hint={`كلمة في كل سطر أو بفاصلة: أسماء بنوك ومحافظ وأرقام بالعامية. دلوقتي ${vocabulary.toLocaleString("en-US")} كلمة.`}>
               <Textarea aria-label="المفردات" rows={4} value={value("voice_vocabulary")} onChange={(e) => updateField("voice_vocabulary", e.target.value)} />
