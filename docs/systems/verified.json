@@ -610,7 +610,7 @@
         "api/services/voice/brain/tools/record.ts": "b0b949ee2548",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/types.ts": "3137eac089ba",
-        "api/services/voice/brain/validator.ts": "dc280d45a1ca",
+        "api/services/voice/brain/validator.ts": "df580eb6dc27",
         "api/services/voice/brain/voices.ts": "4b29289951fb",
         "api/services/voice/engine/gemini-live.ts": "db5bc9359bd3",
         "api/services/voice/engine/types.ts": "438172769f35",
@@ -628,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-11 827def3b",
-      "arabic": "43697016199f",
-      "arabicChecked": "2026-12-11 827def3b"
+      "checked": "2026-12-11 9a08e332",
+      "arabic": "39899260d992",
+      "arabicChecked": "2026-12-11 9a08e332"
     },
     "web-app": {
       "files": {

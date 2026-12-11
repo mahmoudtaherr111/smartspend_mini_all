@@ -256,7 +256,8 @@ is billed again for it on every later turn.
   alike), so a number is never "corrected" into an unrelated figure. Numbers in the remembered things the call starts
   with, and the income and debt payment `memory list` reads, count as the user's own. A number word keeps its value with the article ("التمنمية" is 800; the article goes only before a number word, so
 "الف" stays a thousand, and never from "المية", so "في المية" stays a percentage), so an amount the user said that way
-counts as theirs. Piasters are the fraction of the
+counts as theirs. A number after «عيار» or before grams, ounces, shares or units is a quantity, not money ("عيار
+واحد وعشرين" beside a gold price is never 21 pounds). Piasters are the fraction of the
   pounds before them ("خمسمية تلاتة وخمسين جنيه وتلاتة وتلاتين قرش" is 553.33), never an amount of their own. Amounts are spoken as `api/services/voice/brain/spoken.ts` writes them
   ("تمن آلاف وربعمية", "حوالي خمستاشر ألف").
   Explicit claims about recorded amounts ("المسجل", "السجل", "بياناتك") require a fresh monetary fact
