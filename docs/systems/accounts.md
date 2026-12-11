@@ -39,8 +39,8 @@ account of the same person.
 1. The Login screen asks `auth.googleUrl`, which points at `/api/auth/google/start` when Google is configured, and
    navigates to `getApiUrl(googleUrl)` (`src/lib/api-url.ts`) so Capacitor shells also reach the API host. A
    `next` path under `/admin/` is kept in an `oauth_next` cookie and the callback returns there instead of
-   `/dashboard`; any other value is ignored. In development the origin policy also trusts port 3100, the admin
-   console's dev server.
+   `/dashboard`; any other value is ignored. In development the origin policy trusts ports 3000 (the console's dev
+   server, which mounts the API) and 5173 (the parked website's).
 2. The start route builds the redirect address from the request's origin, which must be an allowed web origin, sets a
    random `oauth_state` cookie and the redirect address for ten minutes, and redirects to Google
    (`api/auth-router.ts#buildGoogleAuthorizationUrl`).

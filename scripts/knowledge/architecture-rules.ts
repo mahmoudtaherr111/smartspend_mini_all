@@ -198,8 +198,9 @@ const RULES: RuleDefinition[] = [
   },
   {
     id: "console-and-server-without-website",
-    title: "decision 0050: the admin console and the server import nothing from the website (src/)",
-    fix: "Build what the console needs under admin/src, or move code both sides need into contracts/.",
+    title:
+      "decisions 0041 and 0050: the admin console and the server use nothing of the website (src/, its root configs, public/ and its Capacitor shells)",
+    fix: "Build what the console needs under admin/, or move code both sides need into contracts/.",
     check: (graph, root) => [
       ...graph.modules
         .filter((module) => module.file.startsWith("api/"))
@@ -208,11 +209,16 @@ const RULES: RuleDefinition[] = [
             .filter((target) => target.startsWith("src/"))
             .map((target) => `${module.file} -> ${target}`),
         ),
-      // The atlas does not read the console, so its files are read here.
+      // The atlas does not read the console, so its files are read here: code, its Vite and Tailwind configs and its
+      // stylesheet, through import, require and @import.
       ...consoleFiles(root).flatMap((file) =>
-        [...fs.readFileSync(path.join(root, file), "utf8").matchAll(/(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g)]
-          .map((match) => resolveSpecifier(file, match[1]))
-          .filter((target): target is string => !!target && target.startsWith("src/"))
+        [
+          ...fs
+            .readFileSync(path.join(root, file), "utf8")
+            .matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|@import\s+(?:url\(\s*)?)["']([^"']+)["']/g),
+        ]
+          .map((match) => consoleTarget(file, match[1]))
+          .filter((target): target is string => !!target && isWebsiteFile(target))
           .map((target) => `${file} -> ${target}`),
       ),
     ],
@@ -289,12 +295,27 @@ function consoleFiles(root: string): string[] {
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(rel);
-      else if (/\.(ts|tsx)$/.test(entry.name)) out.push(rel);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(rel);
+      } else if (/\.(ts|tsx|js|jsx|cjs|mjs|css)$/.test(entry.name)) out.push(rel);
     }
   };
-  if (fs.existsSync(path.join(root, "admin/src"))) walk("admin/src");
+  if (fs.existsSync(path.join(root, "admin"))) walk("admin");
   return out;
+}
+
+/** The repository path a console file names: relative paths as written (a config may omit the extension), aliases resolved. */
+function consoleTarget(fromFile: string, specifier: string): string | null {
+  if (specifier.startsWith(".")) return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
+  return resolveSpecifier(fromFile, specifier);
+}
+
+/** The parked website (decision 0050): its code, its root configs and page, its static files and its Capacitor shells. */
+function isWebsiteFile(target: string): boolean {
+  return (
+    /^(src|public|android|ios)\//.test(target) ||
+    /^(index\.html|(tailwind|postcss|vite|capacitor)\.config(\.[cm]?[jt]s|\.json)?)$/.test(target)
+  );
 }
 
 export const ARCHITECTURE_RULES = RULES.map(({ id, title, fix }) => ({ id, title, fix }));

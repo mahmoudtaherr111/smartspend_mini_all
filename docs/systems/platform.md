@@ -13,7 +13,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Server | `api/boot.ts` | The Hono app: middleware, Google OAuth start and callback, the OTP stream, the Paymob webhook, `/api/trpc/*`, `/health`, the known services' logos (`/api/brand-logos/:file`, [bank messages](bank-messages.md)), the admin console at `/admin` (`dist/admin`), the live-call WebSocket (`/api/voice/v2`) in production, the cron registrations, and the router hooks it installs (provider health, the shared prompt cache of [AI providers](ai-platform.md#prompt-caching)). The website is parked (decision 0050): only with `SERVE_WEB_APP=true` does it serve `dist/public`, the sitemap and an indexable `robots.txt`; otherwise `/` answers `{ service, console }` and crawlers are refused |
-| Standalone entry | `api/server.ts` | The same app served on its own, for deploying the API apart from the web app |
+| API-only entry | `api/server.ts` | The same app without the admin console (`npm run backend:*`); the product runs `api/boot.ts` |
 | Request context | `api/context.ts` | Resolves `ctx.user` from the Bearer header, the `smartspend_token`/`local_session` cookie or the `google_session` cookie, and the client IP |
 | Builders | `api/middleware.ts` | The procedure builders, their rate limits and their role and plan checks; every mutation through `adminProcedure` or `moderatorProcedure` reaches the audit log (`auditStaffMutations`): a procedure that wrote its own entry marks `ctx.audit`, any other is recorded by its path and whether it succeeded, never by its input |
 | Server status | `api/services/server-status.ts`, `adminConsole.status` | The database and its pending migrations (the build's journal against `__drizzle_migrations`), Redis, whether jobs ran in the last 10 minutes, Firebase, WhatsApp, object storage, Sentry, Turnstile, the secrets production should have, the AI connectors and the number of admins, each `ok`, `warn` or `fail`; the console's «حالة السيرفر» words them |
@@ -181,7 +181,7 @@ Checked against the code; each one names where it lives.
 4. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
    update can silently turn into zeroes.
 5. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
-   entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for the standalone deployment. Both
+   entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for running the API alone, without the console. Both
    route the voice socket (`/api/voice/v2`) through the one
    `createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, so only its options and the paths their
    `upgrade` listeners pass on have to be kept in step by hand.

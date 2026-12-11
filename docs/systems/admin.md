@@ -1,18 +1,26 @@
 # Admin console, support and growth tools
 
-The admin console at `/admin` (people and plans, support tickets, subscriptions, AI connectors, models and costs,
-bank messages, the learned dictionary, notifications, WhatsApp, ads, settings and the audit log), the support tickets
-users open from the app, the ads shown in the app, the SEO metadata of public pages and the usage events the app records.
+The admin console of the phone apps at `/admin` (people and plans, support tickets, subscriptions, AI connectors,
+models and costs, bank messages, the learned dictionary, notifications, WhatsApp, ads, settings and the audit log), the
+support tickets users open from the app, the ads shown in the app, the SEO metadata of the parked website's public pages
+and the usage events the app records.
 
 - Facts generated from the code, with diagrams: [docs/atlas/systems/admin.md](../atlas/systems/admin.md)
 - The same story for readers who do not read code: [docs/ar/systems/admin.md](../ar/systems/admin.md)
-- Folder rules while editing: `api/AGENTS.md`, `src/AGENTS.md`
+- Folder rules while editing: `api/AGENTS.md`
 
-## The new console (admin/)
-The console is moving to a site of its own ([decision 0041](../decisions/0041-separate-admin-console.md)): `admin/`,
-built to `dist/admin` and served by `api/boot.ts` at `/admin` (`/admin` redirects to `/admin/`, every path under it
-opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:dev`) runs it with the API on port 3000. It shares no code with the website in `src/`
-(decision 0050).
+## The console (admin/)
+There is one admin console, and it is a site of its own ([decision 0041](../decisions/0041-separate-admin-console.md)):
+`admin/`, built to `dist/admin` and served by `api/boot.ts` at `/admin` (`/admin` redirects to `/admin/`, every path
+under it opens the console's page, `no-store` and `noindex`). It runs the product the phone apps (`mobile/`) use; the
+website in `src/` is parked (decision 0050) and the console uses none of it: no code, no stylesheet, no Tailwind
+config (`admin/tailwind.config.cjs` carries the product's theme itself), no build step.
+- Where it runs: `npm run dev` (Vite with the API from `api/boot.ts` and the voice WebSocket mounted) serves it at
+  `http://localhost:3000/admin/`, and through the phone test tunnel at `APP_URL` + `/admin/`; in production `dist/boot.js`
+  serves the build at `/admin/` on the API's own host. `npm run backend:dev` and `backend:start` (`api/server.ts`) run
+  the API alone, without the console, so `/admin/` answers 404 there.
+- The website keeps a redirect: an admin who opens `/admin` inside it is sent to `/admin/`, the console (`src/App.tsx`),
+  and its service worker leaves `/admin/` to the server. It holds no admin screen.
 - `admin/src/App.tsx` asks `adminConsole.session` (moderators and admins); anyone else sees the sign-in page, Google
   (`/api/auth/google/start?next=/admin/`) or a phone account, and a signed-in user without the role is told so.
 - The side list (`GROUPS` in `admin/src/shell/Shell.tsx`) puts the pages in seven groups, each page a short label with
@@ -153,8 +161,11 @@ opens the console's page, `no-store` and `noindex`). `npm run dev` (or `admin:de
   [AI providers](ai-platform.md#prompt-caching)). «الفلوس» carries the dollar rate the AI cost's EGP column uses (`usd_to_egp_rate`).
 - Pages load on demand (`React.lazy` in `admin/src/App.tsx`), and the console's Tailwind (`admin/tailwind.config.cjs`)
   scans only `admin/`: the first load is a 193 kB script and a 37 kB stylesheet instead of 460 kB and 219 kB.
-- No screen of the previous console is mounted any more: `admin/` imports nothing from `src/`, and
-  `tests/knowledge/architecture.test.ts` (`console-and-server-without-website`) fails if it, or `api/`, does.
+- The old console that lived in the website is gone. The rule `console-and-server-without-website`
+  (`scripts/knowledge/architecture-rules.ts`, run by `tests/knowledge/architecture.test.ts` and `npm run agent:finish`)
+  fails when `api/` imports `src/`, or when any file under `admin/` (code, the Vite and Tailwind configs, the
+  stylesheet) imports, requires or `@import`s the website: `src/`, `public/`, `android/`, `ios/`, or the root
+  `index.html`, `tailwind.config.js`, `postcss.config.js`, `vite.config.ts` or `capacitor.config.*`.
 - Settings sections are hosted by `admin/src/ui/SettingsEditor.tsx`: the saved values with the admin's edits on top,
   only changed keys sent to `admin.updateSettings`, and the same save bar. `updateSettings` keeps only registry keys,
   so `tests/knowledge/settings-read.test.ts` fails when a screen edits a key outside the registry, or when a registry

@@ -16,12 +16,12 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-11 827def3b | 2026-12-11 827def3b | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-10 2080741a | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-10 f337e74f | 2026-12-10 2080741a | 16 | **1** | — | 7 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-11 d71411eb | 2026-12-11 d71411eb | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-10 195714b6 | 2026-12-10 195714b6 | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-10 2080741a | 2026-12-10 2080741a | 4 | — | — | 3 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-09 ca865b7a | 2026-11-30 5e038ed8 | 7 | — | — | 5 | — |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-11 d71411eb | 2026-12-11 d71411eb | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-10 33543296 | 2026-12-10 33543296 | 12 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-11 c4d574fa | 2026-12-10 195714b6 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-11 d71411eb | 2026-12-11 d71411eb | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -177,7 +177,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `ai_cost_monthly` is written by the retention rollup and read by nothing but account deletion, so the history the admin screens show ends where the ninety-day pruning starts.
 - `db/seed.ts` is an empty stub that nothing runs: no npm script calls it.
 - `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library update can silently turn into zeroes.
-- The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for the standalone deployment. Both route the voice socket (`/api/voice/v2`) through the one `createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, so only its options and the paths their `upgrade` listeners pass on have to be kept in step by hand.
+- The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for running the API alone, without the console. Both route the voice socket (`/api/voice/v2`) through the one `createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, so only its options and the paths their `upgrade` listeners pass on have to be kept in step by hand.
 - The weekly `classification-log-cleanup` job in `api/boot.ts` deletes classification logs after 180 days, but the retention policy for the same table deletes them after ninety, so the job removes nothing.
 - The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten: they write plain text without event names, and only an error handed to them whole is scrubbed. The ones that print `error.message` as text print provider, socket and storage errors today, or failed reads whose values are ids and dates (`api/ai-router.ts`, `api/services/storage/s3-driver.ts`); moving a file to `createLogger()` removes the difference.
 

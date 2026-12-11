@@ -1,19 +1,11 @@
 /**
- * ─── SmartSpend Backend — Standalone Server ───────────────────────────────────
+ * The API alone: the Hono app of boot.ts (routes, webhooks, SSE, jobs) with the live voice WebSocket, and no admin
+ * console. The product's server is `api/boot.ts` (`npm run dev` in development, `dist/boot.js` in production), which
+ * also serves the console at /admin/; this entry is for running or testing the API without it.
  *
- * Use this entry point when deploying the backend SEPARATELY from the frontend.
- * The frontend (src/) should be deployed independently and set VITE_API_URL to
- * point to this server's public URL (e.g. https://api.smartspend.app).
- *
- * This file is a clean standalone wrapper around the unified Hono app in boot.ts.
- * It mounts all routes, webhooks, SSE, crons, and attaches the WebSocket server
- * for live voice calls.
- *
- * Usage:
- *   npm run backend:dev   → development with hot-reload via tsx watch
- *   npm run backend:build → build standalone bundle
- *   npm run backend:start → run the production bundle
- * ─────────────────────────────────────────────────────────────────────────────
+ *   npm run backend:dev   → development with reload, through tsx watch
+ *   npm run backend:build → the bundle dist/server/server.js
+ *   npm run backend:start → run that bundle
  */
 import "dotenv/config";
 import { serve } from "@hono/node-server";

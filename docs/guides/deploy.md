@@ -126,13 +126,15 @@ stored in `whatsapp_otp_codes`, so replicas share their state. Meta sends the co
 ## Standalone API and parked website
 - API: `npm run backend:build` bundles `api/server.ts` into `dist/server/server.js` with the same banner and the same
   packages left outside, and `npm run backend:start` runs it
-  (the script uses POSIX shell syntax for `NODE_ENV`). It loads `.env`, registers the same routes and jobs, serves the voice
-  WebSocket, and does not serve the web app. Add the web app's origin to `FRONTEND_URL` or `ALLOWED_ORIGINS`.
+  (the script uses POSIX shell syntax for `NODE_ENV`). It loads `.env`, registers the same routes and jobs and serves the
+  voice WebSocket, but serves neither the admin console nor the web app: `/admin/` answers 404 there. Production runs
+  `dist/boot.js`, which serves the console.
 - The website is parked and not deployed (decision 0050). Its separate `frontend:dev` and `frontend:build` scripts remain
   for development. If it is brought back, review the API origin and its `SameSite=Lax` session cookie before deploying it.
 
 ## Mobile
-- `android/` and `ios/` are Capacitor apps around the built web app.
+- `android/` and `ios/` are the parked website's Capacitor shells (decision 0050), never released; their copied web
+  build still carries the old in-website admin screen. The phone apps are `mobile/`.
 - `mobile/` is the Flutter app. `.github/workflows/android-release.yml` (a `v*.*.*` tag or a manual run) builds the
   store bundle and APKs, which request no SMS permission, and the SMS build (`--android-project-arg=smartspend.sms=true`,
   artifact `smartspend-sms-apk`) for sideloading until Google Play approves the SMS declaration. Both call

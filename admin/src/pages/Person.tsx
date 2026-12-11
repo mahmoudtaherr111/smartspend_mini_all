@@ -386,7 +386,7 @@ export function Person() {
       >
         <p>
           صلاحية {p.name || "الحساب"} هتبقى «{pending?.kind === "role" ? word(ROLE, pending.value) : ""}».
-          {pending?.kind === "role" && pending.value === "admin" && " الأدمن بيقدر يغيّر كل حاجة في الموقع، بما فيها الفلوس وبيانات الناس."}
+          {pending?.kind === "role" && pending.value === "admin" && " الأدمن بيقدر يغيّر كل حاجة في الإدارة والتطبيق، بما فيها الفلوس وبيانات الناس."}
           {pending?.kind === "role" && pending.value === "moderator" && " المشرف بيرد على الدعم بس."}
         </p>
       </Confirm>

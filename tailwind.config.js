@@ -1,7 +1,10 @@
-/** @type {import('tailwindcss').Config} */
+/**
+ * The parked website's Tailwind config (decision 0050). The admin console has its own, admin/tailwind.config.cjs.
+ * @type {import('tailwindcss').Config}
+ */
 module.exports = {
   darkMode: ["class"],
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}", "./admin/index.html", "./admin/src/**/*.{js,ts,jsx,tsx}"],
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
       fontFamily: {
