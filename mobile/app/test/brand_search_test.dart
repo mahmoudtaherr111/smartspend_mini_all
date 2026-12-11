@@ -23,7 +23,8 @@ void main() {
   });
 
   test('the search finds the service it names and no other', () {
-    for (final row in (fixture['search']! as List).cast<Map<String, Object?>>()) {
+    for (final row
+        in (fixture['search']! as List).cast<Map<String, Object?>>()) {
       final query = row['query'] as String;
       final names = (row['names'] as List).cast<String>();
       expect(

@@ -254,8 +254,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   fact says what its balance means (`creditMeaning`): `owed=` for a card that keeps its position (decision 0069),
   `available_credit=` for an older one; it never enters the total.
 - Every filter applies to the whole period before a list is cut: `getFinanceTransactions` filters by type, category,
-  an amount (within half a pound, a refund by its size) and a text (its description, words, shop and category)
-  before `limit`, and says `partial` when the period held more than `ROW_LIMIT` entries. `getTextSpendingTotal` sums
+  an amount (within half a pound, a refund by its size) and a text (its description, words, shop and category, or
+  the same catalog service named another way: "ChatGPT" finds «شات جي بي تي», decision 0074) before `limit`, and says `partial` when the period held more than `ROW_LIMIT` entries. `getTextSpendingTotal` sums
   the spending whose text holds a shop's name over every entry of the period, with the places it matched; when the
   words match nothing, the closest word of the user's own records (one letter apart, two for longer words, never a
   tie) is counted and named in `matchedAs` (`closestRecordWord`).

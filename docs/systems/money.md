@@ -300,6 +300,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `coach.addCashflow`), are not protected; duplicates made before it are left as they are.
 - **The hub** shows each date that waits on the person under «محتاجة رد منك», then the next five dates coming up with
   one row per commitment, leaving out a commitment that is already waiting, then every commitment's card. A
+  commitment saved without a picked brand gets one when its title or company names a catalog entry of a fitting kind in any form («اشتراك تشات جي بي تي» is ChatGPT; a debt, rent or salary never gets one; a tie gets none; `api/services/coach/commitment-brand.ts`, decision 0074). A
   subscription can carry a `catalogSlug` from `subscription_catalog` (and is then filed under the catalog's own subcategory, «منصات مشاهدة» for Netflix, by `catalogFiling`, unless the person chose a category) (name, Arabic name, match tokens, brand colour
   and real logo, `commitments.subscriptions`, in the seed's order with its section as `group`). A debt can say what
   was repaid before it was added (`paidSoFar`, declared over its first dates by `declarePaidOnDates`), as a school's
@@ -326,7 +327,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
   app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
-  or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف»; a learned phrase; the payment's
+  or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
   amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; a part of an undated debt repaid by its

@@ -31,7 +31,7 @@ no added model or call cost: a deterministic, engineered fix.
 5. Every place asks it:
    - the call's `commitment_add` draft links the entry, upgrades a commitment sent as "other" to its kind, and saves a
      subscription said by its name alone under the catalog's name, as the form does for a picked logo;
-   - `createCommitment` links a commitment saved without a picked brand (`commitment-brand.ts`), by kind: a
+   - `createCommitment` links a commitment saved without a picked brand (`api/services/coach/commitment-brand.ts`), by kind: a
      subscription can be a service or a club, a bill a phone line or insurer, an installment an installment company,
      and a debt, rent or salary no entry at all, so a debt to «كريم» never becomes Careem;
    - the matcher also reads the commitment's names said in pieces in a payment («دفعت تشات جي بي تي»);
@@ -47,7 +47,7 @@ reading also linked «شاهد», «وي», «حالا» and «بسهولة» wi
 ## Consequences
 - No model call, no request and no prompt change: a few string operations per word, the index built once per
   catalog version.
-- Bank messages (`subscriptionForMerchant`) and the key itself (`name-key.ts`) are unchanged.
+- Bank messages (`subscriptionForMerchant`) and the key itself (`api/lib/names/name-key.ts`) are unchanged.
 - Commitments saved before this keep their link or lack of one; only new saves are linked. A commitment can be relinked
   by editing it and picking the logo.
 - Seed rows not edited by the admin receive the seed's aliases at the next seed sync; edited rows keep the admin's.

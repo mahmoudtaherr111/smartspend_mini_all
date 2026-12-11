@@ -229,6 +229,8 @@ Only `latest: true` or an amount lookup selects a single latest match with the d
 ordinary lists default to the current salary cycle. Coach draft fields are declared structurally in the
 provider schema while the runtime retains ownership and validation. A requested dated commitment is
 prepared before asking the user to confirm, rather than requiring a separate yes merely to prepare it.
+A commitment named after a catalog service in any form («اشتراك تشات جي بي تي», «كلود كود») carries that entry
+(`catalogSlug`), and a subscription said by its name alone is drafted and saved under the catalog's name (decision 0074).
 
 What was already written is read, not worked out again. A month's report (last month unless one is named) is the
 month's figures and three largest categories from the finance layer, plus the report the app stored for that month:
