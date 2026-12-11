@@ -1,8 +1,15 @@
+import fs from "node:fs";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import { WebSocket, WebSocketServer } from "ws";
 import { voiceDevServer } from "../scripts/vite-voice";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const ROUTER = path.join(REPO_ROOT, "api/router.ts");
+const APP_CALLS = path.join(REPO_ROOT, "api/services/voice/app-calls.ts");
+const GATEWAY = path.join(REPO_ROOT, "api/services/voice/gateway/index.ts");
 
 describe("voice on the Vite HTTP server", () => {
   let server: ViteDevServer | undefined;
@@ -32,9 +39,9 @@ describe("voice on the Vite HTTP server", () => {
       return appCalls;
     });
     const load = vi.spyOn(server, "ssrLoadModule").mockImplementation(async (id) => {
-      if (id === "/api/router.ts") return { appRouter };
-      if (id === "/api/services/voice/app-calls.ts") return { createVoiceAppCalls };
-      if (id !== "/api/services/voice/gateway/index.ts") throw new Error("unexpected SSR module");
+      if (id === ROUTER) return { appRouter };
+      if (id === APP_CALLS) return { createVoiceAppCalls };
+      if (id !== GATEWAY) throw new Error("unexpected SSR module");
       return {
         createVoiceUpgradeHandler: (options: { appCalls: unknown; isAllowedOrigin(origin?: string): boolean }) => {
           expect(options.appCalls).toBe(appCalls);
@@ -72,9 +79,19 @@ describe("voice on the Vite HTTP server", () => {
     const reply = new Promise<string>((resolve) => ws.once("message", (data) => resolve(data.toString())));
     ws.send("voice-test");
     expect(await reply).toBe("voice-test");
-    expect(load.mock.calls.map(([id]) => id).sort()).toEqual([
-      "/api/router.ts", "/api/services/voice/app-calls.ts", "/api/services/voice/gateway/index.ts",
-    ]);
+    expect(load.mock.calls.map(([id]) => id).sort()).toEqual([ROUTER, APP_CALLS, GATEWAY].sort());
+  });
+
+  // The console's dev server (`npm run dev`) has its Vite root in admin/, so a root-relative "/api/..." named nothing
+  // there and every call stayed on "connecting". The modules are named by their place on disk, whatever the root.
+  it("names the server modules by their path on disk, so any Vite root finds them", async () => {
+    const { url, load } = await start();
+    const ws = connect(`${url}/api/voice/v2`);
+    await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    for (const [id] of load.mock.calls) {
+      expect(path.isAbsolute(String(id))).toBe(true);
+      expect(fs.existsSync(String(id))).toBe(true);
+    }
   });
 
   it("does not intercept Vite's HMR upgrade", async () => {

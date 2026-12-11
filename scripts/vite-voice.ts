@@ -1,7 +1,13 @@
 import type { IncomingMessage } from "node:http";
+import path from "node:path";
 import type { Duplex } from "node:stream";
 import type { Plugin } from "vite";
 import { VOICE_SOCKET_PATH } from "../contracts/voice-protocol";
+
+// The modules are named by their path on disk, not from the Vite root: the console's dev server (`npm run dev`) has its
+// root in admin/, where "/api/..." names nothing, so every call stayed on "connecting" with the socket refused.
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const serverModule = (file: string) => path.join(REPO_ROOT, file);
 
 /** Hono's dev plugin serves HTTP only. Load voice through the same SSR graph so tickets and sessions are shared. */
 export function voiceDevServer(isAllowedOrigin: (origin: string | undefined) => boolean): Plugin {
@@ -20,9 +26,9 @@ export function voiceDevServer(isAllowedOrigin: (origin: string | undefined) => 
           return;
         }
         void Promise.all([
-          server.ssrLoadModule("/api/services/voice/gateway/index.ts"),
-          server.ssrLoadModule("/api/services/voice/app-calls.ts"),
-          server.ssrLoadModule("/api/router.ts"),
+          server.ssrLoadModule(serverModule("api/services/voice/gateway/index.ts")),
+          server.ssrLoadModule(serverModule("api/services/voice/app-calls.ts")),
+          server.ssrLoadModule(serverModule("api/router.ts")),
         ]).then(([gateway, calls, router]) => {
           if (socket.destroyed) return;
           const handle = gateway.createVoiceUpgradeHandler({

@@ -57,9 +57,11 @@ amount left under the day's and the month's caps.
 2. The app opens `/api/voice/v2` (`createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, called from
    the `upgrade` listeners of `api/boot.ts` and `api/server.ts`; allowed origins only, 64 KB frames) and sends
    `hello` with the ticket (`contracts/voice-protocol.ts`). The session token never travels in the URL.
-   In full-stack development, `vite.config.ts` installs `scripts/vite-voice.ts#voiceDevServer` on Vite's HTTP
-   server: Hono's development plugin handles HTTP requests only. The voice plugin loads the gateway, app-call
-   adapter and router through Vite's SSR module graph, sharing the ticket store with `voice.startCall`. It keeps
+   In development, the console's `admin/vite.config.ts` (`npm run dev`, port 3000) and the parked website's
+   `vite.config.ts` install `scripts/vite-voice.ts#voiceDevServer` on Vite's HTTP server: Hono's development plugin
+   handles HTTP requests only. The voice plugin loads the gateway, app-call adapter and router through Vite's SSR
+   module graph, sharing the ticket store with `voice.startCall`; it names them by their path on disk, since the
+   console's Vite root is `admin/`, where a root-relative `/api/...` names nothing. It keeps
    the same origin and exact-path checks, leaves Vite's HMR socket alone, and returns HTTP 503 if the modules
    cannot load. Frontend-only mode uses the existing WebSocket proxy to the standalone API instead.
 3. `api/services/voice/gateway/call-session.ts#CallSession` builds the call's brain
@@ -445,7 +447,8 @@ The market tab («السوق») is decision 0072's.
 
 ## Tests
 `tests/vite-voice.test.ts` starts a real Vite server and checks voice upgrades on its port, SSR routing, origin and
-path rejection, coexistence with HMR, and an HTTP failure when the gateway cannot load.
+path rejection, coexistence with HMR, an HTTP failure when the gateway cannot load, and that the modules it loads are
+named by paths that exist on disk.
 
 `api/services/voice/post-call.test.ts` (the rules on what is kept, a summary written and its
 words deleted, a call another server took, words already gone, a call with almost nothing said, retries); `api/services/voice/gateway/gateway.test.ts` runs whole calls over a real socket against
