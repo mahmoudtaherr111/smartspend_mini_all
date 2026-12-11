@@ -141,6 +141,7 @@
     "confirm": [{ "type": "confirm", "draftId": "draft_0123456789" }],
     "cancel": [{ "type": "cancel", "draftId": "draft_0123456789" }],
     "end": [{ "type": "end" }],
-    "ping": [{ "type": "ping", "t": 1765360000000 }]
+    "ping": [{ "type": "ping", "t": 1765360000000 }],
+    "audio_issue": [{ "type": "audio_issue", "code": "audio-start-failed:engine-start:com.apple.coreaudio.avfaudio:-10875" }]
   }
 }

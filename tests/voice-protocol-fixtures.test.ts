@@ -23,3 +23,11 @@ describe("the voice protocol's shared reference messages", () => {
     for (const type of ["ready", "state", "caption", "card", "interrupted", "notice", "ended", "error", "pong"]) expect(types).toContain(type);
   });
 });
+
+describe("audio_issue", () => {
+  it("takes a platform code and refuses free text", () => {
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_issue", code: "engine-start:com.apple.coreaudio.avfaudio:-10875" }))).not.toBeNull();
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_issue", code: "دفعت ٥٠ جنيه" }))).toBeNull();
+    expect(parseVoiceClientMessage(JSON.stringify({ type: "audio_issue", code: "x".repeat(81) }))).toBeNull();
+  });
+});

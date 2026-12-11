@@ -366,7 +366,11 @@ The Flutter app is the only client (the parked website's call was removed with v
   platform's echo canceller, noise suppressor and gain control, `MODE_IN_COMMUNICATION` and a foreground service of
   type microphone with an «إنهاء» button, so the call goes on with the screen locked. The plugin's `capabilities()`
   tells Dart what the phone supports; a refused microphone starts the engine for playback only and the call goes on by
-  text. 16 kHz PCM16 goes up only while the user speaks
+  text. On iOS an engine that will not start with voice processing is started once more without it (no echo
+  canceller) before the call falls back to text. When the engine fails, the app sends `audio_issue` with the
+  platform's code only (the failed step and the system's error domain and number, at most 80 characters of letters,
+  digits and `_.:-`); the server logs `voice.client_audio_failed` and records a `client_audio_failed` incident, at most
+  five a call. 16 kHz PCM16 goes up only while the user speaks
   (speech detection with pre-roll and a hangover, ported from the web client's rules); 24 kHz PCM16 plays with a small
   cushion and is flushed at once on `interrupted`.
 - **The contract.** The Dart protocol types are tested against `mobile/app/test/fixtures/voice_protocol_messages.json`

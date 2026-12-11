@@ -553,13 +553,13 @@
         "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
         "contracts/voice-models.ts": "82bdb6a73798",
-        "contracts/voice-protocol.ts": "02a48b04dc9f",
+        "contracts/voice-protocol.ts": "537423b32732",
         "db/relations.ts": "6df94669db83",
         "db/schema.ts": "e33bfce4591b",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "56aabeda1650"
       },
-      "checked": "2026-12-10 195714b6",
+      "checked": "2026-12-11 c4d574fa",
       "arabic": "adcef4f1c3e0",
       "arabicChecked": "2026-12-10 195714b6"
     },
@@ -615,7 +615,7 @@
         "api/services/voice/engine/gemini-live.ts": "db5bc9359bd3",
         "api/services/voice/engine/types.ts": "438172769f35",
         "api/services/voice/gateway/admission.ts": "97b3e2812a17",
-        "api/services/voice/gateway/call-session.ts": "95146fa0240c",
+        "api/services/voice/gateway/call-session.ts": "70e716bb9580",
         "api/services/voice/gateway/index.ts": "2d45c67b2469",
         "api/services/voice/gateway/lost-call-guard.ts": "dd8703b81580",
         "api/services/voice/gateway/persistence.ts": "2e117ae166ad",
@@ -628,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-11 04b07de2",
-      "arabic": "032e725f873a",
-      "arabicChecked": "2026-12-11 04b07de2"
+      "checked": "2026-12-11 c4d574fa",
+      "arabic": "65441a7509e7",
+      "arabicChecked": "2026-12-11 c4d574fa"
     },
     "web-app": {
       "files": {

@@ -80,9 +80,18 @@ final class CallAudioEngine {
     desiredRoute = config.startOnSpeaker ? .speaker : .earpiece
     muted.value = false
     interrupted.value = false
+    voiceProcessingOff = false
     do {
       try configureSession(config)
-      try buildEngine()
+      do {
+        try buildEngine(voiceProcessing: true)
+      } catch {
+        // Some devices and routes refuse the engine with voice processing on. The call still needs to be heard: try
+        // once more without it (no echo canceller, the app's detector then works on louder speech).
+        teardownEngine()
+        try buildEngine(voiceProcessing: false)
+        voiceProcessingOff = true
+      }
     } catch {
       stop()
       throw error
@@ -118,15 +127,29 @@ final class CallAudioEngine {
     let session = AVAudioSession.sharedInstance()
     var options: AVAudioSession.CategoryOptions = []
     if config.allowBluetooth { options.insert(.allowBluetooth) }
-    try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
-    try session.setPreferredIOBufferDuration(0.02)
-    try session.setActive(true)
+    try step("category") { try session.setCategory(.playAndRecord, mode: .voiceChat, options: options) }
+    // A preference only: a device that keeps its own buffer still runs the call.
+    try? session.setPreferredIOBufferDuration(0.02)
+    try step("activate") { try session.setActive(true) }
   }
 
-  private func buildEngine() throws {
+  /// Runs one step of the start; a failure names the step and the system's own error domain and code.
+  private func step(_ name: String, _ body: () throws -> Void) throws {
+    do {
+      try body()
+    } catch {
+      let ns = error as NSError
+      throw CallAudioFailure.code("\(name):\(ns.domain):\(ns.code)")
+    }
+  }
+
+  /// True when the engine runs without voice processing because the device refused it.
+  private(set) var voiceProcessingOff = false
+
+  private func buildEngine(voiceProcessing: Bool = true) throws {
     let engine = AVAudioEngine()
     let capture = config?.captureMicrophone ?? true
-    if capture {
+    if capture && voiceProcessing {
       // Voice processing is what removes the assistant's voice from the microphone. On a device that refuses it
       // (the simulator) the call still runs, only without the canceller.
       try? engine.inputNode.setVoiceProcessingEnabled(true)
@@ -154,9 +177,10 @@ final class CallAudioEngine {
       }
     }
 
-    engine.prepare()
-    try engine.start()
+    // Kept before starting, so a failed start is torn down with its tap.
     self.engine = engine
+    engine.prepare()
+    try step(voiceProcessing ? "engine-start" : "engine-start-plain") { try engine.start() }
     self.player = player
   }
 
@@ -177,7 +201,13 @@ final class CallAudioEngine {
       if rebuild {
         teardownEngine()
         try configureSession(config)
-        try buildEngine()
+        do {
+          try buildEngine(voiceProcessing: !voiceProcessingOff)
+        } catch {
+          teardownEngine()
+          try buildEngine(voiceProcessing: false)
+          voiceProcessingOff = true
+        }
         generation += 1
         scheduled = 0
         queuedFrames = 0
@@ -188,7 +218,7 @@ final class CallAudioEngine {
       applyRoute(desiredRoute)
       emit(EngineRestartedEvent())
     } catch {
-      emit(CallAudioErrorEvent(code: "engine-restart-failed"))
+      emit(CallAudioErrorEvent(code: "engine-restart-failed:\(CallAudioEngine.describe(error))"))
     }
   }
 
@@ -430,4 +460,13 @@ final class CallAudioEngine {
 
 enum CallAudioFailure: Error {
   case code(String)
+}
+
+extension CallAudioEngine {
+  /// A short code for an error: a step's own code, or the system's domain and number. Never content.
+  static func describe(_ error: Error) -> String {
+    if case let CallAudioFailure.code(code) = error { return code }
+    let ns = error as NSError
+    return "\(ns.domain):\(ns.code)"
+  }
 }

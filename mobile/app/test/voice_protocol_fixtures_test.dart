@@ -345,6 +345,14 @@ void main() {
         decode(VoiceClientMessages.ping(1765360000000)),
         _examples(client, 'ping').single,
       );
+      expect(
+        decode(
+          VoiceClientMessages.audioIssue(
+            'audio-start-failed:engine-start:com.apple.coreaudio.avfaudio:-10875',
+          ),
+        ),
+        _examples(client, 'audio_issue').single,
+      );
     });
 
     test('the protocol version and the text limit match the contract', () {

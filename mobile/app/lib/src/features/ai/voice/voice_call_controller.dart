@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_call_audio/smartspend_call_audio.dart';
@@ -193,9 +194,14 @@ class VoiceCallController extends Notifier<VoiceCallState>
         return;
       }
       _audioRunning = true;
-    } on Object {
-      // The microphone or speaker cannot start: the call goes on by text.
+    } on Object catch (error) {
+      // The microphone or speaker cannot start: the call goes on by text, and the server is told why.
       if (generation != _generation) return;
+      _reportAudioIssue(
+        error is PlatformException
+            ? '${error.code}:${error.message ?? ''}'
+            : 'start:${error.runtimeType}',
+      );
       state = state.copyWith(
         micAvailable: false,
         notice: () => const CallNotice.local(CallLocalNotice.audioUnavailable),
@@ -205,7 +211,19 @@ class VoiceCallController extends Notifier<VoiceCallState>
 
   // ─── The server's side ──────────────────────────────────────────
 
+  /// Tells the server why the phone's audio failed, once the call is live (a failure at start comes before `ready`).
+  void _reportAudioIssue(String code) {
+    final message = VoiceClientMessages.audioIssue(code);
+    if (_connection?.sendText(message) != true) _pendingAudioIssue = message;
+  }
+
+  String? _pendingAudioIssue;
+
   void _onReady(VoiceReady message) {
+    final issue = _pendingAudioIssue;
+    if (issue != null && _connection?.sendText(issue) == true) {
+      _pendingAudioIssue = null;
+    }
     final stale = state.notice?.local == CallLocalNotice.reconnecting;
     state = state.copyWith(
       status: VoiceCallStatus.listening,
@@ -467,6 +485,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
       case EndRequestedEvent():
         end();
       case CallAudioErrorEvent():
+        _reportAudioIssue(event.code);
         state = state.copyWith(
           micAvailable: false,
           notice: () =>

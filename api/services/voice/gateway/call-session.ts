@@ -314,6 +314,7 @@ export class CallSession {
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
   /** Every tool answer is in and the model's spoken answer to them has not started yet. */
   private replyOwed = false;
+  private audioIssues = 0;
   private replyTimer: ReturnType<typeof setTimeout> | null = null;
   /** Tool calls still running. */
   private runningTools = 0;
@@ -746,6 +747,14 @@ export class CallSession {
         return;
       case "ping":
         this.send({ type: "pong", t: message.t });
+        return;
+      case "audio_issue":
+        // The phone's microphone or speaker failed: recorded with the platform's code (at most a few a call), so a
+        // call that fell back to text says why in the admin's incidents and the server log.
+        if (this.audioIssues >= 5) return;
+        this.audioIssues += 1;
+        log.warn({ event: "voice.client_audio_failed", callId: this.callId, client: this.options.client ?? null, code: message.code }, "The phone's audio failed");
+        this.recordIncident("client_audio_failed", { code: message.code, client: this.options.client ?? null });
         return;
       default:
         return;

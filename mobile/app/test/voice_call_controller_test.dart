@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/providers.dart';
@@ -410,6 +411,28 @@ void main() {
       call.dispose();
     });
   });
+
+  test(
+    'a phone whose audio cannot start tells the server why, with the code only',
+    () {
+      fakeAsync((async) {
+        final audio = FakeCallAudio()
+          ..startError = PlatformException(
+            code: 'audio-start-failed',
+            message: 'engine-start:com.apple.coreaudio.avfaudio:-10875',
+          );
+        final call = _Call(audio: audio);
+        call.goLive(async);
+        final issues = call.socket.sentOfType('audio_issue');
+        expect(issues, hasLength(1));
+        expect(
+          issues.single['code'],
+          'audio-start-failed:engine-start:com.apple.coreaudio.avfaudio:-10875',
+        );
+        call.dispose();
+      });
+    },
+  );
 
   test('a dropped line shows reconnecting and comes back to listening on the resumed ready', () {
     fakeAsync((async) {

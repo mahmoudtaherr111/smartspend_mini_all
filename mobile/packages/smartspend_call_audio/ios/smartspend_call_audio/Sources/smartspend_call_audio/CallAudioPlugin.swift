@@ -85,7 +85,7 @@ public class CallAudioPlugin: NSObject, FlutterPlugin, CallAudioHostApi {
       do {
         try created.start(config: config)
       } catch {
-        throw PigeonError(code: "audio-start-failed", message: String(describing: error), details: nil)
+        throw PigeonError(code: "audio-start-failed", message: CallAudioEngine.describe(error), details: nil)
       }
       self.engine = created
     }

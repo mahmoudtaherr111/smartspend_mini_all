@@ -42,7 +42,12 @@ export type VoiceClientMessage =
   | { type: "confirm"; draftId: string }
   | { type: "cancel"; draftId: string }
   | { type: "end" }
-  | { type: "ping"; t: number };
+  | { type: "ping"; t: number }
+  /**
+   * The phone's audio engine failed (it could not start, or stopped mid-call): a short code from the platform's own
+   * error, never content, so the server can record why a call fell back to text.
+   */
+  | { type: "audio_issue"; code: string };
 
 // ─── Server → app ───────────────────────────────────────────────────
 
@@ -174,6 +179,8 @@ export type VoiceServerMessage =
 
 const PLATFORMS: readonly VoiceClientPlatform[] = ["web", "pwa", "android", "ios"];
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
+/** A platform error code: letters, digits and a few separators, never free text. */
+const AUDIO_ISSUE = /^[A-Za-z0-9_.:\-]{1,80}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -222,6 +229,8 @@ export function parseVoiceClientMessage(raw: string): VoiceClientMessage | null 
       return typeof value.draftId === "string" && ID.test(value.draftId) ? { type: value.type, draftId: value.draftId } : null;
     case "ping":
       return typeof value.t === "number" && Number.isFinite(value.t) ? { type: "ping", t: value.t } : null;
+    case "audio_issue":
+      return typeof value.code === "string" && AUDIO_ISSUE.test(value.code) ? { type: "audio_issue", code: value.code } : null;
     default:
       return null;
   }

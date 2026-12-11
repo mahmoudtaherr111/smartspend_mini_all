@@ -556,6 +556,17 @@ abstract final class VoiceClientMessages {
   static String end() => jsonEncode({'type': 'end'});
 
   static String ping(int t) => jsonEncode({'type': 'ping', 't': t});
+
+  /// The phone's audio engine failed: the platform's code only (letters, digits and `_.:-`, at most 80), never content.
+  static String audioIssue(String code) {
+    final safe = code.replaceAll(RegExp(r'[^A-Za-z0-9_.:\-]'), '_');
+    return jsonEncode({
+      'type': 'audio_issue',
+      'code': safe.isEmpty
+          ? 'unknown'
+          : (safe.length > 80 ? safe.substring(0, 80) : safe),
+    });
+  }
 }
 
 // ─── Reading JSON defensively ───────────────────────────────────────
