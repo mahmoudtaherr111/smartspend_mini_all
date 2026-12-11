@@ -26,8 +26,9 @@ export interface SpokenNumber {
 
 const APPROXIMATE_BEFORE = /(حوالي|حوالى|تقريبا|تقريباً|يعني|أكتر من|اكتر من|أقل من|اقل من|قرب|يجي|ييجي|في حدود)\s*$/;
 const CURRENCY_AFTER = /^\s*(جنيه|جنيهات|ج\.?م|ج(?=\s|$)|pound)/;
-const COUNT_AFTER = /^\s*(يوم|أيام|ايام|مرة|مرات|عملية|عمليات|شهر|شهور|اشهر|أشهر|سنة|سنين|دقيقة|دقايق|دقائق|ساعة|ساعات|في المية|في المائة|%|حاجة|حاجات|بند|بنود|نفر)/;
-const DATE_BEFORE = /(يوم|الساعة|سنة|عام|شهر)\s*$/;
+const COUNT_AFTER = /^\s*(يوم|أيام|ايام|مرة|مرات|عملية|عمليات|شهر|شهور|اشهر|أشهر|سنة|سنين|دقيقة|دقايق|دقائق|ساعة|ساعات|في المية|في المائة|%|حاجة|حاجات|بند|بنود|نفر|جرام|جرامات|جم|أونصة|اونصة|أونصات|سهم|أسهم|اسهم|وحدة|وحدات)/;
+// A karat names the gold ("عيار واحد وعشرين"), a date or a time names a day: neither is an amount of money.
+const DATE_BEFORE = /(يوم|الساعة|سنة|عام|شهر|عيار)\s*$/;
 const PIASTERS_AFTER = /^\s*(قرش|قروش|قرشا|قرشاً)/;
 /** What may stand between the pounds and the piasters of one amount: "553 جنيه و33 قرش". */
 const POUNDS_THEN_PIASTERS = /^\s*(جنيه|جنيهات)?\s*و?\s*$/;

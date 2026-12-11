@@ -194,3 +194,13 @@ describe("SpokenNumberValidator", () => {
     expect(validator.shouldCorrect(fourth)).toBe(false);
   });
 });
+
+describe("quantities that are not money", () => {
+  it("reads a karat, grams and shares as quantities, and the price beside them as money", () => {
+    const gold = extractSpokenNumbers("سعر جرام الدهب عيار واحد وعشرين دلوقتي حوالي خمس آلاف وستمية جنيه");
+    expect(gold.map((n) => [n.value, n.money])).toEqual([[21, false], [5600, true]]);
+    const grams = extractSpokenNumbers("تشتري خمسة وعشرين جرام بمية وأربعين ألف");
+    expect(grams.map((n) => [n.value, n.money])).toEqual([[25, false], [140000, true]]);
+    expect(extractSpokenNumbers("لو اشتريت خمسين سهم")[0].money).toBe(false);
+  });
+});
