@@ -32,6 +32,9 @@ export const COACH_FIELDS_SCHEMA = {
     certainty: { type: "string", enum: ["confirmed", "estimated"] },
     budget_id: { type: "integer" }, limit: { type: "number" }, paused: { type: "boolean" },
     cashflow_id: { type: "integer" }, due_day: { type: "string" }, expense_id: { type: "integer" },
+    goal_id: { type: "integer" }, wallet_id: { type: "integer" }, category: { type: "string" },
+    provider: { type: "string" }, last_four: { type: "string" },
+    status: { type: "string", enum: ["active", "completed", "cancelled"] },
     contact_id: { type: "integer" }, contact_name: { type: "string", description: "User's exact person name" },
     step_id: { type: "integer" },
     at: { type: "string", description: "YYYY-MM-DDTHH:mm Cairo" }, review_day: { type: "string" },
@@ -62,7 +65,7 @@ export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promi
     cash.wallets.count === 0 ? "مفيش محافظ متسجلة، فالفاضل محسوب من صفر." : null,
     cash.wallets.unknownAge ? `${cash.wallets.unknownAge} من المحافظ رصيدها مش معروف اتسجل امتى.` : null,
     cash.wallets.oldestObservedDay && cash.wallets.oldestObservedDay < addDays(cash.today, -3)
-      ? `فيه رصيد متسجل من يوم ${cash.wallets.oldestObservedDay}؛ المصاريف بعده مش متخصومة منه.` : null,
+      ? `فيه رصيد متكتب من يوم ${cash.wallets.oldestObservedDay}؛ اللي اتسجل على المحفظة بعده اتحسب، واللي اتسجل من غير محفظة مش متخصوم منه.` : null,
     cash.duesUnknownAmount.length ? `فيه التزامات مبلغها مش معروف: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
     cash.duesUnconfirmed.length ? `مش معروف اتدفع ولا لأ: ${cash.duesUnconfirmed.map((o) => `${o.title} (${o.dueDay})`).join("، ")}.` : null,
     cash.undated.length ? `التزامات من غير ميعاد معروف مش محسوبة: ${cash.undated.map((u) => u.title).join("، ")}.` : null,
