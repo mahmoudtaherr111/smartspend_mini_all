@@ -133,7 +133,7 @@
         "api/services/finance-semantic-layer/types.ts": "56d311b160ac",
         "api/services/site-guide/embedding.ts": "bc5457180269",
         "api/services/site-guide/index.ts": "d2416784dee1",
-        "api/services/site-guide/knowledge-base.ts": "25cb012efb96",
+        "api/services/site-guide/knowledge-base.ts": "468badf60429",
         "api/services/site-guide/retriever.ts": "e276a63d4ba1",
         "api/services/site-guide/types.ts": "9b6cd2e7198c",
         "src/components/ai/AIChatbot.tsx": "36caa22fef08",
@@ -141,9 +141,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-11 827def3b",
-      "arabic": "47239b2150dd",
-      "arabicChecked": "2026-12-11 827def3b"
+      "checked": "2026-12-11 092c4fe",
+      "arabic": "b32ffb0f0e33",
+      "arabicChecked": "2026-12-11 092c4fe"
     },
     "ai-platform": {
       "files": {
@@ -595,20 +595,21 @@
         "api/services/voice/brain/facts.ts": "5159df236c0b",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "d84134ec52e4",
-        "api/services/voice/brain/instructions.ts": "894f5ea71ccc",
+        "api/services/voice/brain/instructions.ts": "db3a047ec228",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/snapshot.ts": "85739c69cdef",
         "api/services/voice/brain/spoken.ts": "b6da37fdc23b",
+        "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "f175268b4c73",
         "api/services/voice/brain/tools/app-actions.ts": "6cc8e4618527",
-        "api/services/voice/brain/tools/app-help.ts": "61ebdc662211",
+        "api/services/voice/brain/tools/app-help.ts": "151d4ada3633",
         "api/services/voice/brain/tools/calculate.ts": "70da29e0a57e",
-        "api/services/voice/brain/tools/coach.ts": "8f2d48cc6612",
+        "api/services/voice/brain/tools/coach.ts": "7f444cf8283f",
         "api/services/voice/brain/tools/market.ts": "f9c9282a614c",
-        "api/services/voice/brain/tools/memory.ts": "31b87da806da",
-        "api/services/voice/brain/tools/money-query.ts": "73030cad13b7",
-        "api/services/voice/brain/tools/record.ts": "b0b949ee2548",
+        "api/services/voice/brain/tools/memory.ts": "1a35af0d1c23",
+        "api/services/voice/brain/tools/money-query.ts": "558505cb85e2",
+        "api/services/voice/brain/tools/record.ts": "eb9b879aa35f",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/types.ts": "3137eac089ba",
         "api/services/voice/brain/validator.ts": "df580eb6dc27",
@@ -630,9 +631,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-11 47a13abd",
-      "arabic": "b463b371c5a5",
-      "arabicChecked": "2026-12-11 47a13abd"
+      "checked": "2026-12-11 cd3118b",
+      "arabic": "2bef933ff06f",
+      "arabicChecked": "2026-12-11 cd3118b"
     },
     "web-app": {
       "files": {
