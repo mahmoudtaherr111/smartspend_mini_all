@@ -78,6 +78,11 @@ export interface VoiceEntitlements {
   voices: string[];
   vocabulary: string[];
   silenceMs: number;
+  /**
+   * Earlier audio the call's context may hold before the session is renewed with the conversation as text
+   * (`voice_context_renewal_audio_tokens`, decision 0074); 0 never renews.
+   */
+  contextRenewalAudioTokens: number;
   /** Deep analysis for this plan: the highest level and how many a call may run. */
   analysis: { maxLevel: AnalysisLevel; perCall: number };
   searchesPerDay: number;
@@ -183,6 +188,8 @@ export function resolveVoiceEntitlements(
     voices: voices.length ? voices : ["ar-eg-csagent-2"],
     vocabulary: list(merged.voice_vocabulary).slice(0, 1_000),
     silenceMs: Math.min(2_000, Math.max(300, nonNegativeInt(merged.voice_silence_ms, 700))),
+    // Below about 40 seconds of speech a renewal would come every turn; 0 keeps it off.
+    contextRenewalAudioTokens: ((n) => (n > 0 ? Math.max(1_000, n) : 0))(nonNegativeInt(merged.voice_context_renewal_audio_tokens, 0)),
     analysis: {
       maxLevel: analysisLevel(merged[`voice_analysis_max_level_${p}`]),
       perCall: nonNegativeInt(merged[`voice_analyses_per_call_${p}`], 3),

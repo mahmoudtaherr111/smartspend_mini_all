@@ -33,6 +33,8 @@ export interface TicketPayload {
   languageCode?: string;
   vocabulary?: string[];
   silenceMs?: number;
+  /** Renew the provider session once its context holds this much earlier audio (decision 0074); absent: never. */
+  contextRenewalAudioTokens?: number;
   /** Deep analysis allowed in this call (the plan's level and count). */
   analysis?: { maxLevel: AnalysisLevel; perCall: number };
   searchesPerDay?: number;
@@ -145,6 +147,7 @@ export async function startVoiceCall(
     languageCode: entitlements.languageCode,
     vocabulary: entitlements.vocabulary,
     silenceMs: entitlements.silenceMs,
+    ...(entitlements.contextRenewalAudioTokens > 0 ? { contextRenewalAudioTokens: entitlements.contextRenewalAudioTokens } : {}),
     analysis: entitlements.analysis,
     searchesPerDay: entitlements.searchesPerDay,
     maxSeconds: entitlements.allowedCallSeconds,

@@ -22,7 +22,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `jobs` | Scheduled job bodies | 7 | `ai-governance`, `ai-insights`, `ai-providers`, `api-routers`, `auth`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `api-core` | — |
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `ledger`, `platform` | `firebase`, `web-push` |
 | `whatsapp` | WhatsApp | 4 | `database`, `platform` | `api-core`, `api-routers`, `coaching`, `jobs`, `platform` | `whatsapp` |
-| `voice` | Voice | 42 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `platform`, `site-guide` | `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
+| `voice` | Voice | 45 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `platform`, `site-guide` | `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-governance`, `ai-kernel`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `jobs`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 3 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-kernel`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `jobs`, `market-data`, `understanding` | — |
@@ -325,6 +325,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/analyst/index.ts` | `ai-providers`, `platform` | — | — | — |
 | `api/services/voice/analyst/providers.ts` | `ai-providers` | `anthropic` | — | — |
 | `api/services/voice/app-calls.ts` | `contracts`, `database`, `finance-semantic-layer`, `ledger` | — | `expenses`, `local_users`, `pending_clarifications`, `users` | `pending_clarifications` |
+| `api/services/voice/brain/call-so-far.ts` | — | — | — | — |
 | `api/services/voice/brain/claims.ts` | — | — | — | — |
 | `api/services/voice/brain/drafts.ts` | — | — | — | — |
 | `api/services/voice/brain/facts.ts` | — | — | — | — |
@@ -335,6 +336,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/brain/profile-questions.ts` | `ai-insights`, `arabic-nlp`, `contracts`, `database` | — | `user_profiles` | `user_profiles` |
 | `api/services/voice/brain/snapshot.ts` | `ai-insights`, `ai-memory`, `database`, `finance-semantic-layer`, `platform` | — | `expenses`, `local_users`, `users` | — |
 | `api/services/voice/brain/spoken.ts` | — | — | — | — |
+| `api/services/voice/brain/tools/action-fields.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/analyze.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/app-actions.ts` | `database` | — | `user_wallets` | `ai_action_memory` |
 | `api/services/voice/brain/tools/app-help.ts` | `site-guide` | — | — | — |
@@ -352,6 +354,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/engine/types.ts` | — | — | — | — |
 | `api/services/voice/gateway/admission.ts` | `platform` | — | — | — |
 | `api/services/voice/gateway/call-session.ts` | `contracts`, `platform` | — | — | — |
+| `api/services/voice/gateway/context-window.ts` | — | — | — | — |
 | `api/services/voice/gateway/index.ts` | `contracts`, `platform` | — | — | — |
 | `api/services/voice/gateway/lost-call-guard.ts` | — | — | — | — |
 | `api/services/voice/gateway/persistence.ts` | `ai-providers`, `database`, `platform` | — | `voice_calls` | `voice_call_incidents`, `voice_calls` |

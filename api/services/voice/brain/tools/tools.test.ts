@@ -71,6 +71,7 @@ vi.mock("../../../../lib/ai-ledger", () => ({ recordAiLedger: vi.fn(async () => 
 vi.mock("../../../../lib/redis-client", () => ({ cacheGet: vi.fn(async () => null), cacheSet: vi.fn(async () => undefined) }));
 
 import { getCategoryTotal, getFinanceSummary, getFinanceTransactions } from "../../../finance-semantic-layer/resolvers";
+import { putMemory } from "../../../ai-memory/slot-store";
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
 import { honorificFor } from "../honorific";
@@ -134,7 +135,8 @@ describe("money_query: what was already written, and why", () => {
 
   it("explains how a transaction got its category", async () => {
     const result = await moneyQuery.run({ metric: "why", search: "أوبر" }, ctx);
-    expect(result.response).toMatchObject({ category: "مواصلات / تاكسي", by: "قاعدة ثابتة من كلامك", facts: [{ value: 85 }] });
+    // expense_id lets a wrong category be fixed in the call (change_draft recategorize).
+    expect(result.response).toMatchObject({ category: "مواصلات / تاكسي", by: "قاعدة ثابتة من كلامك", facts: [{ value: 85 }], expense_id: 9 });
     expect((await moneyQuery.run({ metric: "why" }, ctx)).response).toMatchObject({ ok: false, error: "missing_search" });
   });
 
@@ -243,17 +245,22 @@ describe("money_query", () => {
 
   it("gives the active goals with how long each is estimated to take", async () => {
     const result = await moneyQuery.run({ metric: "goals" }, ctx);
-    expect(result.response).toMatchObject({ facts: [{ label: "هدف عربية", value: 150_000 }], months: [50] });
+    // goal_id is how change_draft goal_update names the goal; without it no goal could be changed in a call.
+    expect(result.response).toMatchObject({ facts: [{ label: "هدف عربية", value: 150_000 }], months: [50], goal_ids: [1], target_days: [null] });
   });
 
-  it("says wallet balances are what the user entered, and when, not a live statement", async () => {
+  it("says wallet balances are what the user entered, moved by what was recorded on the wallet, not a live statement", async () => {
     const result = await moneyQuery.run({ metric: "balance" }, ctx);
     expect(result.response).toMatchObject({
       facts: [{ label: "إجمالي الأرصدة المسجلة", value: 9_000, say: "تسع آلاف" }, { label: "الكاش", value: 9_000 }],
       // A balance saved before its day was kept has an unknown age: said as unknown, never as today's.
-      entered: [{ wallet: "الكاش", entered: "مش معروف امتى" }],
+      entered: [{ wallet: "الكاش", wallet_id: 1, entered: "مش معروف امتى" }],
       coverage: expect.stringContaining("مش كشف حساب"),
     });
+    // The app moves a balance by what is recorded on that wallet (owner decision 2026-12-08); the call never says
+    // spending is left out of it.
+    expect(String(result.response.coverage)).toContain("اتحرك بعده باللي اتسجل على المحفظة");
+    expect(String(result.response.coverage)).not.toContain("المصاريف بعدها مش متخصومة");
   });
 
   it("compares a named category with itself, not the whole ledger", async () => {
@@ -372,7 +379,15 @@ describe("app_help", () => {
   it("returns the guide's steps and a screen to open", async () => {
     const result = await appHelpTool.run({ question: "إزاي أربط رسايل البنك SMS" }, ctx);
     expect(result.response).toMatchObject({ ok: true, found: true });
-    expect(result.card).toMatchObject({ kind: "guide", route: "/dashboard" });
+    // The phone app's own path: a website path ("/dashboard") never matched its router, so no button showed.
+    expect(result.card).toMatchObject({ kind: "guide", route: "/record" });
+  });
+
+  it("opens each topic's screen in the phone app, never the subscription screen for a coach plan", async () => {
+    const wallet = await appHelpTool.run({ question: "ازاي أضيف محفظة فودافون كاش" }, ctx);
+    expect(wallet.card).toMatchObject({ kind: "guide", route: "/more/wallets" });
+    const goal = await appHelpTool.run({ question: "ازاي أعمل هدف ادخار لعربية" }, ctx);
+    expect(goal.card).toMatchObject({ kind: "guide", route: "/more/goals" });
   });
 
   it("says what the call can do by its profile: only the coach keeps reminders, and none leave the app", async () => {
@@ -405,6 +420,18 @@ describe("memory", () => {
     expect(coach.say).toContain("commitment_add");
     // A preference with no amount is remembered as before.
     expect((await memoryTool.run({ op: "remember", fact: "بيحب يتكلم باختصار" }, ctx)).response).toEqual({ ok: true, say: "قول إنك هتفتكر ده في جملة قصيرة." });
+  });
+
+  it("says a payday or income it was told went to the profile, never that it counts nowhere", async () => {
+    // putMemory writes a routed slot to the profile (decision 0071) and says so with true.
+    vi.mocked(putMemory).mockResolvedValueOnce(true);
+    const income = (await memoryTool.run({ op: "remember", fact: "مرتبي 15000 في الشهر", slot: "income.monthly" }, ctx)).response as { kept_as?: string; say: string; value?: number };
+    expect(income).toMatchObject({ ok: true, kept_as: "profile", field: "income_level", value: 15_000 });
+    expect(income.say).toContain("الدخل الشهري اتحدّث في ملفه");
+    expect(income.say).not.toContain("مش داخلة في أي حساب");
+    vi.mocked(putMemory).mockResolvedValueOnce(false);
+    const payday = (await memoryTool.run({ op: "remember", fact: "بقبض يوم 25", slot: "income.payday" }, ctx)).response;
+    expect(payday).toMatchObject({ ok: true, kept_as: "profile", field: "salary_day", value: 25 });
   });
 });
 

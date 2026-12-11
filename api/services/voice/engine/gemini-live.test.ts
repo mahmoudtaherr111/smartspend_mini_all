@@ -234,3 +234,97 @@ describe("GeminiLiveEngine against a fake Live API", () => {
     expect((await second).setup.sessionResumption).toEqual({ handle: "handle-8" });
   });
 });
+
+describe("GeminiLiveEngine.renew", () => {
+  let fake: FakeGeminiLive;
+  let engine: GeminiLiveEngine;
+  const g4: EngineSetup = { ...setup, model: "gemini-4-live" };
+  const next = {
+    systemInstruction: "انت سمارت، وده اللي اتقرا في المكالمة",
+    history: [{ role: "user" as const, text: "صرفت كام؟" }, { role: "model" as const, text: "تلتمية" }],
+  };
+
+  beforeEach(async () => {
+    fake = await FakeGeminiLive.start();
+  });
+
+  afterEach(async () => {
+    engine?.close();
+    await fake.stop();
+  });
+
+  it("opens a fresh session with the call as text, then moves the call to it and closes the old one", async () => {
+    engine = new GeminiLiveEngine({ apiKeys: ["good-key"], url: fake.url });
+    const events = collect(engine);
+    const first = fake.nextSession();
+    await engine.connect(g4);
+    const old = await first;
+    old.sendResumption("old-handle");
+    await until(() => events.find((e) => e.type === "resumption"));
+
+    const second = fake.nextSession();
+    expect(await engine.renew(next, () => true)).toBe("renewed");
+    const fresh = await second;
+    // A fresh session: the old handle is not resumed, the new instruction is sent, and the history is context only.
+    expect(fresh.setup.sessionResumption).toEqual({});
+    expect(JSON.stringify(fresh.setup)).toContain("اللي اتقرا في المكالمة");
+    const history = await fresh.waitFor((m) => Boolean(m.clientContent));
+    expect(history.clientContent).toEqual({
+      turns: [{ role: "user", parts: [{ text: "صرفت كام؟" }] }, { role: "model", parts: [{ text: "تلتمية" }] }],
+      turnComplete: false,
+    });
+    await until(() => (old.socket.readyState === old.socket.CLOSED ? true : undefined));
+
+    engine.sendAudio(Buffer.from([7, 7]));
+    await fresh.waitFor((m) => Boolean(m.realtimeInput?.audio));
+    expect(old.received.some((m) => m.realtimeInput?.audio)).toBe(false);
+    // The swap itself is not a reconnect the call has to react to.
+    expect(events.some((e) => e.type === "reconnecting" || e.type === "closed")).toBe(false);
+  });
+
+  it("keeps the live session when the call stops being quiet while the fresh one opens", async () => {
+    engine = new GeminiLiveEngine({ apiKeys: ["good-key"], url: fake.url });
+    const first = fake.nextSession();
+    await engine.connect(g4);
+    const old = await first;
+    const second = fake.nextSession();
+    expect(await engine.renew(next, () => false)).toBe("skipped");
+    const fresh = await second;
+    await until(() => (fresh.socket.readyState === fresh.socket.CLOSED ? true : undefined));
+    engine.sendAudio(Buffer.from([3]));
+    await old.waitFor((m) => Boolean(m.realtimeInput?.audio));
+  });
+
+  it("does not renew while a tool answer is owed", async () => {
+    engine = new GeminiLiveEngine({ apiKeys: ["good-key"], url: fake.url });
+    const events = collect(engine);
+    const first = fake.nextSession();
+    await engine.connect(g4);
+    const old = await first;
+    old.sendToolCall([{ id: "c9", name: "money_query" }]);
+    await until(() => events.find((e) => e.type === "tool_calls"));
+    expect(await engine.renew(next, () => true)).toBe("skipped");
+    expect(fake.connections).toHaveLength(1);
+  });
+
+  it("ignores what the fresh session sends until it is swapped in", async () => {
+    engine = new GeminiLiveEngine({ apiKeys: ["good-key"], url: fake.url });
+    const events = collect(engine);
+    const first = fake.nextSession();
+    await engine.connect(g4);
+    await first;
+    const second = fake.nextSession();
+    let swapAsked = false;
+    const result = engine.renew(next, () => {
+      swapAsked = true;
+      return false;
+    });
+    const fresh = await second;
+    fresh.sendOutputTranscript("مش المفروض يوصل");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(await result).toBe("skipped");
+    expect(swapAsked).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(events.some((e) => e.type === "output_transcript")).toBe(false);
+  });
+});

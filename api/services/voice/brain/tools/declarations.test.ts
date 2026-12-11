@@ -20,7 +20,9 @@ describe("the call's tool declarations", () => {
 
   it("stay small, because they are billed again on every turn", () => {
     const chars = TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
-    // Ten tools since the analyst and the full advisor reads (v3); billed every turn, so held under 9,300.
-    expect(chars).toBeLessThan(9_300);
+    // Ten tools since the analyst and the full advisor reads (v3); billed every turn. Raised from 9,300 (2026-12-11)
+    // for the ids and keys change_draft needs to make a goal, budget or wallet at all (about 60 tokens a turn); the
+    // owner puts the call's accuracy above its cost.
+    expect(chars).toBeLessThan(9_500);
   });
 });

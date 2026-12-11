@@ -40,6 +40,7 @@ import {
   type VoiceTool,
 } from "./types";
 import { rememberCallAction, runAppAction } from "./app-actions";
+import { missingFieldHints, runtimeFields } from "./action-fields";
 import { COACH_ACTIONS, COACH_FIELDS_SCHEMA, coachDraft, executeCoachDraft } from "./coach";
 
 interface ExpenseDraftPayload {
@@ -494,12 +495,22 @@ async function changeDraft(
     userPlan: ctx.identity.plan,
   };
   const words = str(args.words, 400) ?? "";
-  const fields =
+  // The call's fields (title, amount, limit, end_day, ids from a read) in the runtime's own keys; a field set that
+  // names nothing the runtime uses falls back to the user's words, as before.
+  const mapped =
     args.fields &&
     typeof args.fields === "object" &&
     !Array.isArray(args.fields)
-      ? (args.fields as RuntimeActionPayload)
+      ? runtimeFields(action, args.fields as Record<string, unknown>)
       : null;
+  const fields =
+    mapped && Object.keys(mapped.payload).length
+      ? (mapped.payload as RuntimeActionPayload)
+      : null;
+  // A goal's target, a budget's limit or a wallet's balance is the user's number or one read in the call, never one
+  // the model made up; the same rule coach drafts follow.
+  // Checked once the payload is known and an existing budget has been pointed to, before anything is made durable.
+  const unheard = fields ? mapped!.amounts.filter((value) => !ctx.ledger.allows(value, false)) : [];
   let payload: RuntimeActionPayload | null = null;
   try {
     if (actionName === "goal.create") {
@@ -524,12 +535,15 @@ async function changeDraft(
         : null;
     }
   } catch (error) {
+    const missing = missingFieldHints(error);
     return {
       response: {
         ok: false,
         error: "invalid",
-        say:
-          error instanceof Error
+        ...(missing.length ? { missing } : {}),
+        say: missing.length
+          ? `ناقص: ${missing.join("، ")}. هات الناقص من القراية أو اسأل المستخدم عنه بس.`
+          : error instanceof Error
             ? "في بيانات ناقصة أو غلط. اسأل عن الناقص بس."
             : "اسأل عن الناقص بس.",
       },
@@ -565,6 +579,15 @@ async function changeDraft(
         say: "محتاج تفاصيل أكتر. اسأل عن الناقص بس بسؤال واحد.",
       },
     };
+  if (unheard.length) {
+    return {
+      response: {
+        ok: false,
+        error: "unknown_amount",
+        say: `المبلغ ${unheard.join("، ")} مش من كلام المستخدم ولا من رقم اتقرا في المكالمة. اسأله عن المبلغ بسؤال واحد.`,
+      },
+    };
+  }
 
   const summary =
     actionName === "goal.create"
@@ -930,7 +953,7 @@ export const changeDraftCoachTool: VoiceTool = {
   declaration: {
     name: "change_draft",
     description:
-      "Draft only; read back then confirm. Money from user/facts, dates as given. budget_id from a read. " +
+      "Draft only; read back then confirm. Money from user/facts, dates as given. Every *_id from a read. " +
       "commitment_add: title, kind, direction, amount, recurrence (once for one date), start_day.",
     parameters: {
       type: "object",

@@ -5,8 +5,21 @@
 import { searchSiteGuide } from "../../../site-guide";
 import { str, type ToolContext, type VoiceTool } from "./types";
 
-/** The screen a guide topic lives on, where that is certain. */
-const ROUTES: Partial<Record<string, string>> = { card: "/wallets", wallet: "/wallets", expenses: "/dashboard", plans: "/plan" };
+/**
+ * The phone app's screen for a guide topic, where that is certain (mobile/app/lib/src/routing/app_router.dart). The
+ * call card's button opens it only when the router has the path, so the website's paths ("/wallets", "/dashboard")
+ * this held before never showed a button. The monthly report has no single screen yet, so it gets none.
+ */
+const ROUTES: Partial<Record<string, string>> = {
+  "expenses:bank_messages": "/record",
+  "expenses:add": "/record",
+  "card:link_visa": "/more/wallets",
+  "wallet:add_wallet": "/more/wallets",
+  "goals:create_goal": "/more/goals",
+  // The coach's commitments, income to come and plan live on the calendar (coach.overview), not on /more/plan,
+  // which is the subscription screen.
+  "plans:coach_plan": "/calendar",
+};
 
 /** What the assistant can and cannot do in a call, so it never promises a missing feature. */
 const CAN = ["يجاوب بأرقام من الدفتر", "يسجل مصروف أو دخل بعد موافقتك", "يعمل هدف أو ميزانية أو محفظة", "يفتكر ويدوّر في كلامكم القديم", "يشرح استخدام التطبيق"];
@@ -41,7 +54,7 @@ export const appHelpTool: VoiceTool = {
     }
     return {
       response: { ok: true, found: true, topic: best.title, steps: best.steps.slice(0, 5), cannot },
-      card: { kind: "guide", title: best.title, steps: best.steps.slice(0, 6), route: ROUTES[best.area] },
+      card: { kind: "guide", title: best.title, steps: best.steps.slice(0, 6), route: ROUTES[best.id] },
     };
   },
 };
