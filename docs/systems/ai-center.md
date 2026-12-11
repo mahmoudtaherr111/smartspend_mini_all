@@ -179,8 +179,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   `section` (a column; `sectionOf` files it by slot, then type): **profile** (a slot of the closed registry with no
   home in the app, one value each, 20), **thread** (plans, agreements and follow-ups, 10), **boundary** (preferences and
   declined offers, 10; a declined offer lasts 30 days), **episode** (call summaries: the newest 5 whole, older ones
-  folded into one digest per Cairo month, 12 digests at most) and **note** ("افتكر إن…" with no slot, 20; the one used
-  longest ago leaves first). The caps are `memory_cap_profile`, `memory_cap_threads`, `memory_cap_boundaries`,
+  folded into one digest per Cairo month, 12 digests at most) and **note** ("افتكر إن…" with no slot, 20; one no call or
+  search ever used leaves first, then the one used longest ago). The caps are `memory_cap_profile`, `memory_cap_threads`, `memory_cap_boundaries`,
   `memory_cap_notes`, `memory_episodes_detailed` and `memory_episode_digests_max` in the settings registry. `putMemory`
   (the voice call and its `memory remember`) and `writeConversationMemory` (the chat) both call `enforceMemoryCaps` in
   the transaction that wrote, so no writer can leave a section over its cap; the row just written is never the one pushed

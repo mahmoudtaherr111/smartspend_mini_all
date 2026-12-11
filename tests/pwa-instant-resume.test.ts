@@ -57,11 +57,18 @@ describe("Instant resume — manifest and precache contract", () => {
         "useHistoryBound",
         "usePushNotifications",
       ];
+      // A dependency used by a single route may be bundled into the entry chunk instead of its own (the input
+      // component since the website's call was removed); the entry chunk is precached as well, so either counts.
+      const entry = files
+        .filter((f) => f.startsWith("index-") && f.endsWith(".js"))
+        .map((f) => fs.readFileSync(path.join(assetsDir, f), "utf8"))
+        .join("\n");
+      const inEntry: Record<string, string> = { input: "file:text-foreground placeholder:text-muted-foreground" };
       for (const dep of criticalDeps) {
         const hasDepChunk = files.some(
           (f) => f.startsWith(`${dep}-`) && f.endsWith(".js"),
         );
-        expect(hasDepChunk).toBe(true);
+        expect(hasDepChunk || Boolean(inEntry[dep] && entry.includes(inEntry[dep])), dep).toBe(true);
       }
     }
   });

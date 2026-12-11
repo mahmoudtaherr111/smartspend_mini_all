@@ -115,7 +115,7 @@
         "api/services/ai-memory/qdrant-vector-store.ts": "b2699ec5a25d",
         "api/services/ai-memory/quantized-vector-store.ts": "1710be3303f3",
         "api/services/ai-memory/retrieval-enhancements.ts": "7d2d6c01f0ea",
-        "api/services/ai-memory/sections.ts": "938ffc8ec953",
+        "api/services/ai-memory/sections.ts": "46d2362a9efe",
         "api/services/ai-memory/slot-store.ts": "e4e091ee4cde",
         "api/services/ai-memory/slots.ts": "9f5df189b523",
         "api/services/ai-memory/text-utils.ts": "4669ecc99d2b",
@@ -141,9 +141,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-10 13e9475b",
-      "arabic": "d186b266c62b",
-      "arabicChecked": "2026-12-10 13e9475b"
+      "checked": "2026-12-11 827def3b",
+      "arabic": "47239b2150dd",
+      "arabicChecked": "2026-12-11 827def3b"
     },
     "ai-platform": {
       "files": {
@@ -591,10 +591,10 @@
         "api/services/voice/app-calls.ts": "6a1b918fa4fc",
         "api/services/voice/brain/claims.ts": "3e99516a76c8",
         "api/services/voice/brain/drafts.ts": "577f3baed851",
-        "api/services/voice/brain/facts.ts": "fa9189cb62db",
+        "api/services/voice/brain/facts.ts": "5159df236c0b",
         "api/services/voice/brain/honorific.ts": "451551920217",
-        "api/services/voice/brain/index.ts": "edcddd84671a",
-        "api/services/voice/brain/instructions.ts": "2f83a4134988",
+        "api/services/voice/brain/index.ts": "15bf7e774b5a",
+        "api/services/voice/brain/instructions.ts": "d5e2c1b5e3fd",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/snapshot.ts": "85739c69cdef",
@@ -615,7 +615,7 @@
         "api/services/voice/engine/gemini-live.ts": "db5bc9359bd3",
         "api/services/voice/engine/types.ts": "438172769f35",
         "api/services/voice/gateway/admission.ts": "97b3e2812a17",
-        "api/services/voice/gateway/call-session.ts": "0fe53c29e37d",
+        "api/services/voice/gateway/call-session.ts": "95146fa0240c",
         "api/services/voice/gateway/index.ts": "2d45c67b2469",
         "api/services/voice/gateway/lost-call-guard.ts": "dd8703b81580",
         "api/services/voice/gateway/persistence.ts": "2e117ae166ad",
@@ -628,9 +628,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "661d231ec37f"
       },
-      "checked": "2026-12-10 195714b6",
-      "arabic": "c4c60c1aa135",
-      "arabicChecked": "2026-12-10 195714b6"
+      "checked": "2026-12-11 827def3b",
+      "arabic": "43697016199f",
+      "arabicChecked": "2026-12-11 827def3b"
     },
     "web-app": {
       "files": {

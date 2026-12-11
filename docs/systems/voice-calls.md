@@ -92,7 +92,8 @@ amount left under the day's and the month's caps.
    runs, and once the last answer is in a MINIMAL session has 8 seconds to start speaking (a thinking session is never
    nudged while it reports IN_PROGRESS); a model still silent then is told once per request to give the answer now
    (`CallBrain#replyNudge`), and only a second silence sends the screen back to listening; each silence is a
-   `no_reply_after_tool` incident. A session above MINIMAL reports its task apart from its speech
+   `no_reply_after_tool` incident. The same wait starts when the user finishes a turn, since gemini-4-live may choose
+   not to answer one at all: a turn with no tool call and no audio gets one nudge to answer (`no_reply_after_turn`). A session above MINIMAL reports its task apart from its speech
    (`interactionStatus`): the engine turns IN_PROGRESS into `working` and IDLE into `idle`, so a spoken filler line ends
    in "thinking", and only IDLE returns to "listening". Each tool answer goes back to the model as soon as it is ready
    (`CallSession#runTools`), never held behind a slower one, with one exception: while the model is still saying its

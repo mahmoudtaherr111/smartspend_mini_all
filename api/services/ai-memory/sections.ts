@@ -143,7 +143,7 @@ export function keepScore(row: RankableMemory, now: Date): number {
 /**
  * The ids that must leave a section that holds more than its cap, worst first. `protect` are never chosen (the row just
  * written: what the user said now is the newest explicit statement, however low its importance). Notes go by use:
- * the one used longest ago leaves first; the other sections go by `keepScore`.
+ * one never used leaves first, then the one used longest ago; the other sections go by `keepScore`.
  */
 export function pickEvictions(
   section: MemorySection,
@@ -157,6 +157,8 @@ export function pickEvictions(
   const order =
     section === "note"
       ? (a: RankableMemory, b: RankableMemory) =>
+          // Never used leaves before used, whatever the times (stored to the second, they tie within one second).
+          Number(Boolean(a.lastUsedAt)) - Number(Boolean(b.lastUsedAt)) ||
           lastTouch(a) - lastTouch(b) || a.importance - b.importance || a.id - b.id
       : (a: RankableMemory, b: RankableMemory) => keepScore(a, now) - keepScore(b, now) || a.id - b.id;
   return rows
