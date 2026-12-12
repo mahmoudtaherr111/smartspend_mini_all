@@ -454,7 +454,8 @@ class Person {
       } else if (sentence.type && saved.some((item) => (item.type ?? "expense") !== sentence.type)) {
         this.rec.find("wrong", this.p.id, `wrong type for ${text}`, `expected ${sentence.type}, booked ${saved.map((item) => item.type).join(", ")}`);
       }
-    } else if (sentence.expect === "ask" && total > 0) {
+    } else if (sentence.expect === "ask" && total > 0 && reading.decision !== "review") {
+      // A reading shown for review was seen and confirmed by the person; only a silent save is wrong here.
       this.rec.find("wrong", this.p.id, `booked without asking: ${text}`, `booked ${total}${sentence.note ? ` (${sentence.note})` : ""}`);
     } else if (sentence.expect === "none" && (total > 0 || readTotal > 0)) {
       this.rec.find("wrong", this.p.id, `read money where there is none: ${text}`, `read ${readTotal}, booked ${total}`);
@@ -477,10 +478,15 @@ class Person {
     if (!result.ok) return this.judge(result, `asking the AI Center «${question}»`);
     const data = result.data ?? {};
     if (typeof data.conversationId === "number") this.conversationId = data.conversationId;
-    const reply = String(data.reply ?? data.message ?? data.content ?? data.text ?? "");
+    const reply = String(data.response ?? data.reply ?? data.message ?? data.content ?? data.text ?? "");
     if (!reply.trim()) this.rec.find("rough", this.p.id, `empty answer from the AI Center for «${question}»`, Object.keys(data).join(", "));
+    // The AI Center's two non-answers: a menu of topics, and its generic "tell me the missing details".
+    if (/محتاج منك بس توضحلي القيمة/.test(reply)) this.rec.find("bug", this.p.id, `the AI Center answered «${question}» with «محتاج منك بس توضحلي…» instead of an answer`, "the conversation is stuck on an earlier question until the person types «إلغاء»");
+    else if (/^تحب أعرفك إيه بالظبط/.test(reply.trim())) this.rec.find("rough", this.p.id, `the AI Center answered «${question}» with a menu of topics`, "it did not understand a plain question");
     if (/user_id|userId|SELECT |stack|Error:/i.test(reply)) this.rec.find("bug", this.p.id, `the AI Center answer shows internals for «${question}»`, reply.slice(0, 200));
-    if (result.ms > 20_000) this.rec.find("rough", this.p.id, `the AI Center took ${Math.round(result.ms / 1000)}s for «${question}»`, "a person waits with a spinner");
+    // The app waits 30 s for any answer (mobile/app/lib/src/core/providers.dart); after that it says the network failed.
+    if (result.ms > this.ctx.options.timeoutMs) this.rec.find("bug", this.p.id, `the AI Center took ${Math.round(result.ms / 1000)}s for «${question}»`, `the app gives up at ${this.ctx.options.timeoutMs / 1000}s and shows a network error, though the answer arrives`);
+    else if (result.ms > 20_000) this.rec.find("rough", this.p.id, `the AI Center took ${Math.round(result.ms / 1000)}s for «${question}»`, "a person waits with a spinner");
   }
 
   // ----- commitments, budget, goal
@@ -568,7 +574,10 @@ class Person {
   async badInputs() {
     const expectRefused = async (what, path, opts, accept = ["BAD_REQUEST", "UNAUTHORIZED", "NOT_FOUND", "FORBIDDEN", "UNPROCESSABLE_CONTENT"]) => {
       const result = await this.call(path, { ...opts, step: `expect-fail:${what}` });
+      // A friendly question back (an empty sentence) is a refusal too.
+      if (result.ok && result.data?.decision === "clarify" && result.data?.clarificationQuestion) { await this.think(0.3); return; }
       if (result.ok) this.rec.find("bug", this.p.id, `accepted bad input: ${what}`, JSON.stringify(result.data)?.slice(0, 160));
+      else if (result.code === "INTERNAL_SERVER_ERROR") this.rec.find("rough", this.p.id, `bad input (${what}) gets a server error, not a clear refusal`, "production shows «حصلت مشكلة عندنا. جرّب تاني.»");
       else if (!accept.includes(result.code)) this.judge(result, `bad input (${what})`);
       else if (/^\s*[[{]/.test(result.message ?? "")) this.rec.find("info", this.p.id, `refusal for ${what} is raw validation JSON`, "the app hides it and shows a generic message");
       await this.think(0.3);
@@ -800,9 +809,10 @@ async function main() {
   const recorder = new Recorder();
   const ctx = { options, recorder, api: new Api(options.base, options.timeoutMs, recorder), registry: new Map() };
 
-  const health = await fetch(new URL("/health", options.base), { signal: AbortSignal.timeout(5000) }).catch((error) => error);
+  // A public procedure, not /health: the dev server (npm run dev) hands only /api/* to the API.
+  const health = await fetch(new URL("/api/trpc/localAuth.getVerificationSettings", options.base), { signal: AbortSignal.timeout(30_000) }).catch((error) => error);
   if (health instanceof Error || !health.ok) {
-    console.error(`The API at ${options.base} does not answer /health (${health instanceof Error ? health.message : health.status}). Start it first: npm run dev`);
+    console.error(`The API at ${options.base} does not answer (${health instanceof Error ? health.message : health.status}). Start it first: npm run dev`);
     process.exit(3);
   }
 
