@@ -52,6 +52,25 @@ node scripts/sim/run.mjs --ai-calls 20        # at most 20 model-backed calls pe
 With the server's real model keys the readings and the AI Center answers are real, and so is their cost: one session
 each is about 80 model calls in all, and `--ai-calls` caps every person.
 
+### Without model keys: the stand-in model
+
+With no working model key every reading fails («مش قادرين نقرا الجملة دلوقتي»). `fake-model.mjs` is a stand-in model on
+this machine that speaks the OpenAI-compatible protocol, answers after a delay like a hosted model's, and reports
+prompt caching the way Gemini and OpenAI do. `use-fake-model.ts` adds it as the first provider in the LOCAL database,
+through the same `ai_providers` and `ai_models` rows the admin console writes (it refuses any other database):
+
+```bash
+node scripts/sim/fake-model.mjs &             # port 3998; FAKE_MODEL_READ_MS=700-1800 FAKE_MODEL_CHAT_MS=1500-4500
+npx tsx scripts/sim/use-fake-model.ts         # --remove takes it out again
+FAKE_MODEL_SLOW=0.2 node scripts/sim/fake-model.mjs   # one call in five takes 25-40 s
+```
+
+It is not smart: amounts by pattern, categories by keyword. A run with it tests everything around the model (the
+reading guard, saving, questions, limits, the AI Center's plumbing, speed with ten people), and its wrong readings say
+nothing about the real model. `GET http://127.0.0.1:3998/stats` counts calls and prompt tokens.
+
+The API needs MySQL 8 like production: MariaDB refuses `CAST(? AS JSON)`, which the AI Center uses.
+
 `fake-api.mjs` is a stand-in that only checks the simulation itself (`FAKE_BUGS=1` plants faults it must catch):
 
 ```bash

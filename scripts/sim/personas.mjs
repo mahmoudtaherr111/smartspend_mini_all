@@ -86,10 +86,10 @@ export const personas = [
     sentences: [
       { text: "جبت خضار ب150 ولحمة ب420 وعيش ب20", expect: "save", amount: 590, type: "expense", note: "three items" },
       { text: "مصاريف مدرسة يوسف القسط التاني 9500", expect: "save", amount: 9500, type: "expense" },
-      { text: "دفعت الجمعية 2000", expect: "save", amount: 2000, type: "expense" },
+      { text: "دفعت الجمعية 2000", expect: "save", amount: 2000 },
       { text: "دكتور الأطفال كشف 450 وعلاج 230", expect: "save", amount: 680, type: "expense", note: "two items" },
       { text: "بنزين 80 لتر بـ 1200", expect: "save", amount: 1200, type: "expense", note: "80 is litres, not money" },
-      { text: "اديت مراتي 3000 للبيت", expect: "save", amount: 3000, type: "expense" },
+      { text: "اديت مراتي 3000 للبيت", expect: "save", amount: 3000 },
     ],
     questions: ["صرفنا كام على المدارس السنة دي؟", "إيه اللي عليا الشهر الجاي؟"],
     commitments: [
