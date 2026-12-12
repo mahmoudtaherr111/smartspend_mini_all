@@ -633,6 +633,8 @@ async function answer(
     const today = businessDateKey(ctx.now());
     const ages = wallets.wallets.slice(0, limit).map((wallet) => ({
       wallet: wallet.name,
+      // change_draft wallet_update names the wallet by this.
+      wallet_id: wallet.id,
       entered: wallet.observedDay ?? "مش معروف امتى",
       ...(wallet.observedDay && wallet.observedDay < shiftKey(today, -3)
         ? { old: true }
@@ -654,8 +656,8 @@ async function answer(
         coverage:
           wallets.walletCount === 0
             ? "مفيش محافظ متسجلة."
-            : "دي الأرصدة زي ما المستخدم دخّلها آخر مرة (entered)، مش كشف حساب من البنك؛ المصاريف بعدها مش متخصومة منها. " +
-              "لو التاريخ قديم أو مش معروف قول كده واسأل عن الرصيد دلوقتي.",
+            : "كل رصيد هو اللي المستخدم كتبه يوم entered، واتحرك بعده باللي اتسجل على المحفظة دي؛ مش كشف حساب من البنك، " +
+              "والمصاريف اللي اتسجلت من غير محفظة مش متخصومة منه. لو التاريخ قديم أو مش معروف قول كده واسأل عن الرصيد دلوقتي.",
       },
       ctx,
       "دلوقتي",
@@ -676,6 +678,9 @@ async function answer(
         })),
         extra: {
           months: goals.map((goal) => goal.estimatedMonthsNeeded ?? null),
+          // change_draft goal_update names the goal by goal_id; the target day is the one the user set, if any.
+          goal_ids: goals.map((goal) => goal.id),
+          target_days: goals.map((goal) => goal.targetDate ?? null),
         },
         coverage: goals.length
           ? "المدة تقدير من الدخل والمصروف."
@@ -878,6 +883,8 @@ async function answer(
           },
         ],
         extra: {
+          // change_draft recategorize names the entry by this.
+          expense_id: tx.id,
           category: categoryName(tx.category, tx.subCategory),
           by:
             trace && trace.transaction.id === found.id
@@ -889,7 +896,7 @@ async function answer(
               : null,
           date: tx.date,
         },
-        coverage: "لو التصنيف مش مظبوط، ممكن نغيره (change_draft).",
+        coverage: "لو التصنيف مش مظبوط، ممكن نغيره (change_draft recategorize بالـexpense_id ده).",
       },
       ctx,
       label,
@@ -1342,6 +1349,7 @@ async function answer(
             : [],
           extra: match
             ? {
+                expense_id: match.id,
                 date: match.date,
                 category: categoryName(match.category, match.subCategory),
               }
@@ -1376,6 +1384,7 @@ async function answer(
         ],
         extra: {
           dates: list.transactions.slice(0, limit).map((tx) => tx.date),
+          expense_ids: list.transactions.slice(0, limit).map((tx) => tx.id),
           total_matched: list.totalMatched,
           ...(merchantTotal ? { whole_period_spent: merchantTotal.totalExpense,
             note: "إجمالي الفترة مذكور لوحده؛ مبالغ العمليات المعروضة عينة من الفترة." } : {}),
@@ -1509,7 +1518,7 @@ export const moneyQueryCoach: VoiceTool = {
   declaration: {
     name: "money_query",
     description:
-      "Read the user's records. compare uses same days before; balance is dated, entered, not live. " +
+      "Read the user's records. compare uses same days before; balance: entered amount moved by spending recorded on that wallet. " +
       "commitments gives due and free until payday, expected income apart; plan gives follow-up. Facts carry refs for calculate.",
     parameters: {
       type: "object",
@@ -1571,7 +1580,7 @@ export const moneyQuery: VoiceTool = {
     name: "money_query",
     description:
       "Read the user's records: totals, comparisons over same days, filtered transactions, classification (why, search), " +
-      "reports and affordability. balance is dated, entered, not live. Use each fact's say form; debts includes the gam3eya.",
+      "reports and affordability. balance: entered amount moved by spending recorded on that wallet. Use each fact's say form; debts includes the gam3eya.",
     parameters: {
       type: "object",
       properties: {
