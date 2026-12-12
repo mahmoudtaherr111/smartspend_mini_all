@@ -137,6 +137,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/login-protection.ts` | [accounts](accounts.md) |
 | `api/lib/model-mapper.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/muscle-memory.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/names/brand-names.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/name-key.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/narrative-decomposer.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/negation-detector.ts` | [expense-capture](expense-capture.md) |
@@ -254,6 +255,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/ai-memory/vector-store.ts` | [ai-center](ai-center.md) |
 | `api/services/budget-status.ts` | [money](money.md) |
 | `api/services/coach/cashflows.ts` | [money](money.md) |
+| `api/services/coach/commitment-brand.ts` | [money](money.md) |
 | `api/services/coach/commitments.ts` | [money](money.md) |
 | `api/services/coach/matcher.ts` | [money](money.md) |
 | `api/services/coach/plans.ts` | [money](money.md) |

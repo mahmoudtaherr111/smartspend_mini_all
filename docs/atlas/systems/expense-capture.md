@@ -148,7 +148,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `arabic-nlp` — Arabic and Egyptian text processing | Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065) and speech-to-text corrections. | 11 |
+| `arabic-nlp` — Arabic and Egyptian text processing | Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog's ChatGPT (decision 0074) and speech-to-text corrections. | 12 |
 | `classification` — Expense classification pipeline | smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance. | 40 |
 | `classification-qa` — Classification benchmark helpers | Helpers used only by the classification benchmark and QA scripts: taxonomy assertions and simulated users. | 2 |
 | `receipt-parsing` — Receipt parsing | Receipt parsing with a vision model. | 1 |
@@ -229,7 +229,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>92 files and declarations</summary>
+<details><summary>93 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
@@ -281,6 +281,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/lexicon/phrases.ts`
 - `api/lib/lexicon/subcategory-words.ts`
 - `api/lib/muscle-memory.ts`
+- `api/lib/names/brand-names.ts`
 - `api/lib/names/name-key.ts`
 - `api/lib/narrative-decomposer.ts`
 - `api/lib/negation-detector.ts`
