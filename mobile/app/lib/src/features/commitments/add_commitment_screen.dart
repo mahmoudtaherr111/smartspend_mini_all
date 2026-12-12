@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'brand_search.dart';
 import 'commitment_api.dart';
 import 'commitment_form.dart';
 import 'commitment_models.dart';
@@ -303,7 +304,13 @@ class _SubscriptionPickerState extends ConsumerState<_SubscriptionPicker> {
                   (brand) =>
                       query.isEmpty ||
                       brand.name.toLowerCase().contains(query) ||
-                      brand.nameAr.contains(query),
+                      brand.nameAr.contains(query) ||
+                      // However the name is typed: «شات جي بي تي», "chat gpt", «نتفلكس» (decision 0074).
+                      searchNames(query, [
+                        brand.name,
+                        brand.nameAr,
+                        ...brand.aliases,
+                      ]),
                 )
                 .toList();
             // Services already paid for carry a tick, so the same one is not added twice by mistake.

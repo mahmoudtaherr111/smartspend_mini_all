@@ -12,6 +12,8 @@ const _allowed = {
   'features/ledger/offline/offline_rules.dart',
   // Letter folding for phrases and search, and phrases the server compares.
   'features/ai/ai_models.dart',
+  // Letter folding and the letter names behind commitment search, the same keys the server builds (decision 0074).
+  'features/commitments/brand_search.dart',
   // Prompts sent to the assistant in the language it reads.
   'features/ai/ai_api.dart',
   // Season names as the server's calendar has them.

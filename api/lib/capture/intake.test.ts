@@ -17,7 +17,7 @@ const source = (slug: string, kind: CaptureSource["kind"], packages: string[], s
 const catalog: CaptureCatalog = {
   version: "test",
   sources: [source("cib", "bank", ["com.example.cib"], ["CIB"]), source("google_messages", "sms_app", ["com.google.android.apps.messaging"])],
-  subscriptions: [{ id: 1, slug: "netflix", name: "Netflix", nameAr: "نتفليكس", kind: "service", matchTokens: ["netflix"], categoryId: "subscriptions",
+  subscriptions: [{ id: 1, slug: "netflix", name: "Netflix", nameAr: "نتفليكس", kind: "service", matchTokens: ["netflix"], aliases: [], categoryId: "subscriptions",
     subCategoryId: "streaming", cycle: "monthly", status: "active", origin: "seed", adminEditedAt: null }],
 };
 const receivedAt = new Date("2026-10-20T12:00:00.000Z");

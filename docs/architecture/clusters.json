@@ -221,9 +221,10 @@
     {
       "id": "arabic-nlp",
       "title": "Arabic and Egyptian text processing",
-      "description": "Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and \"shahed\" (decision 0065) and speech-to-text corrections.",
+      "description": "Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and \"shahed\" (decision 0065), the one brand resolver that makes «شات جي بي تي», \"chat gpt\" and «جي بي تي» the catalog's ChatGPT (decision 0074) and speech-to-text corrections.",
       "paths": [
         "api/lib/names/name-key.ts",
+        "api/lib/names/brand-names.ts",
         "api/lib/arabic-number-parser.ts",
         "api/lib/arabic-token-match.ts",
         "api/lib/egyptian-names-dictionary.ts",
