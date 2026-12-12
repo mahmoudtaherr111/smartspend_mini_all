@@ -116,6 +116,14 @@ export interface VoiceEngine {
    * facts follow the records without a new session. False when the engine cannot.
    */
   updateContext?(update: { systemInstruction?: string; tools?: ToolDeclaration[] }): boolean;
+  /**
+   * Continues the call on a fresh provider session that holds the conversation as text instead of audio, swapped in
+   * only while `canSwap` holds (GeminiLiveEngine#renew). Optional: an engine without it is never renewed.
+   */
+  renew?(
+    next: { systemInstruction: string; history: NonNullable<EngineSetup["history"]> },
+    canSwap: () => boolean,
+  ): Promise<"renewed" | "skipped" | "failed">;
   close(): void;
   onEvent(listener: (event: EngineEvent) => void): void;
 }
