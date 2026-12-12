@@ -160,6 +160,8 @@ export class GeminiLiveEngine implements VoiceEngine {
   private reconnectWhenToolsSettle = false;
   /** A thinking session's last `interactionStatus`, so `working` is reported once per stretch of work. */
   private interaction: "IN_PROGRESS" | "IDLE" | null = null;
+  /** A fresh session is being opened beside this one (renew); only one at a time. */
+  private renewing = false;
 
   constructor(private readonly options: GeminiLiveOptions) {}
 
@@ -222,6 +224,50 @@ export class GeminiLiveEngine implements VoiceEngine {
     return true;
   }
 
+  /**
+   * Moves the call to a fresh provider session that carries the conversation so far as text (renew), so the earlier
+   * audio stops being billed again on every turn. The new session is opened beside this one and swapped in only when
+   * `canSwap` still says the call is quiet; until then this session keeps serving the call, so the user never waits
+   * on it. "skipped" leaves the call where it was (the call got busy, a tool or a held message is owed here).
+   */
+  async renew(
+    next: { systemInstruction: string; history: NonNullable<EngineSetup["history"]> },
+    canSwap: () => boolean,
+  ): Promise<"renewed" | "skipped" | "failed"> {
+    const busy = () => !this.setup || this.closedByUs || this.reconnecting || this.pendingTools.size > 0 || this.pending.length > 0;
+    if (this.renewing || busy()) return "skipped";
+    this.renewing = true;
+    const fresh: EngineSetup = { ...this.setup!, systemInstruction: next.systemInstruction, history: next.history, resumptionHandle: undefined };
+    try {
+      let ws: WebSocket;
+      try {
+        ws = await this.openAnyKey(fresh, null);
+      } catch {
+        return "failed";
+      }
+      if (busy() || !canSwap()) {
+        ws.removeAllListeners();
+        ws.on("error", () => undefined);
+        ws.close();
+        return "skipped";
+      }
+      const previous = this.ws;
+      this.ws = ws;
+      // The history went with the setup; a later reconnect resumes this session's own handle once it sends one.
+      this.setup = { ...fresh, history: undefined };
+      this.handle = null;
+      this.interaction = null;
+      if (previous) {
+        previous.removeAllListeners();
+        previous.on("error", () => undefined);
+        previous.close();
+      }
+      return "renewed";
+    } finally {
+      this.renewing = false;
+    }
+  }
+
   /** While reconnecting, a message waits for the new connection instead of going to the closing one. */
   private sendOrHold(message: Json): void {
     if (this.reconnecting) {
@@ -253,14 +299,14 @@ export class GeminiLiveEngine implements VoiceEngine {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
   }
 
-  private async openAnyKey(): Promise<WebSocket> {
+  private async openAnyKey(setup: EngineSetup = this.setup!, handle: string | null = this.handle): Promise<WebSocket> {
     const keys = this.options.apiKeys.filter(Boolean);
     if (keys.length === 0) throw new Error("voice_engine_no_key");
     let lastError: Error = new Error("voice_engine_unavailable");
     for (let offset = 0; offset < keys.length; offset++) {
       const index = (this.keyIndex + offset) % keys.length;
       try {
-        const ws = await this.open(keys[index]);
+        const ws = await this.open(keys[index], setup, handle);
         this.keyIndex = index;
         return ws;
       } catch (error) {
@@ -274,8 +320,7 @@ export class GeminiLiveEngine implements VoiceEngine {
     throw lastError;
   }
 
-  private open(apiKey: string): Promise<WebSocket> {
-    const setup = this.setup!;
+  private open(apiKey: string, setup: EngineSetup, handle: string | null): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(this.options.url ?? GEMINI_LIVE_URL, {
         headers: { "x-goog-api-key": apiKey },
@@ -293,7 +338,7 @@ export class GeminiLiveEngine implements VoiceEngine {
         ws.terminate();
         reject(new Error(reason));
       };
-      ws.on("open", () => ws.send(JSON.stringify(buildLiveSetup(setup, this.handle))));
+      ws.on("open", () => ws.send(JSON.stringify(buildLiveSetup(setup, handle))));
       ws.on("error", () => fail("transport_error"));
       ws.on("unexpected-response", (_request, response) => {
         response.resume();
@@ -314,7 +359,7 @@ export class GeminiLiveEngine implements VoiceEngine {
           clearTimeout(timer);
           ws.removeAllListeners();
           this.bind(ws);
-          const history = this.handle ? [] : setup.history ?? [];
+          const history = handle ? [] : setup.history ?? [];
           if (history.length) {
             // 3.8 (historyConfig): history ends with turnComplete and is not answered. gemini-4-live takes it as context
             // turns without turnComplete, so the model waits for the next real turn.
@@ -331,6 +376,8 @@ export class GeminiLiveEngine implements VoiceEngine {
 
   private bind(ws: WebSocket): void {
     ws.on("message", (raw) => {
+      // A session opened beside the live one (renew) says nothing to the call until it is swapped in.
+      if (ws !== this.ws) return;
       let message: Json;
       try {
         message = object(JSON.parse(raw.toString()));
