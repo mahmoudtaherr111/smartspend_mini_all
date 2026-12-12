@@ -8,6 +8,7 @@ import { aiMemoryEmbeddings, aiMemoryItems } from "../../../../../db/schema";
 import { businessDateKey } from "../../../../lib/app-time";
 import { db } from "../../../../queries/connection";
 import { invalidateMemoryUserCache, retrieveMemoryContext } from "../../../ai-memory";
+import { routedValue } from "../../../ai-memory/profile-route";
 import { readSlot, slotExpiry } from "../../../ai-memory/slots";
 import {
   forgetConversationSummaries,
@@ -66,9 +67,12 @@ async function remember(
   ctx.signal.throwIfAborted();
   // What the user says now is the slot's current value: an older one is replaced, not kept beside it.
   const memoryType = slot?.kind === "refusal" ? "refusal" : slot?.kind === "followup" ? "followup" : slot?.kind === "profile" || slot?.kind === "life" ? "fact" : slot?.kind === "goal" ? "plan" : "preference";
+  // Payday and monthly income go to the profile, not to a note (decision 0071), and the profile decides the periods.
+  const routed = slot ? routedValue(slot.slot, content) : null;
+  let stored = false;
   await withMemoryOwnerLock(ctx.identity, async (tx) => {
     ctx.signal.throwIfAborted();
-    await putMemory(
+    stored = await putMemory(
       tx,
       ctx.identity,
       {
@@ -85,6 +89,21 @@ async function remember(
     );
   });
   await invalidateMemoryUserCache(ctx.identity.userId, ctx.identity.userType).catch(() => undefined);
+  if (routed) {
+    const field = routed.route.key === "salary_day" ? "يوم القبض" : "الدخل الشهري";
+    return {
+      response: {
+        ok: true,
+        kept_as: "profile",
+        field: routed.route.key,
+        value: routed.value,
+        // Before, this said "a note only, counted nowhere", while the profile, and with it the month's periods, changed.
+        say: stored
+          ? `${field} اتحدّث في ملفه، والحسابات بتمشي عليه من دلوقتي. قول كده في جملة قصيرة.`
+          : `${field} ده موجود في ملفه بالفعل. قول كده في جملة قصيرة.`,
+      },
+    };
+  }
   // A memory is a note: an amount in it is counted nowhere (not in commitments, debts or the month's rest), so the
   // model must not call it recorded, and the coach can offer the ledger's own place for money owed on a date.
   if (extractSpokenNumbers(content).some((number) => number.money)) {
