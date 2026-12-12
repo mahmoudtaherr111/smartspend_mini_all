@@ -10,11 +10,11 @@ fixed instruction and tool declarations: 2,517 + 2,664 tokens by Google's counte
 Live has no context caching (Google's forum, 2026-10). The owner asked for less waste with no loss of accuracy.
 
 ## Decision
-1. **A shorter instruction, every rule kept, only after the live eval.** Merging sections that say the same thing and
-   leaving to the tool descriptions what they already give takes the instruction from 10,364 to about 8,950
-   characters. It changes what the model hears on every turn, so it ships in its own change once the live evaluation
-   shows the same pass rate or better. The tool declarations are not changed: they are already tight and are what the
-   model picks a tool by.
+1. **A shorter instruction, every rule kept.** `api/services/voice/brain/instructions.ts` went from 10,364 to about
+   8,950 characters by merging sections that said the same thing and leaving the details the tool descriptions already
+   give (how deep `analyze` goes, what `money_query` compares, when `memory` is used) to those descriptions. It shipped
+   apart from the rest, after the live evaluation. The tool declarations were not changed: they are already tight and
+   are what the model picks a tool by.
 2. **Rules stay in the instruction, not in tool answers.** Moving domain rules into the answers of the tools that need
    them would shrink the fixed text further, but a rule that arrives with a tool answer arrives after the model chose
    the tool, and the choice is where most of the rules matter. Accuracy came first.

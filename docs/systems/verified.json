@@ -597,7 +597,7 @@
         "api/services/voice/brain/facts.ts": "5159df236c0b",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "d84134ec52e4",
-        "api/services/voice/brain/instructions.ts": "d5e2c1b5e3fd",
+        "api/services/voice/brain/instructions.ts": "894f5ea71ccc",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/snapshot.ts": "85739c69cdef",
@@ -632,9 +632,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-12 b781e6f5",
-      "arabic": "8bf591dcb88c",
-      "arabicChecked": "2026-12-12 b781e6f5"
+      "checked": "2026-12-12 6b924e5a",
+      "arabic": "4e77d096d455",
+      "arabicChecked": "2026-12-12 6b924e5a"
     },
     "web-app": {
       "files": {

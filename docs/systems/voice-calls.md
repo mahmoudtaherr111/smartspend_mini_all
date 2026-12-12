@@ -150,8 +150,9 @@ before any write. It adds:
   pick of a stock, fund or certificate (FRA decree 57/2024).
 
 The voice gender comes from the chosen voice (`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic
-voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 10,000
-characters: the owner chose accuracy over a compact prompt, and the tests hold it under 11,000.
+voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 9,000
+characters, re-read on every turn: details the tool descriptions already give are left to them (decision 0075), and
+the tests hold it under 11,000.
 
 `analyze` (`api/services/voice/brain/tools/analyze.ts`) hands the question to the analyst
 (`api/services/voice/analyst/index.ts#runAnalysis`): a text model with native function calling and a thinking level,
