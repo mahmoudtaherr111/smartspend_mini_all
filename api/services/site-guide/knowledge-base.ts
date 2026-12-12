@@ -1,9 +1,10 @@
 import type { SiteGuideChunk } from "./types";
 
 /**
- * The approved guide the chat and the call read steps from. Each topic is written from the screen it describes
- * (`src/components/wallets/DigitalBankingSuite.tsx`, the Home record tab,
- * the AI Center's monthly analysis, `src/pages/PlanPage.tsx`); a change to one of those screens changes its steps here.
+ * The approved guide the chat and the call read steps from. Each topic was written from the parked website's screens
+ * (`src/components/wallets/DigitalBankingSuite.tsx`, the Home record tab, the AI Center's monthly analysis,
+ * `src/pages/PlanPage.tsx`); the wallet and goal steps now name the phone app's screens (mobile/app), and the rest are
+ * still to be checked against it. A change to one of those screens changes its steps here.
  * It promises nothing the app does not do.
  */
 export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
@@ -30,8 +31,8 @@ export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
       "التطبيق مابيربطش الكارت نفسه ولا بيطلب بياناته. ممكن تضيفه كمحفظة باسم البنك وآخر أربعة أرقام من الكارت بس " +
       "عشان تميزه.",
     steps: [
-      "افتح «المزيد» ثم «كروتك ومحافظك».",
-      "اضغط إضافة كارت أو محفظة، واكتب اسم البنك وآخر أربعة أرقام.",
+      "افتح «المزيد» ثم «المحافظ والكروت».",
+      "اضغط «ضيف محفظة أو كارت»، واكتب اسم البنك وآخر أربعة أرقام.",
       "أو اطلب من سمارت في الشات أو المكالمة يضيف المحفظة، وأكّد المسودة.",
     ],
   },
@@ -41,11 +42,12 @@ export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
     area: "wallet",
     tags: ["محفظة", "حساب", "رصيد", "vodafone cash", "instapay", "cash", "كاش"],
     content:
-      "المحفظة بتحفظ الرصيد اللي انت بتكتبه ومعاه يوم ما كتبته؛ المصاريف مابتتخصمش منه لوحدها، فحدّثه لما يتغير.",
+      "المحفظة بتحفظ الرصيد اللي انت بتكتبه ومعاه يوم ما كتبته، وبعدها أي مصروف أو دخل تسجله على المحفظة دي بيتحسب عليه؛ " +
+      "اللي بيتسجل من غير ما تختار محفظة مابيتخصمش منه، فحدّث الرصيد لو بقى مختلف عن اللي معاك.",
     steps: [
-      "من «المزيد» افتح «كروتك ومحافظك» واضغط إضافة كارت أو محفظة، أو اطلب من سمارت يضيفها وأكّد.",
+      "من «المزيد» افتح «المحافظ والكروت» واضغط «ضيف محفظة أو كارت»، أو اطلب من سمارت يضيفها وأكّد.",
       "اكتب الاسم ونوعها والرصيد اللي معاك دلوقتي.",
-      "حدّث الرصيد لما يتغير، عشان «الفاضل لحد القبض» في «خطتك والتزاماتك» يبقى مظبوط.",
+      "اختار المحفظة وانت بتسجل المصروف، أو حدّث الرصيد لو اختلف، عشان «الفاضل لحد القبض» في «خطتك والتزاماتك» يبقى مظبوط.",
     ],
   },
   {
@@ -70,7 +72,7 @@ export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
     tags: ["هدف", "ادخار", "تحويش", "سيارة", "شقة", "موبايل"],
     content: "الهدف اسم ومبلغ وتاريخ لو تعرفه. الشات والمكالمة يقدروا يجهزوا مسودة، ومابتتحفظش غير لما تأكد.",
     steps: [
-      "من الرئيسية (تبويب التسجيل) أو من ملفك، في كارت الأهداف، اضغط هدف جديد.",
+      "من «المزيد» افتح «أهداف التوفير» واضغط علامة + فوق.",
       "اكتب الاسم والمبلغ، والتاريخ لو تعرفه.",
       "أو قول لسمارت في الشات أو المكالمة، وأكّد المسودة.",
     ],
