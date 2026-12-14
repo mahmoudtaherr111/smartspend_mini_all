@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,6 +17,7 @@ import '../wallets/wallets_screen.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
 import 'capture_review_screen.dart';
+import 'capture_settings_screen.dart';
 import 'ios_setup_pictures.dart';
 import 'ios_ui_labels.dart';
 
@@ -155,16 +157,34 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
       ref
         ..invalidate(captureStatusProvider)
         ..invalidate(captureServerStatusProvider);
+      final preferences = await ref.read(preferencesStoreProvider).read();
+      if (!mounted) return;
       final word = widget.word;
-      if (word == null) {
-        _go(_Step.pick);
-      } else {
-        final preferences = await ref.read(preferencesStoreProvider).read();
-        if (!mounted) return;
+      if (word != null) {
         _queue = _queueFor(word, preferences);
         _index = 0;
         _go(_Step.add);
+      } else if (preferences.iosShortcutsPicked.isNotEmpty) {
+        _queue = [...preferences.iosShortcutsPicked];
+        _index = 0;
+        _go(_Step.add);
+      } else if (preferences.iosShortcutsTurnedOn.isNotEmpty ||
+          (ref.read(captureStatusProvider).value?.shortcutRuns?.isNotEmpty ??
+              false)) {
+        _go(_Step.done);
+      } else {
+        _go(_Step.pick);
       }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showSmartSpendNotice(
+        context,
+        error.message,
+        actionLabel: error.code == 'FORBIDDEN' ? l10n.captureNoticeOpen : null,
+        onAction: error.code == 'FORBIDDEN'
+            ? () => context.push(CaptureSettingsScreen.path)
+            : null,
+      );
     } on Object {
       if (mounted) showSmartSpendNotice(context, l10n.captureConnectFailed);
     } finally {

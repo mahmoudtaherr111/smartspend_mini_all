@@ -74,21 +74,23 @@ export const captureRouter = router({
   }),
 
   /** Whether capture is open, what the user agreed to, and the consent text version the app must show. */
-  status: authedProcedure.query(async ({ ctx }) => {
-    const [settings, usage] = await Promise.all([
-      getSystemSettings(),
-      captureUsageOf(ownerOf(ctx), ctx.user!.plan),
-    ]);
-    const consentTextVersion = CAPTURE_CONSENT_TEXT_VERSION;
-    const consent = await captureConsentsOf(ownerOf(ctx), undefined, consentTextVersion);
-    return { enabled: captureOpenFor(settings, ownerOf(ctx)), mode: "automatic" as const,
-      // The admin allows questions after saving; each user turns them on for themselves (`purpose_questions`).
-      questionsEnabled: settings.capture_questions_enabled !== "false",
-      walletTypesEnabled: settings.capture_financial_version === "cashflow-v1",
-      // The samples consent is offered only while the admin keeps samples (v7 §8).
-      samplesOffered: settings.capture_samples_enabled === "true",
-      consent, consentTextVersion, usage };
-  }),
+  status: authedProcedure
+    .input(z.object({ platform: z.enum(["android", "ios"]).optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const [settings, usage] = await Promise.all([
+        getSystemSettings(),
+        captureUsageOf(ownerOf(ctx), ctx.user!.plan),
+      ]);
+      const consentTextVersion = CAPTURE_CONSENT_TEXT_VERSION;
+      const consent = await captureConsentsOf(ownerOf(ctx), undefined, consentTextVersion);
+      return { enabled: captureOpenFor(settings, ownerOf(ctx), input?.platform), mode: "automatic" as const,
+        // The admin allows questions after saving; each user turns them on for themselves (`purpose_questions`).
+        questionsEnabled: settings.capture_questions_enabled !== "false",
+        walletTypesEnabled: settings.capture_financial_version === "cashflow-v1",
+        // The samples consent is offered only while the admin keeps samples (v7 §8).
+        samplesOffered: settings.capture_samples_enabled === "true",
+        consent, consentTextVersion, usage };
+    }),
 
   /** The device token for this installation, shown once; registering the same installation again replaces it. */
   registerDevice: authedProcedure

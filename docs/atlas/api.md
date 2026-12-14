@@ -253,7 +253,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `capture.setConsent` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/consent.ts`, `contracts/capture-intake.ts` | — |
 | `capture.setWalletKind` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/markers.ts`, `contracts/capture.ts` | `src/components/wallets/WalletBalanceKind.tsx` |
 | `capture.sources` | query | `authedProcedure` | no | — | — | `api/lib/capture/catalog.ts` | — |
-| `capture.status` | query | `authedProcedure` | no | — | — | `api/lib/capture/access.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/intake.ts`, `api/lib/settings-cache.ts` | `src/components/bank-capture/CaptureOverview.tsx`, `src/components/wallets/WalletBalanceKind.tsx` |
+| `capture.status` | query | `authedProcedure` | yes | — | — | `api/lib/capture/access.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/intake.ts`, `api/lib/settings-cache.ts` | `src/components/bank-capture/CaptureOverview.tsx`, `src/components/wallets/WalletBalanceKind.tsx` |
 | `capture.unignore` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/markers.ts` | — |
 | `capture.walletKind` | query | `authedProcedure` | yes | — | — | `api/lib/capture/markers.ts` | `src/components/wallets/WalletBalanceKind.tsx` |
 | `capture.walletOffers` | query | `authedProcedure` | no | — | — | `api/lib/capture/care.ts` | — |

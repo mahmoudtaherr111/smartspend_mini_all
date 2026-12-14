@@ -185,6 +185,11 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 
 ## Switches and the first start
 - `capture_enabled` is on unless the admin sets it to `false`; the platforms and the beta list narrow it.
+  `capture.status` takes the phone's platform (`android`, `ios`), so a phone whose platform the admin left out of
+  `capture_platforms` is told capture is closed instead of meeting a refusal when it connects. A refusal the server
+  explains (a plan's device limit, `FORBIDDEN`) is shown in its own words, with a way to the devices screen, on the
+  capture card and in the iPhone setup; reconnecting on an iPhone resumes the shortcuts the person picked, or ends at
+  "done" when one already runs.
 - The user's consent: `capture` and `ai_reading` at text version `2026-12-09` (`CAPTURE_CONSENT_TEXT_VERSION`); older
   grants stop counting. `purpose_questions` and `message_samples` are the user's own switches.
 - `capture_questions_enabled` (on unless set to `false`) lets users turn questions on.

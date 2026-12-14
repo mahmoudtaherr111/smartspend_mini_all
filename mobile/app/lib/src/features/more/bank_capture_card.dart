@@ -2,6 +2,7 @@ import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/providers.dart';
@@ -150,6 +151,19 @@ class _StatusBodyState extends ConsumerState<_StatusBody> {
         if (status.access != CaptureAccess.granted) {
           await ref.read(bankCaptureProvider).openAccessSettings();
         }
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        showSmartSpendNotice(
+          context,
+          error.message,
+          actionLabel: error.code == 'FORBIDDEN'
+              ? l10n.captureNoticeOpen
+              : null,
+          onAction: error.code == 'FORBIDDEN'
+              ? () => context.push(CaptureSettingsScreen.path)
+              : null,
+        );
       }
     } on Object {
       if (mounted) {

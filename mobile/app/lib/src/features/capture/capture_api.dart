@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:smartspend_api/smartspend_api.dart';
 
 /// Whether capture is open on the server, what the person agreed to, and the consent text version to agree to
@@ -295,8 +297,18 @@ class CaptureApi {
     ].where((item) => item.word.isNotEmpty).toList();
   }
 
-  Future<CaptureServerStatus> status() async {
-    final data = await _client.query(Procedures.capture.status);
+  Future<CaptureServerStatus> status({String? platform}) async {
+    final resolvedPlatform =
+        platform ??
+        (Platform.isIOS
+            ? 'ios'
+            : Platform.isAndroid
+            ? 'android'
+            : null);
+    final data = await _client.query(
+      Procedures.capture.status,
+      input: resolvedPlatform == null ? null : {'platform': resolvedPlatform},
+    );
     final map = data is Map<String, Object?> ? data : const <String, Object?>{};
     final consent = map['consent'];
     final usage = map['usage'];

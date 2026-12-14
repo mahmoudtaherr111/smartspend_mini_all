@@ -788,5 +788,66 @@ void iPhoneShortcutTests() {
       expect(find.text('إعداد اختصارات آيفون'), findsOneWidget);
       expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsNothing);
     });
+
+    testWidgets(
+      'shows the server reason and opens capture devices when the device limit blocks connecting',
+      (tester) async {
+        _phoneScreen(tester);
+        const limitMessage =
+            'وصلت لأقصى عدد أجهزة في باقتك (2). شيل جهاز قديم الأول.';
+        final api = _iPhoneApi()
+          ..answer(
+            'capture.registerDevice',
+            (_) => throw const TrpcFailure('FORBIDDEN', 403, limitMessage),
+          )
+          ..answer('capture.devices', (_) => <Object?>[])
+          ..answer('capture.ignored', (_) => <Object?>[]);
+        final app = TestApp(token: 'session-token', api: api);
+        _iPhone(app);
+        app.bankCapture.setup = null;
+        await app.pump(tester);
+        await _openMore(tester);
+        await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('موافق، يلا'));
+        await tester.pumpAndSettle();
+
+        expect(find.text(limitMessage), findsOneWidget);
+        expect(
+          find.text('ماقدرناش نشغّله دلوقتي. اتأكد من النت وجرّب تاني.'),
+          findsNothing,
+        );
+        await tester.tap(find.text('افتح'));
+        await tester.pumpAndSettle();
+        expect(
+          app.container.read(routerProvider).state.uri.path,
+          CaptureSettingsScreen.path,
+        );
+      },
+    );
+
+    testWidgets(
+      'reconnecting when shortcuts are already turned on lands on done instead of picking again',
+      (tester) async {
+        _phoneScreen(tester);
+        final app = TestApp(token: 'session-token', api: _iPhoneApi());
+        _iPhone(app);
+        app.bankCapture.setup = null;
+        app.preferences.preferences = const DevicePreferences(
+          iosShortcutsTurnedOn: ['جم'],
+        );
+        await app.pump(tester);
+        await _openMore(tester);
+        await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('موافق، يلا'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('خلاص، جاهزة'), findsOneWidget);
+        expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsNothing);
+      },
+    );
   });
 }
