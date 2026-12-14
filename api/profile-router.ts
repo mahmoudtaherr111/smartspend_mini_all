@@ -54,6 +54,8 @@ import { verificationMessage } from "./lib/whatsapp/templates";
 import { createRateLimiter } from "./lib/rate-limit";
 import { invalidatePrincipal } from "./lib/access-control";
 import { validateBusinessOwnership } from "./lib/ownership-guard";
+import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
+
 
 /** A phone-number change: the code sent to the new number, then a one-time grant once it is confirmed. */
 /** One code a minute per account, counted across replicas, as for sign-up codes per number. */
@@ -606,51 +608,109 @@ export const profileRouter = router({
   savePushSubscription: authedProcedure
     .input(
       z.object({
-        endpoint: z.string().optional(),
-        p256dh: z.string().optional(),
-        auth: z.string().optional(),
-        fcmToken: z.string().optional(),
-        deviceType: z.string().optional().default("web"),
+        endpoint: z.string().max(2048).optional(),
+        p256dh: z.string().max(512).optional(),
+        auth: z.string().max(512).optional(),
+        fcmToken: z.string().max(512).optional(),
+        deviceType: z.string().max(32).optional().default("web"),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      let existing: any[] = [];
-      
-      if (input.fcmToken) {
-        existing = await db
-          .select()
-          .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.fcmToken, input.fcmToken))
-          .limit(1);
-      } else if (input.endpoint) {
-        existing = await db
-          .select()
-          .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.endpoint, input.endpoint))
-          .limit(1);
+      const fcmToken = input.fcmToken?.trim() || undefined;
+      const endpoint = input.endpoint?.trim() || undefined;
+      const p256dh = input.p256dh?.trim() || undefined;
+      const auth = input.auth?.trim() || undefined;
+      if (!fcmToken && !endpoint) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Missing push subscription endpoint or device token",
+        });
+      }
+      if (endpoint) {
+        if (!p256dh || !auth) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Web push subscriptions require p256dh and auth keys",
+          });
+        }
+        try {
+          const url = await assertSafePublicHttpsUrl(endpoint);
+          // Browsers only hand out endpoints of their own push services; anything else is not a subscription,
+          // and a host checked once by DNS could point inside our network by the time a notification is sent.
+          if (!isBrowserPushHost(url.hostname)) throw new Error("not a browser push service");
+        } catch {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Invalid push subscription endpoint",
+          });
+        }
       }
 
-      if (existing.length === 0) {
+      const [existingByEndpoint] = endpoint
+        ? await db
+            .select()
+            .from(pushSubscriptions)
+            .where(eq(pushSubscriptions.endpoint, endpoint))
+            .limit(1)
+        : [];
+
+      const [existingByFcm] = fcmToken
+        ? await db
+            .select()
+            .from(pushSubscriptions)
+            .where(eq(pushSubscriptions.fcmToken, fcmToken))
+            .limit(1)
+        : [];
+
+      const assertCanClaimRow = (row: typeof pushSubscriptions.$inferSelect) => {
+        const isSameOwner =
+          row.userId === ctx.user.id && row.userType === ctx.user.type;
+        if (isSameOwner) return;
+        // For web push endpoints, require matching client-held encryption keys to prove
+        // browser possession before reassigning ownership (prevents cross-user hijack).
+        if (
+          row.endpoint &&
+          (!p256dh || !auth || row.p256dh !== p256dh || row.auth !== auth)
+        ) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Push subscription endpoint belongs to another session",
+          });
+        }
+      };
+
+      if (existingByEndpoint) assertCanClaimRow(existingByEndpoint);
+      if (existingByFcm && existingByFcm.id !== existingByEndpoint?.id) {
+        assertCanClaimRow(existingByFcm);
+      }
+
+      const target = existingByEndpoint ?? existingByFcm;
+
+      if (!target) {
         await db.insert(pushSubscriptions).values({
           userId: ctx.user.id as number,
           userType: ctx.user.type,
-          endpoint: input.endpoint || null,
-          p256dh: input.p256dh || null,
-          auth: input.auth || null,
-          fcmToken: input.fcmToken || null,
+          endpoint: endpoint || null,
+          p256dh: p256dh || null,
+          auth: auth || null,
+          fcmToken: fcmToken || null,
           deviceType: input.deviceType || "web",
         });
       } else {
-        const currentSub = existing[0];
-        if (currentSub.userId !== ctx.user.id || currentSub.userType !== ctx.user.type) {
+        const isSameOwner =
+          target.userId === ctx.user.id &&
+          target.userType === ctx.user.type;
+        if (!isSameOwner || (endpoint && (target.p256dh !== p256dh || target.auth !== auth))) {
           await db
             .update(pushSubscriptions)
             .set({
               userId: ctx.user.id as number,
               userType: ctx.user.type,
-              deviceType: input.deviceType || currentSub.deviceType,
+              p256dh: p256dh ?? target.p256dh,
+              auth: auth ?? target.auth,
+              deviceType: input.deviceType || target.deviceType,
             })
-            .where(eq(pushSubscriptions.id, currentSub.id));
+            .where(eq(pushSubscriptions.id, target.id));
         }
       }
       return { success: true };

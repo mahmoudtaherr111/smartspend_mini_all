@@ -109,10 +109,11 @@ export async function createContext(
   let user: UnifiedUser | null = null;
 
   // 1. Try Local/WebAuthn/Bearer Auth FIRST (Authorization header takes precedence over cookie)
-  const authHeader = getAuthHeader(req);
+  const authHeader = getAuthHeader(req)?.trim();
+  const hasBearerHeader = Boolean(authHeader && /^Bearer(?:\s|$)/i.test(authHeader));
   let token: string | undefined;
-  if (authHeader?.startsWith("Bearer ")) {
-    token = authHeader.slice(7).trim();
+  if (hasBearerHeader) {
+    token = authHeader!.replace(/^Bearer\s*/i, "").trim();
   } else {
     // If Authorization header is missing, check smartspend_token cookie (R8 Secure Cookie Migration)
     const localCookieToken =
@@ -180,8 +181,8 @@ export async function createContext(
     }
   }
 
-  // 2. Try Google OAuth (cookie) as secondary fallback if no user resolved from Bearer token
-  if (!user) {
+  // 2. Try Google OAuth (cookie) as secondary fallback ONLY when no explicit Bearer header was supplied
+  if (!user && !hasBearerHeader) {
     const googleToken = parseCookie(req, "google_session");
     if (googleToken) {
       const { hex: tokenHashHex } = hashSessionToken(googleToken);

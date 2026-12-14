@@ -28,8 +28,8 @@ account of the same person.
 | Passkeys | `api/webauthn-router.ts` | Register a passkey while signed in, sign in with it |
 | Sessions | `api/context.ts#createContext`, `api/lib/session-validation.ts`, `api/session-router.ts` | Resolving the caller from a token, the Redis cache, revocation |
 | Login protection | `api/lib/login-protection.ts`, `api/lib/security-logger.ts` | Failure limits and backoff for phone logins, security events |
-| Request security | `api/lib/security-headers.ts`, `api/lib/http-origin-security.ts`, `api/lib/origin-policy.ts`, `api/lib/get-client-ip.ts`, `api/lib/rate-limit.ts` | HTTPS, headers, allowed origins, client IP, rate limits |
-| Data guards | `api/lib/ownership-guard.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/anonymizer.ts`, `api/lib/admin-safe-fields.ts` | Referenced ids belong to the caller, uploads are real images, sensitive text is redacted, admin answers leave out credentials |
+| Request security | `api/lib/security-headers.ts`, `api/lib/ssrf-guard.ts`, `api/lib/http-origin-security.ts`, `api/lib/origin-policy.ts`, `api/lib/get-client-ip.ts`, `api/lib/rate-limit.ts` | HTTPS (the redirect refuses a malformed or unknown host), headers, a check that a URL the server will call is public HTTPS, allowed origins, client IP, rate limits |
+| Data guards | `api/lib/ownership-guard.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/anonymizer.ts`, `api/lib/admin-safe-fields.ts` | Referenced ids belong to the caller (both `userId` and `userType` are required, and an unknown type is refused), uploads are real images, sensitive text is redacted, admin answers leave out credentials |
 | Bot protection | `api/services/turnstile-service.ts` | The Cloudflare Turnstile check before a verification code |
 | Account deletion | `api/services/user-purge-service.ts#purgeUserData` | Removes every row a user owns |
 
@@ -140,8 +140,8 @@ push keys never offers an unusable permission prompt after sign-in.
 
 ## Sessions
 - **Token.** A JWT signed with `JWT_SECRET` (production refuses to start with one under 32 characters, as with
-  `AI_GATEWAY_SECRET` and `RATE_LIMIT_KEY_SECRET` when they are set: `parseServerEnv` in `api/lib/env.ts`) that names the user and its type and expires after seven days
-  (`generateToken`), plus a `sessions` row that stores only the SHA-256 hash of the token with its expiry, IP and user
+  `AI_GATEWAY_SECRET` and `RATE_LIMIT_KEY_SECRET` when they are set: `parseServerEnv` in `api/lib/env.ts`) that names the user and its type, carries a random id (`jti`, so two sign-ins in the same second
+  never get the same token) and expires after seven days (`generateToken`), plus a `sessions` row that stores only the SHA-256 hash of the token with its expiry, IP and user
   agent (`createSession`).
 - **Resolving the caller** (`createContext`): a Bearer header first, then the `smartspend_token` or older
   `local_session` cookie, then the `google_session` cookie. The resolved user is cached in Redis for up to 15 minutes

@@ -100,10 +100,12 @@ export async function grantProSubscription(input: {
 
     return result;
   } catch (error: any) {
-    // Gracefully handle duplicate key race condition
+    // Gracefully handle duplicate key race condition (Drizzle wraps mysql2 errors under error.cause)
     if (
       error?.code === "ER_DUP_ENTRY" ||
+      error?.cause?.code === "ER_DUP_ENTRY" ||
       error?.message?.includes("Duplicate entry") ||
+      error?.cause?.message?.includes("Duplicate entry") ||
       error?.message?.includes("UNIQUE constraint failed")
     ) {
       const existing = await db

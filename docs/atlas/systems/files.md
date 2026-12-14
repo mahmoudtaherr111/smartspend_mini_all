@@ -171,6 +171,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/sms-ai-contract.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/speech-routes.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/spending-behavior.ts` | [insights](insights.md) |
+| `api/lib/ssrf-guard.ts` | [accounts](accounts.md) |
 | `api/lib/store-billing/apple-app-store-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/entitlement.ts` | [billing](billing.md) |
 | `api/lib/store-billing/google-play-verifier.ts` | [billing](billing.md) |

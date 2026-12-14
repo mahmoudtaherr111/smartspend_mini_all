@@ -3,7 +3,7 @@ import { db } from "./queries/connection";
 import { sessions } from "../db/schema";
 import { env } from "./lib/env";
 import { getClientIp, getIncomingHeader } from "./lib/get-client-ip";
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes, randomUUID } from "crypto";
 import type { HonoRequest } from "hono";
 
 type SessionRequest = HonoRequest | Request;
@@ -44,7 +44,12 @@ export async function generateToken(
   userType: "oauth" | "local",
 ): Promise<string> {
   return sign(
-    { userId, userType, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS },
+    {
+      userId,
+      userType,
+      jti: randomUUID(),
+      exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS,
+    },
     env.JWT_SECRET,
   );
 }

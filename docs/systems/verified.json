@@ -17,20 +17,21 @@
         "api/lib/image-magic-bytes.ts": "4e8c26a07b43",
         "api/lib/login-protection.ts": "2e7377afad07",
         "api/lib/origin-policy.ts": "48b4669b572f",
-        "api/lib/ownership-guard.ts": "982cc47a2b0d",
+        "api/lib/ownership-guard.ts": "9d3efe281d90",
         "api/lib/rate-limit.ts": "347538d282a7",
-        "api/lib/security-headers.ts": "057db5e4ad04",
+        "api/lib/security-headers.ts": "0d5120745607",
         "api/lib/security-logger.ts": "23e02f6971e7",
         "api/lib/session-validation.ts": "ac2005332694",
+        "api/lib/ssrf-guard.ts": "d32d1992bee4",
         "api/local-auth-router.ts": "494c6a750527",
-        "api/local-auth-utils.ts": "9cc975515b2d",
+        "api/local-auth-utils.ts": "f17d28e30127",
         "api/profile-router.ts#profile.confirmPhoneChange": "d49e0d210176",
         "api/profile-router.ts#profile.deleteMyAccount": "1dada0eaa8c8",
         "api/profile-router.ts#profile.getMyProfile": "f179af96f735",
         "api/profile-router.ts#profile.requestPhoneChange": "2e2cb7c91a60",
         "api/profile-router.ts#profile.updateProfile": "c7d511119681",
         "api/profile-router.ts#profile.updateUserInfo": "ceefc1e288f8",
-        "api/profile-router.ts#rest-of-file": "08009b1b1dfc",
+        "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/phone-challenge.ts": "11f2c4fe8637",
         "api/services/turnstile-service.ts": "89a28fc96d49",
         "api/services/user-purge-service.ts": "376fb987e605",
@@ -54,9 +55,9 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-11 d71411eb",
-      "arabic": "e5aad677ea57",
-      "arabicChecked": "2026-12-11 d71411eb"
+      "checked": "2026-12-14 57cf5a69",
+      "arabic": "47875272e1e4",
+      "arabicChecked": "2026-12-14 57cf5a69"
     },
     "admin": {
       "files": {
@@ -234,7 +235,7 @@
       "files": {
         "api/boot.ts#POST /api/webhooks/apple-asn": "b2a2cb4a2c4f",
         "api/boot.ts#POST /api/webhooks/google-play": "0d1b18ecc8a9",
-        "api/boot.ts#POST /api/webhooks/paymob": "aba41c93e38f",
+        "api/boot.ts#POST /api/webhooks/paymob": "a2a247160b33",
         "api/boot.ts#job:daily-subscription-expiry": "3559570d054c",
         "api/jobs/subscription-expiry-job.ts": "e14ed390535e",
         "api/lib/paymob.ts": "026fedc0cf46",
@@ -244,14 +245,14 @@
         "api/lib/store-billing/google-play-verifier.ts": "56e6d0d49152",
         "api/lib/store-billing/index.ts": "7e292b91fe44",
         "api/lib/store-billing/ledger.ts": "9d0052160521",
-        "api/lib/subscription-service.ts": "0713a862027e",
+        "api/lib/subscription-service.ts": "46f3fba98110",
         "api/pro-router.ts": "716ef29d55c0",
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-10 195714b6",
-      "arabic": "df1fe5f05b4e",
-      "arabicChecked": "2026-12-10 195714b6"
+      "checked": "2026-12-14 57cf5a69",
+      "arabic": "854f740d02fe",
+      "arabicChecked": "2026-12-14 57cf5a69"
     },
     "expense-capture": {
       "files": {
@@ -375,7 +376,7 @@
         "api/profile-router.ts#profile.refreshInferences": "a5e6ec461dbc",
         "api/profile-router.ts#profile.submitOnboardingAnswer": "6a50afa4a2ab",
         "api/profile-router.ts#profile.updateSmartProfile": "31f16289652f",
-        "api/profile-router.ts#rest-of-file": "08009b1b1dfc",
+        "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/adaptive-question-engine.ts": "cb640c037896",
         "api/services/lifestyle-inference-engine.ts": "bd27b467fde8",
         "api/services/personal-context-builder.ts": "1e5742c3811f",
@@ -384,7 +385,7 @@
         "api/services/user-profile-service.ts": "424b44817b0e",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-10 2080741a",
+      "checked": "2026-12-14 57cf5a69",
       "arabic": "9b567c0a3bd1",
       "arabicChecked": "2026-12-10 2080741a"
     },
@@ -425,7 +426,7 @@
         "api/profile-router.ts#profile.listContacts": "90da0645d250",
         "api/profile-router.ts#profile.mergeContacts": "1accfb0a2b8a",
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
-        "api/profile-router.ts#rest-of-file": "08009b1b1dfc",
+        "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/budget-status.ts": "9061fa8b2aee",
         "api/services/coach/cashflows.ts": "0622f3035d45",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
@@ -469,7 +470,7 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-12 45c1750",
+      "checked": "2026-12-14 57cf5a69",
       "arabic": "719ef5a3e76d",
       "arabicChecked": "2026-12-12 45c1750"
     },
@@ -490,14 +491,14 @@
         "api/profile-router.ts#profile.getInAppNotifications": "ec3a5b1b2e19",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
-        "api/profile-router.ts#profile.savePushSubscription": "788ec5760eef",
-        "api/profile-router.ts#rest-of-file": "08009b1b1dfc",
+        "api/profile-router.ts#profile.savePushSubscription": "2278ae79b452",
+        "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/firebase.ts": "2181d9177c35",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-11 f10633bf",
-      "arabic": "90a103c5ab37",
-      "arabicChecked": "2026-12-11 f10633bf"
+      "checked": "2026-12-14 57cf5a69",
+      "arabic": "f66026483f0f",
+      "arabicChecked": "2026-12-14 57cf5a69"
     },
     "platform": {
       "files": {
@@ -510,8 +511,8 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "e3f22c8145d5",
-        "api/context.ts": "fb91749f00ed",
+        "api/boot.ts#rest-of-file": "044282fba91b",
+        "api/context.ts": "4f0f981c6d35",
         "api/jobs/data-retention-job.ts": "228376a325ea",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
         "api/lib/cache-keys.ts": "89dc693d0c12",
@@ -535,8 +536,8 @@
         "api/services/server-status.ts": "d606a837f009",
         "api/services/storage/avatar-service.ts": "d0562e7ea889",
         "api/services/storage/index.ts": "f1351d7807f4",
-        "api/services/storage/local-driver.ts": "3f1bfd3b9a11",
-        "api/services/storage/s3-driver.ts": "93478c2f095d",
+        "api/services/storage/local-driver.ts": "8b6018101876",
+        "api/services/storage/s3-driver.ts": "2a912b062033",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/ai-models.ts": "b001c292ea94",
@@ -550,7 +551,7 @@
         "contracts/market.ts": "c089a0d3698a",
         "contracts/notification-types.ts": "65ab2d76c494",
         "contracts/plan-features.ts": "04847a094680",
-        "contracts/plans.ts": "371c028a6907",
+        "contracts/plans.ts": "bc4731dd42e6",
         "contracts/profile-fields.ts": "5bf4f78b90e6",
         "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
@@ -561,9 +562,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "56aabeda1650"
       },
-      "checked": "2026-12-12 6b924e5a",
-      "arabic": "ea5508995575",
-      "arabicChecked": "2026-12-12 6b924e5a"
+      "checked": "2026-12-14 57cf5a69",
+      "arabic": "75bed632a1c5",
+      "arabicChecked": "2026-12-14 57cf5a69"
     },
     "voice-calls": {
       "files": {

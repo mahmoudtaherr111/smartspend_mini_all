@@ -316,10 +316,24 @@ if (env.NODE_ENV !== "test") {
 
 const app = new Hono();
 
+// ─── CORS: supports monorepo mode (APP_URL) and separate-deploy mode (FRONTEND_URL) ───
+const originPolicy = createOriginPolicy(env);
+export const allowedOrigins = originPolicy.webOrigins;
+export const isAllowedWebSocketOrigin = originPolicy.isAllowedWebSocketOrigin;
+
+const allowedRedirectHosts = new Set(
+  originPolicy.webOrigins.flatMap((origin) => {
+    const parsed = new URL(origin);
+    const host = parsed.host.toLowerCase();
+    const hostname = parsed.hostname.toLowerCase();
+    return host === hostname ? [host] : [host, hostname];
+  }),
+);
+
 // HTTPS redirection and security headers come from api/lib/security-headers.ts, which
 // tests/security/r7-security-headers.test.ts exercises. Logging and compression run between them.
 const isProduction = env.NODE_ENV === "production";
-app.use("*", httpsRedirect(isProduction));
+app.use("*", httpsRedirect(isProduction, allowedRedirectHosts));
 
 app.use("*", logger());
 app.use("*", compress());
@@ -359,9 +373,6 @@ app.use("*", async (c, next) => {
 });
 
 // ─── CORS: supports monorepo mode (APP_URL) and separate-deploy mode (FRONTEND_URL) ───
-const originPolicy = createOriginPolicy(env);
-export const allowedOrigins = originPolicy.webOrigins;
-export const isAllowedWebSocketOrigin = originPolicy.isAllowedWebSocketOrigin;
 applyOriginSecurity(app, originPolicy);
 
 // Error handling
@@ -550,9 +561,43 @@ app.use(
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
 
+const PAYMOB_MAX_BODY_BYTES = 64 * 1024;
+const PAYMOB_HMAC_HEX = /^[0-9a-f]{128}$/i;
+
+async function readBoundedText(req: Request, maxBytes: number): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
 app.post("/api/webhooks/paymob", async (c) => {
+  const contentLength = Number(c.req.header("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > PAYMOB_MAX_BODY_BYTES) {
+    return c.json({ error: "Payload too large" }, 413);
+  }
   const hmacParam = c.req.query("hmac");
-  const raw = await c.req.text();
+  const raw = await readBoundedText(c.req.raw, PAYMOB_MAX_BODY_BYTES);
+  if (raw === null) {
+    return c.json({ error: "Payload too large" }, 413);
+  }
   let parsed: any = {};
   try {
     parsed = JSON.parse(raw || "{}");
@@ -583,9 +628,9 @@ app.post("/api/webhooks/paymob", async (c) => {
     );
     return c.json({ error: "Webhook verification is unavailable" }, 503);
   }
-  if (!hmacParam) {
-    paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: no signature");
-    return c.json({ error: "Missing signature" }, 401);
+  if (!hmacParam || !PAYMOB_HMAC_HEX.test(hmacParam)) {
+    paymobLog.warn({ event: "paymob.webhook.unsigned" }, "Paymob callback rejected: missing or malformed signature");
+    return c.json({ error: "Invalid signature" }, 401);
   }
   const obj = parsed.obj;
   if (!obj) {
@@ -636,8 +681,15 @@ app.post("/api/webhooks/paymob", async (c) => {
     return c.json({ error: "Invalid signature" }, 401);
   }
 
-  // Handle successful transaction
-  if (obj.success === true && !obj.pending) {
+  // Handle settled, non-voided, non-refunded EGP transaction only
+  if (
+    obj.success === true &&
+    obj.pending === false &&
+    obj.is_voided !== true &&
+    obj.is_refunded !== true &&
+    obj.error_occured !== true &&
+    String(obj.currency ?? "").toUpperCase() === "EGP"
+  ) {
     const extraData =
       obj.payment_key_claims?.extra?.extras ||
       obj.payment_key_claims?.extra ||
@@ -653,7 +705,8 @@ app.post("/api/webhooks/paymob", async (c) => {
     const paidCents = Number(obj.amount_cents);
 
     if (
-      userId &&
+      Number.isSafeInteger(userId) &&
+      userId > 0 &&
       (userType === "oauth" || userType === "local") &&
       isBillingPlan(plan)
     ) {

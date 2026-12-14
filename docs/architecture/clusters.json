@@ -37,7 +37,7 @@
     {
       "id": "security",
       "title": "Request security",
-      "description": "HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, upload signature checks, bot protection and security logging.",
+      "description": "HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, checks that a URL the server will call is public HTTPS (and that a web push endpoint is a browser push service), upload signature checks, bot protection and security logging.",
       "paths": [
         "api/lib/security-headers.ts",
         "api/lib/rate-limit.ts",
@@ -45,6 +45,7 @@
         "api/lib/http-origin-security.ts",
         "api/lib/get-client-ip.ts",
         "api/lib/ownership-guard.ts",
+        "api/lib/ssrf-guard.ts",
         "api/lib/image-magic-bytes.ts",
         "api/lib/admin-safe-fields.ts",
         "api/lib/admin-audit.ts",
