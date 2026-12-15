@@ -55,6 +55,7 @@ final class CallAudioEngine {
   private var pending = Data()
 
   private var running = false
+  private var restarting = false
   private var desiredRoute = CallAudioRoute.speaker
   private var observers: [NSObjectProtocol] = []
 
@@ -98,7 +99,6 @@ final class CallAudioEngine {
     }
     running = true
     observe()
-    applyRoute(desiredRoute)
     emitRoute()
   }
 
@@ -127,10 +127,16 @@ final class CallAudioEngine {
     let session = AVAudioSession.sharedInstance()
     var options: AVAudioSession.CategoryOptions = []
     if config.allowBluetooth { options.insert(.allowBluetooth) }
+    if desiredRoute == .speaker { options.insert(.defaultToSpeaker) }
     try step("category") { try session.setCategory(.playAndRecord, mode: .voiceChat, options: options) }
     // A preference only: a device that keeps its own buffer still runs the call.
     try? session.setPreferredIOBufferDuration(0.02)
     try step("activate") { try session.setActive(true) }
+    // Apply loudspeaker before the engine starts, never after, so VPIO initializes on the right port instead of
+    // firing an immediate route/configuration change that tears down the audio graph.
+    if desiredRoute == .speaker, !availableRoutes().contains(.wired), !availableRoutes().contains(.bluetooth) {
+      try? session.overrideOutputAudioPort(.speaker)
+    }
   }
 
   /// Runs one step of the start; a failure names the step and the system's own error domain and code.
@@ -149,15 +155,22 @@ final class CallAudioEngine {
   private func buildEngine(voiceProcessing: Bool = true) throws {
     let engine = AVAudioEngine()
     let capture = config?.captureMicrophone ?? true
-    if capture && voiceProcessing {
-      // Voice processing is what removes the assistant's voice from the microphone. On a device that refuses it
-      // (the simulator) the call still runs, only without the canceller.
-      try? engine.inputNode.setVoiceProcessingEnabled(true)
-    }
 
     let player = AVAudioPlayerNode()
     engine.attach(player)
-    engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
+
+    if capture && voiceProcessing {
+      // Voice processing (VPIO) removes the assistant's voice from the microphone; iOS requires enabling it on both
+      // input and output nodes before connecting the graph, otherwise AVAudioPlayerNode playback can go silent.
+      try step("voice-processing-in") { try engine.inputNode.setVoiceProcessingEnabled(true) }
+      try step("voice-processing-out") { try engine.outputNode.setVoiceProcessingEnabled(true) }
+    }
+
+    let mixer = engine.mainMixerNode
+    player.volume = 1.0
+    mixer.volume = 1.0
+    engine.connect(player, to: mixer, format: playbackFormat)
+    engine.connect(mixer, to: engine.outputNode, format: nil)
 
     if capture {
       let input = engine.inputNode
@@ -196,7 +209,9 @@ final class CallAudioEngine {
 
   /// The engine stopped under us (a route or configuration change) or media services were reset: start again.
   private func restartEngine(rebuild: Bool) {
-    guard running, let config else { return }
+    guard running, !restarting, let config else { return }
+    restarting = true
+    defer { restarting = false }
     do {
       if rebuild {
         teardownEngine()
@@ -215,7 +230,7 @@ final class CallAudioEngine {
       } else if let engine, !engine.isRunning {
         try engine.start()
       }
-      applyRoute(desiredRoute)
+      emitRoute()
       emit(EngineRestartedEvent())
     } catch {
       emit(CallAudioErrorEvent(code: "engine-restart-failed:\(CallAudioEngine.describe(error))"))
@@ -289,7 +304,10 @@ final class CallAudioEngine {
       DispatchQueue.main.async { self?.bufferPlayed(generation: current) }
     }
 
-    if !playing {
+    if playing {
+      if let engine, !engine.isRunning { try? engine.start() }
+      if !player.isPlaying { player.play() }
+    } else {
       let cushion = Int(Double(config.playbackCushionMillis) / 1000 * CallAudioEngine.outputRate)
       if queuedFrames >= cushion {
         startPlaying()
@@ -319,7 +337,7 @@ final class CallAudioEngine {
     cushionTimer = nil
     guard running, let player, scheduled > 0 else { return }
     if let engine, !engine.isRunning { try? engine.start() }
-    player.play()
+    if !player.isPlaying { player.play() }
     playing = true
   }
 
@@ -345,11 +363,16 @@ final class CallAudioEngine {
   private func applyRoute(_ route: CallAudioRoute) {
     let session = AVAudioSession.sharedInstance()
     let inputs = session.availableInputs ?? []
+    var options: AVAudioSession.CategoryOptions = []
+    if config?.allowBluetooth == true { options.insert(.allowBluetooth) }
+    if route == .speaker { options.insert(.defaultToSpeaker) }
     do {
       switch route {
       case .speaker:
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
         try session.overrideOutputAudioPort(.speaker)
       case .earpiece:
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
         try session.overrideOutputAudioPort(.none)
         try session.setPreferredInput(inputs.first { $0.portType == .builtInMic })
       case .bluetooth:
@@ -415,7 +438,7 @@ final class CallAudioEngine {
           } else if available.contains(.bluetooth) {
             self.applyRoute(.bluetooth)
           }
-        case .oldDeviceUnavailable, .categoryChange, .override:
+        case .oldDeviceUnavailable:
           // The system drops the loudspeaker override when a headset goes away; ask for the person's choice again.
           if self.currentRoute() != self.desiredRoute, !self.availableRoutes().contains(.wired) {
             self.applyRoute(self.desiredRoute)
