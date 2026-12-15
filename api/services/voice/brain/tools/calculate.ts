@@ -254,10 +254,8 @@ export const calculateTool: VoiceTool = {
   declaration: {
     name: "calculate",
     description:
-      "Do any arithmetic on the user's money (what is left, per day, months to a goal, a what-if), in steps. Each step: " +
-      "a name, an op (add, sub, mul, div, sum, min, max, pct, round) and its inputs in `of`: a fact ref from a tool " +
-      "answer (\"f12\"), an earlier step's name, or a number with its unit (\"12 months\", \"30 days\", \"2 count\", " +
-      "\"20 percent\"; an amount \"1500 EGP\" only if the user said it). Say the results' say forms.",
+      "Any arithmetic on the user's money, in steps. `of`: a fact ref (\"f12\"), an earlier step's name, or a number " +
+      "with its unit (\"30 days\", \"20 percent\"; \"1500 EGP\" only if the user said it). Say the results' say forms.",
     parameters: {
       type: "object",
       properties: {

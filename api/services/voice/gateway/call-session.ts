@@ -841,7 +841,7 @@ export class CallSession {
   /** The call's words so far, as history for a fresh session: the latest lines, within a size the context can carry. */
   /** The call's words so far as text, for an instruction whose session dropped their audio. */
   private earlierWords(): string {
-    const lines = this.historyForNewSession({ lines: 20, chars: 3_000 })
+    const lines = this.historyForNewSession({ lines: 8, chars: 1_500 })
       .map((line) => `${line.role === "user" ? "المستخدم" : "سمارت"}: ${line.text}`);
     return lines.length
       ? `\n\nEARLIER IN THIS CALL, as words (the audio of the older turns is gone):\n${lines.join("\n")}`

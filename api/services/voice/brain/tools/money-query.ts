@@ -1523,8 +1523,9 @@ export const moneyQueryCoach: VoiceTool = {
     parameters: {
       type: "object",
       properties: {
-        latest: { type: "boolean", description: "One latest match only; otherwise a list plus merchant whole_period_spent." },
-        exact: { type: "boolean", description: "Exact amounts and piasters; totals default exact. False rounds a summary." },
+        // `exact` is not offered to the call (decision 0076): totals are exact by default, and the call says figures
+        // rounded the way people do; the field cost tokens on every response for a choice the model never needed.
+        latest: { type: "boolean", description: "One latest match only; else a list" },
         metric: { type: "string", enum: [...METRICS, ...COACH_METRICS] },
         period: {
           type: "string",

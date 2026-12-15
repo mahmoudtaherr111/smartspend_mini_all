@@ -927,7 +927,7 @@ export const recordDraftTool: VoiceTool = {
           type: "string",
           enum: ["personal", "business"],
           description:
-            "Ledger to record in; ask when unclear. Never move business spending to personal.",
+            "Ledger to record in",
         },
       },
       required: ["words"],

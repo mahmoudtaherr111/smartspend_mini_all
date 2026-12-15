@@ -598,7 +598,7 @@
         "api/services/voice/brain/facts.ts": "5159df236c0b",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "e3ff3462cac6",
-        "api/services/voice/brain/instructions.ts": "7c78d9270bf5",
+        "api/services/voice/brain/instructions.ts": "290c1562fd81",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/snapshot.ts": "c155b3f16e54",
@@ -607,12 +607,12 @@
         "api/services/voice/brain/tools/analyze.ts": "a89556e7da52",
         "api/services/voice/brain/tools/app-actions.ts": "6cc8e4618527",
         "api/services/voice/brain/tools/app-help.ts": "151d4ada3633",
-        "api/services/voice/brain/tools/calculate.ts": "8b4991f5ee0c",
+        "api/services/voice/brain/tools/calculate.ts": "6211253787de",
         "api/services/voice/brain/tools/coach.ts": "715b487fa176",
         "api/services/voice/brain/tools/market.ts": "f9c9282a614c",
-        "api/services/voice/brain/tools/memory.ts": "1a35af0d1c23",
-        "api/services/voice/brain/tools/money-query.ts": "8547eb69bb43",
-        "api/services/voice/brain/tools/record.ts": "23878ac9f49e",
+        "api/services/voice/brain/tools/memory.ts": "244f95cb4cdf",
+        "api/services/voice/brain/tools/money-query.ts": "ef1c5044282f",
+        "api/services/voice/brain/tools/record.ts": "d9720f3edef0",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/types.ts": "3137eac089ba",
         "api/services/voice/brain/validator.ts": "df580eb6dc27",
@@ -620,7 +620,7 @@
         "api/services/voice/engine/gemini-live.ts": "ff1beec0a223",
         "api/services/voice/engine/types.ts": "cee0f7063a36",
         "api/services/voice/gateway/admission.ts": "97b3e2812a17",
-        "api/services/voice/gateway/call-session.ts": "35dce2d09f54",
+        "api/services/voice/gateway/call-session.ts": "2828d393fb36",
         "api/services/voice/gateway/context-window.ts": "4f51c8077363",
         "api/services/voice/gateway/index.ts": "2d45c67b2469",
         "api/services/voice/gateway/lost-call-guard.ts": "dd8703b81580",
@@ -634,9 +634,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-15 04db1196",
-      "arabic": "a593dd71e74e",
-      "arabicChecked": "2026-12-15 04db1196"
+      "checked": "2026-12-15 dc8484ea",
+      "arabic": "2960606cc81b",
+      "arabicChecked": "2026-12-15 dc8484ea"
     },
     "web-app": {
       "files": {

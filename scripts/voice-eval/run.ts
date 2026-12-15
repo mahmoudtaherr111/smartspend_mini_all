@@ -180,10 +180,11 @@ async function main(): Promise<void> {
   if (!scenarios.length) throw new Error("no cases selected");
 
   const settings = await settingsCache.getSystemSettings();
-  const apiKeys = [
-    settings.ai_api_key || envModule.env.GEMINI_API_KEY || "",
-    settings.ai_api_key_2 || "",
-  ].filter(Boolean);
+  // `--key 2` runs on the second key alone (a second run beside one on the first), by the owner's choice.
+  const apiKeys = (arg("key", "1") === "2"
+    ? [process.env.VOICE_EVAL_GEMINI_KEY || settings.ai_api_key_2 || ""]
+    : [settings.ai_api_key || envModule.env.GEMINI_API_KEY || "", settings.ai_api_key_2 || ""]
+  ).filter(Boolean);
   if (!apiKeys.length)
     throw new Error("no Gemini key in settings or GEMINI_API_KEY");
   const app = appCallsModule.createVoiceAppCalls(routerModule.appRouter);

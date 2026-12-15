@@ -207,11 +207,10 @@ export const memoryTool: VoiceTool = {
   declaration: {
     name: "memory",
     description:
-      "search: what the user said before. remember: what they ask you to keep (with slot when it is one of: income.payday, " +
-      "income.monthly, housing.rent, preference.detail, goal:<topic>, refusal:<topic>, followup:<topic>; a new value " +
-      "replaces the old). forget: a memory they want gone (search " +
-      "first for its memory_id). list: what you know about them. answer: their answer to the question in CALL FACTS " +
-      "(key and value, or skip true if they would rather not say).",
+      "search: what they said before. remember: what they ask you to keep (slot when one of income.payday, " +
+      "income.monthly, housing.rent, preference.detail, goal:<topic>, refusal:<topic>, followup:<topic>; it replaces " +
+      "the old). forget: by memory_id from a search. list: what you know. answer: to the CALL FACTS question (key, " +
+      "value, or skip).",
     parameters: {
       type: "object",
       properties: {

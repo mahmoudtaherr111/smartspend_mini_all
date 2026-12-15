@@ -169,8 +169,10 @@ savings), consent before any write. It adds:
   pick of a stock, fund or certificate (FRA decree 57/2024).
 
 The voice gender comes from the chosen voice (`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic
-voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 7,400
-characters (10,400 before decision 0076), each rule stated once; the tests hold it under 8,000.
+voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 7,300
+characters and 1,964 tokens by Google's counter (10,400 characters and 2,541 tokens before decision 0076), each rule
+stated once and nothing the tool descriptions already say; the tests hold it under 8,000. The tool declarations are
+about 2,200 tokens.
 
 `analyze` (`api/services/voice/brain/tools/analyze.ts`) hands the question to the analyst
 (`api/services/voice/analyst/index.ts#runAnalysis`): a text model with native function calling and a thinking level,
@@ -241,8 +243,9 @@ key's quota), `no_confirmed_value`, `timeout`, `provider_error`, `budget`, `quot
 The tools reach the app through `api/services/voice/app-calls.ts#createVoiceAppCalls`, which calls the app's own
 tRPC procedures as the user, so a spoken expense is parsed, saved and undone exactly like a typed one.
 
-Direct totals, comparisons, balances, budgets and goals are read exactly by default; `money_query exact`
-can explicitly select precision for a summary or breakdown. A credit card that keeps its position is read as what it
+Direct totals, comparisons, balances, budgets and goals are read exactly by default; the tool still reads `exact`
+for a summary or breakdown, but the call's declaration no longer offers it (decision 0076: a field billed on every
+response for a choice the model never needed). A credit card that keeps its position is read as what it
 owes («عليه»), never as a negative balance (decision 0069). `transactions` with a merchant returns a
 filtered list plus `whole_period_spent` over that period, separate from individual displayed row amounts.
 Only `latest: true` or an amount lookup selects a single latest match with the default 90-day lookback;
@@ -365,7 +368,7 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   conversation room of the provider's sliding window (`compressionFor` in `api/services/voice/gateway/context-window.ts`)
   is set smaller, so Google drops old turns, audio and all, inside the same session, which keeps the recent turns' tool
   calls the model learns from. Every second reply the instruction is refreshed with the figures read so far and the
-  call's last words as text (`CallSession#earlierWords`), so the thread survives at the text price: Google trims a little
+  call's last eight lines as text (`CallSession#earlierWords`), so the thread survives at the text price: Google trims a little
   at a time, so waiting for a response whose context shrank (`ContextMeter#drops`) never fired. Measured spoken with a
   room of 2,500 tokens: about 44% cheaper per turn, but a draft's answer left the window before the user's yes, so the
   arm now keeps 4,500 down to 2,500.
