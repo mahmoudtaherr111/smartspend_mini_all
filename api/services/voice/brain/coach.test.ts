@@ -55,6 +55,24 @@ describe("the coach call", () => {
     resumed.onUserRequest?.(2, false);
     expect(resumed.verifySpeechBeforePlayback?.()).toBe(false);
   });
+  it("stops «اتسجلت» after a draft tool that made no draft, until the user speaks again", async () => {
+    const brain = createCallBrain({ app: {} as VoiceAppCalls, tools: [{
+      declaration: { name: "record_draft", description: "test", parameters: { type: "object", properties: {} } },
+      run: async () => ({ response: { ok: false, needs: "confirm_amounts" } }),
+    }] });
+    await brain.prepare(identity, options());
+    brain.onUserRequest?.(1, false);
+    expect(brain.claimsUnconfirmedDone?.("تمام، اتسجلت خلاص")).toBe(false);
+    await brain.runTool({ id: "r1", name: "record_draft", args: { words: "دفعت خمسة وتلاتين، لا خمسة وسبعين" } }, {
+      identity, signal: new AbortController().signal,
+    });
+    expect(brain.verifySpeechBeforePlayback?.()).toBe(true);
+    expect(brain.claimsUnconfirmedDone?.("تمام، اتسجلت خلاص")).toBe(true);
+    expect(brain.unconfirmedDoneNote?.()).toContain("مفيش حاجة اتسجلت");
+    brain.onUserRequest?.(2, false);
+    expect(brain.verifySpeechBeforePlayback?.()).toBe(false);
+  });
+
   it("gives every call the advisor: the calculator, the analyst and no text-model judge", async () => {
     const brain = createCallBrain({ app: {} as VoiceAppCalls });
     const advisor = await brain.prepare(identity, options());
@@ -63,7 +81,7 @@ describe("the coach call", () => {
     expect(names).not.toContain("think");
     // Facts in the opening context carry refs the calculator can use.
     expect(advisor.instruction).toMatch(/\[f\d+\]/);
-    expect(advisor.instruction).toMatch(/HOW DEEP TO GO/);
+    expect(advisor.instruction).toMatch(/Never announce what you are about to do/);
     expect(advisor.instruction).not.toMatch(/Ultra|تفكير أعمق/);
   });
 

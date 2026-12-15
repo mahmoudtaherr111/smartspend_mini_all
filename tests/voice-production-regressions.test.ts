@@ -232,6 +232,53 @@ describe("requirements missing from Claude qualification", () => {
     expect(interrupted.audioFrames).toHaveLength(0);
   });
 
+  it("drops the late words of a held lead-in that ended in a tool call, so the receipt starts clean", async () => {
+    const said = vi.fn<(text: string) => null>(() => null);
+    const { engine, audioFrames, messages } = await setup(async () => ({ response: { ok: true } }), {
+      verifySpeechBeforePlayback: () => true,
+      onAssistantWords: said,
+    }, "gemini-4-live");
+    engine.emit(audio);
+    engine.emit({ type: "output_transcript", text: "هأكد التسجيل " });
+    engine.emit({ type: "tool_calls", calls: [{ id: "c1", name: "confirm", args: {} }] });
+    // The lead-in's transcription arrives behind its audio, after the call went out.
+    engine.emit({ type: "output_transcript", text: "دلوقتي." });
+    engine.emit({ type: "generation_complete" });
+    engine.emit({ type: "turn_complete", working: false });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const receipt = Buffer.from([9, 9]);
+    engine.emit({ type: "audio", pcm: receipt, sampleRate: 24000 });
+    engine.emit({ type: "output_transcript", text: "تمام، اتسجلت." });
+    engine.emit({ type: "generation_complete" });
+    engine.emit({ type: "turn_complete", working: false });
+    const captions = messages.filter((m) => m.type === "caption" && m.role === "assistant").map((m) => (m as { text: string }).text);
+    expect(captions).toEqual(["تمام، اتسجلت."]);
+    expect(audioFrames).toEqual([receipt]);
+    expect(said.mock.calls.map(([text]) => text)).toEqual(["تمام، اتسجلت."]);
+  });
+
+  it("plays a lead-in to its end when the tool it called turns checking on, instead of ending the call", async () => {
+    let drafting = false;
+    const { engine, audioFrames, messages } = await setup(async () => {
+      drafting = true;
+      return { response: { ok: false, needs: "confirm_amounts" } };
+    }, { verifySpeechBeforePlayback: () => drafting }, "gemini-4-live");
+    const first = Buffer.from([1, 1]); const tail = Buffer.from([2, 2]);
+    engine.emit({ type: "audio", pcm: first, sampleRate: 24000 });
+    engine.emit({ type: "output_transcript", text: "ماشي." });
+    engine.emit({ type: "tool_calls", calls: [{ id: "c1", name: "record_draft", args: {} }] });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The rest of «ماشي» arrives after the call, with no words of its own.
+    engine.emit({ type: "audio", pcm: tail, sampleRate: 24000 });
+    engine.emit({ type: "generation_complete" });
+    engine.emit({ type: "turn_complete", working: false });
+    expect(audioFrames).toEqual([first, tail]);
+    expect(messages.some((m) => m.type === "ended")).toBe(false);
+    // The next utterance, after the tool, is held and checked.
+    engine.emit({ type: "audio", pcm: Buffer.from([3, 3]), sampleRate: 24000 });
+    expect(audioFrames).toHaveLength(2);
+  });
+
   it("does not play an old confirmation question after the user acted on its card", async () => {
     const { session, engine, audioFrames } = await setup(undefined, {
       verifySpeechBeforePlayback: () => true,

@@ -126,6 +126,18 @@ function lineFor(item: ParsedExpenseItem): {
   };
 }
 
+/**
+ * What a draft line is called aloud: the user's own word for it when the reader kept one («فطار»), else the category,
+ * after its kind when it is not plain spending («مرتجع جزمة»). The category is on the card.
+ */
+function spokenWhat(item: ParsedExpenseItem): string {
+  const line = lineFor(item);
+  const own = item.description?.trim();
+  const what = own && own.length <= 30 ? own : line.label.replace(/^[^:]+:\s*/, "");
+  const kind = line.label.includes(":") ? line.label.split(":")[0] : "";
+  return kind && !what.startsWith(kind) ? `${kind} ${what}` : what;
+}
+
 /** A total is only said for items of one kind: spending plus a refund, or income plus spending, has no single sum. */
 function draftTotal(items: ParsedExpenseItem[]): number | undefined {
   const kinds = new Set(
@@ -246,7 +258,7 @@ async function recordDraft(
         ok: false,
         needs: "clarification",
         question: parsed.clarificationQuestion ?? "ممكن توضح المبلغ والحاجة؟",
-        say: "اسأل السؤال ده بكلامك، ولما يجاوب نادي record_draft تاني بالجملة كاملة.",
+        say: "لسه مفيش حاجة اتسجلت ولا فيه مسودة. اسأل السؤال ده بكلامك، ولما يجاوب نادي record_draft تاني بالجملة كاملة.",
         clarification_id: parsed.clarificationId ?? null,
       },
     };
@@ -299,7 +311,9 @@ async function recordDraft(
               ? null
               : spellAmount(confusableWith(amount)!, { exact: true }).text,
         })),
-        say: "اتأكد من الرقم ده بس بسؤال قصير (مثلاً «خمستاشر ولا خمسين؟»)، وبعدين نادي record_draft تاني.",
+        say:
+          "لسه مفيش حاجة اتسجلت ولا فيه مسودة. اتأكد من الرقم ده بس بسؤال قصير (مثلاً «خمستاشر ولا خمسين؟»)، ولما يرد " +
+          "نادي record_draft تاني والـwords جملة فيها الرقم اللي أكده بس (مثلاً «دفعت خمسة وسبعين دوا»)، مش نفس الجملة اللي فيها الرقمين.",
       },
     };
   }
@@ -335,7 +349,7 @@ async function recordDraft(
       source: "draft",
       exact: true,
     });
-    return { what: fact.label, say: fact.say, date: item.date ?? null };
+    return { what: fact.label, said_as: spokenWhat(item), say: fact.say, date: item.date ?? null };
   });
   const total =
     draft.total === undefined
@@ -366,7 +380,7 @@ async function recordDraft(
         : {}),
       ...(doubleCheck.length ? { double_check: doubleCheck } : {}),
       say:
-        `لسه ماتسجلش حاجة. اعرض المسودة بالمبلغ والفئة والحساب: «${items.map((item) => `${item.say} جنيه ${item.what}`).join("، ")} ${business ? `لمشروع ${business.name}` : "في الحساب الشخصي"}. ${parsed.items.length === 1 ? "أسجلها؟" : "أسجلهم؟"}». ` +
+        `لسه ماتسجلش حاجة. اسأله بجملة قصيرة زي: «أسجّل ${items.map((item) => `${item.say} جنيه ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟» (الفئة والحساب على الشاشة). ` +
         "متقولش «سجلت» ولا «اتسجل» قبل ما confirm يرجع ok. " +
         "الأرقام اللي في double_check قولها بوضوح عشان متتلخبطش.",
     },
@@ -778,11 +792,22 @@ export async function executeDraft(
   }
 }
 
+/**
+ * The draft a confirm or cancel names. An id the call never made («11» where the draft was «dr_…»: the live model
+ * mangles ids now and then) means the waiting draft: the gate only ever lets the latest pending draft through, and
+ * only after the user's own yes to its read-back, so the id adds no consent of its own.
+ */
+function draftIdFrom(args: Record<string, unknown>, ctx: ToolContext): string {
+  const given = str(args.draft_id, 40);
+  if (given && ctx.drafts.get(given)) return given;
+  return ctx.drafts.latestPending()?.id ?? given ?? "";
+}
+
 async function confirm(
   args: Record<string, unknown>,
   ctx: ToolContext,
 ): Promise<ToolRunOutcome> {
-  const id = str(args.draft_id, 40) ?? ctx.drafts.latestPending()?.id ?? "";
+  const id = draftIdFrom(args, ctx);
   let gate = ctx.drafts.gate(id, false);
   // The user's "yes" may be transcribed a moment after the model heard it.
   if (!gate.ok && gate.reason === "no_yes") {
@@ -839,7 +864,7 @@ async function cancel(
   args: Record<string, unknown>,
   ctx: ToolContext,
 ): Promise<ToolRunOutcome> {
-  const id = str(args.draft_id, 40) ?? ctx.drafts.latestPending()?.id ?? "";
+  const id = draftIdFrom(args, ctx);
   const draft = ctx.drafts.get(id);
   if (!draft || draft.status !== "pending")
     return { response: { ok: false, error: "no_pending_draft" } };
@@ -880,7 +905,7 @@ export const recordDraftTool: VoiceTool = {
       properties: {
         words: {
           type: "string",
-          description: "The user's own words, verbatim",
+          description: "The user's own words, verbatim; when they corrected an amount in the same breath, the words as corrected (\"دفعت خمسة وسبعين دوا\")",
         },
         items: {
           type: "array",
@@ -953,7 +978,7 @@ export const changeDraftCoachTool: VoiceTool = {
   declaration: {
     name: "change_draft",
     description:
-      "Draft only; read back then confirm. Money from user/facts, dates as given. Every *_id from a read. " +
+      "Draft only; read back then confirm. Money from user/facts, dates as given. Every *_id from a read; budget_update may name category instead. " +
       "commitment_add: title, kind, direction, amount, recurrence (once for one date), start_day.",
     parameters: {
       type: "object",

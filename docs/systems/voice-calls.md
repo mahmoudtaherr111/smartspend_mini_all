@@ -68,12 +68,16 @@ amount left under the day's and the month's caps.
    cannot load. Frontend-only mode uses the existing WebSocket proxy to the standalone API instead.
 3. `api/services/voice/gateway/call-session.ts#CallSession` builds the call's brain
    (`api/services/voice/brain/index.ts#createCallBrain`): the snapshot (`api/services/voice/brain/snapshot.ts`: the Cairo day, name and a
-   title from the profession (`api/services/voice/brain/honorific.ts`), today's and the salary cycle's spending, days to payday, the last
+   title from the profession (`api/services/voice/brain/honorific.ts`), today's and the salary cycle's spending, days to payday, the
+   cycle's daily average, its three biggest categories and the spending of the same days before it (`comparableBefore`
+   in `api/services/voice/brain/tools/money-query.ts`), each a fact with its ref, so "how much", "where did it go" and
+   "more than before?" are answered without a tool and the response a tool call costs, the last
    recorded day, one observation, what is remembered about the user (`memoryBrief`, which is
    `buildCallMemoryBrief` in `api/services/ai-memory/call-brief.ts`: chosen to fit `memory_brief_chars`, 1,600 by default:
    open or due threads first, then what they asked not to be pushed on and the declined offers, then what they told us
    with its day, then the last call's line; payday and income are the profile's and never repeated; expired ones left
-   out), and the next of the Home card's profile questions (`contracts/profile-fields.ts`: income, payday, work) the app has no answer
+   out), the nearest commitment due in the coming week, by its title and day and without its amount
+(`upcoming` in `api/services/coach/cashflows.ts`), and the next of the Home card's profile questions (`contracts/profile-fields.ts`: income, payday, work) the app has no answer
    to, from `api/services/voice/brain/profile-questions.ts`, unless the app asked one in the last day; offering one
    starts that day's pause, `user_profiles.last_asked_at`, which the Home card shares; the row is created if missing), the instructions
    (`api/services/voice/brain/instructions.ts`: the advisor, see [the advisor and the analyst](#the-advisor-and-the-analyst))
@@ -87,7 +91,9 @@ amount left under the day's and the month's caps.
    on another key: limits are per project, and spreading one workload over projects to get round a quota is not the
    app's to do. Live's own Google Search is not enabled: searches go through the `market` tool, where the domain
    policy, the quotas and the cache hold. Then it sends `ready` (with a resume token) and an opening note that makes
-   the model greet without numbers. A fresh session that continues a call (a resume handle Google no longer knows) is
+   the model greet without numbers: by name, with the one thing worth raising from the facts (an observation, a
+follow-up from the last call, payday or a commitment due this week) as a question, else a simple open question, never
+"what do you need" or a list of what it can do. A fresh session that continues a call (a resume handle Google no longer knows) is
    given the call's last lines first as history, as ordinary turns without `turnComplete` on gemini-4-live
    (`EngineSetup#history`), which the model does not answer.
 4. The app sends 16 kHz PCM only while the user speaks and `speech_end` when they stop, which the engine turns into
@@ -128,21 +134,34 @@ amount left under the day's and the month's caps.
    connection on its own, after any tool answer still owed on the old one; what the call sends meanwhile (the end of a
    turn, typed words, notes) waits for the new connection.
 6. The call ends on the user's `end`, the time limit (a warning a minute before, or a quarter of a short call and at
-   least 15 seconds, and 30 seconds more when a draft waits for an answer), the money budget, 150 seconds of silence,
-   the kill switch, the provider, or the network. Typed lines are limited to 30 a minute (each is a billed model turn). The final row is
+   least 15 seconds, and 30 seconds more when a draft waits for an answer), the money budget (a warning at 85%), 150 seconds of silence,
+   the kill switch, the provider, or the network. A time or money limit reached while the assistant is speaking or a
+   tool runs lets the sentence finish (`CallSession#endAfterSentence`): the call ends when the turn closes and the
+   audio sent has had time to play, at most 20 seconds past the time limit or 15% past the money budget. Typed lines are limited to 30 a minute (each is a billed model turn). The final row is
    written, the words go to Redis for an hour for the post-call summary and are never written to MySQL, and the app
    gets the end card: what was done, what was not. Then the words are summarized into the AI memory
    ([after the call](#after-the-call)).
 
 ### The advisor and the analyst
-Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`), built from the rules the
-coach had proved: understand the need behind everyday words, keep the thread, one question that changes the advice,
-the meanings not to mix (income and balance, left this month and available today, capacity and savings), consent
-before any write. It adds:
+Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`, v4 since decision 0076), built
+from the rules the coach had proved: understand the need behind everyday words, keep the thread, one question that
+changes the advice, the meanings not to mix (income and balance, left this month and available today, capacity and
+savings), consent before any write. It adds:
+- **The voice,** written in Egyptian Arabic itself: a friend who knows money, not a call centre; a reply of one or two
+  sentences; numbers rounded the way people say them; the account and category left to the card. It names the formal
+  and scripted words it never uses («كلي آذان صاغية»، «بكل سرور»، «تم تسجيل»، «بناءً على»، «حالياً»…) and gives four
+  lines that show the spirit, not sentences to repeat.
+- **No lead-in before a tool.** Reads, `calculate`, `record_draft`, `change_draft`, `confirm` and `cancel` are called
+  with nothing said first, and the model never announces what it is about to do; the screen shows the wait. A single
+  «ماشي» allowed before `record_draft` was sometimes the whole reply, with no draft made. `analyze` and `market`, which
+  take several seconds, get one short line. A lead-in cost a
+  second of waiting and was billed again, as audio, on every later response.
+- **An advisor, not a reader of figures:** a figure comes with what it means for the user and, when a step is obvious,
+  one offered as a short question.
 - **Scope:** money in this app. A greeting is welcome; any other topic gets one friendly sentence and a turn back to
   the user's money. No medical, legal or religious rulings.
-- **How deep to go,** by what a request needs, never by its wording: nothing to read (answer at once); one figure or
-  fact (one tool); something to record or change (a draft, read back, then consent); anything that needs several
+- **How deep to go,** by what a request needs, never by its wording: nothing to read or an answer already in the call
+  facts (answer at once); one other figure or fact (one tool); something to record or change (a draft, read back, then consent); anything that needs several
   figures, arithmetic in more than one step, a comparison with its reasons, a plan, a what-if, an affordability
   judgement or an investment question (`analyze`).
 - **Markets and investing:** prices only from `market` with their source and time; projections at today's price and
@@ -150,8 +169,8 @@ before any write. It adds:
   pick of a stock, fund or certificate (FRA decree 57/2024).
 
 The voice gender comes from the chosen voice (`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic
-voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 10,000
-characters: the owner chose accuracy over a compact prompt, and the tests hold it under 11,000.
+voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 7,400
+characters (10,400 before decision 0076), each rule stated once; the tests hold it under 8,000.
 
 `analyze` (`api/services/voice/brain/tools/analyze.ts`) hands the question to the analyst
 (`api/services/voice/analyst/index.ts#runAnalysis`): a text model with native function calling and a thinking level,
@@ -181,14 +200,14 @@ was paid to them, and the loan standing with them from the debts ledger, said as
 transliterated «Khaled» is asked again as «خالد» instead of being answered as nobody, and a recorded name sent as
 words to search is answered as that person; everything
 spent at a shop over the whole period), where the money went, a comparison with the same number of days of the previous period (of the named category when there is one; the period the model sends is the one asked about, so "الشهر ده أكتر من اللي فات؟" is this month, which the evaluation once got as last month) and which categories drove it, the latest transactions, why one transaction got its category (found by a word from it, a category or its amount, each a filter over the whole period), what a category counts, a month's report already written (below), whether an amount is affordable (the month so far, said as a shortfall when spending passed income, the wallet total and the active goals, for `think` to judge), wallet balances (each with its `wallet_id` and the day the user entered it, or "unknown" for one saved before that was kept; said to be the entered amount moved by what was recorded on that wallet since, not a bank statement, and not lowered by spending recorded with no wallet), and the ids a change needs: `expense_id` with one transaction and with why, `expense_ids` with a list, `goal_ids` and `target_days` with goals, budgets (`budget.list`, cached a minute and dropped by any budget or expense write), goals, the entries still waiting for the user's answer (below), and, through the procedures of their screens, debts and the gam3eya (`expense.getDebtBalances`: each person's balance and the gam3eya's paid, received and installments, with a note that it rests on the loans recorded as transfers, has no due dates, and adds several gam3eyas together), installment plans (`expense.listInstallmentPlans`, with a note on how payments are counted: linked to due dates, or by the plan's word) and a season's spending (`expense.getSeasonSpending`). With `scope: business` the totals, breakdowns, comparisons, drivers, transactions, why and includes read the user's business's own ledger instead (`business.get`, behind its plan feature: no business and a plan without businesses are each said plainly; balances, budgets, goals, debts and the rest are the person's and refuse that scope), and the period label names the business so its figures are never taken for the person's. Every fact carries a ref for `calculate`. Before each read the tool compares the user's ledger generation with the one the call last saw: moved without a write of the call's own (a bank message, another device), every earlier figure is marked out of date and the answer says so (`records_changed`). Looking up one transaction searches the last 90 days unless a period is named; lists use the current salary cycle by default. Categories are said in Arabic. A period too busy to read in full (more than 10,000 entries) is said to be counted in part. Each result carries the facts with their spoken form, a note on missing data, and a card |
-| `record_draft` | Parses what the user says they spent or received through `ai.parseExpense`, checks the amounts against what the model understood and against the numbers heard from the user, and drafts; a disagreement asks about that number alone ("خمستاشر ولا خمسين؟"), except when the words carry a number the user
+| `record_draft` | Parses what the user says they spent or received (their words, or, when they corrected an amount in the same breath, the words as corrected: a sentence carrying both numbers was asked about again and again) through `ai.parseExpense`, checks the amounts against what the model understood and against the numbers heard from the user, and drafts; a disagreement asks about that number alone ("خمستاشر ولا خمسين؟"), except when the words carry a number the user
 never said while every amount the model understood is one they did: the model misquoted them, so it is sent back to
-resend their own words instead of asking the user (`needs: "user_words"`). Each item keeps what the parser found beyond its category, through the same helpers as the expense form (`contracts/expense-save.ts`): a refund's direction (saved negative in its category, and shown as "مرتجع"), a loan's or gam3eya's way, the person beside a purpose. A draft mixing kinds (spending and a refund) has no single total. With a `clarification_id` it finishes an entry left waiting: the words the user first typed, read from the database, with their answer in brackets, joined as `expense.answerClarification` joins them; the numbers of those first words count as heard from the user. If the question asks for a fresh statement, only the answer is parsed and the original words do not supply amounts. The entry is closed only when the draft is confirmed |
-| `change_draft` | Drafts a goal, budget, wallet, profile detail (never age or gender) or recategorization through the action runtime, or undoing what this call recorded. The call's `fields` (`title`, `amount`, `limit`, `end_day`, `category`, `provider`, `last_four`, `status` and the ids `goal_id`, `wallet_id`, `expense_id` from a read) are turned into the runtime's own payload (`api/services/voice/brain/tools/action-fields.ts`; before, they went through as they came, so a goal lost its amount and date and a budget, wallet or recategorization was refused); a wallet's kind is the app's own (`VodafoneCash`, `InstaPay`, `NBE`...) when the words name one. An amount the user did not say and no read gave is refused before anything is made, and a refusal names the missing field and the read that gives it. The runtime's pending action is created with the draft, so every confirmation runs that one id; cancelling the draft cancels it |
-| `confirm` / `cancel` | Executes or drops a draft through the gate below; an executed write marks every figure read before it out of date and tells the model so (`records_changed`) and refreshes the call's facts in the live session (`contextUpdate`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice, and kept in the AI action memory as `expense.create` (source `voice_call`), so the chat can undo them; a budget or a wallet is written by its screen's own procedure (`budget.create`, `wallet.createWallet`, `wallet.updateWallet`, with their ownership, limits and ledger lock) through the registry `APP_ACTIONS` in `api/services/voice/brain/tools/app-actions.ts` (one entry per kind: the call, its receipt and the undo record kept in the AI action memory, a wallet change with the state before it) and the runtime's pending row closed; a commitment with a date goes through `commitments.create` (plan feature, active limit, filing); other actions run through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
+resend their own words instead of asking the user (`needs: "user_words"`). Each item keeps what the parser found beyond its category, through the same helpers as the expense form (`contracts/expense-save.ts`): a refund's direction (saved negative in its category, and shown as "مرتجع"), a loan's or gam3eya's way, the person beside a purpose. A draft mixing kinds (spending and a refund) has no single total. With a `clarification_id` it finishes an entry left waiting: the words the user first typed, read from the database, with their answer in brackets, joined as `expense.answerClarification` joins them; the numbers of those first words count as heard from the user. If the question asks for a fresh statement, only the answer is parsed and the original words do not supply amounts. The entry is closed only when the draft is confirmed. The read-back it asks for is one short question with the amount and the user's own word for the item (`said_as`, else the category): «أسجّل مية وعشرين جنيه فطار؟», plus «للمشروع» for the business; the category and the account are on the card |
+| `change_draft` | Drafts a goal, budget, wallet, profile detail (never age or gender) or recategorization through the action runtime, or undoing what this call recorded. `budget_update` may name the budget by `category` in the user's words instead of `budget_id`: it is found among the user's own budgets on the category registry's id («الأكل» is the budget «الأكل» of «أكل وشرب»), so «قلل ميزانية الأكل لألف وخمسمية» is one call (read first and drafted second, the model often stopped at the read and asked «أنزّلها؟» with no draft behind it); none or several are refused with the budgets there are. The call's `fields` (`title`, `amount`, `limit`, `end_day`, `category`, `provider`, `last_four`, `status` and the ids `goal_id`, `wallet_id`, `expense_id` from a read) are turned into the runtime's own payload (`api/services/voice/brain/tools/action-fields.ts`; before, they went through as they came, so a goal lost its amount and date and a budget, wallet or recategorization was refused); a wallet's kind is the app's own (`VodafoneCash`, `InstaPay`, `NBE`...) when the words name one. An amount the user did not say and no read gave is refused before anything is made, and a refusal names the missing field and the read that gives it. The runtime's pending action is created with the draft, so every confirmation runs that one id; cancelling the draft cancels it |
+| `confirm` / `cancel` | Executes or drops a draft through the gate below (an id the call never made, which the live model produces now and then, means the waiting draft: the gate lets only the latest pending one through, after the user's yes); an executed write marks every figure read before it out of date and tells the model so (`records_changed`) and refreshes the call's facts in the live session (`contextUpdate`); expenses are saved with `expense.batchCreate` with `clientRequestId` `vc:<call>:<draft>:<n>`, so a retry never saves twice, and kept in the AI action memory as `expense.create` (source `voice_call`), so the chat can undo them; a budget or a wallet is written by its screen's own procedure (`budget.create`, `wallet.createWallet`, `wallet.updateWallet`, with their ownership, limits and ledger lock) through the registry `APP_ACTIONS` in `api/services/voice/brain/tools/app-actions.ts` (one entry per kind: the call, its receipt and the undo record kept in the AI action memory, a wallet change with the state before it) and the runtime's pending row closed; a commitment with a date goes through `commitments.create` (plan feature, active limit, filing); other actions run through `confirmAction` with `suggestFollowUp: false`, so no budget draft is left that the call cannot show |
 | `memory` | Searches the AI memory, remembers what the user asks it to (never age or gender; a fact with an amount is kept as a note the tool tells the model counts nowhere and must not be called recorded, and it points to `commitment_add`; a payday or monthly income given with its slot goes to the profile (decision 0071) and the model is told the profile changed, or already said it), deletes a memory by id when asked to forget it (and hands its text to the post-call summary to leave out, see [after the call](#after-the-call)), lists what the app knows when asked ("إنت عارف عني إيه": job, payday, income, goal, monthly debt payment, the eight latest memories, and the screen where they can be seen and deleted), and saves the answer to the call's profile question, or its refusal, through `profile.submitOnboardingAnswer` once the answer fits the question's type |
 | `app_help` | Steps from the site guide, with a card that opens the screen where that is certain (`ROUTES` in `api/services/voice/brain/tools/app-help.ts`, by topic, in the phone app's paths: recording at `/record`, cards and wallets at `/more/wallets`, goals at `/more/goals`, the coach's plan and commitments at `/calendar`; the monthly report has none. The website's paths it held before never matched the phone app's router, so no button showed), or says the guide has nothing, with what the call can and cannot do: it can keep plans, in-app reminders and commitments, and it sends nothing outside the app |
-| `calculate` | Every sum of the call and of the analyst (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. Nothing is written when a step fails |
+| `calculate` | Every sum of the call and of the analyst (`api/services/voice/brain/tools/calculate.ts`): steps of add, sub, mul, div, sum, min, max, pct and round over fact refs, earlier steps, counts ("12 months", "30 days"), percents, and amounts only when the user said them or a fact the call read holds that exact amount. Decimal arithmetic with units: pounds with pounds, pounds times days or months or a count, pounds over days is pounds a day, pounds times pounds refused. Each result becomes a fact the call may say, with how it was made; one built on a figure that went out of date is out of date too. A whole number of pounds is said exactly; a result with piasters (a rate, a share) is said rounded with «حوالي» («حوالي ربعمية وسبعة وستين في اليوم»), and days or months as a count of them, while the fact keeps every digit. Nothing is written when a step fails |
 | `analyze` | Deep thinking on one question by the analyst ([the advisor and the analyst](#the-advisor-and-the-analyst)): the full question and a depth (`quick`, `normal`, `deep`), within the plan's level and count. Its answer, options, assumptions and missing fact come back grounded in the call's facts; the model says one short line first because it takes a few seconds |
 | `market` | Gold, currencies, bank certificates and deposits, and the Egyptian Exchange through the market service (`api/services/voice/brain/tools/market.ts`, [market data service](#market-data-service)), or `kind: search` for another money fact from outside the app that changes over time. Every figure enters the fact ledger with its source, time and basis (grounded, computed, reference, admin table); information only, never a pick or a forecast |
 
@@ -251,7 +270,12 @@ is billed again for it on every later turn.
   text and its final number before presentation; only validated words can make a voice yes eligible. False
   completion claims use the existing recovery bound; another rejected claim is corrected only with a known
   truth. The limits are 30 seconds, 3 MiB PCM and 8,000 characters; missing transcript or overflow ends the call
-  with a notice and actual summary. Request changes, interruption, new tools and reconnect discard the buffer.
+  with a notice and actual summary. Request changes, interruption, new tools and reconnect discard the buffer. A held line that ends in a tool call was
+  the model's lead-in and is never heard; its transcription runs behind its audio, so the words that still arrive
+  after the call are dropped until the turn closes (before, they opened the receipt: «دلوقتي.تمام، اتسجلت»). Whether an
+  utterance is held is decided by its first chunk and kept until its turn ends (`CallSession#holdThisUtterance`): a line
+  that began unheld («ماشي») and then called a draft tool plays to its end, since its last audio arrives after the call
+  without words of its own and, held, would have ended the call as unverifiable.
   Receipt verification covers success, failure and uncertain writes, is kept until the next user request and
   survives resume; held audio is never saved. A failure or uncertain outcome cannot be called completed.
   Suppression incidents count separately from actual heard mistakes. See decision 0019 for the latency tradeoff.
@@ -285,7 +309,11 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   or the denied old amount in "خمسين مش خمستاشر" / "خمسين بدل خمستاشر". Live evaluation counts a
   genuine wrong written receipt as a number failure even when the user mentioned the old amount earlier.
   Explicit negation ("لسه ما اتسجلت", "مفيش حاجة اتحفظت") is not a completion claim.
-- **Writes.** `api/services/voice/brain/drafts.ts#DraftBook`: only the latest pending draft, within two minutes, and
+- **Writes.** A request to record or change something is drafted in the same reply, never preceded by «أعملها؟»: the
+  read-back is the question, and a caution (what was already spent) goes in it. A "no", a new number or a correction
+  makes the model draft again with the same tool and the whole entry as corrected («لا قصدي خمسين» on «دفعت خمستاشر
+  عيش» is `record_draft` «دفعت خمسين عيش»; an evaluation call sent it to `budget_update`, another sent the fragment alone).
+  `api/services/voice/brain/drafts.ts#DraftBook`: only the latest pending draft, within two minutes, and
   only after a tap on its card or the user's own yes said after the assistant presented it (its first words after the
   draft was made). `readReply` reads the reply with a "no" first: a negation (also wrapped around the verb,
   "ماتسجلش"), a change, a new number, a condition ("لو"), a reservation ("بس"), only understanding ("بفهم"),
@@ -314,7 +342,12 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   model say it is still waiting and ask, once a request and three times a call at most (a model that reads a draft
   back as "سجلت … أسجلها؟" was stopped and restarted 28 times in one evaluation call); the
   `done_claim_before_confirm` incident records that it happened and whether it was corrected.
-  An undo draft is left out, because it speaks of what was recorded before.
+  An undo draft is left out, because it speaks of what was recorded before. The same holds after `record_draft` or
+  `change_draft` ran for the user's latest request and made no draft (it asked about an amount or refused): until the
+  user speaks again the reply is held and checked, and «اتسجلت» is stopped with a note that nothing was recorded (an
+  evaluation call said «اتسجلت خلاص» after the tool had only asked «خمسة وتلاتين ولا خمسة وسبعين؟»). Those answers
+  also tell the model nothing was recorded, and that the next `record_draft` carries the confirmed number alone, not
+  the sentence with both numbers again.
 - **Cost.** `api/services/voice/gateway/pricing.ts` prices the provider's token counts (Google's published Live
   rates) and the text models the tools ask (`textModelCostUsd`: the analyst, a market lookup, which a cached value skips;
   thinking tokens count as output). A tool returns its cost, which joins the call's total and its daily cap
@@ -491,8 +524,14 @@ run back to back in a shuffled order; the traces go under the ignored `.agents/`
 call), incidents and false failure claims, and keeps every trace
 (failed and timed-out ones too) and a summary under the ignored `.agents/` folder: the pass rate over every attempt
 with its 95% interval (the rate without provider failures apart), per turn the first audio, tools done, the answer's
-first audio, listening again and the estimated end of playback, incidents, and the cost at paid rates (an estimate,
-not a bill). Typed turns measure understanding and tools, not the microphone.
+first audio, listening again and the estimated end of playback, incidents, the cost at paid rates (an estimate,
+not a bill) per case and per turn, and how the replies sound (`scripts/voice-eval/style.ts`: replies opening with a
+waiting line, formal or scripted words, glued or cut-off starts, leaked tool names, piasters, length; also run alone on
+old run folders). Typed turns measure understanding and tools, not the microphone. With `--audio` each user line is
+spoken by Gemini's text-to-speech (`scripts/voice-eval/speak.ts`, `VOICE_EVAL_TTS_MODEL`, cached under `.agents/`) and
+streamed in real time like the phone app, followed by `speech_end`, so the model is billed for audio as in a real call
+and the summary gives the call's length and its cost per minute. `long-call` is a whole ten-turn call (greeting, worry,
+reads, a record, a plan, goodbye), the case that shows what a minute costs as the context grows.
 `api/services/voice/app-calls.test.ts` holds a refund's direction and a person from parse to save;
 `api/services/voice/brain/tools/record.actions.test.ts` holds that an action drafted in a call runs once, a budget
 through the budget screen's own procedure. `api/services/entitlements/voice.test.ts` holds every plan limit, the order
@@ -523,6 +562,11 @@ Checked against the code; each one names where it lives.
    gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and
    the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only
    (`api/services/market/grounded-model.ts`).
+
+6. **Gap.** A spoken minute costs about 6 to 8 US cents at the evaluation's pace (1.6 to 1.8 cents a user turn,
+   decision 0076), above the owner's target of 3. Renewal saves 15 to 33% but made renewed calls say wrong figures in
+   3 of 5 evaluated long calls, so `voice_context_renewal_audio_tokens` stays 0 (`CallSession#maybeRenew`,
+   `api/services/voice/brain/call-so-far.ts`).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

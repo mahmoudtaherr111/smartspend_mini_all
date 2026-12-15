@@ -438,11 +438,14 @@ describe("memory", () => {
 describe("instructions", () => {
   it("stay short: they are billed again on every turn", () => {
     const instruction = buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, voiceGender: "female", noteTag: "#abc123" });
-    // About 2,600 tokens of mostly English text: the owner chose accuracy over a compact prompt (2026-12-09); the
-    // context is re-read every turn, so it must not grow without a measured reason.
-    expect(instruction.length).toBeLessThan(11_000);
+    // v4 (decision 0076): about 7,400 characters, down from 10,400, with every rule that protects money kept. The
+    // context is re-read on every model response, so it must not grow without a measured reason.
+    expect(instruction.length).toBeLessThan(8_000);
     expect(instruction).toContain("EGYPTIAN ARABIC");
     expect(instruction).toContain("أنا فاهمة");
+    // The voice is written in Egyptian, with the words it never uses.
+    expect(instruction).toContain("كلي آذان صاغية");
+    expect(instruction).toContain("Never announce what you are about to do");
   });
 
   it("use the profile's title, never an invented one", () => {

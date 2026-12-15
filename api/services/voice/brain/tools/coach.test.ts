@@ -57,7 +57,7 @@ vi.mock("./reports", async (original) => ({
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
 import { moneyQueryCoach, moneyQuery } from "./money-query";
-import { changeDraftCoachTool, changeDraftTool, confirmTool } from "./record";
+import { cancelTool, changeDraftCoachTool, changeDraftTool, confirmTool } from "./record";
 import type { ToolContext, VoiceAppCalls } from "./types";
 import { SpokenNumberValidator } from "../validator";
 
@@ -298,6 +298,12 @@ describe("the coach's drafts", () => {
     // The evaluation's reply: to a draft that is itself a change, "change it" is the yes.
     ctx.drafts.heardUser("آه غيّرها");
     expect((await confirmTool.run({ draft_id: drafted.response.draft_id }, ctx)).response).toMatchObject({ ok: true, done: "حد الميزانية بقى ألف وخمسمية في الشهر" });
+    // Named by its category in the user's words, in one call: the budget is found among the user's own.
+    const byWords = await changeDraftCoachTool.run({ action: "budget_update", fields: { category: "الأكل", limit: 1_500 } }, ctx);
+    expect(byWords.card).toMatchObject({ title: "تعديل حد الميزانية", items: [{ label: "ميزانية أكل", amount: 1_500 }] });
+    expect((await changeDraftCoachTool.run({ action: "budget_update", fields: { category: "مواصلات", limit: 1_500 } }, ctx)).response)
+      .toMatchObject({ ok: false, say: expect.stringContaining("مفيش ميزانية للبند ده") });
+    await cancelTool.run({ draft_id: byWords.response.draft_id }, ctx);
     const resume = await changeDraftCoachTool.run({ action: "budget_update", fields: { budget_id: 13, paused: false, title: "خروجات" } }, ctx);
     expect(resume.card).toMatchObject({ title: "تشغيل ميزانية تاني" });
     ctx.drafts.heardAssistant();

@@ -12,7 +12,7 @@ import Decimal from "decimal.js";
 import type { VoiceFactCard } from "../../../../../contracts/voice-protocol";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import { isRecordedMoneyFact, type CallFact, type FactUnit } from "../facts";
-import { spellAmount } from "../spoken";
+import { spellAmount, spellCount, spellDays } from "../spoken";
 import { str, type ToolContext, type VoiceTool } from "./types";
 
 export const CALC_OPS = ["add", "sub", "mul", "div", "sum", "min", "max", "pct", "round"] as const;
@@ -154,16 +154,27 @@ interface StepInput {
   label?: unknown;
 }
 
+/**
+ * How a result is said: the way people say a figure they worked out, «حوالي ربعمية وستين في اليوم», never «ربعمية
+ * وستين جنيه وستة وتلاتين قرش». A whole number of pounds stays exact; anything with piasters (a share, a rate) is rounded and
+ * marked «حوالي». The value keeps every digit, and the number check accepts the rounding.
+ */
 function say(value: number, unit: FactUnit): string {
   if (isMoney(unit)) {
-    // A computed figure is said as computed; the assistant may round it aloud ("حوالي"), which the number check allows.
-    const amount = spellAmount(Math.abs(value), { exact: true }).text;
+    const whole = Number.isInteger(value);
+    const amount = spellAmount(Math.abs(value), { exact: whole }).text;
     const per = unit === "EGP/day" ? " في اليوم" : unit === "EGP/month" ? " في الشهر" : "";
-    return `${value < 0 ? "سالب " : ""}${amount}${per}`;
+    const sign = value < 0 ? "سالب " : "";
+    return amount.startsWith("حوالي ") ? `حوالي ${sign}${amount.slice(6)}${per}` : `${sign}${amount}${per}`;
   }
   if (unit === "percent") return `${Math.round(value)}%`;
-  if (unit === "days") return `${Math.round(value * 10) / 10} يوم`;
-  if (unit === "months") return `${Math.round(value * 10) / 10} شهر`;
+  if (unit === "days" || unit === "months") {
+    const count = Math.round(Math.abs(value));
+    const words = unit === "days"
+      ? spellDays(count)
+      : spellCount(count, { one: "شهر واحد", two: "شهرين", few: "شهور", many: "شهر" });
+    return `${Math.abs(value - Math.round(value)) >= 0.05 ? "حوالي " : ""}${words}`;
+  }
   return String(Math.round(value * 100) / 100);
 }
 

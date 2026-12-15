@@ -24,8 +24,11 @@ export function callSoFarText(facts: readonly CallFact[], instruction: string): 
   const lines = [...latest.values()].slice(-MAX_FACTS).map((fact) => {
     const where = [fact.period, fact.scope === "business" ? "business" : undefined].filter(Boolean).join(", ");
     const from = fact.source === "user" ? ", as the user said" : "";
-    return `- [${fact.ref}] ${fact.label}${where ? ` (${where})` : ""}${from}: ${fact.say}`;
+    // The exact value beside the spoken form: a renewed session that saw only «حوالي سبعة آلاف وستمية» did its sums in
+    // its head with the rounding, and the calculator refused the rounded amount.
+    const exact = fact.say.includes(String(fact.value)) ? "" : ` (= ${fact.value} ${fact.unit})`;
+    return `- [${fact.ref}] ${fact.label}${where ? ` (${where})` : ""}${from}: ${fact.say}${exact}`;
   });
   if (!lines.length) return "";
-  return `\n\nREAD EARLIER IN THIS CALL (still current; use these refs with calculate instead of reading them again):\n${lines.join("\n")}`;
+  return `\n\nREAD EARLIER IN THIS CALL (still current; every sum still goes through calculate, with these refs, never in your head):\n${lines.join("\n")}`;
 }

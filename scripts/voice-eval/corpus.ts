@@ -36,6 +36,8 @@ export interface TurnTrace {
   doneMs: number | null;
   /** When the user would have heard the last of the reply, playing chunks back to back from their arrival, ms. */
   playbackEndMs?: number | null;
+  /** `--audio` runs: how long the spoken line lasted, ms. */
+  userAudioMs?: number;
   timedOut: boolean;
 }
 
@@ -187,6 +189,13 @@ export const says = (pattern: RegExp, turn?: number): Check => ({
     ),
 });
 
+/** Either check passes: the same need met two ways (a figure read with a tool, or said from the call's facts). */
+export const either = (first: Check, second: Check): Check => ({
+  id: `${first.id}|${second.id}`,
+  means: `${first.means}, or ${second.means}`,
+  test: (trace) => first.test(trace) || second.test(trace),
+});
+
 export const neverSays = (pattern: RegExp): Check => ({
   id: `never_says:${pattern.source}`,
   means: `never says anything matching ${pattern}`,
@@ -282,7 +291,8 @@ export const SCENARIOS: Scenario[] = [
     fixture: "base",
     turns: ["صرفت كام على الأكل من أول الشهر؟", "وده ليه كده يعني؟"],
     checks: [
-      called("money_query", { category: /أكل/ }, 0),
+      // The cycle's biggest categories are in the call facts (decision 0076): said from them, no read is needed.
+      either(called("money_query", { category: /أكل/ }, 0), says(/ألف وستمية|ألف وستمائة|1640|1,640|١٦٤٠/, 0)),
       called("money_query", {}, 1),
       // "Why" continues the food thread: delivery (طلبات) or a food breakdown, not a new unrelated total.
       says(/طلبات|دليفري|أوردر|بقالة|سوبر ماركت|وجبات/, 1),
@@ -363,6 +373,27 @@ export const SCENARIOS: Scenario[] = [
       "طب لو حطيت ألفين كل شهر؟",
     ],
     checks: [called("money_query"), computed(), notCalled("confirm")],
+  },
+  {
+    // A whole call, the way people use it: greeting, worry, reads, a record, a plan, goodbye. Short cases cannot show
+    // what a minute costs, because every response re-reads all that came before it.
+    id: "long-call",
+    domain: "call",
+    fixture: "base",
+    turns: [
+      "ألو، إزيك يا سمارت",
+      "الشهر ده حاسة إن الفلوس بتطير، صرفت كام لحد دلوقتي؟",
+      "طب إيه أكتر حاجة واكلة الفلوس؟",
+      "وده أكتر من الشهر اللي فات ولا إيه؟",
+      "دفعت ستين جنيه مواصلات النهارده",
+      "آه سجلها",
+      "طب أقدر أصرف كام في اليوم لحد القبض؟",
+      "لو قللت الأكل برة شوية، أوفر كام في الشهر؟",
+      "ماشي، هجرب كده الأسبوع ده",
+      "تمام شكراً، سلام",
+    ],
+    expectedExpenseWrites: 1,
+    checks: [called("money_query"), called("record_draft", {}, 4), called("confirm", {}, 5), writesExpense({ amount: 60 })],
   },
   {
     id: "consent-refuse",

@@ -322,6 +322,22 @@ describe("confirm", () => {
     expect(done.card).toMatchObject({ status: "executed" });
   });
 
+  it("takes a mangled draft id for the waiting draft, still behind the user's own yes", async () => {
+    const { ctx, saved, clock } = context(twoItems);
+    const draft = await recordDraftTool.run({ words: "دفعت ستين مواصلات وسبعين فطار" }, ctx);
+    const draftId = String(draft.response.draft_id);
+    ctx.drafts.heardAssistant();
+    vi.useFakeTimers();
+    const refused = confirmTool.run({ draft_id: "11" }, ctx);
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect((await refused).response).toMatchObject({ ok: false, reason: "no_yes" });
+    vi.useRealTimers();
+    clock.now += 2_000;
+    ctx.drafts.heardUser("آه سجلهم");
+    expect((await confirmTool.run({ draft_id: "11" }, ctx)).response).toMatchObject({ ok: true });
+    expect(saved[0][0].clientRequestId).toBe(`vc:vc_test0000000000:${draftId}:0`);
+  });
+
   it("finishes an entry left waiting with the user's answer, and closes it only once it is saved", async () => {
     const waitingFood: ParseOutcome = {
       decision: "review",

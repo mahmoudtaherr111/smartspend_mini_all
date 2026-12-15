@@ -243,6 +243,19 @@ describe("the /api/voice/v2 socket", () => {
     expect(ended.reason).toBe("time_limit");
     expect(rows.finals[0].billedSeconds).toBeGreaterThanOrEqual(1);
   });
+  it("lets the assistant finish its sentence when the time runs out mid-word", async () => {
+    const { app, live } = await startCall(payload({ maxSeconds: 1 }));
+    await live.waitFor((m) => Boolean(m.clientContent));
+    // Speaking when the limit passes: no turn_complete yet.
+    live.sendAudio(Buffer.alloc(480));
+    live.sendOutputTranscript("يعني الخلاصة إن");
+    await new Promise((resolve) => setTimeout(resolve, 1_600));
+    expect(app.messages.some((m) => m.type === "ended")).toBe(false);
+    live.sendTurnComplete();
+    const ended = await app.waitFor("ended", 5_000);
+    expect(ended.reason).toBe("time_limit");
+  });
+
   describe("renewing the provider session (decision 0075)", () => {
     function renewingBrain(waiting = () => false): CallBrain {
       return {

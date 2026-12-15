@@ -29,6 +29,12 @@ describe("callSoFarText", () => {
     for (const ref of ["f2", "f3", "f4", "f6"]) expect(text).not.toContain(`[${ref}]`);
   });
 
+  it("gives the exact value beside a rounded spoken form, so a renewed session can still use calculate", () => {
+    const text = callSoFarText([fact({ ref: "f30", label: "مصروف الدورة", value: 7555, say: "حوالي سبع آلاف وستمية" })], "");
+    expect(text).toContain("- [f30] مصروف الدورة: حوالي سبع آلاف وستمية (= 7555 EGP)");
+    expect(text).toContain("every sum still goes through calculate");
+  });
+
   it("keeps only the newest reading of the same figure", () => {
     const text = callSoFarText([
       fact({ ref: "f20", label: "المصروف", period: "today", say: "مية" }),

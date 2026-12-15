@@ -42,6 +42,24 @@ describe("calculate", () => {
     expect(isRecordedMoneyFact(restored.byRef(results[0].ref)!)).toBe(false);
     expect(isRecordedMoneyFact(restored.byRef(results[2].ref)!)).toBe(true);
   });
+  it("says a rate with piasters the way people do: rounded, with «حوالي», and keeps the exact value", async () => {
+    const { ctx, ledger, refs } = context();
+    const result = await calculateTool.run({
+      steps: [
+        { name: "left", op: "sub", of: [refs.income, refs.spent], label: "الفاضل" },
+        { name: "daily", op: "div", of: ["left", "24 days"], label: "المتاح في اليوم" },
+      ],
+    }, ctx);
+    expect(result.response).toMatchObject({
+      ok: true,
+      results: [
+        { name: "left", say: "حداشر ألف وميتين" },
+        { name: "daily", value: 466.67, say: "حوالي ربعمية وسبعة وستين في اليوم" },
+      ],
+    });
+    expect(ledger.allows(467, false)).toBe(true);
+  });
+
   it("does the multi-step sum the old number screen refused: (14,000 − 2,800) ÷ 10 days", async () => {
     const { ctx, ledger, refs } = context();
     const result = await calculateTool.run({

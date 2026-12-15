@@ -76,8 +76,9 @@ function parseArms(spec: string): Arm[] {
       if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const };
       // Typed turns carry no audio, so this arm renews on the context's size: more often than a spoken call would,
       // which makes it the harder test of whether the thread survives a renewal.
+      // Spoken (`--audio`) it renews on earlier audio alone, as `voice_context_renewal_audio_tokens` does in production.
       if (raw === "v3-renew")
-        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, renewal: { audioTokens: 1_500, promptTokens: 7_000 } };
+        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, renewal: AUDIO ? { audioTokens: 1_500 } : { audioTokens: 1_500, promptTokens: 7_000 } };
       if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
@@ -150,6 +151,8 @@ async function main(): Promise<void> {
     import("../../api/lib/settings-cache"),
     import("../../api/lib/env"),
   ]);
+  const style = await import("./style");
+  const speech = AUDIO ? await import("./speak") : null;
   type Scenario = (typeof SCENARIOS)[number];
   type CallTrace = import("./corpus").CallTrace;
   type TurnTrace = import("./corpus").TurnTrace;
@@ -441,10 +444,24 @@ async function main(): Promise<void> {
     )?.message;
     const providerErrors = connectError ? [String(connectError.code)] : [];
     if (!connectError) await settled(started, turnTimeoutMs);
-    for (const text of connectError ? [] : scenario.turns) {
+    for (const [turnIndex, text] of (connectError ? [] : scenario.turns).entries()) {
       toolLog = [];
+      let userAudioMs: number | undefined;
+      if (speech) {
+        // Spoken like the phone app: after the last reply has played, the line in real time with a short tail of
+        // silence (the app's hangover), then speech_end.
+        const pcm = await speech.speakLine(text, apiKeys, turnIndex);
+        userAudioMs = Math.round(speech.pcmMs(pcm));
+        const playing = playbackEndOf(audioChunks) - Date.now();
+        if (playing > 0) await sleep(Math.min(playing, 30_000));
+        const frames = [...Array(Math.ceil(pcm.length / 3_200)).keys()].map((n) => pcm.subarray(n * 3_200, (n + 1) * 3_200));
+        for (const frame of [...frames, ...Array.from({ length: 5 }, () => Buffer.alloc(3_200))]) {
+          session.onClientAudio(frame);
+          await sleep(100);
+        }
+      }
       const since = Date.now();
-      await session.onClientMessage({ type: "text", text });
+      await session.onClientMessage(speech ? { type: "speech_end" } : { type: "text", text });
       const { timedOut, doneAt } = await settled(since, turnTimeoutMs);
       const after = events.filter((event) => event.at >= since);
       const lastToolEnd = toolEnds.filter((at) => at >= since).at(-1) ?? null;
@@ -481,6 +498,7 @@ async function main(): Promise<void> {
         doneMs: doneAt ? doneAt - since : null,
         playbackEndMs:
           playbackEnd === null ? null : Math.round(playbackEnd - since),
+        ...(userAudioMs === undefined ? {} : { userAudioMs }),
         timedOut,
       });
       if (events.some((event) => event.message.type === "ended")) break;
@@ -657,8 +675,13 @@ async function main(): Promise<void> {
       };
     };
     const [low, high] = wilson(passed.length, runs.length);
+    const speech = style.summarizeStyle(turns.map((turn) => turn.heard ?? turn.assistant));
     return {
       arm: arm.id,
+      speech,
+      costPerTurnUsd: turns.length ? cost / turns.length : null,
+      // A call's length as the user lives it: their line, then the reply until it has played, then a moment to react.
+      callMinutes: turns.reduce((sum, turn) => sum + (turn.userAudioMs ?? 0) + (turn.playbackEndMs ?? turn.doneMs ?? 0) + 800, 0) / 60_000,
       runs: runs.length,
       providerFailures: runs.length - valid.length,
       passed: passed.length,
@@ -712,7 +735,9 @@ async function main(): Promise<void> {
       "",
       `- Passed ${arm.passed}/${arm.runs} of all attempts (${arm.passRate === null ? "—" : `${Math.round(arm.passRate * 100)}%`}, 95% CI ${Math.round(arm.passRateCi95[0] * 100)}–${Math.round(arm.passRateCi95[1] * 100)}%); without the ${arm.providerFailures} provider failure(s): ${arm.passRateWithoutProviderFailures === null ? "—" : `${Math.round(arm.passRateWithoutProviderFailures * 100)}%`}; timed-out turns ${arm.timedOutTurns}`,
       `- Per turn p50/p95 ms — first audio ${arm.firstAudioMs.p50 ?? "—"}/${arm.firstAudioMs.p95 ?? "—"}; tools done ${arm.toolsDoneMs.p50 ?? "—"}/${arm.toolsDoneMs.p95 ?? "—"}; answer audio ${arm.answerAudioMs.p50 ?? "—"}/${arm.answerAudioMs.p95 ?? "—"}; listening again ${arm.doneMs.p50 ?? "—"}/${arm.doneMs.p95 ?? "—"}; heard to the end ${arm.playbackEndMs.p50 ?? "—"}/${arm.playbackEndMs.p95 ?? "—"}`,
-      `- Paid-rate estimate (not a bill) $${arm.costUsd.toFixed(4)}; per passed case ${arm.costPerPassUsd === null ? "—" : `$${arm.costPerPassUsd.toFixed(4)}`}`,
+      `- Paid-rate estimate (not a bill) $${arm.costUsd.toFixed(4)}; per passed case ${arm.costPerPassUsd === null ? "—" : `$${arm.costPerPassUsd.toFixed(4)}`}; per turn ${arm.costPerTurnUsd === null ? "—" : `$${arm.costPerTurnUsd.toFixed(4)}`}`,
+      `- Call length about ${arm.callMinutes.toFixed(1)} min${AUDIO ? " spoken" : " (typed turns: no user audio)"}; cost per minute ${arm.callMinutes ? `$${(arm.costUsd / arm.callMinutes).toFixed(4)}` : "—"}`,
+      style.styleLine(arm.speech),
       `- By domain: ${arm.domains.map((d) => `${d.domain} ${d.passed}/${d.runs}`).join(", ")}`,
       `- Failed checks: ${arm.failedChecks.map(([id, n]) => `${id}×${n}`).join(", ") || "none"}`,
       `- Incidents: ${arm.incidents.map(([id, n]) => `${id}×${n}`).join(", ") || "none"}`,
@@ -730,6 +755,17 @@ async function main(): Promise<void> {
  * generationComplete, to see how text lines up with the end of a turn. The users are synthetic; still off by default.
  */
 const RAW_TEXT = process.argv.includes("--raw-text");
+
+/**
+ * `--audio`: each user line is spoken (scripts/voice-eval/speak.ts) and streamed like the phone app, so the model
+ * hears and is billed for audio, and the summary gives the cost of a minute of call.
+ */
+const AUDIO = process.argv.includes("--audio");
+
+/** When the user would have heard the last chunk sent, playing chunks back to back from their arrival. */
+function playbackEndOf(chunks: Array<{ at: number; ms: number }>): number {
+  return chunks.reduce((end, chunk) => Math.max(end, chunk.at) + chunk.ms, 0);
+}
 
 /** A provider message reduced to its shape and timing. */
 function shape(

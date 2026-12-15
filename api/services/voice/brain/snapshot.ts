@@ -8,7 +8,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { expenses, localUsers, users } from "../../../../db/schema";
 import { businessDateKey } from "../../../lib/app-time";
 import { db } from "../../../queries/connection";
-import { getFinanceSummary, getProactiveInsights, getProfileSnapshot } from "../../finance-semantic-layer";
+import { getFinanceBreakdown, getFinanceSummary, getProactiveInsights, getProfileSnapshot } from "../../finance-semantic-layer";
+import { arabicDisplayName, canonicalCategoryId } from "../../../lib/category-registry";
+import { comparableBefore } from "./tools/money-query";
 import { buildCallMemoryBrief } from "../../ai-memory/call-brief";
 import { getSmartProfile } from "../../user-profile-service";
 import type { CallIdentity } from "../gateway/call-session";
@@ -17,6 +19,8 @@ import { honorificFor } from "./honorific";
 import { lastAskedAt, nextCallQuestion, questionLine } from "./profile-questions";
 import type { AdaptiveQuestion } from "../../adaptive-question-engine";
 import { spellDays, spellRelativeDay } from "./spoken";
+import { upcoming } from "../../coach/cashflows";
+import { addDays } from "../../coach/schedule";
 import { extractSpokenNumbers } from "./validator";
 
 export interface CallSnapshot {
@@ -76,7 +80,10 @@ export async function loadCallSnapshot(
   const base = { userId: identity.userId, userType: identity.userType };
   const profileSnapshot = await capture(() => getProfileSnapshot(base));
   const ctx = { ...base, salaryDay: profileSnapshot?.salaryDay };
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt] = await Promise.all([
+  const todayKey = businessDateKey(now);
+  const cycleInput = { period: "salary_cycle" as const };
+  const before = comparableBefore(cycleInput, ctx);
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, dueSoon, top, earlier] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -85,9 +92,14 @@ export async function loadCallSnapshot(
     capture(() => lastRecordedDay(identity)),
     capture(() => getProactiveInsights({ ...base, limit: 3 })),
     capture(() => lastAskedAt(identity.userId, identity.userType)),
+    // What they must pay in the coming week: the most useful thing to raise when the call opens.
+    capture(() => upcoming(base, todayKey, addDays(todayKey, 7), todayKey)),
+    // The questions nearly every money call asks (where it went, more than before?) answered here, each saves the
+    // model a tool call and so a whole response that re-reads the context.
+    capture(() => getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 3 })),
+    capture(() => getFinanceSummary(ctx, before.input)),
   ]);
 
-  const todayKey = businessDateKey(now);
   const weekday = WEEKDAYS[new Date(`${todayKey}T12:00:00Z`).getUTCDay()];
   const title = honorificFor(profile?.basicInfo?.profession as string | undefined);
   const lines: string[] = [`النهارده ${weekday} ${todayKey} بتوقيت القاهرة.`];
@@ -110,6 +122,28 @@ export async function loadCallSnapshot(
         ? `المصروف من يوم المرتب (${cycle.period.salaryDay}): ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على المرتب الجاي.`
         : `مصروف الشهر ده: ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على آخر الشهر.`,
     );
+    if (cycle.totalExpense > 0 && cycle.period.daysElapsed > 0) {
+      const average = ledger.add({ id: "snapshot_daily_average", label: "متوسط المصروف في اليوم", value: cycle.dailyAverageExpense, source: "snapshot" });
+      lines.push(`متوسط المصروف في اليوم من أول الفترة: ${average.say}${tag(average)}.`);
+    }
+    const biggest = (top?.items ?? []).filter((item) => item.amount > 0);
+    if (biggest.length) {
+      const named = biggest.map((item, index) => {
+        const name = arabicDisplayName(canonicalCategoryId(item.name)) || item.name;
+        const fact = ledger.add({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: item.amount, source: "snapshot" });
+        return `${name} ${fact.say}${tag(fact)}`;
+      });
+      lines.push(`أكبر بنود الصرف في الفترة: ${named.join("، ")}${top?.partial ? " (محسوب من جزء من العمليات)" : ""}.`);
+    }
+    if (earlier && earlier.transactionCount > 0) {
+      const then = ledger.add({ id: "snapshot_before", label: `المصروف في ${before.label}`, value: earlier.totalExpense, source: "snapshot" });
+      // The difference too: asked "more than last month?", the model worked it out in its head and was off.
+      const gap = cycle.totalExpense - earlier.totalExpense;
+      const diff = ledger.add({ id: "snapshot_before_gap", label: "فرق المصروف عن الفترة اللي قبلها", value: Math.abs(gap), source: "snapshot" });
+      lines.push(
+        `للمقارنة، ${before.label}: ${then.say}${tag(then)}؛ يعني ${gap > 0 ? "أكتر" : gap < 0 ? "أقل" : "زي"} الفترة دي ${gap === 0 ? "" : `بـ ${diff.say}${tag(diff)}`}.`.replace(/\s+\./, "."),
+      );
+    }
     if (cycle.totalIncome > 0) {
       const income = ledger.add({ id: "snapshot_cycle_income", label: "دخل الدورة", value: cycle.totalIncome, source: "snapshot" });
       lines.push(`الدخل المسجّل في نفس الفترة: ${income.say}${tag(income)}.`);
@@ -119,6 +153,12 @@ export async function loadCallSnapshot(
     lines.push(`آخر مصروف متسجل كان ${spellRelativeDay(lastDay, todayKey)}؛ ممكن يكون فيه صرف ماتسجلش.`);
   } else if (!lastDay) {
     lines.push("لسه مفيش ولا مصروف متسجل.");
+  }
+  const due = (dueSoon ?? [])
+    .filter((item) => item.direction === "out" && item.status !== "paid" && item.status !== "skipped")
+    .sort((a, b) => a.dueDay.localeCompare(b.dueDay))[0];
+  if (due) {
+    lines.push(`التزام جاي قريب: ${due.title} ${spellRelativeDay(due.dueDay, todayKey)}${due.status === "overdue" ? " (ميعاده عدّى)" : ""}.`);
   }
   const insight = insights?.[0];
   if (insight) {

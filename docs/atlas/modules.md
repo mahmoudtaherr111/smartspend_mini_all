@@ -336,14 +336,14 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/brain/instructions.ts` | — | — | — | — |
 | `api/services/voice/brain/never-kept.ts` | — | — | — | — |
 | `api/services/voice/brain/profile-questions.ts` | `ai-insights`, `arabic-nlp`, `contracts`, `database` | — | `user_profiles` | `user_profiles` |
-| `api/services/voice/brain/snapshot.ts` | `ai-insights`, `ai-memory`, `database`, `finance-semantic-layer`, `platform` | — | `expenses`, `local_users`, `users` | — |
+| `api/services/voice/brain/snapshot.ts` | `ai-insights`, `ai-memory`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `platform` | — | `expenses`, `local_users`, `users` | — |
 | `api/services/voice/brain/spoken.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/action-fields.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/analyze.ts` | — | — | — | — |
 | `api/services/voice/brain/tools/app-actions.ts` | `database` | — | `user_wallets` | `ai_action_memory` |
 | `api/services/voice/brain/tools/app-help.ts` | `site-guide` | — | — | — |
 | `api/services/voice/brain/tools/calculate.ts` | — | — | — | — |
-| `api/services/voice/brain/tools/coach.ts` | `coaching`, `finance-semantic-layer`, `platform` | — | — | — |
+| `api/services/voice/brain/tools/coach.ts` | `classification`, `coaching`, `finance-semantic-layer`, `platform` | — | — | — |
 | `api/services/voice/brain/tools/market.ts` | `market-data` | — | — | — |
 | `api/services/voice/brain/tools/memory.ts` | `ai-insights`, `ai-memory`, `database`, `platform` | — | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` |
 | `api/services/voice/brain/tools/money-query.ts` | `classification`, `finance-semantic-layer`, `platform` | — | — | — |

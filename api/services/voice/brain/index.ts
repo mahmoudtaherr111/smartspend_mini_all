@@ -96,12 +96,22 @@ export function createCallBrain(options: BrainOptions): CallBrain {
   let explicitRequestBoundary = false;
   let receiptPending = false;
   let receiptDraftId: string | null = null;
+  /**
+   * A draft tool ran for the user's latest request. When it made no draft (it asked about an amount, or refused),
+   * nothing waits and nothing was written, yet a model sure of the outcome said «اتسجلت خلاص» in an evaluation: so
+   * until the next request the call's speech is checked as it is around a draft, and a completion claim is stopped.
+   */
+  let draftingThisRequest = false;
   const completionBlocked = () => {
     const waiting = drafts.latestPending();
-    return waiting ? waiting.kind !== "undo" : receiptPending && drafts.get(receiptDraftId ?? "")?.status !== "executed";
+    if (waiting) return waiting.kind !== "undo";
+    if (receiptPending) return drafts.get(receiptDraftId ?? "")?.status !== "executed";
+    return draftingThisRequest;
   };
   const completionNote = () => drafts.latestPending() ? DONE_CLAIM_NOTE
-    : "(ملاحظة من التطبيق: التنفيذ لسه ما اتأكدش إنه اكتمل. متقولش إنه اتحفظ. وضح إنك بتتأكد من النتيجة أو إن المحاولة ما اكتملتش، حسب رد الأداة.)";
+    : receiptPending
+      ? "(ملاحظة من التطبيق: التنفيذ لسه ما اتأكدش إنه اكتمل. متقولش إنه اتحفظ. وضح إنك بتتأكد من النتيجة أو إن المحاولة ما اكتملتش، حسب رد الأداة.)"
+      : "(ملاحظة من التطبيق: مفيش حاجة اتسجلت ولا فيه مسودة: الأداة رجعت سؤال أو رفض. متقولش إن حاجة اتسجلت؛ اسأل اللي الأداة طلبته.)";
   const incompletePreviews = new Set<string>();
 
   const context = (
@@ -219,6 +229,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       );
       try {
         if (call.name === "market") searches += 1;
+        if (call.name === "record_draft" || call.name === "change_draft") draftingThisRequest = true;
         if (call.name === "confirm") {
           receiptPending = true;
           receiptDraftId = typeof call.args.draft_id === "string" ? call.args.draft_id : drafts.latestPending()?.id ?? null;
@@ -249,6 +260,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     onUserRequest(_epoch, audio) {
       receiptPending = false;
       receiptDraftId = null;
+      draftingThisRequest = false;
       explicitRequestBoundary = true;
       failures.newRequest();
       claims.newRequest();
@@ -382,7 +394,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     },
 
     awaitingConfirmation: () => drafts.awaiting(),
-    verifySpeechBeforePlayback: () => drafts.awaiting() || receiptPending,
+    verifySpeechBeforePlayback: () => drafts.awaiting() || receiptPending || draftingThisRequest,
 
     summary: () => drafts.summary(),
 
@@ -400,6 +412,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       doneNotes: claims.snapshot(),
       receiptPending,
       receiptDraftId,
+      draftingThisRequest,
       forgotten: [...forgotten],
       analysis: { ...analysis },
       searches,
@@ -416,6 +429,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         doneNotes?: { notes?: number };
         receiptPending?: boolean;
         receiptDraftId?: string | null;
+        draftingThisRequest?: boolean;
         forgotten?: string[];
         analysis?: typeof analysis;
         searches?: number;
@@ -433,6 +447,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       claims.restore(saved.doneNotes);
       receiptPending = saved.receiptPending === true;
       receiptDraftId = saved.receiptDraftId ?? null;
+      draftingThisRequest = saved.draftingThisRequest === true;
       forgotten.splice(0, forgotten.length, ...(saved.forgotten ?? []));
       if (saved.analysis) Object.assign(analysis, saved.analysis);
       searches = saved.searches ?? 0;

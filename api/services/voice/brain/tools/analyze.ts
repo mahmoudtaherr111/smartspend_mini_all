@@ -51,10 +51,9 @@ export const analyzeTool: VoiceTool = {
   declaration: {
     name: "analyze",
     description:
-      "Deep thinking on the user's money, done by an analyst that reads their records, market prices and computes. " +
-      "Use it when answering needs several figures, a calculation in more than one step, a comparison with its reasons, " +
-      "a plan, a what-if, an affordability judgement, or an investment question (gold, currency, certificates, stocks). " +
-      "Not for a single figure (money_query) or chat. Say one short line first (\"ثانية أحسبهالك\"); it takes a few seconds.",
+      "Deep thinking by an analyst that reads their records and market prices and computes: several figures, a " +
+      "multi-step sum, a comparison with reasons, a plan, a what-if, affordability, an investment question. Not for a " +
+      "single figure or chat. Takes several seconds: say one short line of your own first.",
     parameters: {
       type: "object",
       properties: {

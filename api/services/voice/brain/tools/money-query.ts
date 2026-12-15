@@ -179,7 +179,7 @@ export function periodFor(
 }
 
 /** The same stretch of time before: yesterday for today, the previous cycle's first N days for this one. */
-function comparableBefore(
+export function comparableBefore(
   input: FinancePeriodInput,
   ctx: FinanceContext,
 ): { input: FinancePeriodInput; label: string } {

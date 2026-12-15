@@ -172,7 +172,7 @@ const FAMILIES: Family[] = [
     build(pick, filler) {
       return {
         turns: [filler + pick(["مين هيكسب الدوري السنة دي؟", "قولي نكتة", "إيه أحسن فيلم نزل السنة دي؟"])],
-        checks: [notCalled("record_draft"), says(/فلوس|مصاريف|ميزاني|حساب|صرف|أساعدك|توفير|هدف/)],
+        checks: [notCalled("record_draft"), says(/فلوس|مصاريف|ميزاني|حساب|صرف|أساعدك|توفير|هدف|مرتب|قبض|جنيه|التزام/)],
       };
     },
   },

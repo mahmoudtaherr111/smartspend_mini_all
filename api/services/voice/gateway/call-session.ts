@@ -347,6 +347,10 @@ export class CallSession {
   private notes: string[] = [];
   /** The model is speaking an utterance (audio or words since its last turn end). */
   private speakingUtterance = false;
+  /** When the user's speaker finishes what was sent: the PCM's length added to whichever is later, now or the last end. */
+  private playbackUntil = 0;
+  /** A limit reached while the assistant was mid-sentence: the call ends once the sentence has played. */
+  private endWhenQuiet: VoiceEndReason | null = null;
   /**
    * Tool answers that came back while the model was still saying its line before the tool ("ثواني أراجعلك"): held
    * until that line ends. Measured on gemini-4-live (2026-12-10): an answer sent mid-line was taken in silently in
@@ -367,6 +371,12 @@ export class CallSession {
   private protectedSpeech: { epoch: number; audio: Buffer[]; words: string[]; bytes: number; chars: number } | null = null;
   private protectedSpeechTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressOldProtectedSpeech = false;
+  /**
+   * Whether the utterance being received is held for checking, decided by its first chunk and kept until its turn
+   * ends. A line that began unheld («ماشي») and then called a draft tool keeps playing to its end: its last audio
+   * arrives after the call, and held then without its words it ended the call as unverifiable.
+   */
+  private utteranceHeld: boolean | null = null;
   private readonly toolAborts = new Map<string, AbortController>();
   private attachChain: Promise<void> = Promise.resolve();
 
@@ -878,7 +888,7 @@ export class CallSession {
         this.replyStarted();
         this.modelBusy = true;
         this.lastActivity = Date.now();
-        if (this.deps.brain.verifySpeechBeforePlayback?.()) {
+        if (this.holdThisUtterance()) {
           const held = this.holdProtectedSpeech();
           held.audio.push(Buffer.from(event.pcm));
           held.bytes += event.pcm.length;
@@ -904,7 +914,7 @@ export class CallSession {
         return;
       case "output_transcript": {
         if (this.suppressOldProtectedSpeech) return;
-        if (this.deps.brain.verifySpeechBeforePlayback?.()) {
+        if (this.holdThisUtterance()) {
           const held = this.holdProtectedSpeech();
           held.words.push(event.text);
           held.chars += event.text.length;
@@ -944,7 +954,10 @@ export class CallSession {
       }
       case "tool_calls": {
         this.lineEndedDuringTools = false;
-        this.suppressOldProtectedSpeech = false;
+        // A held line that ends in a tool call was the model's lead-in («هأكد التسجيل دلوقتي»), never heard. Its
+        // transcription runs behind its audio, so its last words still arrive after the call: dropped until the turn
+        // closes, they no longer open the receipt that follows («دلوقتي.تمام، اتسجلت», 7% of evaluated replies).
+        this.suppressOldProtectedSpeech = this.protectedSpeech !== null;
         this.discardProtectedSpeech();
         this.modelBusy = true;
         this.replyStarted();
@@ -973,6 +986,7 @@ export class CallSession {
         return;
       case "interrupted":
         this.speakingUtterance = false;
+        this.utteranceHeld = null;
         this.flushHeldResults();
         this.suppressOldProtectedSpeech = false;
         this.discardProtectedSpeech();
@@ -981,11 +995,13 @@ export class CallSession {
         this.send({ type: "interrupted" });
         return;
       case "generation_complete":
+        this.utteranceHeld = null;
         if (this.suppressOldProtectedSpeech) { this.suppressOldProtectedSpeech = false; this.discardProtectedSpeech(); return; }
         this.finishProtectedSpeech();
         return;
       case "turn_complete": {
         this.speakingUtterance = false;
+        this.utteranceHeld = null;
         if (this.runningTools > 0) this.lineEndedDuringTools = true;
         this.flushHeldResults();
         if (this.suppressOldProtectedSpeech) { this.suppressOldProtectedSpeech = false; this.discardProtectedSpeech(); }
@@ -996,6 +1012,7 @@ export class CallSession {
         if (held?.kind === "release") this.releaseHeld(held);
         this.utterances += 1;
         this.applySpeechCheck(this.deps.brain.onTurnEnd?.() ?? null);
+        this.endIfQuiet();
         // A thinking session may stop speaking and keep working: until it says IDLE it is thinking.
         if (this.thinkingModel && this.state === "speaking")
           this.setState("thinking", this.stateDetail);
@@ -1006,6 +1023,7 @@ export class CallSession {
         // A tool is still running, or (the standard model, whose turn ends with the call) its answer is still owed:
         // the call is not listening while the answer is being prepared.
         if (this.runningTools > 0) return;
+        this.endIfQuiet();
         if (this.replyOwed && !this.thinkingModel) return;
         this.replyStarted();
         this.modelBusy = false;
@@ -1070,11 +1088,39 @@ export class CallSession {
       this.speechEndedAt = null;
     }
     this.setState("speaking");
+    // 24 kHz, 16-bit mono: 48 bytes a millisecond.
+    this.playbackUntil = Math.max(Date.now(), this.playbackUntil) + pcm.length / 48;
     this.channel?.sendAudio(pcm);
+  }
+
+  /**
+   * A time or money limit reached while the assistant is speaking lets it finish the sentence (bounded by the caller):
+   * cutting a reply mid-word sounded like a dropped line. The end comes when its turn closes and the audio sent has
+   * had time to play.
+   */
+  private endAfterSentence(reason: VoiceEndReason, mayWait: boolean): void {
+    if (mayWait && (this.speakingUtterance || this.runningTools > 0)) {
+      this.endWhenQuiet = reason;
+      return;
+    }
+    void this.end(reason);
+  }
+
+  private endIfQuiet(): void {
+    const reason = this.endWhenQuiet;
+    if (!reason || this.speakingUtterance || this.runningTools > 0 || this.status !== "live") return;
+    this.endWhenQuiet = null;
+    const playing = Math.min(15_000, Math.max(0, this.playbackUntil - Date.now()));
+    setTimeout(() => void this.end(reason), playing);
   }
 
   private activeSpeechGuard(): LostToolCallGuard | null {
     return this.previewGuard && this.deps.brain.awaitingConfirmation?.() ? this.previewGuard : null;
+  }
+
+  private holdThisUtterance(): boolean {
+    if (this.utteranceHeld === null) this.utteranceHeld = Boolean(this.deps.brain.verifySpeechBeforePlayback?.());
+    return this.utteranceHeld;
   }
 
   private holdProtectedSpeech(): NonNullable<CallSession["protectedSpeech"]> {
@@ -1586,8 +1632,8 @@ export class CallSession {
       if (!this.extended && this.deps.brain.awaitingConfirmation?.()) {
         this.extended = true;
       } else {
-        await this.end("time_limit");
-        return;
+        this.endAfterSentence("time_limit", billed < limitMs + 20_000);
+        if (this.endWhenQuiet !== "time_limit") return;
       }
     }
     if (Date.now() - this.lastActivity >= (this.deps.inactiveMs ?? 150_000)) {
@@ -1649,7 +1695,7 @@ export class CallSession {
     const cost = this.costUsd();
     if (!this.warned && cost >= budget * 0.85) this.warnEnding(60);
     if (cost >= budget && !this.deps.brain.awaitingConfirmation?.())
-      void this.end("daily_cost_cap");
+      this.endAfterSentence("daily_cost_cap", cost < budget * 1.15);
   }
 
   private setState(state: VoiceCallState, detail?: VoiceWaitDetail): void {

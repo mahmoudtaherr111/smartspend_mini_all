@@ -14,6 +14,7 @@ import type { ToolRunOutcome } from "../../gateway/call-session";
 import type { Draft } from "../drafts";
 import type { FactUnit } from "../facts";
 import { spellAmount } from "../spoken";
+import { canonicalCategoryId } from "../../../../lib/category-registry";
 import { num, str, type ToolContext } from "./types";
 
 type Fact = { label: string; value: number; unit?: FactUnit; exact?: boolean };
@@ -50,6 +51,26 @@ export const COACH_FIELDS_SCHEMA = {
 const STATUS: Record<string, string> = { paid: "اتدفع", partial: "اتدفع جزء", due: "لسه", overdue: "فات ميعاده", unconfirmed: "مش معروف اتدفع ولا لأ" };
 
 /** money_query commitments: what is due, what may come in, and what is free until the next payday. */
+/**
+ * The budget a spoken category names («ميزانية الأكل»), among the user's own, so «قلل ميزانية الأكل لألف وخمسمية» is one
+ * tool call: on gemini-4-live at MINIMAL, reading the budgets first and then drafting was often left at the read (the
+ * model asked «أنزّلها؟» with no draft behind it). Words and budgets meet on the category registry's id.
+ */
+async function budgetByCategory(
+  ctx: ToolContext,
+  words: string | undefined,
+): Promise<{ id: number; title: string } | { refuse: string } | undefined> {
+  if (!words) return undefined;
+  const want = canonicalCategoryId(words);
+  const budgets = await ctx.app.listBudgets(ctx.identity).catch(() => []);
+  const same = budgets.filter((budget) =>
+    canonicalCategoryId(budget.category ?? budget.title) === want || canonicalCategoryId(budget.title) === want);
+  if (same.length === 1) return { id: same[0].id, title: same[0].title };
+  if (!same.length)
+    return { refuse: `مفيش ميزانية للبند ده. الموجود: ${budgets.map((b) => b.title).join("، ") || "ولا ميزانية"}. لو عايز يعمل واحدة جديدة استخدم budget_create.` };
+  return { refuse: `فيه أكتر من ميزانية للبند ده: ${same.map((b) => `${b.title} (budget_id ${b.id})`).join("، ")}. اسأله أنهي واحدة.` };
+}
+
 export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promise<ToolRunOutcome> {
   const user = { userId: ctx.identity.userId, userType: ctx.identity.userType };
   const cash = await position(user, ctx.now());
@@ -266,13 +287,15 @@ export async function coachDraft(action: string, fields: Record<string, unknown>
       return { payload: { op: "reminder_set", stepId, at: instant.toISOString() }, title: "تذكير جوه التطبيق", lines: [{ label: str(fields.title, 200) ?? "الخطوة", detail: at.replace("T", " الساعة ") }] };
     }
     case "budget_update": {
-      const budgetId = num(fields.budget_id);
-      if (!budgetId) return { refuse: "أنهي ميزانية؟ هاتها من money_query budgets (budget_id)." };
+      const byCategory = num(fields.budget_id) === undefined ? await budgetByCategory(ctx, str(fields.category, 60)) : undefined;
+      if (byCategory && "refuse" in byCategory) return byCategory;
+      const budgetId = num(fields.budget_id) ?? byCategory?.id;
+      if (!budgetId) return { refuse: "أنهي ميزانية؟ ابعت category بكلام المستخدم، أو budget_id من money_query budgets." };
       const limit = knownAmount(ctx, fields.limit);
       if (limit === "unknown") return { refuse: "الحد الجديد لازم يكون رقم قاله المستخدم." };
       const status = fields.paused === true ? "paused" as const : fields.paused === false ? "active" as const : undefined;
       if (limit === null && !status) return { refuse: "عايز تغير الحد ولا توقفها ولا ترجعها؟" };
-      const name = str(fields.title, 120) ?? "الميزانية";
+      const name = str(fields.title, 120) ?? (byCategory ? `ميزانية ${byCategory.title.replace(/^ميزانية\s+/, "")}` : "الميزانية");
       return {
         payload: { op: "budget_update", budgetId, ...(limit !== null ? { monthlyLimit: limit } : {}), ...(status ? { status } : {}) },
         title: status === "paused" ? "إيقاف ميزانية" : status === "active" ? "تشغيل ميزانية تاني" : "تعديل حد الميزانية",
