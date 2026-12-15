@@ -26,9 +26,13 @@ export function estimateFixedTokens(instruction: string, tools: ToolDeclaration[
   return Math.round(instruction.length / 4.12 + toolChars / 3.44);
 }
 
-export function compressionFor(instruction: string, tools: ToolDeclaration[]): { triggerTokens: number; targetTokens: number } {
+export function compressionFor(
+  instruction: string,
+  tools: ToolDeclaration[],
+  room: { trigger: number; target: number } = CONVERSATION_ROOM,
+): { triggerTokens: number; targetTokens: number } {
   const fixed = estimateFixedTokens(instruction, tools);
-  return { triggerTokens: fixed + CONVERSATION_ROOM.trigger, targetTokens: fixed + CONVERSATION_ROOM.target };
+  return { triggerTokens: fixed + room.trigger, targetTokens: fixed + room.target };
 }
 
 export interface ContextStats {
@@ -79,6 +83,11 @@ export class ContextMeter {
 
   get renewals(): number {
     return this.stats.renewals;
+  }
+
+  /** Responses whose context shrank against the one before (the provider's window dropped old turns, or a renewal). */
+  get drops(): number {
+    return this.stats.drops;
   }
 
   snapshot(): ContextStats {

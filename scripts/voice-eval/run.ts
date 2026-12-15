@@ -61,6 +61,8 @@ interface Arm {
   analysis: "off" | "low" | "medium" | "high";
   /** Renew the provider session with the conversation as text (decision 0075). */
   renewal?: { audioTokens: number; promptTokens?: number };
+  /** A smaller sliding window for the conversation (tokens above the fixed text). */
+  room?: { trigger: number; target: number };
 }
 
 /**
@@ -79,6 +81,9 @@ function parseArms(spec: string): Arm[] {
       // Spoken (`--audio`) it renews on earlier audio alone, as `voice_context_renewal_audio_tokens` does in production.
       if (raw === "v3-renew")
         return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, renewal: AUDIO ? { audioTokens: 1_500 } : { audioTokens: 1_500, promptTokens: 7_000 } };
+      // The provider's own sliding window kept small: old turns leave the context in the same session.
+      if (raw === "v3-window")
+        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, room: { trigger: 4_500, target: 2_500 } };
       if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
@@ -293,7 +298,7 @@ async function main(): Promise<void> {
     const audioChunks: Array<{ at: number; ms: number }> = [];
     const toolEnds: number[] = [];
     const incidents: string[] = [];
-    let final: { costUsd?: number; tokens?: unknown } = {};
+    let final: { costUsd?: number; tokens?: unknown; metrics?: { context?: { responses?: number; drops?: number; renewals?: number; maxPrompt?: number } } } = {};
     let toolLog: ToolTrace[] = [];
     const inner = brainModule.createCallBrain({ app });
     const brain = {
@@ -360,6 +365,7 @@ async function main(): Promise<void> {
         costBudgetUsd: null,
         client: "web",
         ...(arm.renewal ? { contextRenewal: arm.renewal } : {}),
+        ...(arm.room ? { contextRoom: arm.room } : {}),
       },
       {
         createEngine: () => {
@@ -597,6 +603,15 @@ async function main(): Promise<void> {
       },
       costUsd: Number(final.costUsd ?? 0),
       tokens: final.tokens ?? null,
+      // How many model responses re-read the context, and how often it shrank (the window or a renewal).
+      context: final.metrics?.context
+        ? {
+            responses: final.metrics.context.responses ?? 0,
+            drops: final.metrics.context.drops ?? 0,
+            renewals: final.metrics.context.renewals ?? 0,
+            maxPrompt: final.metrics.context.maxPrompt ?? 0,
+          }
+        : null,
       providerErrors,
       mutations: (await import("./corpus")).financialMutationDiff(
         beforeFinancial,

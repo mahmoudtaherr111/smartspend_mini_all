@@ -75,6 +75,8 @@ export interface CallOptions {
    * such as the evaluation, this many tokens in all), carrying the conversation as text (decision 0075). Absent: never.
    */
   contextRenewal?: { audioTokens: number; promptTokens?: number };
+  /** Room for the conversation in the provider's sliding window, above the fixed text; absent: CONVERSATION_ROOM. */
+  contextRoom?: { trigger: number; target: number };
 }
 
 /** The app's end of the call, whatever socket carries it. */
@@ -315,6 +317,13 @@ export class CallSession {
   /** What each model response re-read, and when old audio has piled up enough to renew the session. */
   private context = new ContextMeter();
   private renewalRunning = false;
+  /**
+   * With a small conversation room (`contextRoom`), the provider drops old turns, audio and all; their words then go
+   * back into the instruction as text, about a twelfth of the price of the audio they replace, so the thread survives.
+   */
+  private windowTrimmed = false;
+  /** Model turns since the words were last written into the instruction (small window only). */
+  private turnsSinceWords = 0;
   /** After a renewal that could not open a session, the next try waits a minute. */
   private renewalRetryAt = 0;
   private toolCalls = 0;
@@ -581,7 +590,7 @@ export class CallSession {
           languageCode: this.options.languageCode,
           vocabulary: this.options.vocabulary,
           silenceMs: this.options.silenceMs,
-          compression: compressionFor(instruction, tools),
+          compression: compressionFor(instruction, tools, this.options.contextRoom),
           resumptionHandle: handle ?? undefined,
           history,
         });
@@ -830,6 +839,15 @@ export class CallSession {
   }
 
   /** The call's words so far, as history for a fresh session: the latest lines, within a size the context can carry. */
+  /** The call's words so far as text, for an instruction whose session dropped their audio. */
+  private earlierWords(): string {
+    const lines = this.historyForNewSession({ lines: 20, chars: 3_000 })
+      .map((line) => `${line.role === "user" ? "المستخدم" : "سمارت"}: ${line.text}`);
+    return lines.length
+      ? `\n\nEARLIER IN THIS CALL, as words (the audio of the older turns is gone):\n${lines.join("\n")}`
+      : "";
+  }
+
   private historyForNewSession(limits = { lines: 16, chars: 6_000 }): Array<{
     role: "user" | "model";
     text: string;
@@ -1011,6 +1029,13 @@ export class CallSession {
         );
         if (held?.kind === "release") this.releaseHeld(held);
         this.utterances += 1;
+        // Google's window trims a little at a time, so no single response shrinks enough to notice: with a small
+        // window the words go into the instruction every second reply instead of waiting for a drop.
+        if (this.options.contextRoom && ++this.turnsSinceWords >= 2) {
+          this.turnsSinceWords = 0;
+          this.windowTrimmed = true;
+          void this.refreshContext();
+        }
         this.applySpeechCheck(this.deps.brain.onTurnEnd?.() ?? null);
         this.endIfQuiet();
         // A thinking session may stop speaking and keep working: until it says IDLE it is thinking.
@@ -1037,8 +1062,13 @@ export class CallSession {
         );
         void this.maybeRenew();
         return;
-      case "usage":
+      case "usage": {
+        const dropsBefore = this.context.drops;
         this.context.add(event.usage);
+        if (this.options.contextRoom && this.context.drops > dropsBefore) {
+          this.windowTrimmed = true;
+          void this.refreshContext();
+        }
         // The response's counts often arrive just after its turn ended: the quiet moment may already be here.
         void this.maybeRenew();
         addUsage(this.usage, event.usage);
@@ -1048,6 +1078,7 @@ export class CallSession {
         );
         this.checkCostBudget();
         return;
+      }
       case "resumption":
         this.handle = event.handle;
         return;
@@ -1302,8 +1333,12 @@ export class CallSession {
     if (!engine?.updateContext || !this.deps.brain.refreshInstruction) return;
     try {
       const fresh = await this.deps.brain.refreshInstruction(this.identity, this.options);
-      // A renewed session holds the call's earlier figures in its instruction (no tool answers): keep them there.
-      const instruction = fresh && this.context.renewals > 0 ? fresh + (this.deps.brain.callSoFar?.(fresh) ?? "") : fresh;
+      // A renewed session holds the call's earlier figures in its instruction (no tool answers): keep them there. A
+      // trimmed window also gets the words of the turns it dropped.
+      const carry = this.context.renewals > 0 || this.windowTrimmed;
+      const instruction = fresh && carry
+        ? fresh + (this.deps.brain.callSoFar?.(fresh) ?? "") + (this.windowTrimmed ? this.earlierWords() : "")
+        : fresh;
       if (instruction && engine === this.engine && this.status === "live") engine.updateContext({ systemInstruction: instruction });
     } catch (error) {
       log.warn({ event: "voice.context_refresh_failed", callId: this.callId, err: error }, "Call facts not refreshed");

@@ -620,8 +620,8 @@
         "api/services/voice/engine/gemini-live.ts": "ff1beec0a223",
         "api/services/voice/engine/types.ts": "cee0f7063a36",
         "api/services/voice/gateway/admission.ts": "97b3e2812a17",
-        "api/services/voice/gateway/call-session.ts": "78ea001d0aef",
-        "api/services/voice/gateway/context-window.ts": "927efd39fd46",
+        "api/services/voice/gateway/call-session.ts": "35dce2d09f54",
+        "api/services/voice/gateway/context-window.ts": "4f51c8077363",
         "api/services/voice/gateway/index.ts": "2d45c67b2469",
         "api/services/voice/gateway/lost-call-guard.ts": "dd8703b81580",
         "api/services/voice/gateway/persistence.ts": "2e117ae166ad",
@@ -634,9 +634,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-15 65b9d400",
-      "arabic": "e0e4af136342",
-      "arabicChecked": "2026-12-15 65b9d400"
+      "checked": "2026-12-15 04db1196",
+      "arabic": "a593dd71e74e",
+      "arabicChecked": "2026-12-15 04db1196"
     },
     "web-app": {
       "files": {

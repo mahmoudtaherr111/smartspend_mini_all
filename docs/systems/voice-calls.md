@@ -361,6 +361,14 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   with the last 12 lines as history and the figures read so far, with their refs (`api/services/voice/brain/call-so-far.ts`),
   added to the instruction, and moves the call to it only while nothing is in flight and no draft waits for a yes.
   The old session closes after the swap; the app is not told. A failed open waits a minute before the next try.
+- **A smaller window** (the call option `contextRoom`, used by the evaluation's `v3-window` arm, not yet a setting): the
+  conversation room of the provider's sliding window (`compressionFor` in `api/services/voice/gateway/context-window.ts`)
+  is set smaller, so Google drops old turns, audio and all, inside the same session, which keeps the recent turns' tool
+  calls the model learns from. Every second reply the instruction is refreshed with the figures read so far and the
+  call's last words as text (`CallSession#earlierWords`), so the thread survives at the text price: Google trims a little
+  at a time, so waiting for a response whose context shrank (`ContextMeter#drops`) never fired. Measured spoken with a
+  room of 2,500 tokens: about 44% cheaper per turn, but a draft's answer left the window before the user's yes, so the
+  arm now keeps 4,500 down to 2,500.
 
 ### After the call
 `api/services/voice/post-call.ts#summarizeCall` runs as soon as a call ends, on the server that ran it

@@ -43,6 +43,8 @@ export interface TurnTrace {
 
 export interface CallTrace {
   turns: TurnTrace[];
+  /** Model responses that re-read the context, and how often it shrank; absent in old traces. */
+  context?: { responses: number; drops: number; renewals: number; maxPrompt: number } | null;
   incidents: string[];
   /** Rows the call wrote, read from the database after it ended. */
   writes: {
