@@ -186,7 +186,12 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 ## Switches and the first start
 - `capture_enabled` is on unless the admin sets it to `false`; the platforms and the beta list narrow it.
   `capture.status` takes the phone's platform (`android`, `ios`), so a phone whose platform the admin left out of
-  `capture_platforms` is told capture is closed instead of meeting a refusal when it connects. A refusal the server
+  `capture_platforms` is told capture is closed instead of meeting a refusal when it connects. Each phone keeps its
+  non-secret `installationId` in the Keychain (`CaptureInstallationIdStore` in `capture_controller.dart`) as well as
+  the app's preferences file, so deleting and reinstalling the app on the same iPhone reuses its existing `capture_devices` row
+  instead of minting a duplicate and hitting the device cap (while `SessionController` still clears session and device
+  tokens on a fresh install). The admin simulator (`SIMULATOR_INSTALLATION_ID` in `api/lib/capture/devices.ts`) is
+  excluded from both the active device count and `listCaptureDevices`. A refusal the server
   explains (a plan's device limit, `FORBIDDEN`) is shown in its own words, with a way to the devices screen, on the
   capture card and in the iPhone setup; reconnecting on an iPhone resumes the shortcuts the person picked, or ends at
   "done" when one already runs.

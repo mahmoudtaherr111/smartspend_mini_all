@@ -849,5 +849,33 @@ void iPhoneShortcutTests() {
         expect(find.text('رسايلك مكتوب فيها أنهي كلمة؟'), findsNothing);
       },
     );
+
+    testWidgets(
+      'reuses the Keychain installation id after reinstalling the app wipes preferences',
+      (tester) async {
+        _phoneScreen(tester);
+        final api = _iPhoneApi();
+        final app = TestApp(token: 'session-token', api: api);
+        _iPhone(app);
+        app.bankCapture.setup = null;
+        // Simulates deleting and reinstalling the IPA: preferences.json is empty, Keychain kept the installation id.
+        app.captureInstallationIds.installationId =
+            'persisted-iphone-install-001';
+        await app.pump(tester);
+        await _openMore(tester);
+        await tester.tap(find.byKey(const ValueKey('ios-bank-start')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('موافق، يلا'));
+        await tester.pumpAndSettle();
+
+        final register = api.lastInput('capture.registerDevice')! as Map;
+        expect(register['installationId'], 'persisted-iphone-install-001');
+        expect(
+          app.preferences.preferences.captureInstallationId,
+          'persisted-iphone-install-001',
+        );
+      },
+    );
   });
 }

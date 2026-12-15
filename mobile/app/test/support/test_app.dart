@@ -20,6 +20,7 @@ import 'package:smartspend_app/src/core/session_store.dart';
 import 'package:smartspend_app/src/features/auth/google_identity.dart';
 import 'package:smartspend_app/src/features/auth/human_check.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
+import 'package:smartspend_app/src/features/capture/capture_controller.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
@@ -357,6 +358,9 @@ final class TestApp {
   /// The phone's own choices, such as the interface language, as bootstrap() reads them before the first frame.
   final preferences = MemoryPreferencesStore();
 
+  /// Persistent capture installation id (Keychain on iOS), surviving app reinstalls.
+  final captureInstallationIds = MemoryCaptureInstallationIdStore();
+
   /// Whether the phone has a network; send false to cut it, true to bring it back.
   final connection = StreamController<bool>.broadcast();
   final FakeApi api;
@@ -392,6 +396,9 @@ final class TestApp {
           lockStoreProvider.overrideWithValue(lockStore),
           deviceLockProvider.overrideWithValue(deviceLock),
           preferencesStoreProvider.overrideWithValue(preferences),
+          captureInstallationIdStoreProvider.overrideWithValue(
+            captureInstallationIds,
+          ),
           initialPreferencesProvider.overrideWithValue(preferences.preferences),
           // The store plugin has no host in tests; on iOS it fails as soon as the app starts listening.
           storePurchasesProvider.overrideWithValue(const NoStorePurchases()),

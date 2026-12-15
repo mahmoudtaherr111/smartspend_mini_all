@@ -3,12 +3,74 @@ import 'dart:math';
 
 import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import 'capture_api.dart';
+
+/// Persists this phone's non-secret capture installation id in the device Keychain / Keystore so deleting and
+/// reinstalling the app on the same iPhone reuses the existing `capture_devices` row instead of creating duplicates
+/// and hitting the plan's device limit. Never stores credentials; `SessionController` still clears session and device
+/// tokens on a fresh install.
+abstract interface class CaptureInstallationIdStore {
+  Future<String?> read();
+  Future<void> write(String id);
+}
+
+class SecureCaptureInstallationIdStore implements CaptureInstallationIdStore {
+  SecureCaptureInstallationIdStore([FlutterSecureStorage? storage])
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
+
+  static const _key = 'smartspend.capture.installation_id';
+  static final _valid = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read() async {
+    try {
+      final value = await _storage.read(key: _key);
+      return value != null && _valid.hasMatch(value) ? value : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> write(String id) async {
+    try {
+      await _storage.write(key: _key, value: id);
+    } on Object {
+      // Best-effort: `preferences.json` still holds the id for this install.
+    }
+  }
+}
+
+/// For tests.
+class MemoryCaptureInstallationIdStore implements CaptureInstallationIdStore {
+  MemoryCaptureInstallationIdStore([this.installationId]);
+
+  String? installationId;
+
+  @override
+  Future<String?> read() async => installationId;
+
+  @override
+  Future<void> write(String id) async => installationId = id;
+}
+
+final captureInstallationIdStoreProvider = Provider<CaptureInstallationIdStore>(
+  (ref) => SecureCaptureInstallationIdStore(),
+);
 
 final captureApiProvider = Provider<CaptureApi>((ref) {
   ref.watch(sessionProvider);
@@ -128,8 +190,10 @@ class CaptureConnector {
   /// Whether [device] is this phone's own registration.
   Future<bool> isThisPhone(CaptureDeviceRow device) async {
     final preferences = await _ref.read(preferencesStoreProvider).read();
-    return device.installationId.isNotEmpty &&
-        device.installationId == preferences.captureInstallationId;
+    final id =
+        preferences.captureInstallationId ??
+        await _ref.read(captureInstallationIdStoreProvider).read();
+    return device.installationId.isNotEmpty && device.installationId == id;
   }
 
   /// Revokes [device]; when it is this phone, the native side also forgets its token and queue.
@@ -162,14 +226,24 @@ class CaptureConnector {
 
   Future<String> _installationId() async {
     final store = _ref.read(preferencesStoreProvider);
+    final persistent = _ref.read(captureInstallationIdStoreProvider);
     final preferences = await store.read();
     final existing = preferences.captureInstallationId;
-    if (existing != null) return existing;
+    if (existing != null) {
+      await persistent.write(existing);
+      return existing;
+    }
+    final persisted = await persistent.read();
+    if (persisted != null) {
+      await store.write(preferences.copyWith(captureInstallationId: persisted));
+      return persisted;
+    }
     final random = Random.secure();
     final id = [
       for (var i = 0; i < 16; i++)
         random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ].join();
+    await persistent.write(id);
     await store.write(preferences.copyWith(captureInstallationId: id));
     return id;
   }

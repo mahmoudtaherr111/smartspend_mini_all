@@ -30,6 +30,8 @@ export interface CaptureDevice extends CaptureOwner {
 
 /** Active installations one user may have at a time when the caller gives no plan limit. */
 export const CAPTURE_DEVICES_MAX = 5;
+/** Internal admin-console simulator installation id: never counts against a user's real phone limit or phone list. */
+export const SIMULATOR_INSTALLATION_ID = "admin-message-simulator";
 const CACHE_SECONDS = 300;
 const cacheKey = (hash: string) => `capdev:${hash}`;
 
@@ -69,8 +71,11 @@ export async function registerCaptureDevice(
     .where(and(mine, eq(captureDevices.installationId, input.installationId)))
     .limit(1);
 
-  if (!existing) {
-    const [{ active }] = await db.select({ active: count() }).from(captureDevices).where(and(mine, isNull(captureDevices.revokedAt)));
+  if (input.installationId !== SIMULATOR_INSTALLATION_ID && (!existing || existing.revokedAt !== null)) {
+    const [{ active }] = await db
+      .select({ active: count() })
+      .from(captureDevices)
+      .where(and(mine, isNull(captureDevices.revokedAt), ne(captureDevices.installationId, SIMULATOR_INSTALLATION_ID)));
     // 0 means no limit (a plan number, contracts/plan-features.ts).
     if (maxDevices > 0 && active >= maxDevices) {
       throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لأقصى عدد أجهزة في باقتك (${maxDevices}). شيل جهاز قديم الأول.` });
@@ -143,7 +148,13 @@ export async function listCaptureDevices(owner: CaptureOwner) {
       revokedAt: captureDevices.revokedAt,
     })
     .from(captureDevices)
-    .where(and(eq(captureDevices.userId, owner.userId), eq(captureDevices.userType, owner.userType)))
+    .where(
+      and(
+        eq(captureDevices.userId, owner.userId),
+        eq(captureDevices.userType, owner.userType),
+        ne(captureDevices.installationId, SIMULATOR_INSTALLATION_ID),
+      ),
+    )
     .orderBy(captureDevices.createdAt);
 }
 

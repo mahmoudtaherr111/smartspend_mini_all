@@ -9,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { captureAiJobs, captureEvents, captureSignals, expenses } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf, setCaptureConsent } from "./consent";
-import { registerCaptureDevice, type CaptureOwner } from "./devices";
+import { registerCaptureDevice, SIMULATOR_INSTALLATION_ID, type CaptureOwner } from "./devices";
 import { drainCaptureModel } from "./ai-queue";
 import { ingestSignals, type SignalReading } from "./intake";
 
@@ -21,12 +21,10 @@ export interface SimulateInput {
   app?: string | null;
 }
 
-const SIMULATOR_INSTALLATION = "admin-message-simulator";
-
 export async function simulateCaptureMessage(owner: CaptureOwner, input: SimulateInput) {
   const db = getDb();
   // The simulator is a device of the admin's own, beside any real phone, outside the plan's phone limit.
-  const { deviceId } = await registerCaptureDevice(owner, { platform: "android", installationId: SIMULATOR_INSTALLATION, label: "محاكي لوحة الإدارة" }, 0);
+  const { deviceId } = await registerCaptureDevice(owner, { platform: "android", installationId: SIMULATOR_INSTALLATION_ID, label: "محاكي لوحة الإدارة" }, 0);
   const consent = await captureConsentsOf(owner, undefined, CAPTURE_CONSENT_TEXT_VERSION);
   if (!consent.capture) await setCaptureConsent(owner, "capture", true, CAPTURE_CONSENT_TEXT_VERSION);
   if (!consent.aiReading) await setCaptureConsent(owner, "ai_reading", true, CAPTURE_CONSENT_TEXT_VERSION);

@@ -200,7 +200,7 @@
         "api/lib/capture/care.ts": "8f1ea50119d2",
         "api/lib/capture/catalog.ts": "aad25dba1a88",
         "api/lib/capture/consent.ts": "208ada0119ba",
-        "api/lib/capture/devices.ts": "caff87cd0199",
+        "api/lib/capture/devices.ts": "c9f61d8bb373",
         "api/lib/capture/events.ts": "8936d6b8d3b9",
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
@@ -220,16 +220,16 @@
         "api/lib/capture/schema-state.ts": "f35686735395",
         "api/lib/capture/seed-sources.ts": "693b8813dd6c",
         "api/lib/capture/seed-subscriptions.ts": "9d02d53d9ac8",
-        "api/lib/capture/simulator.ts": "12f6211f1f47",
+        "api/lib/capture/simulator.ts": "5fbcb8ab5681",
         "api/lib/capture/vault.ts": "fae7d2695222",
         "api/lib/capture/wallet-choice.ts": "753222d385fb",
         "api/lib/capture/wallet-links.ts": "6ccffb1b7fbf",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-14 31a8a917",
-      "arabic": "a6ba4260ab51",
-      "arabicChecked": "2026-12-14 31a8a917"
+      "checked": "2026-12-15 34c38c51",
+      "arabic": "7d8ec7f43c5b",
+      "arabicChecked": "2026-12-15 34c38c51"
     },
     "billing": {
       "files": {
