@@ -18,18 +18,18 @@ const log = createLogger("voice-analyst");
 
 /** Steps, time and output per level: the caller waits on the line, so each level has a hard deadline. */
 export const LEVEL_BUDGET: Record<AnalystLevel, { steps: number; ms: number; maxOutputTokens: number }> = {
-  low: { steps: 4, ms: 6_000, maxOutputTokens: 1_200 },
-  medium: { steps: 6, ms: 10_000, maxOutputTokens: 2_000 },
-  high: { steps: 9, ms: 16_000, maxOutputTokens: 3_000 },
+  low: { steps: 4, ms: 8_000, maxOutputTokens: 1_200 },
+  medium: { steps: 5, ms: 15_000, maxOutputTokens: 1_800 },
+  high: { steps: 7, ms: 20_000, maxOutputTokens: 2_500 },
 };
 
 const ORDER: AnalystLevel[] = ["low", "medium", "high"];
 
 /**
- * The time kept for the answer itself: once less than this is left, the next step is the last, without tools, so a
+ * The time kept for the answer itself: once at most this much is left, the next step is the last, without tools, so a
  * slow read never leaves the model no time to write what it found.
  */
-export const ANSWER_RESERVE_MS = 4_000;
+export const ANSWER_RESERVE_MS = 5_000;
 
 /** Said when the analysis could not finish: the call answers from what was read, and never talks about the timing. */
 export const PARTIAL_SAY =
@@ -47,9 +47,9 @@ assistant is on a live call with the user and handed you one question that needs
 user; you read their data with the tools, compute, and return one answer the voice will say.
 
 Method:
-- Read every figure that bears on the question with money_query (one question per call; several calls are fine), and
-  look up market prices or rates with market when the question involves gold, currencies, certificates or the stock
-  market. Never use a figure you did not read or compute.
+- Use any fresh KNOWN FACTS given below directly by their ref (e.g. f2) without re-querying them. Call every
+  independent money_query / market / memory read you still need in parallel in a single step. Never use a figure you
+  did not read or compute.
 - Do every sum, difference, average, projection, "how many months", per-day figure or conversion with calculate, with
   the refs of the facts you read. Never do arithmetic yourself.
 - Projections use today's price or the user's recent months (say which); never predict prices.
@@ -127,8 +127,20 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   const deadline = AbortSignal.timeout(budget.ms);
   const signal = AbortSignal.any([ctx.signal, deadline]);
   const toolMap = new Map(input.tools.map((tool) => [tool.declaration.name, tool]));
+  const knownFacts = ctx.ledger
+    .all()
+    .filter((fact) => !fact.stale && fact.source !== "draft")
+    .slice(-16)
+    .map((fact) => `- [${fact.ref}] ${fact.label}: ${fact.value} ${fact.unit}`)
+    .join("\n");
   const turns: AnalystTurn[] = [
-    { role: "user", text: `Today in Cairo: ${ctx.now().toISOString().slice(0, 10)}.\nQUESTION: ${input.question}` },
+    {
+      role: "user",
+      text:
+        `Today in Cairo: ${ctx.now().toISOString().slice(0, 10)}.\n` +
+        (knownFacts ? `KNOWN FACTS:\n${knownFacts}\n` : "") +
+        `QUESTION: ${input.question}`,
+    },
   ];
   const tier = ctx.identity.plan === "pro" || ctx.identity.plan === "ultra" ? ctx.identity.plan : "free";
   let costUsd = 0;
@@ -141,13 +153,14 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   try {
     for (; steps < budget.steps; steps++) {
       // The last step must answer: the step count is spent, or only the answer's reserve of time is left.
-      const last = steps === budget.steps - 1 || (steps > 0 && budget.ms - (Date.now() - startedAt) < ANSWER_RESERVE_MS);
+      const last = steps === budget.steps - 1 || (steps > 0 && budget.ms - (Date.now() - startedAt) <= ANSWER_RESERVE_MS);
+      const stepLevel: AnalystLevel = last ? (input.level === "high" ? "medium" : "low") : input.level;
       const answer = await analystProviderStep({
         system: ANALYST_SYSTEM,
         turns,
         // No tools on the last step, so the model writes its JSON with what it has.
         tools: last ? [] : input.tools.map((tool) => tool.declaration),
-        level: input.level,
+        level: stepLevel,
         signal,
         maxOutputTokens: budget.maxOutputTokens,
         pinned: model ? { provider, model } : undefined,

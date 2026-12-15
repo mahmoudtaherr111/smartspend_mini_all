@@ -326,7 +326,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/analyst/gemini.ts` | `ai-providers`, `contracts`, `platform` | `gemini` | — | — |
 | `api/services/voice/analyst/index.ts` | `ai-providers`, `platform` | — | — | — |
 | `api/services/voice/analyst/providers.ts` | `ai-providers` | `anthropic` | — | — |
-| `api/services/voice/app-calls.ts` | `contracts`, `database`, `finance-semantic-layer`, `ledger` | — | `expenses`, `local_users`, `pending_clarifications`, `users` | `pending_clarifications` |
+| `api/services/voice/app-calls.ts` | `ai-providers`, `contracts`, `database`, `finance-semantic-layer`, `ledger` | — | `expenses`, `local_users`, `pending_clarifications`, `users` | `pending_clarifications` |
 | `api/services/voice/brain/claims.ts` | — | — | — | — |
 | `api/services/voice/brain/drafts.ts` | — | — | — | — |
 | `api/services/voice/brain/facts.ts` | — | — | — | — |

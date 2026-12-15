@@ -73,7 +73,7 @@ export async function loadCallSnapshot(
   identity: CallIdentity,
   ledger: FactLedger,
   now = new Date(),
-  options: { refs?: boolean } = {},
+  options: { refs?: boolean; preserveBatch?: boolean } = {},
 ): Promise<CallSnapshot> {
   // The coach call computes from facts by ref ("[f2]"); the standard call has no calculator and must not read refs aloud.
   const tag = (fact: { ref: string }) => (options.refs ? ` [${fact.ref}]` : "");
@@ -105,49 +105,62 @@ export async function loadCallSnapshot(
   const lines: string[] = [`النهارده ${weekday} ${todayKey} بتوقيت القاهرة.`];
   if (firstName) lines.push(`اسم المستخدم: ${firstName}.${title ? ` اللقب المناسب: ${title}.` : ""}`);
 
-  ledger.nextBatch();
+  const batch = options.preserveBatch ? Math.max(0, ledger.currentBatch() - 1) : ledger.nextBatch();
+  const addSnap = (fact: Parameters<FactLedger["add"]>[0]) => ledger.add({ ...fact, batch });
   if (today) {
-    const fact = ledger.add({ id: "snapshot_today", label: "مصروف النهارده", value: today.totalExpense, source: "snapshot" });
+    const fact = addSnap({ id: "snapshot_today", label: "مصروف النهارده", value: today.totalExpense, source: "snapshot", exact: true });
     lines.push(`مصروف النهارده المسجّل: ${fact.say}${tag(fact)} (${today.expenseCount} عملية).`);
   }
   if (cycle) {
-    const fact = ledger.add({ id: "snapshot_cycle", label: "مصروف الدورة", value: cycle.totalExpense, source: "snapshot" });
+    const fact = addSnap({ id: "snapshot_cycle", label: "مصروف الدورة", value: cycle.totalExpense, source: "snapshot", exact: true });
     const daysLeft = Math.max(0, cycle.period.daysTotal - cycle.period.daysElapsed);
-    const left = ledger.add({
+    const left = addSnap({
       id: "snapshot_days_left", label: cycle.period.isSalaryCycle ? "أيام فاضلة على المرتب" : "أيام فاضلة على آخر الشهر",
       value: daysLeft, unit: "days", source: "snapshot", say: spellDays(daysLeft),
     });
     lines.push(
       cycle.period.isSalaryCycle
-        ? `المصروف من يوم المرتب (${cycle.period.salaryDay}): ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على المرتب الجاي.`
+        ? `المصروف في الدورة دي (من يوم المرتب ${cycle.period.salaryDay}، مش من أول الشهر): ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على المرتب الجاي.`
         : `مصروف الشهر ده: ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على آخر الشهر.`,
     );
     if (cycle.totalExpense > 0 && cycle.period.daysElapsed > 0) {
-      const average = ledger.add({ id: "snapshot_daily_average", label: "متوسط المصروف في اليوم", value: cycle.dailyAverageExpense, source: "snapshot" });
+      const average = addSnap({ id: "snapshot_daily_average", label: "متوسط المصروف في اليوم", value: cycle.dailyAverageExpense, source: "snapshot" });
       lines.push(`متوسط المصروف في اليوم من أول الفترة: ${average.say}${tag(average)}.`);
     }
     const biggest = (top?.items ?? []).filter((item) => item.amount > 0);
     if (biggest.length) {
       const named = biggest.map((item, index) => {
         const name = arabicDisplayName(canonicalCategoryId(item.name)) || item.name;
-        const fact = ledger.add({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: item.amount, source: "snapshot" });
+        const fact = addSnap({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: item.amount, source: "snapshot" });
         return `${name} ${fact.say}${tag(fact)}`;
       });
       lines.push(`أكبر بنود الصرف في الفترة: ${named.join("، ")}${top?.partial ? " (محسوب من جزء من العمليات)" : ""}.`);
     }
     if (earlier && earlier.transactionCount > 0) {
-      const then = ledger.add({ id: "snapshot_before", label: `المصروف في ${before.label}`, value: earlier.totalExpense, source: "snapshot" });
+      const then = addSnap({ id: "snapshot_before", label: `المصروف في ${before.label}`, value: earlier.totalExpense, source: "snapshot" });
       // The difference too: asked "more than last month?", the model worked it out in its head and was off.
       const gap = cycle.totalExpense - earlier.totalExpense;
-      const diff = ledger.add({ id: "snapshot_before_gap", label: "فرق المصروف عن الفترة اللي قبلها", value: Math.abs(gap), source: "snapshot" });
+      const diff = addSnap({ id: "snapshot_before_gap", label: "فرق المصروف عن الفترة اللي قبلها", value: Math.abs(gap), source: "snapshot" });
       lines.push(
         `للمقارنة، ${before.label}: ${then.say}${tag(then)}؛ يعني ${gap > 0 ? "أكتر" : gap < 0 ? "أقل" : "زي"} الفترة دي ${gap === 0 ? "" : `بـ ${diff.say}${tag(diff)}`}.`.replace(/\s+\./, "."),
       );
     }
     if (cycle.totalIncome > 0) {
-      const income = ledger.add({ id: "snapshot_cycle_income", label: "دخل الدورة", value: cycle.totalIncome, source: "snapshot" });
-      lines.push(`الدخل المسجّل في نفس الفترة: ${income.say}${tag(income)}.`);
+      const income = addSnap({ id: "snapshot_cycle_income", label: "دخل الدورة", value: cycle.totalIncome, source: "snapshot", exact: true });
+      lines.push(`الدخل المسجّل في العمليات خلال الفترة: ${income.say}${tag(income)}.`);
     }
+  }
+  const statedIncome = profileSnapshot?.monthlyIncome ?? 0;
+  if (statedIncome > 0 && Math.abs(statedIncome - (cycle?.totalIncome ?? 0)) >= 1) {
+    const profileInc = addSnap({
+      id: "snapshot_profile_income",
+      label: "المرتب الشهري المتوقع في البروفايل",
+      value: statedIncome,
+      source: "snapshot",
+      metric: "income",
+      exact: true,
+    });
+    lines.push(`المرتب المتوقع في البروفايل (غير العمليات المسجلة): ${profileInc.say}${tag(profileInc)}.`);
   }
   if (lastDay && lastDay !== todayKey) {
     lines.push(`آخر مصروف متسجل كان ${spellRelativeDay(lastDay, todayKey)}؛ ممكن يكون فيه صرف ماتسجلش.`);
@@ -163,7 +176,7 @@ export async function loadCallSnapshot(
   const insight = insights?.[0];
   if (insight) {
     for (const fact of insight.facts ?? []) {
-      if (typeof fact.value === "number") ledger.add({ id: `insight_${fact.id}`, label: fact.label, value: fact.value, source: "snapshot" });
+      if (typeof fact.value === "number") addSnap({ id: `insight_${fact.id}`, label: fact.label, value: fact.value, source: "snapshot" });
     }
     lines.push(`ملاحظة تستاهل تتقال لو جت مناسبة: ${insight.title}.`);
   }

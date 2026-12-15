@@ -32,6 +32,7 @@ type ToolPlan = Record<string, { ms: number; outcome: ToolRunOutcome }>;
 function brainFor(
   tools: ToolPlan,
   cardNote = "(ملاحظة من التطبيق: المستخدم أكد من الشاشة.)",
+  onAssistantWords?: CallBrain["onAssistantWords"],
 ): CallBrain {
   return {
     async prepare() {
@@ -49,6 +50,7 @@ function brainFor(
     replyNudge: () => "[answer now]",
     writes: (name) => name === "confirm",
     forgotten: () => ["مرتبه بينزل يوم 25"],
+    ...(onAssistantWords ? { onAssistantWords } : {}),
     async runTool(call) {
       const plan = tools[call.name];
       await delay(plan.ms);
@@ -83,17 +85,19 @@ describe("a call's turns", () => {
   let server: Server;
   let url: string;
   let tools: ToolPlan = {};
+  let assistantSpeechCheck: CallBrain["onAssistantWords"] | undefined;
   const tickets = new Map<string, TicketPayload>();
   const saved = new Map<string, Array<{ role: string; text: string }>>();
   const states = new Map<string, StoredCall>();
 
   beforeEach(async () => {
     incidents.length = 0;
+    assistantSpeechCheck = undefined;
     fake = await FakeGeminiLive.start();
     const sessionDeps = (): CallSessionDeps => ({
       createEngine: () =>
         new GeminiLiveEngine({ apiKeys: ["test-key"], url: fake.url }),
-      brain: brainFor(tools),
+      brain: brainFor(tools, undefined, (...args) => assistantSpeechCheck?.(...args) ?? null),
       persistence,
       saveState: async (callId, state) => {
         states.set(callId, JSON.parse(JSON.stringify(state)));
@@ -354,6 +358,76 @@ describe("a call's turns", () => {
     live.sendToolCall([{ id: "w1", name: "confirm" }]);
     const update = await live.waitFor((m) => Boolean((m as { contextUpdate?: unknown }).contextUpdate));
     expect(JSON.stringify(update)).toContain("[fresh facts]");
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("refreshes CALL FACTS before notifying the model when the user confirms a draft from the screen card", async () => {
+    const { app, live } = await startCall();
+    live.sendAudio(Buffer.from([1]));
+    live.sendTurnComplete();
+    await until(() => stateLog(app).at(-1) === "listening");
+    app.send({ type: "confirm", draftId: "dr_card1234" });
+    const update = await live.waitFor((m) => Boolean((m as { contextUpdate?: unknown }).contextUpdate));
+    expect(JSON.stringify(update)).toContain("[fresh facts]");
+    await live.waitFor((m) => (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("أكد من الشاشة"));
+    const updateIdx = live.received.findIndex((m) => Boolean((m as { contextUpdate?: unknown }).contextUpdate));
+    const noteIdx = live.received.findIndex((m) =>
+      (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("أكد من الشاشة"),
+    );
+    expect(updateIdx).toBeGreaterThanOrEqual(0);
+    expect(updateIdx).toBeLessThan(noteIdx);
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("clears INTERRUPT scheduling after the first parallel tool result so a second tool never cuts it off", async () => {
+    tools = {
+      fast_read: { ms: 20, outcome: { response: { ok: true, value: 1 } } },
+      slow_read: { ms: 90, outcome: { response: { ok: true, value: 2 } } },
+    };
+    const { app, live } = await startCall();
+    app.send({ type: "text", text: "راجع الاتنين" });
+    live.sendToolCall([
+      { id: "t1", name: "fast_read" },
+      { id: "t2", name: "slow_read" },
+    ]);
+    // Model finishes its pre-tool turn while both tools are still running.
+    live.sendTurnComplete();
+    const first = await live.waitFor((m) => Boolean(m.toolResponse?.functionResponses.some((r) => r.id === "t1")));
+    const second = await live.waitFor((m) => Boolean(m.toolResponse?.functionResponses.some((r) => r.id === "t2")));
+    expect(first.toolResponse?.functionResponses[0].response).toMatchObject({ scheduling: "INTERRUPT" });
+    expect(second.toolResponse?.functionResponses[0].response).toMatchObject({ scheduling: "WHEN_IDLE" });
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("caps interrupting spoken-number corrections at one per user request to prevent self-interruption loops", async () => {
+    assistantSpeechCheck = (text) =>
+      text.includes("180")
+        ? { note: "الرقم الصح 100 مش 180", incident: { spoken: 180, actual: 100 } }
+        : null;
+    const { app, live } = await startCall();
+    app.send({ type: "text", text: "صرفت كام النهارده" });
+    live.sendOutputTranscript("مصروف النهارده 180 جنيه");
+    await live.waitFor((m) => (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("الرقم الصح 100"));
+    // A second mismatch inside the same user request records the incident but does not interrupt a second time.
+    live.sendOutputTranscript("معلش هو 180 جنيه");
+    await until(() => incidents.filter((k) => k === "spoken_number_mismatch").length === 2);
+    await delay(30);
+    const correctionsBeforeNewTurn = live.received.filter((m) =>
+      (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("الرقم الصح 100"),
+    );
+    expect(correctionsBeforeNewTurn).toHaveLength(1);
+    // Once a new user request starts, a correction note is allowed again.
+    app.send({ type: "text", text: "تأكد تاني" });
+    live.sendOutputTranscript("لسه 180 جنيه");
+    await until(
+      () =>
+        live.received.filter((m) =>
+          (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("الرقم الصح 100"),
+        ).length === 2,
+    );
     app.send({ type: "end" });
     await app.waitFor("ended");
   });

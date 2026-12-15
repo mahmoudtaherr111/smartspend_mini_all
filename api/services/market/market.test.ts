@@ -359,4 +359,13 @@ describe("budget, quotas and switches", () => {
     await getMarketQuote({ kind: "gold" }, ctx());
     expect(await getMarketQuote({ kind: "egx", symbol: "EGX70" }, ctx({ identity: { userId: 55, userType: "oauth" } }))).toMatchObject({ ok: false, reason: "quota" });
   });
+
+  it("fails fast on a project-level zero grounding quota instead of trying every fallback model", async () => {
+    gemini.queue.push(
+      { status: 429, body: { error: { code: 429, message: "You exceeded your current quota, please check your plan and billing details." } } },
+      groundedReply(goldJson()),
+    );
+    expect(await getMarketQuote({ kind: "egx", symbol: "EGX30" }, ctx())).toMatchObject({ ok: false, reason: "search_unavailable" });
+    expect(gemini.calls).toHaveLength(1);
+  });
 });

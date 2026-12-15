@@ -160,11 +160,10 @@ class VoiceCallController extends Notifier<VoiceCallState>
       _capabilities = null;
     }
     final capabilities = _capabilities;
-    if (capabilities != null && !capabilities.echoCancellation) {
-      _detector = SpeechDetector(
-        const SpeechDetectorOptions.withoutEchoCancellation(),
-      );
-    }
+    final initialRoute = launch.startOnSpeaker
+        ? CallAudioRoute.speaker
+        : CallAudioRoute.earpiece;
+    _detector = SpeechDetector(_detectorOptionsFor(initialRoute));
     if (capabilities != null) {
       state = state.copyWith(
         canChooseRoute: capabilities.canChooseRoute,
@@ -221,6 +220,17 @@ class VoiceCallController extends Notifier<VoiceCallState>
 
   String? _pendingAudioIssue;
 
+  SpeechDetectorOptions _detectorOptionsFor(CallAudioRoute route) {
+    final capabilities = _capabilities;
+    if (capabilities != null && !capabilities.echoCancellation) {
+      return const SpeechDetectorOptions.withoutEchoCancellation();
+    }
+    if (route == CallAudioRoute.speaker) {
+      return const SpeechDetectorOptions.speaker();
+    }
+    return const SpeechDetectorOptions();
+  }
+
   // What the phone's audio did in this call, sent to the server so a silent call can be explained (counts only).
   int _statMicFrames = 0;
   int _statSentChunks = 0;
@@ -229,9 +239,12 @@ class VoiceCallController extends Notifier<VoiceCallState>
   int _statDropped = 0;
   int _statPlayErrors = 0;
   int _statSpeechStarts = 0;
+  int _statSpeechEnds = 0;
+  int _statInterrupted = 0;
   bool _statStartDone = false;
   bool _statStartFailed = false;
   Timer? _statsTimer;
+  Timer? _periodicStatsTimer;
 
   Map<String, Object> _audioStats(String at) => {
     'at': at,
@@ -242,6 +255,8 @@ class VoiceCallController extends Notifier<VoiceCallState>
     'micFrames': _statMicFrames,
     'sentChunks': _statSentChunks,
     'speechStarts': _statSpeechStarts,
+    'speechEnds': _statSpeechEnds,
+    'interrupted': _statInterrupted,
     'voiceChunks': _statVoiceChunks,
     'played': _statPlayed,
     'dropped': _statDropped,
@@ -273,6 +288,10 @@ class VoiceCallController extends Notifier<VoiceCallState>
       const Duration(seconds: 10),
       () => _sendAudioStats('early'),
     );
+    _periodicStatsTimer ??= Timer.periodic(
+      const Duration(seconds: 180),
+      (_) => _sendAudioStats('periodic'),
+    );
     _clockTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (state.isLive) {
         state = state.copyWith(durationSeconds: state.durationSeconds + 1);
@@ -289,6 +308,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
       case VoiceCardMessage():
         _upsertCard(message.card);
       case VoiceInterrupted():
+        _statInterrupted++;
         unawaited(_audio.flushPlayback().catchError((Object _) {}));
         _assistantAudioActive = false;
         _openAssistantCaption = false;
@@ -513,6 +533,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
         _statMicFrames++;
         _onFrame(event.pcm16);
       case RouteChangedEvent():
+        _detector.updateOptions(_detectorOptionsFor(event.route));
         state = state.copyWith(
           route: event.route,
           availableRoutes: event.available,
@@ -603,6 +624,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
   }
 
   void _onSpeechEnd() {
+    _statSpeechEnds++;
     _connection?.sendText(VoiceClientMessages.speechEnd());
     state = state.copyWith(
       userSpeaking: false,
@@ -754,6 +776,8 @@ class VoiceCallController extends Notifier<VoiceCallState>
     _clockTimer = null;
     _statsTimer?.cancel();
     _statsTimer = null;
+    _periodicStatsTimer?.cancel();
+    _periodicStatsTimer = null;
     _statMicFrames = 0;
     _statSentChunks = 0;
     _statVoiceChunks = 0;
@@ -761,6 +785,8 @@ class VoiceCallController extends Notifier<VoiceCallState>
     _statDropped = 0;
     _statPlayErrors = 0;
     _statSpeechStarts = 0;
+    _statSpeechEnds = 0;
+    _statInterrupted = 0;
     _statStartDone = false;
     _statStartFailed = false;
     _deferredStateTimer?.cancel();

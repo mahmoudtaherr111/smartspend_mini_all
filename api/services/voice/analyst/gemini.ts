@@ -62,7 +62,7 @@ export class AnalystModelError extends Error {
 }
 
 /** One model gets this long per step; a model that hangs (Google under load) gives way to the next. */
-const ATTEMPT_MS = 5_000;
+const ATTEMPT_MS = 7_500;
 
 async function callOnce(
   model: string,

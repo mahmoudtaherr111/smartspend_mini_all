@@ -149,4 +149,21 @@ describe("runAnalysis", () => {
     expect((steps.seen.at(-1) as { tools: unknown[] }).tools).toEqual([]);
     expect(result.outcome.response).toMatchObject({ ok: true });
   });
+
+  it("pre-seeds fresh ledger facts into the analyst prompt and excludes stale or draft facts", async () => {
+    const ctx = context();
+    ctx.ledger.nextBatch();
+    ctx.ledger.add({ id: "old", label: "مصروف قديم", value: 111, source: "snapshot", stale: true });
+    ctx.ledger.add({ id: "draft", label: "مسودة", value: 222, source: "draft" });
+    const fresh = ctx.ledger.add({ id: "cycle", label: "مصروف الدورة", value: 8824.5, source: "snapshot" });
+    steps.answers.push({
+      parts: [{ text: '{"say":"مصروف الدورة 8824.5 جنيه."}' }],
+    });
+    const result = await runAnalysis({ question: "صرفي كام؟", level: "medium", tools: [readFood] }, ctx);
+    expect(result.outcome.response).toMatchObject({ ok: true });
+    const firstTurn = JSON.stringify(steps.seen[0]);
+    expect(firstTurn).toContain(`[${fresh.ref}] مصروف الدورة: 8824.5 EGP`);
+    expect(firstTurn).not.toContain("مصروف قديم");
+    expect(firstTurn).not.toContain("مسودة");
+  });
 });

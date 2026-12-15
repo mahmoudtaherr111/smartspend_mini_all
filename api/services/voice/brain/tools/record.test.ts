@@ -553,6 +553,54 @@ describe("confirm", () => {
     expect(ctx.ledger.onlyStale(320, false)).toBe(true);
   });
 
+  it("auto-carries an unanswered in-call clarification so dates like yesterday survive when the model omits clarification_id", async () => {
+    const calls: string[] = [];
+    const { ctx, app, clock } = context(twoItems);
+    ctx.pendingClarification = { current: null };
+    app.parseExpense = vi.fn(async (_id, text: string) => {
+      calls.push(text);
+      if (calls.length === 1) {
+        return {
+          decision: "clarify" as const,
+          items: [],
+          clarificationQuestion: "صرفتهم في إيه؟",
+          clarificationId: 54,
+          costUsd: 0.0031,
+        };
+      }
+      return {
+        decision: "review" as const,
+        items: [{ amount: 100, type: "expense", category: "أكل وشرب", subCategory: "سناكس", date: "2026-12-14" }],
+        classificationLogId: 204,
+        costUsd: 0.003,
+      };
+    });
+    ctx.drafts.heardUser("صرفت امبارح مية جنيه");
+    const first = await recordDraftTool.run({ words: "صرفت امبارح 100 جنيه" }, ctx);
+    expect(first.response).toMatchObject({ ok: false, needs: "clarification", clarification_id: 54 });
+    expect(first.costUsd).toBeCloseTo(0.0031, 6);
+    clock.now += 15_000;
+    ctx.drafts.heardUser("جبت بيهم آيس كريم بـ مية جنيه");
+    const second = await recordDraftTool.run({ words: "جبت بيهم آيس كريم بـ مية جنيه" }, ctx);
+    expect(second.response).toMatchObject({ ok: true });
+    expect(second.costUsd).toBeCloseTo(0.003, 6);
+    expect(calls[1]).toBe("صرفت امبارح 100 جنيه (جبت بيهم آيس كريم بـ مية جنيه)");
+    expect(ctx.pendingClarification.current).toBeNull();
+  });
+
+  it("does not carry an in-call clarification across an explicit topic switch", async () => {
+    const calls: string[] = [];
+    const { ctx, app, clock } = context(twoItems);
+    ctx.pendingClarification = { current: { id: 54, words: "صرفت امبارح 100 جنيه", at: clock.now } };
+    app.parseExpense = vi.fn(async (_id, text: string) => {
+      calls.push(text);
+      return { decision: "review" as const, items: [{ amount: 50, type: "expense", category: "مواصلات" }] };
+    });
+    ctx.drafts.heardUser("لا سيبك، دفعت خمسين مواصلات");
+    await recordDraftTool.run({ words: "لا سيبك، دفعت 50 مواصلات" }, ctx);
+    expect(calls[0]).toBe("لا سيبك، دفعت 50 مواصلات");
+  });
+
   it("offers no undo when nothing was recorded in this call", async () => {
     const { ctx } = context(twoItems);
     expect(

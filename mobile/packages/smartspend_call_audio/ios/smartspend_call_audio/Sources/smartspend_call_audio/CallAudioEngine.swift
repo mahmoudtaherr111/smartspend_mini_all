@@ -36,6 +36,9 @@ final class CallAudioEngine {
   private static let frameSamples = 320
   private static let outputRate = 24_000.0
   private static let maxCushionWait = 0.15
+  /// Wait briefly after the last scheduled buffer finishes before reporting playback drained, so a short network gap
+  /// mid-sentence does not drop the speech detector out of barge-in protection and let speaker echo cut the reply off.
+  private static let drainGraceSeconds = 0.25
 
   private let emit: (CallAudioEvent) -> Void
   private let muted = Flag()
@@ -66,6 +69,7 @@ final class CallAudioEngine {
   private var playing = false
   private var carry: UInt8?
   private var cushionTimer: Timer?
+  private var drainTimer: Timer?
 
   init(emit: @escaping (CallAudioEvent) -> Void) {
     self.emit = emit
@@ -108,6 +112,8 @@ final class CallAudioEngine {
     observers.removeAll()
     cushionTimer?.invalidate()
     cushionTimer = nil
+    drainTimer?.invalidate()
+    drainTimer = nil
     teardownEngine()
     generation += 1
     scheduled = 0
@@ -227,6 +233,8 @@ final class CallAudioEngine {
         scheduled = 0
         queuedFrames = 0
         playing = false
+        drainTimer?.invalidate()
+        drainTimer = nil
       } else if let engine, !engine.isRunning {
         try engine.start()
       }
@@ -280,6 +288,8 @@ final class CallAudioEngine {
 
   func play(_ data: Data) {
     guard running, let player, let config else { return }
+    drainTimer?.invalidate()
+    drainTimer = nil
     var bytes = [UInt8]()
     bytes.reserveCapacity(data.count + 1)
     if let held = carry { bytes.append(held) }
@@ -325,6 +335,8 @@ final class CallAudioEngine {
     generation += 1
     cushionTimer?.invalidate()
     cushionTimer = nil
+    drainTimer?.invalidate()
+    drainTimer = nil
     player?.stop()
     scheduled = 0
     queuedFrames = 0
@@ -348,7 +360,13 @@ final class CallAudioEngine {
       queuedFrames = 0
       playing = false
       player?.pause()
-      emit(PlaybackDrainedEvent())
+      drainTimer?.invalidate()
+      drainTimer = Timer.scheduledTimer(withTimeInterval: CallAudioEngine.drainGraceSeconds, repeats: false) {
+        [weak self] _ in
+        guard let self, self.running, self.generation == played, self.scheduled == 0 else { return }
+        self.drainTimer = nil
+        self.emit(PlaybackDrainedEvent())
+      }
     }
   }
 

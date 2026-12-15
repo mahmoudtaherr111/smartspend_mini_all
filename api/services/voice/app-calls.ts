@@ -14,6 +14,7 @@ import type { AppRouter } from "../../router";
 import type { CallIdentity } from "./gateway/call-session";
 import type { BudgetStatus, DebtStanding, InstallmentStanding, ParseOutcome, SeasonSpending, VoiceAppCalls } from "./brain/tools/types";
 import { SEASON_IDS, type SeasonId } from "../../lib/seasons";
+import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
 
@@ -49,6 +50,23 @@ export function createVoiceAppCalls(router: {
         inputChannel: "voice",
         ...(scope ? { businessMode: true } : {}),
       });
+      const trace = result.trace;
+      let costUsd: number | undefined;
+      if (trace?.model && trace.totalTokens > 0) {
+        const completionTokens = Math.max(0, trace.totalTokens - trace.inputTokens);
+        const rates = (await ratesFor(trace.provider || "gemini", trace.model).catch(() => null))
+          ?? (() => {
+            const pub = PUBLISHED_RATES[trace.model] ?? PUBLISHED_RATES["gemini-3.5-flash-lite"];
+            return pub ? { input: pub.input, output: pub.output, cached: pub.cached ?? pub.input, source: "published" as const } : null;
+          })();
+        if (rates) {
+          costUsd = costAtRates(rates, {
+            promptTokens: trace.inputTokens,
+            completionTokens,
+            cachedTokens: trace.cachedTokens,
+          });
+        }
+      }
       return {
         decision: result.decision,
         // The same fields the expense form saves (contracts/expense-save.ts): a refund keeps its direction, a
@@ -66,8 +84,10 @@ export function createVoiceAppCalls(router: {
         })),
         clarificationQuestion: result.clarificationQuestion,
         noticeOnly: result.noticeOnly,
+        ...(result.restateSentence ? { restateSentence: true } : {}),
         clarificationId: result.clarificationId,
         classificationLogId: result.classificationLogId,
+        ...(costUsd && costUsd > 0 ? { costUsd } : {}),
       };
     },
 

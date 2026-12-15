@@ -21,6 +21,12 @@ describe("compressionFor", () => {
     // A shorter instruction is a smaller window, not more room for old audio.
     expect(short.triggerTokens).toBeLessThan(long.triggerTokens);
   });
+
+  it("accounts for denser Arabic script when sizing the fixed instruction", () => {
+    const latin = estimateFixedTokens("a".repeat(2_600), []);
+    const arabic = estimateFixedTokens("م".repeat(2_600), []);
+    expect(arabic).toBeGreaterThan(latin * 1.4);
+  });
 });
 
 describe("ContextMeter", () => {

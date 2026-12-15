@@ -178,6 +178,30 @@ describe("SpokenNumberValidator", () => {
     expect(validator.addAssistantWords("خمسين مواصلات وسبعين فطار، يعني مية وعشرين. أسجلهم؟")).toMatchObject({ spoken: 120 });
   });
 
+  it("records a stale metric figure as stale instead of a wrong number when all facts went stale", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    ledger.add({ id: "snapshot_cycle", label: "مصروف الدورة", value: 8700, source: "snapshot" });
+    ledger.add({ id: "snapshot_cycle_income", label: "دخل الدورة", value: 12000, source: "snapshot" });
+    ledger.markRecordsChanged();
+    const validator = new SpokenNumberValidator(ledger);
+    expect(validator.addAssistantWords("مصروفك في الدورة تمن آلاف وسبعمية جنيه ودخلك اتناشر ألف.")).toMatchObject({
+      spoken: 8700,
+      intended: null,
+      stale: true,
+    });
+  });
+
+  it("never suggests a single drafted item as the correction for a spending total", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    ledger.add({ id: "dr_1_0", label: "سناكس", value: 100, source: "draft", exact: true });
+    const validator = new SpokenNumberValidator(ledger);
+    const mismatch = validator.addAssistantWords("مصروف النهارده وصل مية وتمانين جنيه لحد دلوقتي.");
+    expect(mismatch).toMatchObject({ spoken: 180, intended: null });
+    expect(validator.shouldCorrect(mismatch!)).toBe(false);
+  });
+
   it("corrects at most once a turn and three times a call", () => {
     const { validator } = setup([["مصروف النهارده", 320]]);
     const first = validator.addAssistantWords("خمسمية وعشرين جنيه النهارده ثم ")!;

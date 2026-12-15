@@ -172,7 +172,15 @@ export class SpokenNumberValidator {
         this.ledger.allowsClaim(number.value, number.approximate, number.metric, number.recordsOnly)
       ) {
         // Recorded, not corrected: the figure was right when read, and the model was told the records changed.
-        if (this.ledger.onlyStale(number.value, number.approximate)) found ??= { spoken: number.value, intended: null, stale: true };
+        if (this.ledger.onlyStale(number.value, number.approximate, number.metric)) {
+          found ??= { spoken: number.value, intended: null, stale: true };
+        }
+        continue;
+      }
+      // When all facts of this metric went stale (e.g. a bank SMS or write just moved the ledger), record a stale
+      // number instead of inventing a mismatch against an unrelated batch.
+      if (!number.recordsOnly && this.ledger.onlyStale(number.value, number.approximate, number.metric)) {
+        found ??= { spoken: number.value, intended: null, stale: true };
         continue;
       }
       found ??= {
@@ -193,6 +201,8 @@ export class SpokenNumberValidator {
     let bestRatio = Infinity;
     for (const fact of this.ledger.latestBatch()) {
       if (recordsOnly && !isRecordedMoneyFact(fact)) continue;
+      // A single drafted item (source "draft") is never the intended truth for a spending/income/balance/budget total.
+      if (metric && fact.source === "draft") continue;
       if (fact.value <= 0 || fact.unit !== "EGP") continue;
       if (fact.stale || (metric && fact.metric !== undefined && fact.metric !== metric)) continue;
       const ratio = Math.max(spoken, fact.value) / Math.min(spoken, fact.value);

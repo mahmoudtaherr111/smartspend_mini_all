@@ -35,7 +35,26 @@ final class SpeechDetectorOptions {
     this.offsetDb = 8,
     this.minSpeechDbfs = -44,
     this.minBargeInDbfs = -36,
+    this.echoHoldFrames = 20,
   });
+
+  /// For loudspeaker output with echo cancellation: speaker-to-mic leakage is stronger than on earpiece or headphones,
+  /// so interrupting requires a clearer, slightly longer voice and echo protection holds briefly after playback drains.
+  const SpeechDetectorOptions.speaker()
+    : preRollFrames = 15,
+      tailFrames = 10,
+      shortHangoverFrames = 23,
+      longHangoverFrames = 35,
+      shortUtteranceFrames = 60,
+      floorWindowFrames = 150,
+      onsetDb = 10,
+      onsetFrames = 3,
+      playbackOnsetDb = 22,
+      playbackOnsetFrames = 7,
+      offsetDb = 8,
+      minSpeechDbfs = -44,
+      minBargeInDbfs = -31,
+      echoHoldFrames = 20;
 
   /// For a phone without echo cancellation: the assistant's voice leaks into the microphone louder, so interrupting
   /// it takes a louder, longer voice.
@@ -52,7 +71,8 @@ final class SpeechDetectorOptions {
       playbackOnsetFrames = 8,
       offsetDb = 8,
       minSpeechDbfs = -44,
-      minBargeInDbfs = -30;
+      minBargeInDbfs = -30,
+      echoHoldFrames = 25;
 
   final int preRollFrames;
   final int tailFrames;
@@ -67,6 +87,9 @@ final class SpeechDetectorOptions {
   final double offsetDb;
   final double minSpeechDbfs;
   final double minBargeInDbfs;
+
+  /// Frames after assistant playback drains to keep barge-in protection active while room echo decays.
+  final int echoHoldFrames;
 }
 
 /// What one frame changed.
@@ -98,9 +121,16 @@ double frameDbfs(Int16List frame) {
 enum _Phase { idle, speech, pause }
 
 class SpeechDetector {
-  SpeechDetector([this.options = const SpeechDetectorOptions()]);
+  SpeechDetector([this._options = const SpeechDetectorOptions()]);
 
-  final SpeechDetectorOptions options;
+  SpeechDetectorOptions _options;
+
+  SpeechDetectorOptions get options => _options;
+
+  /// Updates thresholds when the audio route changes (speaker vs headset) without resetting the noise floor.
+  void updateOptions(SpeechDetectorOptions next) {
+    _options = next;
+  }
 
   _Phase _phase = _Phase.idle;
   final List<Int16List> _preRoll = [];
@@ -109,6 +139,7 @@ class SpeechDetector {
   int _onsetCount = 0;
   int _speechFrames = 0;
   int _silentFrames = 0;
+  int _echoHoldLeft = 0;
   double _lastDb = _silentDbfs;
 
   bool get speaking => _phase != _Phase.idle;
@@ -139,20 +170,26 @@ class SpeechDetector {
   /// One 20 ms frame of 16 kHz audio. [assistantSpeaking] raises the bar for starting to speak, so the assistant's
   /// voice from the speaker does not count as the user interrupting it.
   DetectorStep push(Int16List frame, {bool assistantSpeaking = false}) {
-    final o = options;
+    final o = _options;
     final db = frameDbfs(frame);
     _lastDb = db;
     // The floor is judged on what came before this frame, so a loud first frame of speech cannot raise it.
     final floor = _energies.isNotEmpty ? noiseFloorDb : db;
     _remember(db);
+    if (assistantSpeaking) {
+      _echoHoldLeft = o.echoHoldFrames;
+    } else if (_echoHoldLeft > 0) {
+      _echoHoldLeft -= 1;
+    }
+    final guardEcho = assistantSpeaking || _echoHoldLeft > 0;
     final onset = math.max(floor + o.onsetDb, o.minSpeechDbfs);
     final bargeIn = math.max(floor + o.playbackOnsetDb, o.minBargeInDbfs);
     final offset = math.max(floor + o.offsetDb, o.minSpeechDbfs);
 
     if (_phase == _Phase.idle) {
       _keepPreRoll(frame);
-      final threshold = assistantSpeaking ? bargeIn : onset;
-      final needed = assistantSpeaking ? o.playbackOnsetFrames : o.onsetFrames;
+      final threshold = guardEcho ? bargeIn : onset;
+      final needed = guardEcho ? o.playbackOnsetFrames : o.onsetFrames;
       _onsetCount = db >= threshold ? _onsetCount + 1 : 0;
       if (_onsetCount >= needed) {
         _phase = _Phase.speech;
@@ -201,6 +238,7 @@ class SpeechDetector {
     _speechFrames = 0;
     _silentFrames = 0;
     _onsetCount = 0;
+    _echoHoldLeft = 0;
     _preRoll.clear();
     return wasSpeaking;
   }

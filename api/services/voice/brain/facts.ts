@@ -111,11 +111,18 @@ export class FactLedger {
     return this.batch;
   }
 
+  /** The highest batch number issued so far. */
+  currentBatch(): number {
+    return this.batch;
+  }
+
   add(
     fact: Omit<CallFact, "batch" | "say" | "ref" | "unit"> & {
       say?: string;
       exact?: boolean;
       unit?: FactUnit;
+      /** Explicit batch when refreshing background snapshot facts without replacing `latestBatch()`. */
+      batch?: number;
     },
   ): CallFact {
     this.refs += 1;
@@ -131,7 +138,7 @@ export class FactLedger {
       ...(fact.scope ? { scope: fact.scope } : {}),
       ...(fact.period ? { period: fact.period } : {}),
       say: fact.say ?? spellAmount(fact.value, { exact: fact.exact }).text,
-      batch: this.batch,
+      batch: fact.batch ?? this.batch,
       ...(fact.stale ? { stale: true } : {}),
     };
     this.facts.push(entry);
@@ -173,11 +180,12 @@ export class FactLedger {
   }
 
   /** Whether `value` is one of the call's numbers only through facts that went out of date. */
-  onlyStale(value: number, approximate: boolean): boolean {
+  onlyStale(value: number, approximate: boolean, metric?: FactMetric): boolean {
     const v = Math.abs(value);
     if (this.userValues.has(v)) return false;
     let matched = false;
     for (const fact of this.facts) {
+      if (metric && fact.metric !== undefined && fact.metric !== metric) continue;
       if (!this.matches(v, fact, approximate)) continue;
       if (!fact.stale) return false;
       matched = true;
@@ -193,10 +201,12 @@ export class FactLedger {
   }
 
   latestBatch(): CallFact[] {
-    const last = this.facts[this.facts.length - 1]?.batch;
-    return last === undefined
-      ? []
-      : this.facts.filter((fact) => fact.batch === last);
+    if (!this.facts.length) return [];
+    let last = -Infinity;
+    for (const fact of this.facts) {
+      if (fact.batch > last) last = fact.batch;
+    }
+    return this.facts.filter((fact) => fact.batch === last);
   }
 
   /** True when `value` is one of the call's numbers, as is or as speech rounds it. */

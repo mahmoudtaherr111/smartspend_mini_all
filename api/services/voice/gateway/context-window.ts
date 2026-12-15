@@ -10,20 +10,23 @@
 import type { EngineUsage, ToolDeclaration } from "../engine/types";
 
 /**
- * Room for the conversation on top of the fixed text. Before 0075 the window was 16,000 and 8,000 tokens in all, and
- * the fixed text about 5,200 tokens plus the call's facts (a few hundred): the same room, held constant.
+ * Room for the conversation on top of the fixed text. Measured on real 15-minute calls (2026-12-15): a 2,200-token
+ * target left as little as 27 audio tokens after compression (under one second of speech), making the model lose the
+ * active thread. 9,600 / 3,200 keeps the cost ceiling slightly tighter while preserving the last ~30–40 s of speech.
  */
-export const CONVERSATION_ROOM = { trigger: 10_200, target: 2_200 };
+export const CONVERSATION_ROOM = { trigger: 9_600, target: 3_200 };
 
 /**
  * Tokens of the fixed text, estimated from its length: Google's own counter gave 2,517 tokens for the 10,364
  * characters of the instruction and 2,664 for the 9,163 characters of the tool declarations (2026-12-10). Arabic is
- * denser than English, so a long Arabic part is underestimated and the window comes out a little smaller, never
- * larger, than the room above.
+ * denser than Latin (~2.6 chars/token vs 4.12), so Arabic characters are counted at their own density instead of
+ * underestimating the fixed instruction by ~400 tokens.
  */
 export function estimateFixedTokens(instruction: string, tools: ToolDeclaration[]): number {
+  const arabicChars = (instruction.match(/[\u0600-\u06FF]/g) ?? []).length;
+  const otherChars = instruction.length - arabicChars;
   const toolChars = tools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-  return Math.round(instruction.length / 4.12 + toolChars / 3.44);
+  return Math.round(otherChars / 4.12 + arabicChars / 2.6 + toolChars / 3.44);
 }
 
 export function compressionFor(

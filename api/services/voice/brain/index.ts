@@ -39,7 +39,7 @@ import {
   RECORDS_CHANGED_SAY,
   recordDraftTool,
 } from "./tools/record";
-import type { ToolContext, VoiceAppCalls, VoiceTool } from "./tools/types";
+import type { PendingVoiceClarification, ToolContext, VoiceAppCalls, VoiceTool } from "./tools/types";
 import {
   correctionNote,
   extractSpokenNumbers,
@@ -83,6 +83,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
   const failures = new FailureClaimCheck();
   const writtenAmounts = new WrittenAmountCheck();
   const openClarifications: number[] = [];
+  const pendingClarification: { current: PendingVoiceClarification | null } = { current: null };
   const toolMap = (list: VoiceTool[]) =>
     new Map(list.map((tool) => [tool.declaration.name, tool]));
   const tools = toolMap(options.tools ?? VOICE_TOOLS);
@@ -125,6 +126,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     signal,
     now,
     openClarifications,
+    pendingClarification,
     records,
     coach: true,
     forgotten,
@@ -174,8 +176,11 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       };
     },
 
-    async refreshInstruction(identity, callOptions) {
-      const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true });
+    async refreshInstruction(identity, callOptions, refreshOptions) {
+      const snapshot = await loadCallSnapshot(identity, ledger, now(), {
+        refs: true,
+        ...(refreshOptions?.preserveLatestBatch ? { preserveBatch: true } : {}),
+      });
       return buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag });
     },
 
@@ -403,6 +408,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       ledger: ledger.snapshot(),
       drafts: drafts.snapshot(),
       openClarifications: [...openClarifications],
+      pendingClarification: pendingClarification.current,
       noteTag,
       recordsSeen: records.seen,
       failureRetries: failures.snapshot(),
@@ -420,6 +426,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         ledger?: Parameters<FactLedger["restore"]>[0];
         drafts?: Parameters<DraftBook["restore"]>[0];
         openClarifications?: number[];
+        pendingClarification?: PendingVoiceClarification | null;
         noteTag?: string;
         recordsSeen?: number | null;
         failureRetries?: { retries?: number };
@@ -438,6 +445,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         openClarifications.length,
         ...(saved.openClarifications ?? []),
       );
+      pendingClarification.current = saved.pendingClarification ?? null;
       if (saved.noteTag) noteTag = saved.noteTag;
       records.seen = saved.recordsSeen ?? null;
       failures.restore(saved.failureRetries);

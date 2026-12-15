@@ -167,6 +167,37 @@ function refusalAdvice(reason: GateRefusal): string {
   }
 }
 
+/** How long a clarification opened by this call can auto-attach to a follow-up answer when the model omits `clarification_id`. */
+const CLARIFICATION_CARRY_MS = 90_000;
+const DATE_PHRASE = /(?:^|\s)(?:امبارح|امس|أول\s+امبارح|اول\s+امبارح|النهارده|النهاردة|اليوم|يوم\s+\S+|بتاريخ|الاسبوع|الأسبوع)(?=\s|$)/;
+const TOPIC_SWITCH = /(?:^|\s)(?:لا|لاء|سيبك|انسي|انسى|كنسل|بلاش|حاجة\s+تانية|حاجه\s+تانيه|موضوع\s+تاني)(?=\s|$)/;
+
+/**
+ * True when `words` is unambiguously answering an in-call clarification (e.g. "صرفت امبارح 100 جنيه" ->
+ * "جبت بيهم آيس كريم بـ مية جنيه"): no topic switch, no date of its own, and either no amount or only amounts already
+ * in the original sentence, while the original carried a date or amount that would otherwise be lost.
+ */
+function answersPendingClarification(words: string, original: string): boolean {
+  const normWords = normalizeArabic(words);
+  const normOrig = normalizeArabic(original);
+  if (!normWords || !normOrig || TOPIC_SWITCH.test(normWords)) return false;
+  if (normWords.includes(normOrig)) return false;
+  if (DATE_PHRASE.test(normWords)) return false;
+  const origAmounts = extractSpokenNumbers(original).filter((n) => n.value > 0).map((n) => n.value);
+  const wordAmounts = extractSpokenNumbers(words).filter((n) => n.value > 0).map((n) => n.value);
+  const origHasDate = DATE_PHRASE.test(normOrig);
+  if (!origHasDate && origAmounts.length === 0) return false;
+  if (wordAmounts.length === 0) return true;
+  if (!origHasDate) return false;
+  return wordAmounts.every((amt) => origAmounts.some((orig) => Math.abs(orig - amt) < 0.5));
+}
+
+function alreadyIncludesSupplement(words: string, supplement: string): boolean {
+  const normWords = normalizeArabic(words);
+  const normSup = normalizeArabic(supplement);
+  return Boolean(normSup) && normWords.includes(normSup);
+}
+
 // ─── record_draft ───────────────────────────────────────────────────
 
 async function recordDraft(
@@ -220,14 +251,26 @@ async function recordDraft(
         .filter((n): n is number => n !== undefined && n > 0)
     : [];
 
-  // An answer to an entry left waiting from before (money_query pending) is recorded the way the app records one:
-  // what the user first typed, then the answer in brackets. The first words come from the database, not the model.
-  const clarificationId = num(args.clarification_id);
-  const waiting =
-    clarificationId !== undefined
-      ? await ctx.app.waitingEntry(ctx.identity, clarificationId)
+  // An answer to an entry left waiting from before (money_query pending) or from an earlier clarify in this call:
+  // combine the original words (which often carry the date like «امبارح» or the amount) with the answer in brackets.
+  const explicitClarificationId = num(args.clarification_id);
+  const inCallPending = ctx.pendingClarification?.current ?? null;
+  const freshInCall =
+    inCallPending &&
+    !inCallPending.restateSentence &&
+    ctx.now().getTime() - inCallPending.at <= CLARIFICATION_CARRY_MS
+      ? inCallPending
       : null;
-  if (clarificationId !== undefined && !waiting) {
+  const autoPending =
+    explicitClarificationId === undefined && freshInCall && answersPendingClarification(words, freshInCall.words)
+      ? freshInCall
+      : null;
+  const clarificationId = explicitClarificationId ?? autoPending?.id;
+  const waiting =
+    explicitClarificationId !== undefined
+      ? await ctx.app.waitingEntry(ctx.identity, explicitClarificationId)
+      : null;
+  if (explicitClarificationId !== undefined && !waiting) {
     return {
       response: {
         ok: false,
@@ -236,7 +279,15 @@ async function recordDraft(
       },
     };
   }
-  const supplement = waiting && !waiting.restateSentence ? waiting.words : undefined;
+  const rawSupplement = waiting
+    ? waiting.restateSentence
+      ? undefined
+      : waiting.words
+    : autoPending?.words;
+  const supplement =
+    rawSupplement && !alreadyIncludesSupplement(words, rawSupplement)
+      ? rawSupplement
+      : undefined;
   const text = supplement ? `${supplement} (${words})` : words;
 
   const parsed = business
@@ -244,8 +295,11 @@ async function recordDraft(
         businessId: business.id,
       })
     : await ctx.app.parseExpense(ctx.identity, text);
+  const parseCost = parsed.costUsd && parsed.costUsd > 0 ? { costUsd: parsed.costUsd } : {};
   if (parsed.noticeOnly) {
+    if (ctx.pendingClarification) ctx.pendingClarification.current = null;
     return {
+      ...parseCost,
       response: { ok: false, error: "no_transaction", say: parsed.clarificationQuestion ?? "مفيش عملية للتسجيل." },
     };
   }
@@ -253,16 +307,30 @@ async function recordDraft(
   if (parsed.clarificationId)
     ctx.openClarifications.push(parsed.clarificationId);
   if (parsed.decision === "clarify" || parsed.items.length === 0) {
+    if (ctx.pendingClarification && parsed.clarificationId) {
+      ctx.pendingClarification.current = {
+        id: parsed.clarificationId,
+        words: text,
+        at: ctx.now().getTime(),
+        ...(parsed.restateSentence ? { restateSentence: true } : {}),
+      };
+    }
     return {
+      ...parseCost,
       response: {
         ok: false,
         needs: "clarification",
         question: parsed.clarificationQuestion ?? "ممكن توضح المبلغ والحاجة؟",
-        say: "لسه مفيش حاجة اتسجلت ولا فيه مسودة. اسأل السؤال ده بكلامك، ولما يجاوب نادي record_draft تاني بالجملة كاملة.",
+        say:
+          "لسه مفيش حاجة اتسجلت ولا فيه مسودة. اسأل السؤال ده بكلامك، ولما يجاوب نادي record_draft تاني " +
+          (parsed.clarificationId
+            ? `ومعاه clarification_id=${parsed.clarificationId} وردّه (أو الجملة كاملة بالتاريخ والمبلغ).`
+            : "بالجملة كاملة بالتاريخ والمبلغ."),
         clarification_id: parsed.clarificationId ?? null,
       },
     };
   }
+  if (ctx.pendingClarification) ctx.pendingClarification.current = null;
 
   const amounts = parsed.items.map((item) => item.amount);
   // Numbers the user typed in a waiting entry are theirs as much as the ones just said.
@@ -288,6 +356,7 @@ async function recordDraft(
     understood.every((amount) => heard.some((value) => Math.abs(value - amount) < 0.5));
   if (misquoted) {
     return {
+      ...parseCost,
       response: {
         ok: false,
         needs: "user_words",
@@ -300,6 +369,7 @@ async function recordDraft(
   if (unheard.length || modelDisagrees) {
     const doubtful = unheard.length ? unheard : amounts;
     return {
+      ...parseCost,
       response: {
         ok: false,
         needs: "confirm_amounts",
@@ -336,7 +406,7 @@ async function recordDraft(
       items: parsed.items,
       rawText: text,
       classificationLogId: parsed.classificationLogId,
-      ...(waiting ? { answers: clarificationId } : {}),
+      ...(clarificationId !== undefined && (waiting || autoPending) ? { answers: clarificationId } : {}),
     },
   });
 
@@ -366,6 +436,7 @@ async function recordDraft(
     .map((item) => spellAmount(item.amount, { exact: true }).text);
 
   return {
+    ...parseCost,
     response: {
       ok: true,
       draft_id: draft.id,
@@ -864,6 +935,7 @@ async function cancel(
   args: Record<string, unknown>,
   ctx: ToolContext,
 ): Promise<ToolRunOutcome> {
+  if (ctx.pendingClarification) ctx.pendingClarification.current = null;
   const id = draftIdFrom(args, ctx);
   const draft = ctx.drafts.get(id);
   if (!draft || draft.status !== "pending")

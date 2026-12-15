@@ -108,10 +108,14 @@ export interface CallBrain {
     options: CallOptions,
   ): Promise<{ instruction: string; tools: ToolDeclaration[] }>;
   /**
-   * The instruction again with today's figures, after a write changed the records; no side effects (no profile
-   * question is marked asked). The call hands it to the engine mid-session (gemini-4-live `contextUpdate`).
+   * The instruction again with today's figures, after a write or external record change moved the ledger; no side
+   * effects (no profile question is marked asked). The call hands it to the engine mid-session (`contextUpdate`).
    */
-  refreshInstruction?(identity: CallIdentity, options: CallOptions): Promise<string | null>;
+  refreshInstruction?(
+    identity: CallIdentity,
+    options: CallOptions,
+    refreshOptions?: { preserveLatestBatch?: boolean },
+  ): Promise<string | null>;
   /** A note that makes the model open the call, or continue it after a reconnect without greeting again. */
   openingNote(resumed: boolean, recent: TranscriptLine[]): string;
   /** The note when every tool answer is in and the model stays silent: say the answer now. Sent once per request. */
@@ -362,6 +366,8 @@ export class CallSession {
    * arrives after the call, and held then without its words it ended the call as unverifiable.
    */
   private utteranceHeld: boolean | null = null;
+  /** Server-triggered correction interrupts sent since the user's last request (prevents back-to-back loops). */
+  private consecutiveCorrections = 0;
   private readonly toolAborts = new Map<string, AbortController>();
   private attachChain: Promise<void> = Promise.resolve();
 
@@ -756,6 +762,15 @@ export class CallSession {
         }
         if (!outcome) return;
         this.send({ type: "card", card: outcome.card });
+        // A card tap that executed a write moved the ledger just like the confirm tool: refresh CALL FACTS and the
+        // fact ledger before telling the model, so it never speaks or gets checked against stale pre-write totals.
+        if (
+          message.type === "confirm" &&
+          outcome.card.kind === "draft" &&
+          outcome.card.status === "executed"
+        ) {
+          await this.refreshContextBounded();
+        }
         this.sendNote(outcome.note);
         return;
       }
@@ -788,6 +803,7 @@ export class CallSession {
   // ─── Requests ─────────────────────────────────────────────────────
 
   private beginRequest(audio = false): void {
+    this.consecutiveCorrections = 0;
     if (this.protectedSpeech) this.suppressOldProtectedSpeech = true;
     this.discardProtectedSpeech();
     this.requestEpoch += 1;
@@ -1277,17 +1293,32 @@ export class CallSession {
   }
 
   /**
-   * The records changed through this call: the opening facts in the instruction are refreshed in the live session, so
-   * the model stops relying on figures that are no longer true (known issue: CALL FACTS were fixed for the session).
+   * The records changed during this call: refresh the opening facts in the live session (`contextUpdate`) and in the
+   * fact ledger, so neither the model nor the spoken-number check relies on figures that are no longer true.
    */
-  private async refreshContext(): Promise<void> {
+  private async refreshContext(options?: { preserveLatestBatch?: boolean }): Promise<void> {
     const engine = this.engine;
     if (!engine?.updateContext || !this.deps.brain.refreshInstruction) return;
     try {
-      const instruction = await this.deps.brain.refreshInstruction(this.identity, this.options);
+      const instruction = await this.deps.brain.refreshInstruction(this.identity, this.options, options);
       if (instruction && engine === this.engine && this.status === "live") engine.updateContext({ systemInstruction: instruction });
     } catch (error) {
       log.warn({ event: "voice.context_refresh_failed", callId: this.callId, err: error }, "Call facts not refreshed");
+    }
+  }
+
+  /** Awaits a context refresh up to 1.5 s so a write's reply sees live numbers without ever stalling on a slow DB. */
+  private async refreshContextBounded(options?: { preserveLatestBatch?: boolean }): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      await Promise.race([
+        this.refreshContext(options),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1_500);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -1319,8 +1350,12 @@ export class CallSession {
   private applySpeechCheck(check: SpeechCheck | null): void {
     if (!check) return;
     this.recordIncident(check.kind ?? "spoken_number_mismatch", check.incident);
-    // A correction must stop the wrong sentence: it is the one note that interrupts.
-    if (check.note) this.sendNote(check.note, true);
+    // A correction stops the wrong sentence, at most once per user request so a disputed figure can never trap the
+    // assistant in back-to-back self-interruption loops.
+    if (check.note && this.consecutiveCorrections < 1) {
+      this.consecutiveCorrections += 1;
+      this.sendNote(check.note, true);
+    }
   }
 
   /**
@@ -1348,7 +1383,11 @@ export class CallSession {
           };
         }
         this.runningTools = Math.max(0, this.runningTools - 1);
-        if (result && result.response.ok === true && this.deps.brain.writes?.(call.name)) void this.refreshContext();
+        const wrote = Boolean(result && result.response.ok === true && this.deps.brain.writes?.(call.name));
+        if (wrote) await this.refreshContextBounded();
+        else if (result && typeof result.response.records_changed === "string") {
+          void this.refreshContext({ preserveLatestBatch: true });
+        }
         if (
           !result ||
           !engine ||
@@ -1360,7 +1399,11 @@ export class CallSession {
         if (!(await this.persistState()) && this.status !== "live") return;
         if (this.speakingUtterance && !this.thinkingModel) this.heldResults.push({ engine, result });
         else {
-          if (this.lineEndedDuringTools && !this.thinkingModel && !result.scheduling) result.scheduling = "INTERRUPT";
+          if (this.lineEndedDuringTools && !this.thinkingModel && !result.scheduling) {
+            result.scheduling = "INTERRUPT";
+            // Clear immediately so a second parallel tool finishing moments later never cuts off the first tool's reply.
+            this.lineEndedDuringTools = false;
+          }
           engine.sendToolResults([result]);
         }
         if (this.runningTools === 0) this.lineEndedDuringTools = false;
@@ -1398,10 +1441,11 @@ export class CallSession {
         if (writes) this.pendingWrites = Math.max(0, this.pendingWrites - 1);
       });
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const defaultTimeoutMs = call.name === "analyze" ? 22_000 : 12_000;
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(
         () => resolve("timeout"),
-        this.deps.toolTimeoutMs ?? 12_000,
+        this.deps.toolTimeoutMs ?? defaultTimeoutMs,
       );
     });
     const aborted = new Promise<"aborted">((resolve) =>

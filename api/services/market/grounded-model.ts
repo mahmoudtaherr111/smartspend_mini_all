@@ -58,6 +58,8 @@ export function textModelKeys(settings: Record<string, string>): string[] {
 
 /** The error text of a 400 that says the search tool is not available to this key or model. */
 const SEARCH_NOT_AVAILABLE = /google.?search|grounding|search.?tool|tool.*(not|un)supported|not (available|supported|enabled)/i;
+/** Project-level zero quota on grounding: retrying other models on the same key burns latency with the same 429. */
+const PROJECT_GROUNDING_QUOTA = /check your plan and billing details|free_tier|limit:\s*0/i;
 
 interface GeminiBody {
   candidates?: Array<{
@@ -123,9 +125,11 @@ export async function askGrounded(request: GroundedRequest): Promise<GroundedAns
         }
         continue;
       }
-      // A quota: the next model has its own limit.
+      // A quota: if the project itself has no grounding allowance, fail fast instead of burning round-trips on every model.
       if (status === 429) {
+        const detail = await response.text().catch(() => "");
         refused = true;
+        if (PROJECT_GROUNDING_QUOTA.test(detail)) break;
         continue;
       }
       if (status === 400) {

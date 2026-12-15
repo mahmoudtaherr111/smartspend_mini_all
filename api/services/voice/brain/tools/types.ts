@@ -23,8 +23,19 @@ export interface ParseOutcome {
   items: ParsedExpenseItem[];
   clarificationQuestion?: string;
   noticeOnly?: true;
+  /** The next reply replaces the original sentence rather than supplying a missing detail. */
+  restateSentence?: boolean;
   clarificationId?: number;
   classificationLogId?: number;
+  /** What the parser's LLM call cost at the provider, added to the call's tool cost and daily cap. */
+  costUsd?: number;
+}
+
+export interface PendingVoiceClarification {
+  id: number;
+  words: string;
+  at: number;
+  restateSentence?: boolean;
 }
 
 export interface SaveExpenseItem extends ParsedExpenseItem {
@@ -145,6 +156,8 @@ export interface ToolContext {
   salaryDay: () => Promise<number | undefined>;
   /** Questions the parser opened on the home screen during this call, closed once the call records the expense. */
   openClarifications: number[];
+  /** Latest unanswered clarification opened by `record_draft` in this call, so a follow-up keeps dates like «امبارح». */
+  pendingClarification?: { current: PendingVoiceClarification | null };
   /**
    * The user's ledger generation (`getFinanceCacheGen`) the call last saw. When a read finds it moved without a
    * write of the call's own (a bank message, another device), every figure read before is out of date.
