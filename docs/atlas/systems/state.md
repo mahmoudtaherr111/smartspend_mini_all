@@ -12,7 +12,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-12 45c1750 | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-14 31a8a917 | 2026-12-14 31a8a917 | 9 | — | — | 8 | 2 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-15 dc8484ea | 2026-12-15 dc8484ea | 10 | — | — | 5 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-15 51eb8e35 | 2026-12-15 51eb8e35 | 10 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-12 2cff5ba | 2026-12-12 2cff5ba | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-14 57cf5a69 | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-14 57cf5a69 | 2026-12-12 45c1750 | 11 | — | 1 | 10 | 1 |
@@ -21,7 +21,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-15 51eb8e35 | 2026-12-15 51eb8e35 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -73,7 +73,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Dated repayments can be saved as commitments linked to an owned contact by exact name/id; debt reads expose contact ids, and unknown names stay explicitly unlinked. Due dates live in commitments, separately from the loan ledger; off-record settlements never change a loan balance. The debts ledger aggregates multiple gam3eyas (`api/services/debt-ledger.ts`). Installment keyword matching remains an amount-based estimate (`api/services/installments.ts`); overlapping names are ambiguous, while linked progress counts fully paid due dates separately.
 - The opening context (CALL FACTS) is refreshed after the call's own writes (`CallSession#refreshContext`), but not when the records change elsewhere during the call (a bank message, another device): then the model is told and a stale figure said is recorded, not stopped (`api/services/voice/brain/validator.ts`).
 - Google Search grounding was refused on every project key and text model on 2026-12-10 (HTTP 429, quota), while the same request without the tool was answered. Until a key has grounding quota, the market service answers gold and currencies with labelled reference values and certificates from the admin's table, and the Exchange and the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only (`api/services/market/grounded-model.ts`).
-- A spoken minute costs about 6 to 8 US cents at the evaluation's pace (1.6 to 1.8 cents a user turn, decision 0076), above the owner's target of 3. Renewal saves 15 to 33% but made renewed calls say wrong figures in 3 of 5 evaluated long calls, so `voice_context_renewal_audio_tokens` stays 0 (`CallSession#maybeRenew`, `api/services/voice/brain/call-so-far.ts`).
+- A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against 8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first, and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).

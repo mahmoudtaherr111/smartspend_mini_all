@@ -160,8 +160,6 @@ export class GeminiLiveEngine implements VoiceEngine {
   private reconnectWhenToolsSettle = false;
   /** A thinking session's last `interactionStatus`, so `working` is reported once per stretch of work. */
   private interaction: "IN_PROGRESS" | "IDLE" | null = null;
-  /** A fresh session is being opened beside this one (renew); only one at a time. */
-  private renewing = false;
 
   constructor(private readonly options: GeminiLiveOptions) {}
 
@@ -222,50 +220,6 @@ export class GeminiLiveEngine implements VoiceEngine {
       },
     });
     return true;
-  }
-
-  /**
-   * Moves the call to a fresh provider session that carries the conversation so far as text (renew), so the earlier
-   * audio stops being billed again on every turn. The new session is opened beside this one and swapped in only when
-   * `canSwap` still says the call is quiet; until then this session keeps serving the call, so the user never waits
-   * on it. "skipped" leaves the call where it was (the call got busy, a tool or a held message is owed here).
-   */
-  async renew(
-    next: { systemInstruction: string; history: NonNullable<EngineSetup["history"]> },
-    canSwap: () => boolean,
-  ): Promise<"renewed" | "skipped" | "failed"> {
-    const busy = () => !this.setup || this.closedByUs || this.reconnecting || this.pendingTools.size > 0 || this.pending.length > 0;
-    if (this.renewing || busy()) return "skipped";
-    this.renewing = true;
-    const fresh: EngineSetup = { ...this.setup!, systemInstruction: next.systemInstruction, history: next.history, resumptionHandle: undefined };
-    try {
-      let ws: WebSocket;
-      try {
-        ws = await this.openAnyKey(fresh, null);
-      } catch {
-        return "failed";
-      }
-      if (busy() || !canSwap()) {
-        ws.removeAllListeners();
-        ws.on("error", () => undefined);
-        ws.close();
-        return "skipped";
-      }
-      const previous = this.ws;
-      this.ws = ws;
-      // The history went with the setup; a later reconnect resumes this session's own handle once it sends one.
-      this.setup = { ...fresh, history: undefined };
-      this.handle = null;
-      this.interaction = null;
-      if (previous) {
-        previous.removeAllListeners();
-        previous.on("error", () => undefined);
-        previous.close();
-      }
-      return "renewed";
-    } finally {
-      this.renewing = false;
-    }
   }
 
   /** While reconnecting, a message waits for the new connection instead of going to the closing one. */
@@ -376,7 +330,6 @@ export class GeminiLiveEngine implements VoiceEngine {
 
   private bind(ws: WebSocket): void {
     ws.on("message", (raw) => {
-      // A session opened beside the live one (renew) says nothing to the call until it is swapped in.
       if (ws !== this.ws) return;
       let message: Json;
       try {

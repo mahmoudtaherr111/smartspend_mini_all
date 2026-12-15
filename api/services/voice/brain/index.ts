@@ -24,7 +24,6 @@ import { FactLedger } from "./facts";
 import { buildInstruction, openingNote, REPLY_NUDGE, TURN_NUDGE } from "./instructions";
 import { markAsked } from "./profile-questions";
 import { loadCallSnapshot } from "./snapshot";
-import { callSoFarText } from "./call-so-far";
 import { analyzeTool } from "./tools/analyze";
 import { appHelpTool } from "./tools/app-help";
 import { calculateTool } from "./tools/calculate";
@@ -179,8 +178,6 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true });
       return buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag });
     },
-
-    callSoFar: (instruction) => callSoFarText(ledger.all(), instruction),
 
     openingNote,
 

@@ -111,7 +111,6 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
         languageCode: payload.languageCode,
         vocabulary: payload.vocabulary,
         silenceMs: payload.silenceMs,
-        ...(payload.contextRenewalAudioTokens ? { contextRenewal: { audioTokens: payload.contextRenewalAudioTokens } } : {}),
         analysis: payload.analysis,
         searchesPerDay: payload.searchesPerDay,
         maxSeconds: payload.maxSeconds,

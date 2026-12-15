@@ -359,19 +359,6 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   modality), and each analysis (`voice_analyst`), each market lookup (`voice_market`) and the summary on their own rows. The call's cost and tokens are checkpointed every 15 seconds with the billed seconds and first-audio
   latency (`voice_calls.metrics`). Each model response bills the whole context again, so the metrics also keep what each
   response re-read (`context`: text and audio tokens, the largest context, how often it shrank, the newest 60).
-- **Renewal** (decision 0075, off unless `voice_context_renewal_audio_tokens` is above 0). Once that much earlier audio
-  sits in the context, `CallSession#maybeRenew` opens a fresh session beside the live one (`GeminiLiveEngine#renew`)
-  with the last 12 lines as history and the figures read so far, with their refs (`api/services/voice/brain/call-so-far.ts`),
-  added to the instruction, and moves the call to it only while nothing is in flight and no draft waits for a yes.
-  The old session closes after the swap; the app is not told. A failed open waits a minute before the next try.
-- **A smaller window** (the call option `contextRoom`, used by the evaluation's `v3-window` arm, not yet a setting): the
-  conversation room of the provider's sliding window (`compressionFor` in `api/services/voice/gateway/context-window.ts`)
-  is set smaller, so Google drops old turns, audio and all, inside the same session, which keeps the recent turns' tool
-  calls the model learns from. Every second reply the instruction is refreshed with the figures read so far and the
-  call's last eight lines as text (`CallSession#earlierWords`), so the thread survives at the text price: Google trims a little
-  at a time, so waiting for a response whose context shrank (`ContextMeter#drops`) never fired. Measured spoken with a
-  room of 2,500 tokens: about 44% cheaper per turn, but a draft's answer left the window before the user's yes, so the
-  arm now keeps 4,500 down to 2,500.
 
 ### After the call
 `api/services/voice/post-call.ts#summarizeCall` runs as soon as a call ends, on the server that ran it
@@ -453,7 +440,7 @@ The «الباقات والحدود» page's «المكالمة الصوتية»
   [who may call](#who-may-call); the Live model, the session's thinking level (MINIMAL recommended, with the lab's
   reason), the analyst's and the summary's models; the voices offered, picked from Google's Egyptian voices
   (`voice.adminVoices`), the first the default; the speech language, vocabulary and silence; capacity with the seats it
-  gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071); session renewal («تجديد الجلسة», `voice_context_renewal_audio_tokens`, 0 = off).
+  gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071).
 - **Cost and calls:** totals over 1, 7, 30 or 90 days (`voice.adminTotals`: calls, callers, minutes, tokens, USD split
   into the live session, the tools' text models and the post-call summary, USD per minute, per day), the speed and
   problems of `voice.adminStats`, and every call with its exact cost (`voice.adminCalls`: length, turns, tools,
@@ -476,7 +463,7 @@ The market tab («السوق») is decision 0072's.
 | the socket, resume, time and cost limits, checkpoints | `api/services/voice/gateway/` | `api/services/voice/gateway/gateway.test.ts` |
 | seats per model and per user, the quota breaker | `api/services/voice/gateway/admission.ts` | `api/services/voice/gateway/admission.test.ts` |
 | the connection to Gemini Live | `api/services/voice/engine/gemini-live.ts` | `api/services/voice/engine/gemini-live.test.ts` |
-| how much context each turn re-reads, renewal | `api/services/voice/gateway/context-window.ts`, `CallSession#maybeRenew`, `api/services/voice/brain/call-so-far.ts`, `voice_context_renewal_audio_tokens` | `api/services/voice/gateway/context-window.test.ts`, `api/services/voice/brain/call-so-far.test.ts`, the renewal tests in `api/services/voice/gateway/gateway.test.ts` and `api/services/voice/engine/gemini-live.test.ts` |
+| how much context each turn re-reads | `api/services/voice/gateway/context-window.ts` | `api/services/voice/gateway/context-window.test.ts` |
 | the calculator | `api/services/voice/brain/tools/calculate.ts` | `api/services/voice/brain/tools/calculate.test.ts` |
 | instructions, snapshot, how numbers are spoken | `api/services/voice/brain/instructions.ts`, `api/services/voice/brain/snapshot.ts`, `api/services/voice/brain/spoken.ts` | `api/services/voice/brain/spoken.test.ts` |
 | the tools | `api/services/voice/brain/tools/`, and `api/services/voice/app-calls.ts` for the procedures they call | `api/services/voice/brain/tools/*.test.ts`; `api/services/voice/brain/tools/declarations.test.ts` holds every field typed and all declarations under 6,500 characters |
@@ -530,7 +517,7 @@ call per user (id and type together), renewal of a held seat, expiry of a dead s
 against the fixture's own rows), each on a fresh fabricated user
 (`scripts/voice-eval/fixtures.ts`: a salaried user with loans, a gam3eya, an installment plan, wallets, a goal, a
 budget and a business with its own spending) in a database whose name must end in `_eval`, typed turn by turn through
-`CallSession`, the brain, the analyst and the app's own procedures, with each arm (`v3`, `v3:<level>`, `v3-noanalyst`, `v3-renew` with renewal on)
+`CallSession`, the brain, the analyst and the app's own procedures, with each arm (`v3`, `v3:<level>`, `v3-noanalyst`)
 run back to back in a shuffled order; the traces go under the ignored `.agents/` folder. It checks tools, writes (expenses, new goals and budgets, every budget's limit and status, and commitments after the
 call), incidents and false failure claims, and keeps every trace
 (failed and timed-out ones too) and a summary under the ignored `.agents/` folder: the pass rate over every attempt
@@ -574,10 +561,11 @@ Checked against the code; each one names where it lives.
    the finance search with `search_unavailable`. Its grounded paths are tested against mocked Google answers only
    (`api/services/market/grounded-model.ts`).
 
-6. **Gap.** A spoken minute costs about 6 to 8 US cents at the evaluation's pace (1.6 to 1.8 cents a user turn,
-   decision 0076), above the owner's target of 3. Renewal saves 15 to 33% but made renewed calls say wrong figures in
-   3 of 5 evaluated long calls, so `voice_context_renewal_audio_tokens` stays 0 (`CallSession#maybeRenew`,
-   `api/services/voice/brain/call-so-far.ts`).
+6. **Gap.** A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user
+   turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session
+   renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against
+   8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first,
+   and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

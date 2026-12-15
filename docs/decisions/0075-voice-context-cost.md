@@ -25,18 +25,16 @@ Live has no context caching (Google's forum, 2026-10). The owner asked for less 
 4. **Each response's context is recorded** (`voice_calls.metrics.context`: text and audio tokens re-read, the largest
    context, how often it shrank, the newest 60 responses), so a call's trace shows where its cost went turn by turn and
    whether Google honours the window for audio, which a forum report doubts.
-5. **Renewal, off until measured.** With `voice_context_renewal_audio_tokens` above 0, once that much earlier audio is
-   in the context, the call opens a fresh session beside the live one, carrying the last 12 lines as text history and
-   the figures read so far with their refs (`api/services/voice/brain/call-so-far.ts`), and moves to it only while the
-   call is quiet: the model idle with nothing owed, no tool running, no note or answer held, the user not speaking, and
-   no draft waiting for the user's yes (its id lives in a tool answer the new session would not have). The old session
-   closes after the swap, so the user never waits. A failed open tries again a minute later. The setting defaults to 0.
+5. **Renewal, off until measured (removed 2026-12-15).** Originally implemented behind
+   `voice_context_renewal_audio_tokens`: once that much earlier audio was in the context, the call opened a fresh
+   session beside the live one carrying the last 12 lines as text history and the figures read so far, and swapped in
+   only while quiet and with no pending draft. Removed on 2026-12-15 after spoken evaluations showed accuracy loss
+   (2/5 long calls passed, and the later smaller-window experiment passed 2/10 vs 8/10 for plain `v3`); the owner chose
+   plain `v3` at full accuracy.
 
 ## Consequences
 - With the shorter instruction, the fixed text is about 350 tokens a turn smaller, roughly 3% of the measured call's
   cost; the conversation keeps the same room either way.
-- Renewal is the larger saving (estimated 20 to 40% on long calls, depending on how much old audio Google really keeps),
-  not yet measured: run `npx tsx scripts/voice-eval/run.ts --arms v3,v3-renew --reps 2` with the project's keys and
-  compare the pass rate and cost per minute, then a live call on a phone with the setting at 1500.
-- After a renewal the model no longer hears the user's earlier tone, only their words; the figures and the thread
-  stay. A renewed session that gets a new instruction (`contextUpdate`) gets the figures read so far with it.
+- Renewal (and the later smaller-window experiment) saved 15 to 35% per turn on long spoken calls, but both lost
+  accuracy (2/5 and 2/10 long calls passed against 8/10 for plain `v3`). Both were removed on 2026-12-15 so the call
+  runs plain `v3` with `CONVERSATION_ROOM` (10,200 down to 2,200) and full accuracy.

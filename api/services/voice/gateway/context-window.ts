@@ -29,10 +29,9 @@ export function estimateFixedTokens(instruction: string, tools: ToolDeclaration[
 export function compressionFor(
   instruction: string,
   tools: ToolDeclaration[],
-  room: { trigger: number; target: number } = CONVERSATION_ROOM,
 ): { triggerTokens: number; targetTokens: number } {
   const fixed = estimateFixedTokens(instruction, tools);
-  return { triggerTokens: fixed + room.trigger, targetTokens: fixed + room.target };
+  return { triggerTokens: fixed + CONVERSATION_ROOM.trigger, targetTokens: fixed + CONVERSATION_ROOM.target };
 }
 
 export interface ContextStats {
@@ -41,9 +40,8 @@ export interface ContextStats {
   promptText: number;
   promptAudio: number;
   maxPrompt: number;
-  /** Responses whose context was much smaller than the one before: the window dropped old turns, or a renewal. */
+  /** Responses whose context was much smaller than the one before: the window dropped old turns. */
   drops: number;
-  renewals: number;
   /** The newest responses' context as [text, audio] tokens, oldest first. */
   recent: Array<[number, number]>;
 }
@@ -52,13 +50,11 @@ const RECENT = 60;
 
 /**
  * Counts what each response re-read, so a call's trace shows where its cost went turn by turn (the per-call totals
- * cannot tell resent audio from new speech), and so the call knows when old audio has piled up.
+ * cannot tell resent audio from new speech).
  */
 export class ContextMeter {
-  private stats: ContextStats = { responses: 0, promptText: 0, promptAudio: 0, maxPrompt: 0, drops: 0, renewals: 0, recent: [] };
+  private stats: ContextStats = { responses: 0, promptText: 0, promptAudio: 0, maxPrompt: 0, drops: 0, recent: [] };
   private lastTotal = 0;
-  /** The newest response's context, by modality. */
-  last = { audio: 0, total: 0 };
 
   add(usage: EngineUsage): void {
     const total = usage.promptTotal || Object.values(usage.input).reduce((sum, n) => sum + n, 0);
@@ -71,23 +67,8 @@ export class ContextMeter {
     s.maxPrompt = Math.max(s.maxPrompt, total);
     if (this.lastTotal && total < this.lastTotal * 0.75) s.drops += 1;
     this.lastTotal = total;
-    this.last = { audio, total };
     s.recent.push([Math.max(0, total - audio), audio]);
     if (s.recent.length > RECENT) s.recent.shift();
-  }
-
-  renewed(): void {
-    this.stats.renewals += 1;
-    this.last = { audio: 0, total: 0 };
-  }
-
-  get renewals(): number {
-    return this.stats.renewals;
-  }
-
-  /** Responses whose context shrank against the one before (the provider's window dropped old turns, or a renewal). */
-  get drops(): number {
-    return this.stats.drops;
   }
 
   snapshot(): ContextStats {

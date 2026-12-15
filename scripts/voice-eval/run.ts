@@ -6,7 +6,7 @@
  *   npx tsx scripts/voice-eval/run.ts --cases consent-accept,debts-both-ways --arms v3,v3:low
  *
  * Arms: `v3` (gemini-4-live at MINIMAL with the analyst: what users get), `v3:<low|medium|high>` (the session itself
- * thinking, for comparison), `v3-noanalyst`, `v3-renew` (v3 with the session renewed as text, decision 0075). For each case and repetition the arms run back to back in a shuffled
+ * thinking, for comparison), `v3-noanalyst`. For each case and repetition the arms run back to back in a shuffled
  * order, so provider load falls on all of them alike. Typed turns test understanding and tools, not the microphone.
  *
  * It writes only to a database whose name ends in `_eval` (from VOICE_EVAL_DATABASE_URL, or DATABASE_URL with the
@@ -59,10 +59,6 @@ interface Arm {
   level: "minimal" | "low" | "medium" | "high";
   /** The highest analysis level the arm's plan allows. */
   analysis: "off" | "low" | "medium" | "high";
-  /** Renew the provider session with the conversation as text (decision 0075). */
-  renewal?: { audioTokens: number; promptTokens?: number };
-  /** A smaller sliding window for the conversation (tokens above the fixed text). */
-  room?: { trigger: number; target: number };
 }
 
 /**
@@ -76,14 +72,6 @@ function parseArms(spec: string): Arm[] {
     .filter(Boolean)
     .map((raw) => {
       if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const };
-      // Typed turns carry no audio, so this arm renews on the context's size: more often than a spoken call would,
-      // which makes it the harder test of whether the thread survives a renewal.
-      // Spoken (`--audio`) it renews on earlier audio alone, as `voice_context_renewal_audio_tokens` does in production.
-      if (raw === "v3-renew")
-        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, renewal: AUDIO ? { audioTokens: 1_500 } : { audioTokens: 1_500, promptTokens: 7_000 } };
-      // The provider's own sliding window kept small: old turns leave the context in the same session.
-      if (raw === "v3-window")
-        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, room: { trigger: 4_500, target: 2_500 } };
       if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
@@ -299,7 +287,7 @@ async function main(): Promise<void> {
     const audioChunks: Array<{ at: number; ms: number }> = [];
     const toolEnds: number[] = [];
     const incidents: string[] = [];
-    let final: { costUsd?: number; tokens?: unknown; metrics?: { context?: { responses?: number; drops?: number; renewals?: number; maxPrompt?: number } } } = {};
+    let final: { costUsd?: number; tokens?: unknown; metrics?: { context?: { responses?: number; drops?: number; maxPrompt?: number } } } = {};
     let toolLog: ToolTrace[] = [];
     const inner = brainModule.createCallBrain({ app });
     const brain = {
@@ -365,8 +353,6 @@ async function main(): Promise<void> {
         maxSeconds: 900,
         costBudgetUsd: null,
         client: "web",
-        ...(arm.renewal ? { contextRenewal: arm.renewal } : {}),
-        ...(arm.room ? { contextRoom: arm.room } : {}),
       },
       {
         createEngine: () => {
@@ -604,12 +590,11 @@ async function main(): Promise<void> {
       },
       costUsd: Number(final.costUsd ?? 0),
       tokens: final.tokens ?? null,
-      // How many model responses re-read the context, and how often it shrank (the window or a renewal).
+      // How many model responses re-read the context, and how often the sliding window dropped old turns.
       context: final.metrics?.context
         ? {
             responses: final.metrics.context.responses ?? 0,
             drops: final.metrics.context.drops ?? 0,
-            renewals: final.metrics.context.renewals ?? 0,
             maxPrompt: final.metrics.context.maxPrompt ?? 0,
           }
         : null,
