@@ -427,8 +427,9 @@ The Flutter app is the only client (the parked website's call was removed with v
   frames, audio chunks sent, speech starts and ends, server interruptions, voice chunks received, played and dropped, play errors), whether the engine
   start finished or failed, whether it runs, the route and mute; the server logs `voice.client_audio_stats` and keeps
   the latest in the call's metrics (`clientAudio`), so a silent call shows on which side the audio stopped. 16 kHz PCM16 goes up only while the user speaks
-  (speech detection with pre-roll, a hangover, route-aware loudspeaker barge-in thresholds, and a 400 ms post-playback
-  echo-tail hold); 24 kHz PCM16 plays with a small cushion, waits 250 ms after the last buffer drains on iOS before
+  (speech detection with pre-roll, a hangover, route-aware loudspeaker barge-in thresholds, and a 240 ms speaker post-playback
+  echo-tail hold); 24 kHz PCM16 plays with a small cushion, applies a soft-limited 1.8x output gain on iOS before VPIO so
+  `.voiceChat` stays clearly audible without clipping, waits 150 ms after the last buffer drains on iOS before
   emitting `PlaybackDrainedEvent` (avoiding mid-sentence echo drops on network jitter), and is flushed at once on `interrupted`.
 - **The contract.** The Dart protocol types are tested against `mobile/app/test/fixtures/voice_protocol_messages.json`
   and the contract's own source; `tests/voice-protocol-fixtures.test.ts` parses the same messages on the server.

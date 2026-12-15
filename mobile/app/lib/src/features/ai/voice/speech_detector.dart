@@ -35,7 +35,7 @@ final class SpeechDetectorOptions {
     this.offsetDb = 8,
     this.minSpeechDbfs = -44,
     this.minBargeInDbfs = -36,
-    this.echoHoldFrames = 20,
+    this.echoHoldFrames = 10,
   });
 
   /// For loudspeaker output with echo cancellation: speaker-to-mic leakage is stronger than on earpiece or headphones,
@@ -49,12 +49,12 @@ final class SpeechDetectorOptions {
       floorWindowFrames = 150,
       onsetDb = 10,
       onsetFrames = 3,
-      playbackOnsetDb = 22,
-      playbackOnsetFrames = 7,
+      playbackOnsetDb = 20,
+      playbackOnsetFrames = 6,
       offsetDb = 8,
       minSpeechDbfs = -44,
-      minBargeInDbfs = -31,
-      echoHoldFrames = 20;
+      minBargeInDbfs = -33,
+      echoHoldFrames = 12;
 
   /// For a phone without echo cancellation: the assistant's voice leaks into the microphone louder, so interrupting
   /// it takes a louder, longer voice.

@@ -38,7 +38,10 @@ final class CallAudioEngine {
   private static let maxCushionWait = 0.15
   /// Wait briefly after the last scheduled buffer finishes before reporting playback drained, so a short network gap
   /// mid-sentence does not drop the speech detector out of barge-in protection and let speaker echo cut the reply off.
-  private static let drainGraceSeconds = 0.25
+  private static let drainGraceSeconds = 0.15
+  /// Smooth output gain (+5.1 dB) applied before AVAudioPlayerNode so .voiceChat + VPIO sounds clear on iPhone speaker
+  /// while hardware echo cancellation still receives the exact boosted playback reference.
+  private static let playbackGain: Float = 1.8
 
   private let emit: (CallAudioEvent) -> Void
   private let muted = Flag()
@@ -304,7 +307,14 @@ final class CallAudioEngine {
     let out = buffer.floatChannelData![0]
     for index in 0..<frames {
       let sample = Int16(bitPattern: UInt16(bytes[index * 2]) | UInt16(bytes[index * 2 + 1]) << 8)
-      out[index] = Float(sample) / 32768.0
+      let boosted = (Float(sample) / 32768.0) * CallAudioEngine.playbackGain
+      if boosted > 0.8 {
+        out[index] = 0.8 + 0.18 * tanh((boosted - 0.8) / 0.18)
+      } else if boosted < -0.8 {
+        out[index] = -0.8 + 0.18 * tanh((boosted + 0.8) / 0.18)
+      } else {
+        out[index] = boosted
+      }
     }
 
     let current = generation

@@ -597,7 +597,7 @@
         "api/services/voice/brain/facts.ts": "9dad2c0219f7",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "0442f3c8b404",
-        "api/services/voice/brain/instructions.ts": "290c1562fd81",
+        "api/services/voice/brain/instructions.ts": "93c472a9f11c",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
         "api/services/voice/brain/snapshot.ts": "bdacdce5ba91",
@@ -628,14 +628,14 @@
         "api/services/voice/gateway/socket.ts": "e188e9ef9e9b",
         "api/services/voice/gateway/start-call.ts": "c6cf1a64076b",
         "api/services/voice/gateway/store.ts": "3975cbe57ad5",
-        "api/services/voice/post-call.ts": "e4780740cb8c",
+        "api/services/voice/post-call.ts": "a01b40b92342",
         "api/services/voice/text-model.ts": "24e5c7ff2046",
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-15 099f68d0",
-      "arabic": "d693aa8ea554",
-      "arabicChecked": "2026-12-15 099f68d0"
+      "checked": "2026-12-15 a6400623",
+      "arabic": "933a52adc6fc",
+      "arabicChecked": "2026-12-15 a6400623"
     },
     "web-app": {
       "files": {

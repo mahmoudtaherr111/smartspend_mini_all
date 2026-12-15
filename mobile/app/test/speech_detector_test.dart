@@ -156,24 +156,24 @@ void main() {
   test('echo cooldown blocks speaker tail right after playback drains', () {
     final detector = SpeechDetector(const SpeechDetectorOptions.speaker());
     run(detector, quiet, 40);
-    run(detector, -35, 10, assistantSpeaking: true);
-    // Playback just drained: echo tail at -34 dBFS stays blocked for 400 ms.
-    final tail = run(detector, -34, 15, assistantSpeaking: false);
+    run(detector, -36, 10, assistantSpeaking: true);
+    // Playback just drained: echo tail at -35 dBFS stays blocked for 240 ms.
+    final tail = run(detector, -35, 10, assistantSpeaking: false);
     expect(tail.any((s) => s.speechStart), isFalse);
-    // After cooldown passes, normal speech at -34 dBFS starts after 3 frames.
-    run(detector, quiet, 10, assistantSpeaking: false);
-    final speech = run(detector, -34, 3, assistantSpeaking: false);
+    // After cooldown passes, normal speech at -35 dBFS starts after 3 frames.
+    run(detector, quiet, 5, assistantSpeaking: false);
+    final speech = run(detector, -35, 3, assistantSpeaking: false);
     expect(speech.last.speechStart, isTrue);
   });
 
   test('speaker route raises barge-in and updateOptions keeps floor', () {
     final detector = SpeechDetector(const SpeechDetectorOptions.speaker());
     run(detector, -55, 40);
-    // Echo leakage at -33 dBFS is ignored on loudspeaker.
-    final leaked = run(detector, -33, 15, assistantSpeaking: true);
+    // Echo leakage at -36 dBFS is ignored on loudspeaker.
+    final leaked = run(detector, -36, 15, assistantSpeaking: true);
     expect(leaked.any((s) => s.speechStart), isFalse);
-    // Clear human barge-in at -25 dBFS starts on frame 7 (140 ms).
-    final barge = run(detector, voice, 7, assistantSpeaking: true);
+    // Clear human barge-in at -25 dBFS starts on frame 6 (120 ms).
+    final barge = run(detector, voice, 6, assistantSpeaking: true);
     expect(barge.last.speechStart, isTrue);
     detector.flush();
     detector.updateOptions(const SpeechDetectorOptions());

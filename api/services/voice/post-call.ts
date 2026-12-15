@@ -81,7 +81,7 @@ assistant should remember for the next call. Answer with JSON only:
   No greetings. Empty when the user said almost nothing.
 - facts: at most six, only what will still matter in later calls and what the user said or agreed to: plans
   ("بيحوش لعربية على سنة"), agreements ("اتفقنا يقلل الأكل برّه لحد 1500 في الشهر"), preferences
-  ("بيحب الأرقام بالتقريب"), stable facts ("بيقبض يوم 25", "بيدفع إيجار 4000"), offers they declined
+  ("بيحب الكلام المختصر"), stable facts ("بيقبض يوم 25", "بيدفع إيجار 4000"), offers they declined
   ("مش عايز ميزانية للأكل دلوقتي", type refusal, so it is not pushed again soon) and things to pick up next time
   ("هيشوف قيمة القسط ويقولها", type followup). One short sentence each, in Egyptian Arabic, about the user in the
   third person.
