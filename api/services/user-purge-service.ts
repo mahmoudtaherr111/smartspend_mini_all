@@ -71,6 +71,7 @@ import {
   captureAiReservations,
   whatsappMessages,
   whatsappContacts,
+  whatsappInbound,
   captureMarkers,
   captureConsents,
   captureDevices,
@@ -134,6 +135,7 @@ export async function purgeUserData(
   if (captureTables.has("capture_ai_accounts")) await tx.delete(captureAiAccounts).where(userScope(captureAiAccounts, userId, userType));
   await tx.delete(whatsappMessages).where(userScope(whatsappMessages, userId, userType));
   await tx.delete(whatsappContacts).where(userScope(whatsappContacts, userId, userType));
+  await tx.delete(whatsappInbound).where(userScope(whatsappInbound, userId, userType));
   await tx.delete(captureMarkers).where(userScope(captureMarkers, userId, userType));
   await tx.delete(captureSignals).where(userScope(captureSignals, userId, userType));
   await tx.delete(captureEvents).where(userScope(captureEvents, userId, userType));

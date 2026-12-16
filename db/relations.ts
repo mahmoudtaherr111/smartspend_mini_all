@@ -15,6 +15,7 @@ import {
   captureAiReservations,
   whatsappMessages,
   whatsappContacts,
+  whatsappInbound,
   captureMarkers,
   localUsers,
   expenses,
@@ -744,6 +745,17 @@ export const whatsappContactsRelations = relations(whatsappContacts, ({ one }) =
   }),
   oauthUser: one(users, {
     fields: [whatsappContacts.userId],
+    references: [users.id],
+  }),
+}));
+
+export const whatsappInboundRelations = relations(whatsappInbound, ({ one }) => ({
+  localUser: one(localUsers, {
+    fields: [whatsappInbound.userId],
+    references: [localUsers.id],
+  }),
+  oauthUser: one(users, {
+    fields: [whatsappInbound.userId],
     references: [users.id],
   }),
 }));

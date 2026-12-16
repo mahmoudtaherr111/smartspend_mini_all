@@ -35,6 +35,7 @@ abstract final class Procedures {
   static const voice = VoiceProcedures._();
   static const wallet = WalletProcedures._();
   static const webauthn = WebauthnProcedures._();
+  static const whatsapp = WhatsappProcedures._();
 }
 
 /// The `ads` router, `api/ads-router.ts`.
@@ -383,4 +384,14 @@ final class WebauthnProcedures {
   ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure');
   ApiMutation get verifyAuthentication => const ApiMutation('webauthn.verifyAuthentication', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyRegistration => const ApiMutation('webauthn.verifyRegistration', builder: 'authedProcedure', hasInput: true);
+}
+
+/// The `whatsapp` router, `api/whatsapp-router.ts`.
+final class WhatsappProcedures {
+  const WhatsappProcedures._();
+
+  ApiMutation get linkCode => const ApiMutation('whatsapp.linkCode', builder: 'authedProcedure');
+  ApiMutation get setConsents => const ApiMutation('whatsapp.setConsents', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get status => const ApiQuery('whatsapp.status', builder: 'authedProcedure');
+  ApiMutation get unlink => const ApiMutation('whatsapp.unlink', builder: 'authedProcedure');
 }

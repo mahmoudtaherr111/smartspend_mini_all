@@ -40,6 +40,8 @@ export type WebhookEvent =
       at: Date;
       errorCode?: number;
       pricingCategory?: string;
+      /** Whether Meta charged for the message (`pricing.billable`); absent when the webhook does not say. */
+      billable?: boolean;
     }
   | {
       kind: "inbound";
@@ -49,8 +51,17 @@ export type WebhookEvent =
       phone?: string;
       /** Meta's business-scoped user id, when present. */
       bsuid?: string;
-      /** Text of a text message or a button reply. Kept in memory only, never stored or logged. */
+      /** Text of a text message or a button reply. Never logged; kept only until the assistant handled it. */
       text?: string;
+      /** text, audio (a voice note), image, button (a reply button or list), reaction, other. */
+      messageType: "text" | "audio" | "image" | "button" | "reaction" | "other";
+      /** A voice note's or a photo's media id, to download it from Meta. */
+      mediaId?: string;
+      mediaMime?: string;
+      /** Our message a reply button, a quoted reply or a reaction refers to. */
+      contextId?: string;
+      /** A reply button's own id (what it does). */
+      payload?: string;
     };
 
 const STATUSES = new Set<DeliveryStatus>(["sent", "delivered", "read", "failed"]);
@@ -83,7 +94,7 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
         if (!messageId || !kind || !STATUSES.has(kind)) continue;
         const errors = Array.isArray(status.errors) ? (status.errors as { code?: unknown }[]) : [];
         const errorCode = typeof errors[0]?.code === "number" ? errors[0].code : undefined;
-        const pricing = status.pricing as { category?: unknown } | undefined;
+        const pricing = status.pricing as { category?: unknown; billable?: unknown } | undefined;
         events.push({
           kind: "status",
           messageId,
@@ -91,6 +102,7 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
           at: instant(status.timestamp),
           ...(errorCode === undefined ? {} : { errorCode }),
           ...(str(pricing?.category) ? { pricingCategory: str(pricing?.category) } : {}),
+          ...(typeof pricing?.billable === "boolean" ? { billable: pricing.billable } : {}),
         });
       }
 
@@ -103,10 +115,38 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
         const bsuid = str(message.from_user_id) ?? str(message.user_id) ?? str(contacts[0]?.user_id);
         // `from` is the number unless the person hides it, in which case it may be absent or the user id itself.
         const phone = from && /^\d{8,15}$/.test(from) ? from : str(contacts[0]?.wa_id);
+        const type = str(message.type);
+        const interactive = message.interactive as
+          | { button_reply?: { id?: unknown; title?: unknown }; list_reply?: { id?: unknown; title?: unknown } }
+          | undefined;
+        const reply = interactive?.button_reply ?? interactive?.list_reply;
+        const media = (type === "audio" ? message.audio : type === "image" ? message.image : undefined) as
+          | { id?: unknown; mime_type?: unknown; caption?: unknown }
+          | undefined;
+        const reaction = message.reaction as { message_id?: unknown; emoji?: unknown } | undefined;
         const text =
           str((message.text as { body?: unknown })?.body) ??
           str((message.button as { text?: unknown })?.text) ??
-          str((message.interactive as { button_reply?: { title?: unknown } })?.button_reply?.title);
+          str(reply?.title) ??
+          str(media?.caption) ??
+          (type === "reaction" ? str(reaction?.emoji) : undefined);
+        const kind =
+          type === "text"
+            ? "text"
+            : type === "audio"
+              ? "audio"
+              : type === "image"
+                ? "image"
+                : type === "interactive" || type === "button"
+                  ? "button"
+                  : type === "reaction"
+                    ? "reaction"
+                    : // Older webhooks without a type carried text only.
+                      !type && text
+                      ? "text"
+                      : "other";
+        const contextId = str((message.context as { id?: unknown } | undefined)?.id) ?? str(reaction?.message_id);
+        const payload = str(reply?.id) ?? str((message.button as { payload?: unknown })?.payload);
         events.push({
           kind: "inbound",
           messageId,
@@ -114,6 +154,10 @@ export function parseWebhook(body: unknown): WebhookEvent[] {
           ...(phone ? { phone } : {}),
           ...(bsuid ? { bsuid } : {}),
           ...(text ? { text } : {}),
+          messageType: kind as Extract<WebhookEvent, { kind: "inbound" }>["messageType"],
+          ...(str(media?.id) ? { mediaId: str(media?.id), mediaMime: str(media?.mime_type) } : {}),
+          ...(contextId ? { contextId } : {}),
+          ...(payload ? { payload } : {}),
         });
       }
     }

@@ -24,6 +24,7 @@ model {
   smartspend.api.http.post_webhooks_paymob -[uses]-> smartspend.api.modules.billing
   smartspend.api.http.post_webhooks_paymob -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.post_webhooks_paymob -[uses]-> smartspend.shared.contracts
+  smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.post_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.accounts -[imports]-> smartspend.api.modules.capture-intake
@@ -106,6 +107,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_usage
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-insights
@@ -140,17 +142,25 @@ model {
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.voice
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.ai-agent -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_messages
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.ai-agent -[uses]-> anthropic
   smartspend.api.modules.ai-agent -[uses]-> fireworks
   smartspend.api.modules.ai-agent -[uses]-> gemini
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_messages
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_inbound
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-governance -[imports]-> smartspend.shared.contracts
@@ -374,6 +384,7 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.users
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_usage
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.arabic-nlp -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.auth -[imports]-> smartspend.api.modules.capture-intake
@@ -594,6 +605,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.voice_call_incidents
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.voice_calls
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.voice_usage
+  smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-catalog
@@ -770,6 +782,7 @@ model {
   smartspend.api.scheduler.taxonomy-migration -[uses]-> smartspend.api.modules.jobs
   smartspend.api.scheduler.voice-abandoned-calls -[uses]-> smartspend.api.modules.voice
   smartspend.api.scheduler.voice-call-memory -[uses]-> smartspend.api.modules.voice
+  smartspend.api.scheduler.whatsapp-inbound -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.scheduler.whatsapp-outbox -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.security
@@ -1615,6 +1628,14 @@ model {
   smartspend.api.trpc.webauthn.verifyRegistration -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.auth_challenges
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.user_credentials
+  smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.ai-agent
+  smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.trpc.whatsapp.setConsents -[writes]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.trpc.whatsapp.status -[reads]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.trpc.whatsapp.unlink -[uses]-> smartspend.api.modules.ai-agent
   smartspend.web.modules.web-account -[imports]-> smartspend.shared.contracts
   smartspend.web.modules.web-account -[imports]-> smartspend.web.modules.web-hooks
   smartspend.web.modules.web-account -[imports]-> smartspend.web.modules.web-lib

@@ -23,9 +23,11 @@ flowchart LR
     job_scheduled_notifications["Job · scheduled-notifications"]
     job_seed_default_templates["Job · seed-default-templates"]
     job_smart_activity_notifications["Job · smart-activity-notifications"]
+    job_whatsapp_inbound["Job · whatsapp-inbound"]
     job_whatsapp_outbox["Job · whatsapp-outbox"]
     router_adminWhatsapp["adminWhatsapp API · 14 procedures"]
     router_profile["profile API · 4 procedures"]
+    router_whatsapp["whatsapp API · 4 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_notifications["Notifications"]
@@ -48,13 +50,16 @@ flowchart LR
   ext_web_push{{"Web Push"}}
   ext_whatsapp{{"WhatsApp (Meta Cloud API)"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
+  sys_ai_center[["AI Center (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
   http__api_webhooks --> mod_whatsapp
+  http__api_webhooks --> sys_ai_center
   http__api_webhooks --> sys_platform
   job_scheduled_notifications --> mod_notifications
   job_seed_default_templates --> mod_notifications
   job_smart_activity_notifications --> mod_notifications
+  job_whatsapp_inbound --> sys_ai_center
   job_whatsapp_outbox --> mod_whatsapp
   mod_notifications --> ext_firebase
   mod_notifications --> ext_web_push
@@ -86,6 +91,10 @@ flowchart LR
   router_profile --> sys_platform
   router_profile ==> tbl_in_app_notifications
   router_profile ==> tbl_push_subscriptions
+  router_whatsapp --> mod_whatsapp
+  router_whatsapp --> sys_ai_center
+  router_whatsapp --> sys_platform
+  router_whatsapp ==> tbl_whatsapp_contacts
   screens_accounts --> router_profile
   screens_money --> router_profile
   screens_web_app --> router_profile
@@ -120,6 +129,10 @@ flowchart LR
 | `profile.markAllInAppNotificationsRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |
 | `profile.markInAppNotificationRead` | mutation | `authedProcedure` | — | `in_app_notifications` | `App shell`, `NotificationsPage` |
 | `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `Home`, `More`, `Settings` |
+| `whatsapp.linkCode` | mutation | `authedProcedure` | — | — | — |
+| `whatsapp.setConsents` | mutation | `authedProcedure` | — | `whatsapp_contacts` | — |
+| `whatsapp.status` | query | `authedProcedure` | `whatsapp_contacts` | — | — |
+| `whatsapp.unlink` | mutation | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -130,6 +143,7 @@ flowchart LR
 | `scheduled-notifications` | job, `* * * * *` | `api/boot.ts` |
 | `seed-default-templates` | job, once at boot | `api/boot.ts` |
 | `smart-activity-notifications` | job, `0 20 * * *` | `api/boot.ts` |
+| `whatsapp-inbound` | job, `* * * * *` | `api/boot.ts` |
 | `whatsapp-outbox` | job, `* * * * *` | `api/boot.ts` |
 
 ## Data
@@ -147,7 +161,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `system_settings` | A | `adminWhatsapp.toggleOtpVerification`, `adminWhatsapp.updateSettings` | — |
 | `user_profiles` | A | — | `notifications` |
 | `users` | A | — | `adminWhatsapp.getUsers`, `notifications` |
-| `whatsapp_contacts` | A | `whatsapp` | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp` |
+| `whatsapp_contacts` | A | `whatsapp`, `whatsapp.setConsents` | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getStatus`, `adminWhatsapp.sendDirectMessage`, `whatsapp`, `whatsapp.status` |
 | `whatsapp_messages` | E | `adminWhatsapp.sendDirectMessage`, `whatsapp` | `adminWhatsapp.getOutboxLog`, `adminWhatsapp.getStatus`, `whatsapp` |
 
 ## Outside systems
@@ -160,9 +174,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
@@ -180,7 +194,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/notifications.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>19 files and declarations</summary>
+<details><summary>21 files and declarations</summary>
 
 - `api/admin-whatsapp-router.ts`
 - `api/boot.ts#GET /api/webhooks/whatsapp`
@@ -188,6 +202,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#job:scheduled-notifications`
 - `api/boot.ts#job:seed-default-templates`
 - `api/boot.ts#job:smart-activity-notifications`
+- `api/boot.ts#job:whatsapp-inbound`
 - `api/boot.ts#job:whatsapp-outbox`
 - `api/lib/whatsapp/client.ts`
 - `api/lib/whatsapp/outbox.ts`
@@ -200,6 +215,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/profile-router.ts#profile.savePushSubscription`
 - `api/profile-router.ts#rest-of-file`
 - `api/services/firebase.ts`
+- `api/whatsapp-router.ts`
 - `src/pages/Notifications.tsx`
 
 </details>

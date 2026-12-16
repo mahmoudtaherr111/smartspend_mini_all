@@ -4,12 +4,24 @@
  * points (api/boot.ts, api/server.ts) register the calls built from the router, which keeps the router out of this
  * module's import graph; tests register fakes.
  */
+import type { AppRouter } from "../../router";
 import type { VoiceAppCalls } from "../voice/brain/tools/types";
+import type { CallIdentity } from "../voice/gateway/call-session";
+
+/** The app's procedures as the signed-in user (receipts, speech, linking), for what VoiceAppCalls does not cover. */
+export type AgentCaller = ReturnType<AppRouter["createCaller"]>;
 
 let registered: VoiceAppCalls | null = null;
+let callerFactory: ((identity: CallIdentity) => Promise<AgentCaller>) | null = null;
 
-export function registerAgentApp(calls: VoiceAppCalls): void {
+export function registerAgentApp(calls: VoiceAppCalls, caller?: (identity: CallIdentity) => Promise<AgentCaller>): void {
   registered = calls;
+  if (caller) callerFactory = caller;
+}
+
+export async function agentCaller(identity: CallIdentity): Promise<AgentCaller> {
+  if (!callerFactory) throw new Error("agent_caller_not_registered");
+  return callerFactory(identity);
 }
 
 export function agentApp(): VoiceAppCalls {

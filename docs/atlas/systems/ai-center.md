@@ -46,11 +46,15 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_pending_clarifications[("pending_clarifications")]
+    tbl_push_subscriptions[("push_subscriptions")]
     tbl_user_budgets[("user_budgets")]
     tbl_user_contacts[("user_contacts")]
     tbl_user_profiles[("user_profiles")]
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
+    tbl_whatsapp_contacts[("whatsapp_contacts")]
+    tbl_whatsapp_inbound[("whatsapp_inbound")]
+    tbl_whatsapp_messages[("whatsapp_messages")]
   end
   ext_anthropic{{"Anthropic Claude API"}}
   ext_fireworks{{"Fireworks AI"}}
@@ -61,6 +65,7 @@ flowchart LR
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
+  sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
@@ -92,11 +97,16 @@ flowchart LR
   mod_ai_agent --> mod_ai_memory
   mod_ai_agent --> mod_finance_semantic_layer
   mod_ai_agent --> sys_ai_platform
+  mod_ai_agent --> sys_notifications
   mod_ai_agent --> sys_platform
   mod_ai_agent --> sys_voice_calls
   mod_ai_agent -.-> tbl_ai_token_ledgers
+  mod_ai_agent -.-> tbl_push_subscriptions
   mod_ai_agent ==> tbl_chat_conversations
   mod_ai_agent ==> tbl_chat_messages
+  mod_ai_agent ==> tbl_whatsapp_contacts
+  mod_ai_agent ==> tbl_whatsapp_inbound
+  mod_ai_agent ==> tbl_whatsapp_messages
   mod_ai_kernel --> mod_ai_memory
   mod_ai_kernel --> mod_finance_semantic_layer
   mod_ai_kernel --> mod_site_guide
@@ -193,7 +203,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
-| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 8 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 9 |
 | `ai-kernel` — AI Center kernel | Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces. | 12 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 10 |
@@ -247,11 +257,15 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `local_users` | A | `chat.sendMessage` | `ai-memory` |
 | `monthly_behavior_snapshots` | C | — | `finance-semantic-layer` |
 | `pending_clarifications` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
+| `push_subscriptions` | A | — | `ai-agent` |
 | `user_budgets` | C | `ai-actions` | — |
 | `user_contacts` | A | — | `ai-kernel`, `finance-semantic-layer` |
 | `user_profiles` | A | — | `finance-semantic-layer` |
 | `user_wallets` | A | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `users` | A | `chat.sendMessage` | `ai-memory` |
+| `whatsapp_contacts` | A | `ai-agent` | `ai-agent` |
+| `whatsapp_inbound` | E | `ai-agent` | `ai-agent` |
+| `whatsapp_messages` | E | `ai-agent` | — |
 
 ## Outside systems
 
@@ -264,9 +278,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
-Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet messages](bank-messages.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet messages](bank-messages.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 ## Environment variables
 
@@ -278,7 +292,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>71 files and declarations</summary>
+<details><summary>72 files and declarations</summary>
 
 - `api/boot.ts#POST /api/chat/stream`
 - `api/boot.ts#job:memory-consolidation`
@@ -294,6 +308,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/agent/app.ts`
 - `api/services/agent/channels/chat-stream.ts`
 - `api/services/agent/channels/chat.ts`
+- `api/services/agent/channels/whatsapp.ts`
 - `api/services/agent/guard.ts`
 - `api/services/agent/instructions.ts`
 - `api/services/agent/model.ts`

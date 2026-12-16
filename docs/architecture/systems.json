@@ -134,11 +134,11 @@
       "summary": "Web push and phone notifications, in-app notifications, scheduled and activity-triggered messages, and the WhatsApp service with its verification code state.",
       "summaryAr": "إشعارات المتصفح والموبايل والإشعارات جوه التطبيق والرسايل المجدولة ورسايل النشاط، وخدمة واتساب ومعاها حالة أكواد التأكيد.",
       "clusters": ["notifications", "whatsapp"],
-      "routers": ["adminWhatsapp"],
+      "routers": ["adminWhatsapp", "whatsapp"],
       "routes": ["GET /api/webhooks/whatsapp", "POST /api/webhooks/whatsapp"],
       "procedures": ["profile.savePushSubscription", "profile.getInAppNotifications", "profile.markInAppNotificationRead", "profile.markAllInAppNotificationsRead"],
       "pages": ["NotificationsPage"],
-      "jobs": ["scheduled-notifications", "smart-activity-notifications", "seed-default-templates", "whatsapp-outbox"]
+      "jobs": ["scheduled-notifications", "smart-activity-notifications", "seed-default-templates", "whatsapp-outbox", "whatsapp-inbound"]
     },
     {
       "id": "admin",

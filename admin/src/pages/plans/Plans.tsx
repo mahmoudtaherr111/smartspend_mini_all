@@ -21,6 +21,8 @@ const FEATURE_HINTS: Record<PlanFeature, string> = {
   commitment_whatsapp: "نفس التذكيرات على واتساب، لو الأدمن شغّلها من «الالتزامات» والمستخدم وافق.",
   commitment_capture_link: "دفعة جاية من رسالة بنك أو محفظة تتربط بالقسط بتاعها.",
   ads: "إظهار الكروت الدعائية لمستخدمي الباقة؛ اقفلها لإلغاء الإعلانات تمامًا.",
+  whatsapp_chat: "المساعد يرد على رسايل الواتساب ويسجل المصاريف منها، بعد ما المستخدم يربط رقمه من التطبيق.",
+  whatsapp_voice_notes: "الفويس نوت على الواتساب بتتحول لكلام وتتسجل أو تتجاوب، من نفس رصيد الصوت بتاع الباقة.",
 };
 
 const FEATURES: Row[] = [
@@ -45,6 +47,8 @@ const AI_LIMITS: Row[] = [
   { kind: "number", label: "طلبات ذكاء في الدقيقة", hint: "حماية من حد بيبعت طلبات ورا بعض.", key: (plan) => `burst_limit_per_minute_${plan}`, unit: "طلب" },
   { kind: "number", label: "رسايل الشات في اليوم", hint: "0 = من غير حد.", key: (plan) => `chatbot_daily_limit_${plan}`, unit: "رسالة" },
   { kind: "number", label: "أطول رد في الشات", hint: "ده السقف الفعلي للرد، لحد 1,200 توكن (سقف الأمان). 0 = حد الباقة الافتراضي.", key: (plan) => `chatbot_max_tokens_${plan}`, unit: "توكن" },
+  { kind: "number", label: "سقف تكلفة المساعد في الشهر", hint: "تكلفة الذكاء الاصطناعي للشات والواتساب مع بعض في الشهر بتوقيت القاهرة، من سجل التكلفة. لما يخلص المساعد بيقول إمتى هيرجع. 0 = من غير سقف.", key: (plan) => `agent_monthly_budget_egp_${plan}`, unit: "جنيه" },
+  { kind: "number", label: "رسايل الواتساب في اليوم", hint: "كل رد على الواتساب بفلوس بعد أول 1,000 رسالة في الشهر للرقم. 0 = من غير حد.", key: (plan) => `whatsapp_daily_messages_${plan}`, unit: "رسالة" },
   { kind: "number", label: "أطول رد في قراية الفاتورة", hint: "0 = الميزة مقفولة.", key: (plan) => `image_max_tokens_${plan}`, unit: "توكن" },
   { kind: "number", label: "أطول رد في تحليل الهدف", key: (plan) => `goal_max_tokens_${plan}`, unit: "توكن" },
   { kind: "number", label: "أطول رد في اقتراحات البيزنس", key: (plan) => `business_max_tokens_${plan}`, unit: "توكن" },

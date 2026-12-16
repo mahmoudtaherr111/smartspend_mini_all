@@ -152,6 +152,11 @@ views {
     include *
   }
 
+  view router_whatsapp of smartspend.api.trpc.whatsapp {
+    title 'tRPC router · whatsapp'
+    include *
+  }
+
   view module_accounts of smartspend.api.modules.accounts {
     title 'Module · Account lifecycle'
     include *

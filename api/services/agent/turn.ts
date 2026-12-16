@@ -20,7 +20,7 @@ import { appHelpTopicTool } from "../voice/brain/tools/app-help";
 import type { PendingVoiceClarification, ToolContext, VoiceTool } from "../voice/brain/tools/types";
 import type { CallIdentity } from "../voice/gateway/call-session";
 import { agentApp } from "./app";
-import { NumberGuard, noteUserNumbers, type GuardStats } from "./guard";
+import { formatAmount, NumberGuard, noteUserNumbers, type GuardStats } from "./guard";
 import { agentContext, agentInstructions } from "./instructions";
 import { AgentModelError, agentModelStep } from "./model";
 import type { AgentChannel, AgentEventSink, AgentStepAnswer, AgentTurnItem } from "./types";
@@ -136,6 +136,13 @@ function blockOf(card: VoiceCard | undefined, draft: Draft | undefined, undoUnti
     };
   }
   return card;
+}
+
+/** "اتسجل: 120 جنيه مواصلات، و45 جنيه قهوة." from the receipts of this turn, with figures from the facts. */
+function receiptSentence(receipts: AgentBlock[]): string {
+  const items = receipts.flatMap((block) => (block.kind === "receipt" ? block.items : []));
+  const parts = items.map((item) => `${formatAmount(item.amount)} جنيه ${item.label}`);
+  return parts.length ? `اتسجل: ${parts.join("، و")}.` : "اتسجل.";
 }
 
 function callIdentity(input: AgentTurnInput): CallIdentity {
@@ -314,6 +321,20 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       }
     }
     items.push({ role: "tool", results });
+    // A turn that only recorded what the user said is done: the receipt says it, and a model step to say "اتسجل"
+    // again would cost time and money for words the reader already settled.
+    const receipts = blocks.filter((block) => block.kind === "receipt");
+    if (
+      answer.calls.every((call) => call.name === "record_draft") &&
+      results.every((result) => result.response.saved === true) &&
+      receipts.length > 0
+    ) {
+      const said = receiptSentence(receipts);
+      guard.push(said);
+      guard.flush();
+      final = true;
+      break;
+    }
   }
   // Out of steps with tools still asked for: one last step answers from what was read.
   if (!final) {

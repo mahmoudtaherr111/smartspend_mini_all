@@ -717,15 +717,23 @@ model {
     }
     whatsapp_contacts = table 'whatsapp_contacts' {
       #classA #dualOwner
-      description '13 columns, 2 indexes, storage class A.'
+      description '16 columns, 3 indexes, storage class A.'
       metadata {
         export 'whatsappContacts'
         storageClass 'A'
       }
     }
+    whatsapp_inbound = table 'whatsapp_inbound' {
+      #classE #dualOwner
+      description '17 columns, 3 indexes, storage class E.'
+      metadata {
+        export 'whatsappInbound'
+        storageClass 'E'
+      }
+    }
     whatsapp_messages = table 'whatsapp_messages' {
       #classE #dualOwner
-      description '20 columns, 5 indexes, storage class E.'
+      description '21 columns, 5 indexes, storage class E.'
       metadata {
         export 'whatsappMessages'
         storageClass 'E'

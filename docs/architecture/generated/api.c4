@@ -3283,6 +3283,52 @@ model {
         }
       }
     }
+    whatsapp = router 'whatsapp' {
+      description 'api/whatsapp-router.ts — 4 procedures.'
+      metadata {
+        file 'api/whatsapp-router.ts'
+      }
+      linkCode = procedure 'whatsapp.linkCode' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/whatsapp-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      setConsents = procedure 'whatsapp.setConsents' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/whatsapp-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      status = procedure 'whatsapp.status' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/whatsapp-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
+      unlink = procedure 'whatsapp.unlink' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/whatsapp-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+    }
   }
 
   extend smartspend.api.http {
@@ -3648,6 +3694,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '*/10 * * * *'
+        file 'api/boot.ts'
+      }
+    }
+    whatsapp-inbound = job 'whatsapp-inbound' {
+      technology 'cron * * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '* * * * *'
         file 'api/boot.ts'
       }
     }

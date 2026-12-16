@@ -50,6 +50,7 @@ flowchart LR
   sys_ai_center --> sys_expense_capture
   sys_ai_center --> sys_insights
   sys_ai_center --> sys_money
+  sys_ai_center --> sys_notifications
   sys_ai_center --> sys_voice_calls
   sys_ai_platform --> sys_expense_capture
   sys_ai_platform --> sys_voice_calls
@@ -80,6 +81,7 @@ flowchart LR
   sys_money --> sys_insights
   sys_money --> sys_notifications
   sys_notifications --> sys_accounts
+  sys_notifications --> sys_ai_center
   sys_notifications --> sys_money
   sys_voice_calls --> sys_accounts
   sys_voice_calls --> sys_ai_center
