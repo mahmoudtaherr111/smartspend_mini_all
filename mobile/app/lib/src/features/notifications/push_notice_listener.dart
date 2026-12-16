@@ -49,6 +49,9 @@ class _PushNoticeListenerState extends ConsumerState<PushNoticeListener> {
   void _show(ForegroundPush push) {
     if (!mounted) return;
     ref.invalidate(inAppNotificationsProvider);
+    if (push.route != null && push.route!.startsWith('/ai')) {
+      invalidateLedgerContainer(ref.container);
+    }
     final lock = ref.read(appLockProvider);
     if (!lock.ready || lock.locked) return;
     final text = lock.hideAmounts

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_exception.dart';
 import 'procedure.dart';
+import 'server_events.dart';
 
 /// Reads the session token to send, or null when nobody is signed in.
 typedef SessionTokenReader = FutureOr<String?> Function();
@@ -57,6 +58,72 @@ final class TrpcClient {
     request.headers['content-type'] = 'application/json';
     if (input != null) request.body = jsonEncode(input);
     return _send(procedure, request);
+  }
+
+  /// Posts to one of the API's streamed routes (server-sent events), such as [ServerRoutes.chatStream], and yields
+  /// each event as it arrives. Signed in like a procedure; an answer that is not a stream throws [ApiException],
+  /// and a connection that drops throws [ApiNetworkException]. Only [firstByteTimeout] is waited for the answer to
+  /// start: a long answer may stream for as long as the server writes it.
+  Stream<ServerEvent> stream(
+    String path, {
+    Object? input,
+    Duration firstByteTimeout = const Duration(seconds: 30),
+  }) async* {
+    final basePath = _baseUri.path.endsWith('/')
+        ? _baseUri.path.substring(0, _baseUri.path.length - 1)
+        : _baseUri.path;
+    final request = http.Request(
+      'POST',
+      _baseUri.replace(path: '$basePath$path'),
+    );
+    request.headers['content-type'] = 'application/json';
+    request.headers['accept'] = 'text/event-stream';
+    final userAgent = _userAgent;
+    if (userAgent != null) request.headers['user-agent'] = userAgent;
+    final token = await _readSessionToken?.call();
+    if (token != null && token.isNotEmpty) {
+      request.headers['authorization'] = 'Bearer $token';
+    }
+    if (input != null) request.body = jsonEncode(input);
+
+    final http.StreamedResponse response;
+    try {
+      response = await _http.send(request).timeout(firstByteTimeout);
+    } on TimeoutException catch (error) {
+      throw ApiNetworkException(error);
+    } on http.ClientException catch (error) {
+      throw ApiNetworkException(error);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final body = _decode(await http.Response.fromStream(response));
+      final error = _streamError(path, response.statusCode, body);
+      if (error.isUnauthorized && token != null && token.isNotEmpty) {
+        _onSessionRejected?.call(error);
+      }
+      throw error;
+    }
+    try {
+      yield* parseServerEvents(response.stream);
+    } on http.ClientException catch (error) {
+      throw ApiNetworkException(error);
+    }
+  }
+
+  static ApiException _streamError(String path, int status, Object? body) {
+    if (body case {'error': final Map<String, Object?> error}) {
+      return ApiException(
+        code: error['code'] as String? ?? 'HTTP_$status',
+        httpStatus: status,
+        message: _readable(error['message']) ?? friendlyHttpMessage(status),
+        path: path,
+      );
+    }
+    return ApiException(
+      code: 'HTTP_$status',
+      httpStatus: status,
+      message: friendlyHttpMessage(status),
+      path: path,
+    );
   }
 
   /// Closes the underlying HTTP client. The client cannot be used afterwards.

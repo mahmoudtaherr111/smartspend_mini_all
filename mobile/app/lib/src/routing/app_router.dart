@@ -45,6 +45,7 @@ import '../features/stats/stats_screen.dart';
 import '../features/support/help_center_screen.dart';
 import '../features/wallets/wallet_detail_screen.dart';
 import '../features/wallets/wallets_screen.dart';
+import '../features/whatsapp/whatsapp_screen.dart';
 import '../l10n/app_localizations.dart';
 import 'app_shell.dart';
 
@@ -223,6 +224,10 @@ final appTabs = <AppTab>[
         builder: (context, state) => const BusinessScreen(),
       ),
       GoRoute(
+        path: WhatsAppScreen.path.substring('/more/'.length),
+        builder: (context, state) => const WhatsAppScreen(),
+      ),
+      GoRoute(
         path: SecurityScreen.path.substring('/more/'.length),
         builder: (context, state) => const SecurityScreen(),
         routes: [
@@ -344,7 +349,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: tab.path,
-                  builder: (context, state) => tab.screen(context),
+                  builder: (context, state) => tab.path == '/ai'
+                      ? AiCenterScreen(
+                          initialConversationId: int.tryParse(
+                            state.uri.queryParameters['conversation'] ?? '',
+                          ),
+                        )
+                      : tab.screen(context),
                   routes: tab.routes,
                 ),
               ],

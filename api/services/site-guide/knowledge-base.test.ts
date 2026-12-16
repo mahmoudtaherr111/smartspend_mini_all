@@ -98,6 +98,7 @@ describe("the app guide", () => {
       ["ازاي امسح عملية غلط", "expenses:edit"],
       ["ازاي اصدر بياناتي اكسل", "settings:export"],
       ["ازاي الغي الاشتراك", "plans:subscription"],
+      ["ازاي اربط الواتساب بحسابي", "whatsapp:link"],
     ];
     const misses = cases
       .map(([question, id]) => [question, id, searchSiteGuide(question, 1).chunks[0]?.id] as const)

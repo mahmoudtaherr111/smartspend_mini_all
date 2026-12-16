@@ -54,6 +54,13 @@ String? resolveAppRoute(String? rawPath) {
     return '/more/security';
   }
 
+  if (lowerPath == '/ai' || lowerPath == '/ai-center') {
+    final conv = normalizedUri.queryParameters['conversation'];
+    return conv != null && RegExp(r'^\d+$').hasMatch(conv)
+        ? '/ai?conversation=$conv'
+        : '/ai';
+  }
+
   final aliased = _routeAliases[lowerPath];
   if (aliased != null) {
     return aliased;
@@ -99,6 +106,7 @@ const _routeAliases = <String, String>{
   '/capture': '/more/capture',
   '/capture-settings': '/more/capture-settings',
   '/business': '/more/business',
+  '/whatsapp': '/more/whatsapp',
   '/contacts': '/more/contacts',
   '/installments': '/commitments',
   '/more/installments': '/commitments',
@@ -140,6 +148,7 @@ const _exactRoutes = <String>{
   '/more/seasons',
   '/more/export',
   '/more/business',
+  '/more/whatsapp',
   '/more/security',
   '/more/security/pin',
   '/search',

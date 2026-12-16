@@ -1,6 +1,8 @@
 /// Models for AI Center, chat, reports, and voice calls (AI-01..AI-11).
 library;
 
+import 'agent_blocks.dart';
+
 /// Represents a single chat message (AI-01).
 final class ChatMessage {
   const ChatMessage({
@@ -11,6 +13,8 @@ final class ChatMessage {
     this.actionDraft,
     this.clarification,
     this.isPending = false,
+    this.agent,
+    this.status,
   });
 
   factory ChatMessage.fromJson(Map<String, Object?> json) {
@@ -47,6 +51,7 @@ final class ChatMessage {
       actionDraft: draft,
       clarification: clarification,
       isPending: json['isPending'] == true,
+      agent: AgentPayload.fromJson(json['agent']),
     );
   }
 
@@ -58,6 +63,12 @@ final class ChatMessage {
   final AiClarification? clarification;
   final bool isPending;
 
+  /// The new assistant's cards, receipts, tables, charts and suggested replies (decision 0077).
+  final AgentPayload? agent;
+
+  /// While an answer streams: what the assistant is doing (`looking_up`, `analyzing`, `saving`…).
+  final String? status;
+
   ChatMessage copyWith({
     int? id,
     String? role,
@@ -66,6 +77,9 @@ final class ChatMessage {
     AiActionDraft? actionDraft,
     AiClarification? clarification,
     bool? isPending,
+    AgentPayload? agent,
+    String? status,
+    bool clearStatus = false,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -75,6 +89,8 @@ final class ChatMessage {
       actionDraft: actionDraft ?? this.actionDraft,
       clarification: clarification ?? this.clarification,
       isPending: isPending ?? this.isPending,
+      agent: agent ?? this.agent,
+      status: clearStatus ? null : (status ?? this.status),
     );
   }
 }
@@ -275,6 +291,7 @@ final class ChatConversation {
     required this.title,
     this.messageCount = 0,
     this.lastMessageAt,
+    this.isWhatsApp = false,
   });
 
   factory ChatConversation.fromJson(Map<String, Object?> json) {
@@ -288,6 +305,7 @@ final class ChatConversation {
       title: (json['title'] as String?) ?? 'محادثة',
       messageCount: (json['messageCount'] as num?)?.toInt() ?? 0,
       lastMessageAt: lastMsg,
+      isWhatsApp: json['channel'] == 'whatsapp',
     );
   }
 
@@ -295,6 +313,9 @@ final class ChatConversation {
   final String title;
   final int messageCount;
   final DateTime? lastMessageAt;
+
+  /// The account's WhatsApp conversation with the assistant (decision 0078).
+  final bool isWhatsApp;
 }
 
 /// A piece of long-term memory about the user (AI-05).

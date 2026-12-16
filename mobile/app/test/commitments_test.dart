@@ -926,9 +926,8 @@ void main() {
 
       // Open commitment detail, edit price 1100 -> 700, save.
       unawaited(
-        GoRouter.of(
-          tester.element(find.byType(NavigationBar)),
-        ).push(CommitmentDetailScreen.pathOf(42)),
+        GoRouter.of(tester.element(find.byType(NavigationBar)))
+            .push(CommitmentDetailScreen.pathOf(42)),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('commitment-edit')));

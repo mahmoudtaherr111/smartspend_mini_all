@@ -92,7 +92,7 @@
         "api/services/action-runtime/index.ts": "7c01f60dee10",
         "api/services/action-runtime/types.ts": "2462f59350b4",
         "api/services/agent/app.ts": "29dcc2b50114",
-        "api/services/agent/channels/chat-stream.ts": "566cb5af2f16",
+        "api/services/agent/channels/chat-stream.ts": "446d6c03b6b0",
         "api/services/agent/channels/chat.ts": "ff7e6a211d3a",
         "api/services/agent/channels/whatsapp.ts": "b7fd96d0887e",
         "api/services/agent/guard.ts": "cbacc57b846a",
@@ -145,7 +145,7 @@
         "api/services/finance-semantic-layer/types.ts": "56d311b160ac",
         "api/services/site-guide/embedding.ts": "bc5457180269",
         "api/services/site-guide/index.ts": "d2416784dee1",
-        "api/services/site-guide/knowledge-base.ts": "0624317fd88c",
+        "api/services/site-guide/knowledge-base.ts": "4c9014366d7a",
         "api/services/site-guide/retriever.ts": "e276a63d4ba1",
         "api/services/site-guide/types.ts": "4d37ec1b47ac",
         "src/components/ai/AIChatbot.tsx": "36caa22fef08",
@@ -153,9 +153,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-16 7412559a",
+      "checked": "2026-12-16 91e243e6",
       "arabic": "83f4bda982fb",
-      "arabicChecked": "2026-12-16 7412559a"
+      "arabicChecked": "2026-12-16 91e243e6"
     },
     "ai-platform": {
       "files": {

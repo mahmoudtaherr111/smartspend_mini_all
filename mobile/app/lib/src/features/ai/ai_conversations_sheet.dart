@@ -85,15 +85,25 @@ class AiConversationsSheet extends ConsumerWidget {
                         : DateWords.of(context)
                               .day(cairoNow(conv.lastMessageAt), now: now);
 
+                    final subtitle = conv.isWhatsApp
+                        ? '${l10n.aiWhatsAppConversationBadge} · ${l10n.aiP0P1Messages(date, conv.messageCount)}'
+                        : l10n.aiP0P1Messages(date, conv.messageCount);
+
                     return GroupedRow(
-                      icon: Icons.chat_outlined,
+                      icon: conv.isWhatsApp
+                          ? Icons.chat_rounded
+                          : Icons.chat_outlined,
                       tint: conv.id == activeId
                           ? colors.ai
-                          : colors.mutedForeground,
+                          : (conv.isWhatsApp
+                                ? colors.accent
+                                : colors.mutedForeground),
                       title: conv.title.isNotEmpty
                           ? conv.title
-                          : l10n.aiConversation,
-                      subtitle: l10n.aiP0P1Messages(date, conv.messageCount),
+                          : (conv.isWhatsApp
+                                ? l10n.aiWhatsAppConversationBadge
+                                : l10n.aiConversation),
+                      subtitle: subtitle,
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline_rounded),
                         color: colors.mutedForeground,

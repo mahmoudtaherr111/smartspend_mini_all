@@ -7,12 +7,45 @@ import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
+import 'agent_blocks.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
 import 'voice/voice_models.dart';
+import 'voice/voice_protocol.dart';
 
 final aiApiProvider = Provider<AiApi>(
   (ref) => AiApi(ref.watch(trpcClientProvider)),
+);
+
+/// Whether the server answers chat through the streamed agent (`chat.agentInfo`).
+/// Falls back to `false` if unavailable so legacy chat still works.
+final chatUsesAgentProvider = FutureProvider<bool>((ref) async {
+  ref.watch(sessionProvider);
+  try {
+    return await ref.watch(aiApiProvider).usesAgent();
+  } catch (_) {
+    return false;
+  }
+});
+
+/// Holds the freshly-streamed thread for a conversation that was just created on its first turn, so selecting its new
+/// id in [activeConversationIdProvider] does not flash a loading spinner over the answer already on screen.
+class _SeededThreadBox {
+  ({int id, List<ChatMessage> messages})? _pending;
+
+  void set(int id, List<ChatMessage> messages) =>
+      _pending = (id: id, messages: messages);
+
+  ({int id, List<ChatMessage> messages})? take(int id) {
+    final current = _pending;
+    if (current == null || current.id != id) return null;
+    _pending = null;
+    return current;
+  }
+}
+
+final _seededThreadProvider = Provider<_SeededThreadBox>(
+  (ref) => _SeededThreadBox(),
 );
 
 /// Currently active conversation ID (null means a fresh conversation) (AI-03).
@@ -100,6 +133,10 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
     if (convId == null) {
       return const AsyncValue.data([]);
     }
+    final seeded = ref.read(_seededThreadProvider).take(convId);
+    if (seeded != null) {
+      return AsyncValue.data(seeded.messages);
+    }
 
     // Load existing messages asynchronously
     Future.microtask(() => loadConversation(convId));
@@ -154,7 +191,21 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
         : ref.read(ledgerApiProvider).newRequestId();
     _retryTurn = (text: cleanText, conversationId: activeConvId, id: turnId);
 
+    final useAgent =
+        ref.read(chatUsesAgentProvider).value ??
+        await ref.read(chatUsesAgentProvider.future).catchError((_) => false);
+
     try {
+      if (useAgent) {
+        return await _sendStreamed(
+          cleanText: cleanText,
+          currentMessages: currentMessages,
+          tempUserMessage: tempUserMessage,
+          activeConvId: activeConvId,
+          turnId: turnId,
+        );
+      }
+
       final res = await ref
           .read(aiApiProvider)
           .sendMessage(
@@ -164,11 +215,6 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
           );
 
       final newConvId = (res['conversationId'] as num?)?.toInt();
-      if (newConvId != null && activeConvId == null) {
-        ref.read(activeConversationIdProvider.notifier).select(newConvId);
-        ref.invalidate(chatConversationsProvider);
-      }
-
       final responseText = (res['response'] as String?) ?? '';
       if (res['ledgerChanged'] == true ||
           ((res['recordedExpenseIds'] as List?)?.isNotEmpty ?? false)) {
@@ -191,15 +237,25 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
       }
 
       final assistantMessage = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch + 1,
+        id:
+            (res['messageId'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch + 1,
         role: 'assistant',
         content: responseText,
         createdAt: DateTime.now(),
         actionDraft: actionDraft,
         clarification: clarification,
+        agent: AgentPayload.fromJson(res['agent']),
       );
 
-      state = AsyncValue.data([...state.value ?? [], assistantMessage]);
+      final updated = [...currentMessages, tempUserMessage, assistantMessage];
+      if (newConvId != null && activeConvId == null) {
+        ref.read(_seededThreadProvider).set(newConvId, updated);
+        ref.read(activeConversationIdProvider.notifier).select(newConvId);
+        ref.invalidate(chatConversationsProvider);
+      } else {
+        state = AsyncValue.data(updated);
+      }
       _retryTurn = null;
       ref.read(chatDraftProvider.notifier).clear();
       ref.read(isAssistantTypingProvider.notifier).set(false);
@@ -227,6 +283,235 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
       ref.read(chatDraftProvider.notifier).set(cleanText);
       return const ChatSendFailure.server(null);
     }
+  }
+
+  Future<ChatSendFailure?> _sendStreamed({
+    required String cleanText,
+    required List<ChatMessage> currentMessages,
+    required ChatMessage tempUserMessage,
+    required int? activeConvId,
+    required String turnId,
+  }) async {
+    final tempAssistantId = DateTime.now().millisecondsSinceEpoch + 1;
+    var pending = ChatMessage(
+      id: tempAssistantId,
+      role: 'assistant',
+      content: '',
+      createdAt: DateTime.now(),
+      isPending: true,
+      status: 'thinking',
+    );
+    state = AsyncValue.data([...currentMessages, tempUserMessage, pending]);
+
+    var finished = false;
+    await for (final event
+        in ref
+            .read(aiApiProvider)
+            .streamMessage(
+              message: cleanText,
+              conversationId: activeConvId,
+              clientTurnId: turnId,
+            )) {
+      final data = event.data is Map
+          ? event.data! as Map
+          : const <String, Object?>{};
+      switch (event.event) {
+        case 'status':
+          final status = data['status'] as String?;
+          if (status != null && status.isNotEmpty) {
+            pending = pending.copyWith(status: status);
+            state = AsyncValue.data([
+              ...currentMessages,
+              tempUserMessage,
+              pending,
+            ]);
+          }
+        case 'delta':
+          final delta = data['text'] as String? ?? '';
+          if (delta.isNotEmpty) {
+            pending = pending.copyWith(
+              content: '${pending.content}$delta',
+              clearStatus: true,
+            );
+            state = AsyncValue.data([
+              ...currentMessages,
+              tempUserMessage,
+              pending,
+            ]);
+          }
+        case 'block':
+          final nextAgent = (pending.agent ?? const AgentPayload()).withBlock(
+            data['block'],
+          );
+          pending = pending.copyWith(agent: nextAgent);
+          state = AsyncValue.data([
+            ...currentMessages,
+            tempUserMessage,
+            pending,
+          ]);
+        case 'error':
+          final code = (data['code'] as String?) ?? 'INTERNAL_SERVER_ERROR';
+          final message = (data['message'] as String?) ?? '';
+          throw ApiException(
+            code: code,
+            message: message,
+            httpStatus: code == 'TOO_MANY_REQUESTS' ? 429 : 500,
+          );
+        case 'done':
+          finished = true;
+          final newConvId = (data['conversationId'] as num?)?.toInt();
+          final responseText = (data['response'] as String?) ?? pending.content;
+          final payload =
+              AgentPayload.fromJson(data['agent'] ?? data['payload']) ??
+              pending.agent;
+          if (data['ledgerChanged'] == true ||
+              ((data['recordedExpenseIds'] as List?)?.isNotEmpty ?? false) ||
+              (payload?.ledgerChanged ?? false) ||
+              (payload?.recordedExpenseIds.isNotEmpty ?? false)) {
+            refreshLedgerViews(ref);
+          }
+          final finalAssistant = pending.copyWith(
+            id: (data['messageId'] as num?)?.toInt() ?? tempAssistantId,
+            content: responseText,
+            agent: payload,
+            isPending: false,
+            clearStatus: true,
+          );
+          final finalList = [
+            ...currentMessages,
+            tempUserMessage,
+            finalAssistant,
+          ];
+          if (newConvId != null && activeConvId == null) {
+            ref.read(_seededThreadProvider).set(newConvId, finalList);
+            ref.read(activeConversationIdProvider.notifier).select(newConvId);
+            ref.invalidate(chatConversationsProvider);
+          } else {
+            state = AsyncValue.data(finalList);
+          }
+      }
+    }
+
+    if (!finished) {
+      // Connection ended without `done`: keep `_retryTurn` with the same `turnId` so retry replays cleanly.
+      throw const ApiNetworkException('Stream ended before done');
+    }
+
+    _retryTurn = null;
+    ref.read(chatDraftProvider.notifier).clear();
+    ref.read(isAssistantTypingProvider.notifier).set(false);
+    return null;
+  }
+
+  /// Confirms or cancels a draft card produced by the new assistant (`chat.draftAction`).
+  /// Returns an error message on failure, or null on success.
+  Future<String?> actOnDraft({
+    required String draftId,
+    required bool confirm,
+  }) async {
+    final convId = ref.read(activeConversationIdProvider);
+    if (convId == null) return '';
+    _setDraftCardStatus(draftId, VoiceDraftStatus.executing);
+    try {
+      final res = await ref
+          .read(aiApiProvider)
+          .draftAction(
+            conversationId: convId,
+            draftId: draftId,
+            confirm: confirm,
+          );
+      final ok = res['ok'] == true;
+      final message = res['message'] as String?;
+      final status = ok
+          ? (confirm ? VoiceDraftStatus.executed : VoiceDraftStatus.cancelled)
+          : VoiceDraftStatus.failed;
+      _setDraftCardStatus(draftId, status, message: message);
+      if (ok && confirm) {
+        refreshLedgerViews(ref);
+      }
+      return ok ? null : (message ?? '');
+    } on ApiException catch (e) {
+      _setDraftCardStatus(draftId, VoiceDraftStatus.pending);
+      return e.message;
+    } catch (_) {
+      _setDraftCardStatus(draftId, VoiceDraftStatus.pending);
+      return '';
+    }
+  }
+
+  /// Undoes expenses recorded by a receipt block (`chat.undoReceipt`).
+  /// Returns an error message on failure, or null on success.
+  Future<String?> undoReceipt(List<int> expenseIds) async {
+    final convId = ref.read(activeConversationIdProvider);
+    if (convId == null || expenseIds.isEmpty) return '';
+    try {
+      final res = await ref
+          .read(aiApiProvider)
+          .undoReceipt(conversationId: convId, expenseIds: expenseIds);
+      if (res['ok'] == false) {
+        return (res['message'] as String?) ?? '';
+      }
+      _markReceiptUndone(expenseIds);
+      refreshLedgerViews(ref);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _setDraftCardStatus(
+    String draftId,
+    VoiceDraftStatus status, {
+    String? message,
+  }) {
+    final list = state.value;
+    if (list == null) return;
+    final updated = list.map((msg) {
+      final agent = msg.agent;
+      if (agent == null || agent.cards.isEmpty) return msg;
+      var changed = false;
+      final nextCards = [
+        for (final card in agent.cards)
+          if (card is VoiceDraftCard && card.draftId == draftId)
+            (() {
+              changed = true;
+              return card.copyWith(status: status, message: message);
+            })()
+          else
+            card,
+      ];
+      return changed
+          ? msg.copyWith(agent: agent.copyWith(cards: nextCards))
+          : msg;
+    }).toList();
+    state = AsyncValue.data(updated);
+  }
+
+  void _markReceiptUndone(List<int> expenseIds) {
+    final list = state.value;
+    if (list == null) return;
+    final target = expenseIds.toSet();
+    final updated = list.map((msg) {
+      final agent = msg.agent;
+      if (agent == null || agent.receipts.isEmpty) return msg;
+      var changed = false;
+      final nextReceipts = [
+        for (final receipt in agent.receipts)
+          if (!receipt.undone && receipt.expenseIds.any(target.contains))
+            (() {
+              changed = true;
+              return receipt.asUndone();
+            })()
+          else
+            receipt,
+      ];
+      return changed
+          ? msg.copyWith(agent: agent.copyWith(receipts: nextReceipts))
+          : msg;
+    }).toList();
+    state = AsyncValue.data(updated);
   }
 
   /// Updates status of an action draft in message list when confirmed or cancelled (AI-02).

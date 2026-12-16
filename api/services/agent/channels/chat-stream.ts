@@ -73,7 +73,7 @@ export async function streamChatTurn(
         signal: AbortSignal.timeout(TURN_MS),
         sink: (event: AgentEvent) => send(event.type, event),
       });
-      send("done", result);
+      send("done", { ...result, agent: result.payload });
     } catch (error) {
       const code = error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR";
       const message = error instanceof TRPCError ? error.message : "حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.";

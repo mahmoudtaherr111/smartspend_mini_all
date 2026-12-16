@@ -12025,6 +12025,216 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الكلام على الشاشة'**
   String get callCaptionsOf;
+
+  /// No description provided for @aiReceiptUndo.
+  ///
+  /// In ar, this message translates to:
+  /// **'تراجع'**
+  String get aiReceiptUndo;
+
+  /// No description provided for @aiReceiptUndone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التراجع'**
+  String get aiReceiptUndone;
+
+  /// No description provided for @aiReceiptUndoFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما عرفناش نتراجع. ممكن تكون المدة خلصت.'**
+  String get aiReceiptUndoFailed;
+
+  /// No description provided for @aiWhatsAppConversationBadge.
+  ///
+  /// In ar, this message translates to:
+  /// **'واتساب'**
+  String get aiWhatsAppConversationBadge;
+
+  /// No description provided for @aiDraftActionFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما عرفناش ننفّذ الطلب. جرّب تاني.'**
+  String get aiDraftActionFailed;
+
+  /// No description provided for @whatsappTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'المساعد على واتساب'**
+  String get whatsappTitle;
+
+  /// No description provided for @whatsappEntrySubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اربط واتسابك وسجّل مصاريفك واسأل المساعد'**
+  String get whatsappEntrySubtitle;
+
+  /// No description provided for @whatsappUnavailableTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الواتساب مش متاح دلوقتي'**
+  String get whatsappUnavailableTitle;
+
+  /// No description provided for @whatsappUnavailableBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الميزة دي لسه ما اتفعّلتش. ارجع تاني قريب.'**
+  String get whatsappUnavailableBody;
+
+  /// No description provided for @whatsappLinkedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'واتسابك مربوط'**
+  String get whatsappLinkedTitle;
+
+  /// No description provided for @whatsappLinkedNumber.
+  ///
+  /// In ar, this message translates to:
+  /// **'مربوط على {number}'**
+  String whatsappLinkedNumber(String number);
+
+  /// No description provided for @whatsappLinkedPhoneAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'حسابك برقم موبايل، فواتسابك واصل على نفس الرقم من غير ربط.'**
+  String get whatsappLinkedPhoneAccount;
+
+  /// No description provided for @whatsappNotLinkedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اربط واتسابك بحسابك'**
+  String get whatsappNotLinkedTitle;
+
+  /// No description provided for @whatsappNotLinkedBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'هتقدر تبعت مصاريفك كتابة أو فويس أو صورة فاتورة، وتسأل المساعد من واتساب، وتستلم تقريرك الشهري.'**
+  String get whatsappNotLinkedBody;
+
+  /// No description provided for @whatsappLinkAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح واتساب واربط حسابي'**
+  String get whatsappLinkAction;
+
+  /// No description provided for @whatsappLinkStepTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'كود الربط جاهز'**
+  String get whatsappLinkStepTitle;
+
+  /// No description provided for @whatsappLinkStepBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو واتساب ما فتحش لوحده، ابعت الكود ده لحساب SmartSpend على واتساب خلال 10 دقايق:'**
+  String get whatsappLinkStepBody;
+
+  /// No description provided for @whatsappCopyCode.
+  ///
+  /// In ar, this message translates to:
+  /// **'انسخ الكود'**
+  String get whatsappCopyCode;
+
+  /// No description provided for @whatsappCodeCopied.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتنسخ الكود.'**
+  String get whatsappCodeCopied;
+
+  /// No description provided for @whatsappOpenAgain.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح واتساب تاني'**
+  String get whatsappOpenAgain;
+
+  /// No description provided for @whatsappUnlinkAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'فك ربط واتساب'**
+  String get whatsappUnlinkAction;
+
+  /// No description provided for @whatsappUnlinkConfirmTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفك ربط واتساب؟'**
+  String get whatsappUnlinkConfirmTitle;
+
+  /// No description provided for @whatsappUnlinkConfirmBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش هتقدر تسجّل أو تكلم المساعد من واتساب غير لما تربطه تاني. عملياتك المحفوظة هتفضل زي ما هي.'**
+  String get whatsappUnlinkConfirmBody;
+
+  /// No description provided for @whatsappUnlinkedNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتفك ربط واتساب.'**
+  String get whatsappUnlinkedNotice;
+
+  /// No description provided for @whatsappConsentsSection.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل واتساب اللي توصلك'**
+  String get whatsappConsentsSection;
+
+  /// No description provided for @whatsappConsentReportsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'التقرير الشهري والسنوي'**
+  String get whatsappConsentReportsTitle;
+
+  /// No description provided for @whatsappConsentReportsBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملخص شهرك المالي بعد ما يقفل، وتقريرك السنوي في Pro.'**
+  String get whatsappConsentReportsBody;
+
+  /// No description provided for @whatsappConsentRemindersTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تذكيرات الالتزامات'**
+  String get whatsappConsentRemindersTitle;
+
+  /// No description provided for @whatsappConsentRemindersBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'تنبيه قبل ميعاد الفواتير والأقساط المهمة.'**
+  String get whatsappConsentRemindersBody;
+
+  /// No description provided for @whatsappConsentMarketingTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'العروض والتحديثات'**
+  String get whatsappConsentMarketingTitle;
+
+  /// No description provided for @whatsappConsentMarketingBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'أخبار الميزات الجديدة والعروض.'**
+  String get whatsappConsentMarketingBody;
+
+  /// No description provided for @whatsappConsentsSaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتحفظت موافقات واتساب.'**
+  String get whatsappConsentsSaved;
+
+  /// No description provided for @whatsappLoadFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نجيب حالة واتساب دلوقتي.'**
+  String get whatsappLoadFailed;
+
+  /// No description provided for @whatsappOpenFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما عرفناش نفتح واتساب. انسخ الكود وابعته بنفسك.'**
+  String get whatsappOpenFailed;
+
+  /// No description provided for @whatsappCheckStatus.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث الحالة'**
+  String get whatsappCheckStatus;
 }
 
 class _AppLocalizationsDelegate

@@ -17,6 +17,7 @@ import '../plans/plan_screen.dart';
 import '../support/help_center_screen.dart';
 import '../wallets/wallet_providers.dart';
 import '../wallets/wallets_screen.dart';
+import '../whatsapp/whatsapp_screen.dart';
 import 'account_card.dart';
 import 'bank_capture_card.dart';
 import 'settings_screen.dart';
@@ -127,6 +128,12 @@ class MoreScreen extends ConsumerWidget {
                   title: l10n.calWorkAccount,
                   subtitle: l10n.calKeepWorkSpendingApartFrom,
                   onTap: () => context.push(BusinessScreen.path),
+                ),
+                GroupedRow(
+                  icon: Icons.chat_rounded,
+                  title: l10n.whatsappTitle,
+                  subtitle: l10n.whatsappEntrySubtitle,
+                  onTap: () => context.push(WhatsAppScreen.path),
                 ),
               ],
             ),

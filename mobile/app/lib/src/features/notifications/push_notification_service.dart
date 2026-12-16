@@ -272,6 +272,7 @@ class PushNotificationService {
       }
       if (type.contains('commitment')) return resolveAppRoute('/commitments');
       if (type.contains('reminder')) return resolveAppRoute('/record');
+      if (type.startsWith('expense_receipt')) return resolveAppRoute('/ai');
       return '/notifications';
     }
 

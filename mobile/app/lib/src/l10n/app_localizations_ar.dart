@@ -6885,4 +6885,120 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callCaptionsOf => 'الكلام على الشاشة';
+
+  @override
+  String get aiReceiptUndo => 'تراجع';
+
+  @override
+  String get aiReceiptUndone => 'تم التراجع';
+
+  @override
+  String get aiReceiptUndoFailed => 'ما عرفناش نتراجع. ممكن تكون المدة خلصت.';
+
+  @override
+  String get aiWhatsAppConversationBadge => 'واتساب';
+
+  @override
+  String get aiDraftActionFailed => 'ما عرفناش ننفّذ الطلب. جرّب تاني.';
+
+  @override
+  String get whatsappTitle => 'المساعد على واتساب';
+
+  @override
+  String get whatsappEntrySubtitle =>
+      'اربط واتسابك وسجّل مصاريفك واسأل المساعد';
+
+  @override
+  String get whatsappUnavailableTitle => 'الواتساب مش متاح دلوقتي';
+
+  @override
+  String get whatsappUnavailableBody =>
+      'الميزة دي لسه ما اتفعّلتش. ارجع تاني قريب.';
+
+  @override
+  String get whatsappLinkedTitle => 'واتسابك مربوط';
+
+  @override
+  String whatsappLinkedNumber(String number) {
+    return 'مربوط على $number';
+  }
+
+  @override
+  String get whatsappLinkedPhoneAccount =>
+      'حسابك برقم موبايل، فواتسابك واصل على نفس الرقم من غير ربط.';
+
+  @override
+  String get whatsappNotLinkedTitle => 'اربط واتسابك بحسابك';
+
+  @override
+  String get whatsappNotLinkedBody =>
+      'هتقدر تبعت مصاريفك كتابة أو فويس أو صورة فاتورة، وتسأل المساعد من واتساب، وتستلم تقريرك الشهري.';
+
+  @override
+  String get whatsappLinkAction => 'افتح واتساب واربط حسابي';
+
+  @override
+  String get whatsappLinkStepTitle => 'كود الربط جاهز';
+
+  @override
+  String get whatsappLinkStepBody =>
+      'لو واتساب ما فتحش لوحده، ابعت الكود ده لحساب SmartSpend على واتساب خلال 10 دقايق:';
+
+  @override
+  String get whatsappCopyCode => 'انسخ الكود';
+
+  @override
+  String get whatsappCodeCopied => 'اتنسخ الكود.';
+
+  @override
+  String get whatsappOpenAgain => 'افتح واتساب تاني';
+
+  @override
+  String get whatsappUnlinkAction => 'فك ربط واتساب';
+
+  @override
+  String get whatsappUnlinkConfirmTitle => 'تفك ربط واتساب؟';
+
+  @override
+  String get whatsappUnlinkConfirmBody =>
+      'مش هتقدر تسجّل أو تكلم المساعد من واتساب غير لما تربطه تاني. عملياتك المحفوظة هتفضل زي ما هي.';
+
+  @override
+  String get whatsappUnlinkedNotice => 'اتفك ربط واتساب.';
+
+  @override
+  String get whatsappConsentsSection => 'رسايل واتساب اللي توصلك';
+
+  @override
+  String get whatsappConsentReportsTitle => 'التقرير الشهري والسنوي';
+
+  @override
+  String get whatsappConsentReportsBody =>
+      'ملخص شهرك المالي بعد ما يقفل، وتقريرك السنوي في Pro.';
+
+  @override
+  String get whatsappConsentRemindersTitle => 'تذكيرات الالتزامات';
+
+  @override
+  String get whatsappConsentRemindersBody =>
+      'تنبيه قبل ميعاد الفواتير والأقساط المهمة.';
+
+  @override
+  String get whatsappConsentMarketingTitle => 'العروض والتحديثات';
+
+  @override
+  String get whatsappConsentMarketingBody => 'أخبار الميزات الجديدة والعروض.';
+
+  @override
+  String get whatsappConsentsSaved => 'اتحفظت موافقات واتساب.';
+
+  @override
+  String get whatsappLoadFailed => 'مش قادرين نجيب حالة واتساب دلوقتي.';
+
+  @override
+  String get whatsappOpenFailed =>
+      'ما عرفناش نفتح واتساب. انسخ الكود وابعته بنفسك.';
+
+  @override
+  String get whatsappCheckStatus => 'حدّث الحالة';
 }

@@ -409,6 +409,7 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
     '/more/seasons',
     '/more/export',
     '/more/business',
+    '/more/whatsapp',
     '/more/security',
     '/more/security/pin',
     '/notifications',

@@ -18,7 +18,9 @@ import 'voice/voice_call_launcher.dart';
 /// The call's button and its tab show only when the server says calls are available (`voice.eligibility`): the
 /// admin's kill switch and the plan's settings decide, not a flag in the app.
 class AiCenterScreen extends ConsumerStatefulWidget {
-  const AiCenterScreen({super.key});
+  const AiCenterScreen({super.key, this.initialConversationId});
+
+  final int? initialConversationId;
 
   @override
   ConsumerState<AiCenterScreen> createState() => _AiCenterScreenState();
@@ -37,6 +39,26 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
     super.initState();
     _showCalls = ref.read(voiceEligibilityProvider).value?.available ?? false;
     _tabController = TabController(length: _showCalls ? 5 : 4, vsync: this);
+    _applyInitialConversation(widget.initialConversationId);
+  }
+
+  @override
+  void didUpdateWidget(covariant AiCenterScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialConversationId != oldWidget.initialConversationId) {
+      _applyInitialConversation(widget.initialConversationId);
+    }
+  }
+
+  void _applyInitialConversation(int? convId) {
+    if (convId == null || convId <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(activeConversationIdProvider.notifier).select(convId);
+      if (_tabController.index != 0) {
+        _tabController.animateTo(0);
+      }
+    });
   }
 
   @override

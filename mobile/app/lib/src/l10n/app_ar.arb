@@ -3655,5 +3655,47 @@
   "callNotifTitle": "مكالمة سمارت",
   "callNotifText": "المكالمة شغالة. اضغط للرجوع ليها.",
   "callNotifChannel": "المكالمة الصوتية",
-  "callCaptionsOf": "الكلام على الشاشة"
+  "callCaptionsOf": "الكلام على الشاشة",
+  "aiReceiptUndo": "تراجع",
+  "aiReceiptUndone": "تم التراجع",
+  "aiReceiptUndoFailed": "ما عرفناش نتراجع. ممكن تكون المدة خلصت.",
+  "aiWhatsAppConversationBadge": "واتساب",
+  "aiDraftActionFailed": "ما عرفناش ننفّذ الطلب. جرّب تاني.",
+  "whatsappTitle": "المساعد على واتساب",
+  "whatsappEntrySubtitle": "اربط واتسابك وسجّل مصاريفك واسأل المساعد",
+  "whatsappUnavailableTitle": "الواتساب مش متاح دلوقتي",
+  "whatsappUnavailableBody": "الميزة دي لسه ما اتفعّلتش. ارجع تاني قريب.",
+  "whatsappLinkedTitle": "واتسابك مربوط",
+  "whatsappLinkedNumber": "مربوط على {number}",
+  "@whatsappLinkedNumber": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsappLinkedPhoneAccount": "حسابك برقم موبايل، فواتسابك واصل على نفس الرقم من غير ربط.",
+  "whatsappNotLinkedTitle": "اربط واتسابك بحسابك",
+  "whatsappNotLinkedBody": "هتقدر تبعت مصاريفك كتابة أو فويس أو صورة فاتورة، وتسأل المساعد من واتساب، وتستلم تقريرك الشهري.",
+  "whatsappLinkAction": "افتح واتساب واربط حسابي",
+  "whatsappLinkStepTitle": "كود الربط جاهز",
+  "whatsappLinkStepBody": "لو واتساب ما فتحش لوحده، ابعت الكود ده لحساب SmartSpend على واتساب خلال 10 دقايق:",
+  "whatsappCopyCode": "انسخ الكود",
+  "whatsappCodeCopied": "اتنسخ الكود.",
+  "whatsappOpenAgain": "افتح واتساب تاني",
+  "whatsappUnlinkAction": "فك ربط واتساب",
+  "whatsappUnlinkConfirmTitle": "تفك ربط واتساب؟",
+  "whatsappUnlinkConfirmBody": "مش هتقدر تسجّل أو تكلم المساعد من واتساب غير لما تربطه تاني. عملياتك المحفوظة هتفضل زي ما هي.",
+  "whatsappUnlinkedNotice": "اتفك ربط واتساب.",
+  "whatsappConsentsSection": "رسايل واتساب اللي توصلك",
+  "whatsappConsentReportsTitle": "التقرير الشهري والسنوي",
+  "whatsappConsentReportsBody": "ملخص شهرك المالي بعد ما يقفل، وتقريرك السنوي في Pro.",
+  "whatsappConsentRemindersTitle": "تذكيرات الالتزامات",
+  "whatsappConsentRemindersBody": "تنبيه قبل ميعاد الفواتير والأقساط المهمة.",
+  "whatsappConsentMarketingTitle": "العروض والتحديثات",
+  "whatsappConsentMarketingBody": "أخبار الميزات الجديدة والعروض.",
+  "whatsappConsentsSaved": "اتحفظت موافقات واتساب.",
+  "whatsappLoadFailed": "مش قادرين نجيب حالة واتساب دلوقتي.",
+  "whatsappOpenFailed": "ما عرفناش نفتح واتساب. انسخ الكود وابعته بنفسك.",
+  "whatsappCheckStatus": "حدّث الحالة"
 }

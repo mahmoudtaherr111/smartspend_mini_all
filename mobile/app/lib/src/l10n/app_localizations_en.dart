@@ -6944,4 +6944,123 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get callCaptionsOf => 'Captions';
+
+  @override
+  String get aiReceiptUndo => 'Undo';
+
+  @override
+  String get aiReceiptUndone => 'Undone';
+
+  @override
+  String get aiReceiptUndoFailed =>
+      'Couldn\'t undo. The undo window may have passed.';
+
+  @override
+  String get aiWhatsAppConversationBadge => 'WhatsApp';
+
+  @override
+  String get aiDraftActionFailed => 'We couldn\'t complete that. Try again.';
+
+  @override
+  String get whatsappTitle => 'WhatsApp assistant';
+
+  @override
+  String get whatsappEntrySubtitle =>
+      'Link WhatsApp to record spending and chat';
+
+  @override
+  String get whatsappUnavailableTitle => 'WhatsApp isn\'t available right now';
+
+  @override
+  String get whatsappUnavailableBody =>
+      'This feature isn\'t turned on yet. Check back soon.';
+
+  @override
+  String get whatsappLinkedTitle => 'WhatsApp is linked';
+
+  @override
+  String whatsappLinkedNumber(String number) {
+    return 'Linked to $number';
+  }
+
+  @override
+  String get whatsappLinkedPhoneAccount =>
+      'Your account uses a phone number, so WhatsApp reaches it without linking.';
+
+  @override
+  String get whatsappNotLinkedTitle => 'Link your WhatsApp';
+
+  @override
+  String get whatsappNotLinkedBody =>
+      'Send expenses by text, voice note, or receipt photo, ask the assistant, and get your monthly report on WhatsApp.';
+
+  @override
+  String get whatsappLinkAction => 'Open WhatsApp and link';
+
+  @override
+  String get whatsappLinkStepTitle => 'Your link code is ready';
+
+  @override
+  String get whatsappLinkStepBody =>
+      'If WhatsApp didn\'t open, send this code to SmartSpend on WhatsApp within 10 minutes:';
+
+  @override
+  String get whatsappCopyCode => 'Copy code';
+
+  @override
+  String get whatsappCodeCopied => 'Code copied.';
+
+  @override
+  String get whatsappOpenAgain => 'Open WhatsApp again';
+
+  @override
+  String get whatsappUnlinkAction => 'Unlink WhatsApp';
+
+  @override
+  String get whatsappUnlinkConfirmTitle => 'Unlink WhatsApp?';
+
+  @override
+  String get whatsappUnlinkConfirmBody =>
+      'You won\'t be able to record or chat from WhatsApp until you link again. Your saved transactions stay.';
+
+  @override
+  String get whatsappUnlinkedNotice => 'WhatsApp unlinked.';
+
+  @override
+  String get whatsappConsentsSection => 'WhatsApp messages you get';
+
+  @override
+  String get whatsappConsentReportsTitle => 'Monthly and yearly reports';
+
+  @override
+  String get whatsappConsentReportsBody =>
+      'Your summary when your financial month closes, and your yearly Pro report.';
+
+  @override
+  String get whatsappConsentRemindersTitle => 'Commitment reminders';
+
+  @override
+  String get whatsappConsentRemindersBody =>
+      'A reminder before important bills and instalments.';
+
+  @override
+  String get whatsappConsentMarketingTitle => 'Offers and updates';
+
+  @override
+  String get whatsappConsentMarketingBody =>
+      'News about new features and offers.';
+
+  @override
+  String get whatsappConsentsSaved => 'WhatsApp preferences saved.';
+
+  @override
+  String get whatsappLoadFailed =>
+      'We couldn\'t load your WhatsApp status right now.';
+
+  @override
+  String get whatsappOpenFailed =>
+      'Couldn\'t open WhatsApp. Copy the code and send it manually.';
+
+  @override
+  String get whatsappCheckStatus => 'Refresh status';
 }

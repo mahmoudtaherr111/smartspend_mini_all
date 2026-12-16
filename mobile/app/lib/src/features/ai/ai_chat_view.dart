@@ -11,6 +11,7 @@ import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
 import '../stats/stats_providers.dart';
+import 'agent_blocks_view.dart';
 import 'ai_action_card.dart';
 import 'ai_models.dart';
 import 'ai_providers.dart';
@@ -174,6 +175,11 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
             data: (messages) {
               final showQuickQuestions =
                   messages.isEmpty && isOnline && !chatStopped;
+              final hasPendingAssistant =
+                  messages.isNotEmpty &&
+                  messages.last.role == 'assistant' &&
+                  messages.last.isPending;
+              final showTypingBubble = isTyping && !hasPendingAssistant;
 
               return ListView.builder(
                 controller: _scrollController,
@@ -185,7 +191,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                 ),
                 itemCount:
                     messages.length +
-                    (isTyping ? 1 : 0) +
+                    (showTypingBubble ? 1 : 0) +
                     (showQuickQuestions ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (showQuickQuestions && index == 0) {
@@ -194,7 +200,10 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
 
                   final msgIndex = showQuickQuestions ? index - 1 : index;
                   if (msgIndex < messages.length) {
-                    return _buildMessageBubble(messages[msgIndex]);
+                    return _buildMessageBubble(
+                      messages[msgIndex],
+                      isLatest: msgIndex == messages.length - 1,
+                    );
                   }
 
                   // Typing indicator bubble
@@ -343,13 +352,26 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage msg) {
+  String _agentStatusText(AppLocalizations l10n, String? status) =>
+      switch (status) {
+        'looking_up' => l10n.callWaitRecords,
+        'analyzing' => l10n.callWaitAnalysis,
+        'saving' => l10n.callWaitSaving,
+        'guide' => l10n.callWaitGuide,
+        'market' => l10n.callWaitMarket,
+        'memory' => l10n.callWaitMemory,
+        _ => l10n.aiThinking,
+      };
+
+  Widget _buildMessageBubble(ChatMessage msg, {bool isLatest = false}) {
     final isUser = msg.role == 'user';
     final colors = context.smartSpendColors;
+    final l10n = AppLocalizations.of(context);
     const tail = Radius.circular(SmartSpendSpacing.xs);
     const corner = Radius.circular(SmartSpendRadii.md);
     // The mark's width and the gap after it, so what belongs to a message lines up under its text.
     const indent = _AssistantMark.size + SmartSpendSpacing.sm;
+    final showStatus = !isUser && msg.isPending && msg.content.isEmpty;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.xs),
@@ -383,11 +405,38 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                       bottomEnd: isUser ? tail : corner,
                     ),
                   ),
-                  child: _renderFormattedText(msg.content, isUser),
+                  child: showStatus
+                      ? _buildInlineStatus(_agentStatusText(l10n, msg.status))
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _renderFormattedText(msg.content, isUser),
+                            if (!isUser &&
+                                msg.isPending &&
+                                msg.status != null) ...[
+                              const SizedBox(height: SmartSpendSpacing.xs),
+                              _buildInlineStatus(
+                                _agentStatusText(l10n, msg.status),
+                              ),
+                            ],
+                          ],
+                        ),
                 ),
               ),
             ],
           ),
+
+          // Agent structured blocks (cards, receipts with undo, tables, charts, quick replies)
+          if (!isUser && msg.agent != null && !msg.agent!.isEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: indent),
+              child: AgentBlocksView(
+                payload: msg.agent!,
+                onQuickReply: _handleSend,
+                showQuickReplies: isLatest,
+              ),
+            ),
 
           // Clarification replies (if any)
           if (msg.clarification != null &&
@@ -418,6 +467,27 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildInlineStatus(String label) {
+    final colors = context.smartSpendColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: SmartSpendSpacing.md,
+          child: CircularProgressIndicator(strokeWidth: 2, color: colors.ai),
+        ),
+        const SizedBox(width: SmartSpendSpacing.sm),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.mutedForeground),
+          ),
+        ),
+      ],
     );
   }
 

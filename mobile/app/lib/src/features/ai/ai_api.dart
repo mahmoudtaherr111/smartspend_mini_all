@@ -35,6 +35,58 @@ final class AiApi {
     return const {};
   }
 
+  /// Whether the new assistant answers the chat (`chat.agentInfo`); the old engine answers through [sendMessage] only.
+  Future<bool> usesAgent() async {
+    final res = await _client.query(Procedures.chat.agentInfo);
+    return res is Map && res['engine'] == 'agent';
+  }
+
+  /// The new assistant's answer as it is written: `status`, `delta`, `block`, `notice`, then `done` or `error`
+  /// (decision 0077). Retrying with the same [clientTurnId] gets the stored answer, never a second turn.
+  Stream<ServerEvent> streamMessage({
+    required String message,
+    int? conversationId,
+    String? clientTurnId,
+  }) {
+    return _client.stream(
+      ServerRoutes.chatStream,
+      input: {
+        'message': message,
+        'conversationId': ?conversationId,
+        'clientTurnId': ?clientTurnId,
+      },
+    );
+  }
+
+  /// A tap on a draft card of the new assistant: confirm runs it, cancel drops it.
+  Future<Map<String, Object?>> draftAction({
+    required int conversationId,
+    required String draftId,
+    required bool confirm,
+  }) async {
+    final res = await _client.mutate(
+      Procedures.chat.draftAction,
+      input: {
+        'conversationId': conversationId,
+        'draftId': draftId,
+        'action': confirm ? 'confirm' : 'cancel',
+      },
+    );
+    return res is Map<String, Object?> ? res : const {};
+  }
+
+  /// Undoes what a receipt recorded, while its undo still works.
+  Future<Map<String, Object?>> undoReceipt({
+    required int conversationId,
+    required List<int> expenseIds,
+  }) async {
+    final res = await _client.mutate(
+      Procedures.chat.undoReceipt,
+      input: {'conversationId': conversationId, 'expenseIds': expenseIds},
+    );
+    return res is Map<String, Object?> ? res : const {};
+  }
+
   /// Lists user's active conversations (AI-03).
   Future<List<ChatConversation>> getConversations() async {
     final res = await _client.query(Procedures.chat.getConversations);

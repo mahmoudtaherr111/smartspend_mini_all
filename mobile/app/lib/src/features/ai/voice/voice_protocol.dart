@@ -212,16 +212,17 @@ final class VoiceDraftCard extends VoiceCard {
   /// Arabic outcome shown once the draft is settled.
   final String? message;
 
-  VoiceDraftCard copyWith({VoiceDraftStatus? status}) => VoiceDraftCard(
-    draftId: draftId,
-    title: title,
-    items: items,
-    total: total,
-    status: status ?? this.status,
-    requiresTap: requiresTap,
-    expiresAt: expiresAt,
-    message: message,
-  );
+  VoiceDraftCard copyWith({VoiceDraftStatus? status, String? message}) =>
+      VoiceDraftCard(
+        draftId: draftId,
+        title: title,
+        items: items,
+        total: total,
+        status: status ?? this.status,
+        requiresTap: requiresTap,
+        expiresAt: expiresAt,
+        message: message ?? this.message,
+      );
 }
 
 final class VoiceGuideCard extends VoiceCard {
