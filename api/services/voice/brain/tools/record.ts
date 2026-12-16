@@ -419,7 +419,7 @@ async function recordDraft(
       source: "draft",
       exact: true,
     });
-    return { what: fact.label, said_as: spokenWhat(item), say: fact.say, date: item.date ?? null };
+    return { what: fact.label, said_as: spokenWhat(item), say: fact.say, ref: fact.ref, date: item.date ?? null };
   });
   const total =
     draft.total === undefined
@@ -434,6 +434,36 @@ async function recordDraft(
   const doubleCheck = parsed.items
     .filter((item) => confusableWith(item.amount) !== null)
     .map((item) => spellAmount(item.amount, { exact: true }).text);
+
+  // Text channels save what the reader found clear at once (the owner's decision for chat and WhatsApp); the call
+  // still reads every draft back. A typed number is no sound-alike, so double_check does not apply to written words.
+  const textChannel = ctx.channel === "chat" || ctx.channel === "whatsapp";
+  if (textChannel && parsed.decision === "auto_save") {
+    const gate = ctx.drafts.gate(draft.id, true);
+    if (gate.ok) {
+      const result = await executeDraft(gate.draft, ctx);
+      const settled = ctx.drafts.get(draft.id) ?? draft;
+      if (result.ok) {
+        return {
+          ...parseCost,
+          response: {
+            ok: true,
+            saved: true,
+            items: items.map((item) => ({ what: item.what, ref: item.ref, date: item.date })),
+            ...(total ? { total_ref: total.ref } : {}),
+            scope: business ? `مشروع ${business.name}` : "الحساب الشخصي",
+            say: "اتسجل خلاص. قول اللي اتسجل في سطر قصير بالـref (مثلاً «اتسجل: {{f3}} مواصلات»)، والتراجع في الإيصال تحت.",
+          },
+          card: ctx.drafts.card(settled),
+        };
+      }
+      return {
+        ...parseCost,
+        response: { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
+        card: ctx.drafts.card(settled),
+      };
+    }
+  }
 
   return {
     ...parseCost,
@@ -451,7 +481,9 @@ async function recordDraft(
         : {}),
       ...(doubleCheck.length ? { double_check: doubleCheck } : {}),
       say:
-        `لسه ماتسجلش حاجة. اسأله بجملة قصيرة زي: «أسجّل ${items.map((item) => `${item.say} جنيه ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟» (الفئة والحساب على الشاشة). ` +
+        (textChannel
+          ? `لسه ماتسجلش حاجة. اسأله بسطر قصير زي: «أسجّل ${items.map((item) => `{{${item.ref}}} ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟». `
+          : `لسه ماتسجلش حاجة. اسأله بجملة قصيرة زي: «أسجّل ${items.map((item) => `${item.say} جنيه ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟» (الفئة والحساب على الشاشة). `) +
         "متقولش «سجلت» ولا «اتسجل» قبل ما confirm يرجع ok. " +
         "الأرقام اللي في double_check قولها بوضوح عشان متتلخبطش.",
     },

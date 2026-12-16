@@ -60,6 +60,7 @@ describe("reading events", () => {
     );
     expect(event).toEqual({
       kind: "inbound",
+      messageType: "text",
       messageId: "wamid.IN",
       at: new Date(1761730100 * 1000),
       phone: "201012345678",
@@ -91,3 +92,36 @@ describe("stop words", () => {
     for (const text of ["وقفت العربية", "stop sending me reports please", "", undefined]) expect(isOptOut(text), String(text)).toBe(false);
   });
 });
+
+describe("reading what people send besides text", () => {
+  const body = (message: Record<string, unknown>) => ({
+    entry: [{ changes: [{ field: "messages", value: { contacts: [{ wa_id: "201012345678" }], messages: [{ id: "wamid.X", timestamp: "1761730100", from: "201012345678", ...message }] } }] }],
+  });
+
+  it("reads a voice note and a photo by their media ids", () => {
+    const [voice] = parseWebhook(body({ type: "audio", audio: { id: "m1", mime_type: "audio/ogg; codecs=opus" } }));
+    expect(voice).toMatchObject({ kind: "inbound", messageType: "audio", mediaId: "m1", mediaMime: "audio/ogg; codecs=opus" });
+    const [photo] = parseWebhook(body({ type: "image", image: { id: "m2", mime_type: "image/jpeg", caption: "إيصال كارفور" } }));
+    expect(photo).toMatchObject({ messageType: "image", mediaId: "m2", text: "إيصال كارفور" });
+  });
+
+  it("reads a reply button's id and the message it answers", () => {
+    const [button] = parseWebhook(
+      body({ type: "interactive", context: { id: "wamid.OUR" }, interactive: { type: "button_reply", button_reply: { id: "undo:5:77", title: "تراجع" } } }),
+    );
+    expect(button).toMatchObject({ messageType: "button", payload: "undo:5:77", text: "تراجع", contextId: "wamid.OUR" });
+  });
+
+  it("reads a reaction with the message it is on", () => {
+    const [reaction] = parseWebhook(body({ type: "reaction", reaction: { message_id: "wamid.OUR", emoji: "👍" } }));
+    expect(reaction).toMatchObject({ messageType: "reaction", text: "👍", contextId: "wamid.OUR" });
+  });
+
+  it("reads whether Meta charged for a message", () => {
+    const [status] = parseWebhook({
+      entry: [{ changes: [{ field: "messages", value: { statuses: [{ id: "wamid.S", status: "sent", timestamp: "1761730100", pricing: { billable: false, category: "service" } }] } }] }],
+    });
+    expect(status).toMatchObject({ kind: "status", pricingCategory: "service", billable: false });
+  });
+});
+

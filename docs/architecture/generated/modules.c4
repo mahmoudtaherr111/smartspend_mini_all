@@ -17,6 +17,13 @@ model {
         paths 'api/services/action-runtime/**'
       }
     }
+    ai-agent = module 'AI assistant agent (chat and WhatsApp)' {
+      description 'Answers a chat or WhatsApp message with the voice call’s tools: one streamed model step at a time on the admin’s chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel’s limits, monthly budget, per-user turn lock, replay and SSE route.'
+      metadata {
+        files '9'
+        paths 'api/services/agent/**'
+      }
+    }
     ai-governance = module 'AI usage and cost governance' {
       description 'Per-plan token limits and per-request caps, burst counting, AI cost metrics, and the check of model-written numbers against facts.'
       metadata {
@@ -62,7 +69,7 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '30'
+        files '31'
         paths 'api/*-router.ts'
       }
     }
@@ -233,7 +240,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '18'
+        files '19'
         paths 'contracts/**'
       }
     }

@@ -50,6 +50,13 @@ storage, the contracts shared with the web app, and the retention job that prune
    `moderatorProcedure` and `adminProcedure` check the role.
 4. Errors leave as `TRPCError`; in production an internal error is replaced by one Arabic sentence and the
    stack is dropped.
+5. Outside tRPC, `POST /api/chat/stream` (the chat's streamed answers, decision 0077) builds the same context with
+   `createContext`, applies the same AI limit (`aiRateLimiter`, exported by `api/middleware.ts`) and answers with
+   server-sent events; compression leaves event streams alone, and the route sends `Cache-Control: no-transform`
+   and `X-Accel-Buffering: no` so no proxy holds the stream back. The entry point registers the app's procedures for
+   the agent once at startup (`registerAgentApp` in `api/boot.ts`), as it does for the voice call. The agent's answer
+   blocks are a shared contract, `contracts/agent-blocks.ts`, and its plan number `agent_monthly_budget_egp` joins the
+   others in `contracts/plan-features.ts`; its settings (`chat_engine`, `agent_*`) are in the settings registry.
 
 ## Data
 - MySQL through one pool: thirty connections in production, ten elsewhere, `utf8mb4`, keep-alive, and every
@@ -77,7 +84,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   usage and live-call incidents, and captured bank notifications (`capture_signals`, and a captured payment nobody answered); seven days for
   the model's queue of captured messages (`capture_ai_jobs`), thirty for a reading still waiting for missing evidence
   (an `outcome` of `waiting_*`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
-  whose recipient number is cleared after 30); 60 days for a
+  whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
   trail and live voice calls; chat messages after ninety

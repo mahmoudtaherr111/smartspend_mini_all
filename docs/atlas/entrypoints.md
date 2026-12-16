@@ -29,12 +29,13 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/router.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
+| POST | `/api/chat/stream` | http | `api/boot.ts` | `api/context.ts`, `api/services/agent/channels/chat-stream.ts` | — | — |
 | ALL | `/api/trpc/*` | trpc | `api/boot.ts` | `api/router.ts` | — | — |
 | POST | `/api/webhooks/apple-asn` | webhook | `api/boot.ts` | `api/lib/store-billing/index.ts` | — | — |
 | POST | `/api/webhooks/google-play` | webhook | `api/boot.ts` | `api/lib/store-billing/index.ts` | — | — |
 | POST | `/api/webhooks/paymob` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/subscription-service.ts`, `contracts/plans.ts` | — | — |
 | GET | `/api/webhooks/whatsapp` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/whatsapp/webhook.ts` | — | — |
-| POST | `/api/webhooks/whatsapp` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/whatsapp/outbox.ts`, `api/lib/whatsapp/webhook.ts` | — | — |
+| POST | `/api/webhooks/whatsapp` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/whatsapp/outbox.ts`, `api/lib/whatsapp/webhook.ts`, `api/services/agent/channels/whatsapp.ts` | — | — |
 | GET | `/health` | http | `api/boot.ts` | — | — | — |
 | GET | `/robots.txt` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/sitemap.xml` | http | `api/boot.ts` | `api/lib/env.ts`, `api/seo-router.ts` | — | — |
@@ -67,7 +68,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `commitment-reminders` | `*/5 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `daily-auth-cleanup` | `0 0 * * *` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — | `auth_challenges` |
 | `daily-subscription-expiry` | `0 6 * * *` | `api/jobs/subscription-expiry-job.ts` | `pro_subscriptions`, `store_purchases` | `pro_subscriptions`, `store_purchases` |
-| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `notification_logs`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_usage`, `whatsapp_messages` |
+| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `notification_logs`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
 | `memory-consolidation` | `10 * * * *` | `api/services/ai-memory/consolidation.ts` | — | — |
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | `expenses`, `user_profiles` | — |
@@ -81,4 +82,5 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
 | `voice-abandoned-calls` | `*/5 * * * *` | `api/services/voice/gateway/persistence.ts` | — | — |
 | `voice-call-memory` | `*/10 * * * *` | `api/services/voice/post-call.ts` | — | — |
+| `whatsapp-inbound` | `* * * * *` | `api/services/agent/channels/whatsapp.ts` | — | — |
 | `whatsapp-outbox` | `* * * * *` | `api/lib/whatsapp/outbox.ts` | — | — |

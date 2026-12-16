@@ -357,7 +357,11 @@ export class DraftBook {
   /** When the assistant last said words (not only audio). */
   private lastWordsAt = 0;
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /** `ttlMs`: how long a draft waits for its yes (the call's two minutes; text channels wait longer). */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly ttlMs: number = DRAFT_TTL_MS,
+  ) {}
 
   heardUser(text: string): void {
     this.replyText = "";
@@ -399,7 +403,7 @@ export class DraftBook {
       ...draft,
       id: `dr_${randomBytes(6).toString("base64url")}`,
       createdAt,
-      expiresAt: createdAt + DRAFT_TTL_MS,
+      expiresAt: createdAt + this.ttlMs,
       status: "pending",
     };
     this.drafts.push(entry as Draft);

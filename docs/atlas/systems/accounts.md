@@ -113,6 +113,7 @@ flowchart LR
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
+    tbl_whatsapp_inbound[("whatsapp_inbound")]
     tbl_whatsapp_messages[("whatsapp_messages")]
     tbl_whatsapp_otp_codes[("whatsapp_otp_codes")]
   end
@@ -202,6 +203,7 @@ flowchart LR
   mod_accounts ==> tbl_voice_usage
   mod_accounts ==> tbl_voice_user_overrides
   mod_accounts ==> tbl_whatsapp_contacts
+  mod_accounts ==> tbl_whatsapp_inbound
   mod_accounts ==> tbl_whatsapp_messages
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
@@ -411,6 +413,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_usage` | E | `accounts` | — |
 | `voice_user_overrides` | A | `accounts` | — |
 | `whatsapp_contacts` | A | `accounts` | — |
+| `whatsapp_inbound` | E | `accounts` | — |
 | `whatsapp_messages` | E | `accounts` | — |
 | `whatsapp_otp_codes` | D | `auth` | `auth` |
 

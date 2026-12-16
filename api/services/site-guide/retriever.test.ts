@@ -9,11 +9,12 @@ describe("site guide retrieval phase 6", () => {
     expect(buildSiteGuideEmbedding("ازاي اربط SMS").length).toBe(SITE_GUIDE_EMBEDDING_DIMENSIONS);
   });
 
-  it("says plainly that bank messages are not recorded on their own today", () => {
+  it("explains how bank messages are recorded on their own, as the phone app does it", () => {
     const result = searchSiteGuide("ازاي اربط رسائل SMS عشان تسجل مصاريف البنك؟", 2);
 
     expect(result.chunks[0]).toMatchObject({ id: "expenses:bank_messages" });
-    expect(result.facts[0].value).toContain("مش متاح دلوقتي");
+    expect(result.facts[0].value).toContain("لوحده");
+    expect(result.facts[0].value).toContain("«شغّل تسجيل رسايل البنك»");
     expect(result.artifacts[0]).toMatchObject({
       type: "text_block",
       payload: expect.objectContaining({ embeddingDimensions: 256 }),
@@ -23,16 +24,15 @@ describe("site guide retrieval phase 6", () => {
   it("retrieves card and visa linking guidance", () => {
     const result = searchSiteGuide("ازاي اربط فيزا البنك في التطبيق؟", 2);
 
-    expect(result.chunks[0]).toMatchObject({
-      area: "card",
-    });
-    expect(result.facts[0].label).toContain("الفيزا");
+    // A card is added as a wallet with the bank's name and its last four digits; the app never asks for its details.
+    expect(result.chunks[0]).toMatchObject({ id: "wallet:add_wallet" });
+    expect(result.facts[0].value).toContain("مابيطلبش");
   });
 
   it("prioritizes card guidance for bank-account phrasing", () => {
     const result = searchSiteGuide("إزاي أربط حسابي البنكي أو الفيزا بالتطبيق؟", 3);
 
-    expect(result.chunks[0]).toMatchObject({ area: "card" });
+    expect(result.chunks[0]).toMatchObject({ id: "wallet:add_wallet" });
     expect(result.facts[0].value).toContain("آخر أربعة أرقام");
   });
 

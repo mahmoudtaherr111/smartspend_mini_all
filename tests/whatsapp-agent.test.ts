@@ -1,0 +1,189 @@
+/**
+ * The assistant on WhatsApp against a migrated MySQL (npm run test:db): messages are kept once, linked by a code from
+ * the app, answered once per batch, a recording acknowledged with ✅ and a push, a stranger pointed to the app once,
+ * and the buttons run with no model. Meta's API, the agent's turn and the push are fakes.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq, inArray } from "drizzle-orm";
+
+const sent: Array<{ kind: string; to: string; text?: string; buttons?: unknown; emoji?: string; messageId?: string }> = [];
+let counter = 0;
+
+vi.mock("../api/lib/whatsapp/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/lib/whatsapp/client")>();
+  const next = () => ({ messageId: `wamid.OUT.${++counter}` });
+  return {
+    ...actual,
+    whatsAppConfig: () => ({ accessToken: "t", phoneNumberId: "p", apiVersion: "v23.0", wabaId: "w", appSecret: "s", verifyToken: "v" }),
+    sendText: vi.fn(async (_c: unknown, to: string, text: string) => (sent.push({ kind: "text", to, text }), next())),
+    sendButtons: vi.fn(async (_c: unknown, to: string, text: string, buttons: unknown) => (sent.push({ kind: "buttons", to, text, buttons }), next())),
+    sendReaction: vi.fn(async (_c: unknown, to: string, messageId: string, emoji: string) => (sent.push({ kind: "reaction", to, messageId, emoji }), next())),
+    markRead: vi.fn(async () => undefined),
+  };
+});
+
+const turns: Array<{ message: string; channel: string }> = [];
+let nextTurn: (message: string) => Record<string, unknown> = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
+
+vi.mock("../api/services/agent/channels/chat", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/services/agent/channels/chat")>();
+  return {
+    ...actual,
+    runChatTurn: vi.fn(async (request: { message: string; channel: string; conversationId: number }) => {
+      turns.push({ message: request.message, channel: request.channel });
+      const turn = nextTurn(request.message);
+      return {
+        conversationId: request.conversationId,
+        messageId: 1,
+        response: turn.response,
+        payload: { version: 1, blocks: turn.blocks ?? [] },
+        tokensUsed: 0,
+        model: "fake",
+        toolsUsed: turn.toolsUsed ?? [],
+        recordedExpenseIds: [],
+        ledgerChanged: false,
+      };
+    }),
+    undoReceipt: vi.fn(async () => ({ ok: true, deleted: 1, message: "اتلغى التسجيل." })),
+  };
+});
+
+const pushes: Array<{ userId: number; title: string; body: string }> = [];
+vi.mock("../api/notification-engine", () => ({
+  sendPushToUser: vi.fn(async (userId: number, _type: string, item: { title: string; body: string }) => pushes.push({ userId, ...item })),
+}));
+
+vi.mock("../api/lib/settings-cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/lib/settings-cache")>();
+  return {
+    ...actual,
+    getSystemSettings: vi.fn(async () => ({ ...(await actual.getSystemSettings()), whatsapp_debounce_ms: "0", whatsapp_typing_min_ms: "0", whatsapp_typing_max_ms: "0", whatsapp_ack_mode: "reaction" })),
+  };
+});
+
+import { db } from "../api/queries/connection";
+import { chatConversations, chatMessages, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
+import { acceptWhatsAppMessages, createLinkCode, drain } from "../api/services/agent/channels/whatsapp";
+import type { WebhookEvent } from "../api/lib/whatsapp/webhook";
+
+const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
+const user = { userId: 88_977, userType: "local" as const };
+const number = "201099887766";
+const stranger = "201011112222";
+
+function inbound(id: string, text: string, from = number, extra: Partial<Extract<WebhookEvent, { kind: "inbound" }>> = {}): WebhookEvent {
+  return { kind: "inbound", messageType: "text", messageId: id, at: new Date(), phone: from, text, ...extra };
+}
+
+async function settle(key: string) {
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await drain(key);
+}
+
+async function clean() {
+  const conversations = await db
+    .select({ id: chatConversations.id })
+    .from(chatConversations)
+    .where(and(eq(chatConversations.userId, user.userId), eq(chatConversations.userType, user.userType)));
+  if (conversations.length) await db.delete(chatMessages).where(inArray(chatMessages.conversationId, conversations.map((row) => row.id)));
+  await db.delete(chatConversations).where(and(eq(chatConversations.userId, user.userId), eq(chatConversations.userType, user.userType)));
+  await db.delete(whatsappContacts).where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, user.userType)));
+  await db.delete(whatsappInbound).where(inArray(whatsappInbound.sender, [number, stranger]));
+  await db.delete(whatsappInbound).where(and(eq(whatsappInbound.userId, user.userId), eq(whatsappInbound.userType, user.userType)));
+  await db.delete(whatsappMessages).where(and(eq(whatsappMessages.userId, user.userId), eq(whatsappMessages.userType, user.userType)));
+  await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.userId), eq(pushSubscriptions.userType, user.userType)));
+  await db.delete(localUsers).where(eq(localUsers.id, user.userId));
+}
+
+describe("the assistant on WhatsApp", () => {
+  beforeEach(async () => {
+    sent.length = 0;
+    turns.length = 0;
+    pushes.length = 0;
+    nextTurn = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
+    await clean();
+    await db.insert(localUsers).values({ id: user.userId, name: "WA TEST", phone: "01055554444", password: "x", plan: "pro", role: "user" } as never);
+  });
+  afterAll(clean);
+
+  itWithDatabase("links by a code from the app, welcomes once, and answers the next message on the account", async () => {
+    const { code } = await createLinkCode(user);
+    await acceptWhatsAppMessages([inbound("wamid.L1", `اربط حسابي: ${code}`)]);
+    await settle(`s:${number}`);
+    expect(sent).toMatchObject([{ kind: "text", to: number }]);
+    expect(sent[0].text).toContain("اتربط");
+    const [contact] = await db.select().from(whatsappContacts).where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, "local")));
+    expect(contact).toMatchObject({ waNumber: number });
+
+    sent.length = 0;
+    await acceptWhatsAppMessages([inbound("wamid.Q1", "صرفت كام النهارده؟")]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([{ message: "صرفت كام النهارده؟", channel: "whatsapp" }]);
+    expect(sent).toMatchObject([{ kind: "text", to: number, text: "رد على صرفت كام النهارده؟" }]);
+  });
+
+  itWithDatabase("keeps a message Meta delivers twice once, and answers quick messages with one reply", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await acceptWhatsAppMessages([inbound("wamid.D1", "قهوة 50"), inbound("wamid.D1", "قهوة 50"), inbound("wamid.D2", "وأوبر 120")]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([{ message: "قهوة 50\nوأوبر 120", channel: "whatsapp" }]);
+    expect(sent).toHaveLength(1);
+    const rows = await db.select().from(whatsappInbound).where(inArray(whatsappInbound.metaMessageId, ["wamid.D1", "wamid.D2"]));
+    expect(rows).toHaveLength(2);
+    // Handled: its words and the number are gone.
+    expect(rows.every((row) => row.status === "done" && row.body === null && row.sender === null)).toBe(true);
+  });
+
+  itWithDatabase("acknowledges a recording with ✅ and a push, and sends no text", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await db.insert(pushSubscriptions).values({ userId: user.userId, userType: "local", fcmToken: "token-wa-test", endpoint: "fcm" } as never);
+    nextTurn = () => ({
+      response: "اتسجل: 120 جنيه مواصلات.",
+      toolsUsed: ["record_draft"],
+      blocks: [{ kind: "receipt", title: "اتسجل", items: [{ label: "مواصلات", amount: 120 }], expenseIds: [501] }],
+    });
+    await acceptWhatsAppMessages([inbound("wamid.R1", "دفعت 120 مواصلات")]);
+    await settle(`u:local:${user.userId}`);
+    expect(sent).toEqual([expect.objectContaining({ kind: "reaction", messageId: "wamid.R1", emoji: "✅" })]);
+    expect(pushes).toEqual([expect.objectContaining({ userId: user.userId, title: "اتسجل من الواتساب ✅" })]);
+    const recorded = await db.select().from(whatsappMessages).where(and(eq(whatsappMessages.userId, user.userId), eq(whatsappMessages.purpose, "reaction")));
+    expect(recorded).toHaveLength(1);
+  });
+
+  itWithDatabase("writes the receipt with an undo button when the person gets no push", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    nextTurn = () => ({
+      response: "اتسجل: 120 جنيه مواصلات.",
+      toolsUsed: ["record_draft"],
+      blocks: [{ kind: "receipt", title: "اتسجل", items: [{ label: "مواصلات", amount: 120 }], expenseIds: [502] }],
+    });
+    await acceptWhatsAppMessages([inbound("wamid.R2", "دفعت 120 مواصلات")]);
+    await settle(`u:local:${user.userId}`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ kind: "buttons", text: "اتسجل: 120 جنيه مواصلات." });
+    expect(JSON.stringify(sent[0].buttons)).toContain("undo:");
+  });
+
+  itWithDatabase("points someone with no account to the app once, and does nothing else", async () => {
+    await acceptWhatsAppMessages([inbound("wamid.S1", "مرحبا", stranger)]);
+    await settle(`s:${stranger}`);
+    await acceptWhatsAppMessages([inbound("wamid.S2", "انت مين؟", stranger)]);
+    await settle(`s:${stranger}`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("نزّل تطبيق SmartSpend");
+    expect(turns).toEqual([]);
+  });
+
+  itWithDatabase("runs an undo button with no model", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await acceptWhatsAppMessages([inbound("wamid.W1", "أهلا")]);
+    await settle(`u:local:${user.userId}`);
+    const [contact] = await db.select().from(whatsappContacts).where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, "local")));
+    sent.length = 0;
+    turns.length = 0;
+    await acceptWhatsAppMessages([inbound("wamid.B1", "تراجع", number, { messageType: "button", payload: `undo:${contact.conversationId}:502` })]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([]);
+    expect(sent).toMatchObject([{ kind: "text", text: "اتلغى التسجيل." }]);
+  });
+});

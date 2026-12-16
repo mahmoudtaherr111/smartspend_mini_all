@@ -16,11 +16,39 @@ wallet changes and unsettled recordings wait for confirmation.
 | Page | `src/pages/AICenter.tsx#AICenter` | Two tabs kept mounted once opened: chat and the monthly analysis of [insights](insights.md) (`ai_tab` in the address). The [live voice call](voice-calls.md) is the Flutter app's; the parked website's call was removed with v3 |
 | Chat screen | `src/components/ai/AIChatbot.tsx#AIChatbot` | Conversations, quick prompts, answers with artifacts (cards, tables, charts, quick replies), confirm and cancel buttons, the memory manager |
 | Chat API | `api/chat-router.ts` (`chat.sendMessage` and the conversation, action and memory procedures) | Limits, conversation storage, the kernel call, action drafts, memory writes, cost records |
+| Agent | `api/services/agent/` | The assistant of decision 0077: the call's tools in a streamed model loop, the number guard, cards and receipts, the chat channel's limits and budget; answers when `chat_engine` is `agent` |
 | Kernel | `api/services/ai-kernel/` | Intent routing, the turn plan, data needs, deterministic answers, the optional model call and its guards |
 | Finance semantic layer | `api/services/finance-semantic-layer/` | Exact facts from the ledger, with period resolution and a per-user cache |
 | AI memory | `api/services/ai-memory/` | Conversation capsules, extracted memories, optional embeddings, retrieval |
 | Site guide | `api/services/site-guide/` | How-to answers from a fixed knowledge base |
 | Action runtime | `api/services/action-runtime/` | Pending actions, confirmation, execution, undo, audit |
+
+## The agent (when `chat_engine` is `agent`, decision 0077)
+- **Entry.** `chat.sendMessage` and `POST /api/chat/stream` (`api/services/agent/channels/chat-stream.ts#streamChatTurn`,
+  server-sent events `status`, `delta`, `block`, `done`, `error`, signed in like tRPC and limited like `aiProcedure`)
+  both run `api/services/agent/channels/chat.ts#runChatTurn`.
+- **Before any cost** (`assertAgentAllowed`): the plan's `chatbot_enabled_<plan>`, the chat's stop (`ai_off_chat`), the
+  daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat and WhatsApp channels from the AI
+  ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. A retried `clientTurnId` returns the stored
+  answer (Redis, a day); one turn runs at a time per user (`stateClaim` lock, waited for up to 20 seconds).
+- **The turn** (`api/services/agent/turn.ts#runAgentTurn`): the user's facts from the call's snapshot
+  (`loadCallSnapshot`, refs), the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
+  (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed;
+  prompt caching on every provider, cached tokens priced) over `AGENT_TOOLS` (the call's tools, the guide by topic).
+  Each step is written to the AI ledger with the channel and the conversation.
+- **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` and the guard writes the figure
+  with its unit; a sentence with a number it typed is held to its end and dropped unless the ledger, the user's words,
+  a date or a small count backs it.
+- **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
+  (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
+  (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures.
+- **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
+- **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
+  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
+  the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`).
+- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks); the
+  conversation keeps `metadata.agentState` (ledger, drafts, open question, route) for the next turn; memory is written
+  as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the channel.
 
 ## One message, step by step
 
@@ -277,6 +305,10 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
+| The agent's words, scope and rules (chat, WhatsApp) | `api/services/agent/instructions.ts` | `api/services/agent/turn.test.ts` |
+| Which models answer, streaming and caching | the console's `chat` routes; `api/services/agent/model.ts` | `api/services/agent/model.test.ts` |
+| How figures are checked and written | `api/services/agent/guard.ts` | `api/services/agent/guard.test.ts` |
+| The chat's limits, budget, lock and replay | `api/services/agent/channels/chat.ts`; settings `chat_engine`, `agent_max_steps`, `agent_history_turns`, `agent_undo_minutes`, `agent_monthly_budget_egp_<plan>` | `api/services/agent/turn.test.ts` |
 | Which questions map to which intent | `api/services/ai-kernel/intent-router.ts` | `api/services/ai-kernel/intent-router.test.ts` |
 | When to ask a question, and when a model may be called | `api/services/ai-kernel/agent-planner.ts`, `api/services/ai-kernel/capability-registry.ts`, `shouldUseLLM` in `api/services/ai-kernel/index.ts` | `api/services/ai-kernel/agent-planner.test.ts`, `api/services/ai-kernel/agent-golden-contract.test.ts` |
 | Which facts an intent needs | `api/services/ai-kernel/data-need-compiler.ts` | `api/services/ai-kernel/phase2-resolution.test.ts` |
@@ -285,7 +317,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 | Which typed words confirm or cancel a draft | `actionReplyKind` in `api/chat-router.ts` | the chat router tests |
 | The model, its key, limits and plans | the `chatbot_*` and `ai_kernel_enabled` system settings; the reply cap in [AI providers and usage limits](ai-platform.md) | |
 | What is remembered and how it is found | `api/services/ai-memory/memory-writer.ts`, `api/services/ai-memory/memory-retriever.ts` | `api/services/ai-memory/` tests |
-| How-to answers (written from the website's screens they describe: the cards and wallets page, recording on Home (with the honest answer that bank messages are not recorded on their own today), the monthly analysis, the plan page; the wallet and goal steps now name the phone app's screens («المحافظ والكروت», «أهداف التوفير» under «المزيد»), and a wallet's balance is said to move with what is recorded on that wallet) | `api/services/site-guide/knowledge-base.ts` | `api/services/site-guide/retriever.test.ts` |
+| How-to answers: one topic per thing the phone app does, written from its screens (every tab, every «المزيد» and settings entry, bank messages on Android and iPhone, budgets, commitments, people and debts, the work account, the plan, export, security, privacy). Each topic lists the screens its steps name, with their string keys and routes, and the test fails when the app renames a screen, drops a route or gains a menu entry with no topic | `api/services/site-guide/knowledge-base.ts` | `api/services/site-guide/knowledge-base.test.ts`, `api/services/site-guide/retriever.test.ts` |
 | What an action does, and what undo can reverse | `api/services/action-runtime/extended-actions.ts`, `api/services/action-runtime/goal-create.ts` | `api/services/action-runtime/` tests |
 | The chat screen | `src/components/ai/AIChatbot.tsx` | `tests/ai-chatbot-resilience.test.ts` |
 
@@ -305,6 +337,7 @@ database.
    message holds the user's words as the query's values, and only the error object can be written without them.
 
 ## Tests
+The agent: `api/services/agent/turn.test.ts`, `api/services/agent/model.test.ts`, `api/services/agent/guard.test.ts`.
 `api/chat-router.phase0.test.ts` through `api/chat-router.phase9.test.ts`; the kernel tests in
 `api/services/ai-kernel/` (`agent-contract`, `agent-golden-contract`, `agent-planner`, `index`, `intent-router`,
 `phase2-resolution`, `phase3-memory`, `phase6-site-chart`); the tests in `api/services/ai-memory/`,
@@ -327,8 +360,8 @@ Checked against the code; each one names where it lives.
    10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark
    it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers
    of those rows do not. Only the period's totals are exact at any size.
-5. **Gap.** Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) still
-   searches and lists with its own queries rather than `recallMemory`, and nothing in the app yet closes a thread when
+5. **Gap.** Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) searches
+   through `recallMemory` and lists the newest active memories that have not passed their end, but nothing in the app yet closes a thread when
    the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass).
    A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no
    profile field, so it is kept as a memory.

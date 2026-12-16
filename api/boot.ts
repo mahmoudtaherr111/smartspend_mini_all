@@ -8,6 +8,8 @@ import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { createContext } from "./context";
+import { createVoiceAppCalls as createAppCallsForAgent, unifiedUser as agentUser } from "./services/voice/app-calls";
+import { registerAgentApp } from "./services/agent/app";
 import { env } from "./lib/env";
 import { createHmac, timingSafeEqual } from "crypto";
 import { hasValidSignature, parseWebhook, subscriptionChallenge } from "./lib/whatsapp/webhook";
@@ -60,6 +62,11 @@ function directPeerAddress(c: HonoContext): string | undefined {
 
 initErrorReporting();
 
+
+// The chat and WhatsApp assistant parses and writes through the app's own procedures, like the call.
+registerAgentApp(createAppCallsForAgent(appRouter), async (identity) =>
+  appRouter.createCaller({ user: await agentUser(identity), req: new Request("http://internal/agent"), ip: "agent" }),
+);
 const paymobLog = createLogger("paymob-webhook");
 const whatsappWebhookLog = createLogger("whatsapp-webhook");
 const storeBillingLog = createLogger("store-billing");
@@ -217,6 +224,12 @@ scheduleProtectedJob("*/30 * * * *", "taxonomy-migration", async () => {
 // Live calls whose summary did not happen when they ended: tried again while their words are still in Redis.
 // Memories that have no vector for the current embedding model yet (older ones, or after the admin changes the model):
 // a few at a time, so a free-tier key's per-minute limit is never the one a user's search hits.
+// WhatsApp messages a restart or a failed batch left waiting (decision 0078); new ones are handled as they arrive.
+scheduleProtectedJob("* * * * *", "whatsapp-inbound", async () => {
+  const { sweepWhatsAppInbound } = await import("./services/agent/channels/whatsapp");
+  await sweepWhatsAppInbound();
+});
+
 scheduleProtectedJob("*/20 * * * *", "memory-embedding-backfill", async () => {
   const { backfillMemoryEmbeddings } = await import("./services/ai-memory");
   await backfillMemoryEmbeddings({ limit: 40 });
@@ -558,6 +571,14 @@ app.use(
   }),
 );
 
+// ─── The chat's answers as they are written (server-sent events, decision 0077) ───
+app.post("/api/chat/stream", async (c) => {
+  const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
+  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: "سجّل دخولك الأول." } }, 401);
+  const { streamChatTurn } = await import("./services/agent/channels/chat-stream");
+  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null));
+});
+
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
 
@@ -771,7 +792,13 @@ app.post("/api/webhooks/whatsapp", async (c) => {
     return c.json({ error: "Invalid JSON" }, 400);
   }
   const { handleWebhookEvents } = await import("./lib/whatsapp/outbox");
-  await handleWebhookEvents(parseWebhook(body));
+  const events = parseWebhook(body);
+  await handleWebhookEvents(events);
+  // The assistant keeps each message and answers after the webhook is acknowledged (decision 0078).
+  const { acceptWhatsAppMessages } = await import("./services/agent/channels/whatsapp");
+  await acceptWhatsAppMessages(events).catch((error: unknown) =>
+    whatsappWebhookLog.error({ err: error, event: "whatsapp.accept_failed" }, "WhatsApp messages were not kept"),
+  );
   return c.json({ ok: true });
 });
 

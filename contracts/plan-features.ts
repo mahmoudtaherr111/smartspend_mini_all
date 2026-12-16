@@ -22,7 +22,9 @@ export type PlanFeature =
   | "commitment_reminders"
   | "commitment_whatsapp"
   | "commitment_capture_link"
-  | "ads";
+  | "ads"
+  | "whatsapp_chat"
+  | "whatsapp_voice_notes";
 
 /** On/off per plan. Setting key: `feature_<feature>_<plan>`, value "true" or "false". */
 export const PLAN_FEATURE_DEFAULTS: Record<PlanFeature, Record<PlanId, boolean>> = {
@@ -39,6 +41,10 @@ export const PLAN_FEATURE_DEFAULTS: Record<PlanFeature, Record<PlanId, boolean>>
   commitment_whatsapp: { free: false, pro: true, ultra: true },
   commitment_capture_link: { free: true, pro: true, ultra: true },
   ads: { free: true, pro: false, ultra: false },
+  // The assistant on WhatsApp (decision 0078): every plan, with its daily messages below; voice notes too. A receipt
+  // photo follows `receipts`.
+  whatsapp_chat: { free: true, pro: true, ultra: true },
+  whatsapp_voice_notes: { free: true, pro: true, ultra: true },
 };
 
 /** Numbers per plan that had no setting. Setting key: `<name>_<plan>`. 0 means no limit. */
@@ -58,6 +64,11 @@ export const PLAN_NUMBER_DEFAULTS = {
   capture_devices: { free: 2, pro: 5, ultra: 5 },
   // Active commitments (installments, bills, debts, gam3eyas) one user may keep (decision 0051).
   commitments_active_limit: { free: 0, pro: 0, ultra: 0 },
+  // The assistant's AI spend a Cairo month may reach (chat and WhatsApp, in whole pounds; decision 0077). Over it the
+  // assistant still answers what needs no model (receipts, buttons) and says when it is back.
+  agent_monthly_budget_egp: { free: 3, pro: 35, ultra: 70 },
+  // Messages a person may send the assistant on WhatsApp in a Cairo day (decision 0078); every reply costs a message.
+  whatsapp_daily_messages: { free: 15, pro: 100, ultra: 200 },
 } as const satisfies Record<string, Record<PlanId, number>>;
 
 export type PlanNumber = keyof typeof PLAN_NUMBER_DEFAULTS;
@@ -124,4 +135,6 @@ export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
   commitment_whatsapp: "تذكير الالتزامات على واتساب",
   commitment_capture_link: "ربط رسايل البنوك بالالتزامات",
   ads: "عرض الإعلانات داخل التطبيق",
+  whatsapp_chat: "المساعد على واتساب",
+  whatsapp_voice_notes: "الفويس نوت على واتساب",
 };

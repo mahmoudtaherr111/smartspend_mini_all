@@ -142,6 +142,32 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   marketing consent and is answered once inside the window. The text is never stored. The same row will hold the
   report, reminder and marketing consents with when and where they were given (Law 151 of 2020).
 
+## The assistant on WhatsApp (decision 0078)
+- **Kept, then handled.** `POST /api/webhooks/whatsapp` hands the events to the outbox (statuses, opt-outs) and then
+  to `api/services/agent/channels/whatsapp.ts#acceptWhatsAppMessages`, which writes each message to `whatsapp_inbound`
+  (one row per Meta id; a stop word alone stays the outbox's) and drains the sender's messages after
+  `whatsapp_debounce_ms`. `drain` claims the sender in Redis, marks the batch `processing`, handles it, and marks it
+  `done` or `ignored` with its words and number cleared; a failure puts it back for the `whatsapp-inbound` job (every
+  minute, `sweepWhatsAppInbound`), and the third failure gives up. Retention removes rows after 30 days.
+- **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): Meta's user id in `whatsapp_contacts`, then a linked
+  number (`wa_number`), then a phone account's own number. Linking: `whatsapp.linkCode` stores a six-character code for
+  ten minutes and returns a `wa.me` link to `whatsapp_business_number` with «اربط حسابي: CODE» typed in; the WhatsApp that
+  sends it is linked (and unlinked from any other account) and welcomed once. «إلغاء الربط» or `whatsapp.unlink`
+  unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
+- **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
+  `undo:<conversation>:<ids>`) through `actOnDraft` and `undoReceipt` with no model; the day's
+  `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
+  `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
+  (the plan's `receipts`; a clear one is saved by the reader, an unsure one goes to the agent as words). The words go
+  to `runChatTurn` with channel `whatsapp` on the account's conversation (`whatsapp_contacts.conversation_id`).
+- **The answer.** Read at once with the typing indicator (renewed every 20 seconds). A batch that only recorded gets
+  ✅ on the person's last message and a push (`expense_receipt`, opens the conversation) when the account has a push
+  subscription and `whatsapp_ack_mode` is not `text`; otherwise one message, after `whatsapp_typing_*` by its length,
+  with confirm and cancel buttons for a waiting draft or an undo button for a recording. Each reply and reaction is a
+  `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`.
+- **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether
+  the business number is set), `whatsapp.setConsents` (reports, reminders, marketing, with when and where).
+
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |

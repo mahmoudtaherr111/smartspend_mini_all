@@ -243,6 +243,13 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     },
   },
   {
+    tableName: "whatsapp_inbound",
+    class: "E",
+    retainDays: 30,
+    dateColumn: "created_at",
+    description: "Messages people sent the business number (decision 0078); their words and number are cleared once handled.",
+  },
+  {
     tableName: "notification_logs",
     class: "E",
     retainDays: 90,

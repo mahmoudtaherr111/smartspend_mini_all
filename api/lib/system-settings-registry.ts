@@ -299,6 +299,14 @@ export const SETTINGS: SettingDef[] = [
   { key: "chatbot_model", default: "" },
   { key: "chatbot_max_history", default: "10" },
   { key: "ai_kernel_enabled", default: "true" },
+  // The chat's engine: "kernel" (the keyword planner, until the agent passes its evaluation) or "agent" (decision 0077).
+  { key: "chat_engine", default: "kernel" },
+  // The agent (chat and WhatsApp): model steps per turn, turns of history it rereads, Gemini model when no route is set.
+  { key: "agent_max_steps", default: "6" },
+  { key: "agent_history_turns", default: "8" },
+  { key: "agent_gemini_model", default: "" },
+  // Minutes a receipt's undo works without a confirmation phrase.
+  { key: "agent_undo_minutes", default: "10" },
 
   // ── Embeddings (api/lib/embedding-provider.ts): the admin's providers for "embedding" first, then Google ──
   // Memory search by meaning; "false" leaves it to word matching.
@@ -382,6 +390,16 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_otp_enabled", default: "false" },
   { key: "whatsapp_reports_enabled", default: "true" },
   { key: "whatsapp_marketing_paused", default: "false" },
+  // The assistant on WhatsApp (decision 0078): off stops it answering; the business number's digits make the link
+  // the app opens to link an account; how a recording is acknowledged (reaction, text, both); pacing.
+  { key: "whatsapp_agent_enabled", default: "true" },
+  { key: "whatsapp_business_number", default: "" },
+  { key: "whatsapp_ack_mode", default: "reaction" },
+  { key: "whatsapp_debounce_ms", default: "1500" },
+  { key: "whatsapp_typing_min_ms", default: "900" },
+  { key: "whatsapp_typing_max_ms", default: "3500" },
+  { key: "whatsapp_typing_ms_per_char", default: "12" },
+  { key: "whatsapp_unlinked_reply_days", default: "7" },
   // Native mobile store billing switches (Google Play on Android, App Store on iOS).
   { key: "store_google_play_enabled", default: "true" },
   { key: "store_app_store_enabled", default: "true" },

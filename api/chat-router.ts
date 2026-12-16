@@ -105,6 +105,8 @@ import { env } from "./lib/env";
 import { defaultGeminiModelForPlan, mapModelName } from "./lib/model-mapper";
 import { assertAiBudget, estimateTokensFromText, trackAiTokens } from "./lib/ai-usage-policy";
 import { assertAiSwitchOn } from "./lib/feature-switches";
+import { actOnDraft, runChatTurn, undoReceipt, type ChatUser } from "./services/agent/channels/chat";
+import { AGENT_BLOCKS_VERSION, type AgentMessagePayload } from "../contracts/agent-blocks";
 
 const log = createLogger("chat");
 
@@ -618,6 +620,17 @@ async function resolveTextActionReply(
   };
 }
 
+/** The signed-in user as the agent's channels take it. */
+function chatUserOf(user: { id: number; type: string; plan?: string | null; role?: string | null }): ChatUser {
+  return { id: user.id, type: user.type === "local" ? "local" : "oauth", plan: user.plan || "free", role: user.role || "user" };
+}
+
+/** The agent's structured part of a stored message (`toolResults.agent`), when it has one of a version the app reads. */
+function agentPayloadOf(toolResults: unknown): AgentMessagePayload | undefined {
+  const agent = (toolResults as { agent?: AgentMessagePayload } | null)?.agent;
+  return agent && agent.version === AGENT_BLOCKS_VERSION && Array.isArray(agent.blocks) ? agent : undefined;
+}
+
 // ─── Router ───
 
 export const chatRouter = router({
@@ -637,6 +650,32 @@ export const chatRouter = router({
       const { user } = ctx;
       const plan = user.plan || "free";
       const startedAt = Date.now();
+
+      // The agent (decision 0077) answers when the console switched the chat to it; the kernel below until then.
+      if ((await getSystemSettings()).chat_engine === "agent") {
+        const turn = await runChatTurn({
+          user: chatUserOf(user),
+          channel: "chat",
+          message: input.message,
+          conversationId: input.conversationId,
+          clientTurnId: input.clientTurnId,
+          signal: AbortSignal.timeout(100_000),
+          sink: () => undefined,
+        });
+        return {
+          response: turn.response,
+          conversationId: turn.conversationId,
+          messageId: turn.messageId,
+          tokensUsed: turn.tokensUsed,
+          model: turn.model,
+          toolsUsed: turn.toolsUsed,
+          agent: turn.payload,
+          ledgerChanged: turn.ledgerChanged,
+          recordedExpenseIds: turn.recordedExpenseIds,
+          // The kernel's shape, absent for the agent: older apps read the words and ignore the rest.
+          structured: null as AIResponse | null,
+        };
+      }
 
       // 1. Load config
       const config = await loadChatConfig(plan);
@@ -1489,6 +1528,37 @@ export const chatRouter = router({
   /**
    * Get user's conversation list.
    */
+  /** Which engine answers and where its streamed route is, so the app knows how to send. */
+  agentInfo: authedProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    return {
+      engine: settings.chat_engine === "agent" ? ("agent" as const) : ("kernel" as const),
+      blocksVersion: AGENT_BLOCKS_VERSION,
+      streamPath: "/api/chat/stream",
+    };
+  }),
+
+  /** A tap on an agent draft's card: confirm runs it through the app's procedures; cancel drops it. */
+  draftAction: aiProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        draftId: z.string().regex(/^dr_[A-Za-z0-9_-]{4,40}$/),
+        action: z.enum(["confirm", "cancel"]),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => actOnDraft(chatUserOf(ctx.user), input)),
+
+  /** A receipt's undo, within the undo window: the expenses it recorded are deleted. */
+  undoReceipt: aiProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        expenseIds: z.array(z.number().int().positive()).min(1).max(30),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => undoReceipt(chatUserOf(ctx.user), input)),
+
   getConversations: authedProcedure.query(async ({ ctx }) => {
     const conversations = await db
       .select()
@@ -1508,6 +1578,7 @@ export const chatRouter = router({
       messageCount: c.messageCount,
       lastMessageAt: c.lastMessageAt,
       createdAt: c.createdAt,
+      channel: (c.metadata as { channel?: string } | null)?.channel === "whatsapp" ? ("whatsapp" as const) : ("chat" as const),
     }));
   }),
 
@@ -1543,18 +1614,22 @@ export const chatRouter = router({
       }
 
       const limit = input.limit ?? 100;
-      const messages = await db
-        .select()
-        .from(chatMessages)
-        .where(eq(chatMessages.conversationId, input.conversationId))
-        .orderBy(chatMessages.createdAt)
-        .limit(limit);
+      // The latest messages, shown oldest first: a long conversation (WhatsApp's never starts over) opens at its end.
+      const messages = (
+        await db
+          .select()
+          .from(chatMessages)
+          .where(eq(chatMessages.conversationId, input.conversationId))
+          .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
+          .limit(limit)
+      ).reverse();
 
       return {
         conversation: {
           id: conv.id,
           title: conv.title,
           createdAt: conv.createdAt,
+          channel: (conv.metadata as { channel?: string } | null)?.channel === "whatsapp" ? "whatsapp" : "chat",
         },
         messages: messages
           .filter((m) => m.role === "user" || m.role === "assistant")
@@ -1564,6 +1639,7 @@ export const chatRouter = router({
             content: m.content,
             createdAt: m.createdAt,
             structured: structuredFromToolResults(m.toolResults),
+            agent: agentPayloadOf(m.toolResults),
           })),
       };
     }),

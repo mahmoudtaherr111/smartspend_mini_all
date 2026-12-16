@@ -3,11 +3,12 @@
  * It uses the app's one AI memory (`ai_memory_items`, `retrieveMemoryContext`), never a store of its own, and it
  * refuses to keep age or gender (the owner's decision), however the user phrases it.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { aiMemoryEmbeddings, aiMemoryItems } from "../../../../../db/schema";
-import { businessDateKey } from "../../../../lib/app-time";
 import { db } from "../../../../queries/connection";
-import { invalidateMemoryUserCache, retrieveMemoryContext } from "../../../ai-memory";
+import { businessDateKey } from "../../../../lib/app-time";
+import { invalidateMemoryUserCache } from "../../../ai-memory";
+import { recallMemory } from "../../../ai-memory/call-brief";
 import { routedValue } from "../../../ai-memory/profile-route";
 import { readSlot, slotExpiry } from "../../../ai-memory/slots";
 import {
@@ -25,15 +26,10 @@ import { extractSpokenNumbers } from "../validator";
 import { num, str, type ToolContext, type VoiceTool } from "./types";
 
 async function search(query: string, ctx: ToolContext): Promise<ToolRunOutcome> {
-  const result = await retrieveMemoryContext({ userId: ctx.identity.userId, userType: ctx.identity.userType, query, limit: 4 });
-  const found = [...result.memories, ...result.capsules, ...result.actions]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
-    .map((item) => ({
-      memory_id: item.source === "memory" ? Number(item.id) : null,
-      text: String(item.content).replace(/\s+/g, " ").slice(0, 160),
-      date: item.createdAt ? businessDateKey(new Date(item.createdAt)) : null,
-    }));
+  // The one recall of the store (decision 0071): it leaves out what has passed its end and marks what it returned as
+  // used, so the caps keep what the user actually relies on.
+  const recalled = await recallMemory(ctx.identity, query, 4);
+  const found = recalled.map((item) => ({ memory_id: item.memoryId, text: item.text, date: item.date }));
   // Numbers the user told us before may be repeated back.
   for (const item of found) for (const number of extractSpokenNumbers(item.text)) ctx.ledger.noteUserValue(number.value);
   return {
@@ -56,7 +52,7 @@ async function remember(
   const now = ctx.now();
   const until = slot ? slotExpiry(slot.slot, now) : null;
   const metadata = {
-    source: "voice",
+    source: ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice",
     callId: ctx.identity.callId,
     explicit: true,
     day: businessDateKey(now),
@@ -180,7 +176,15 @@ async function list(ctx: ToolContext): Promise<ToolRunOutcome> {
     db
       .select({ content: aiMemoryItems.content })
       .from(aiMemoryItems)
-      .where(and(eq(aiMemoryItems.userId, userId), eq(aiMemoryItems.userType, userType), eq(aiMemoryItems.status, "active")))
+      .where(
+        and(
+          eq(aiMemoryItems.userId, userId),
+          eq(aiMemoryItems.userType, userType),
+          eq(aiMemoryItems.status, "active"),
+          // A declined offer or a follow-up past its end is not known any more (the nightly pass retires it later).
+          or(isNull(aiMemoryItems.validUntil), gt(aiMemoryItems.validUntil, ctx.now())),
+        ),
+      )
       .orderBy(desc(aiMemoryItems.updatedAt))
       .limit(8),
   ]);
@@ -198,7 +202,7 @@ async function list(ctx: ToolContext): Promise<ToolRunOutcome> {
       ok: true,
       profile: known,
       remembered: rows.map((row) => String(row.content).replace(/\s+/g, " ").slice(0, 100)),
-      say: "لخّص في جملتين أهم اللي تعرفه، وقوله إنه يقدر يشوف كل حاجة ويمسحها من «ذاكرة سمارت» في الشات.",
+      say: "لخّص في جملتين أهم اللي تعرفه، وقوله إنه يقدر يشوف كل حاجة ويمسحها من «ذاكرة المساعد» في «مركز AI».",
     },
   };
 }

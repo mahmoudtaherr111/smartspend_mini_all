@@ -41,7 +41,8 @@ const strictPublicIpLimiter = createRateLimiter(300, 15 * 60_000);
 /** Authed general user traffic */
 const userRateLimiter = createRateLimiter(300, 60_000);
 /** AI Rate Limiter (expensive operations) */
-const aiRateLimiter = createRateLimiter(100, 60_000);
+/** AI requests per user per minute; also guards the chat's streamed route (api/services/agent/channels/chat-stream.ts). */
+export const aiRateLimiter = createRateLimiter(100, 60_000);
 
 export const publicProcedure = t.procedure.use(async ({ ctx, next }) => {
   await publicIpLimiter.hit(`pub:${ctx.ip}`, "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.");

@@ -311,6 +311,7 @@ export async function applyStatus(event: Extract<WebhookEvent, { kind: "status" 
       ...(event.status === "read" ? { readAt: at } : {}),
       ...(event.status === "failed" ? { failedAt: at, errorCode: event.errorCode ?? null } : {}),
       ...(event.pricingCategory ? { pricingCategory: event.pricingCategory } : {}),
+      ...(event.billable !== undefined ? { billable: event.billable } : {}),
     })
     .where(eq(whatsappMessages.id, row.id));
   return true;
@@ -322,7 +323,7 @@ function localNumber(international: string): string {
 }
 
 /** The account a person who wrote to us belongs to: by Meta's user id first, then by a phone account's number. */
-async function ownerOfSender(event: Extract<WebhookEvent, { kind: "inbound" }>): Promise<MessageOwner | null> {
+export async function ownerOfSender(event: Pick<Extract<WebhookEvent, { kind: "inbound" }>, "bsuid" | "phone">): Promise<MessageOwner | null> {
   const db = getDb();
   if (event.bsuid) {
     const [known] = await db
@@ -333,6 +334,13 @@ async function ownerOfSender(event: Extract<WebhookEvent, { kind: "inbound" }>):
     if (known) return { userId: known.userId, userType: known.userType as MessageOwner["userType"] };
   }
   if (event.phone) {
+    // A number linked from the app (decision 0078) wins over a phone account that happens to have it.
+    const [linked] = await db
+      .select({ userId: whatsappContacts.userId, userType: whatsappContacts.userType })
+      .from(whatsappContacts)
+      .where(eq(whatsappContacts.waNumber, event.phone))
+      .limit(1);
+    if (linked) return { userId: linked.userId, userType: linked.userType as MessageOwner["userType"] };
     const [account] = await db
       .select({ id: localUsers.id })
       .from(localUsers)

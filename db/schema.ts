@@ -1644,6 +1644,8 @@ export const whatsappMessages = mysqlTable(
     broadcastId: int("broadcast_id"),
     /** What Meta billed it as (authentication, utility, marketing, service), from the status webhook. */
     pricingCategory: varchar("pricing_category", { length: 32 }),
+    /** Whether Meta charged for it (a free-tier service reply is not), from the status webhook's pricing. */
+    billable: boolean("billable"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     sentAt: datetime("sent_at"),
     deliveredAt: datetime("delivered_at"),
@@ -1679,12 +1681,60 @@ export const whatsappContacts = mysqlTable(
     marketingConsentSource: varchar("marketing_consent_source", { length: 32 }),
     optedOutAt: datetime("opted_out_at"),
     lastInboundAt: datetime("last_inbound_at"),
+    /** The WhatsApp number linked to the account (international digits), when Meta showed it; replies go to it. */
+    waNumber: varchar("wa_number", { length: 20 }),
+    /** When the person linked this WhatsApp to the account (a code sent from it, decision 0078). */
+    linkedAt: datetime("linked_at"),
+    /** The account's WhatsApp conversation with the assistant (`chat_conversations`), one per account. */
+    conversationId: int("conversation_id"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     uniqueIndex("whatsapp_contacts_user_idx").on(t.userId, t.userType),
     index("whatsapp_contacts_bsuid_idx").on(t.bsuid),
+    index("whatsapp_contacts_wa_number_idx").on(t.waNumber),
+  ],
+);
+
+/**
+ * Messages people send to the business number, kept until the assistant handled them (decision 0078): a webhook is
+ * answered at once, and a crash or a restart never loses a message. The text and the sender's number are cleared
+ * once it is handled; the row stays as the event, then retention removes it.
+ */
+export const whatsappInbound = mysqlTable(
+  "whatsapp_inbound",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    /** Meta's id (wamid): a webhook Meta sends again is the same row. */
+    metaMessageId: varchar("meta_message_id", { length: 128 }).notNull(),
+    /** The account it came from, when the sender is linked. */
+    userId: int("user_id"),
+    userType: varchar("user_type", { length: 50 }),
+    bsuid: varchar("bsuid", { length: 160 }),
+    /** International digits when Meta showed the number; cleared once handled. */
+    sender: varchar("sender", { length: 20 }),
+    /** text, audio, image, button, reaction, other. */
+    kind: varchar("kind", { length: 16 }).notNull(),
+    /** The words of a text or a button; cleared once handled. */
+    body: text("body"),
+    mediaId: varchar("media_id", { length: 128 }),
+    mediaMime: varchar("media_mime", { length: 64 }),
+    /** Our message a button reply or a reaction answers. */
+    contextId: varchar("context_id", { length: 128 }),
+    /** A button's own id (what it does), never shown to the person. */
+    payload: varchar("payload", { length: 200 }),
+    /** pending, processing, done, ignored, failed. */
+    status: varchar("status", { length: 16 }).notNull().default("pending"),
+    attempts: int("attempts").notNull().default(0),
+    receivedAt: datetime("received_at").notNull(),
+    processedAt: datetime("processed_at"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_inbound_meta_idx").on(t.metaMessageId),
+    index("whatsapp_inbound_user_idx").on(t.userId, t.userType, t.status, t.receivedAt),
+    index("whatsapp_inbound_due_idx").on(t.status, t.receivedAt),
   ],
 );
 

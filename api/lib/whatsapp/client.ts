@@ -36,6 +36,14 @@ export function whatsAppConfig(source: WhatsAppEnv = env): WhatsAppCloudConfig |
   };
 }
 
+/**
+ * Who a message goes to: a phone number as international digits, or Meta's business-scoped user id as given when the
+ * person hides their number behind a username (2026).
+ */
+export function addressee(to: string): string {
+  return /^[+\d\s()-]{8,20}$/.test(to) ? toWhatsAppNumber(to) : to;
+}
+
 /** An Egyptian mobile number ("010…", "+20 10…", "2010…") as the international digits the API takes ("2010…"). */
 export function toWhatsAppNumber(phone: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -149,7 +157,7 @@ export async function sendTemplate(
       body: {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: toWhatsAppNumber(to),
+        to: addressee(to),
         type: "template",
         template: { name: message.name, language: { code: message.language }, components: templateComponents(message) },
       },
@@ -176,7 +184,7 @@ export async function sendText(
       body: {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: toWhatsAppNumber(to),
+        to: addressee(to),
         type: "text",
         text: { preview_url: false, body: text },
       },
@@ -186,6 +194,117 @@ export async function sendText(
   const messageId = answer.messages?.[0]?.id;
   if (!messageId) throw new WhatsAppApiError(200, undefined, false, "no message id");
   return { messageId };
+}
+
+async function sent(answer: { messages?: { id: string }[] }): Promise<{ messageId: string }> {
+  const messageId = answer.messages?.[0]?.id;
+  if (!messageId) throw new WhatsAppApiError(200, undefined, false, "no message id");
+  return { messageId };
+}
+
+/**
+ * Text with up to three reply buttons, inside the 24-hour window. A button's id comes back in the webhook as the
+ * reply's payload; its title (at most 20 characters) is what the person sees and sends.
+ */
+export async function sendButtons(
+  config: WhatsAppCloudConfig,
+  to: string,
+  text: string,
+  buttons: Array<{ id: string; title: string }>,
+  fetchImpl: Fetch = fetch,
+): Promise<{ messageId: string }> {
+  return sent(
+    await graph<{ messages?: { id: string }[] }>(
+      config,
+      `${config.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        body: {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: addressee(to),
+          type: "interactive",
+          interactive: {
+            type: "button",
+            body: { text: text.slice(0, 1024) },
+            action: { buttons: buttons.slice(0, 3).map((button) => ({ type: "reply", reply: { id: button.id.slice(0, 256), title: button.title.slice(0, 20) } })) },
+          },
+        },
+      },
+      fetchImpl,
+    ),
+  );
+}
+
+/** A reaction on one of the person's messages (✅ when it was recorded). Meta reports it as sent only. */
+export async function sendReaction(
+  config: WhatsAppCloudConfig,
+  to: string,
+  messageId: string,
+  emoji: string,
+  fetchImpl: Fetch = fetch,
+): Promise<{ messageId: string }> {
+  return sent(
+    await graph<{ messages?: { id: string }[] }>(
+      config,
+      `${config.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        body: { messaging_product: "whatsapp", recipient_type: "individual", to: addressee(to), type: "reaction", reaction: { message_id: messageId, emoji } },
+      },
+      fetchImpl,
+    ),
+  );
+}
+
+/**
+ * Marks the person's message read (the blue ticks) and, with `typing`, shows the typing indicator until the reply is
+ * sent or 25 seconds pass. Not a message: nothing is charged for it.
+ */
+export async function markRead(
+  config: WhatsAppCloudConfig,
+  messageId: string,
+  typing: boolean,
+  fetchImpl: Fetch = fetch,
+): Promise<void> {
+  await graph<{ success?: boolean }>(
+    config,
+    `${config.phoneNumberId}/messages`,
+    {
+      method: "POST",
+      body: {
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: messageId,
+        ...(typing ? { typing_indicator: { type: "text" } } : {}),
+      },
+    },
+    fetchImpl,
+  );
+}
+
+/** The largest voice note or photo the assistant downloads. */
+export const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
+
+/** A voice note's or a photo's bytes: its address from the media id, then the file with the same token. */
+export async function downloadMedia(
+  config: WhatsAppCloudConfig,
+  mediaId: string,
+  fetchImpl: Fetch = fetch,
+): Promise<{ bytes: Uint8Array; mimeType: string }> {
+  const meta = await graph<{ url?: string; mime_type?: string; file_size?: number }>(config, encodeURIComponent(mediaId), { method: "GET" }, fetchImpl);
+  if (!meta.url) throw new WhatsAppApiError(200, undefined, false, "no media url");
+  if ((meta.file_size ?? 0) > MAX_MEDIA_BYTES) throw new WhatsAppApiError(413, undefined, false, "media too large");
+  let response: Response;
+  try {
+    response = await fetchImpl(meta.url, { headers: { Authorization: `Bearer ${config.accessToken}` }, signal: AbortSignal.timeout(20_000) });
+  } catch (error) {
+    throw new WhatsAppApiError(0, undefined, true, error instanceof Error ? error.name : "network");
+  }
+  if (!response.ok) throw new WhatsAppApiError(response.status, undefined, isRetryable(response.status, undefined), "media download failed");
+  const buffer = new Uint8Array(await response.arrayBuffer());
+  if (buffer.byteLength > MAX_MEDIA_BYTES) throw new WhatsAppApiError(413, undefined, false, "media too large");
+  return { bytes: buffer, mimeType: meta.mime_type ?? "application/octet-stream" };
 }
 
 export interface BusinessNumber {

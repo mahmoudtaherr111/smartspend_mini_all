@@ -108,6 +108,7 @@ flowchart LR
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
+    tbl_whatsapp_inbound[("whatsapp_inbound")]
     tbl_whatsapp_messages[("whatsapp_messages")]
   end
   ext_fireworks{{"Fireworks AI"}}
@@ -180,7 +181,6 @@ flowchart LR
   mod_api_routers -.-> tbl_sessions
   mod_api_routers -.-> tbl_store_events
   mod_api_routers -.-> tbl_voice_calls
-  mod_api_routers -.-> tbl_whatsapp_contacts
   mod_api_routers ==> tbl_ad_clicks
   mod_api_routers ==> tbl_ad_impressions
   mod_api_routers ==> tbl_ads
@@ -229,6 +229,7 @@ flowchart LR
   mod_api_routers ==> tbl_users
   mod_api_routers ==> tbl_voice_usage
   mod_api_routers ==> tbl_voice_user_overrides
+  mod_api_routers ==> tbl_whatsapp_contacts
   mod_api_routers ==> tbl_whatsapp_messages
   mod_database --> ext_mysql
   mod_database --> mod_platform
@@ -282,6 +283,7 @@ flowchart LR
   mod_jobs ==> tbl_voice_call_incidents
   mod_jobs ==> tbl_voice_calls
   mod_jobs ==> tbl_voice_usage
+  mod_jobs ==> tbl_whatsapp_inbound
   mod_jobs ==> tbl_whatsapp_messages
   mod_platform --> ext_redis
   mod_platform --> ext_sentry
@@ -308,8 +310,8 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 5 |
-| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 30 |
-| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 18 |
+| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 31 |
+| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 19 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 5 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 7 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors. | 16 |
@@ -414,7 +416,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
-| `whatsapp_contacts` | A | — | `api-routers`, `jobs` |
+| `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
+| `whatsapp_inbound` | E | `jobs` | — |
 | `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers` |
 
 ## Outside systems
@@ -489,7 +492,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>59 files and declarations</summary>
+<details><summary>60 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -529,6 +532,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/storage/s3-driver.ts`
 - `api/services/storage/types.ts`
 - `contracts/account-deletion.ts`
+- `contracts/agent-blocks.ts`
 - `contracts/ai-models.ts`
 - `contracts/capture-intake.ts`
 - `contracts/capture.ts`
