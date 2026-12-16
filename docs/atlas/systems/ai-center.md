@@ -16,12 +16,14 @@ flowchart LR
     page_AICenter["AICenter screen"]
   end
   subgraph g_api["API, routes and jobs"]
+    http__api_chat["POST /api/chat/stream"]
     job_memory_consolidation["Job · memory-consolidation"]
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
     router_chat["chat API · 13 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_ai_actions["AI action runtime"]
+    mod_ai_agent["AI assistant agent (chat and WhatsApp)"]
     mod_ai_kernel["AI Center kernel"]
     mod_ai_memory["AI memory"]
     mod_finance_semantic_layer["Finance semantic layer"]
@@ -35,6 +37,7 @@ flowchart LR
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
     tbl_ai_pending_actions[("ai_pending_actions")]
+    tbl_ai_token_ledgers[("ai_token_ledgers")]
     tbl_chat_conversations[("chat_conversations")]
     tbl_chat_messages[("chat_messages")]
     tbl_classification_logs[("classification_logs")]
@@ -49,6 +52,9 @@ flowchart LR
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
   end
+  ext_anthropic{{"Anthropic Claude API"}}
+  ext_fireworks{{"Fireworks AI"}}
+  ext_gemini{{"Google Gemini API"}}
   ext_qdrant{{"Qdrant vector store"}}
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
@@ -58,6 +64,8 @@ flowchart LR
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
+  http__api_chat --> mod_ai_agent
+  http__api_chat --> sys_platform
   job_memory_consolidation --> mod_ai_memory
   job_memory_embedding_backfill --> mod_ai_memory
   mod_ai_actions --> mod_ai_memory
@@ -78,6 +86,17 @@ flowchart LR
   mod_ai_actions ==> tbl_pending_clarifications
   mod_ai_actions ==> tbl_user_budgets
   mod_ai_actions ==> tbl_user_wallets
+  mod_ai_agent --> ext_anthropic
+  mod_ai_agent --> ext_fireworks
+  mod_ai_agent --> ext_gemini
+  mod_ai_agent --> mod_ai_memory
+  mod_ai_agent --> mod_finance_semantic_layer
+  mod_ai_agent --> sys_ai_platform
+  mod_ai_agent --> sys_platform
+  mod_ai_agent --> sys_voice_calls
+  mod_ai_agent -.-> tbl_ai_token_ledgers
+  mod_ai_agent ==> tbl_chat_conversations
+  mod_ai_agent ==> tbl_chat_messages
   mod_ai_kernel --> mod_ai_memory
   mod_ai_kernel --> mod_finance_semantic_layer
   mod_ai_kernel --> mod_site_guide
@@ -114,6 +133,7 @@ flowchart LR
   mod_web_ai --> sys_web_app
   page_AICenter --> router_chat
   router_chat --> mod_ai_actions
+  router_chat --> mod_ai_agent
   router_chat --> mod_ai_kernel
   router_chat --> mod_ai_memory
   router_chat --> mod_finance_semantic_layer
@@ -173,6 +193,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 8 |
 | `ai-kernel` — AI Center kernel | Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces. | 12 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 10 |
@@ -201,6 +222,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
+| `POST /api/chat/stream` | http | `api/boot.ts` |
 | `memory-consolidation` | job, `10 * * * *` | `api/boot.ts` |
 | `memory-embedding-backfill` | job, `*/20 * * * *` | `api/boot.ts` |
 
@@ -216,8 +238,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_memory_embeddings` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory` |
 | `ai_memory_items` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory`, `chat.listMemories` |
 | `ai_pending_actions` | D | `ai-actions`, `chat.clearConversation` | `ai-actions`, `chat.sendMessage` |
-| `chat_conversations` | G | `ai-actions`, `ai-memory`, `chat.clearConversation`, `chat.sendMessage` | `ai-actions`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations`, `chat.sendMessage` |
-| `chat_messages` | G | `ai-actions`, `chat.clearConversation`, `chat.sendMessage` | `ai-memory`, `chat.getConversation`, `chat.sendMessage` |
+| `ai_token_ledgers` | E | — | `ai-agent` |
+| `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.sendMessage` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations`, `chat.sendMessage` |
+| `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation`, `chat.sendMessage` | `ai-agent`, `ai-memory`, `chat.getConversation`, `chat.sendMessage` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
 | `expenses` | B | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
@@ -234,6 +257,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | System | Kind | Modules |
 | --- | --- | --- |
+| Anthropic Claude API | ai-provider | `ai-agent` |
+| Fireworks AI | ai-provider | `ai-agent` |
+| Google Gemini API | ai-provider | `ai-agent` |
 | Qdrant vector store | datastore | `ai-memory` |
 
 ## Other systems
@@ -252,8 +278,9 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>62 files and declarations</summary>
+<details><summary>71 files and declarations</summary>
 
+- `api/boot.ts#POST /api/chat/stream`
 - `api/boot.ts#job:memory-consolidation`
 - `api/boot.ts#job:memory-embedding-backfill`
 - `api/chat-router.ts`
@@ -264,6 +291,14 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/action-runtime/goal-create.ts`
 - `api/services/action-runtime/index.ts`
 - `api/services/action-runtime/types.ts`
+- `api/services/agent/app.ts`
+- `api/services/agent/channels/chat-stream.ts`
+- `api/services/agent/channels/chat.ts`
+- `api/services/agent/guard.ts`
+- `api/services/agent/instructions.ts`
+- `api/services/agent/model.ts`
+- `api/services/agent/turn.ts`
+- `api/services/agent/types.ts`
 - `api/services/ai-kernel/agent-planner.ts`
 - `api/services/ai-kernel/ai-trace-logger.ts`
 - `api/services/ai-kernel/capability-registry.ts`

@@ -79,9 +79,10 @@
     },
     "ai-center": {
       "files": {
+        "api/boot.ts#POST /api/chat/stream": "752e5f79a37a",
         "api/boot.ts#job:memory-consolidation": "a61b1a72fd4f",
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "bbbb93398866",
+        "api/chat-router.ts": "b801865f093b",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -89,6 +90,14 @@
         "api/services/action-runtime/goal-create.ts": "f3335e61e751",
         "api/services/action-runtime/index.ts": "7c01f60dee10",
         "api/services/action-runtime/types.ts": "2462f59350b4",
+        "api/services/agent/app.ts": "5bfb512a6e8d",
+        "api/services/agent/channels/chat-stream.ts": "566cb5af2f16",
+        "api/services/agent/channels/chat.ts": "ff7e6a211d3a",
+        "api/services/agent/guard.ts": "cbacc57b846a",
+        "api/services/agent/instructions.ts": "cf6ae3f03c5a",
+        "api/services/agent/model.ts": "a61126153443",
+        "api/services/agent/turn.ts": "0ebbc01933c8",
+        "api/services/agent/types.ts": "c06d0d8ddbba",
         "api/services/ai-kernel/agent-planner.ts": "fcbc24f55547",
         "api/services/ai-kernel/ai-trace-logger.ts": "d728cbc63143",
         "api/services/ai-kernel/capability-registry.ts": "7ce95f9aa2bc",
@@ -142,9 +151,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-16 659d4a68",
-      "arabic": "14204cfb3827",
-      "arabicChecked": "2026-12-16 659d4a68"
+      "checked": "2026-12-16 5bfda243",
+      "arabic": "22e2048d31b6",
+      "arabicChecked": "2026-12-16 5bfda243"
     },
     "ai-platform": {
       "files": {
@@ -511,7 +520,7 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "044282fba91b",
+        "api/boot.ts#rest-of-file": "93717a30bd0a",
         "api/context.ts": "4f0f981c6d35",
         "api/jobs/data-retention-job.ts": "228376a325ea",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
@@ -524,9 +533,9 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "d5a0e599b593",
+        "api/lib/system-settings-registry.ts": "484b863f09e1",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "6876b8eace8f",
+        "api/middleware.ts": "d02484284da5",
         "api/queries/connection.ts": "58a85b81ca53",
         "api/router.ts": "6c6fc16e39c4",
         "api/server.ts#rest-of-file": "b5196d206c34",
@@ -540,6 +549,7 @@
         "api/services/storage/s3-driver.ts": "2a912b062033",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
+        "contracts/agent-blocks.ts": "01de94e8273c",
         "contracts/ai-models.ts": "b001c292ea94",
         "contracts/capture-intake.ts": "aa2358019d1b",
         "contracts/capture.ts": "2ed592545c93",
@@ -550,7 +560,7 @@
         "contracts/ledger-movement.ts": "5bde6df7b14d",
         "contracts/market.ts": "c089a0d3698a",
         "contracts/notification-types.ts": "65ab2d76c494",
-        "contracts/plan-features.ts": "04847a094680",
+        "contracts/plan-features.ts": "cf9b0b9978e1",
         "contracts/plans.ts": "bc4731dd42e6",
         "contracts/profile-fields.ts": "5bf4f78b90e6",
         "contracts/taxonomy.ts": "301a5e45b5e9",
@@ -562,9 +572,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "56aabeda1650"
       },
-      "checked": "2026-12-15 51eb8e35",
-      "arabic": "5d4d0b318aa6",
-      "arabicChecked": "2026-12-15 51eb8e35"
+      "checked": "2026-12-16 5bfda243",
+      "arabic": "f40002d828ce",
+      "arabicChecked": "2026-12-16 5bfda243"
     },
     "voice-calls": {
       "files": {
@@ -593,7 +603,7 @@
         "api/services/voice/analyst/providers.ts": "9b1fec1ff08d",
         "api/services/voice/app-calls.ts": "57fb4b875d61",
         "api/services/voice/brain/claims.ts": "3e99516a76c8",
-        "api/services/voice/brain/drafts.ts": "577f3baed851",
+        "api/services/voice/brain/drafts.ts": "3009497293ab",
         "api/services/voice/brain/facts.ts": "9dad2c0219f7",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "0442f3c8b404",
@@ -609,11 +619,11 @@
         "api/services/voice/brain/tools/calculate.ts": "6211253787de",
         "api/services/voice/brain/tools/coach.ts": "715b487fa176",
         "api/services/voice/brain/tools/market.ts": "f9c9282a614c",
-        "api/services/voice/brain/tools/memory.ts": "e8c32e02ce77",
+        "api/services/voice/brain/tools/memory.ts": "a4ce128aa2dc",
         "api/services/voice/brain/tools/money-query.ts": "ef1c5044282f",
-        "api/services/voice/brain/tools/record.ts": "9e80188fa4e7",
+        "api/services/voice/brain/tools/record.ts": "b6022556a4fa",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
-        "api/services/voice/brain/tools/types.ts": "ca2ccd1a7428",
+        "api/services/voice/brain/tools/types.ts": "62b0e43c7ca6",
         "api/services/voice/brain/validator.ts": "06827fc856cd",
         "api/services/voice/brain/voices.ts": "4b29289951fb",
         "api/services/voice/engine/gemini-live.ts": "dd80fa1ef1e3",
@@ -633,9 +643,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-16 659d4a68",
-      "arabic": "63be21c3e544",
-      "arabicChecked": "2026-12-16 659d4a68"
+      "checked": "2026-12-16 5bfda243",
+      "arabic": "1c2536b2d93e",
+      "arabicChecked": "2026-12-16 5bfda243"
     },
     "web-app": {
       "files": {

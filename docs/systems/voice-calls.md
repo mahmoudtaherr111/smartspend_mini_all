@@ -461,6 +461,13 @@ was said. Costs are Google's published rates applied to the tokens Google report
 model segment of a call (`<callId>:<n>`), one per analysis (`voice_analyst`) and per market lookup (`voice_market`).
 The market tab («السوق») is decision 0072's.
 
+## The same tools in text channels
+The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
+set to `chat` or `whatsapp`. There, `record_draft` saves at once when the reader decides `auto_save` and answers
+`saved` with each item's fact ref (the call still reads every draft back); its read-back names figures by ref; `memory`
+marks what it keeps with the channel as its source; and the agent's `DraftBook` waits 30 minutes for a typed yes
+(the call's two minutes stay the default of its constructor).
+
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |

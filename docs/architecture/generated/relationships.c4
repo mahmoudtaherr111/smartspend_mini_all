@@ -17,6 +17,7 @@ model {
   smartspend.api.http.get_sw_js -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.post_webhooks_apple-asn -[uses]-> smartspend.api.modules.billing
   smartspend.api.http.post_webhooks_google-play -[uses]-> smartspend.api.modules.billing
@@ -135,6 +136,21 @@ model {
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_wallets
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-governance
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-memory
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.voice
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.ai_token_ledgers
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_conversations
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_messages
+  smartspend.api.modules.ai-agent -[uses]-> anthropic
+  smartspend.api.modules.ai-agent -[uses]-> fireworks
+  smartspend.api.modules.ai-agent -[uses]-> gemini
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_conversations
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_messages
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-governance -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-governance -[imports]-> smartspend.shared.contracts
@@ -202,6 +218,7 @@ model {
   smartspend.api.modules.ai-providers -[writes]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.modules.ai-providers -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-providers -[writes]-> smartspend.mysql.users
+  smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-agent
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.api-routers
@@ -224,6 +241,7 @@ model {
   smartspend.api.modules.api-core -[writes]-> smartspend.mysql.classification_logs
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.accounts
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-actions
+  smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-agent
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-kernel
@@ -1170,6 +1188,7 @@ model {
   smartspend.api.trpc.chat.clearConversation -[writes]-> smartspend.mysql.chat_messages
   smartspend.api.trpc.chat.clearConversation -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.chat.confirmAction -[uses]-> smartspend.api.modules.ai-actions
+  smartspend.api.trpc.chat.draftAction -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.chat.forgetMemory -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.forgetMemory -[uses]-> smartspend.api.modules.ai-memory
   smartspend.api.trpc.chat.forgetMemory -[uses]-> smartspend.api.modules.voice
@@ -1185,6 +1204,7 @@ model {
   smartspend.api.trpc.chat.sendMessage -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.trpc.chat.sendMessage -[reads]-> smartspend.mysql.chat_messages
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-actions
+  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-kernel
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-memory
@@ -1196,6 +1216,7 @@ model {
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.chat_messages
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.users
+  smartspend.api.trpc.chat.undoReceipt -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.coach.addCashflow -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.coach.cancelReminder -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.coach.endPlan -[uses]-> smartspend.api.modules.coaching

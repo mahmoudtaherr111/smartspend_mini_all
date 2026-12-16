@@ -55,8 +55,9 @@
       "titleAr": "مركز الذكاء الاصطناعي",
       "summary": "The chat assistant: plans each turn without a model, answers finance questions from the ledger, keeps a long-term memory about the user, and proposes actions that run only after the user confirms.",
       "summaryAr": "المساعد اللي بتكلمه: بيخطط لكل رد من غير موديل، ويجاوب أسئلة الفلوس من الدفتر، ويفتكر معلومات عنك، ويقترح إجراءات ماتتنفذش غير لما توافق.",
-      "clusters": ["ai-kernel", "ai-actions", "ai-memory", "finance-semantic-layer", "site-guide", "web-ai"],
+      "clusters": ["ai-kernel", "ai-agent", "ai-actions", "ai-memory", "finance-semantic-layer", "site-guide", "web-ai"],
       "routers": ["chat"],
+      "routes": ["POST /api/chat/stream"],
       "pages": ["AICenter"],
       "flows": ["flow_ai_chat"],
       "jobs": ["memory-embedding-backfill", "memory-consolidation"]

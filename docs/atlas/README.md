@@ -38,7 +38,7 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
 | Runtime source files | 571 |
-| Clusters | 46 |
+| Clusters | 47 |
 | External systems in use | 21 |
 | Validated server env vars | 63 |
 | Systems | 13 |
@@ -47,12 +47,4 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 Gaps the generator found between the code and the hand-maintained maps in `docs/architecture/`, or code patterns it cannot read.
 
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/app.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/channels/chat-stream.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/channels/chat.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/guard.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/instructions.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/model.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/turn.ts
-- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/types.ts
-- docs/architecture/systems.json: the route "POST /api/chat/stream" belongs to no system.
+None.
