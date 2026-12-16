@@ -544,9 +544,7 @@ model {
   smartspend.api.modules.finance-semantic-layer -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.modules.finance-semantic-layer -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.finance-semantic-layer -[reads]-> smartspend.mysql.user_wallets
-  smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.ai-insights
-  smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.api-routers
   smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.auth
   smartspend.api.modules.jobs -[imports]-> smartspend.api.modules.capture-intake
@@ -571,6 +569,7 @@ model {
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.users
   smartspend.api.modules.jobs -[reads]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.modules.jobs -[reads]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ad_clicks
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ad_stats_daily
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.ai_action_audit_logs
@@ -784,6 +783,7 @@ model {
   smartspend.api.scheduler.voice-call-memory -[uses]-> smartspend.api.modules.voice
   smartspend.api.scheduler.whatsapp-inbound -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.scheduler.whatsapp-outbox -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.scheduler.yearly-report -[uses]-> smartspend.api.modules.jobs
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.addAiProvider -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.admin.addAiProvider -[writes]-> smartspend.mysql.ai_providers

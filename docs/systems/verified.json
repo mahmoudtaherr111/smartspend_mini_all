@@ -182,9 +182,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-11 f10633bf",
-      "arabic": "f6d1ea6dee70",
-      "arabicChecked": "2026-12-11 f10633bf"
+      "checked": "2026-12-16 f313e4fc",
+      "arabic": "c36a7dd28cb9",
+      "arabicChecked": "2026-12-16 f313e4fc"
     },
     "bank-messages": {
       "files": {
@@ -372,11 +372,13 @@
         "api/ai-router.ts#ai.getCachedMonthlyInsights": "95b28ed6f694",
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:monthly-behavior-snapshots": "1a1a7ff4d857",
-        "api/boot.ts#job:monthly-report-generation": "60a67c71d204",
+        "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
+        "api/boot.ts#job:yearly-report": "e9959338d29c",
         "api/export-router.ts#export.monthlyReportHtml": "335e0925b0ca",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/jobs/monthly-behavior-job.ts": "09dbf0046bb6",
-        "api/jobs/monthly-report-job.ts": "a58f9ed82b70",
+        "api/jobs/monthly-report-job.ts": "0da52afe56a9",
+        "api/jobs/yearly-report-job.ts": "2fe9219aa832",
         "api/lib/report-wait.ts": "67ab20e868a4",
         "api/lib/spending-behavior.ts": "7b10f3b7fc2f",
         "api/profile-router.ts#profile.dismissOnboarding": "4c7744ab992d",
@@ -395,9 +397,9 @@
         "api/services/user-profile-service.ts": "424b44817b0e",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-14 57cf5a69",
-      "arabic": "9b567c0a3bd1",
-      "arabicChecked": "2026-12-10 2080741a"
+      "checked": "2026-12-16 f313e4fc",
+      "arabic": "10f8f7c232cc",
+      "arabicChecked": "2026-12-16 f313e4fc"
     },
     "money": {
       "files": {
@@ -496,7 +498,7 @@
         "api/boot.ts#job:whatsapp-outbox": "3a669c15b3e3",
         "api/lib/whatsapp/client.ts": "2fbb7ca98f11",
         "api/lib/whatsapp/outbox.ts": "bda728c8445c",
-        "api/lib/whatsapp/templates.ts": "ad010886f602",
+        "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "3a30f159d1dc",
         "api/notification-engine.ts": "14f6c183dda4",
         "api/profile-router.ts#profile.getInAppNotifications": "ec3a5b1b2e19",
@@ -508,9 +510,9 @@
         "api/whatsapp-router.ts": "21b19d90203a",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-16 664b19d8",
+      "checked": "2026-12-16 f313e4fc",
       "arabic": "3ddd8f0738d9",
-      "arabicChecked": "2026-12-16 664b19d8"
+      "arabicChecked": "2026-12-16 f313e4fc"
     },
     "platform": {
       "files": {
@@ -523,7 +525,7 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "d7f41a079434",
+        "api/boot.ts#rest-of-file": "8099a2182ae2",
         "api/context.ts": "4f0f981c6d35",
         "api/jobs/data-retention-job.ts": "ed19308bbde6",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
@@ -536,7 +538,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "8cee5681d5cb",
+        "api/lib/system-settings-registry.ts": "f636a3850d90",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "d02484284da5",
         "api/queries/connection.ts": "58a85b81ca53",
@@ -575,9 +577,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-16 664b19d8",
+      "checked": "2026-12-16 f313e4fc",
       "arabic": "59dbb066c431",
-      "arabicChecked": "2026-12-16 664b19d8"
+      "arabicChecked": "2026-12-16 f313e4fc"
     },
     "voice-calls": {
       "files": {

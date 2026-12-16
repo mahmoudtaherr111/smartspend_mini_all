@@ -21,6 +21,7 @@ flowchart LR
   subgraph g_api["API, routes and jobs"]
     job_monthly_behavior_snapshots["Job · monthly-behavior-snapshots"]
     job_monthly_report_generation["Job · monthly-report-generation"]
+    job_yearly_report["Job · yearly-report"]
     router_ai["ai API · 4 procedures"]
     router_export["export API · 1 procedure"]
     router_profile["profile API · 7 procedures"]
@@ -49,6 +50,7 @@ flowchart LR
   sys_web_app[["Web and mobile app shell (system)"]]
   job_monthly_behavior_snapshots --> sys_platform
   job_monthly_report_generation --> sys_platform
+  job_yearly_report --> sys_platform
   mod_ai_insights --> sys_expense_capture
   mod_ai_insights --> sys_platform
   mod_ai_insights -.-> tbl_expenses
@@ -111,7 +113,8 @@ flowchart LR
 | Entry point | Kind | Declared in |
 | --- | --- | --- |
 | `monthly-behavior-snapshots` | job, `0 1 1 * *` | `api/boot.ts` |
-| `monthly-report-generation` | job, `0 2 1 * *` | `api/boot.ts` |
+| `monthly-report-generation` | job, `5 * * * *` | `api/boot.ts` |
+| `yearly-report` | job, `15 * * * *` | `api/boot.ts` |
 
 ## Data
 
@@ -149,7 +152,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/insights.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>28 files and declarations</summary>
+<details><summary>30 files and declarations</summary>
 
 - `api/ai-router.ts#ai.compareMonths`
 - `api/ai-router.ts#ai.generateMonthlyInsights`
@@ -158,10 +161,12 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/ai-router.ts#rest-of-file`
 - `api/boot.ts#job:monthly-behavior-snapshots`
 - `api/boot.ts#job:monthly-report-generation`
+- `api/boot.ts#job:yearly-report`
 - `api/export-router.ts#export.monthlyReportHtml`
 - `api/export-router.ts#rest-of-file`
 - `api/jobs/monthly-behavior-job.ts`
 - `api/jobs/monthly-report-job.ts`
+- `api/jobs/yearly-report-job.ts`
 - `api/lib/report-wait.ts`
 - `api/lib/spending-behavior.ts`
 - `api/profile-router.ts#profile.dismissOnboarding`

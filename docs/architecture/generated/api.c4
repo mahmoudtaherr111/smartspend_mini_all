@@ -3618,10 +3618,10 @@ model {
       }
     }
     monthly-report-generation = job 'monthly-report-generation' {
-      technology 'cron 0 2 1 * *'
+      technology 'cron 5 * * * *'
       description 'Scheduled in api/boot.ts.'
       metadata {
-        schedule '0 2 1 * *'
+        schedule '5 * * * *'
         file 'api/boot.ts'
       }
     }
@@ -3710,6 +3710,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '* * * * *'
+        file 'api/boot.ts'
+      }
+    }
+    yearly-report = job 'yearly-report' {
+      technology 'cron 15 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '15 * * * *'
         file 'api/boot.ts'
       }
     }

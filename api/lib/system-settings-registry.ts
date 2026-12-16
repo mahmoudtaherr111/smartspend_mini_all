@@ -400,6 +400,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_typing_max_ms", default: "3500" },
   { key: "whatsapp_typing_ms_per_char", default: "12" },
   { key: "whatsapp_unlinked_reply_days", default: "7" },
+  // The monthly report (decision 0079): sent when each person's own month closes, from this Cairo hour until 21:00,
+  // at most this many a run (an unverified business reaches 250 people a day).
+  { key: "whatsapp_report_hour", default: "10" },
+  { key: "whatsapp_report_max_per_run", default: "200" },
+  { key: "whatsapp_yearly_report_enabled", default: "true" },
   // Native mobile store billing switches (Google Play on Android, App Store on iOS).
   { key: "store_google_play_enabled", default: "true" },
   { key: "store_app_store_enabled", default: "true" },

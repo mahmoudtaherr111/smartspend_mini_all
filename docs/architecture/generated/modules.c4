@@ -153,7 +153,7 @@ model {
     jobs = module 'Scheduled job bodies' {
       description 'Job implementations scheduled from api/boot.ts.'
       metadata {
-        files '7'
+        files '8'
         paths 'api/jobs/**'
       }
     }

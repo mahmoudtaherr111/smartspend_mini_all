@@ -16,7 +16,7 @@ spending, and the people they deal with. Classification prompts read the same pr
 | Report facts | `api/services/finance-semantic-layer/monthly-report-facts.ts#buildMonthlyReportFactsPack` | The month's totals, top categories and active goals from the finance layer of the [AI Center](ai-center.md) |
 | Behaviour snapshot | `api/services/lifestyle-inference-engine.ts#buildBehaviorSnapshot` | Spending pattern, spikes, stability and month-over-month change from a month of rows |
 | Printable report | `export.monthlyReportHtml` in `api/export-router.ts`, `api/services/pro-report-engine.ts#wrapReportAsPrintableHtml` | Turns the analysis the user sees into a safe HTML file |
-| WhatsApp monthly report | `api/jobs/monthly-report-job.ts#runMonthlyReportJob` | Writes a short report per Pro user and sends it on WhatsApp |
+| WhatsApp monthly and yearly reports | `api/jobs/monthly-report-job.ts#runMonthlyReportJob`, `api/jobs/yearly-report-job.ts#runYearlyReportJob` | Send the closed month's (or year's) figures on WhatsApp when each person's own month closes, from the ledger |
 | Monthly behaviour refresh | `api/jobs/monthly-behavior-job.ts#runMonthlyBehaviorJob`, `api/profile-router.ts#refreshMonthlyInferences` | Stores last month's snapshot and inferred attributes for every user |
 | Smart profile | `api/services/user-profile-service.ts`, the profile procedures in `api/profile-router.ts` | Reads, merges and saves the profile, its learning events and the user's contacts |
 | Onboarding questions | `contracts/profile-fields.ts`, `api/services/adaptive-question-engine.ts`, `src/components/OnboardingCard.tsx#OnboardingCard` | The next question to ask and where each answer goes; the card on the home screen |
@@ -78,26 +78,28 @@ printable HTML file that the browser downloads.
   (`mobile/app/lib/src/features/ai/`); it calls no model.
 - The monthly report's alert on one category says what share of the month's spending it took, not of a budget.
 
-## The WhatsApp monthly report
-`monthly-report-generation` runs `runMonthlyReportJob` at 02:00 on the 1st of each month on replicas with
-`ENABLE_CRONS=true`:
-1. It takes every user whose plan has `feature_whatsapp_report_<plan>` on (Pro and Ultra by default,
-   `contracts/plan-features.ts`), with the phone number of a phone account or the phone in the profile; users without a
-   number, and users who turned off "إرسال التقرير عبر الواتساب" in Settings (`wantsWhatsappReport`, the preference
-   `whatsappReportsEnabled`), are skipped.
-2. A report already stored in `monthly_reports` for the month with the current `MONTHLY_REPORT_CACHE_VERSION` is
-   reused.
-3. Otherwise it builds the facts pack and, after `assertAiBudget` for the user's `report` channel, asks for a short
-   report from those facts only (`monthlyReportRoutes`): the models the admin gave «التقارير الشهرية» for the user's
-   plan, in the console's order through `executeLlmChain`, a Claude connector included; with none, Fireworks on its own
-   URL, with `chatbot_api_key` and `chatbot_model` when the chat's connector is Fireworks (`chatbot_base_url` empty or
-   Fireworks'), else with `fireworks_api_key` and DeepSeek V4 Flash. A key is only sent to the host it was saved for.
-   Each paid attempt goes to the [AI cost ledger](ai-platform.md#how-a-call-is-recorded) under the provider that served
-   it (`recordModelCalls`, failed attempts included), and the tokens to the user's count (`trackAiTokens`). Without a
-   route, with the budget used up or without a usable reply it writes a fixed text with the totals and top categories.
-   The report is stored in `monthly_reports`.
-4. It sends the text with the WhatsApp service. If building the report failed, it sends a short "open the app"
-   message instead.
+## The WhatsApp monthly and yearly reports (decision 0079)
+`monthly-report-generation` runs `api/jobs/monthly-report-job.ts#runMonthlyReportJob` every hour on replicas with
+`ENABLE_CRONS=true`; it does nothing outside the Cairo hours from `whatsapp_report_hour` (10 by default) to 21:00 or
+when `whatsapp_reports_enabled` is `false`.
+1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out, whose plan has
+   `feature_whatsapp_report_<plan>` on (Pro and Ultra by default, `contracts/plan-features.ts`).
+2. Each person's own financial month (`closedCycle`): the current month, resolved with their payday as every other
+   figure is (`resolveFinancePeriod` with `salary_cycle`), started at most three days ago; the month that closed is the
+   finance layer's `previous_month` for them. A calendar month closes on the 1st, a payday month on payday.
+3. Nobody gets it twice: a `smartspend_monthly_report` row in `whatsapp_messages` since the month closed means it went.
+   People who turned off «إرسال التقرير عبر الواتساب» in Settings (`wantsWhatsappReport`) are skipped.
+4. The closed month's figures come from the finance layer (`getFinanceSummary`, `getFinanceBreakdown`), with no model:
+   the template carries the month's name («نوفمبر 2026», or «25 نوفمبر – 24 ديسمبر» for a payday month), what was
+   spent and the largest category. They are kept in `monthly_reports` (one row per person and month, no written
+   analysis: the analysis is written when the person opens it in the app). At most `whatsapp_report_max_per_run` are
+   queued in the outbox a run, under Meta's 250 people a day for an unverified business; anyone left is due the next
+   hour or the next day, within the three days.
+
+`yearly-report` (`api/jobs/yearly-report-job.ts#runYearlyReportJob`, hourly, same hours, off with
+`whatsapp_yearly_report_enabled`) sends `smartspend_yearly_report` to a person on a paid plan with reports consent on
+the anniversary of their first paid month (`pro_subscriptions` or `store_purchases`), once a year, with the year's
+records, spending and largest category.
 
 ## The smart profile
 - **Shape.** One `user_profiles` row per user: basic information, financial information (income, its sources, the
@@ -152,7 +154,7 @@ printable HTML file that the browser downloads.
 | Behaviour labels and thresholds | `api/services/lifestyle-inference-engine.ts` | `api/services/lifestyle-inference-engine.test.ts` |
 | The analysis screen | `src/components/insights/AIInsights.tsx`, `src/components/ai/AIMonthlyReport.tsx` | |
 | The printable report | `api/services/pro-report-engine.ts`, `export.monthlyReportHtml` in `api/export-router.ts` | |
-| The WhatsApp monthly report and its schedule | `api/jobs/monthly-report-job.ts`, `api/boot.ts` | `api/jobs/monthly-report-job.test.ts` |
+| The WhatsApp monthly and yearly reports and their schedule | `api/jobs/monthly-report-job.ts`, `api/jobs/yearly-report-job.ts`, `api/boot.ts`; settings `whatsapp_report_*` | `api/jobs/monthly-report-job.test.ts`, `api/jobs/yearly-report-job.test.ts` |
 | Onboarding questions, their order, wording and quick answers (card, profile and voice) | `contracts/profile-fields.ts` | `api/services/adaptive-question-engine.test.ts`, `api/services/voice/brain/profile-questions.test.ts` |
 | Profile fields, reading and saving | `api/services/user-profile-service.ts`; input schemas in `api/profile-router.ts` | `api/services/user-profile-service.test.ts`, `api/profile-router.schema.test.ts` |
 | What classification prompts know about the user | `api/services/personal-context-builder.ts`, `summarizeProfileForAI` | `npm run bench:classify` |
@@ -175,9 +177,9 @@ printable HTML file that the browser downloads.
 
 ## Known issues
 Checked against the code; each one names where it lives.
-1. **Gap.** The scheduled report describes the Cairo month that ended (`reportMonthFor` in
-   `api/jobs/monthly-report-job.ts`); a report asked for from the app or the admin still names its month explicitly,
-   and nothing re-sends a month whose scheduled run failed.
+1. **Gap.** A scheduled WhatsApp report is due for three days after the person's month closes; one the outbox gave up
+   on (a template paused by Meta, a number without WhatsApp) is not sent again, and a person with no reports consent
+   gets nothing (no push stands in for it).
 2. **Gap.** Names answered in the old onboarding questions (children, partner, siblings, parents, regular contacts)
    after the profile was marked as migrated stay in the profile only, and `getSmartProfile` blanks those lists, so
    they never became contacts; pet names never were. The questions are no longer asked (people are learned when a

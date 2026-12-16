@@ -88,10 +88,7 @@ gets the task the way it expects it (`taskText`: a prefix for gemini-embedding-2
 Qwen's instruction). A provider that is out of quota, failing or slow rests for a minute, or a quarter of an hour for a
 refused key, and the next answers. The chat also takes its model from the admin's "chat" routes first, a Claude
 connector included ([AI Center](ai-center.md)), and the monthly report from the admin's "report" routes before its
-own settings ([insights](insights.md)). The WhatsApp monthly report (`api/jobs/monthly-report-job.ts#monthlyReportRoutes`)
-asks the plan's "report" routes through `executeLlmChain`; with none, Fireworks on its own URL with the chat's key and
-model when the chat's connector is Fireworks, else with `fireworks_api_key` and its default model, so a key saved for
-another host is never sent to Fireworks. Speech-to-text does not read connectors: it uses the server's keys and the
+own settings ([insights](insights.md)); the WhatsApp monthly report calls no model (decision 0079). Speech-to-text does not read connectors: it uses the server's keys and the
 models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
 voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
 `stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.

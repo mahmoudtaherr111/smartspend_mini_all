@@ -14,14 +14,14 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-15 34c38c51 | 2026-12-15 34c38c51 | 9 | — | — | 8 | 2 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-16 5bfda243 | 2026-12-16 5bfda243 | 10 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 9 | — | — | 3 | 2 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-14 57cf5a69 | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-14 57cf5a69 | 2026-12-12 45c1750 | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 4 | — | — | 3 | 1 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 5 | — | — | 1 | 7 |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -81,7 +81,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) searches through `recallMemory` and lists the newest active memories that have not passed their end, but nothing in the app yet closes a thread when the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass). A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no profile field, so it is kept as a memory.
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
-- The scheduled report describes the Cairo month that ended (`reportMonthFor` in `api/jobs/monthly-report-job.ts`); a report asked for from the app or the admin still names its month explicitly, and nothing re-sends a month whose scheduled run failed.
+- A scheduled WhatsApp report is due for three days after the person's month closes; one the outbox gave up on (a template paused by Meta, a number without WhatsApp) is not sent again, and a person with no reports consent gets nothing (no push stands in for it).
 - Names answered in the old onboarding questions (children, partner, siblings, parents, regular contacts) after the profile was marked as migrated stay in the profile only, and `getSmartProfile` blanks those lists, so they never became contacts; pet names never were. The questions are no longer asked (people are learned when a name first appears in a message, and managed on the People screen).
 
 **Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)

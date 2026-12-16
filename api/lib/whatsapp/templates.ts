@@ -72,10 +72,30 @@ export const PAYMENT_REMINDER_TEMPLATE: ProductTemplate = {
   },
 };
 
+/** A year of Pro (decision 0079): what the year held, the rest in the app's «السنة». */
+export const YEARLY_REPORT_TEMPLATE: ProductTemplate = {
+  name: "smartspend_yearly_report",
+  category: "UTILITY",
+  definition: {
+    name: "smartspend_yearly_report",
+    language: TEMPLATE_LANGUAGE,
+    category: "UTILITY",
+    components: [
+      {
+        type: "BODY",
+        text: "كملت سنة مع SmartSpend. في السنة دي سجلت {{1}} عملية وصرفت {{2}}، وأكبر بند كان {{3}}. ملخص سنتك كله في «السنة» في التطبيق.",
+        example: { body_text: [["1,240", "96,300 ج.م", "الأكل"]] },
+      },
+      { type: "FOOTER", text: "تقدر توقف التقارير من الإعدادات في التطبيق" },
+    ],
+  },
+};
+
 export const PRODUCT_TEMPLATES: readonly ProductTemplate[] = [
   VERIFICATION_TEMPLATE,
   MONTHLY_REPORT_TEMPLATE,
   PAYMENT_REMINDER_TEMPLATE,
+  YEARLY_REPORT_TEMPLATE,
 ];
 
 /** The message that sends a verification code: the code in the body and again in the copy button. */
@@ -95,4 +115,9 @@ export function monthlyReportMessage(month: string, totalSpent: string, topCateg
     language: TEMPLATE_LANGUAGE,
     body: [month, totalSpent, topCategory],
   };
+}
+
+/** The message for a year of Pro: how many records, what was spent, and the largest category. */
+export function yearlyReportMessage(records: string, totalSpent: string, topCategory: string): TemplateMessage {
+  return { name: YEARLY_REPORT_TEMPLATE.name, language: TEMPLATE_LANGUAGE, body: [records, totalSpent, topCategory] };
 }

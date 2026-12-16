@@ -83,7 +83,7 @@
         "profile.dismissOnboarding",
         "profile.refreshInferences"
       ],
-      "jobs": ["monthly-behavior-snapshots", "monthly-report-generation"]
+      "jobs": ["monthly-behavior-snapshots", "monthly-report-generation", "yearly-report"]
     },
     {
       "id": "money",

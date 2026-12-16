@@ -72,7 +72,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `memory-consolidation` | `10 * * * *` | `api/services/ai-memory/consolidation.ts` | — | — |
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | `expenses`, `user_profiles` | — |
-| `monthly-report-generation` | `0 2 1 * *` | `api/jobs/monthly-report-job.ts` | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts` | `monthly_reports` |
+| `monthly-report-generation` | `5 * * * *` | `api/jobs/monthly-report-job.ts` | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `monthly_reports` |
 | `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `expense_daily_rollups`, `expenses` | — |
 | `ops-watch` | `*/15 * * * *` | `api/services/admin-alerts.ts` | — | — |
 | `scheduled-notifications` | `* * * * *` | `api/notification-engine.ts` | — | — |
@@ -84,3 +84,4 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `voice-call-memory` | `*/10 * * * *` | `api/services/voice/post-call.ts` | — | — |
 | `whatsapp-inbound` | `* * * * *` | `api/services/agent/channels/whatsapp.ts` | — | — |
 | `whatsapp-outbox` | `* * * * *` | `api/lib/whatsapp/outbox.ts` | — | — |
+| `yearly-report` | `15 * * * *` | `api/jobs/yearly-report-job.ts` | `local_users`, `pro_subscriptions`, `store_purchases`, `users`, `whatsapp_contacts`, `whatsapp_messages` | — |

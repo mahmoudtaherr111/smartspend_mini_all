@@ -261,9 +261,16 @@ scheduleProtectedJob("0 20 * * *", "smart-activity-notifications", async () => {
 });
 
 // 1. Monthly report generation (1st of month at 2:00 AM) - §3.8
-scheduleProtectedJob("0 2 1 * *", "monthly-report-generation", async () => {
+// Hourly: each person's report goes out the day their own month closes, at the console's hour (decision 0079).
+scheduleProtectedJob("5 * * * *", "monthly-report-generation", async () => {
   console.log("[Cron] Starting scheduled monthly report generation...");
   await runMonthlyReportJob();
+});
+
+// Hourly: a year of a paid plan is reported on its anniversary (decision 0079).
+scheduleProtectedJob("15 * * * *", "yearly-report", async () => {
+  const { runYearlyReportJob } = await import("./jobs/yearly-report-job");
+  await runYearlyReportJob();
 });
 
 // 2. Monthly behavior snapshot generation (1st of month at 1:00 AM) - §3.8
