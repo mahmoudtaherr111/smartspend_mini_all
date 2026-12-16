@@ -42,6 +42,10 @@ wallet changes and unsettled recordings wait for confirmation.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
   (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures.
+- **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
+- **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
+  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
+  the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`).
 - **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks); the
   conversation keeps `metadata.agentState` (ledger, drafts, open question, route) for the next turn; memory is written
   as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the channel.

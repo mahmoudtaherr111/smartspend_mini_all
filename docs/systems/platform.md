@@ -84,7 +84,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   usage and live-call incidents, and captured bank notifications (`capture_signals`, and a captured payment nobody answered); seven days for
   the model's queue of captured messages (`capture_ai_jobs`), thirty for a reading still waiting for missing evidence
   (an `outcome` of `waiting_*`); a year for redacted message samples kept with consent (`capture_samples`, decision 0048); 90 days for WhatsApp messages we sent (`whatsapp_messages`,
-  whose recipient number is cleared after 30); 60 days for a
+  whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
   trail and live voice calls; chat messages after ninety
