@@ -620,7 +620,7 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 | `api/services/agent/app.ts` | — | — | — | — |
 | `api/services/agent/channels/chat-stream.ts` | `api-core`, `platform` | — | — | — |
 | `api/services/agent/channels/chat.ts` | `ai-governance`, `ai-memory`, `contracts`, `database`, `platform`, `voice` | — | `ai_token_ledgers`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages` |
-| `api/services/agent/channels/whatsapp.ts` | `contracts`, `database`, `notifications`, `platform`, `voice`, `whatsapp` | — | `push_subscriptions`, `whatsapp_contacts`, `whatsapp_inbound` | `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` |
+| `api/services/agent/channels/whatsapp.ts` | `contracts`, `database`, `notifications`, `platform`, `voice`, `whatsapp` | — | `push_subscriptions`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` |
 | `api/services/agent/guard.ts` | — | — | — | — |
 | `api/services/agent/instructions.ts` | — | — | — | — |
 | `api/services/agent/model.ts` | `ai-providers`, `platform`, `voice` | `anthropic`, `fireworks`, `gemini` | — | — |

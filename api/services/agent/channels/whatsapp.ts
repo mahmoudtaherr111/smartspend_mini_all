@@ -15,9 +15,9 @@
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
-import { businessDayRange } from "../../../lib/app-time";
+import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { createLogger } from "../../../lib/log";
-import { stateClaim, stateDel, stateSet, stateTake } from "../../../lib/redis-client";
+import { executeSlidingWindowRateLimit, stateClaim, stateDel, stateSet, stateTake } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
   downloadMedia,
@@ -210,6 +210,18 @@ function typingTime(settings: Record<string, string>, text: string): number {
 
 // ─── Linking ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+async function messagesTodayGlobal(): Promise<number> {
+  const today = businessDayRange();
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(whatsappMessages)
+    .where(and(eq(whatsappMessages.purpose, "reply"), gte(whatsappMessages.sentAt, today.start), lt(whatsappMessages.sentAt, today.endExclusive)));
+  return Number(row?.count ?? 0);
+}
+
+const LINK_ATTEMPT_LIMIT = 5;
+const LINK_ATTEMPT_WINDOW_MS = 15 * 60_000;
+
 /** A code the app shows and the person sends from WhatsApp: whoever sends it links that WhatsApp to the account. */
 export async function createLinkCode(owner: Owner): Promise<{ code: string; expiresInSeconds: number }> {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -400,17 +412,32 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
 
   // A link code, sent from WhatsApp, links it to the account that showed it.
   if (!owner) {
+    const senderId = last.bsuid ?? last.sender ?? "unknown";
+    let triedCode = false;
     for (const row of rows) {
       const code = row.kind === "text" ? row.body?.toUpperCase().match(LINK_CODE)?.[1] : undefined;
-      if (code) owner = await linkWith(code, row);
+      if (!code) continue;
+      triedCode = true;
+      const attempt = await executeSlidingWindowRateLimit(`wa:link-try:${senderId}`, LINK_ATTEMPT_LIMIT, LINK_ATTEMPT_WINDOW_MS);
+      if (!attempt.allowed) {
+        if (await stateClaim(`wa:link-lock-msg:${senderId}`, 900)) {
+          await reply(config, null, row.sender ?? row.bsuid ?? "", "حاولت بكود ربط كتير. استنى ربع ساعة وجرّب بكود جديد من التطبيق.");
+        }
+        return "ignored";
+      }
+      owner = await linkWith(code, row);
       if (owner) {
         await reply(config, owner, row.sender ?? row.bsuid ?? "", WELCOME);
         return "done";
       }
     }
+    const to = last.sender ?? last.bsuid;
+    if (triedCode && to) {
+      await reply(config, null, to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+      return "ignored";
+    }
     // Someone with no account here: one pointer to the app now and then, nothing else.
     const days = Math.max(1, Number.parseInt(settings.whatsapp_unlinked_reply_days || "7", 10) || 7);
-    const to = last.sender ?? last.bsuid;
     if (to && (await stateClaim(`wa:unlinked:${to}`, days * 86_400))) {
       await reply(
         config,
@@ -455,9 +482,16 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   }
   if (!content.length) return "done";
 
+  const todayKey = businessDateKey(new Date());
+  const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
+  if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
+    log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
+    return "done";
+  }
+
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");
   if (daily > 0 && (await messagesToday(owner)) > daily) {
-    if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${businessDayRange().start.toISOString().slice(0, 10)}`, 86_400)) {
+    if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
       await reply(config, owner, to, `وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`);
     }
     return "done";
@@ -465,9 +499,12 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
 
   const lastContent = content[content.length - 1];
   const started = Date.now();
-  // Seen at once; typing while the assistant works, renewed before WhatsApp drops it after 25 seconds.
-  await markRead(config, lastContent.metaMessageId, true).catch(() => undefined);
-  const typing = setInterval(() => void markRead(config, lastContent.metaMessageId, true).catch(() => undefined), 20_000);
+  // Pure receipt photo batches acknowledge with ✅ (never show typing before ✅); text/voice questions show typing.
+  const imageOnly = content.every((row) => row.kind === "image");
+  await markRead(config, lastContent.metaMessageId, !imageOnly).catch(() => undefined);
+  const typing = imageOnly
+    ? null
+    : setInterval(() => void markRead(config, lastContent.metaMessageId, true).catch(() => undefined), 20_000);
   let turn: ChatTurnResponse | null = null;
   let notes: string[] = [];
   let photoReceipts: AgentBlock[] = [];
@@ -489,7 +526,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   } catch (error) {
     notes.push(error instanceof Error && "code" in error ? error.message : "حصلت مشكلة وأنا بجهز الرد. ابعتلي تاني كمان شوية.");
   } finally {
-    clearInterval(typing);
+    if (typing) clearInterval(typing);
   }
 
   const blocks: AgentBlock[] = [...photoReceipts, ...(turn?.payload.blocks ?? [])];
@@ -510,8 +547,8 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
 
   const text = [turn?.response, ...notes].filter(Boolean).join("\n");
   const answer = text || (receiptBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
-  // The reply appears after the time it takes to type it, counted from when the batch started.
-  const wait = typingTime(settings, answer) - (Date.now() - started);
+  // The reply appears after the time it takes to type it (zero artificial wait for pure recordings).
+  const wait = onlyRecorded ? 0 : typingTime(settings, answer) - (Date.now() - started);
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   const undoIds = receiptBlocks.flatMap((block) => (block.kind === "receipt" ? block.expenseIds : [])).slice(0, 20);
   const buttons = pending

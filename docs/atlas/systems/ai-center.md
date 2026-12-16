@@ -272,7 +272,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `users` | A | `chat.sendMessage` | `ai-memory` |
 | `whatsapp_contacts` | A | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 | `whatsapp_inbound` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
-| `whatsapp_messages` | E | `ai-agent` | `adminAgent.stats` |
+| `whatsapp_messages` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 
 ## Outside systems
 

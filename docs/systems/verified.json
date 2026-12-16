@@ -93,12 +93,12 @@
         "api/services/action-runtime/types.ts": "2462f59350b4",
         "api/services/agent/app.ts": "29dcc2b50114",
         "api/services/agent/channels/chat-stream.ts": "446d6c03b6b0",
-        "api/services/agent/channels/chat.ts": "ff7e6a211d3a",
-        "api/services/agent/channels/whatsapp.ts": "b7fd96d0887e",
+        "api/services/agent/channels/chat.ts": "efdd8f29874e",
+        "api/services/agent/channels/whatsapp.ts": "04af9003b7bf",
         "api/services/agent/guard.ts": "cbacc57b846a",
         "api/services/agent/instructions.ts": "cf6ae3f03c5a",
         "api/services/agent/model.ts": "a61126153443",
-        "api/services/agent/turn.ts": "e3a23056eff3",
+        "api/services/agent/turn.ts": "3cbe432a3884",
         "api/services/agent/types.ts": "c06d0d8ddbba",
         "api/services/ai-kernel/agent-planner.ts": "fcbc24f55547",
         "api/services/ai-kernel/ai-trace-logger.ts": "d728cbc63143",
@@ -153,9 +153,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-16 91e243e6",
-      "arabic": "83f4bda982fb",
-      "arabicChecked": "2026-12-16 91e243e6"
+      "checked": "2026-12-16 8e4cd1e1",
+      "arabic": "c8626c9365ac",
+      "arabicChecked": "2026-12-16 8e4cd1e1"
     },
     "ai-platform": {
       "files": {
@@ -539,7 +539,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "78128a2c181f",
+        "api/lib/system-settings-registry.ts": "6f5f69ce6387",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "d02484284da5",
         "api/queries/connection.ts": "58a85b81ca53",
@@ -578,9 +578,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-16 7412559a",
+      "checked": "2026-12-16 8e4cd1e1",
       "arabic": "59dbb066c431",
-      "arabicChecked": "2026-12-16 7412559a"
+      "arabicChecked": "2026-12-16 8e4cd1e1"
     },
     "voice-calls": {
       "files": {
@@ -620,13 +620,13 @@
         "api/services/voice/brain/spoken.ts": "36dd823360f0",
         "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "a89556e7da52",
-        "api/services/voice/brain/tools/app-actions.ts": "6cc8e4618527",
+        "api/services/voice/brain/tools/app-actions.ts": "d4c3c3dff843",
         "api/services/voice/brain/tools/app-help.ts": "cf22fe813691",
         "api/services/voice/brain/tools/calculate.ts": "6211253787de",
-        "api/services/voice/brain/tools/coach.ts": "715b487fa176",
-        "api/services/voice/brain/tools/market.ts": "f9c9282a614c",
+        "api/services/voice/brain/tools/coach.ts": "50cfa102bd41",
+        "api/services/voice/brain/tools/market.ts": "91cd46bd772c",
         "api/services/voice/brain/tools/memory.ts": "a4ce128aa2dc",
-        "api/services/voice/brain/tools/money-query.ts": "ef1c5044282f",
+        "api/services/voice/brain/tools/money-query.ts": "430c1e2f987a",
         "api/services/voice/brain/tools/record.ts": "b6022556a4fa",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
         "api/services/voice/brain/tools/types.ts": "62b0e43c7ca6",
@@ -649,9 +649,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-16 5bfda243",
+      "checked": "2026-12-16 8e4cd1e1",
       "arabic": "1c2536b2d93e",
-      "arabicChecked": "2026-12-16 5bfda243"
+      "arabicChecked": "2026-12-16 8e4cd1e1"
     },
     "web-app": {
       "files": {

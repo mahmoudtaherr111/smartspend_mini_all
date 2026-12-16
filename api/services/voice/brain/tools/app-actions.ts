@@ -39,8 +39,12 @@ export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
         monthlyLimit: limit,
         linkedGoalId: Number(payload.linkedGoalId) || undefined,
       });
+      const limitLabel =
+        ctx.channel && ctx.channel !== "voice"
+          ? `${limit.toLocaleString("en-US")} جنيه`
+          : spellAmount(limit, { exact: true }).text;
       return {
-        receipt: `اتعملت ميزانية ${title} بحد ${spellAmount(limit, { exact: true }).text} في الشهر`.replace(/\s+/g, " "),
+        receipt: `اتعملت ميزانية ${title} بحد ${limitLabel} في الشهر`.replace(/\s+/g, " "),
         memory: { budgetId },
       };
     },
@@ -96,7 +100,7 @@ export async function rememberCallAction(
       actionName,
       status: "executed",
       summary,
-      payload: { ...payload, source: "voice_call", callId: ctx.identity.callId },
+      payload: { ...payload, source: ctx.channel ?? "voice_call", callId: ctx.identity.callId },
     })
     .catch(() => undefined);
 }

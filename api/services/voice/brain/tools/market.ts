@@ -34,6 +34,7 @@ function remember(ctx: ToolContext, facts: MarketFact[]) {
     return {
       ref: entry.ref,
       label: fact.label,
+      value: fact.value,
       say: entry.say,
       unit: fact.unit,
       currency: fact.currency,
@@ -75,6 +76,18 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
   );
   if (!result.ok) return { costUsd: result.costUsd, response: { ok: false, error: result.reason, say: REFUSALS[result.reason] ?? REFUSALS.no_confirmed_value } };
   const facts = remember(ctx, result.facts);
+  const first = result.facts[0];
+  const card = first
+    ? {
+        kind: "price" as const,
+        title: first.label,
+        value: first.value,
+        unit: first.unit === "percent" ? "%" : first.currency ?? first.unit,
+        source: first.source.name,
+        asOf: first.asOf ?? first.asOfDisplay,
+        ...(first.source.url ? { url: first.source.url } : {}),
+      }
+    : undefined;
   return {
     costUsd: result.costUsd,
     response: {
@@ -86,6 +99,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
         "قول الرقم المطلوب ومعاه مصدره ووقته. لو basis مش grounded قول إنه محسوب أو سعر عالمي مرجعي. " +
         "ده للمعلومة: متقولش يشتري ولا يبيع، ومتتوقعش السعر الجاي. أي حسبة على فلوسه بـ calculate.",
     },
+    ...(card ? { card } : {}),
   };
 }
 

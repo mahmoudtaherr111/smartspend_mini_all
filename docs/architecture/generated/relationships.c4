@@ -153,6 +153,7 @@ model {
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_inbound
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ai-agent -[uses]-> anthropic
   smartspend.api.modules.ai-agent -[uses]-> fireworks
   smartspend.api.modules.ai-agent -[uses]-> gemini

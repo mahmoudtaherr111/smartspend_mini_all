@@ -203,7 +203,7 @@ function planDraft(fields: Record<string, unknown>, ctx: ToolContext): Built {
   return {
     payload: {
       op: "plan_save",
-      plan: { title, goal: str(fields.goal, 300) ?? null, steps, reviewDay: day(fields.review_day), source: "voice", callId: ctx.identity.callId, evidence },
+      plan: { title, goal: str(fields.goal, 300) ?? null, steps, reviewDay: day(fields.review_day), source: ctx.channel && ctx.channel !== "voice" ? "chat" : "voice", callId: ctx.identity.callId, evidence },
     },
     title: `خطة: ${title}`,
     lines: steps.map((step) => ({ label: step.title, ...(typeof step.target.amountPerDay === "number" ? { amount: step.target.amountPerDay, detail: "في اليوم" } : {}) })),
@@ -254,7 +254,7 @@ async function cashflowDraft(fields: Record<string, unknown>, ctx: ToolContext):
       op: "commitment_add",
       cashflow: {
         kind, direction, title: savedTitle, amount, recurrence: recurrence as "monthly", startDay, endDay: day(fields.end_day),
-        certainty: fields.certainty === "estimated" ? "estimated" : "confirmed", source: "voice",
+        certainty: fields.certainty === "estimated" ? "estimated" : "confirmed", source: ctx.channel && ctx.channel !== "voice" ? "chat" : "voice",
         contactId: contact?.id ?? null, catalogSlug: brand?.slug ?? null,
       },
     },

@@ -50,6 +50,7 @@ export interface AgentTurnInput {
   sink: AgentEventSink;
   maxSteps: number;
   maxOutputTokens: number;
+  undoMinutes?: number;
   analysis: { maxLevel: "off" | "low" | "medium" | "high"; perCall: number };
   now?: () => Date;
 }
@@ -224,7 +225,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     written += text;
     input.sink({ type: "delta", text });
   });
-  const undoUntil = new Date(now().getTime() + 10 * 60_000).toISOString();
+  const undoUntil = new Date(now().getTime() + Math.max(1, input.undoMinutes ?? 10) * 60_000).toISOString();
   let pinned = input.state?.route;
   const tier = tierOf(input.user.plan);
 

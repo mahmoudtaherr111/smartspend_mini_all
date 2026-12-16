@@ -52,9 +52,11 @@ wallet changes and unsettled recordings wait for confirmation.
   ledger with the cached share, WhatsApp messages sent per purpose with what Meta billed (priced at
   `whatsapp_rate_usd_<category>`, Egypt's rate card when empty), messages received by kind and outcome, links and
   report consents. Counts and money only.
-- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks); the
-  conversation keeps `metadata.agentState` (ledger, drafts, open question, route) for the next turn; memory is written
-  as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the channel.
+- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks), updated
+  when a draft is confirmed/cancelled or a receipt is undone; the conversation keeps `metadata.agentState` (ledger,
+  drafts, open question, route) and a rolling `metadata.agentSummary` refreshed on long threads for the next turn;
+  memory is written as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
+  channel.
 
 ## One message, step by step
 

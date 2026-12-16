@@ -4,7 +4,7 @@
  * and the buttons run with no model. Meta's API, the agent's turn and the push are fakes.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 
 const sent: Array<{ kind: string; to: string; text?: string; buttons?: unknown; emoji?: string; messageId?: string }> = [];
 let counter = 0;
@@ -62,6 +62,7 @@ vi.mock("../api/lib/settings-cache", async (importOriginal) => {
 });
 
 import { db } from "../api/queries/connection";
+import { stateDel } from "../api/lib/redis-client";
 import { chatConversations, chatMessages, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
 import { acceptWhatsAppMessages, createLinkCode, drain } from "../api/services/agent/channels/whatsapp";
 import type { WebhookEvent } from "../api/lib/whatsapp/webhook";
@@ -89,10 +90,14 @@ async function clean() {
   await db.delete(chatConversations).where(and(eq(chatConversations.userId, user.userId), eq(chatConversations.userType, user.userType)));
   await db.delete(whatsappContacts).where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, user.userType)));
   await db.delete(whatsappInbound).where(inArray(whatsappInbound.sender, [number, stranger]));
+  await db.delete(whatsappInbound).where(like(whatsappInbound.metaMessageId, "wamid.%"));
   await db.delete(whatsappInbound).where(and(eq(whatsappInbound.userId, user.userId), eq(whatsappInbound.userType, user.userType)));
   await db.delete(whatsappMessages).where(and(eq(whatsappMessages.userId, user.userId), eq(whatsappMessages.userType, user.userType)));
   await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, user.userId), eq(pushSubscriptions.userType, user.userType)));
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));
+  await stateDel(`wa:unlinked:${stranger}`);
+  await stateDel(`wa:link-try:${stranger}`);
+  await stateDel(`wa:link-lock-msg:${stranger}`);
 }
 
 describe("the assistant on WhatsApp", () => {
@@ -185,5 +190,15 @@ describe("the assistant on WhatsApp", () => {
     await settle(`u:local:${user.userId}`);
     expect(turns).toEqual([]);
     expect(sent).toMatchObject([{ kind: "text", text: "اتلغى التسجيل." }]);
+  });
+
+  itWithDatabase("rejects an invalid link code and rate-limits repeated brute-force guesses", async () => {
+    for (let i = 1; i <= 6; i += 1) {
+      await acceptWhatsAppMessages([inbound(`wamid.BF${i}`, `اربط حسابي: ABCDE${i + 1}`, stranger)]);
+      await settle(`s:${stranger}`);
+    }
+    // First 5 get invalid/expired code reply; 6th triggers the 15-minute throttle notice.
+    expect(sent.slice(0, 5).every((m) => m.text?.includes("غلط أو خلصت صلاحيته"))).toBe(true);
+    expect(sent[5]?.text).toContain("حاولت بكود ربط كتير");
   });
 });
