@@ -1,0 +1,58 @@
+# Measures Google's gemini-decision-2 (Decisions API) on the labelled understanding sets, beside today's reader
+# (gemini-3.1-flash-lite through the understanding engine) on the same locked set and the same key.
+# Needs the repository secret GEMINI_API_KEY; without it every step is skipped and the run stays green.
+# Results: the run's summary page and the "decision-probe" artifact. Nothing here deploys or writes to main.
+name: Gemini Decision probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/gemini-decision-2]
+    paths:
+      - api/qa/understanding/decision-probe.ts
+      - .github/workflows/decision-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Say when the key is missing
+        if: env.GEMINI_API_KEY == ''
+        run: echo "::warning::GEMINI_API_KEY is not a repository secret yet, so nothing was measured."
+      - uses: actions/checkout@v4
+        if: env.GEMINI_API_KEY != ''
+      - uses: actions/setup-node@v4
+        if: env.GEMINI_API_KEY != ''
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.GEMINI_API_KEY != ''
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: gemini-decision-2 on the locked set
+        if: env.GEMINI_API_KEY != ''
+        run: npx tsx api/qa/understanding/decision-probe.ts --set api/qa/understanding/locked-set.json --rpm 20 --out out/decision-locked
+      - name: gemini-decision-2 on the dev set
+        if: env.GEMINI_API_KEY != ''
+        run: npx tsx api/qa/understanding/decision-probe.ts --set api/qa/understanding/dev-set.json --rpm 20 --out out/decision-dev
+      - name: Today's reader (gemini-3.1-flash-lite) on the locked set
+        if: env.GEMINI_API_KEY != ''
+        continue-on-error: true
+        run: npm run eval:understand -- --set api/qa/understanding/locked-set.json --route gemini:gemini-3.1-flash-lite --rpm 8 --out out/today-locked
+      - name: Summary
+        if: always() && env.GEMINI_API_KEY != ''
+        run: |
+          for f in out/decision-locked/report.md out/decision-dev/report.md out/today-locked/report.md; do
+            [ -f "$f" ] && { echo "## $f"; cat "$f"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && env.GEMINI_API_KEY != ''
+        with:
+          name: decision-probe
+          path: out/
+          if-no-files-found: ignore
