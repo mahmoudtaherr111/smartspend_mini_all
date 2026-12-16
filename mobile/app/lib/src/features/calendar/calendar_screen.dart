@@ -631,7 +631,7 @@ class _CommitmentCard extends ConsumerWidget {
     } on Object {
       if (context.mounted) showSmartSpendNotice(context, failed);
     }
-    ref.invalidate(coachOverviewProvider);
+    refreshCommitments(ref);
   }
 
   /// Ends the whole commitment after the user confirms: it stops showing and stops counting; what was paid stays.
@@ -667,7 +667,7 @@ class _CommitmentCard extends ConsumerWidget {
         showSmartSpendNotice(context, l10n.calWeCouldnTStopIt);
       }
     }
-    ref.invalidate(coachOverviewProvider);
+    refreshCommitments(ref);
   }
 
   @override

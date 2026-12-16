@@ -15,7 +15,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-16 dd150abc | 2026-12-16 dd150abc | 10 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-12 2cff5ba | 2026-12-12 2cff5ba | 6 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-14 57cf5a69 | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-14 57cf5a69 | 2026-12-12 45c1750 | 11 | — | 1 | 10 | 1 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-16 f8965e20 | 2026-12-16 f8965e20 | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 4 | — | — | 3 | 1 |

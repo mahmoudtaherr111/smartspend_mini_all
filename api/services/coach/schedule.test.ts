@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashPosition, dueDays, isCalendarDay, nextPayday, occurrences, type ScheduleRow } from "./schedule";
+import { cashPosition, dueDays, isCalendarDay, nextPayday, occurrences, planRepriceOverrides, type ScheduleRow } from "./schedule";
 
 const row = (over: Partial<ScheduleRow>): ScheduleRow => ({
   id: 1, kind: "rent", direction: "out", title: "إيجار", amount: "4000.00", recurrence: "monthly",
@@ -207,5 +207,55 @@ describe("shapes (docs/decisions/0051-commitments-ecosystem.md)", () => {
     // 45 days back holds the skipped October only; 400 days back owes January to September too.
     expect(short.duesKnown).toBe(0);
     expect(long.duesKnown).toBe(9000);
+  });
+});
+
+describe("planRepriceOverrides", () => {
+  it("never pins unpaid dates (overdue, today or future) when lowering or raising a repeating commitment price", () => {
+    const plan = planRepriceOverrides({
+      oldAmount: "1100.00",
+      newAmount: "700.00",
+      today: "2026-12-16",
+      settledDays: new Set(),
+      existingOverrides: [],
+    });
+    expect(plan.pinDays).toEqual([]);
+    expect(plan.clearOverrideIds).toEqual([]);
+    expect([...plan.pinnedSettledDays]).toEqual([]);
+  });
+
+  it("pins only settled dates (past, today or paid early) to the old price and skips dates already overridden", () => {
+    const plan = planRepriceOverrides({
+      oldAmount: "1100.00",
+      newAmount: "700.00",
+      today: "2026-12-16",
+      settledDays: new Set(["2026-10-16", "2026-11-16", "2026-12-16", "2027-01-16"]),
+      existingOverrides: [
+        { id: 1, dueDay: "2026-10-16", action: "amount" },
+        { id: 2, dueDay: "2026-11-16", action: "move" },
+      ],
+    });
+    expect(plan.pinDays).toEqual(["2026-12-16", "2027-01-16"]);
+    // A `move` override does not pin the amount, so it is not marked as amount-pinned.
+    expect([...plan.pinnedSettledDays].sort()).toEqual(["2026-10-16", "2026-12-16", "2027-01-16"]);
+    expect(plan.clearOverrideIds).toEqual([]);
+  });
+
+  it("clears stale unpaid amount overrides up to today while keeping future one-time overrides and paid pins", () => {
+    const plan = planRepriceOverrides({
+      oldAmount: "700.00",
+      newAmount: "700.00",
+      today: "2026-12-16",
+      settledDays: new Set(["2026-11-16"]),
+      existingOverrides: [
+        { id: 10, dueDay: "2026-11-16", action: "amount" },
+        { id: 11, dueDay: "2026-12-16", action: "amount" },
+        { id: 12, dueDay: "2026-12-10", action: "move" },
+        { id: 13, dueDay: "2027-01-16", action: "amount" },
+      ],
+    });
+    expect(plan.pinDays).toEqual([]);
+    expect([...plan.pinnedSettledDays]).toEqual(["2026-11-16"]);
+    expect(plan.clearOverrideIds).toEqual([11]);
   });
 });

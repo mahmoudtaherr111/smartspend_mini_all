@@ -428,13 +428,13 @@
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
         "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/budget-status.ts": "9061fa8b2aee",
-        "api/services/coach/cashflows.ts": "0622f3035d45",
+        "api/services/coach/cashflows.ts": "2521d82e6005",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
         "api/services/coach/commitments.ts": "781558e69364",
         "api/services/coach/matcher.ts": "08c58be12e17",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/reminders.ts": "76c4e35cae44",
-        "api/services/coach/schedule.ts": "f12e10640dea",
+        "api/services/coach/schedule.ts": "6471e3d600c9",
         "api/services/debt-ledger.ts": "3bc22d8bd9dc",
         "api/services/expense-rollups.ts": "a18e7843b796",
         "api/services/financial-migration.ts": "3b6f7024e0a5",
@@ -470,9 +470,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-14 57cf5a69",
-      "arabic": "719ef5a3e76d",
-      "arabicChecked": "2026-12-12 45c1750"
+      "checked": "2026-12-16 f8965e20",
+      "arabic": "b7a6ee555904",
+      "arabicChecked": "2026-12-16 f8965e20"
     },
     "notifications": {
       "files": {

@@ -242,9 +242,10 @@ identify one before preparing a draft. An unknown person's name is retained in t
   another contact never does (`canPayCashflow`). A debt repayment must be a loan transfer (`تحويل/دين/سلفة`). An off-record declaration
   changes only the due date's payment status, never the loan balance. Changing a schedule so an existing payment
   no longer fits, reducing it below the paid amount, or moving a paid date is refused until its settlements are unlinked.
-  A repeating commitment's new price starts with the next date: `updateCashflow` pins every date up to today to the
-  price it was billed at (an `amount` override), so a raise never reopens paid months and a lower price never conflicts
-  with them (a one-off or a debt keeps the refusal). A bill that varies (`amountVaries`) states an estimate: its date
+  A repeating commitment's new price applies to every unpaid date (past, today and future): `updateCashflow` pins only
+  dates that already have a settlement to the price they were billed at (an `amount` override via `planRepriceOverrides`),
+  clears any stale unpaid `amount` override up to today, so a raise never reopens paid months, a lower price never
+  conflicts with them, and unpaid dates take the new price immediately (a one-off or a debt keeps the refusal). A bill that varies (`amountVaries`) states an estimate: its date
   is closed by any payment, and the payment's amount is pinned on it. A charge the person links by hand to a
   subscription or bill takes that date's amount too (`settleInTx`, `pinDueAmount`).
   The allocated amounts are read with `FOR UPDATE` after taking the expense lock, so concurrent settlements for

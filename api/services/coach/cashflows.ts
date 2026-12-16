@@ -17,7 +17,7 @@ import { walletBalancesNow } from "../wallet-balance-now";
 import { financialMovement } from "../../../contracts/ledger-movement";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
-import { addDays, cashPosition, dueDays, isCalendarDay, occurrences, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, cashPosition, dueDays, isCalendarDay, occurrences, planRepriceOverrides, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -295,7 +295,7 @@ export async function updateCashflow(
     const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, id))).limit(1).for("update");
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
     if (!Object.keys(set).length) return;
-    const [changed] = await withScheduleDetails(user, [toScheduleRow({ ...row, ...set } as typeof row)]);
+    const [changed] = await withScheduleDetails(user, [toScheduleRow({ ...row, ...set } as typeof row)], tx);
     assertDates(changed);
     const allocations = await tx.select().from(cashflowSettlements).where(and(
       eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, id),
@@ -309,23 +309,41 @@ export async function updateCashflow(
         if (!payment || !canPayCashflow(changed, payment)) throw new TRPCError({ code: "CONFLICT", message: "التعديل ده مش متوافق مع السداد المربوط. فكّ ربط السداد الأول." });
       }
     }
-    // A repeating commitment's new price starts with the next date: every date up to today keeps the price it was
-    // billed at (an `amount` override), so a raise never reopens months already paid and a lower price never conflicts
-    // with them. A one-off amount or a debt is one amount: lowering it below what was paid is still refused.
+    // A repeating commitment's new price applies to every unpaid date (past, today and future). Only dates that
+    // already have a settlement keep the price they were billed at (an `amount` override), so a raise never reopens
+    // paid months and a lower price never conflicts with them. A one-off amount or a debt is one amount: lowering it
+    // below what was paid is still refused.
     const today = businessDateKey();
-    const repriced = set.amount !== undefined && row.amount !== null && set.amount !== null && !new Decimal(row.amount).eq(set.amount)
-      && row.recurrence !== "once" && row.kind !== "debt" && (row.shape === null || row.shape === "recurring" || row.shape === "fixed");
-    if (repriced) {
-      const [before] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
-      const pinned = new Set((before.overrides ?? []).map((item) => item.dueDay));
-      const from = row.startDay ?? today;
-      for (const dueDay of dueDays(before, from, today)) {
-        if (pinned.has(dueDay)) continue;
-        await tx.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId: id, dueDay, action: "amount", newDay: null, amount: new Decimal(row.amount!).toFixed(2) })
-          .onDuplicateKeyUpdate({ set: { action: "amount" } });
-        pinned.add(dueDay);
+    const settledDays = new Set(paidByDay.keys());
+    const repeatingPrice = set.amount !== undefined && set.amount !== null
+      && row.recurrence !== "once" && row.kind !== "debt"
+      && (row.shape === null || row.shape === "recurring" || row.shape === "fixed");
+    if (repeatingPrice) {
+      const existingOverrides = await tx.select({ id: commitmentOverrides.id, dueDay: commitmentOverrides.dueDay, action: commitmentOverrides.action })
+        .from(commitmentOverrides).where(and(
+          eq(commitmentOverrides.userId, user.userId), eq(commitmentOverrides.userType, user.userType),
+          eq(commitmentOverrides.cashflowId, id),
+        ));
+      const plan = planRepriceOverrides({
+        oldAmount: row.amount,
+        newAmount: set.amount!,
+        today,
+        settledDays,
+        existingOverrides,
+      });
+      for (const dueDay of plan.pinDays) {
+        await tx.insert(commitmentOverrides).values({
+          userId: user.userId, userType: user.userType, cashflowId: id, dueDay,
+          action: "amount", newDay: null, amount: new Decimal(row.amount!).toFixed(2),
+        }).onDuplicateKeyUpdate({ set: { action: "amount" } });
       }
-      for (const dueDay of [...paidByDay.keys()]) if (pinned.has(dueDay)) paidByDay.delete(dueDay);
+      for (const dueDay of plan.pinnedSettledDays) paidByDay.delete(dueDay);
+      if (plan.clearOverrideIds.length) {
+        await tx.delete(commitmentOverrides).where(and(
+          eq(commitmentOverrides.userId, user.userId), eq(commitmentOverrides.userType, user.userType),
+          eq(commitmentOverrides.cashflowId, id), inArray(commitmentOverrides.id, plan.clearOverrideIds),
+        ));
+      }
     }
     if (changed.amount !== null && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
     await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
