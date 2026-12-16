@@ -12,16 +12,16 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-12 45c1750 | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-15 34c38c51 | 2026-12-15 34c38c51 | 9 | — | — | 8 | 2 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-16 dd150abc | 2026-12-16 dd150abc | 10 | — | — | 5 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-12 2cff5ba | 2026-12-12 2cff5ba | 6 | — | — | 3 | 2 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-16 5bfda243 | 2026-12-16 5bfda243 | 10 | — | — | 5 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 9 | — | — | 3 | 2 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-14 57cf5a69 | 2026-12-10 2080741a | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-16 f8965e20 | 2026-12-16 f8965e20 | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 16 | **1** | — | 7 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 4 | — | — | 3 | 1 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-15 51eb8e35 | 2026-12-15 51eb8e35 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -78,7 +78,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).
 - A breakdown, lookup or category total over a period with more than 10,000 entries reads only the newest 10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers of those rows do not. Only the period's totals are exact at any size.
-- Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) still searches and lists with its own queries rather than `recallMemory`, and nothing in the app yet closes a thread when the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass). A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no profile field, so it is kept as a memory.
+- Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) searches through `recallMemory` and lists the newest active memories that have not passed their end, but nothing in the app yet closes a thread when the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass). A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no profile field, so it is kept as a memory.
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - The scheduled report describes the Cairo month that ended (`reportMonthFor` in `api/jobs/monthly-report-job.ts`); a report asked for from the app or the admin still names its month explicitly, and nothing re-sends a month whose scheduled run failed.
