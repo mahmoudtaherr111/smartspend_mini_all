@@ -196,6 +196,8 @@ export class FactLedger {
   private matches(v: number, fact: CallFact, approximate: boolean): boolean {
     const f = Math.abs(fact.value);
     if (Math.abs(v - f) < 0.5) return true;
+    // Speech omits piasters: accept either whole pound around a fractional amount (10,224 or 10,225 for 10,224.5).
+    if (!Number.isInteger(f) && (v === Math.floor(f) || v === Math.ceil(f))) return true;
     if (Math.abs(v - roundForSpeech(f).value) < 0.5) return true;
     return approximate && f > 0 && Math.abs(v - f) / f <= 0.15;
   }

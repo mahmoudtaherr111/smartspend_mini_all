@@ -202,6 +202,23 @@ describe("SpokenNumberValidator", () => {
     expect(validator.shouldCorrect(mismatch!)).toBe(false);
   });
 
+  it("accepts either whole pound around a piaster amount while keeping whole-pound totals strict", () => {
+    const { validator } = setup([["مصروف الدورة", 10224.5], ["مصروف الفراخ", 400]]);
+    expect(validator.addAssistantWords("مصروف الدورة عشر آلاف وميتين وأربعة وعشرين جنيه دلوقتي.")).toBeNull();
+    validator.endTurn();
+    expect(validator.addAssistantWords("مصروف الدورة عشر آلاف وميتين وخمسة وعشرين جنيه دلوقتي.")).toBeNull();
+    validator.endTurn();
+    expect(validator.addAssistantWords("مصروف الدورة عشر آلاف وميتين وتلاتة وعشرين جنيه دلوقتي.")).toMatchObject({
+      spoken: 10223,
+      intended: { value: 10224.5 },
+    });
+    validator.endTurn();
+    expect(validator.addAssistantWords("مصروف الفراخ تلتمية وتسعة وتسعين جنيه النهارده.")).toMatchObject({
+      spoken: 399,
+      intended: { value: 400 },
+    });
+  });
+
   it("corrects at most once a turn and three times a call", () => {
     const { validator } = setup([["مصروف النهارده", 320]]);
     const first = validator.addAssistantWords("خمسمية وعشرين جنيه النهارده ثم ")!;
