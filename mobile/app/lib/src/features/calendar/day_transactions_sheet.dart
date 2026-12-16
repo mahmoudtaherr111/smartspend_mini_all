@@ -5,6 +5,8 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 
+import '../commitments/commitment_api.dart';
+import '../commitments/commitment_detail_screen.dart';
 import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
 import '../ledger/ledger_models.dart';
@@ -58,6 +60,15 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final monthKey = widget.dateStr.length >= 7
+        ? widget.dateStr.substring(0, 7)
+        : '';
+    final liveMonth = monthKey.isNotEmpty
+        ? ref.watch(commitmentsMonthProvider(monthKey)).value
+        : null;
+    final dues = liveMonth != null
+        ? liveMonth.where((due) => due.day == widget.dateStr).toList()
+        : widget.dues;
 
     return Container(
       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
@@ -90,16 +101,23 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
             ],
           ),
           const Divider(height: 1),
-          if (widget.dues.isNotEmpty) ...[
+          if (dues.isNotEmpty) ...[
             const SizedBox(height: SmartSpendSpacing.md),
             Text(
-              widget.dues.any((due) => due.isOpen)
+              dues.any((due) => due.isOpen)
                   ? AppLocalizations.of(context).cmDueThatDay
                   : AppLocalizations.of(context).cmPaidThatDay,
               style: textTheme.titleSmall,
             ),
-            for (final due in widget.dues)
-              DueRow(key: ValueKey('day-due-${due.cashflowId}'), due: due),
+            for (final due in dues)
+              DueRow(
+                key: ValueKey('day-due-${due.cashflowId}'),
+                due: due,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push(CommitmentDetailScreen.pathOf(due.cashflowId));
+                },
+              ),
             const Divider(height: 1),
           ],
           const SizedBox(height: SmartSpendSpacing.md),

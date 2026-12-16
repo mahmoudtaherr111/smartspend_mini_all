@@ -246,11 +246,13 @@ class Commitment {
     this.recurrence = 'monthly',
     this.intervalCount = 1,
     this.startDay,
+    this.endDay,
     this.occurrenceCount,
     this.totalAmount,
     this.provider,
     this.contactName,
     this.beneficiaryName,
+    this.paymentMethod,
     this.gam3eyaTurn,
     this.status = 'active',
     this.remindDaysBefore,
@@ -277,11 +279,13 @@ class Commitment {
       recurrence: json['recurrence'] as String? ?? 'monthly',
       intervalCount: _int(json['intervalCount']) ?? 1,
       startDay: _string(json['startDay']),
+      endDay: _string(json['endDay']),
       occurrenceCount: _int(json['occurrenceCount']),
       totalAmount: readAmount(json['totalAmount']),
       provider: _string(json['provider']),
       contactName: _string(json['contactName']),
       beneficiaryName: _string(json['beneficiaryName']),
+      paymentMethod: _string(json['paymentMethod']),
       gam3eyaTurn: _int(json['gam3eyaTurn']),
       status: json['status'] as String? ?? 'active',
       remindDaysBefore: _int(json['remindDaysBefore']),
@@ -310,11 +314,13 @@ class Commitment {
   final String recurrence;
   final int intervalCount;
   final String? startDay;
+  final String? endDay;
   final int? occurrenceCount;
   final num? totalAmount;
   final String? provider;
   final String? contactName;
   final String? beneficiaryName;
+  final String? paymentMethod;
   final int? gam3eyaTurn;
   final String status;
   final int? remindDaysBefore;

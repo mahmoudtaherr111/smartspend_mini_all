@@ -6,6 +6,7 @@ import {
   expenseDailyRollups, expenses, inAppNotifications, installmentPlans, localUsers, scheduledCashflows, subscriptionCatalog, userContacts,
 } from "../db/schema";
 import { commitmentsRouter } from "../api/commitments-router";
+import { coachRouter } from "../api/coach-router";
 import { expenseRouter } from "../api/expense-router";
 import { addDays } from "../api/services/coach/schedule";
 import { businessDateKey } from "../api/lib/app-time";
@@ -17,6 +18,7 @@ const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 const user = { userId: 88_951, userType: "local" };
 const context = { user: { id: user.userId, type: "local", role: "user", plan: "free", name: "Commitments Test", email: null } } as never;
 const commitments = commitmentsRouter.createCaller(context);
+const coach = coachRouter.createCaller(context);
 const ledger = expenseRouter.createCaller(context);
 const today = businessDateKey();
 
@@ -314,5 +316,53 @@ describe("the 2026-12 commitment fixes: the person as evidence, the month paid, 
     expect(saved.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id });
     const month = await commitments.month({ month: today.slice(0, 7) });
     expect(month.find((item) => item.cashflowId === id)).toMatchObject({ status: "paid", amount: 612.5 });
+  });
+
+  itWithDatabase("applies a new price to unpaid due dates today and overdue, keeps paid months pinned, and links SMS at the new price", async () => {
+    const [claude] = await db.select().from(subscriptionCatalog).where(eq(subscriptionCatalog.slug, "claude")).limit(1);
+    if (!claude) {
+      await db.insert(subscriptionCatalog).values({
+        slug: "claude", name: "Claude", nameAr: "كلود", aliases: ["Anthropic"], matchTokens: ["claude.ai subscription", "anthropic", "claude.ai"],
+        categoryId: "subscriptions", subCategoryId: "ai_tools", cycle: "monthly", origin: "seed",
+      });
+    }
+    const { id } = await commitments.create({
+      shape: "recurring", kind: "subscription", title: "كلود", catalogSlug: "claude",
+      amount: 1100, startDay: today, paymentMethod: "card",
+    });
+
+    // Editing before today's date is paid must update today everywhere (hub, calendar month, coach overview) — never pin it at 1100.
+    await commitments.update({ id, amount: 700 });
+    const overview = await commitments.overview();
+    expect(overview.items.find((item) => item.id === id)?.progress.next).toMatchObject({ dueDay: today, amount: 700, remaining: 700 });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "due", amount: 700, remaining: 700 });
+    const calendar = await coach.overview();
+    expect(calendar.due.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "due", amount: 700, remaining: 700 });
+
+    // A captured bank SMS charging 700 EGP links and settles today's date automatically.
+    const sms = await ledger.create({
+      description: "CLAUDE.AI SUBSCRIPTION", rawText: "CLAUDE.AI SUBSCRIPTION 700 EGP",
+      amount: 700, category: "اشتراكات", subCategory: "أدوات ذكاء اصطناعي", type: "expense", source: "sms",
+    });
+    expect(sms.commitmentLinks?.[0]).toMatchObject({ status: "linked", cashflowId: id, dueDays: [today] });
+
+    // Lowering the price later keeps today's already-paid 700 pinned and never conflicts.
+    await commitments.update({ id, amount: 500 });
+    const afterLower = await commitments.month({ month: today.slice(0, 7) });
+    expect(afterLower.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "paid", amount: 700 });
+  });
+
+  itWithDatabase("clears a stale unpaid amount override up to today when saving the commitment price", async () => {
+    const { id } = await commitments.create({
+      shape: "recurring", kind: "subscription", title: "كلود", amount: 700, startDay: today, paymentMethod: "card",
+    });
+    await db.insert(commitmentOverrides).values({
+      userId: user.userId, userType: user.userType, cashflowId: id, dueDay: today, action: "amount", newDay: null, amount: "1100.00",
+    });
+
+    await commitments.update({ id, amount: 700 });
+    const month = await commitments.month({ month: today.slice(0, 7) });
+    expect(month.find((item) => item.cashflowId === id && item.dueDay === today)).toMatchObject({ status: "due", amount: 700, remaining: 700 });
   });
 });

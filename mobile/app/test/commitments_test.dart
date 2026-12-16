@@ -802,4 +802,155 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'editing a subscription price updates it, keeps its payment method, and refreshes calendar overview',
+    (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(800, 1600);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      var price = 1100;
+      var coachFetches = 0;
+      Map<String, Object?> claudeNext() => {
+        'cashflowId': 42,
+        'dueDay': '2026-11-09',
+        'day': '2026-11-09',
+        'title': 'Claude',
+        'kind': 'subscription',
+        'direction': 'out',
+        'status': 'due',
+        'amount': price,
+        'paid': 0,
+        'remaining': price,
+      };
+      Map<String, Object?> claudeRow() => {
+        'id': 42,
+        'kind': 'subscription',
+        'shape': 'recurring',
+        'direction': 'out',
+        'title': 'Claude',
+        'amount': price,
+        'amountVaries': false,
+        'recurrence': 'monthly',
+        'intervalCount': 1,
+        'startDay': '2026-11-09',
+        'paymentMethod': 'card',
+        'status': 'active',
+        'remindDaysBefore': 1,
+        'remindersEnabled': true,
+        'catalog': {
+          'slug': 'claude',
+          'name': 'Claude',
+          'nameAr': 'كلود',
+          'brandColor': '#D97757',
+        },
+        'progress': {'paidAmount': 0, 'overdue': 0, 'next': claudeNext()},
+      };
+      final api = FakeApi()..answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(api);
+      answerSampleCommitments(api);
+      api
+        ..answer('appConfig.get', (_) => {'today': '2026-11-09'})
+        ..answer('coach.overview', (_) {
+          coachFetches += 1;
+          return {
+            'today': '2026-11-09',
+            'position': {
+              'untilIsPayday': false,
+              'until': '2026-12-01',
+              'days': 22,
+              'wallets': {'total': 5000, 'count': 1, 'unknownAge': 0},
+              'duesKnown': price,
+              'freeBeforeIncome': 5000 - price,
+            },
+            'due': [
+              {
+                'cashflowId': 42,
+                'dueDay': '2026-11-09',
+                'kind': 'subscription',
+                'title': 'Claude',
+                'amount': price,
+                'paid': 0,
+                'remaining': price,
+                'direction': 'out',
+                'status': 'due',
+              },
+            ],
+            'settlements': <Object?>[],
+          };
+        })
+        ..answer(
+          'commitments.overview',
+          (_) => {
+            'today': '2026-11-09',
+            'items': [claudeRow()],
+            'due': [claudeNext()],
+            'summary': {
+              'dueThisMonth': price,
+              'paidThisMonth': 0,
+              'leftThisMonth': price,
+              'overdue': 0,
+              'installmentsLeft': 0,
+            },
+          },
+        )
+        ..answer(
+          'commitments.detail',
+          (_) => {
+            'today': '2026-11-09',
+            'commitment': {
+              ...claudeRow(),
+              'filing': {
+                'category': 'اشتراكات',
+                'subCategory': 'أدوات ذكاء اصطناعي',
+              },
+            },
+            'dates': [claudeNext()],
+          },
+        )
+        ..answer('commitments.update', (input) {
+          final map = input! as Map<String, Object?>;
+          price = (map['amount']! as num).toInt();
+          return {'success': true};
+        });
+      await TestApp(token: 'stored-token', api: api).pump(tester);
+
+      // Open the Calendar tab so coach.overview is cached at 1,100.
+      await tester.tap(find.text('تقويم').last);
+      await tester.pumpAndSettle();
+      expect(coachFetches, 1);
+      expect(find.textContaining('1,100'), findsWidgets);
+
+      // Open commitment detail, edit price 1100 -> 700, save.
+      unawaited(
+        GoRouter.of(
+          tester.element(find.byType(NavigationBar)),
+        ).push(CommitmentDetailScreen.pathOf(42)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('commitment-edit')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('field-amount')), '700');
+      await tester.ensureVisible(find.byKey(const ValueKey('commitment-save')));
+      await tester.tap(find.byKey(const ValueKey('commitment-save')));
+      await tester.pumpAndSettle();
+
+      final update =
+          api.lastInput('commitments.update')! as Map<String, Object?>;
+      expect(update['id'], 42);
+      expect(update['amount'], 700);
+      expect(update['paymentMethod'], 'card');
+      expect(find.textContaining('700'), findsWidgets);
+
+      // Returning to Calendar sees the refreshed coach.overview with 700 (not cached 1,100).
+      GoRouter.of(tester.element(find.byType(CommitmentDetailScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(coachFetches, greaterThanOrEqualTo(2));
+      expect(find.textContaining('700'), findsWidgets);
+      expect(find.textContaining('1,100'), findsNothing);
+    },
+  );
 }

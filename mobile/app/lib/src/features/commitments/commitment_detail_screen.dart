@@ -541,8 +541,17 @@ class _DateActionsSheetState extends ConsumerState<DateActionsSheet> {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final due = widget.due;
-    final changed = due.status == 'skipped' || due.day != due.dueDay;
     final canChange = !due.undated && due.settlements.isEmpty;
+    final amountChanged =
+        (widget.item.shape == CommitmentShape.recurring ||
+            widget.item.shape == CommitmentShape.fixed) &&
+        widget.item.amount != null &&
+        due.amount != null &&
+        due.amount != widget.item.amount;
+    final changed =
+        due.status == 'skipped' ||
+        due.day != due.dueDay ||
+        (canChange && amountChanged);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SmartSpendSpacing.screen,

@@ -5,6 +5,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
+import '../calendar/calendar_providers.dart';
 import 'commitment_models.dart';
 
 /// A key for one save, sent on every try of it: when the answer is lost and the person taps again, the server
@@ -246,9 +247,10 @@ final companyChoicesProvider = FutureProvider.autoDispose
       }
     });
 
-/// Forgets what the screens hold about commitments after a change.
+/// Forgets what the screens hold about commitments after a change, including the calendar's cash position and due list.
 void refreshCommitments(WidgetRef ref) {
   ref.invalidate(commitmentsOverviewProvider);
   ref.invalidate(commitmentDetailProvider);
   ref.invalidate(commitmentsMonthProvider);
+  ref.invalidate(coachOverviewProvider);
 }

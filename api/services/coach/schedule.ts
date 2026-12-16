@@ -429,3 +429,40 @@ export function cashPosition(input: {
     occurrences: window,
   };
 }
+
+/**
+ * Decides which per-date `amount` overrides to insert or remove when a repeating commitment's price is saved:
+ * - Only settled dates keep the price they were billed at (pinned via `amount` override when no override exists), so a
+ *   raise never reopens paid months and a lower price never conflicts with them.
+ * - Unpaid dates (past, today and future) are never pinned; any stale `amount` override left on an unpaid date up to
+ *   `today` is cleared so the new price takes effect immediately.
+ */
+export function planRepriceOverrides(input: {
+  oldAmount: string | number | null;
+  newAmount: string | number;
+  today: string;
+  settledDays: ReadonlySet<string>;
+  existingOverrides: ReadonlyArray<{ id: number; dueDay: string; action: string }>;
+}): {
+  pinDays: string[];
+  clearOverrideIds: number[];
+  pinnedSettledDays: Set<string>;
+} {
+  const overrideByDay = new Map(input.existingOverrides.map((item) => [item.dueDay, item]));
+  const repriced = input.oldAmount !== null && !new Decimal(input.oldAmount).eq(input.newAmount);
+  const pinDays: string[] = [];
+  const pinnedSettledDays = new Set<string>();
+  for (const dueDay of input.settledDays) {
+    const existing = overrideByDay.get(dueDay);
+    if (existing?.action === "amount") {
+      pinnedSettledDays.add(dueDay);
+    } else if (repriced && !existing) {
+      pinDays.push(dueDay);
+      pinnedSettledDays.add(dueDay);
+    }
+  }
+  const clearOverrideIds = input.existingOverrides
+    .filter((item) => item.action === "amount" && item.dueDay <= input.today && !input.settledDays.has(item.dueDay))
+    .map((item) => item.id);
+  return { pinDays, clearOverrideIds, pinnedSettledDays };
+}

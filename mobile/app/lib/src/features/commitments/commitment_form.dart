@@ -188,6 +188,15 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
       _total.text = _plainNumber(existing.totalAmount);
       _person.text = existing.beneficiaryName ?? existing.contactName ?? '';
       _day = existing.startDay ?? existing.progress.next?.dueDay;
+      _endDay = existing.endDay;
+      if (existing.paymentMethod != null) {
+        _auto =
+            existing.paymentMethod == 'card' ||
+            existing.paymentMethod == 'auto_debit' ||
+            existing.paymentMethod == 'app';
+      } else if (_type == CommitmentType.loan) {
+        _auto = false;
+      }
       _every = existing.recurrence == 'weekly'
           ? 0
           : existing.recurrence == 'yearly'
@@ -686,7 +695,8 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
           _busy = false;
           _error = error.code == 'FORBIDDEN'
               ? l10n.cmNotInPlan
-              : error.code == 'BAD_REQUEST'
+              : (error.code == 'BAD_REQUEST' || error.code == 'CONFLICT') &&
+                    error.message.isNotEmpty
               ? error.message
               : l10n.cmSaveFailed;
         });
