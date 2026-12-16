@@ -134,17 +134,17 @@
         "api/services/finance-semantic-layer/types.ts": "56d311b160ac",
         "api/services/site-guide/embedding.ts": "bc5457180269",
         "api/services/site-guide/index.ts": "d2416784dee1",
-        "api/services/site-guide/knowledge-base.ts": "468badf60429",
+        "api/services/site-guide/knowledge-base.ts": "0624317fd88c",
         "api/services/site-guide/retriever.ts": "e276a63d4ba1",
-        "api/services/site-guide/types.ts": "9b6cd2e7198c",
+        "api/services/site-guide/types.ts": "4d37ec1b47ac",
         "src/components/ai/AIChatbot.tsx": "36caa22fef08",
         "src/components/ai/AIMemoryManager.tsx": "b2491b7f6097",
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-12 2cff5ba",
-      "arabic": "4ab7cb37919a",
-      "arabicChecked": "2026-12-12 2cff5ba"
+      "checked": "2026-12-16 659d4a68",
+      "arabic": "14204cfb3827",
+      "arabicChecked": "2026-12-16 659d4a68"
     },
     "ai-platform": {
       "files": {
@@ -605,11 +605,11 @@
         "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "a89556e7da52",
         "api/services/voice/brain/tools/app-actions.ts": "6cc8e4618527",
-        "api/services/voice/brain/tools/app-help.ts": "151d4ada3633",
+        "api/services/voice/brain/tools/app-help.ts": "cf22fe813691",
         "api/services/voice/brain/tools/calculate.ts": "6211253787de",
         "api/services/voice/brain/tools/coach.ts": "715b487fa176",
         "api/services/voice/brain/tools/market.ts": "f9c9282a614c",
-        "api/services/voice/brain/tools/memory.ts": "244f95cb4cdf",
+        "api/services/voice/brain/tools/memory.ts": "e8c32e02ce77",
         "api/services/voice/brain/tools/money-query.ts": "ef1c5044282f",
         "api/services/voice/brain/tools/record.ts": "9e80188fa4e7",
         "api/services/voice/brain/tools/reports.ts": "21e3a9911b60",
@@ -633,9 +633,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-15 a6400623",
-      "arabic": "933a52adc6fc",
-      "arabicChecked": "2026-12-15 a6400623"
+      "checked": "2026-12-16 659d4a68",
+      "arabic": "63be21c3e544",
+      "arabicChecked": "2026-12-16 659d4a68"
     },
     "web-app": {
       "files": {

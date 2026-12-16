@@ -1,7 +1,7 @@
 # 0076. The call speaks like an Egyptian friend who knows money, and says nothing before a fast tool
 
 Date: 2026-12-15. Builds on 0073 (one advisor on gemini-4-live at MINIMAL) and 0075 (the context the call pays for).
-Plan and measurements: `.agents/designs/2026-12-14-voice-quality-cost/` (git ignores it).
+Plan and measurements: the owner's local notes folder for the 2026-12-14 voice quality and cost work (outside git).
 
 ## Context
 The owner found the call stiff: polite, half-formal Arabic («كلي آذان صاغية»، «بناءً على»، «حالياً»), the same

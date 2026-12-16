@@ -285,7 +285,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 | Which typed words confirm or cancel a draft | `actionReplyKind` in `api/chat-router.ts` | the chat router tests |
 | The model, its key, limits and plans | the `chatbot_*` and `ai_kernel_enabled` system settings; the reply cap in [AI providers and usage limits](ai-platform.md) | |
 | What is remembered and how it is found | `api/services/ai-memory/memory-writer.ts`, `api/services/ai-memory/memory-retriever.ts` | `api/services/ai-memory/` tests |
-| How-to answers (written from the website's screens they describe: the cards and wallets page, recording on Home (with the honest answer that bank messages are not recorded on their own today), the monthly analysis, the plan page; the wallet and goal steps now name the phone app's screens («المحافظ والكروت», «أهداف التوفير» under «المزيد»), and a wallet's balance is said to move with what is recorded on that wallet) | `api/services/site-guide/knowledge-base.ts` | `api/services/site-guide/retriever.test.ts` |
+| How-to answers: one topic per thing the phone app does, written from its screens (every tab, every «المزيد» and settings entry, bank messages on Android and iPhone, budgets, commitments, people and debts, the work account, the plan, export, security, privacy). Each topic lists the screens its steps name, with their string keys and routes, and the test fails when the app renames a screen, drops a route or gains a menu entry with no topic | `api/services/site-guide/knowledge-base.ts` | `api/services/site-guide/knowledge-base.test.ts`, `api/services/site-guide/retriever.test.ts` |
 | What an action does, and what undo can reverse | `api/services/action-runtime/extended-actions.ts`, `api/services/action-runtime/goal-create.ts` | `api/services/action-runtime/` tests |
 | The chat screen | `src/components/ai/AIChatbot.tsx` | `tests/ai-chatbot-resilience.test.ts` |
 
@@ -327,8 +327,8 @@ Checked against the code; each one names where it lives.
    10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark
    it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers
    of those rows do not. Only the period's totals are exact at any size.
-5. **Gap.** Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) still
-   searches and lists with its own queries rather than `recallMemory`, and nothing in the app yet closes a thread when
+5. **Gap.** Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) searches
+   through `recallMemory` and lists the newest active memories that have not passed their end, but nothing in the app yet closes a thread when
    the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass).
    A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no
    profile field, so it is kept as a memory.
