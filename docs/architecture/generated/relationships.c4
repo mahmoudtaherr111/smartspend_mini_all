@@ -183,15 +183,6 @@ model {
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.profile_learning_events
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_profiles
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.ai-governance
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.ai-memory
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.ai-providers
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.arabic-nlp
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.classification
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.finance-semantic-layer
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.platform
-  smartspend.api.modules.ai-kernel -[imports]-> smartspend.api.modules.site-guide
-  smartspend.api.modules.ai-kernel -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-providers
@@ -255,7 +246,6 @@ model {
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-agent
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-insights
-  smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-kernel
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.arabic-nlp
@@ -281,7 +271,6 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ads
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_models
-  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_pending_actions
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_providers
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.ai_token_ledgers
@@ -334,7 +323,6 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_messages
-  smartspend.api.modules.api-routers -[uses]-> fireworks
   smartspend.api.modules.api-routers -[uses]-> gemini
   smartspend.api.modules.api-routers -[uses]-> google-oauth
   smartspend.api.modules.api-routers -[uses]-> groq
@@ -490,7 +478,6 @@ model {
   smartspend.api.modules.classification -[writes]-> smartspend.mysql.user_correction_rules
   smartspend.api.modules.classification-qa -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ai-insights
-  smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.ai-kernel
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.coaching -[imports]-> smartspend.api.modules.finance-semantic-layer
@@ -1192,7 +1179,6 @@ model {
   smartspend.api.trpc.captureAdmin.syncSeed -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.timeline -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.captureAdmin.unknownSenders -[reads]-> smartspend.mysql.capture_signals
-  smartspend.api.trpc.chat.agentInfo -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.chat.agentInfo -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.chat.cancelAction -[uses]-> smartspend.api.modules.ai-actions
   smartspend.api.trpc.chat.clearAllMemories -[reads]-> smartspend.mysql.ai_memory_items
@@ -1220,22 +1206,7 @@ model {
   smartspend.api.trpc.chat.getConversations -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.trpc.chat.listMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.listMemories -[uses]-> smartspend.api.modules.ai-memory
-  smartspend.api.trpc.chat.sendMessage -[reads]-> smartspend.mysql.ai_pending_actions
-  smartspend.api.trpc.chat.sendMessage -[reads]-> smartspend.mysql.chat_conversations
-  smartspend.api.trpc.chat.sendMessage -[reads]-> smartspend.mysql.chat_messages
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-actions
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-agent
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-governance
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-kernel
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-memory
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-providers
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.finance-semantic-layer
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.shared.contracts
-  smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.chat_conversations
-  smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.chat_messages
-  smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.local_users
-  smartspend.api.trpc.chat.sendMessage -[writes]-> smartspend.mysql.users
   smartspend.api.trpc.chat.undoReceipt -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.coach.addCashflow -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.coach.cancelReminder -[uses]-> smartspend.api.modules.coaching

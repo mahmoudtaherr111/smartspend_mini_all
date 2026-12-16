@@ -361,8 +361,8 @@
     },
     {
       "id": "ai-kernel",
-      "title": "AI Center kernel",
-      "description": "Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces.",
+      "title": "Shared AI fact & artifact types",
+      "description": "Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077).",
       "paths": [
         "api/services/ai-kernel/**"
       ]

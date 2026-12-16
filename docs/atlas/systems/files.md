@@ -232,17 +232,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/agent/turn.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/types.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-cost-policy.ts` | [ai-platform](ai-platform.md) |
-| `api/services/ai-kernel/agent-planner.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/ai-trace-logger.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/capability-registry.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/clarification-machine.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/context-packer.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/data-need-compiler.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/index.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/intent-router.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/recording-intent.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/response-normalizer.ts` | [ai-center](ai-center.md) |
-| `api/services/ai-kernel/retrieval-policy.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-kernel/types.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-memory/call-brief.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-memory/caps.ts` | [ai-center](ai-center.md) |
@@ -271,6 +260,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/coach/commitments.ts` | [money](money.md) |
 | `api/services/coach/matcher.ts` | [money](money.md) |
 | `api/services/coach/plans.ts` | [money](money.md) |
+| `api/services/coach/recording-narration.ts` | [money](money.md) |
 | `api/services/coach/reminders.ts` | [money](money.md) |
 | `api/services/coach/schedule.ts` | [money](money.md) |
 | `api/services/debt-ledger.ts` | [money](money.md) |

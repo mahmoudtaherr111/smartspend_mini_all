@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 90 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 88 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -13,15 +13,15 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-12 45c1750 | 2026-12-10 c2dd743f | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-15 34c38c51 | 2026-12-15 34c38c51 | 9 | — | — | 8 | 2 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-16 8e4cd1e1 | 2026-12-16 8e4cd1e1 | 10 | — | — | 5 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-16 8e4cd1e1 | 2026-12-16 8e4cd1e1 | 9 | — | — | 3 | 2 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-16 b992046f | 2026-12-16 b992046f | 9 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-16 f8965e20 | 2026-12-16 f8965e20 | 11 | — | 1 | 10 | 1 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-16 b992046f | 2026-12-16 f8965e20 | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 7412559a | 2026-12-16 7412559a | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-11 f10633bf | 2026-12-11 f10633bf | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-16 f313e4fc | 2026-12-16 f313e4fc | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-16 8e4cd1e1 | 2026-12-16 8e4cd1e1 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-16 b992046f | 2026-12-16 8e4cd1e1 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (90 issue(s))
+## What is waiting (88 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (59)
+### Gaps (58)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -76,7 +76,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against 8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first, and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
-- No AI budget is checked before the model call (`api/AGENTS.md`, rule 5): only the daily message count limits the chat. The model id skips `mapModelName` (golden rule 9), and the retry time in the daily-limit error is counted to the server's midnight. The reply cap is the console's `chatbot_max_tokens_<plan>` (`replyCap` of `api/services/ai-cost-policy.ts#resolveAICostPolicy`), held under the chat's hard ceiling (`replyCeiling`, 1,200).
 - A breakdown, lookup or category total over a period with more than 10,000 entries reads only the newest 10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers of those rows do not. Only the period's totals are exact at any size.
 - Memory sections (decision 0071): the call's `memory` tool (`api/services/voice/brain/tools/memory.ts`) searches through `recallMemory` and lists the newest active memories that have not passed their end, but nothing in the app yet closes a thread when the thing it waits for happens (a thread closes by its end date, by a call that settles it, or by the nightly pass). A chat capsule (`ai_conversation_summaries`) is one row per conversation and is not capped. `housing.rent` has no profile field, so it is kept as a memory.
 
@@ -138,7 +137,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (25)
+### Debt (24)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
@@ -149,7 +148,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - The Qdrant, quantized on-disk and in-memory vector stores exported by `api/services/ai-memory/index.ts` are used only by tests. Embedding calls reach the AI cost ledger (`channel: "embedding"`) with an estimated input of one token per three characters, because the providers report no count here; the backfill job's calls carry the same estimate.
-- `runAIKernelShadow` in `api/services/ai-kernel/index.ts` has no caller.
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns with `ALTER TABLE` when a read fails, outside the migrations in `db/`.

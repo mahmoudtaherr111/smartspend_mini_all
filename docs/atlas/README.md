@@ -37,7 +37,7 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Scheduled jobs | 29 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 575 |
+| Runtime source files | 565 |
 | Clusters | 47 |
 | External systems in use | 21 |
 | Validated server env vars | 63 |

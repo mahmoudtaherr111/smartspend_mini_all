@@ -260,8 +260,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "llm_trip_deadline_ms", default: "15000" },
 
   // ── Recording policy ──
-  // The understanding engine's policy (api/lib/understanding/policy.ts). "false" shows every reading before saving.
-  { key: "understanding_auto_save", default: "false" },
+  // The understanding engine's policy (api/lib/understanding/policy.ts). "true" saves clear readings immediately with undo.
+  { key: "understanding_auto_save", default: "true" },
   // "true" sends the reader only the commitments and taught words a sentence mentions (decision 0065). Off until
   // measured against the full context on real sentences.
   { key: "understanding_context_focus", default: "false" },
@@ -297,10 +297,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "chatbot_api_key", default: "", secret: true },
   { key: "chatbot_base_url", default: "" },
   { key: "chatbot_model", default: "" },
-  { key: "chatbot_max_history", default: "10" },
   { key: "ai_kernel_enabled", default: "true" },
-  // The chat's engine: "kernel" (the keyword planner, until the agent passes its evaluation) or "agent" (decision 0077).
-  { key: "chat_engine", default: "kernel" },
   // The agent (chat and WhatsApp): model steps per turn, turns of history it rereads, Gemini model when no route is set.
   { key: "agent_max_steps", default: "6" },
   { key: "agent_history_turns", default: "8" },

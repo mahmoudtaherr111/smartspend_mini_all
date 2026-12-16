@@ -72,40 +72,9 @@
       "count": 1
     }
   },
-  "api/chat-router.phase0.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "api/chat-router.phase1.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "api/chat-router.phase4.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    }
-  },
   "api/chat-router.phase6.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    }
-  },
-  "api/chat-router.phase9.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "api/chat-router.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 1
     }
   },
   "api/expense-router.test.ts": {
@@ -146,11 +115,6 @@
     },
     "no-console": {
       "count": 3
-    }
-  },
-  "api/jobs/monthly-report-job.ts": {
-    "no-console": {
-      "count": 1
     }
   },
   "api/jobs/rollup-reconciliation-job.ts": {
@@ -412,11 +376,6 @@
       "count": 1
     }
   },
-  "api/qa/ai-center-qa-runner.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "api/queries/connection.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
@@ -460,36 +419,6 @@
       "count": 3
     },
     "no-console": {
-      "count": 1
-    }
-  },
-  "api/services/ai-kernel/agent-golden-contract.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "api/services/ai-kernel/ai-trace-logger.ts": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "api/services/ai-kernel/capability-registry.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "api/services/ai-kernel/clarification-machine.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "api/services/ai-kernel/index.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "api/services/ai-kernel/intent-router.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

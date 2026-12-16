@@ -38,10 +38,10 @@ model {
         paths 'api/services/adaptive-question-engine.ts, api/services/lifestyle-inference-engine.ts, api/services/personal-context-builder.ts, api/services/pro-report-engine.ts, api/services/report-personalization-engine.ts, api/services/user-profile-service.ts, api/lib/spending-behavior.ts, api/lib/report-wait.ts'
       }
     }
-    ai-kernel = module 'AI Center kernel' {
-      description 'Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces.'
+    ai-kernel = module 'Shared AI fact & artifact types' {
+      description 'Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077).'
       metadata {
-        files '12'
+        files '1'
         paths 'api/services/ai-kernel/**'
       }
     }
@@ -132,7 +132,7 @@ model {
     coaching = module 'Commitments and coaching plans' {
       description 'Scheduled commitments and expected income with their due dates (the 31st on a short month’s last day), the payments linked to each due date without counting one twice, what is free until the next payday from the recorded wallets, the coaching plan the user accepted with its steps, and in-app reminders delivered once per step revision.'
       metadata {
-        files '7'
+        files '8'
         paths 'api/services/coach/**'
       }
     }

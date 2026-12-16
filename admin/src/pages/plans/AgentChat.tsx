@@ -99,16 +99,18 @@ function AgentStats() {
  * WhatsApp acknowledges and paces, the reports, and what it all cost. Saved with the page's save bar.
  */
 export function AgentChat({ formData, updateField }: Props) {
-  const agentOn = formData.chat_engine === "agent";
+  const autoSaveOn = (formData.understanding_auto_save ?? "true") !== "false";
   const value = (key: string, fallback: string) => formData[key] ?? fallback;
   return (
     <div className="space-y-4">
-      <section className={`flex items-center justify-between gap-4 rounded-xl border p-4 ${agentOn ? "" : "border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30"}`}>
+      <section className="flex items-center justify-between gap-4 rounded-xl border p-4">
         <div>
-          <h2 className="font-bold">{agentOn ? "المساعد الجديد هو اللي بيرد في الشات" : "الشات القديم هو اللي بيرد"}</h2>
-          <p className="text-sm text-muted-foreground">المساعد الجديد بيستخدم نفس أدوات المكالمة، والرد بيظهر وهو بيتكتب. التحويل بيسري بعد «احفظ».</p>
+          <h2 className="font-bold">الحفظ التلقائي للعمليات الواضحة</h2>
+          <p className="text-sm text-muted-foreground">
+            المساعد الموحّد شغّال للشات والواتساب بنفس أدوات المكالمة. لما الحفظ التلقائي شغّال، أي مصروف واضح بيتسجل فورًا مع إيصال وزرار تراجع.
+          </p>
         </div>
-        <Switch checked={agentOn} aria-label="المساعد الجديد" onCheckedChange={(on) => updateField("chat_engine", on ? "agent" : "kernel")} />
+        <Switch checked={autoSaveOn} aria-label="الحفظ التلقائي" onCheckedChange={(on) => updateField("understanding_auto_save", String(on))} />
       </section>
 
       <PlanMatrix formData={formData} updateField={updateField} title="حدود المساعد لكل باقة" rows={LIMITS} />
@@ -157,6 +159,9 @@ export function AgentChat({ formData, updateField }: Props) {
           </Field>
           <Field label="الرد على رقم مش مربوط" hint="رسالة واحدة توجّهه للتطبيق، مرة كل كام يوم.">
             <NumberInput value={value("whatsapp_unlinked_reply_days", "7")} onChange={(next) => updateField("whatsapp_unlinked_reply_days", next)} unit="يوم" />
+          </Field>
+          <Field label="سقف رسايل الواتساب اليومي للمنصة" hint="إجمالي الرسايل الصادرة في اليوم كله لحماية الفاتورة. 0 = من غير سقف.">
+            <NumberInput value={value("whatsapp_global_daily_cap", "5000")} onChange={(next) => updateField("whatsapp_global_daily_cap", next)} unit="رسالة" />
           </Field>
         </div>
       </Panel>

@@ -2,7 +2,7 @@
 
 # AI Center
 
-The chat assistant: plans each turn without a model, answers finance questions from the ledger, keeps a long-term memory about the user, and proposes actions that run only after the user confirms.
+The unified AI assistant for chat and WhatsApp (decision 0077): streams replies over the voice call's shared tools, protects figures with FactLedger and NumberGuard, saves clear recordings immediately with undo, keeps long-term memory, and gates other writes behind explicit confirmation.
 
 How it works: [docs/systems/ai-center.md](../../systems/ai-center.md) · بالعربي: [docs/ar/systems/ai-center.md](../../ar/systems/ai-center.md) · [All systems](README.md)
 
@@ -25,7 +25,7 @@ flowchart LR
   subgraph g_modules["Code modules"]
     mod_ai_actions["AI action runtime"]
     mod_ai_agent["AI assistant agent (chat and WhatsApp)"]
-    mod_ai_kernel["AI Center kernel"]
+    mod_ai_kernel["Shared AI fact & artifact types"]
     mod_ai_memory["AI memory"]
     mod_finance_semantic_layer["Finance semantic layer"]
     mod_site_guide["Site guide"]
@@ -108,13 +108,6 @@ flowchart LR
   mod_ai_agent ==> tbl_whatsapp_contacts
   mod_ai_agent ==> tbl_whatsapp_inbound
   mod_ai_agent ==> tbl_whatsapp_messages
-  mod_ai_kernel --> mod_ai_memory
-  mod_ai_kernel --> mod_finance_semantic_layer
-  mod_ai_kernel --> mod_site_guide
-  mod_ai_kernel --> sys_ai_platform
-  mod_ai_kernel --> sys_expense_capture
-  mod_ai_kernel --> sys_platform
-  mod_ai_kernel -.-> tbl_user_contacts
   mod_ai_memory --> ext_qdrant
   mod_ai_memory --> sys_ai_platform
   mod_ai_memory --> sys_expense_capture
@@ -150,10 +143,7 @@ flowchart LR
   router_adminAgent -.-> tbl_whatsapp_messages
   router_chat --> mod_ai_actions
   router_chat --> mod_ai_agent
-  router_chat --> mod_ai_kernel
   router_chat --> mod_ai_memory
-  router_chat --> mod_finance_semantic_layer
-  router_chat --> sys_ai_platform
   router_chat --> sys_platform
   router_chat --> sys_voice_calls
   router_chat ==> tbl_ai_conversation_summaries
@@ -162,44 +152,31 @@ flowchart LR
   router_chat ==> tbl_ai_pending_actions
   router_chat ==> tbl_chat_conversations
   router_chat ==> tbl_chat_messages
-  router_chat ==> tbl_local_users
   router_chat ==> tbl_pending_clarifications
-  router_chat ==> tbl_users
 ```
 
 ## Journeys
 
 ### a question in the AI Center
 
-The AI kernel plans questions without a model, resolves facts through the finance semantic layer, and can make one model call to word an answer. When understanding is enabled, chat sends completed narration through the shared sentence reader. A clean narration can save automatically and the chat offers undo. An explicit request or a reading that needs review waits for confirmation. A mixed turn answers its ledger question after the recording result is committed.
+Chat messages (over SSE /api/chat/stream or tRPC chat.sendMessage) run through the unified agent (decision 0077). The agent checks plan limits and monthly budget, streams model steps with prompt caching over the shared voice-call tools, enforces FactLedger and NumberGuard on every figure, auto-saves clear recordings with an undo receipt, and gates other mutations behind explicit confirmation.
 
 ```mermaid
 sequenceDiagram
   participant p1 as User
   participant p2 as AICenter screen
   participant p3 as chat.sendMessage
-  participant p4 as chat_messages table
-  participant p5 as AI Center kernel
-  participant p6 as Finance semantic layer
-  participant p7 as AI provider access
-  participant p8 as Fireworks AI
-  participant p9 as AI action runtime
-  participant p10 as ai_pending_actions table
-  participant p11 as chat.confirmAction
-  participant p12 as expenses table
+  participant p4 as AI assistant agent (chat and WhatsApp)
+  participant p5 as chat_messages table
+  participant p6 as AI provider access
+  participant p7 as Voice
   p1->>p2: asks a question or requests an action
   p2->>p3: send the message
-  p3->>p4: store the user message
-  p3->>p5: plan the turn: intent, data needs, clarification
-  p5->>p6: resolve the facts
-  p5->>p7: at most one call, only when the facts need wording
-  p7->>p8: the chat models the admin assigned, then the chatbot settings (DeepSeek V4 Flash on Fireworks by default), then Gemini
-  p3->>p9: record completed narration or draft an action for confirmation
-  p9->>p10: pending action
-  p3-->>p2: answer, artifacts and any draft action
-  p2->>p11: user confirms the draft
-  p11->>p9: execute the confirmed action
-  p9->>p12: for example, record an expense
+  p3->>p4: check limits, run the agent loop and store the turn
+  p4->>p5: store user and assistant messages with blocks
+  p4->>p6: resolve admin chat routes and pricing
+  p4->>p7: run shared ledger, recording, market, guide, memory and action tools
+  p3-->>p2: answer, structured blocks and any draft or receipt
 ```
 
 Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the view `flow_ai_chat`.
@@ -210,7 +187,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
 | `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 9 |
-| `ai-kernel` — AI Center kernel | Plans each AI Center turn without a model (intent, data needs, clarifying questions), packs the context, applies the capability registry and retrieval policy, words the answer with at most one model call, and logs traces. | 12 |
+| `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 10 |
 | `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 5 |
@@ -232,7 +209,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | `chat.getConversations` | query | `authedProcedure` | `chat_conversations` | — | `AICenter` |
 | `chat.getQuickActions` | query | `authedProcedure` | — | — | `AICenter` |
 | `chat.listMemories` | query | `authedProcedure` | `ai_memory_items` | — | `AICenter` |
-| `chat.sendMessage` | mutation | `aiProcedure` | `ai_pending_actions`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages`, `local_users`, `users` | `AICenter` |
+| `chat.sendMessage` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.undoReceipt` | mutation | `aiProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -254,22 +231,22 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_conversation_summaries` | F | `ai-memory`, `chat.clearConversation` | `ai-memory` |
 | `ai_memory_embeddings` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory` |
 | `ai_memory_items` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory`, `chat.listMemories` |
-| `ai_pending_actions` | D | `ai-actions`, `chat.clearConversation` | `ai-actions`, `chat.sendMessage` |
+| `ai_pending_actions` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
 | `ai_token_ledgers` | E | — | `adminAgent.stats`, `ai-agent` |
-| `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.sendMessage` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations`, `chat.sendMessage` |
-| `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation`, `chat.sendMessage` | `ai-agent`, `ai-memory`, `chat.getConversation`, `chat.sendMessage` |
+| `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations` |
+| `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation` | `ai-agent`, `ai-memory`, `chat.getConversation` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
 | `expenses` | B | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
-| `local_users` | A | `chat.sendMessage` | `ai-memory` |
+| `local_users` | A | — | `ai-memory` |
 | `monthly_behavior_snapshots` | C | — | `finance-semantic-layer` |
 | `pending_clarifications` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
 | `push_subscriptions` | A | — | `ai-agent` |
 | `user_budgets` | C | `ai-actions` | — |
-| `user_contacts` | A | — | `ai-kernel`, `finance-semantic-layer` |
+| `user_contacts` | A | — | `finance-semantic-layer` |
 | `user_profiles` | A | — | `finance-semantic-layer` |
 | `user_wallets` | A | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
-| `users` | A | `chat.sendMessage` | `ai-memory` |
+| `users` | A | — | `ai-memory` |
 | `whatsapp_contacts` | A | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 | `whatsapp_inbound` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 | `whatsapp_messages` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
@@ -299,7 +276,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>73 files and declarations</summary>
+<details><summary>62 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
 - `api/boot.ts#POST /api/chat/stream`
@@ -322,17 +299,6 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/agent/model.ts`
 - `api/services/agent/turn.ts`
 - `api/services/agent/types.ts`
-- `api/services/ai-kernel/agent-planner.ts`
-- `api/services/ai-kernel/ai-trace-logger.ts`
-- `api/services/ai-kernel/capability-registry.ts`
-- `api/services/ai-kernel/clarification-machine.ts`
-- `api/services/ai-kernel/context-packer.ts`
-- `api/services/ai-kernel/data-need-compiler.ts`
-- `api/services/ai-kernel/index.ts`
-- `api/services/ai-kernel/intent-router.ts`
-- `api/services/ai-kernel/recording-intent.ts`
-- `api/services/ai-kernel/response-normalizer.ts`
-- `api/services/ai-kernel/retrieval-policy.ts`
 - `api/services/ai-kernel/types.ts`
 - `api/services/ai-memory/call-brief.ts`
 - `api/services/ai-memory/caps.ts`

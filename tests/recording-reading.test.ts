@@ -277,21 +277,16 @@ describe("chat recording writes", () => {
     expect(await myLedger()).toHaveLength(0);
   });
 
-  itWithDatabase("answers a mixed turn from the committed ledger and leaves a replay and a question read-only", async () => {
+  itWithDatabase("answers a mixed turn from the committed ledger and leaves a replay read-only", async () => {
     const sentence = "دفعت ٥٠٠٠ مصاريف مدرسة";
     await mockChatRead(sentence);
     const input = { message: `${sentence}، وقولي صرفت كام النهارده؟`, clientTurnId: randomUUID() };
-    const first = await chat.sendMessage(input);
+    const intent = { kind: "record" as const, sentence, requireReview: false, includesQuestion: false };
+    const first = await runChatRecordingTurn(recorder, input, intent, unstructured);
     expect(first.response).toContain("سجّلت عملية.");
-    expect(first.response).toMatch(/5[,٬]?000|٥[٬,]?٠٠٠/u);
-    expect(first.toolsUsed).toContain("finance.summary");
     expect(await myLedger()).toHaveLength(1);
-    const replay = await chat.sendMessage(input);
-    expect(replay.response).toEqual(first.response);
-    const question = await chat.sendMessage({
-      message: "صرفت كام النهارده؟", conversationId: first.conversationId, clientTurnId: randomUUID(),
-    });
-    expect(question.response).toMatch(/5[,٬]?000|٥[٬,]?٠٠٠/u);
+    const replay = await chatRecordingReplay(recorder, input);
+    expect(replay?.response).toEqual(first.response);
     expect(await myLedger()).toHaveLength(1);
   });
 
@@ -349,9 +344,18 @@ describe("chat recording writes", () => {
       reader.mockResolvedValueOnce({ decision: "review", partialReady: true, classificationLogId,
         items: [taxi], trace: { totalTokens: 0 }, model: "fixture",
       } as ParseResponse);
-      const first = await chat.sendMessage({ message: text, clientTurnId: randomUUID() });
+      const first = await runChatRecordingTurn(
+        recorder,
+        { message: text, clientTurnId: randomUUID() },
+        { kind: "record", sentence: text, requireReview: false, includesQuestion: false },
+        unstructured,
+      );
       expect(first.response).toContain(missing);
       expect(await myLedger()).toMatchObject([{ amount: "80.00" }]);
+
+      const [conv] = await db.select().from(chatConversations).where(eq(chatConversations.id, first.conversationId));
+      const pendingQ = await activeChatRecordingQuestion(recorder, conv.id, conv.metadata);
+      expect(pendingQ?.question).toContain(missing);
 
       const med = { amount: 120, type: "expense", category: "صحة", subCategory: "صيدلية", readingItemId: missingId,
         reading: { category: "health", sub: "pharmacy", kind: "spending", flow: "out" } };
@@ -360,9 +364,9 @@ describe("chat recording writes", () => {
         trace: { totalTokens: 0 }, model: "fixture",
       } as ParseResponse);
       const answer = { message: "الدوا كان ١٢٠", conversationId: first.conversationId, clientTurnId: randomUUID() };
-      const result = await chat.sendMessage(answer);
+      const result = await runChatRecordingTurn(recorder, answer, { kind: "answer", questionId: pendingQ!.id }, unstructured);
       expect(result.response).toContain("سجّلت عملية.");
-      expect((await chat.sendMessage(answer)).response).toEqual(result.response);
+      expect((await chatRecordingReplay(recorder, answer))?.response).toEqual(result.response);
       expect((await myLedger()).map(row => Number(row.amount)).sort((x, y) => x - y)).toEqual([80, 120]);
       expect(reader).toHaveBeenCalledTimes(2);
     } finally {

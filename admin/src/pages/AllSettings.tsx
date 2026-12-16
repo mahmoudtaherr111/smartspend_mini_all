@@ -11,7 +11,7 @@ import { LoadError, Loading, PageHeader } from "../ui/states";
 /** What a setting is, for the ones no other page explains. Every other setting shows its key and the page that edits it. */
 export const LABELS: Record<string, { label: string; hint?: string }> = {
   usd_to_egp_rate: { label: "سعر الدولار بالجنيه", hint: "عمود الجنيه في تكلفة الذكاء الاصطناعي بيتحسب بيه." },
-  chatbot_max_history: { label: "رسايل المحادثة اللي الشات بيفتكرها", hint: "آخر كام رسالة بتتبعت للموديل مع كل سؤال." },
+  agent_history_turns: { label: "أدوار المحادثة اللي المساعد بيفتكرها", hint: "آخر كام دور بيتبعت للموديل مع كل سؤال." },
   ai_kernel_enabled: { label: "محرك الفهم المحلي في الشات", hint: "بيجاوب أسئلة الأرقام والذاكرة من غير استهلاك موديل." },
   chatbot_api_key: { label: "الشات الاحتياطي: المفتاح", hint: "بيتجرب بعد موديلات الشات في «إعداد الذكاء»." },
   chatbot_base_url: { label: "الشات الاحتياطي: عنوان الخدمة" },

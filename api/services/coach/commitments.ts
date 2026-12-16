@@ -58,7 +58,7 @@ import {
 import { logoOf } from "../../lib/capture/brand-logos";
 import { commitmentBrand } from "./commitment-brand";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
-import { isPaidCommitmentNarration } from "../ai-kernel/recording-intent";
+import { isPaidCommitmentNarration } from "./recording-narration";
 import { numberMentions } from "../../lib/understanding/numbers";
 import { addDays, isCalendarDay, occurrences, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 

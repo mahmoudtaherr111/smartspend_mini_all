@@ -111,7 +111,6 @@ flowchart LR
     tbl_whatsapp_inbound[("whatsapp_inbound")]
     tbl_whatsapp_messages[("whatsapp_messages")]
   end
-  ext_fireworks{{"Fireworks AI"}}
   ext_gemini{{"Google Gemini API"}}
   ext_google_oauth{{"Google OAuth 2.0"}}
   ext_groq{{"Groq"}}
@@ -154,7 +153,6 @@ flowchart LR
   mod_api_core -.-> tbl_users
   mod_api_core ==> tbl_auth_challenges
   mod_api_core ==> tbl_classification_logs
-  mod_api_routers --> ext_fireworks
   mod_api_routers --> ext_gemini
   mod_api_routers --> ext_google_oauth
   mod_api_routers --> ext_groq
@@ -353,7 +351,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_memory_embeddings` | F | `api-routers` | — |
 | `ai_memory_items` | F | `api-routers` | `api-routers` |
 | `ai_models` | A | `api-routers` | `api-routers` |
-| `ai_pending_actions` | D | `api-routers`, `jobs` | `api-routers` |
+| `ai_pending_actions` | D | `api-routers`, `jobs` | — |
 | `ai_providers` | A | `api-routers` | `api-routers`, `platform` |
 | `ai_summaries` | C | `api-routers` | `api-routers` |
 | `ai_token_ledgers` | E | `jobs` | `api-routers`, `jobs` |
@@ -424,7 +422,6 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | System | Kind | Modules |
 | --- | --- | --- |
-| Fireworks AI | ai-provider | `api-routers` |
 | Google Gemini API | ai-provider | `api-routers` |
 | Google OAuth 2.0 | identity | `api-routers` |
 | Groq | ai-provider | `api-routers` |
@@ -454,7 +451,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `DATABASE_URL` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
-| `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/chat-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
+| `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
 | `GEMINI_MODEL_FREE` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_MODEL_PRO` | yes | `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/goals-router.ts`, `api/image-router.ts` |
 | `GEMINI_MODEL_REPORTS` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |

@@ -188,7 +188,7 @@ views {
   }
 
   view module_ai_kernel of smartspend.api.modules.ai-kernel {
-    title 'Module · AI Center kernel'
+    title 'Module · Shared AI fact & artifact types'
     include *
   }
 

@@ -39,7 +39,6 @@ import { actOnDraft, openConversation, runChatTurn, undoReceipt, type ChatTurnRe
 
 const log = createLogger("agent-whatsapp");
 
-type Inbound = Extract<WebhookEvent, { kind: "inbound" }>;
 type Row = typeof whatsappInbound.$inferSelect;
 type Owner = { userId: number; userType: "oauth" | "local" };
 

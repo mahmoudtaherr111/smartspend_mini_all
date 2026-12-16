@@ -23,7 +23,7 @@ describe("system settings registry", () => {
       "chatbot_api_key",
       "chatbot_base_url",
       "chatbot_model",
-      "chatbot_max_history",
+      "agent_history_turns",
     ]) {
       expect(SETTING_KEYS.has(key), `${key} must be saveable`).toBe(true);
     }
@@ -82,9 +82,9 @@ describe("system settings registry", () => {
     expect(defaults.ai_model_free.length).toBeGreaterThan(0);
   });
 
-  it("defaults to review and hides the retired classifier controls", () => {
+  it("defaults to auto-save with review threshold and hides the retired classifier controls", () => {
     const d = settingDefaults();
-    expect(d.understanding_auto_save).toBe("false");
+    expect(d.understanding_auto_save).toBe("true");
     expect(d.understanding_review_amount).toBe("5000");
     expect(d).not.toHaveProperty("recording_engine");
     expect(d).not.toHaveProperty("parser_auto_save_threshold");
