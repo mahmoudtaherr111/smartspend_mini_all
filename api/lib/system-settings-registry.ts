@@ -307,6 +307,10 @@ export const SETTINGS: SettingDef[] = [
   { key: "agent_gemini_model", default: "" },
   // Minutes a receipt's undo works without a confirmation phrase.
   { key: "agent_undo_minutes", default: "10" },
+  // How deep the assistant's analysis may go per plan ("" = low for Free, medium for the others; off, low, medium, high).
+  { key: "agent_analysis_level_free", default: "" },
+  { key: "agent_analysis_level_pro", default: "" },
+  { key: "agent_analysis_level_ultra", default: "" },
 
   // ── Embeddings (api/lib/embedding-provider.ts): the admin's providers for "embedding" first, then Google ──
   // Memory search by meaning; "false" leaves it to word matching.
@@ -405,6 +409,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "whatsapp_report_hour", default: "10" },
   { key: "whatsapp_report_max_per_run", default: "200" },
   { key: "whatsapp_yearly_report_enabled", default: "true" },
+  // What Meta charges per message by category, in US dollars (Egypt's rate card when left empty), for the console's costs.
+  { key: "whatsapp_rate_usd_marketing", default: "" },
+  { key: "whatsapp_rate_usd_utility", default: "" },
+  { key: "whatsapp_rate_usd_authentication", default: "" },
+  { key: "whatsapp_rate_usd_service", default: "" },
   // Native mobile store billing switches (Google Play on Android, App Store on iOS).
   { key: "store_google_play_enabled", default: "true" },
   { key: "store_app_store_enabled", default: "true" },

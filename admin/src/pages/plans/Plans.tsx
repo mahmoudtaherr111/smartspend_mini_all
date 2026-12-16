@@ -7,6 +7,7 @@ import { PlanMatrix, type Row } from "./PlanMatrix";
 import { RecordingReach } from "./RecordingReach";
 import { MarketData } from "./MarketData";
 import { VoiceCall } from "./VoiceCall";
+import { AgentChat } from "./AgentChat";
 
 const ALL_ON = { free: true, pro: true, ultra: true };
 
@@ -73,6 +74,7 @@ const TABS = [
   { id: "features", label: "المميزات" },
   { id: "limits", label: "الحدود" },
   { id: "voice", label: "المكالمة الصوتية" },
+  { id: "agent", label: "المساعد والواتساب" },
   { id: "market", label: "السوق" },
 ] as const;
 
@@ -108,6 +110,7 @@ export function Plans() {
               </>
             )}
             {open === "voice" && <VoiceCall {...props} />}
+            {open === "agent" && <AgentChat {...props} />}
             {open === "market" && <MarketData {...props} />}
           </div>
         )}

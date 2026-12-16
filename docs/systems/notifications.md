@@ -164,7 +164,8 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   ✅ on the person's last message and a push (`expense_receipt`, opens the conversation) when the account has a push
   subscription and `whatsapp_ack_mode` is not `text`; otherwise one message, after `whatsapp_typing_*` by its length,
   with confirm and cancel buttons for a waiting draft or an undo button for a recording. Each reply and reaction is a
-  `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`.
+  `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`. A receipt
+  push (`expense_receipt`) carries an Android tag and an iOS collapse id, so each one replaces the one before it.
 - **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether
   the business number is set), `whatsapp.setConsents` (reports, reminders, marketing, with when and where).
 

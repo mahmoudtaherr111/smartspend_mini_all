@@ -329,6 +329,22 @@ model {
         }
       }
     }
+    adminAgent = router 'adminAgent' {
+      description 'api/admin-agent-router.ts — 1 procedures.'
+      metadata {
+        file 'api/admin-agent-router.ts'
+      }
+      stats = procedure 'adminAgent.stats' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-agent-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+    }
     adminConsole = router 'adminConsole' {
       description 'api/admin-console-router.ts — 18 procedures.'
       metadata {

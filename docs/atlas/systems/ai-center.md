@@ -19,6 +19,7 @@ flowchart LR
     http__api_chat["POST /api/chat/stream"]
     job_memory_consolidation["Job · memory-consolidation"]
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
+    router_adminAgent["adminAgent API · 1 procedure"]
     router_chat["chat API · 13 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -142,6 +143,11 @@ flowchart LR
   mod_web_ai --> sys_insights
   mod_web_ai --> sys_web_app
   page_AICenter --> router_chat
+  router_adminAgent --> sys_platform
+  router_adminAgent -.-> tbl_ai_token_ledgers
+  router_adminAgent -.-> tbl_whatsapp_contacts
+  router_adminAgent -.-> tbl_whatsapp_inbound
+  router_adminAgent -.-> tbl_whatsapp_messages
   router_chat --> mod_ai_actions
   router_chat --> mod_ai_agent
   router_chat --> mod_ai_kernel
@@ -214,6 +220,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
+| `adminAgent.stats` | query | `adminProcedure` | `ai_token_ledgers`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | — |
 | `chat.agentInfo` | query | `authedProcedure` | — | — | — |
 | `chat.cancelAction` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.clearAllMemories` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
@@ -248,7 +255,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_memory_embeddings` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory` |
 | `ai_memory_items` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory`, `chat.listMemories` |
 | `ai_pending_actions` | D | `ai-actions`, `chat.clearConversation` | `ai-actions`, `chat.sendMessage` |
-| `ai_token_ledgers` | E | — | `ai-agent` |
+| `ai_token_ledgers` | E | — | `adminAgent.stats`, `ai-agent` |
 | `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.sendMessage` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations`, `chat.sendMessage` |
 | `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation`, `chat.sendMessage` | `ai-agent`, `ai-memory`, `chat.getConversation`, `chat.sendMessage` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
@@ -263,9 +270,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_profiles` | A | — | `finance-semantic-layer` |
 | `user_wallets` | A | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `users` | A | `chat.sendMessage` | `ai-memory` |
-| `whatsapp_contacts` | A | `ai-agent` | `ai-agent` |
-| `whatsapp_inbound` | E | `ai-agent` | `ai-agent` |
-| `whatsapp_messages` | E | `ai-agent` | — |
+| `whatsapp_contacts` | A | `ai-agent` | `adminAgent.stats`, `ai-agent` |
+| `whatsapp_inbound` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
+| `whatsapp_messages` | E | `ai-agent` | `adminAgent.stats` |
 
 ## Outside systems
 
@@ -292,8 +299,9 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>72 files and declarations</summary>
+<details><summary>73 files and declarations</summary>
 
+- `api/admin-agent-router.ts`
 - `api/boot.ts#POST /api/chat/stream`
 - `api/boot.ts#job:memory-consolidation`
 - `api/boot.ts#job:memory-embedding-backfill`

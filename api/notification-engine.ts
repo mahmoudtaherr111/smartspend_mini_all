@@ -100,6 +100,8 @@ export function fcmMessage(token: string, item: PushContent) {
       collapseKey: config.collapseId,
       notification: {
         channelId: config.channelId,
+        // A receipt of what the assistant recorded replaces the one before it, so a busy day is one notification.
+        ...(item.type.startsWith("expense_receipt") ? { tag: config.collapseId } : {}),
         icon: "ic_stat_notification",
         color: "#00D09E",
         sound: "default",

@@ -46,6 +46,12 @@ wallet changes and unsettled recordings wait for confirmation.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
   [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
   the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`).
+- **The console.** «الباقات والحدود» › «المساعد والواتساب» (`admin/src/pages/plans/AgentChat.tsx`) switches
+  `chat_engine`, sets the limits per plan, the loop, WhatsApp's acknowledgement and pace and the reports, and shows
+  what the assistant cost from `adminAgent.stats` (`api/admin-agent-router.ts`): model cost per channel from the AI
+  ledger with the cached share, WhatsApp messages sent per purpose with what Meta billed (priced at
+  `whatsapp_rate_usd_<category>`, Egypt's rate card when empty), messages received by kind and outcome, links and
+  report consents. Counts and money only.
 - **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks); the
   conversation keeps `metadata.agentState` (ledger, drafts, open question, route) for the next turn; memory is written
   as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the channel.

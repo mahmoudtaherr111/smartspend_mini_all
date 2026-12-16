@@ -79,6 +79,7 @@
     },
     "ai-center": {
       "files": {
+        "api/admin-agent-router.ts": "a161d0d07da4",
         "api/boot.ts#POST /api/chat/stream": "752e5f79a37a",
         "api/boot.ts#job:memory-consolidation": "a61b1a72fd4f",
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
@@ -152,9 +153,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-16 664b19d8",
-      "arabic": "58d3cad0d779",
-      "arabicChecked": "2026-12-16 664b19d8"
+      "checked": "2026-12-16 7412559a",
+      "arabic": "83f4bda982fb",
+      "arabicChecked": "2026-12-16 7412559a"
     },
     "ai-platform": {
       "files": {
@@ -500,7 +501,7 @@
         "api/lib/whatsapp/outbox.ts": "bda728c8445c",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "3a30f159d1dc",
-        "api/notification-engine.ts": "14f6c183dda4",
+        "api/notification-engine.ts": "46dd2e09d75c",
         "api/profile-router.ts#profile.getInAppNotifications": "ec3a5b1b2e19",
         "api/profile-router.ts#profile.markAllInAppNotificationsRead": "6a3d324697cb",
         "api/profile-router.ts#profile.markInAppNotificationRead": "3ece83e41efc",
@@ -510,9 +511,9 @@
         "api/whatsapp-router.ts": "21b19d90203a",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-16 f313e4fc",
-      "arabic": "3ddd8f0738d9",
-      "arabicChecked": "2026-12-16 f313e4fc"
+      "checked": "2026-12-16 7412559a",
+      "arabic": "05b3c18a65dd",
+      "arabicChecked": "2026-12-16 7412559a"
     },
     "platform": {
       "files": {
@@ -538,11 +539,11 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "f636a3850d90",
+        "api/lib/system-settings-registry.ts": "78128a2c181f",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "d02484284da5",
         "api/queries/connection.ts": "58a85b81ca53",
-        "api/router.ts": "6db29511b4a6",
+        "api/router.ts": "d963badb0409",
         "api/server.ts#rest-of-file": "b5196d206c34",
         "api/services/admin-alerts.ts": "9cd1598b531f",
         "api/services/job-runs.ts": "3c081129871f",
@@ -577,9 +578,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-16 f313e4fc",
+      "checked": "2026-12-16 7412559a",
       "arabic": "59dbb066c431",
-      "arabicChecked": "2026-12-16 f313e4fc"
+      "arabicChecked": "2026-12-16 7412559a"
     },
     "voice-calls": {
       "files": {

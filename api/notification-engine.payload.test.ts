@@ -41,3 +41,11 @@ describe("what a push looks like on the phone", () => {
     });
   });
 });
+
+describe("a receipt of what the assistant recorded", () => {
+  it("replaces the receipt before it on Android and iOS", () => {
+    const message = fcmMessage("token", { title: "اتسجل من الواتساب ✅", body: "120 جنيه مواصلات", actionUrl: "/ai?conversation=5", type: "expense_receipt", lang: "ar" });
+    expect(message.android.notification).toMatchObject({ tag: "budget_expense_receipt" });
+    expect(message.apns.headers["apns-collapse-id"]).toBe("budget_expense_receipt");
+  });
+});

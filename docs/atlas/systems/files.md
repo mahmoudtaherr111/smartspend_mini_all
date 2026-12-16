@@ -8,6 +8,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 
 | File | Systems |
 | --- | --- |
+| `api/admin-agent-router.ts` | [ai-center](ai-center.md) |
 | `api/admin-console-router.ts` | [admin](admin.md) |
 | `api/admin-router.ts` | [admin](admin.md) |
 | `api/admin-whatsapp-router.ts` | [notifications](notifications.md) |

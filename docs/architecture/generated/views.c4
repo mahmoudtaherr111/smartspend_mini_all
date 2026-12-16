@@ -7,6 +7,11 @@ views {
     include *
   }
 
+  view router_adminAgent of smartspend.api.trpc.adminAgent {
+    title 'tRPC router · adminAgent'
+    include *
+  }
+
   view router_adminConsole of smartspend.api.trpc.adminConsole {
     title 'tRPC router · adminConsole'
     include *

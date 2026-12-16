@@ -181,6 +181,7 @@ flowchart LR
   mod_api_routers -.-> tbl_sessions
   mod_api_routers -.-> tbl_store_events
   mod_api_routers -.-> tbl_voice_calls
+  mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
   mod_api_routers ==> tbl_ad_impressions
   mod_api_routers ==> tbl_ads
@@ -309,7 +310,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 5 |
-| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 31 |
+| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 32 |
 | `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 19 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 5 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
@@ -416,7 +417,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
-| `whatsapp_inbound` | E | `jobs` | — |
+| `whatsapp_inbound` | E | `jobs` | `api-routers` |
 | `whatsapp_messages` | E | `api-routers`, `jobs` | `api-routers`, `jobs` |
 
 ## Outside systems
