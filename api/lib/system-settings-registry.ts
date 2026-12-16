@@ -299,6 +299,14 @@ export const SETTINGS: SettingDef[] = [
   { key: "chatbot_model", default: "" },
   { key: "chatbot_max_history", default: "10" },
   { key: "ai_kernel_enabled", default: "true" },
+  // The chat's engine: "kernel" (the keyword planner, until the agent passes its evaluation) or "agent" (decision 0077).
+  { key: "chat_engine", default: "kernel" },
+  // The agent (chat and WhatsApp): model steps per turn, turns of history it rereads, Gemini model when no route is set.
+  { key: "agent_max_steps", default: "6" },
+  { key: "agent_history_turns", default: "8" },
+  { key: "agent_gemini_model", default: "" },
+  // Minutes a receipt's undo works without a confirmation phrase.
+  { key: "agent_undo_minutes", default: "10" },
 
   // ── Embeddings (api/lib/embedding-provider.ts): the admin's providers for "embedding" first, then Google ──
   // Memory search by meaning; "false" leaves it to word matching.

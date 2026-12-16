@@ -233,7 +233,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '18'
+        files '19'
         paths 'contracts/**'
       }
     }

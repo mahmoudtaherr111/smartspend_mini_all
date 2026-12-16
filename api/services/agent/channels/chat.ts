@@ -1,0 +1,445 @@
+/**
+ * The app's chat on the agent (decision 0077): limits, the conversation, one turn at a time per user, the turn itself,
+ * what is stored, memory and cost. `chat.sendMessage` and the streaming route (`POST /api/chat/stream`) both run here;
+ * WhatsApp runs the same turn from its own channel.
+ */
+import { TRPCError } from "@trpc/server";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import type { AgentBlock, AgentMessagePayload } from "../../../../contracts/agent-blocks";
+import { AGENT_BLOCKS_VERSION } from "../../../../contracts/agent-blocks";
+import { planNumber } from "../../../../contracts/plan-features";
+import { aiTokenLedgers, chatConversations, chatMessages } from "../../../../db/schema";
+import { assertAiBudget, estimateTokensFromText, trackAiTokens } from "../../../lib/ai-usage-policy";
+import { businessDateKey, businessDayRange } from "../../../lib/app-time";
+import { assertAiSwitchOn } from "../../../lib/feature-switches";
+import { createLogger } from "../../../lib/log";
+import { stateClaim, stateDel, stateGet, stateSet } from "../../../lib/redis-client";
+import { getSystemSettings } from "../../../lib/settings-cache";
+import { db } from "../../../queries/connection";
+import { hasSemanticMemoryCandidate, writeConversationMemory, type MemoryMessage } from "../../ai-memory";
+import { DraftBook } from "../../voice/brain/drafts";
+import { FactLedger } from "../../voice/brain/facts";
+import { executeDraft, dropRuntimeAction } from "../../voice/brain/tools/record";
+import type { ToolContext } from "../../voice/brain/tools/types";
+import { agentApp } from "../app";
+import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
+import type { AgentChannel, AgentEventSink } from "../types";
+
+const log = createLogger("agent-chat");
+
+export interface ChatUser {
+  id: number;
+  type: "oauth" | "local";
+  plan: string;
+  role: string;
+}
+
+export interface ChatTurnRequest {
+  user: ChatUser;
+  channel: AgentChannel;
+  message: string;
+  conversationId?: number;
+  clientTurnId?: string;
+  signal: AbortSignal;
+  sink: AgentEventSink;
+}
+
+export interface ChatTurnResponse {
+  conversationId: number;
+  messageId: number;
+  response: string;
+  payload: AgentMessagePayload;
+  tokensUsed: number;
+  model: string;
+  toolsUsed: string[];
+  recordedExpenseIds: number[];
+  ledgerChanged: boolean;
+}
+
+const TURN_LOCK_SECONDS = 90;
+const REPLAY_SECONDS = 24 * 3600;
+
+function turnLockKey(user: ChatUser): string {
+  return `agent:turn:${user.type}:${user.id}`;
+}
+
+function replayKey(user: ChatUser, clientTurnId: string): string {
+  return `agent:replay:${user.type}:${user.id}:${clientTurnId}`;
+}
+
+/** Waits for the user's previous turn on any channel to end, briefly; two turns never run on one ledger at once. */
+async function takeTurnLock(user: ChatUser, signal: AbortSignal): Promise<boolean> {
+  const key = turnLockKey(user);
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    if (await stateClaim(key, TURN_LOCK_SECONDS)) return true;
+    if (signal.aborted) return false;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return false;
+}
+
+async function todayMessageCount(user: ChatUser): Promise<number> {
+  const today = businessDayRange();
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(chatMessages)
+    .innerJoin(chatConversations, eq(chatMessages.conversationId, chatConversations.id))
+    .where(
+      and(
+        eq(chatConversations.userId, user.id),
+        eq(chatConversations.userType, user.type),
+        eq(chatMessages.role, "user"),
+        gte(chatMessages.createdAt, today.start),
+        lt(chatMessages.createdAt, today.endExclusive),
+      ),
+    );
+  return Number(row?.count ?? 0);
+}
+
+/** What the assistant's model calls cost the user this Cairo month, in pounds (the AI ledger's own sum). */
+export async function agentSpendThisMonth(user: Pick<ChatUser, "id" | "type">, channels: AgentChannel[] = ["chat", "whatsapp"]): Promise<number> {
+  const [row] = await db
+    .select({ egp: sql<string>`COALESCE(SUM(${aiTokenLedgers.costEgp}), 0)` })
+    .from(aiTokenLedgers)
+    .where(
+      and(
+        eq(aiTokenLedgers.userId, user.id),
+        eq(aiTokenLedgers.userType, user.type),
+        eq(aiTokenLedgers.billingPeriod, businessDateKey(new Date()).slice(0, 7)),
+        inArray(aiTokenLedgers.channel, channels),
+      ),
+    );
+  return Number(row?.egp ?? 0);
+}
+
+/** The plan's limits on the assistant, refused in the user's words before anything is paid for. */
+export async function assertAgentAllowed(user: ChatUser, message: string): Promise<Record<string, string>> {
+  const settings = await getSystemSettings();
+  const plan = user.plan || "free";
+  if (settings[`chatbot_enabled_${plan}`] === "false") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "المساعد مش متاح في باقتك الحالية." });
+  }
+  await assertAiSwitchOn("chat", settings);
+  const daily = planNumber(settings, plan, "chatbot_daily_limit");
+  if (daily > 0 && (await todayMessageCount(user)) >= daily) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: `وصلت حد النهارده (${daily} رسالة). نكمل بكره، أو تقدر ترقّي باقتك.`,
+      cause: { isDailyLimit: true },
+    });
+  }
+  const budget = planNumber(settings, plan, "agent_monthly_budget_egp");
+  if (budget > 0 && (await agentSpendThisMonth(user)) >= budget) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "استخدمت كل رصيد المساعد للشهر ده. هيرجع أول الشهر الجاي، أو تقدر ترقّي باقتك.",
+      cause: { isMonthlyBudget: true },
+    });
+  }
+  await assertAiBudget({ id: user.id, type: user.type, plan }, "parse", estimateTokensFromText(message), settings, { switchName: "chat" });
+  return settings;
+}
+
+type ConversationRow = { id: number; metadata: unknown; messageCount: number };
+
+async function ownedConversation(user: ChatUser, conversationId: number): Promise<ConversationRow> {
+  const [row] = await db
+    .select({ id: chatConversations.id, metadata: chatConversations.metadata, messageCount: chatConversations.messageCount })
+    .from(chatConversations)
+    .where(and(eq(chatConversations.id, conversationId), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)))
+    .limit(1);
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "المحادثة مش موجودة." });
+  return { id: row.id, metadata: row.metadata, messageCount: Number(row.messageCount ?? 0) };
+}
+
+export async function openConversation(user: ChatUser, title: string, channel: AgentChannel): Promise<ConversationRow> {
+  const [inserted] = await db.insert(chatConversations).values({
+    userId: user.id,
+    userType: user.type,
+    title: title.slice(0, 100),
+    messageCount: 0,
+    totalTokens: 0,
+    lastMessageAt: new Date(),
+    metadata: { channel },
+  });
+  const id = Number((inserted as { insertId?: number }).insertId);
+  if (!Number.isInteger(id) || id <= 0) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نفتح محادثة جديدة. جرّب تاني." });
+  return { id, metadata: { channel }, messageCount: 0 };
+}
+
+function agentStateOf(metadata: unknown): AgentState | null {
+  const state = (metadata as { agentState?: AgentState } | null)?.agentState;
+  return state && typeof state === "object" ? state : null;
+}
+
+export async function saveAgentState(user: ChatUser, conversationId: number, state: AgentState): Promise<void> {
+  await db
+    .update(chatConversations)
+    .set({ metadata: sql`JSON_SET(COALESCE(${chatConversations.metadata}, JSON_OBJECT()), '$.agentState', CAST(${JSON.stringify(state)} AS JSON))` })
+    .where(and(eq(chatConversations.id, conversationId), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
+}
+
+async function recentTurns(conversationId: number, turns: number): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
+  const rows = await db
+    .select({ role: chatMessages.role, content: chatMessages.content })
+    .from(chatMessages)
+    .where(eq(chatMessages.conversationId, conversationId))
+    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
+    .limit(Math.max(2, turns * 2));
+  return rows
+    .reverse()
+    .filter((row) => row.role === "user" || row.role === "assistant")
+    .map((row) => ({ role: row.role as "user" | "assistant", content: String(row.content ?? "").slice(0, 1_500) }));
+}
+
+function analysisFor(settings: Record<string, string>, plan: string): { maxLevel: "off" | "low" | "medium" | "high"; perCall: number } {
+  const raw = settings[`agent_analysis_level_${plan}`] || (plan === "free" ? "low" : "medium");
+  const maxLevel = (["off", "low", "medium", "high"].includes(raw) ? raw : "medium") as "off" | "low" | "medium" | "high";
+  return { maxLevel, perCall: 1 };
+}
+
+function maxOutputFor(settings: Record<string, string>, plan: string): number {
+  return Math.min(Math.max(planNumber(settings, plan, "chatbot_max_tokens"), 200), 1_200);
+}
+
+/** A turn's result, kept a day so a retried send (lost response) gets the same answer, never a second turn. */
+async function replayed(user: ChatUser, clientTurnId: string | undefined): Promise<ChatTurnResponse | null> {
+  if (!clientTurnId) return null;
+  const stored = await stateGet(replayKey(user, clientTurnId));
+  if (!stored) return null;
+  if (stored === "running") throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على الرسالة دي. ثواني." });
+  try {
+    return JSON.parse(stored) as ChatTurnResponse;
+  } catch {
+    return null;
+  }
+}
+
+/** One message from the user, answered by the agent. */
+export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnResponse> {
+  const { user } = request;
+  const message = request.message.trim();
+  if (!message) throw new TRPCError({ code: "BAD_REQUEST", message: "اكتب رسالتك الأول." });
+  const prior = await replayed(user, request.clientTurnId);
+  if (prior) return prior;
+
+  const settings = await assertAgentAllowed(user, message);
+  if (request.clientTurnId && !(await stateClaim(replayKey(user, request.clientTurnId), REPLAY_SECONDS))) {
+    const again = await replayed(user, request.clientTurnId);
+    if (again) return again;
+    throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على الرسالة دي. ثواني." });
+  }
+  if (request.clientTurnId) await stateSet(replayKey(user, request.clientTurnId), REPLAY_SECONDS, "running");
+
+  if (!(await takeTurnLock(user, request.signal))) {
+    if (request.clientTurnId) await stateDel(replayKey(user, request.clientTurnId));
+    throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على رسالتك اللي قبلها. ثواني وابعت تاني." });
+  }
+  try {
+    const conversation = request.conversationId
+      ? await ownedConversation(user, request.conversationId)
+      : await openConversation(user, message, request.channel);
+    const historyTurns = Math.min(Math.max(Number.parseInt(settings.agent_history_turns || "8", 10) || 8, 1), 20);
+    const history = await recentTurns(conversation.id, historyTurns);
+
+    await db.insert(chatMessages).values({ conversationId: conversation.id, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
+
+    let result: AgentTurnResult;
+    try {
+      result = await runAgentTurn({
+        user,
+        channel: request.channel,
+        conversationId: conversation.id,
+        message,
+        history,
+        summary: (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null,
+        state: agentStateOf(conversation.metadata),
+        signal: request.signal,
+        sink: request.sink,
+        maxSteps: Math.min(Math.max(Number.parseInt(settings.agent_max_steps || "6", 10) || 6, 2), 10),
+        maxOutputTokens: maxOutputFor(settings, user.plan || "free"),
+        analysis: analysisFor(settings, user.plan || "free"),
+      });
+    } catch (error) {
+      log.warn({ err: error, event: "agent.turn_failed" }, "An agent turn failed");
+      const apology = "حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.";
+      request.sink({ type: "delta", text: apology });
+      result = {
+        text: apology,
+        blocks: [],
+        state: agentStateOf(conversation.metadata) ?? {},
+        usage: { steps: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, toolCostUsd: 0 },
+        guard: { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0 },
+        toolsUsed: [],
+        recordedExpenseIds: [],
+        ledgerChanged: false,
+      };
+    }
+
+    const payload: AgentMessagePayload = {
+      version: AGENT_BLOCKS_VERSION,
+      blocks: result.blocks,
+      ...(result.recordedExpenseIds.length ? { recordedExpenseIds: result.recordedExpenseIds } : {}),
+      ...(result.ledgerChanged ? { ledgerChanged: true } : {}),
+    };
+    const tokens = result.usage.promptTokens + result.usage.outputTokens;
+    const model = result.usage.model ?? "agent";
+    const [inserted] = await db.insert(chatMessages).values({
+      conversationId: conversation.id,
+      role: "assistant",
+      content: result.text,
+      tokensUsed: tokens,
+      model,
+      toolCalls: result.toolsUsed.length ? result.toolsUsed : null,
+      toolResults: { agent: payload },
+      createdAt: new Date(),
+    });
+    const messageId = Number((inserted as { insertId?: number }).insertId);
+    await db
+      .update(chatConversations)
+      .set({
+        messageCount: sql`message_count + 2`,
+        totalTokens: sql`total_tokens + ${tokens}`,
+        lastMessageAt: new Date(),
+        metadata: sql`JSON_SET(COALESCE(${chatConversations.metadata}, JSON_OBJECT()), '$.agentState', CAST(${JSON.stringify(result.state)} AS JSON))`,
+      })
+      .where(and(eq(chatConversations.id, conversation.id), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
+
+    if (tokens > 0) await trackAiTokens({ id: user.id, type: user.type }, tokens, "parse", model).catch(() => undefined);
+
+    const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
+    const memoryWrite = writeConversationMemory({
+      userId: user.id,
+      userType: user.type,
+      conversationId: conversation.id,
+      source: "chat",
+      messages: memoryMessages,
+    }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
+    if (hasSemanticMemoryCandidate(memoryMessages)) await memoryWrite;
+
+    const response: ChatTurnResponse = {
+      conversationId: conversation.id,
+      messageId,
+      response: result.text,
+      payload,
+      tokensUsed: tokens,
+      model,
+      toolsUsed: result.toolsUsed,
+      recordedExpenseIds: result.recordedExpenseIds,
+      ledgerChanged: result.ledgerChanged,
+    };
+    if (request.clientTurnId) await stateSet(replayKey(user, request.clientTurnId), REPLAY_SECONDS, JSON.stringify(response));
+    log.info(
+      {
+        event: "agent.turn",
+        channel: request.channel,
+        steps: result.usage.steps,
+        tools: result.toolsUsed.length,
+        cachedTokens: result.usage.cachedTokens,
+        promptTokens: result.usage.promptTokens,
+        blocked: result.guard.blockedSentences,
+      },
+      "An agent turn ended",
+    );
+    return response;
+  } catch (error) {
+    if (request.clientTurnId) await stateDel(replayKey(user, request.clientTurnId)).catch(() => undefined);
+    throw error;
+  } finally {
+    await stateDel(turnLockKey(user)).catch(() => undefined);
+  }
+}
+
+/**
+ * A tap on a draft card (confirm or cancel): the same gate as the call's (a tap is an explicit act), the write through
+ * the app's procedures, the card's new state stored back in its message.
+ */
+export async function actOnDraft(
+  user: ChatUser,
+  input: { conversationId: number; draftId: string; action: "confirm" | "cancel"; channel?: AgentChannel },
+): Promise<{ ok: boolean; message: string; block: AgentBlock | null; ledgerChanged: boolean; recordedExpenseIds: number[] }> {
+  const conversation = await ownedConversation(user, input.conversationId);
+  const state = agentStateOf(conversation.metadata) ?? {};
+  const drafts = new DraftBook(Date.now, 30 * 60_000);
+  const ledger = new FactLedger();
+  drafts.restore(state.drafts);
+  ledger.restore(state.ledger);
+  const draft = drafts.get(input.draftId);
+  if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "المسودة دي مش موجودة." });
+  const ctx: ToolContext = {
+    identity: { callId: `${input.channel ?? "chat"}:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role },
+    channel: input.channel ?? "chat",
+    ledger,
+    drafts,
+    app: agentApp(),
+    signal: new AbortController().signal,
+    now: () => new Date(),
+    openClarifications: [],
+    salaryDay: async () => undefined,
+  };
+  let ok = false;
+  let message: string;
+  if (input.action === "cancel") {
+    if (draft.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "المسودة دي اتقفلت خلاص." });
+    drafts.settle(draft.id, "cancelled");
+    await dropRuntimeAction(draft, ctx);
+    ok = true;
+    message = "اتلغت.";
+  } else {
+    const gate = drafts.gate(draft.id, true);
+    if (!gate.ok) {
+      message = gate.reason === "expired" ? "المسودة دي خلصت صلاحيتها. اطلبها تاني." : "المسودة دي اتقفلت خلاص.";
+    } else {
+      const result = await executeDraft(gate.draft, ctx);
+      ok = result.ok;
+      message = result.ok ? "اتعملت." : "ماتمتش. جرّب تاني.";
+    }
+  }
+  const settled = drafts.get(draft.id)!;
+  await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), ledger: ledger.snapshot() });
+  const block: AgentBlock = {
+    kind: "draft",
+    draftId: settled.id,
+    title: settled.title,
+    items: settled.lines,
+    ...(settled.total !== undefined ? { total: settled.total } : {}),
+    status: settled.status,
+    expiresAt: new Date(settled.expiresAt).toISOString(),
+    ...(settled.message ? { message: settled.message } : {}),
+  };
+  const recordedExpenseIds = settled.kind === "expenses" && settled.status === "executed" ? settled.resultIds ?? [] : [];
+  return { ok, message, block, ledgerChanged: ok && input.action === "confirm", recordedExpenseIds };
+}
+
+/** A receipt's undo: the expenses it recorded are deleted through the app's procedure, within the undo window. */
+export async function undoReceipt(
+  user: ChatUser,
+  input: { conversationId: number; expenseIds: number[] },
+): Promise<{ ok: boolean; deleted: number; message: string }> {
+  const conversation = await ownedConversation(user, input.conversationId);
+  const settings = await getSystemSettings();
+  const windowMs = Math.max(1, Number.parseInt(settings.agent_undo_minutes || "10", 10) || 10) * 60_000;
+  const state = agentStateOf(conversation.metadata) ?? {};
+  const drafts = new DraftBook(Date.now, 30 * 60_000);
+  drafts.restore(state.drafts);
+  const wanted = new Set(input.expenseIds);
+  const draft = drafts
+    .snapshot()
+    .drafts.find((entry) => entry.kind === "expenses" && entry.status === "executed" && (entry.resultIds ?? []).some((id) => wanted.has(id)));
+  if (!draft || !draft.resultIds?.length) throw new TRPCError({ code: "NOT_FOUND", message: "مش لاقي التسجيل ده في المحادثة." });
+  if (Date.now() - (draft.settledAt ?? 0) > windowMs) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
+  }
+  const identity = { callId: `chat:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role };
+  const { deleted } = await agentApp().deleteExpenses(identity, draft.resultIds);
+  if (deleted > 0) {
+    drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
+    await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot() });
+  }
+  return {
+    ok: deleted === draft.resultIds.length,
+    deleted,
+    message: deleted === draft.resultIds.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${draft.resultIds.length} بس.`,
+  };
+}

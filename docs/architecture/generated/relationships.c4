@@ -17,6 +17,7 @@ model {
   smartspend.api.http.get_sw_js -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_webhooks_whatsapp -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.http.post_chat_stream -[uses]-> smartspend.api.modules.api-core
   smartspend.api.http.post_webhooks_apple-asn -[uses]-> smartspend.api.modules.billing
   smartspend.api.http.post_webhooks_google-play -[uses]-> smartspend.api.modules.billing
   smartspend.api.http.post_webhooks_paymob -[uses]-> smartspend.api.modules.billing
@@ -1153,6 +1154,8 @@ model {
   smartspend.api.trpc.captureAdmin.syncSeed -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.timeline -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.captureAdmin.unknownSenders -[reads]-> smartspend.mysql.capture_signals
+  smartspend.api.trpc.chat.agentInfo -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.chat.agentInfo -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.chat.cancelAction -[uses]-> smartspend.api.modules.ai-actions
   smartspend.api.trpc.chat.clearAllMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.clearAllMemories -[uses]-> smartspend.api.modules.ai-memory
@@ -1174,6 +1177,7 @@ model {
   smartspend.api.trpc.chat.forgetMemory -[writes]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.getConversation -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.trpc.chat.getConversation -[reads]-> smartspend.mysql.chat_messages
+  smartspend.api.trpc.chat.getConversation -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.chat.getConversations -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.trpc.chat.listMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.listMemories -[uses]-> smartspend.api.modules.ai-memory

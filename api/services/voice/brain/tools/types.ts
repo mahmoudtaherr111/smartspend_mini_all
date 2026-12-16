@@ -147,6 +147,12 @@ export interface VoiceAppCalls {
 
 export interface ToolContext {
   identity: CallIdentity;
+  /**
+   * Where the assistant runs: the live call (absent, the default) or a text channel. Text channels save a clear
+   * recording at once (the reader's `auto_save`, the owner's decision for chat and WhatsApp), name figures by ref, and
+   * mark what they remember with their own source.
+   */
+  channel?: "voice" | "chat" | "whatsapp";
   ledger: FactLedger;
   drafts: DraftBook;
   app: VoiceAppCalls;

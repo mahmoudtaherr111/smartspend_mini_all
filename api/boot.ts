@@ -8,6 +8,8 @@ import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { createContext } from "./context";
+import { createVoiceAppCalls as createAppCallsForAgent } from "./services/voice/app-calls";
+import { registerAgentApp } from "./services/agent/app";
 import { env } from "./lib/env";
 import { createHmac, timingSafeEqual } from "crypto";
 import { hasValidSignature, parseWebhook, subscriptionChallenge } from "./lib/whatsapp/webhook";
@@ -60,6 +62,9 @@ function directPeerAddress(c: HonoContext): string | undefined {
 
 initErrorReporting();
 
+
+// The chat and WhatsApp assistant parses and writes through the app's own procedures, like the call.
+registerAgentApp(createAppCallsForAgent(appRouter));
 const paymobLog = createLogger("paymob-webhook");
 const whatsappWebhookLog = createLogger("whatsapp-webhook");
 const storeBillingLog = createLogger("store-billing");
@@ -557,6 +562,14 @@ app.use(
       createContext({ ...opts, directIp: directPeerAddress(c) }),
   }),
 );
+
+// ─── The chat's answers as they are written (server-sent events, decision 0077) ───
+app.post("/api/chat/stream", async (c) => {
+  const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
+  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: "سجّل دخولك الأول." } }, 401);
+  const { streamChatTurn } = await import("./services/agent/channels/chat-stream");
+  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null));
+});
 
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);

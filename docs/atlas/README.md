@@ -28,16 +28,16 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | Tables with relations | 76 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 30 |
-| tRPC procedures | 307 |
-| — queries | 126 |
-| — mutations | 181 |
+| tRPC procedures | 310 |
+| — queries | 127 |
+| — mutations | 183 |
 | Procedure builders | 15 |
-| HTTP routes (outside tRPC) | 14 |
+| HTTP routes (outside tRPC) | 15 |
 | WebSocket upgrade prefixes | 2 |
 | Scheduled jobs | 27 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 562 |
+| Runtime source files | 571 |
 | Clusters | 46 |
 | External systems in use | 21 |
 | Validated server env vars | 63 |
@@ -47,4 +47,12 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 Gaps the generator found between the code and the hand-maintained maps in `docs/architecture/`, or code patterns it cannot read.
 
-None.
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/app.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/channels/chat-stream.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/channels/chat.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/guard.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/instructions.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/model.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/turn.ts
+- Unclustered file — add a rule to docs/architecture/clusters.json: api/services/agent/types.ts
+- docs/architecture/systems.json: the route "POST /api/chat/stream" belongs to no system.

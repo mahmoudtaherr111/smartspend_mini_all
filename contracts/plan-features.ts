@@ -58,6 +58,9 @@ export const PLAN_NUMBER_DEFAULTS = {
   capture_devices: { free: 2, pro: 5, ultra: 5 },
   // Active commitments (installments, bills, debts, gam3eyas) one user may keep (decision 0051).
   commitments_active_limit: { free: 0, pro: 0, ultra: 0 },
+  // The assistant's AI spend a Cairo month may reach (chat and WhatsApp, in whole pounds; decision 0077). Over it the
+  // assistant still answers what needs no model (receipts, buttons) and says when it is back.
+  agent_monthly_budget_egp: { free: 3, pro: 35, ultra: 70 },
 } as const satisfies Record<string, Record<PlanId, number>>;
 
 export type PlanNumber = keyof typeof PLAN_NUMBER_DEFAULTS;

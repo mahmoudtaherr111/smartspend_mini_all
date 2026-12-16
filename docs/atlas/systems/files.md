@@ -377,6 +377,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/wallet-router.ts` | [money](money.md) |
 | `api/webauthn-router.ts` | [accounts](accounts.md) |
 | `contracts/account-deletion.ts` | [platform](platform.md) |
+| `contracts/agent-blocks.ts` | [platform](platform.md) |
 | `contracts/ai-models.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
 | `contracts/capture.ts` | [platform](platform.md) |

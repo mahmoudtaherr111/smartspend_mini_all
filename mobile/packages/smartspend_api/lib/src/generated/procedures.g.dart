@@ -150,16 +150,19 @@ final class CaptureProcedures {
 final class ChatProcedures {
   const ChatProcedures._();
 
+  ApiQuery get agentInfo => const ApiQuery('chat.agentInfo', builder: 'authedProcedure');
   ApiMutation get cancelAction => const ApiMutation('chat.cancelAction', builder: 'aiProcedure', hasInput: true);
   ApiMutation get clearAllMemories => const ApiMutation('chat.clearAllMemories', builder: 'authedProcedure');
   ApiMutation get clearConversation => const ApiMutation('chat.clearConversation', builder: 'authedProcedure', hasInput: true);
   ApiMutation get confirmAction => const ApiMutation('chat.confirmAction', builder: 'aiProcedure', hasInput: true);
+  ApiMutation get draftAction => const ApiMutation('chat.draftAction', builder: 'aiProcedure', hasInput: true);
   ApiMutation get forgetMemory => const ApiMutation('chat.forgetMemory', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getConversation => const ApiQuery('chat.getConversation', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getConversations => const ApiQuery('chat.getConversations', builder: 'authedProcedure');
   ApiQuery get getQuickActions => const ApiQuery('chat.getQuickActions', builder: 'authedProcedure');
   ApiQuery get listMemories => const ApiQuery('chat.listMemories', builder: 'authedProcedure');
   ApiMutation get sendMessage => const ApiMutation('chat.sendMessage', builder: 'aiProcedure', hasInput: true);
+  ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiProcedure', hasInput: true);
 }
 
 /// The `coach` router, `api/coach-router.ts`.

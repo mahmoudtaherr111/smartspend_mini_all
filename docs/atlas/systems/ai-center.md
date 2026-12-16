@@ -18,7 +18,7 @@ flowchart LR
   subgraph g_api["API, routes and jobs"]
     job_memory_consolidation["Job · memory-consolidation"]
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
-    router_chat["chat API · 10 procedures"]
+    router_chat["chat API · 13 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_ai_actions["AI action runtime"]
@@ -183,16 +183,19 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
+| `chat.agentInfo` | query | `authedProcedure` | — | — | — |
 | `chat.cancelAction` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.clearAllMemories` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
 | `chat.clearConversation` | mutation | `authedProcedure` | `chat_conversations` | `ai_conversation_summaries`, `ai_pending_actions`, `chat_conversations`, `chat_messages`, `pending_clarifications` | `AICenter` |
 | `chat.confirmAction` | mutation | `aiProcedure` | — | — | `AICenter` |
+| `chat.draftAction` | mutation | `aiProcedure` | — | — | — |
 | `chat.forgetMemory` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
 | `chat.getConversation` | query | `authedProcedure` | `chat_conversations`, `chat_messages` | — | `AICenter` |
 | `chat.getConversations` | query | `authedProcedure` | `chat_conversations` | — | `AICenter` |
 | `chat.getQuickActions` | query | `authedProcedure` | — | — | `AICenter` |
 | `chat.listMemories` | query | `authedProcedure` | `ai_memory_items` | — | `AICenter` |
 | `chat.sendMessage` | mutation | `aiProcedure` | `ai_pending_actions`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages`, `local_users`, `users` | `AICenter` |
+| `chat.undoReceipt` | mutation | `aiProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 

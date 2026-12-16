@@ -52,7 +52,7 @@ async function remember(
   const now = ctx.now();
   const until = slot ? slotExpiry(slot.slot, now) : null;
   const metadata = {
-    source: "voice",
+    source: ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice",
     callId: ctx.identity.callId,
     explicit: true,
     day: businessDateKey(now),
