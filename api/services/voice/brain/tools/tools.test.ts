@@ -379,8 +379,8 @@ describe("app_help", () => {
   it("returns the guide's steps and a screen to open", async () => {
     const result = await appHelpTool.run({ question: "إزاي أربط رسايل البنك SMS" }, ctx);
     expect(result.response).toMatchObject({ ok: true, found: true });
-    // The phone app's own path: a website path ("/dashboard") never matched its router, so no button showed.
-    expect(result.card).toMatchObject({ kind: "guide", route: "/record" });
+    // The phone app's own path: the bank-messages card lives on «المزيد».
+    expect(result.card).toMatchObject({ kind: "guide", route: "/more" });
   });
 
   it("opens each topic's screen in the phone app, never the subscription screen for a coach plan", async () => {
