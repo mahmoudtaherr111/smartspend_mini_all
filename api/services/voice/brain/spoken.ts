@@ -87,7 +87,7 @@ export function spellInteger(value: number, options: { counted?: boolean } = {})
  */
 export function roundForSpeech(value: number): { value: number; approximate: boolean; step: number } {
   const abs = Math.abs(value);
-  const step = abs < 10 ? 0.5 : abs < 1000 ? 1 : abs < 10_000 ? 100 : abs < 100_000 ? 500 : abs < 1_000_000 ? 1000 : 10_000;
+  const step = abs < 1000 ? 1 : abs < 10_000 ? 100 : abs < 100_000 ? 500 : abs < 1_000_000 ? 1000 : 10_000;
   const rounded = Math.round(value / step) * step;
   return { value: rounded, approximate: Math.abs(rounded - value) >= 0.005, step };
 }
@@ -112,36 +112,22 @@ export interface SpokenAmount {
 }
 
 /**
- * A money amount for speech. `exact` is for confirming a recording or when the user asked "بالظبط";
- * otherwise the amount is rounded by {@link roundForSpeech} and prefixed with "حوالي" when that changed it.
- * The currency word is left to the model, which usually does not need it.
+ * A money amount for speech, always in whole pounds (never piasters). `exact` keeps the exact pound (rounding
+ * piasters to the nearest whole pound); otherwise the amount is rounded by {@link roundForSpeech} and prefixed with
+ * "حوالي" when that changed it. The currency word is left to the model, which usually does not need it.
  */
 export function spellAmount(amount: number, options: { exact?: boolean } = {}): SpokenAmount {
   if (!Number.isFinite(amount)) return { text: "", value: amount, approximate: false };
 
   if (options.exact) {
-    const abs = Math.abs(amount);
-    const pounds = Math.trunc(abs);
-    const piastres = Math.round((abs - pounds) * 100);
-    const sign = amount < 0 ? "سالب " : "";
-    if (piastres === 0) return { text: sign + spellInteger(pounds), value: amount, approximate: false };
-    if (piastres === 50 && pounds < 10) {
-      return { text: `${sign}${pounds === 0 ? "نص" : `${spellInteger(pounds)} ونص`}`, value: amount, approximate: false };
-    }
-    const poundsText = pounds === 0 ? "" : `${spellInteger(pounds)} جنيه و`;
-    return { text: `${sign}${poundsText}${spellInteger(piastres)} قرش`, value: amount, approximate: false };
+    const rounded = Math.round(amount);
+    return { text: spellInteger(rounded), value: rounded, approximate: Math.abs(rounded - amount) >= 0.005 };
   }
 
   const rounded = roundForSpeech(amount);
   const n = Math.abs(rounded.value);
   const sign = rounded.value < 0 ? "سالب " : "";
-  let words: string;
-  if (n < 10 && !Number.isInteger(n)) {
-    const whole = Math.trunc(n);
-    words = whole === 0 ? "نص" : `${spellInteger(whole)} ونص`;
-  } else {
-    words = withHalf(n) ?? spellInteger(n);
-  }
+  const words = withHalf(n) ?? spellInteger(n);
   const text = `${rounded.approximate ? "حوالي " : ""}${sign}${words}`;
   return { text, value: rounded.value, approximate: rounded.approximate };
 }

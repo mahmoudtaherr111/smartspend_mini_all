@@ -46,10 +46,15 @@ describe("spellAmount", () => {
     expect(spellAmount(8420).text).toBe("حوالي تمن آلاف وربعمية");
   });
 
-  it("says the exact amount when asked, piastres included", () => {
+  it("says whole pounds without piastres even when exact is requested", () => {
     expect(spellAmount(3456, { exact: true }).text).toBe("تلات آلاف وربعمية وستة وخمسين");
-    expect(spellAmount(12.75, { exact: true }).text).toBe("اتناشر جنيه وخمسة وسبعين قرش");
-    expect(spellAmount(7.5, { exact: true }).text).toBe("سبعة ونص");
+    expect(spellAmount(10224.5, { exact: true })).toEqual({
+      text: "عشر آلاف وميتين وخمسة وعشرين",
+      value: 10225,
+      approximate: true,
+    });
+    expect(spellAmount(12.75, { exact: true }).text).toBe("تلاتاشر");
+    expect(spellAmount(7.5, { exact: true }).text).toBe("تمانية");
   });
 
   it("names a value the parser reads back, rounded or exact", () => {
