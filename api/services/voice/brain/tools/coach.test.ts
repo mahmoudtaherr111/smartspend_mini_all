@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ accepted: [] as unknown[], reminders: [] as unknown[], settled: [] as unknown[], cashflows: [] as unknown[], resolveContact: vi.fn() }));
+const calls = vi.hoisted(() => ({ accepted: [] as unknown[], reminders: [] as unknown[], settled: [] as unknown[], cashflows: [] as unknown[], updated: [] as unknown[], resolveContact: vi.fn() }));
 vi.mock("../../../coach/cashflows", () => ({
   CASHFLOW_KINDS: ["rent", "bill", "subscription", "school", "installment", "debt", "gam3eya", "salary", "freelance", "other"],
   position: vi.fn(async () => ({
@@ -14,6 +14,11 @@ vi.mock("../../../coach/cashflows", () => ({
   createCashflow: vi.fn(async (_user, input) => { calls.cashflows.push(input); return { id: 5 }; }),
   settle: vi.fn(async (_user, input) => { calls.settled.push(input); return { id: 1, amount: 350 }; }),
   resolveCashflowContact: calls.resolveContact,
+  listCashflows: vi.fn(async () => [
+    { id: 61, title: "اشتراك Claude", status: "active", parentId: null },
+    { id: 62, title: "Shahid", status: "active", parentId: null },
+  ]),
+  updateCashflow: vi.fn(async (_user, id, patch) => { calls.updated.push({ id, ...patch }); }),
 }));
 vi.mock("../../../coach/plans", () => ({
   STEP_KINDS: ["spending_limit", "save", "pay", "record", "review", "other"],
@@ -153,6 +158,17 @@ describe("the coach's drafts", () => {
     expect(calls.cashflows).toEqual([expect.objectContaining({ contactId: 41, direction: "out", amount: 800 })]);
     // The draft's own key, so the same commitment confirmed twice in this call is saved once.
     expect((calls.cashflows[0] as { clientRequestId?: string }).clientRequestId).toMatch(new RegExp(`^vc:[^:]+:${draft.response.draft_id}$`));
+  });
+
+  it("ends a commitment by its name after a yes, never marks it paid", async () => {
+    const draft = await changeDraftCoachTool.run({ action: "commitment_stop", fields: { title: "claude" } }, ctx);
+    expect(draft.card).toMatchObject({ title: "إنهاء التزام", items: [{ label: "اشتراك Claude" }] });
+    expect(calls.updated).toEqual([]);
+    ctx.drafts.heardAssistant(); clock.now += 1_000; ctx.drafts.heardUser("آه شيله");
+    await confirmTool.run({ draft_id: draft.response.draft_id }, ctx);
+    expect(calls.updated).toEqual([{ id: 61, status: "ended" }]);
+    expect(calls.settled).toEqual([]);
+    expect((await changeDraftCoachTool.run({ action: "commitment_stop", fields: { title: "نتفليكس" } }, ctx)).response).toMatchObject({ ok: false });
   });
 
   it("refuses an ambiguous contact and describes an unknown one as unlinked, never creates a person", async () => {

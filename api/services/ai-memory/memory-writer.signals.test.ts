@@ -53,6 +53,7 @@ describe("AI memory writer semantic signals", () => {
       { role: "user", content: "عايز اشتري ايفون ب 55 الف، اقدر امتى؟" },
       { role: "user", content: "خلاص اعملي خطة احوش للموبايل" },
       { role: "user", content: "لا قصدي نلغي اشتراك كلود بكره" },
+      { role: "user", content: "المهم انتا عامل اي" },
     ]);
     expect(memories).toHaveLength(0);
   });

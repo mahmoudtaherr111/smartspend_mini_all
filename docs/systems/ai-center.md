@@ -15,7 +15,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 | --- | --- | --- |
 | Page | `src/pages/AICenter.tsx#AICenter` | Parked website tabs: chat and monthly analysis of [insights](insights.md). The Flutter phone app (`mobile/app/lib/src/features/ai/`) streams chat replies over SSE and renders agent blocks, receipts, charts and WhatsApp threads |
 | Chat API | `api/chat-router.ts` (`chat.sendMessage`, `chat.agentInfo`, `chat.draftAction`, `chat.undoReceipt`, conversations and memory) | Routes all chat turns to `runChatTurn`; keeps legacy `confirmAction`/`cancelAction` for older pending actions and historical message decoding |
-| Agent | `api/services/agent/` | The sole assistant for chat and WhatsApp (decision 0077, model selection in decision 0080): the call's tools in a streamed model loop, `NumberGuard`, cards and receipts, per-plan limits and monthly budget |
+| Agent | `api/services/agent/` | The sole assistant for chat and WhatsApp (decision 0077, model selection in decisions 0080 and 0081): the call's tools in a streamed model loop, `NumberGuard`, cards and receipts, per-plan limits and monthly budget |
 | Shared fact types | `api/services/ai-kernel/types.ts` | Shared TypeScript interfaces (`Artifact`, `DataNeed`, `ResolvedFact`, `AIResponse`) imported by the semantic layer, memory, site guide and action runtime; the legacy keyword kernel was retired after cutover |
 | Finance semantic layer | `api/services/finance-semantic-layer/` | Exact facts from the ledger, with period resolution and a per-user cache |
 | AI memory | `api/services/ai-memory/` | Conversation capsules, extracted memories, optional embeddings, retrieval |
@@ -51,6 +51,10 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   `network`) takes the next one: earlier turns reach the model as plain text, and only within a turn do the model's own
   parts (thought signatures) tie it to one route. Each step is written to the AI ledger with the channel and the
   conversation.
+- **The advisor** (`api/services/agent/instructions.ts`): every answer is the answer, what it means and one next step,
+  never only a question, with short ways to answer what people ask most (a greeting, «مخنوق», «مستقر؟», saving an
+  amount, affording a purchase or a goal, a goal out of reach, cancelling a subscription), from the month picture.
+  Ending a commitment is `change_draft` `commitment_stop`, never `commitment_paid`.
 - **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` (also read as `{f12}` or `[f12]`;
   a figure in braces, `{{500}}`, is shown bare and checked as typed) and the guard writes the figure with its unit,
   taking in a unit word the model added after it, so «جنيه» is never written twice. Figures read the way people say
@@ -63,7 +67,9 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
   once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
   marked as the app's and not to be answered), and the model continues from there, using refs, `calculate`, a read or
-  no figure. A sentence the reader already has is not shown again. After that one repair a failing sentence is dropped;
+  no figure. A sentence the reader already has is not shown again, nor a figure the model typed next to its own ref. A
+  sentence that says a draft made in this turn is done («كده اتسجل هدف…») while it still waits for a yes is held the
+  same way (`claimsDone` from the call), so the repair reads the draft back instead. After that one repair a failing sentence is dropped;
   a turn left with no words says it will not give a figure it cannot confirm and asks which period or line is meant.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
@@ -85,12 +91,15 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   the reports, and shows what the assistant cost from `adminAgent.stats` (`api/admin-agent-router.ts`): model cost per
   channel from the AI ledger with the cached share, WhatsApp messages sent per purpose with what Meta billed (priced at
   `whatsapp_rate_usd_<category>`, Egypt's rate card when empty), messages received by kind and outcome, links and
-  report consents. Counts and money only.
-- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks), updated
+  report consents, and the quality of the answers: average time and how many took over 8 seconds, answers with a held
+  figure and how many were repaired, cut or fallback answers, failed turns, and how many user messages said an answer
+  was wrong (counted by a pattern in SQL, never read). Counts and money only.
+- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks) and
+  `toolResults.quality` (time, steps, held and cut sentences, repaired, retried empty, fallback, failed), updated
   when a draft is confirmed/cancelled or a receipt is undone; the conversation keeps `metadata.agentState` (ledger,
   drafts, open question, `openClarifications`, `recordsSeen`, `cachedSnapshot`, route) and a rolling
   `metadata.agentSummary` refreshed on long threads for the next turn;
-  memory is written as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
+  memory is written as below. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
   channel.
 
 ## Actions (legacy & shared action runtime)
@@ -129,9 +138,17 @@ an action sets is stamped as the assistant's, with its time.
 An AI-recorded expense is inserted in a transaction with its details and daily rollup delta, then the finance caches are cleared.
 
 ## Memory
+- **The chat's memories** (`api/services/agent/chat-memory.ts`): after a chat or WhatsApp turn in which the user said
+  something about themselves and not a question (`worthRemembering`: a payday, a debt, a plan, a liking, «افتكر»…), and
+  which did not already use the `memory` tool, the memory model (`voice_memory_model`) reads the last turns with what
+  is already remembered and the call's rules (`chatMemorySystem`, from the call's `MEMORY_SYSTEM`), and keeps a few
+  third-person facts with slots, refusals and follow-ups that expire, closing settled follow-ups; written as the call
+  writes them (`putMemory`, caps), source the channel, `extractedBy: agent_model`, cost in the AI ledger as
+  `chat_memory` / `whatsapp_memory` (counted in the assistant's monthly budget). The word rules below then keep only
+  the conversation's capsule and summary (`wordRuleMemories: false`).
 - **Writing** (`api/services/ai-memory/memory-writer.ts#writeConversationMemory`), after every chat turn and at the
-  end of a voice call: a capsule and a running summary per conversation in `ai_conversation_summaries`; up to five
-  memories per turn, picked by word rules from the user's messages (preferences such as "بحب", commitments and limits
+  end of a voice call: a capsule and a running summary per conversation in `ai_conversation_summaries`; for other
+  callers, up to five memories per turn, picked by word rules from the user's messages (preferences such as "بحب", commitments and limits
   such as "متنفذش غير لما أأكد" or a budget cap, interest in linking a card or bank messages, kept as a statement
   such as «سأل إزاي يربط رسايل البنك (SMS) بالتطبيق.», and an assistant plan the user agreed to) into `ai_memory_items`.
   A question or a request to the assistant is never kept (`isQuestionOrRequest`), and «بكره» is not a preference word
@@ -201,6 +218,19 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   are deleted.
 
 ## The finance semantic layer
+- **The month picture** (`api/services/finance-semantic-layer/money-picture.ts`): `getMoneyPicture` reads the salary
+  cycle (the app's "this month", named by its dates, «من 6 ديسمبر (يوم القبض)…»), its category breakdown, the previous
+  cycle, wallets, active goals, commitments due and the first recorded day; `buildMoneyPicture` (pure) splits spending
+  into fixed (subscriptions, bills, instalments, home, education, fees: paid once a month) and variable, and works out
+  the variable pace a day and per category, the projection to payday (spent + variable pace × days left + what is due
+  before payday), what is left on payday, what can still be spent a day, what a whole month at this pace leaves, the
+  months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription charged twice
+  with the same amount, and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
+  (read figures `snapshot`, worked-out ones `computed` and record-backed, so the guard says them rounded) and lines.
+  The chat and WhatsApp open with it (`loadCallSnapshot` in text mode, in place of the average of all spending a day),
+  `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», and `analyze` hands it to the analyst. Before
+  it the analyst projected a cycle's bills over every remaining day (21,874 for a 13,000 cycle) and read November for
+  «الشهر ده».
 - Periods (`api/services/finance-semantic-layer/period-resolver.ts#resolveFinancePeriod`): today, yesterday, this
   week, this month or salary cycle (from the salary day in the profile), last month, or custom dates. They are Cairo
   business days (`api/lib/app-time.ts`, golden rule 6) whatever timezone the server runs in: the calendar arithmetic
@@ -252,11 +282,13 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 | To change | Edit | Check with |
 | --- | --- | --- |
 | The agent's words, scope and rules (chat, WhatsApp) | `api/services/agent/instructions.ts` | `api/services/agent/turn.test.ts` |
-| Which models answer, streaming and caching | the console's `chat` routes; `api/services/agent/model.ts` (default `gemini-3.1-flash-lite`, decision 0080) | `api/services/agent/model.test.ts`, `api/qa/agent-eval/run.ts` |
+| Which models answer, streaming and caching | the console's `chat` routes; `api/services/agent/model.ts` (`AGENT_DEFAULT_GEMINI_MODEL`, `gemini-3.5-flash-lite`, decision 0081) | `api/services/agent/model.test.ts`, `api/qa/agent-eval/conversations.ts` (whole conversations, `npm run qa:agent-conversations`), `api/qa/agent-eval/run.ts` |
+| What the chat remembers | `api/services/agent/chat-memory.ts` | `api/services/agent/chat-memory.test.ts` |
 | How figures are checked and written, and the one repair of a held sentence | `api/services/agent/guard.ts`, `repairNote` in `api/services/agent/turn.ts` | `api/services/agent/guard.test.ts`, `api/services/agent/turn.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` |
 | Correcting or deleting what the chat saved | `api/services/agent/amend-receipt.ts`; the repeat check in `api/services/voice/brain/tools/record.ts` | `api/services/agent/amend-receipt.test.ts`, `api/services/voice/brain/tools/record.test.ts` |
 | The chat's limits, budget, lock and replay | `api/services/agent/channels/chat.ts`; settings `agent_max_steps`, `agent_history_turns`, `agent_undo_minutes`, `agent_monthly_budget_egp_<plan>`, `understanding_auto_save` | `api/services/agent/turn.test.ts`, `tests/security/agent-whatsapp-security.test.ts` |
 | How a fact is computed from the ledger | `api/services/finance-semantic-layer/resolvers.ts` and its helpers | `api/services/finance-semantic-layer/` tests |
+| The month picture (fixed and variable, the projection, alerts) | `api/services/finance-semantic-layer/money-picture.ts` | `api/services/finance-semantic-layer/money-picture.test.ts` |
 | What is remembered and how it is found | `api/services/ai-memory/memory-writer.ts`, `api/services/ai-memory/memory-retriever.ts` | `api/services/ai-memory/` tests |
 | How-to answers: one topic per thing the phone app does, written from its screens (every tab, every «المزيد» and settings entry, bank messages on Android and iPhone, budgets, commitments, people and debts, the work account, the plan, export, security, privacy, WhatsApp linking). Each topic lists the screens its steps name, with their string keys and routes, and the test fails when the app renames a screen, drops a route or gains a menu entry with no topic | `api/services/site-guide/knowledge-base.ts` | `api/services/site-guide/knowledge-base.test.ts`, `api/services/site-guide/retriever.test.ts` |
 | What an action does, and what undo can reverse | `api/services/action-runtime/extended-actions.ts`, `api/services/action-runtime/goal-create.ts` | `api/services/action-runtime/` tests |

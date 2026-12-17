@@ -1,0 +1,367 @@
+/**
+ * The month picture: what an advisor needs before the first word, worked out by code from the ledger, never by a model.
+ * The user's month is the salary cycle when there is a payday (the app's "الشهر ده"), named by its dates. Spending is
+ * split into fixed (subscriptions, bills, instalments, home, education, fees) and variable, because a month's bills are
+ * paid once: projecting them over every remaining day (the analyst's 21,874 for a 13,000 cycle, 2026-12-17) is wrong.
+ * From the split come the projection to payday, what can still be spent a day, what a typical month leaves, how long a
+ * goal takes at that pace, and what deserves a word unasked: a negative balance, a subscription charged twice, a cycle
+ * the records only partly cover.
+ *
+ * `buildMoneyPicture` is pure (tested without a database); `getMoneyPicture` reads its inputs, cached like every other
+ * finance answer; `addMoneyPictureFacts` turns it into facts with refs and lines the chat, the call and the analyst read.
+ */
+import { and, eq, isNull, min, or } from "drizzle-orm";
+import { expenses } from "../../../db/schema";
+import { businessDateKey } from "../../lib/app-time";
+import { arabicDisplayName, canonicalCategoryId } from "../../lib/category-registry";
+import { db } from "../../queries/connection";
+import { listCashflows, listSettlements } from "../coach/cashflows";
+import { addDays, daysBetween, occurrences } from "../coach/schedule";
+import type { FactLedger } from "../voice/brain/facts";
+import { financeCacheKey, withFinanceCache } from "./cache";
+import {
+  getFinanceBreakdown,
+  getFinanceSummary,
+  getFinanceTransactions,
+  getGoalProgress,
+  getProfileSnapshot,
+  getWalletSummary,
+} from "./resolvers";
+import type { FinanceContext } from "./types";
+
+/** Paid once a month whatever the days: never projected per day. Legacy registry ids and taxonomy ids. */
+const FIXED_CATEGORIES = new Set([
+  "subscriptions",
+  "bills",
+  "installments",
+  "home",
+  "housing",
+  "education",
+  "financial_fees",
+  "government",
+]);
+
+export function isFixedCategory(name: string): boolean {
+  return FIXED_CATEGORIES.has(canonicalCategoryId(name));
+}
+
+export interface MoneyPictureInput {
+  today: string;
+  period: { start: string; end: string; daysElapsed: number; daysTotal: number; isSalaryCycle: boolean; salaryDay: number };
+  income: { recorded: number; expected: number | null };
+  totalExpense: number;
+  categories: Array<{ name: string; amount: number }>;
+  /** Unpaid outgoing commitments due from today to the day before payday, and over the next whole cycle. */
+  dueTillPayday: Array<{ title: string; amount: number; day: string }>;
+  dueNextCycle: number;
+  wallets: Array<{ name: string; balance: number; owedCredit: boolean; observedDay: string | null }>;
+  goals: Array<{ title: string; target: number }>;
+  /** Charges in fixed categories with the same amount and the same words in this cycle. */
+  repeatedCharges: Array<{ label: string; amount: number; count: number }>;
+  previous: { start: string; totalExpense: number };
+  firstRecordedDay: string | null;
+}
+
+export interface MoneyPicture {
+  period: MoneyPictureInput["period"] & { daysLeft: number; label: string };
+  income: number;
+  incomeSource: "recorded" | "expected" | "none";
+  spent: number;
+  fixed: number;
+  variable: number;
+  variablePerDay: number;
+  /** Variable categories, each with its own amount a day so far (biggest first, at most five). */
+  variableByCategory: Array<{ name: string; amount: number; perDay: number }>;
+  dueTillPayday: number;
+  dueItems: MoneyPictureInput["dueTillPayday"];
+  dueNextCycle: number;
+  /** Spent so far, plus the variable pace for the days left, plus what is due before payday. */
+  projectedSpend: number;
+  /** Income less the projection; null without an income. */
+  projectedLeft: number | null;
+  /** What can still be spent a day until payday once what is due is set aside; null without an income or days. */
+  spendablePerDay: number | null;
+  /** What a whole month at this pace leaves: income less fixed less the variable pace over the cycle's days. */
+  monthlyCapacity: number | null;
+  goals: Array<{ title: string; target: number; months: number | null }>;
+  negativeWallets: Array<{ name: string; balance: number; observedDay: string | null }>;
+  repeatedCharges: MoneyPictureInput["repeatedCharges"];
+  firstRecordedDay: string | null;
+  /** The previous cycle began before the first record: its figures are not a whole month and are not compared. */
+  previousPartial: boolean;
+  previousSpent: number;
+}
+
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+/** «6 ديسمبر» for 2026-12-06. */
+export function arabicDay(day: string): string {
+  const [, month, date] = day.split("-").map(Number);
+  return `${date} ${MONTHS[month - 1] ?? ""}`.trim();
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+export function buildMoneyPicture(input: MoneyPictureInput): MoneyPicture {
+  const { period } = input;
+  const daysLeft = Math.max(0, period.daysTotal - period.daysElapsed);
+  const label = period.isSalaryCycle
+    ? `من ${arabicDay(period.start)} (يوم القبض) لحد النهارده، وفاضل ${daysLeft} يوم على المرتب`
+    : `من ${arabicDay(period.start)} لحد النهارده، وفاضل ${daysLeft} يوم على آخر الشهر`;
+  let fixed = 0;
+  // A breakdown may name one purpose twice («بقالة وتموين» and «أكل وشرب»): one line per category.
+  const variableById = new Map<string, number>();
+  for (const item of input.categories) {
+    if (item.amount <= 0) continue;
+    if (isFixedCategory(item.name)) fixed += item.amount;
+    else {
+      const id = canonicalCategoryId(item.name);
+      variableById.set(id, (variableById.get(id) ?? 0) + item.amount);
+    }
+  }
+  const variableItems = [...variableById].map(([id, amount]) => ({ name: arabicDisplayName(id) || id, amount }));
+  fixed = round(fixed);
+  const spent = round(input.totalExpense);
+  const variable = round(Math.max(0, spent - fixed));
+  const elapsed = Math.max(1, period.daysElapsed);
+  const variablePerDay = round(variable / elapsed);
+  const variableByCategory = variableItems
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5)
+    .map((item) => ({
+      name: item.name,
+      amount: round(item.amount),
+      perDay: round(item.amount / elapsed),
+    }));
+  const dueTillPayday = round(input.dueTillPayday.reduce((sum, item) => sum + item.amount, 0));
+  const income = input.income.recorded > 0 ? input.income.recorded : (input.income.expected ?? 0);
+  const incomeSource = input.income.recorded > 0 ? "recorded" : (input.income.expected ?? 0) > 0 ? "expected" : "none";
+  const projectedSpend = round(spent + variablePerDay * daysLeft + dueTillPayday);
+  const projectedLeft = income > 0 ? round(income - projectedSpend) : null;
+  const spendablePerDay = income > 0 && daysLeft > 0 ? round(Math.max(0, income - spent - dueTillPayday) / daysLeft) : null;
+  const monthlyCapacity = income > 0 ? round(income - fixed - variablePerDay * period.daysTotal) : null;
+  const goals = input.goals
+    .filter((goal) => goal.target > 0)
+    .map((goal) => ({
+      title: goal.title,
+      target: goal.target,
+      months: monthlyCapacity && monthlyCapacity > 0 ? round(goal.target / monthlyCapacity) : null,
+    }));
+  const negativeWallets = input.wallets
+    .filter((wallet) => wallet.balance < 0 && !wallet.owedCredit)
+    .map((wallet) => ({ name: wallet.name, balance: round(wallet.balance), observedDay: wallet.observedDay }));
+  const previousPartial = !input.firstRecordedDay || input.firstRecordedDay > input.previous.start;
+  return {
+    period: { ...period, daysLeft, label },
+    income: round(income),
+    incomeSource,
+    spent,
+    fixed,
+    variable,
+    variablePerDay,
+    variableByCategory,
+    dueTillPayday,
+    dueItems: input.dueTillPayday,
+    dueNextCycle: round(input.dueNextCycle),
+    projectedSpend,
+    projectedLeft,
+    spendablePerDay,
+    monthlyCapacity,
+    goals,
+    negativeWallets,
+    repeatedCharges: input.repeatedCharges,
+    firstRecordedDay: input.firstRecordedDay,
+    previousPartial,
+    previousSpent: round(input.previous.totalExpense),
+  };
+}
+
+/** The first day anything was recorded on the personal ledger, or null when nothing was. */
+export async function firstRecordedDay(ctx: FinanceContext): Promise<string | null> {
+  const key = financeCacheKey(ctx.userId, ctx.userType, "first_recorded_day");
+  return withFinanceCache(key, 60 * 60, async () => {
+    const [row] = await db
+      .select({ first: min(expenses.date) })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.userId, ctx.userId),
+          eq(expenses.userType, ctx.userType as "oauth" | "local"),
+          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+        ),
+      );
+    return row?.first ? businessDateKey(new Date(row.first as unknown as string | Date)) : null;
+  });
+}
+
+/**
+ * Subscriptions charged twice with the same amount in the period: the same service often reaches the ledger in two
+ * wordings («اشتراك كلاود» typed, «ANTHROPIC* CLAUDE SUB» from the bank message), so the amount alone groups them.
+ */
+export function repeatedFixedCharges(rows: Array<{ amount: number; category: string; description?: string | null }>): MoneyPictureInput["repeatedCharges"] {
+  const groups = new Map<string, { label: string; amount: number; count: number }>();
+  for (const row of rows) {
+    if (row.amount < 50 || canonicalCategoryId(row.category) !== "subscriptions") continue;
+    const typed = String(row.description ?? "").trim();
+    const label = (typed && !/^شراء\s*·/.test(typed) ? typed : typed.replace(/^شراء\s*·\s*/, "")) || arabicDisplayName("subscriptions");
+    const key = String(row.amount);
+    const group = groups.get(key) ?? { label, amount: row.amount, count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  return [...groups.values()].filter((group) => group.count >= 2);
+}
+
+/** The picture of the user's month today, from the finance layer (each read cached as it always is). */
+export async function getMoneyPicture(
+  user: { userId: number; userType: string },
+  now = new Date(),
+): Promise<MoneyPicture> {
+  const today = businessDateKey(now);
+  const profile = await getProfileSnapshot(user);
+  const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay };
+  const cycleInput = { period: "salary_cycle" as const };
+  const [cycle, breakdown, previous, wallets, goals, cashflows, first, fixedRows] = await Promise.all([
+    getFinanceSummary(ctx, cycleInput),
+    getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 40 }),
+    getFinanceSummary(ctx, { period: "previous_month" }),
+    getWalletSummary(ctx).catch(() => null),
+    getGoalProgress(ctx).catch(() => null),
+    listCashflows(user).catch(() => null),
+    firstRecordedDay(ctx).catch(() => null),
+    getFinanceTransactions(ctx, { ...cycleInput, categories: [...FIXED_CATEGORIES], limit: 30 }).catch(() => null),
+  ]);
+  // A cached answer comes back from JSON with its dates as text.
+  const start = businessDateKey(new Date(cycle.period.startDate));
+  const end = businessDateKey(new Date(cycle.period.endDate));
+  const payday = addDays(end, 1);
+  const nextEnd = addDays(payday, Math.max(27, daysBetween(start, end)));
+  const settlements = cashflows ? await listSettlements(user, today, nextEnd).catch(() => []) : [];
+  const due = cashflows ? occurrences(cashflows, settlements, today, nextEnd, today) : [];
+  const unpaidOut = due.filter((item) => item.direction === "out" && item.status !== "paid" && item.status !== "skipped");
+  const owed = (item: (typeof unpaidOut)[number]) => item.remaining ?? item.amount ?? 0;
+  return buildMoneyPicture({
+    today,
+    period: {
+      start,
+      end,
+      daysElapsed: cycle.period.daysElapsed,
+      daysTotal: cycle.period.daysTotal,
+      isSalaryCycle: cycle.period.isSalaryCycle,
+      salaryDay: cycle.period.salaryDay,
+    },
+    income: { recorded: cycle.totalIncome, expected: profile.monthlyIncome },
+    totalExpense: cycle.totalExpense,
+    categories: breakdown.items.map((item) => ({ name: item.name, amount: item.amount })),
+    dueTillPayday: unpaidOut
+      .filter((item) => (item.effectiveDay ?? item.dueDay) < payday && owed(item) > 0)
+      .map((item) => ({ title: item.title, amount: owed(item), day: item.effectiveDay ?? item.dueDay })),
+    dueNextCycle: unpaidOut.filter((item) => (item.effectiveDay ?? item.dueDay) >= payday).reduce((sum, item) => sum + owed(item), 0),
+    wallets: (wallets?.wallets ?? []).map((wallet) => ({
+      name: wallet.name,
+      balance: wallet.balance,
+      owedCredit: wallet.creditMeaning === "owed" || wallet.creditMeaning === "available",
+      observedDay: wallet.observedDay,
+    })),
+    goals: (goals?.goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: goal.targetAmount })),
+    repeatedCharges: repeatedFixedCharges(fixedRows?.transactions ?? []),
+    previous: { start: businessDateKey(new Date(previous.period.startDate)), totalExpense: previous.totalExpense },
+    firstRecordedDay: first,
+  });
+}
+
+/**
+ * The picture as facts the guard backs and lines the model reads, each figure by its ref. `show` writes a figure for
+ * the reader of the lines (a ref for text channels, words for the call).
+ */
+export function addMoneyPictureFacts(
+  picture: MoneyPicture,
+  ledger: FactLedger,
+  show: (fact: { ref: string; value: number; say: string; unit: string }) => string,
+  batch?: number,
+): string[] {
+  // Read from the records as they are (snapshot), or worked out from them (computed: said rounded, still record-backed).
+  const fact = (worked: boolean) => (id: string, label: string, value: number, unit: "EGP" | "EGP/day" | "EGP/month" | "months" = "EGP") =>
+    show(
+      ledger.add({
+        id: `picture_${id}`,
+        label,
+        value,
+        unit,
+        source: worked ? "computed" : "snapshot",
+        ...(worked ? { recordBacked: true } : {}),
+        ...(batch !== undefined ? { batch } : {}),
+      }),
+    );
+  const read = fact(false);
+  const add = fact(true);
+  const lines: string[] = [`صورة الشهر (محسوبة من حساباتك، ${picture.period.label}):`];
+  lines.push(
+    `- اتصرف ${read("spent", "مصروف الشهر لحد النهارده", picture.spent)}: ثابت (اشتراكات وفواتير وأقساط وسكن) ${read("fixed", "المصروف الثابت", picture.fixed)}، ومتغير ${read("variable", "المصروف المتغير", picture.variable)} بمعدل ${add("variable_day", "المصروف المتغير في اليوم", picture.variablePerDay, "EGP/day")}.`,
+  );
+  if (picture.variableByCategory.length) {
+    lines.push(
+      `- المتغير بالبند (في اليوم): ${picture.variableByCategory
+        .map((item, index) => `${item.name} ${add(`cat_${index}_day`, `${item.name} في اليوم`, item.perDay, "EGP/day")}`)
+        .join("، ")}.`,
+    );
+  }
+  if (picture.incomeSource !== "none") {
+    lines.push(
+      `- الدخل ${picture.incomeSource === "recorded" ? "المسجّل الشهر ده" : "المتوقع من البروفايل (مفيش دخل متسجّل الشهر ده)"}: ${read("income", "دخل الشهر", picture.income)}.`,
+    );
+  }
+  if (picture.dueTillPayday > 0) {
+    lines.push(
+      `- عليك لحد القبض ولسه مادفعتوش ${read("due", "الالتزامات لحد القبض", picture.dueTillPayday)} (${picture.dueItems
+        .slice(0, 4)
+        .map((item) => item.title)
+        .join("، ")}).`,
+    );
+  }
+  if (picture.incomeSource !== "none") {
+    // «فاضل معاك» is not «الشهر بيفضّل»: the first is before the rest of the month is spent (8,650 was said as a
+    // month's saving on 2026-12-17, while the month leaves 377).
+    lines.push(
+      `- فاضل من الدخل بعد اللي اتصرف لحد النهارده ${add("left_now", "فاضل من الدخل لحد النهارده (قبل باقي الشهر)", Math.max(0, picture.income - picture.spent))}، بس ده قبل باقي أيام الشهر: مش ده اللي الشهر بيفضّله.`,
+    );
+  }
+  if (picture.projectedLeft !== null) {
+    lines.push(
+      `- لو كمّلت بنفس المعدل، هتصرف لآخر الشهر حوالي ${add("projected", "المصروف المتوقع لآخر الشهر", picture.projectedSpend)}، ويفضل ${add(
+        "projected_left",
+        "المتوقع يفضل يوم القبض",
+        picture.projectedLeft,
+      )}.`,
+    );
+  }
+  if (picture.spendablePerDay !== null) {
+    lines.push(`- تقدر تصرف لحد القبض حوالي ${add("spendable_day", "المتاح تصرفه في اليوم لحد القبض", picture.spendablePerDay, "EGP/day")} بعد الالتزامات.`);
+  }
+  if (picture.monthlyCapacity !== null) {
+    lines.push(`- الشهر العادي بالمعدل ده بيفضّل حوالي ${add("capacity", "اللي بيفضل في الشهر بالمعدل ده", picture.monthlyCapacity, "EGP/month")}.`);
+  }
+  for (const [index, goal] of picture.goals.slice(0, 3).entries()) {
+    const target = read(`goal_${index}`, `هدف ${goal.title}`, goal.target);
+    lines.push(
+      goal.months !== null
+        ? `- هدف «${goal.title}» (${target}): بالمعدل ده محتاج ${add(`goal_${index}_months`, `شهور هدف ${goal.title}`, goal.months, "months")}.`
+        : `- هدف «${goal.title}» (${target}): المعدل الحالي مش بيفضّل حاجة توصله.`,
+    );
+  }
+  if (picture.dueNextCycle > 0) lines.push(`- متسجّل عليك للشهر الجاي ${read("due_next", "الالتزامات المتسجلة للشهر الجاي", picture.dueNextCycle)}.`);
+  const alerts: string[] = [];
+  for (const [index, wallet] of picture.negativeWallets.entries()) {
+    alerts.push(
+      `رصيد «${wallet.name}» بالسالب ${read(`neg_${index}`, `رصيد ${wallet.name}`, Math.abs(wallet.balance))}${wallet.observedDay ? ` (آخر رصيد متسجل ${arabicDay(wallet.observedDay)})` : ""}: غالباً عملية ناقصة أو الرصيد محتاج يتحدّث، مش عجز`,
+    );
+  }
+  for (const [index, charge] of picture.repeatedCharges.entries()) {
+    alerts.push(`«${charge.label}» اتخصم ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ ${read(`repeat_${index}`, `خصم مكرر ${charge.label}`, charge.amount)}: يستاهل تتأكد`);
+  }
+  if (picture.previousPartial && picture.firstRecordedDay) {
+    alerts.push(`التسجيل بدأ يوم ${arabicDay(picture.firstRecordedDay)}، فالشهر اللي فات مش متسجّل كله: متقارنش بيه كأنه شهر كامل`);
+  }
+  if (alerts.length) lines.push(`- يستاهل يتقال لو جه في سياقه: ${alerts.join("؛ ")}.`);
+  return lines;
+}

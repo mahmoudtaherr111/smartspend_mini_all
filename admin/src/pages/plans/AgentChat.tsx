@@ -72,6 +72,17 @@ function AgentStats() {
         <Stat label="حسابات ربطت الواتساب" value={count(data.linkedAccounts)} hint={`${count(data.reportsConsent)} وافقوا على التقارير`} />
         <Stat label="رسايل وصلتنا" value={count(received)} hint={failed ? `${count(failed)} ماتعالجتش` : "كلها اتعالجت"} />
       </dl>
+      <h3 className="mb-1 mt-4 text-sm font-semibold">جودة الردود</h3>
+      {data.quality.answers === 0 ? (
+        <p className="text-xs text-muted-foreground">مفيش ردود متسجل معاها قياس في الفترة دي.</p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="متوسط وقت الرد" value={`${(data.quality.averageMs / 1000).toFixed(1)} ث`} hint={`${count(data.quality.slow)} من ${count(data.quality.answers)} أبطأ من 8 ثواني`} />
+          <Stat label="رقم اتمسك واتصلّح" value={count(data.quality.held)} hint={`${count(data.quality.repaired)} اتكتبوا تاني برقم موثّق`} />
+          <Stat label="ردود مقطوعة أو فاضية" value={count(data.quality.truncated + data.quality.fallback)} hint={`${count(data.quality.failed)} رسالة فشلت`} />
+          <Stat label="قالوا الرد غلط" value={count(data.quality.saidWrong)} hint={`من ${count(data.quality.userMessages)} رسالة من الناس`} />
+        </dl>
+      )}
       <h3 className="mb-1 mt-4 text-sm font-semibold">رسايل الواتساب اللي بعتناها</h3>
       {sentByPurpose.size === 0 ? (
         <p className="text-xs text-muted-foreground">مفيش رسايل في الفترة دي.</p>
@@ -126,7 +137,7 @@ export function AgentChat({ formData, updateField }: Props) {
           <Field label="دقايق التراجع السريع" hint="زرار «تراجع» في الإيصال بيشتغل المدة دي من غير جملة تأكيد.">
             <NumberInput value={value("agent_undo_minutes", "10")} onChange={(next) => updateField("agent_undo_minutes", next)} unit="دقيقة" />
           </Field>
-          <Field label="موديل جيميناي الاحتياطي" hint="لو مفيش موديل محدد للشات في «إعداد الذكاء». فاضي = موديل الباقة.">
+          <Field label="موديل جيميناي الاحتياطي" hint="لو مفيش موديل محدد للشات في «إعداد الذكاء». فاضي = gemini-3.5-flash-lite (قرار 0081).">
             <input className="w-64 rounded-md border px-2 py-1" dir="ltr" value={value("agent_gemini_model", "")} onChange={(event) => updateField("agent_gemini_model", event.target.value)} />
           </Field>
         </div>

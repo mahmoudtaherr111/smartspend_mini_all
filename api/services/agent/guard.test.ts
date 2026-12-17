@@ -169,4 +169,28 @@ describe("NumberGuard", () => {
     const fact = rate.add({ id: "r", label: "المتاح في اليوم", value: 455.24, unit: "EGP/day", source: "computed" });
     expect(guarded(rate, [`بمعدل {{${fact.ref}}} في اليوم.`]).text).toBe("بمعدل 455 جنيه في اليوم.");
   });
+
+  it("keeps a list number with its item, so a held item never leaves «1.» behind", () => {
+    const ledger = ledgerWith(700);
+    const out: string[] = [];
+    const guard = new NumberGuard(ledger, (text) => out.push(text));
+    guard.push("محتاجين نشوف:\n1. القسط 9,999 جنيه.\n2. الاشتراك 700 جنيه.");
+    guard.flush();
+    expect(out.join("")).toBe("محتاجين نشوف:\n\n2. الاشتراك 700 جنيه.");
+  });
+
+  it("says a figure once when the model typed it next to its ref", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const left = ledger.add({ id: "l", label: "المتوقع يفضل", value: 377.48, source: "computed", recordBacked: true });
+    const cut = ledger.add({ id: "c", label: "تقليل في اليوم", value: 10, unit: "EGP/day", source: "computed" });
+    expect(guarded(ledger, [`بيفضّل حوالي 377.48 جنيه {{${left.ref}}} في الآخر.`]).text).toBe("بيفضّل حوالي 377 جنيه في الآخر.");
+    expect(guarded(ledger, [`قلل {{${cut.ref}}} بس في اليوم.`]).text).toBe("قلل 10 جنيه في اليوم بس.");
+  });
+
+  it("never shows an amount twice across a bracket", () => {
+    const ledger = ledgerWith(377);
+    const ref = ledger.all()[0].ref;
+    expect(guarded(ledger, [`اللي بيفضل (حوالي 377 جنيه) {{${ref}}} بس.`]).text).toBe("اللي بيفضل (حوالي 377 جنيه) بس.");
+  });
 });

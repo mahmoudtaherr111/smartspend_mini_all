@@ -136,9 +136,10 @@ function tidy(text: string): string {
     .replace(/(حوالي|تقريباً|تقريبا)\s+(?:حوالي|تقريباً|تقريبا)\s+/g, "$1 ")
     .replace(/جنيه(?:\s+جنيه)+/g, "جنيه")
     // «900 جنيه 900 جنيه»: a figure the model typed next to its ref.
-    .replace(/(?<![\d,.])(\d[\d,.]*\s*جنيه)(?:\s+\1)+/g, "$1")
+    .replace(/(?<![\d,.])(\d[\d,.]*\s*جنيه)([)\]»]?)(?:\s+\1)+/g, "$1$2")
     .replace(/(?<![\d,.])(\d[\d,.]*)\s+(\1\s*جنيه)/g, "$2")
     .replace(/في اليوم(?:\s+(?:في اليوم|يومياً|يوميا))+/g, "في اليوم")
+    .replace(/في اليوم(\s+بس)\s+في اليوم/g, "في اليوم$1")
     .replace(/في الشهر(?:\s+(?:في الشهر|شهرياً|شهريا))+/g, "في الشهر")
     // A figure the model typed (and the facts back) is written the way the app writes figures: «33,000», not «33000».
     .replace(/(?<![\d,./:-])(\d{4,})(\.\d+)?(?![\d/:-])/g, (match, whole: string, decimals: string | undefined) => {
@@ -177,6 +178,8 @@ export interface HeldText {
   numbers: number[];
   /** Refs that name no fact the turn holds. */
   unknownRefs: string[];
+  /** Other reasons a sentence was held, in the model's language (a draft said to be done). */
+  reasons: string[];
 }
 
 export class NumberGuard {
@@ -188,6 +191,8 @@ export class NumberGuard {
   constructor(
     private readonly ledger: FactLedger,
     private readonly emit: (text: string) => void,
+    /** A check beyond figures: a reason to hold the sentence back, or null to let it through. */
+    private readonly veto?: (sentence: string) => string | null,
   ) {}
 
   /** While true, a failing sentence and the rest of its step are held for one repair instead of dropped. */
@@ -232,6 +237,8 @@ export class NumberGuard {
       const char = this.pending[i];
       if (!SENTENCE_END.test(char)) continue;
       if (char === "." && /\d/.test(this.pending[i - 1] ?? "") && /\d/.test(this.pending[i + 1] ?? "")) continue;
+      // «1. راجع الاشتراكات»: a list number's dot belongs to its item, never a sentence alone.
+      if (char === "." && /(?:^|\n)\s*\d{1,2}$/.test(this.pending.slice(0, i))) continue;
       if (char === "." && i === this.pending.length - 1) return -1; // could be a decimal point still arriving
       return i + 1;
     }
@@ -259,6 +266,15 @@ export class NumberGuard {
         const fact = this.ledger.byRef(inner.toLowerCase());
         if (!fact) unknownRefs.push(inner);
         else {
+          // «حوالي 377.48 جنيه {{f13}}»: the model typed the figure and then its ref; the ref says it once.
+          const typedBefore = /(\d[\d,.]*)\s*(?:جنيه)?\s*$/.exec(filled);
+          if (typedBefore) {
+            const value = Number(typedBefore[1].replace(/,/g, ""));
+            if (Number.isFinite(value) && Math.abs(value - fact.value) <= Math.max(1, Math.abs(fact.value) * 0.01)) {
+              filled = filled.slice(0, typedBefore.index);
+              typed = typed.replace(/(\d[\d,.]*)\s*(?:جنيه)?\s*$/, "");
+            }
+          }
           const filling = withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));
           filled += filling.text;
           typed += " ";
@@ -287,10 +303,11 @@ export class NumberGuard {
         if (!this.ledger.allows(number.value, approximate)) unbacked.push(number.value);
       }
     }
-    if (unknownRefs.length || unbacked.length) {
+    const vetoed = !unknownRefs.length && !unbacked.length && this.veto ? this.veto(filled) : null;
+    if (unknownRefs.length || unbacked.length || vetoed) {
       if (unknownRefs.length) this.stats.unknownRefs += 1;
       this.stats.blockedSentences += 1;
-      if (this.repairable) this.held = { text: sentence, numbers: unbacked, unknownRefs };
+      if (this.repairable) this.held = { text: sentence, numbers: unbacked, unknownRefs, reasons: vetoed ? [vetoed] : [] };
       return;
     }
     if (filled) this.emit(tidy(filled));

@@ -9,6 +9,7 @@ import { expenses, localUsers, users } from "../../../../db/schema";
 import { businessDateKey } from "../../../lib/app-time";
 import { db } from "../../../queries/connection";
 import { getFinanceBreakdown, getFinanceSummary, getProactiveInsights, getProfileSnapshot } from "../../finance-semantic-layer";
+import { addMoneyPictureFacts, getMoneyPicture } from "../../finance-semantic-layer/money-picture";
 import { arabicDisplayName, canonicalCategoryId } from "../../../lib/category-registry";
 import { comparableBefore } from "./tools/money-query";
 import { buildCallMemoryBrief } from "../../ai-memory/call-brief";
@@ -95,7 +96,7 @@ export async function loadCallSnapshot(
   const todayKey = businessDateKey(now);
   const cycleInput = { period: "salary_cycle" as const };
   const before = comparableBefore(cycleInput, ctx);
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier] = await Promise.all([
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -114,6 +115,10 @@ export async function loadCallSnapshot(
     // model a tool call and so a whole response that re-reads the context.
     capture(() => getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 3 })),
     capture(() => getFinanceSummary(ctx, before.input)),
+    // Text channels open with the month picture (fixed and variable, the projection to payday, what deserves a word):
+    // the chat's questions are mostly "how am I doing" and "what should I do", and its small model must not work them
+    // out itself. The call keeps its shorter opening.
+    textMode ? capture(() => getMoneyPicture(base, now)) : Promise.resolve(null),
   ]);
   const dueSoon =
     cashflows && dueSettlements
@@ -143,7 +148,8 @@ export async function loadCallSnapshot(
         ? `المصروف في الدورة دي (من يوم المرتب ${cycle.period.salaryDay}، مش من أول الشهر): ${showMoney(fact)}، وفاضل ${showDays(daysLeft, left)} على المرتب الجاي.`
         : `مصروف الشهر ده: ${showMoney(fact)}، وفاضل ${showDays(daysLeft, left)} على آخر الشهر.`,
     );
-    if (cycle.totalExpense > 0 && cycle.period.daysElapsed > 0) {
+    // The average of everything spent mixes a month's bills into every day; the picture below says it apart.
+    if (!picture && cycle.totalExpense > 0 && cycle.period.daysElapsed > 0) {
       const average = addSnap({
         id: "snapshot_daily_average",
         label: "متوسط المصروف في اليوم",
@@ -175,6 +181,23 @@ export async function loadCallSnapshot(
       const income = addSnap({ id: "snapshot_cycle_income", label: "دخل الدورة", value: cycle.totalIncome, source: "snapshot", exact: true });
       lines.push(`الدخل المسجّل في العمليات خلال الفترة: ${showMoney(income)}.`);
     }
+  }
+  if (picture) {
+    lines.push(
+      ...addMoneyPictureFacts(
+        picture,
+        ledger,
+        (fact) =>
+          fact.unit === "months"
+            ? `${Math.round(fact.value)} شهر${tag(fact)}`
+            : fact.unit === "EGP/day"
+              ? showRate(fact)
+              : fact.unit === "EGP/month"
+                ? `${formatCompact(Math.round(fact.value))} جنيه/شهر${tag(fact)}`
+                : showMoney(fact),
+        batch,
+      ),
+    );
   }
   const statedIncome = profileSnapshot?.monthlyIncome ?? 0;
   if (statedIncome > 0 && Math.abs(statedIncome - (cycle?.totalIncome ?? 0)) >= 1) {

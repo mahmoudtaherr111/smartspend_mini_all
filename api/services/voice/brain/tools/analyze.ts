@@ -2,6 +2,7 @@
  * analyze: hands a question that needs real thinking to the analyst (api/services/voice/analyst). The live model
  * stays fast; the analyst reads, computes and answers at the depth the question needs, within the plan's limit.
  */
+import { addMoneyPictureFacts, getMoneyPicture } from "../../../finance-semantic-layer/money-picture";
 import { chooseLevel, runAnalysis } from "../../analyst";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import { calculateTool } from "./calculate";
@@ -40,8 +41,13 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
     return { response: { ok: false, error: "analysis_limit", say: "خلصت التحليلات المتاحة في المكالمة دي. جاوب باختصار من الأرقام اللي معاك." } };
   }
   allowance.used += 1;
+  // The analyst starts from the month as the code works it out, so it never projects a month's bills over every day.
+  const picture = await getMoneyPicture({ userId: ctx.identity.userId, userType: ctx.identity.userType }, ctx.now()).catch(() => null);
+  const pictureLines = picture
+    ? addMoneyPictureFacts(picture, ctx.ledger, (fact) => `${Math.round(fact.value * 100) / 100} ${fact.unit} [${fact.ref}]`)
+    : undefined;
   const { outcome } = await runAnalysis(
-    { question, level, tools: [moneyQueryCoach, calculateTool, readOnlyMemory, marketTool] },
+    { question, level, tools: [moneyQueryCoach, calculateTool, readOnlyMemory, marketTool], picture: pictureLines },
     { ...ctx, coach: true },
   );
   return outcome;

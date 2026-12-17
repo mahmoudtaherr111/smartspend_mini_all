@@ -27,6 +27,7 @@ import {
   listPersonNames,
 } from "../../../finance-semantic-layer/resolvers";
 import { resolveFinancePeriod } from "../../../finance-semantic-layer/period-resolver";
+import { arabicDay, firstRecordedDay, getMoneyPicture } from "../../../finance-semantic-layer/money-picture";
 import { getFinanceCacheGen } from "../../../finance-semantic-layer/cache";
 import type {
   FinanceContext,
@@ -58,6 +59,7 @@ const METRICS = [
   "debts",
   "installments",
   "season",
+  "picture",
 ] as const;
 const SEASONS = [
   "ramadan",
@@ -254,6 +256,7 @@ interface Built {
 
 /** Metrics that do not depend on the user's salary-cycle day — skip the profile DB read for them. */
 const PERIOD_FREE_METRICS = new Set([
+  "picture",
   "balance",
   "goals",
   "budgets",
@@ -283,6 +286,25 @@ function recordPercentFact(
     say,
   });
   return { ref: entry.ref, value, say };
+}
+
+/**
+ * The earlier period of a comparison began before anything was recorded: its total is part of a month, not a month.
+ * Said so instead of "more" or "less" (a cycle started on the 22nd compared with a whole one read as +89%, 2026-12-17).
+ */
+async function partialBefore(
+  finance: FinanceContext,
+  before: FinancePeriodInput,
+): Promise<{ since: string; model: string; card: string } | null> {
+  if (finance.businessId) return null;
+  const since = await firstRecordedDay(finance).catch(() => null);
+  const start = businessDateKey(new Date(resolveFinancePeriod(before, finance).startDate));
+  if (!since || since <= start) return null;
+  return {
+    since,
+    model: `التسجيل بدأ يوم ${since}، يعني الفترة اللي قبلها مش متسجّلة كلها. المقارنة مش عادلة: قول كده بوضوح ومتقولش زاد أو قل بنسبة، وقول إن الأرقام قبل ${since} مش موجودة مش إنها صفر.`,
+    card: `التسجيل بدأ ${arabicDay(since)}، فالفترة اللي قبلها مش كاملة.`,
+  };
 }
 
 /** True when the word is the category's own name ("أكل", "الأكل" for أكل وشرب), not a shop or word that leads to it. */
@@ -683,6 +705,43 @@ async function answer(
       : undefined);
   const limit = Math.min(8, Math.max(1, Math.floor(num(args.limit) ?? 5)));
 
+  // «مستقر ولا لأ؟»، «وضعي إيه؟»: the month picture as one card (api/services/finance-semantic-layer/money-picture.ts).
+  if (metric === "picture") {
+    const picture = await getMoneyPicture({ userId: ctx.identity.userId, userType: ctx.identity.userType }, ctx.now());
+    const whole = (value: number) => Math.round(value);
+    const facts: Built["facts"] = [
+      { label: "اتصرف لحد النهارده", value: picture.spent, exact: true },
+      { label: "منه ثابت (اشتراكات وفواتير وأقساط)", value: picture.fixed },
+      { label: "ومتغير", value: picture.variable },
+      { label: "المتغير في اليوم", value: whole(picture.variablePerDay), unit: "EGP/day" },
+      ...(picture.incomeSource !== "none"
+        ? [{ label: picture.incomeSource === "recorded" ? "الدخل المسجّل" : "الدخل المتوقع (البروفايل)", value: picture.income, metric: "income" as const }]
+        : []),
+      ...(picture.dueTillPayday > 0 ? [{ label: "عليك لحد القبض", value: picture.dueTillPayday }] : []),
+      ...(picture.projectedLeft !== null ? [{ label: "المتوقع يفضل يوم القبض", value: whole(picture.projectedLeft) }] : []),
+      ...(picture.spendablePerDay !== null ? [{ label: "تقدر تصرف في اليوم لحد القبض", value: whole(picture.spendablePerDay), unit: "EGP/day" as const }] : []),
+      ...(picture.monthlyCapacity !== null ? [{ label: "الشهر العادي بيفضّل", value: whole(picture.monthlyCapacity), unit: "EGP/month" as const }] : []),
+    ];
+    const alerts = [
+      ...picture.negativeWallets.map((wallet) => `رصيد ${wallet.name} بالسالب؛ غالباً عملية ناقصة أو الرصيد محتاج يتحدّث.`),
+      ...picture.repeatedCharges.map((charge) => `${charge.label} اتخصم ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ.`),
+      ...(picture.previousPartial && picture.firstRecordedDay ? [`التسجيل بدأ ${picture.firstRecordedDay}؛ الشهر اللي فات مش كامل.`] : []),
+    ];
+    return outcome(
+      {
+        title: "وضعك الشهر ده",
+        facts,
+        extra: {
+          fixed_vs_variable: "الثابت بيتدفع مرة في الشهر؛ التوقع بيمد المتغير بس على الأيام الباقية.",
+          ...(picture.goals.length ? { goals: picture.goals.map((goal) => ({ title: goal.title, months_at_this_pace: goal.months })) } : {}),
+        },
+        ...(alerts.length ? { coverage: alerts.join(" ") } : {}),
+      },
+      ctx,
+      picture.period.label,
+    );
+  }
+
   if (metric === "balance") {
     const wallets = await getWalletSummary(finance);
     const today = businessDateKey(ctx.now());
@@ -896,6 +955,7 @@ async function answer(
       .filter((change) => Math.abs(change.diff) >= 1)
       .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
       .slice(0, 3);
+    const partial = await partialBefore(finance, before.input);
     return outcome(
       {
         title: "إيه اللي اتغير",
@@ -903,7 +963,8 @@ async function answer(
           label: `${change.name} ${change.diff > 0 ? "زاد" : "قل"}`,
           value: Math.abs(change.diff),
         })),
-        coverage: changes.length ? undefined : "مفيش فرق يذكر.",
+        coverage: partial ? partial.model : changes.length ? undefined : "مفيش فرق يذكر.",
+        ...(partial ? { cardCoverage: partial.card } : {}),
       },
       ctx,
       `${label} مقارنة بـ ${before.label}`,
@@ -1281,8 +1342,9 @@ async function answer(
         ]);
     const currentValue = income ? now.totalIncome : now.totalExpense;
     const previousValue = income ? then.totalIncome : then.totalExpense;
+    const partial = await partialBefore(finance, before.input);
     const change =
-      previousValue > 0
+      previousValue > 0 && !partial
         ? Math.round(((currentValue - previousValue) / previousValue) * 100)
         : null;
     const changePct =
@@ -1314,10 +1376,12 @@ async function answer(
               : { change_pct: changePct.value, change_ref: changePct.ref }
             : {}),
         },
-        coverage:
-          now.transactionCount === 0 || then.transactionCount === 0
+        coverage: partial
+          ? partial.model
+          : now.transactionCount === 0 || then.transactionCount === 0
             ? EMPTY_NOTE
             : undefined,
+        ...(partial ? { cardCoverage: partial.card } : {}),
       },
       ctx,
       `${label} مقارنة بـ ${before.label}`,

@@ -12,7 +12,7 @@
  */
 import { aiCallCost } from "../../lib/ai-pricing";
 import { resolveAdminRoutes, type AdminRoute } from "../../lib/ai-gateway";
-import { defaultGeminiModelForPlan, geminiFallbackChain, mapModelName } from "../../lib/model-mapper";
+import { geminiFallbackChain, mapModelName } from "../../lib/model-mapper";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { analystKeys } from "../voice/analyst/gemini";
 import type { ToolDeclaration } from "../voice/engine/types";
@@ -28,6 +28,14 @@ export class AgentModelError extends Error {
     super(message);
   }
 }
+
+/**
+ * The chat's and WhatsApp's model when the console names none (decision 0081): Gemini 3.5 Flash Lite on every plan,
+ * on the server's free keys. 3.1 Flash Lite (decision 0080) chose the right tool, but in whole conversations it
+ * mistook which month a figure belonged to, compared a day's food with all spending, and repeated itself. The chain
+ * falls back to 3.1 Flash Lite when 3.5 is busy, then to 3.8 Flash.
+ */
+export const AGENT_DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 /** How long one route may take to start answering before the next one is asked. */
 const FIRST_BYTE_MS = 12_000;
@@ -446,7 +454,7 @@ export async function agentRoutes(tier: AgentStepInput["tier"]): Promise<Route[]
       suppressReasoning: false,
     });
   }
-  const chosen = settings[`agent_gemini_model_${tier}`] || settings.agent_gemini_model || defaultGeminiModelForPlan(tier);
+  const chosen = settings[`agent_gemini_model_${tier}`] || settings.agent_gemini_model || AGENT_DEFAULT_GEMINI_MODEL;
   for (const model of geminiFallbackChain(chosen).slice(0, 3)) {
     for (const key of keys.slice(0, 2)) {
       routes.push({ slug: "gemini", providerId: null, protocol: "gemini", baseUrl: GEMINI_REST, apiKey: key, model, suppressReasoning: false });

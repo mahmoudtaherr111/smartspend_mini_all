@@ -13,6 +13,7 @@ import { businessDateKey } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { getFinanceCacheGen } from "../finance-semantic-layer/cache";
+import { claimsDone } from "../voice/brain/claims";
 import { DraftBook, type Draft } from "../voice/brain/drafts";
 import { FactLedger } from "../voice/brain/facts";
 import { VOICE_TOOLS } from "../voice/brain/index";
@@ -92,6 +93,10 @@ export interface AgentTurnResult {
   ledgerChanged: boolean;
   /** Entries a correction changed or deleted: the receipts already shown are brought in line. */
   amended: Array<{ expenseId: number; amount?: number; deleted?: boolean }>;
+  /** What the user asked to forget in this turn: the memory written after it leaves it out. */
+  forgotten: string[];
+  /** How the answer was reached, for the console's quality figures: never words. */
+  quality: { repaired: boolean; retriedEmpty: boolean; fallback: boolean };
 }
 
 /**
@@ -180,6 +185,7 @@ function repairNote(held: HeldText, shown: string): string {
   const why = [
     held.numbers.length ? `الأرقام دي مش من أداة ولا من كلام المستخدم: ${held.numbers.map((n) => formatAmount(n)).join("، ")}` : "",
     held.unknownRefs.length ? `الـrefs دي مش موجودة: ${held.unknownRefs.join("، ")}` : "",
+    ...held.reasons,
   ]
     .filter(Boolean)
     .join("؛ ");
@@ -316,6 +322,14 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const toolsUsed: string[] = [];
   const blocks: AgentBlock[] = [];
   let written = "";
+  const turnStartedAt = now().getTime();
+  // «تمام، كده اتسجل هدف توفير شهري… أأكد؟»: a draft made in this turn and still waiting is never said to be done.
+  const claimVeto = (sentence: string): string | null => {
+    const waiting = drafts.latestPending();
+    return waiting && waiting.createdAt >= turnStartedAt && claimsDone(sentence)
+      ? "الجملة دي بتقول إن حاجة اتسجلت أو اتعملت وهي لسه مسودة مستنية موافقته: اقرأها في سطر واسأله يأكد"
+      : null;
+  };
   const guard = new NumberGuard(ledger, (text) => {
     // A sentence the reader already has (a repaired answer starting over, a step repeating the last one) is not shown twice.
     const key = sentenceKey(text);
@@ -326,7 +340,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     const piece = written && !/\s$/.test(written) && !/^\s/.test(text) ? ` ${text}` : text;
     written += piece;
     input.sink({ type: "delta", text: piece });
-  });
+  }, claimVeto);
   // One repair a turn: the first sentence the guard cannot back is handed back to the model instead of dropped.
   guard.allowRepair(true);
   let repaired = false;
@@ -515,6 +529,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     guard.takeHeld();
   }
 
+  const usedFallback = !written.trim();
   if (!written.trim()) {
     const fallback = guard.stats.blockedSentences
       ? "مش هقولك رقم مش متأكد منه. قولي تقصد أنهي فترة أو بند بالظبط وأنا أجيبهولك من حساباتك."
@@ -553,5 +568,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     recordedExpenseIds,
     ledgerChanged,
     amended,
+    forgotten: ctx.forgotten ?? [],
+    quality: { repaired, retriedEmpty, fallback: usedFallback },
   };
 }
