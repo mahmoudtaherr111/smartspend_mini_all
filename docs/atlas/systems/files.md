@@ -232,6 +232,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/agent/channels/chat-stream.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/channels/chat.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/channels/whatsapp.ts` | [ai-center](ai-center.md) |
+| `api/services/agent/chat-memory.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/guard.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/instructions.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/model.ts` | [ai-center](ai-center.md) |
@@ -276,6 +277,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/finance-semantic-layer/category-matcher.ts` | [ai-center](ai-center.md) |
 | `api/services/finance-semantic-layer/chart-artifacts.ts` | [ai-center](ai-center.md) |
 | `api/services/finance-semantic-layer/index.ts` | [ai-center](ai-center.md) |
+| `api/services/finance-semantic-layer/money-picture.ts` | [ai-center](ai-center.md) |
 | `api/services/finance-semantic-layer/monthly-report-facts.ts` | [ai-center](ai-center.md) |
 | `api/services/finance-semantic-layer/period-resolver.ts` | [ai-center](ai-center.md) |
 | `api/services/finance-semantic-layer/proactive-insights.ts` | [ai-center](ai-center.md) |

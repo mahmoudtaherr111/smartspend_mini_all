@@ -148,6 +148,7 @@ model {
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.voice
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.ai-agent -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_messages
@@ -158,6 +159,7 @@ model {
   smartspend.api.modules.ai-agent -[uses]-> anthropic
   smartspend.api.modules.ai-agent -[uses]-> fireworks
   smartspend.api.modules.ai-agent -[uses]-> gemini
+  smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.ai_memory_items
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.chat_messages
   smartspend.api.modules.ai-agent -[writes]-> smartspend.mysql.whatsapp_contacts
@@ -524,6 +526,7 @@ model {
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.classification
+  smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.finance-semantic-layer -[imports]-> smartspend.api.modules.understanding
@@ -854,6 +857,7 @@ model {
   smartspend.api.trpc.admin.validateApiKey -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.admin.validateApiKey -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.ai_token_ledgers
+  smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.chat_messages
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.trpc.adminAgent.stats -[reads]-> smartspend.mysql.whatsapp_messages
