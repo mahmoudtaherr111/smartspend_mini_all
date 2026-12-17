@@ -44,7 +44,7 @@ describe("createVoiceAppCalls", () => {
       decision: "review",
       items: [
         { readingItemId, amount: 300, type: "expense", category: "تسوق", direction: "incoming", person_mentioned: "أحمد", person_relationship: "صديق" },
-        { amount: 500, type: "transfer", category: "سلف", direction: "outgoing" },
+        { amount: 500, type: "transfer", category: "تحويل", subCategory: "دين/سلفة", direction: "outgoing", person_mentioned: "كريم" },
         { amount: 80, type: "expense", category: "أكل وشرب", direction: "outgoing" },
       ],
     }));
@@ -56,14 +56,15 @@ describe("createVoiceAppCalls", () => {
     // An expense paid out carries no direction, exactly as the expense form saves it (contracts/expense-save.ts).
     expect(parsed.items.map((item) => ({ direction: item.direction, personName: item.personName }))).toEqual([
       { direction: "incoming", personName: "أحمد" },
-      { direction: "outgoing", personName: undefined },
+      { direction: "outgoing", personName: "كريم" },
       { direction: undefined, personName: undefined },
     ]);
 
     await app.saveExpenses(identity, parsed.items.map((item, index) => ({ ...item, rawText: "x", clientRequestId: `vc:1:d:${index}` })));
     const sent = (batchCreate.mock.calls[0] as unknown as [Array<Record<string, unknown>>])[0];
     expect(sent[0]).toMatchObject({ readingItemId, direction: "incoming", personName: "أحمد", personRelationship: "صديق", source: "voice" });
-    expect(sent[1]).toMatchObject({ type: "transfer", direction: "outgoing" });
+    expect(sent[1]).toMatchObject({ type: "transfer", direction: "outgoing", personName: "كريم" });
+    expect(sent[1].personRelationship).toBeUndefined();
     expect(sent[2].direction).toBeUndefined();
   });
 });

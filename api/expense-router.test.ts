@@ -124,8 +124,14 @@ describe("the person a saved item names", () => {
     ).toEqual({ name: "ابني", relationship: "ابن" });
   });
 
-  it("links nothing without a name and a relationship", () => {
-    expect(namedPersonOf({ category: "تعليم", subCategory: "مدرسة", personName: "مروان" })).toBeNull();
+  it("keeps a named person even without a relationship, and ignores generic placeholders", () => {
+    expect(
+      namedPersonOf({ category: "تحويل", subCategory: "دين/سلفة", personName: " أحمد " }),
+    ).toEqual({ name: "أحمد" });
+    expect(namedPersonOf({ category: "تعليم", subCategory: "مدرسة", personName: "مروان" })).toEqual({
+      name: "مروان",
+    });
+    expect(namedPersonOf({ category: "تحويل", subCategory: "دين/سلفة", personName: "شخص" })).toBeNull();
     expect(namedPersonOf({ category: "العائلة", subCategory: "عام" })).toBeNull();
   });
 });

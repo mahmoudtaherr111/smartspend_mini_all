@@ -16,6 +16,7 @@ import '../infrastructure/remote_config.dart';
 import '../seasons/seasons_api.dart';
 import '../stats/stats_providers.dart';
 import '../wallets/wallet_providers.dart';
+import 'category_style.dart';
 import 'ledger_api.dart';
 import 'ledger_models.dart';
 import 'offline/ledger_store.dart';
@@ -273,6 +274,13 @@ final personTransactionsProvider =
       final scope = ref.watch(_ledgerSessionScopeProvider);
       if (!scope.signedIn) return const [];
       final api = ref.watch(ledgerApiProvider);
+      if (query.contactId <= 0) {
+        final recentPage = await api.list(limit: 100);
+        return recentPage.entries
+            .where((entry) => entry.contactId == null && isLoanEntry(entry))
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+      }
       final (recentPage, searched) = await (
         api.list(limit: 100),
         api.searchTransactions(query.name),

@@ -231,6 +231,8 @@ final class DebtBalanceItem {
     required this.lent,
     required this.received,
     required this.count,
+    this.note,
+    this.expenseId,
   });
 
   factory DebtBalanceItem.fromJson(Map<String, Object?> json) {
@@ -241,6 +243,8 @@ final class DebtBalanceItem {
       lent: readAmount(json['lent']) ?? 0,
       received: readAmount(json['received']) ?? 0,
       count: (json['count'] as num?)?.toInt() ?? 0,
+      note: (json['note'] as String?)?.trim(),
+      expenseId: (json['expenseId'] as num?)?.toInt(),
     );
   }
 
@@ -252,6 +256,8 @@ final class DebtBalanceItem {
   final num lent;
   final num received;
   final int count;
+  final String? note;
+  final int? expenseId;
 }
 
 /// The user's debts and loans overview (STA-05).
@@ -265,14 +271,27 @@ final class DebtsOverview {
 
   factory DebtsOverview.fromJson(Map<String, Object?> json) {
     final rawBalances = json['balances'] as List<Object?>? ?? const [];
+    final balances = [
+      for (final item in rawBalances)
+        if (item is Map<String, Object?>) DebtBalanceItem.fromJson(item),
+    ];
+    final totalLent =
+        readAmount(json['owedToYou']) ??
+        readAmount(json['totalLent']) ??
+        balances
+            .where((b) => b.balance > 0)
+            .fold<num>(0, (s, b) => s + b.balance);
+    final totalBorrowed =
+        readAmount(json['youOwe']) ??
+        readAmount(json['totalBorrowed']) ??
+        balances
+            .where((b) => b.balance < 0)
+            .fold<num>(0, (s, b) => s - b.balance);
     return DebtsOverview(
-      balances: [
-        for (final item in rawBalances)
-          if (item is Map<String, Object?>) DebtBalanceItem.fromJson(item),
-      ],
-      totalLent: readAmount(json['totalLent']) ?? 0,
-      totalBorrowed: readAmount(json['totalBorrowed']) ?? 0,
-      net: readAmount(json['net']) ?? 0,
+      balances: balances,
+      totalLent: totalLent,
+      totalBorrowed: totalBorrowed,
+      net: readAmount(json['net']) ?? (totalLent - totalBorrowed),
     );
   }
 

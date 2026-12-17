@@ -617,6 +617,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String reviewWithPerson(String name) {
+    return 'مع $name';
+  }
+
+  @override
+  String get reviewFixPersonHint => 'مثلاً: أحمد، ماما';
+
+  @override
   String get reviewReasonAmount => 'راجع المبالغ اللي اتقرَت من الجملة.';
 
   @override

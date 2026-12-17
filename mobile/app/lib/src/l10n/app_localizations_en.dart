@@ -610,6 +610,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String reviewWithPerson(String name) {
+    return 'With $name';
+  }
+
+  @override
+  String get reviewFixPersonHint => 'e.g. Ahmed, Mom';
+
+  @override
   String get reviewReasonAmount =>
       'Check the amounts we read from the sentence.';
 

@@ -99,8 +99,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   item with the same amount). When the person kept the reading's category, subcategory and type, the row gets the
   reading's ledger kind, its wallet when none was sent, and `parsed_metadata.reading`. A `reading` a client sends is
   dropped: only the log's is used.
-- The review card: the person may change an item's amount, category or date, or leave an item out, before saving
+- The review card: the person may change an item's amount, category, person or date, or leave an item out, before saving
   (the Flutter app's `ReviewSheet` in `mobile/app/lib/src/features/ledger/record_flow.dart`, as the web's review card).
+  A named person is linked to a contact on save even when no relationship was stated.
   A changed category is learned after the save by `learnFromReview`; a chosen purpose is compared and learned by its
   stored filing (`reviewedFiling` in `api/expense-router.ts`), whatever display names the client sent. The Flutter app
   sends a read receipt through the outbox to the same card, so it is saved only after confirmation and once.

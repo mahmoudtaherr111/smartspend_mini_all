@@ -67,6 +67,7 @@ export async function getGam3eyaStanding(userId: number, userType: string): Prom
 }
 
 export interface LoanRow {
+  id?: number;
   unlinkedKey?: string;
   amount: string | number;
   contactId: number | null;
@@ -86,6 +87,10 @@ export interface DebtBalance {
   received: number;
   lastDate: Date;
   count: number;
+  /** For an unlinked loan (`contactId === null`), the transaction's note so the user can tell which loan it is. */
+  note?: string;
+  /** For a single unlinked loan (`contactId === null && count === 1`), its expense id so the app can open it directly. */
+  expenseId?: number;
 }
 
 /** Pure: per-person balances from loan rows, settled ones (balance 0) left out. */
@@ -97,6 +102,7 @@ export function debtBalances(rows: LoanRow[]): DebtBalance[] {
     const name = row.contactName?.trim() || "من غير اسم";
     const key = row.contactId ? `c:${row.contactId}` : row.unlinkedKey ? `u:${row.unlinkedKey}` : `n:${name}`;
     const amount = Math.abs(Number(row.amount)) || 0;
+    const isNew = !byPerson.has(key);
     const entry = byPerson.get(key) ?? {
       contactId: row.contactId,
       name,
@@ -109,8 +115,15 @@ export function debtBalances(rows: LoanRow[]): DebtBalance[] {
     if (direction === "outgoing") entry.lent = new Decimal(entry.lent).plus(amount).toNumber();
     else entry.received = new Decimal(entry.received).plus(amount).toNumber();
     entry.balance = new Decimal(entry.lent).minus(entry.received).toDecimalPlaces(2).toNumber();
+    const isNewer = row.date >= entry.lastDate;
     if (row.date > entry.lastDate) entry.lastDate = row.date;
     entry.count += 1;
+    if (row.contactId === null) {
+      const desc = row.description?.trim();
+      if (desc && (isNew || isNewer || !entry.note)) entry.note = desc;
+      if (isNew && typeof row.id === "number" && row.id > 0) entry.expenseId = row.id;
+      else if (entry.count > 1) delete entry.expenseId;
+    }
     byPerson.set(key, entry);
   }
   return [...byPerson.values()]
@@ -181,6 +194,7 @@ export async function getDebtAndGam3eyaStanding(
     } else {
       const details = meta?.capture?.details;
       loanRows.push({
+        id: row.id,
         amount: row.amount,
         contactId: row.contactId,
         contactName: row.contactName,
@@ -233,6 +247,7 @@ export async function listDebtBalances(userId: number, userType: string): Promis
     rows.map((row) => {
       const details = (row.parsedMetadata as { capture?: { details?: { identityKind?: string; memoryKey?: string } } } | null)?.capture?.details;
       return {
+      id: row.id,
       amount: row.amount,
       contactId: row.contactId,
       contactName: row.contactName,

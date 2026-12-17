@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/transaction_detail_screen.dart';
 import 'add_contact_sheet.dart';
 import 'contact_models.dart';
 import 'contacts_providers.dart';
@@ -64,6 +66,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   void _openPerson(ContactDebtItem item) {
+    if (item.contactId == null && item.expenseId != null) {
+      context.push(TransactionDetailScreen.pathFor(item.expenseId!));
+      return;
+    }
     showSmartSpendSheet<void>(
       context: context,
       scrollable: true,
@@ -137,7 +143,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       if (filterQuery.isEmpty) return true;
       return c.name.toLowerCase().contains(filterQuery) ||
           (c.relation != null &&
-              c.relation!.toLowerCase().contains(filterQuery));
+              c.relation!.toLowerCase().contains(filterQuery)) ||
+          (c.note != null && c.note!.toLowerCase().contains(filterQuery));
     }).toList();
 
     final settled = data.settledContacts.where((c) {
@@ -465,6 +472,18 @@ class _PersonDebtCard extends StatelessWidget {
                       const SizedBox(height: SmartSpendSpacing.xs / 2),
                       Text(
                         rel,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ] else if (item.contactId == null &&
+                        item.note != null &&
+                        item.note!.isNotEmpty) ...[
+                      const SizedBox(height: SmartSpendSpacing.xs / 2),
+                      Text(
+                        inlineName(item.note!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: textTheme.bodySmall?.copyWith(
                           color: colors.mutedForeground,
                         ),

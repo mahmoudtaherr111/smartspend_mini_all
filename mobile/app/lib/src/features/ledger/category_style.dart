@@ -3,6 +3,18 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'ledger_models.dart';
 
+/// Stored category and subcategory for a personal loan (`api/services/debt-ledger.ts`).
+const loanCategory = 'تحويل';
+const loanSubCategory = 'دين/سلفة';
+
+/// True when [entry] is a personal loan (`api/services/debt-ledger.ts`).
+bool isLoanEntry(LedgerEntry entry) =>
+    entry.financialKind == 'loan' ||
+    entry.reportPurposeCategoryId == 'debts' ||
+    (entry.financialKind == null &&
+        entry.category == loanCategory &&
+        entry.subCategory == loanSubCategory);
+
 /// One main category from `contracts/categories.ts`: its movement type and its Arabic subcategories.
 final class CategoryTaxonomy {
   const CategoryTaxonomy({

@@ -7,6 +7,7 @@ import 'package:smartspend_app/src/features/contacts/contacts_screen.dart';
 import 'package:smartspend_app/src/features/contacts/delete_contact_dialog.dart';
 import 'package:smartspend_app/src/features/contacts/merge_contacts_sheet.dart';
 import 'package:smartspend_app/src/features/contacts/person_transactions_sheet.dart';
+import 'package:smartspend_app/src/features/ledger/transaction_detail_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
@@ -289,5 +290,128 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'Unnamed loan shows its note, matches search, and opens transaction detail on tap',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        api.answer('profile.listContacts', (_) => {'contacts': <Object?>[]});
+        api.answer(
+          'expense.getDebtBalances',
+          (_) => {
+            'balances': [
+              {
+                'contactId': null,
+                'name': 'من غير اسم',
+                'note': 'سلفت أحمد',
+                'expenseId': 42,
+                'balance': 680,
+                'lent': 680,
+                'received': 0,
+                'count': 1,
+              },
+            ],
+            'owedToYou': 680,
+            'youOwe': 0,
+          },
+        );
+        api.answer(
+          'expense.getById',
+          (_) => {
+            'id': 42,
+            'amount': '680.00',
+            'type': 'expense',
+            'category': 'تحويل',
+            'subCategory': 'دين/سلفة',
+            'description': 'سلفت أحمد',
+            'date': '2026-12-17T03:30:00.000Z',
+            'parsedMetadata': {
+              'financial': {'version': 1, 'kind': 'loan', 'movement': 'out'},
+            },
+          },
+        );
+        api.answer('wallet.getWallets', (_) => <Object?>[]);
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        app.container.read(routerProvider).go(ContactsScreen.path);
+        await tester.pumpAndSettle();
+
+        expect(find.text('من غير اسم'), findsOneWidget);
+        expect(find.text('سلفت أحمد'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'أحمد');
+        await tester.pumpAndSettle();
+        expect(find.text('من غير اسم'), findsOneWidget);
+
+        await tester.tap(find.text('من غير اسم'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TransactionDetailScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'PersonTransactionsSheet lists unlinked loans when contactId is null',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        api.answer('profile.listContacts', (_) => {'contacts': <Object?>[]});
+        api.answer(
+          'expense.getDebtBalances',
+          (_) => {
+            'balances': [
+              {
+                'contactId': null,
+                'name': 'من غير اسم',
+                'balance': 680,
+                'lent': 680,
+                'received': 0,
+                'count': 1,
+              },
+            ],
+            'owedToYou': 680,
+            'youOwe': 0,
+          },
+        );
+        api.answer(
+          'expense.list',
+          (_) => {
+            'items': [
+              {
+                'id': 42,
+                'amount': '680.00',
+                'type': 'expense',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفت أحمد',
+                'date': '2026-12-17T03:30:00.000Z',
+                'parsedMetadata': {
+                  'financial': {
+                    'version': 1,
+                    'kind': 'loan',
+                    'movement': 'out',
+                  },
+                },
+              },
+            ],
+            'total': 1,
+          },
+        );
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        app.container.read(routerProvider).go(ContactsScreen.path);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('من غير اسم'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PersonTransactionsSheet), findsOneWidget);
+        expect(find.text('سلفت أحمد'), findsOneWidget);
+      },
+    );
   });
 }

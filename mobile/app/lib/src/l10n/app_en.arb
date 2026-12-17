@@ -219,6 +219,8 @@
   "reviewRemoveItem": "Remove this transaction",
   "reviewDirectionUnknown": "Money direction unclear",
   "reviewFilesAs": "Saved under {category}",
+  "reviewWithPerson": "With {name}",
+  "reviewFixPersonHint": "e.g. Ahmed, Mom",
   "reviewReasonAmount": "Check the amounts we read from the sentence.",
   "reviewReasonDate": "Check the transaction date.",
   "reviewReasonDirection": "Check whether the money came in or went out.",

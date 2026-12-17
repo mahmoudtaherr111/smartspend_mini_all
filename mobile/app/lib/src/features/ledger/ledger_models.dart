@@ -92,6 +92,7 @@ final class ParsedItem {
     this.description,
     this.date,
     this.direction,
+    this.contactId,
     this.personName,
     this.personRelationship,
     this.walletId,
@@ -110,6 +111,7 @@ final class ParsedItem {
     description: json['description'] as String?,
     date: json['date'] as String?,
     direction: json['direction'] as String?,
+    contactId: (json['contactId'] as num?)?.toInt(),
     personName: json['person_mentioned'] as String?,
     personRelationship: json['person_relationship'] as String?,
     walletId: (json['walletId'] as num?)?.toInt(),
@@ -137,6 +139,7 @@ final class ParsedItem {
 
   /// `incoming` or `outgoing` for transfers and refunds.
   final String? direction;
+  final int? contactId;
   final String? personName;
   final String? personRelationship;
   final int? walletId;
@@ -155,6 +158,7 @@ final class ParsedItem {
     'description': description,
     'date': date,
     'direction': direction,
+    if (contactId != null) 'contactId': contactId,
     'person_mentioned': personName,
     'person_relationship': personRelationship,
     'walletId': walletId,
@@ -171,6 +175,7 @@ final class ParsedItem {
   ParsedItem corrected({
     num? amount,
     ({String category, String subCategory, SpendingPurpose? purpose})? filing,
+    ({int? contactId, String? name, String? relationship})? person,
     String? date,
   }) => ParsedItem(
     amount: amount ?? this.amount,
@@ -180,8 +185,11 @@ final class ParsedItem {
     description: description,
     date: date ?? this.date,
     direction: direction,
-    personName: personName,
-    personRelationship: personRelationship,
+    contactId: person == null ? contactId : person.contactId,
+    personName: person == null ? personName : person.name,
+    personRelationship: person == null
+        ? personRelationship
+        : person.relationship,
     walletId: walletId,
     source: source,
     reviewReasons: reviewReasons,
@@ -203,17 +211,19 @@ final class ParsedItem {
     return type == 'expense' && direction == 'incoming' ? 'incoming' : null;
   }
 
-  /// The person linked to a contact, only when both name and relationship are known
-  /// (`contracts/expense-save.ts#personToSave`).
+  /// The person linked to a contact by name when no explicit [contactId] was picked
+  /// (`contracts/expense-save.ts#personToSave`). A name alone is enough; the relationship travels when known.
   Map<String, String> get personToSave {
+    if (contactId != null) return const {};
     final name = (personName ?? '').trim();
+    if (name.isEmpty) return const {};
     final relationship = (personRelationship ?? '').trim();
-    if (name.isEmpty || relationship.isEmpty) return const {};
     return {
       'personName': name.length > 60 ? name.substring(0, 60) : name,
-      'personRelationship': relationship.length > 40
-          ? relationship.substring(0, 40)
-          : relationship,
+      if (relationship.isNotEmpty)
+        'personRelationship': relationship.length > 40
+            ? relationship.substring(0, 40)
+            : relationship,
     };
   }
 
