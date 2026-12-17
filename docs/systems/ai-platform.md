@@ -97,7 +97,7 @@ Goal analysis and business suggestions ask the console's models for `goal` and `
 Receipt images (`ocr`) ask `api/lib/receipts/routes.ts#resolveReceiptRoutes`: the console's `ocr` models for the plan
 (any multimodal protocol: Gemini, OpenAI-compatible Vision, or Claude), then the server's Gemini keys (`ai_api_key`,
 `ai_api_key_2`, `ai_api_key_3`) across `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.8-flash`
-([decision 0081](../decisions/0081-receipt-engine-v2.md)).
+([decision 0082](../decisions/0082-receipt-engine-v2.md)).
 The live call's analyst asks the console's models for `voice_analyst` (any provider with tool calling: OpenAI-compatible,
 Anthropic or Gemini; `api/services/voice/analyst/providers.ts`), then Google with the text-model key and
 `voice_analyst_model` (see [voice calls](voice-calls.md#the-advisor-and-the-analyst)).

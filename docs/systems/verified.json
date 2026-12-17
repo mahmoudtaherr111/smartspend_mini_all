@@ -145,9 +145,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-17 1fe4b942",
-      "arabic": "b23d254a0f09",
-      "arabicChecked": "2026-12-17 1fe4b942"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "64dc9304c321",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "ai-platform": {
       "files": {
@@ -175,9 +175,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-17 1fe4b942",
-      "arabic": "543991beab6d",
-      "arabicChecked": "2026-12-17 1fe4b942"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "bb1fb6f3dcbf",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "bank-messages": {
       "files": {
@@ -358,9 +358,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-17 1fe4b942",
-      "arabic": "ebc58155e341",
-      "arabicChecked": "2026-12-17 1fe4b942"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "23a1cb232730",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "insights": {
       "files": {
@@ -577,9 +577,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-17 1fe4b942",
-      "arabic": "300a687f68ce",
-      "arabicChecked": "2026-12-17 1fe4b942"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "22c1977a5997",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "voice-calls": {
       "files": {

@@ -1,4 +1,4 @@
-# 0081. Receipt Engine v2: single-call multimodal extraction, deterministic reconciliation, and smart split UX
+# 0082. Receipt Engine v2: single-call multimodal extraction, deterministic reconciliation, and smart split UX
 
 Date: 2026-12-17
 Status: accepted.
