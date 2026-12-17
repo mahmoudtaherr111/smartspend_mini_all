@@ -148,6 +148,20 @@ follow-up from the last call, payday or a commitment due this week) as a questio
    ([after the call](#after-the-call)).
 
 ### The advisor and the analyst
+`change_draft` `commitment_stop` ends (or, with `paused`, pauses) an active commitment found by `cashflow_id` or by its
+title among the user's active ones, through `updateCashflow` after the yes; several or none matching are refused with
+the names there are. The text model (`api/services/voice/text-model.ts`) also takes `agent_eval_judge_model` for the
+conversation evaluation's judge.
+
+The analyst starts from the month picture ([AI Center](ai-center.md#the-finance-semantic-layer)): `analyze` loads it,
+adds its facts to the call's ledger and passes its lines as `MONEY PICTURE` (`AnalysisInput#picture`), and the analyst's
+method reads "this month" as its period, projects only the variable pace, compares a category's day with that
+category's usual day, says a comparison with a partly recorded period is not fair, says a remembered figure is the
+user's, and always answers rather than asking only. `money_query` `metric: "picture"` reads the same picture as a card;
+`compare` and `drivers` say plainly that the comparison is not fair when the first record falls after the start of the
+earlier period (`partialBefore`, from `firstRecordedDay`). The call's own snapshot keeps its shorter opening; text
+channels open with the picture.
+
 Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`, v4 since decision 0076), built
 from the rules the coach had proved: understand the need behind everyday words, keep the thread, one question that
 changes the advice, the meanings not to mix (income and balance, left this month and available today, capacity and

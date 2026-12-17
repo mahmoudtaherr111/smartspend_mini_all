@@ -25,6 +25,8 @@ export interface ConversationMemoryInput {
   conversationId: number;
   messages: MemoryMessage[];
   source?: "chat" | "voice" | "task";
+  /** False: keep the capsule and summary, and leave the memories to the caller's own extraction. */
+  wordRuleMemories?: boolean;
 }
 
 export interface ExtractedMemory {

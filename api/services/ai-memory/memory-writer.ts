@@ -149,7 +149,9 @@ function memorySignalFor(content: string): {
 export function isQuestionOrRequest(content: string): boolean {
   if (/[؟?]\s*$/.test(content.trim())) return true;
   const normalized = normalizeMemoryText(content);
-  return /^(?:(?:هو|هي|طب|طيب|بس|خلاص|يعني|لا|ممكن)\s+)*(?:انا\s+)?(?:ازاي|ازى|كيف|ايه|اي|امتي|كام|ليه|لي|هل|فين|مين|اقدر|ينفع|تقدر|اعملي|اعمللي|اعمل لي|احسبلي|احسب|قولي|قلي|قارن|حلل|وريني|ورينى|هاتلي|رشحلي)(?:\s|$)/.test(
+  // «المهم انتا عامل اي»: a greeting, kept once only because «مهم» is a memory word.
+  if (/(?:^|\s)(?:عامل|عامله|عاملين)\s+(?:اي|ايه)(?:\s|$)/.test(normalized)) return true;
+  return /^(?:(?:هو|هي|طب|طيب|بس|خلاص|يعني|لا|ممكن|المهم|بقولك|اسمع)\s+)*(?:انا\s+)?(?:ازاي|ازى|كيف|ايه|اي|امتي|كام|ليه|لي|هل|فين|مين|اقدر|ينفع|تقدر|اعملي|اعمللي|اعمل لي|احسبلي|احسب|قولي|قلي|قارن|حلل|وريني|ورينى|هاتلي|رشحلي)(?:\s|$)/.test(
     normalized,
   );
 }
@@ -659,7 +661,7 @@ export async function writeConversationMemory(
       if (previous?.role === "assistant")
         context.push({ ...previous, role: "assistant" });
     }
-    const built = hasNewUser
+    const drafted = hasNewUser
       ? draftConversationMemory(
           { ...input, messages: [...context, ...fresh] },
           existing?.runningSummary ?? "",
@@ -669,6 +671,9 @@ export async function writeConversationMemory(
           runningSummary: existing?.runningSummary ?? "",
           memories: [],
         };
+    // The chat's agent decides what to remember with a model (api/services/agent/chat-memory.ts): its word rules keep
+    // the capsule and the running summary only.
+    const built = input.wordRuleMemories === false ? { ...drafted, memories: [] } : drafted;
     const messageCount = (existing?.messageCount ?? 0) + rows.length;
     await tx
       .insert(aiConversationSummaries)

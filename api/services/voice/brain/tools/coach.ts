@@ -5,7 +5,7 @@
  * screen uses. Amounts in a draft must be ones the call read, computed or heard from the user.
  */
 import { businessDateKey, parseBusinessInstant } from "../../../../lib/app-time";
-import { CASHFLOW_KINDS, createCashflow, position, resolveCashflowContact, settle, type CashflowKind } from "../../../coach/cashflows";
+import { CASHFLOW_KINDS, createCashflow, listCashflows, position, resolveCashflowContact, settle, updateCashflow, type CashflowKind } from "../../../coach/cashflows";
 import { brandedTitle, commitmentBrand } from "../../../coach/commitment-brand";
 import { acceptPlan, activePlan, cancelReminder, setReminder, setStepStatus, STEP_KINDS, type StepKind } from "../../../coach/plans";
 import { addDays, daysBetween, isCalendarDay } from "../../../coach/schedule";
@@ -14,7 +14,7 @@ import type { ToolRunOutcome } from "../../gateway/call-session";
 import type { Draft } from "../drafts";
 import type { FactUnit } from "../facts";
 import { spellAmount } from "../spoken";
-import { canonicalCategoryId } from "../../../../lib/category-registry";
+import { canonicalCategoryId, comparableArabic } from "../../../../lib/category-registry";
 import { isTextChannel, num, str, type ToolContext } from "./types";
 
 function formatMoneyForChannel(amount: number, ctx: ToolContext): string {
@@ -241,7 +241,7 @@ export async function planAnswer(ctx: ToolContext, answer: Answer): Promise<Tool
 // ─── Drafts ─────────────────────────────────────────────────────────
 
 export const COACH_ACTIONS = [
-  "plan_save", "step_done", "reminder_set", "reminder_cancel", "commitment_add", "commitment_paid", "budget_update",
+  "plan_save", "step_done", "reminder_set", "reminder_cancel", "commitment_add", "commitment_paid", "commitment_stop", "budget_update",
 ] as const;
 export type CoachAction = (typeof COACH_ACTIONS)[number];
 
@@ -252,6 +252,7 @@ export type CoachDraftPayload =
   | { op: "reminder_cancel"; stepId: number }
   | { op: "commitment_add"; cashflow: Parameters<typeof createCashflow>[1] }
   | { op: "commitment_paid"; cashflowId: number; dueDay: string; expenseId: number | null; amount: number | null }
+  | { op: "commitment_stop"; cashflowId: number; status: "ended" | "paused" }
   | { op: "budget_update"; budgetId: number; monthlyLimit?: number; status?: "active" | "paused" };
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -393,6 +394,32 @@ export async function coachDraft(action: string, fields: Record<string, unknown>
         lines: [{ label: name, ...(limit !== null ? { amount: limit, detail: "في الشهر" } : {}) }],
       };
     }
+    case "commitment_stop": {
+      // «شيله من الالتزامات», «لغيت اشتراك كلود»: the commitment ends (or pauses) through the screen's own update. The
+      // chat used to offer «علّمه مدفوع» instead, which records a payment that never happened (2026-12-17).
+      const user = { userId: ctx.identity.userId, userType: ctx.identity.userType };
+      const active = (await listCashflows(user)).filter((row) => row.status === "active" && !row.parentId);
+      const byId = num(fields.cashflow_id);
+      const wanted = str(fields.title, 120);
+      const matches = byId
+        ? active.filter((row) => row.id === byId)
+        : wanted
+          ? active.filter((row) => comparableArabic(row.title).includes(comparableArabic(wanted)) || comparableArabic(wanted).includes(comparableArabic(row.title)))
+          : [];
+      if (matches.length !== 1) {
+        return {
+          refuse: matches.length
+            ? `فيه أكتر من التزام بالاسم ده: ${matches.map((row) => row.title).join("، ")}. اسأله أنهي واحد.`
+            : `مش لاقي التزام نشط بالاسم ده. الالتزامات النشطة: ${active.map((row) => row.title).join("، ") || "مفيش"}.`,
+        };
+      }
+      const status = fields.paused === true ? ("paused" as const) : ("ended" as const);
+      return {
+        payload: { op: "commitment_stop", cashflowId: matches[0].id, status },
+        title: status === "paused" ? "إيقاف التزام مؤقتاً" : "إنهاء التزام",
+        lines: [{ label: matches[0].title, detail: status === "paused" ? "مش هيتحسب لحد ما يرجع" : "مش هيتحسب تاني في اللي عليك" }],
+      };
+    }
     case "commitment_paid": {
       const cashflowId = num(fields.cashflow_id);
       const dueDay = day(fields.due_day);
@@ -460,6 +487,10 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
       if (payload.status === "paused") return "الميزانية وقفت";
       if (payload.status === "active") return "الميزانية رجعت تشتغل";
       return `حد الميزانية بقى ${formatMoneyForChannel(payload.monthlyLimit ?? 0, ctx)} في الشهر`;
+    }
+    case "commitment_stop": {
+      await updateCashflow(user, payload.cashflowId, { status: payload.status });
+      return payload.status === "paused" ? "الالتزام وقف مؤقتاً" : "الالتزام اتشال من التزاماتك";
     }
     case "commitment_paid": {
       const done = await settle(user, { cashflowId: payload.cashflowId, dueDay: payload.dueDay, expenseId: payload.expenseId, amount: payload.amount });

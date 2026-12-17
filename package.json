@@ -43,6 +43,7 @@
     "test:all": "npm run check && npm run test && npm run test:e2e",
     "qa:seed": "tsx api/qa/ai-center-qa-seed.ts",
     "qa:ai-center": "tsx api/qa/ai-center-qa-runner.ts",
+    "qa:agent-conversations": "tsx api/qa/agent-eval/conversations.ts",
     "bench:capture": "tsx api/qa/capture-benchmark.ts",
     "bench:classify": "cross-env CLASSIFY_BENCH_REPORT=1 vitest run api/lib/classification-benchmark.test.ts",
     "bench:classify:calibrate": "cross-env CLASSIFY_BENCH_CALIBRATE=1 vitest run api/lib/classification-benchmark.test.ts",

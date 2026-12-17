@@ -16,7 +16,8 @@ import { createLogger } from "../../../lib/log";
 import { stateClaim, stateDel, stateGet, stateSet } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
-import { hasSemanticMemoryCandidate, writeConversationMemory, type MemoryMessage } from "../../ai-memory";
+import { writeConversationMemory, type MemoryMessage } from "../../ai-memory";
+import { rememberFromChat, worthRemembering } from "../chat-memory";
 import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
 import { executeDraft, dropRuntimeAction } from "../../voice/brain/tools/record";
@@ -108,6 +109,8 @@ export const AGENT_SPEND_CHANNELS: readonly string[] = [
   "whatsapp_market",
   "chat_market_search",
   "whatsapp_market_search",
+  "chat_memory",
+  "whatsapp_memory",
 ];
 
 /** What the assistant's model calls cost the user this Cairo month, in pounds (the AI ledger's own sum). */
@@ -235,6 +238,7 @@ async function replayed(user: ChatUser, clientTurnId: string | undefined): Promi
 /** One message from the user, answered by the agent. */
 export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnResponse> {
   const { user } = request;
+  const startedAt = Date.now();
   const message = request.message.trim();
   if (!message) throw new TRPCError({ code: "BAD_REQUEST", message: "اكتب رسالتك الأول." });
   const prior = await replayed(user, request.clientTurnId);
@@ -262,6 +266,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
     await db.insert(chatMessages).values({ conversationId: conversation.id, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
 
     let result: AgentTurnResult;
+    let turnFailed = false;
     try {
       result = await runAgentTurn({
         user,
@@ -292,7 +297,10 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
         recordedExpenseIds: [],
         ledgerChanged: false,
         amended: [],
+        forgotten: [],
+        quality: { repaired: false, retriedEmpty: false, fallback: true },
       };
+      turnFailed = true;
     }
 
     const payload: AgentMessagePayload = {
@@ -310,7 +318,20 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       tokensUsed: tokens,
       model,
       toolCalls: result.toolsUsed.length ? result.toolsUsed : null,
-      toolResults: { agent: payload },
+      // Beside the answer's blocks: how it was reached, for the console's quality figures (counts only).
+      toolResults: {
+        agent: payload,
+        quality: {
+          ms: Date.now() - startedAt,
+          steps: result.usage.steps,
+          blocked: result.guard.blockedSentences,
+          truncated: result.guard.truncatedSentences,
+          repaired: result.quality.repaired,
+          retriedEmpty: result.quality.retriedEmpty,
+          fallback: result.quality.fallback,
+          failed: turnFailed,
+        },
+      },
       createdAt: new Date(),
     });
     const messageId = Number((inserted as { insertId?: number }).insertId);
@@ -333,14 +354,26 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
     }
 
     const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
-    const memoryWrite = writeConversationMemory({
+    // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
+    // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
+    void writeConversationMemory({
       userId: user.id,
       userType: user.type,
       conversationId: conversation.id,
       source: "chat",
       messages: memoryMessages,
+      wordRuleMemories: false,
     }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
-    if (hasSemanticMemoryCandidate(memoryMessages)) await memoryWrite;
+    // A turn that already kept or forgot something with the memory tool has said what to remember.
+    if (worthRemembering(message) && !result.toolsUsed.includes("memory")) {
+      void rememberFromChat({
+        user,
+        channel: request.channel,
+        conversationId: conversation.id,
+        turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
+        forgotten: result.forgotten,
+      });
+    }
 
     // Refresh the rolling conversation summary in the background on long threads (e.g. continuous WhatsApp chat)
     // so older context stays compact without growing prompt tokens unboundedly.

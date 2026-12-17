@@ -1,0 +1,142 @@
+/**
+ * What the chat and WhatsApp remember, decided by a model the way the call's summary decides it (post-call.ts): a few
+ * short facts about the user in the third person, with a slot so a newer value replaces the older, refusals and
+ * follow-ups that expire, and nothing that is a question, a single recorded expense or something the app already
+ * holds. The word rules (memory-writer.ts) kept the user's own sentences, questions included («عايز اشتري ايفون…؟»
+ * as a fact, «نلغي اشتراك كلود بكره» as a dislike); they now only decide when it is worth asking, and keep the
+ * conversation's capsule. Runs after the reply, in the background; its cost is the assistant's (`<channel>_memory`).
+ */
+import { and, eq, inArray } from "drizzle-orm";
+import { aiMemoryItems } from "../../../db/schema";
+import { recordAiLedger } from "../../lib/ai-ledger";
+import { businessDateKey } from "../../lib/app-time";
+import { createLogger } from "../../lib/log";
+import { invalidateMemoryUserCache } from "../ai-memory";
+import { enforceMemoryCaps } from "../ai-memory/caps";
+import { isQuestionOrRequest } from "../ai-memory/memory-writer";
+import { slotExpiry } from "../ai-memory/slots";
+import { observedMemoryTime, putMemory, withMemoryOwnerLock } from "../ai-memory/slot-store";
+import { contentHash } from "../ai-memory/text-utils";
+import type { TranscriptLine } from "../voice/gateway/store";
+import { databaseDeps, MEMORY_SYSTEM, memoryPrompt, readCallMemory, type CallMemory } from "../voice/post-call";
+import { askTextModel } from "../voice/text-model";
+import type { AgentChannel } from "./types";
+
+const log = createLogger("agent-memory");
+
+/** The call's rules, read as a chat: same facts, slots, refusals, follow-ups and things never kept. Built on use. */
+export function chatMemorySystem(): string {
+  return MEMORY_SYSTEM.replace("the words of one phone call", "the latest messages of a chat in the app")
+    .replace("for the next call", "for the next conversation")
+    .replaceAll("later calls", "later conversations")
+    .replaceAll("this call", "this chat")
+    .replaceAll("in the call", "in the chat")
+    .replace(
+      "- summary: at most two short sentences in Egyptian Arabic about what the call was about and what was decided or done.\n  No greetings. Empty when the user said almost nothing.",
+      "- summary: always an empty string (the app keeps the chat's own summary).",
+    );
+}
+
+/**
+ * Worth asking the model: the user said something about themselves (a payday, a debt, a plan, a liking, a limit, a
+ * reminder), not a question. Most turns ask nothing of it.
+ */
+const ABOUT_THEM =
+  /(?:^|\s)(?:افتكر|متنساش|ما تنساش|خلي بالك|عليا|عليّا|بقبض|مرتبي|راتبي|دخلي|ايجار|إيجار|قسط|دين|سلفة|سلف|هدفي|نفسي|بحوش|بحوّش|بحب|مش بحب|بفضل|مش عايز|متكلمنيش|ماتكلمنيش|اتجوز|متجوز|عندي عيال|ولادي|شغلي|بشتغل)/;
+
+export function worthRemembering(message: string): boolean {
+  return !isQuestionOrRequest(message) && ABOUT_THEM.test(message);
+}
+
+/** The facts the model chose, written as the call writes them (slots, replacement, expiry, caps), source the chat. */
+async function writeFacts(user: { userId: number; userType: string }, channel: AgentChannel, conversationId: number, memory: CallMemory): Promise<number> {
+  const said = new Date();
+  const day = businessDateKey(said);
+  const facts = memory.facts.filter((fact) => !isQuestionOrRequest(fact.content));
+  if (!facts.length && !memory.closes.length) return 0;
+  await withMemoryOwnerLock(user, async (tx) => {
+    for (const fact of facts) {
+      const until = fact.slot ? slotExpiry(fact.slot, said) : null;
+      await putMemory(
+        tx,
+        user,
+        {
+          userId: user.userId,
+          userType: user.userType,
+          memoryType: fact.type,
+          content: fact.content,
+          contentHash: contentHash(fact.content),
+          importance: fact.importance,
+          status: "active",
+          sourceConversationId: conversationId,
+          metadata: {
+            source: channel,
+            conversationId,
+            day,
+            extractedBy: "agent_model",
+            ...(fact.slot ? { slot: fact.slot } : {}),
+            ...(until ? { validUntil: until.toISOString() } : {}),
+          },
+        },
+        said,
+        fact.replaces,
+      );
+    }
+    if (memory.closes.length) {
+      const scope = and(eq(aiMemoryItems.userId, user.userId), eq(aiMemoryItems.userType, user.userType));
+      const candidates = await tx
+        .select({ id: aiMemoryItems.id, metadata: aiMemoryItems.metadata })
+        .from(aiMemoryItems)
+        .where(and(scope, eq(aiMemoryItems.memoryType, "followup"), inArray(aiMemoryItems.id, memory.closes)));
+      const settled = candidates.filter((row) => observedMemoryTime(row.metadata) <= said.getTime()).map((row) => row.id);
+      if (settled.length) await tx.update(aiMemoryItems).set({ status: "done" }).where(and(scope, inArray(aiMemoryItems.id, settled)));
+    }
+    await enforceMemoryCaps(tx, user);
+  });
+  await invalidateMemoryUserCache(user.userId, user.userType).catch(() => undefined);
+  return facts.length;
+}
+
+/** Asks the memory model about the latest turns and keeps what it chose. Never throws: memory is never worth a failed reply. */
+export async function rememberFromChat(input: {
+  user: { id: number; type: string };
+  channel: AgentChannel;
+  conversationId: number;
+  turns: Array<{ role: "user" | "assistant"; content: string }>;
+  /** What the user asked to forget in this turn: kept out whatever the words say. */
+  forgotten?: string[];
+}): Promise<number> {
+  const owner = { userId: input.user.id, userType: input.user.type };
+  try {
+    const existing = await databaseDeps.existing({ ...owner, endedAt: null });
+    const lines: TranscriptLine[] = [
+      ...input.turns.slice(-6).map((turn) => ({ role: turn.role, text: turn.content.slice(0, 600) }) as TranscriptLine),
+      ...(input.forgotten ?? []).map((text) => ({ role: "forgotten", text }) as TranscriptLine),
+    ];
+    const answer = await askTextModel({
+      modelSetting: "voice_memory_model",
+      defaultModel: "gemini-3.5-flash-lite",
+      system: chatMemorySystem(),
+      prompt: memoryPrompt(lines, existing),
+      json: true,
+      maxTokens: 2_048,
+      timeoutMs: 20_000,
+    });
+    void recordAiLedger({
+      userId: owner.userId,
+      userType: owner.userType,
+      channel: `${input.channel}_memory`,
+      providerSlug: "gemini",
+      modelId: answer.model,
+      promptTokens: answer.inputTokens,
+      completionTokens: answer.outputTokens,
+      conversationId: input.conversationId,
+    }).catch(() => undefined);
+    const memory = readCallMemory(answer.text, existing, input.forgotten ?? []);
+    if (!memory) return 0;
+    return await writeFacts(owner, input.channel, input.conversationId, memory);
+  } catch (error) {
+    log.warn({ err: error, event: "agent.memory_model_failed" }, "The chat's memory was not written");
+    return 0;
+  }
+}

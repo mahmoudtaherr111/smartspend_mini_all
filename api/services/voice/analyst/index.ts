@@ -53,6 +53,13 @@ Method:
   did not read or compute.
 - Do every sum, difference, average, projection, "how many months", per-day figure or conversion with calculate, with
   the refs of the facts you read. Never do arithmetic yourself.
+- MONEY PICTURE, when given, is the user's month worked out from the records: "this month" is its period (the salary
+  cycle, by its dates), never last_month. Fixed spending (subscriptions, bills, instalments, home) is paid once a month;
+  a projection carries only the variable pace over the days left, never the average of all spending. Use its refs.
+- Compare like with like: one category's day with that category's usual day (its pace in the picture), never with all
+  spending a day. When the picture says recording started inside the earlier period, that period is not a whole month:
+  say so instead of a rise or a fall.
+- A figure the user only mentioned before (a remembered installment) is theirs, not a record: say it is from what they said.
 - Projections use today's price or the user's recent months (say which); never predict prices.
 - Investments: information and calculations only. Never recommend a specific stock, fund or certificate to buy; you may
   compare options on the user's own numbers and say what each one means for their goal.
@@ -60,7 +67,7 @@ Method:
   and keep the answer conditional.
 
 Answer with JSON only, in Egyptian Arabic (Cairene, everyday words), amounts as digits:
-{"say": "the answer to speak: at most three short sentences, the conclusion first, one or two key figures",
+{"say": "the answer to speak: at most three short sentences, the conclusion first, one or two key figures; always an answer, never only a question",
  "options": [{"title": "short", "say": "one sentence with its figure"}],
  "assumptions": "what you assumed, one short sentence, or null",
  "missing": "the one fact that would change the answer, or null",
@@ -112,6 +119,8 @@ export interface AnalysisInput {
   question: string;
   level: AnalystLevel;
   tools: VoiceTool[];
+  /** The month picture's lines, their figures already in the call's facts by ref. */
+  picture?: string[];
 }
 
 export interface AnalysisResult {
@@ -139,6 +148,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       role: "user",
       text:
         `Today in Cairo: ${businessDateKey(ctx.now())}.\n` +
+        (input.picture?.length ? `MONEY PICTURE:\n${input.picture.join("\n")}\n` : "") +
         (knownFacts ? `KNOWN FACTS:\n${knownFacts}\n` : "") +
         `QUESTION: ${input.question}`,
     },

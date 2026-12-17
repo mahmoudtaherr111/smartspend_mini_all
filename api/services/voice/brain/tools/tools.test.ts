@@ -46,6 +46,30 @@ vi.mock("../../../finance-semantic-layer/resolvers", () => {
   };
 });
 
+vi.mock("../../../finance-semantic-layer/money-picture", async () => {
+  const actual = await vi.importActual<typeof import("../../../finance-semantic-layer/money-picture")>("../../../finance-semantic-layer/money-picture");
+  return {
+    ...actual,
+    firstRecordedDay: vi.fn(async () => null),
+    getMoneyPicture: vi.fn(async () =>
+      actual.buildMoneyPicture({
+        today: "2026-09-22",
+        period: { start: "2026-08-25", end: "2026-09-24", daysElapsed: 29, daysTotal: 31, isSalaryCycle: true, salaryDay: 25 },
+        income: { recorded: 14_000, expected: null },
+        totalExpense: 2_800,
+        categories: [{ name: "فواتير", amount: 900 }, { name: "أكل وشرب", amount: 1_250 }, { name: "مواصلات", amount: 650 }],
+        dueTillPayday: [],
+        dueNextCycle: 0,
+        wallets: [{ name: "qnb", balance: -500, owedCredit: false, observedDay: "2026-09-01" }],
+        goals: [],
+        repeatedCharges: [],
+        previous: { start: "2026-07-25", totalExpense: 2_000 },
+        firstRecordedDay: "2026-06-01",
+      }),
+    ),
+  };
+});
+
 vi.mock("./reports", () => ({
   readStoredReport: vi.fn(async (_identity, month: string) =>
     month === "2026-08" ? { source: "analysis", writtenOn: "2026-09-01", points: ["صرفك على الأكل برّه زاد لحد 1500 جنيه.", "المواصلات ثابتة."] } : null),
@@ -73,6 +97,7 @@ vi.mock("../../../../lib/redis-client", () => ({ cacheGet: vi.fn(async () => nul
 
 import { getCategoryTotal, getFinanceSummary, getFinanceTransactions, getWalletSummary } from "../../../finance-semantic-layer/resolvers";
 import { readPendingBankMessages } from "./reports";
+import { firstRecordedDay } from "../../../finance-semantic-layer/money-picture";
 import { putMemory } from "../../../ai-memory/slot-store";
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
@@ -189,6 +214,23 @@ describe("money_query", () => {
     });
     expect(result.card).toMatchObject({ items: [{ value: 2_800 }, { value: 2_200 }, { value: 600 }] });
     expect(String((result.response.facts as Array<{ label: string }>)[1].label)).toContain("نفس الأيام");
+  });
+
+  it("says a comparison is not fair when recording began inside the earlier period", async () => {
+    // The earlier period is resolved from the real clock: a first record after any of it.
+    vi.mocked(firstRecordedDay).mockResolvedValueOnce("2099-01-01");
+    const result = await moneyQuery.run({ metric: "compare", period: "this_month" }, ctx);
+    expect(String(result.response.coverage)).toContain("المقارنة مش عادلة");
+    expect(result.response).not.toHaveProperty("change");
+    expect(result.card).toMatchObject({ coverage: expect.stringContaining("التسجيل بدأ") });
+  });
+
+  it("shows the month picture as one card: fixed apart from variable, what is left a day, and what deserves a word", async () => {
+    const result = await moneyQuery.run({ metric: "picture" }, ctx);
+    expect(result.card).toMatchObject({ kind: "fact", title: "وضعك الشهر ده", period: expect.stringContaining("25 أغسطس") });
+    const labels = (result.response.facts as Array<{ label: string }>).map((fact) => fact.label);
+    expect(labels).toEqual(expect.arrayContaining(["منه ثابت (اشتراكات وفواتير وأقساط)", "تقدر تصرف في اليوم لحد القبض"]));
+    expect(String(result.response.coverage)).toContain("رصيد qnb بالسالب");
   });
 
   it("gives a category's total with its biggest parts in Arabic, never as English keys", async () => {

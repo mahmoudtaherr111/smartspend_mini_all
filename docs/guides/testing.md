@@ -20,6 +20,10 @@ and `.github/workflows/ci.yml`.
 The benchmark's other commands (calibration, live providers, freezing a new baseline) are in `api/lib/AGENTS.md`.
 `npm run qa:ai-center` seeds a QA user in the database `DATABASE_URL` names, runs the AI Center kernel over a fixed set
 of questions and rewrites `docs/reports/AI_CENTER_QA_RUNNER_LAST_RESULT.md`; it needs MySQL and is not part of CI.
+`npm run qa:agent-conversations -- --user local:<id> [--only S1,S6] [--out report.md]` runs the assistant's six
+scripted conversations (`api/qa/agent-eval/conversations.json`) on a test account through `runChatTurn`, checks each
+answer by code and has a judge model score the eight criteria (decision 0081); it needs MySQL, Redis and a Gemini key,
+writes conversations to the account, spends from its assistant budget, deletes what it saved, and is not part of CI.
 `bench:classify` can rewrite reports in `docs/reports/`. Inspect the changes afterwards and preserve any existing work before reverting generated reports.
 
 ## Rules for tests

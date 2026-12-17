@@ -104,6 +104,7 @@ flowchart LR
   mod_ai_agent --> sys_voice_calls
   mod_ai_agent -.-> tbl_ai_token_ledgers
   mod_ai_agent -.-> tbl_push_subscriptions
+  mod_ai_agent ==> tbl_ai_memory_items
   mod_ai_agent ==> tbl_chat_conversations
   mod_ai_agent ==> tbl_chat_messages
   mod_ai_agent ==> tbl_whatsapp_contacts
@@ -139,6 +140,7 @@ flowchart LR
   page_AICenter --> router_chat
   router_adminAgent --> sys_platform
   router_adminAgent -.-> tbl_ai_token_ledgers
+  router_adminAgent -.-> tbl_chat_messages
   router_adminAgent -.-> tbl_whatsapp_contacts
   router_adminAgent -.-> tbl_whatsapp_inbound
   router_adminAgent -.-> tbl_whatsapp_messages
@@ -187,10 +189,10 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
-| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 10 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 11 |
 | `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
-| `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 10 |
+| `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 11 |
 | `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 5 |
 | `web-ai` — AI Center UI | AI Center screens: the chatbot, the AI memory manager and the monthly AI report. | 3 |
 
@@ -198,7 +200,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
-| `adminAgent.stats` | query | `adminProcedure` | `ai_token_ledgers`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | — |
+| `adminAgent.stats` | query | `adminProcedure` | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | — |
 | `chat.agentInfo` | query | `authedProcedure` | — | — | — |
 | `chat.cancelAction` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.clearAllMemories` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
@@ -231,11 +233,11 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_action_memory` | F | `ai-actions` | `ai-actions`, `ai-memory` |
 | `ai_conversation_summaries` | F | `ai-memory`, `chat.clearConversation` | `ai-memory` |
 | `ai_memory_embeddings` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory` |
-| `ai_memory_items` | F | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory`, `chat.listMemories` |
+| `ai_memory_items` | F | `ai-agent`, `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory` | `ai-agent`, `ai-memory`, `chat.clearAllMemories`, `chat.forgetMemory`, `chat.listMemories` |
 | `ai_pending_actions` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
 | `ai_token_ledgers` | E | — | `adminAgent.stats`, `ai-agent` |
 | `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations` |
-| `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation` | `ai-agent`, `ai-memory`, `chat.getConversation` |
+| `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation` | `adminAgent.stats`, `ai-agent`, `ai-memory`, `chat.getConversation` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
 | `expenses` | B | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
@@ -277,7 +279,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>63 files and declarations</summary>
+<details><summary>65 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
 - `api/boot.ts#POST /api/chat/stream`
@@ -296,6 +298,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/agent/channels/chat-stream.ts`
 - `api/services/agent/channels/chat.ts`
 - `api/services/agent/channels/whatsapp.ts`
+- `api/services/agent/chat-memory.ts`
 - `api/services/agent/guard.ts`
 - `api/services/agent/instructions.ts`
 - `api/services/agent/model.ts`
@@ -327,6 +330,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/finance-semantic-layer/category-matcher.ts`
 - `api/services/finance-semantic-layer/chart-artifacts.ts`
 - `api/services/finance-semantic-layer/index.ts`
+- `api/services/finance-semantic-layer/money-picture.ts`
 - `api/services/finance-semantic-layer/monthly-report-facts.ts`
 - `api/services/finance-semantic-layer/period-resolver.ts`
 - `api/services/finance-semantic-layer/proactive-insights.ts`

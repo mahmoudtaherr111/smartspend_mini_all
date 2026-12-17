@@ -22,7 +22,7 @@ export interface TextModelAnswer {
 
 export interface TextModelRequest {
   /** The system setting that names the model, and the model when it is empty. */
-  modelSetting: "voice_memory_model";
+  modelSetting: "voice_memory_model" | "agent_eval_judge_model";
   defaultModel: string;
   system?: string;
   prompt: string;

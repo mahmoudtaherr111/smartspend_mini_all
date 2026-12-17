@@ -78,6 +78,13 @@ vi.mock("../voice/brain/index", async () => {
       },
     },
     {
+      declaration: { name: "draft_fake", description: "a goal draft", parameters: { type: "object", properties: {} } },
+      async run(_args: Record<string, unknown>, ctx: import("../voice/brain/tools/types").ToolContext) {
+        const draft = ctx.drafts.add({ kind: "action", title: "هدف توفير شهري", lines: [{ label: "توفير شهري" }], payload: {} });
+        return { response: { ok: true, draft_id: draft.id }, card: ctx.drafts.card(draft) };
+      },
+    },
+    {
       declaration: { name: "app_help", description: "help", parameters: { type: "object", properties: {} } },
       async run() {
         return { response: { ok: true } };
@@ -173,6 +180,18 @@ describe("an agent turn", () => {
     const second = await turn("عامل ايه", { state: first.state }).promise;
     expect(second.text).toBe("تمام.");
     expect(seen[seen.length - 1].pinned).toBeUndefined();
+  });
+
+  it("never says a draft it just made is done; the repair reads it back instead", async () => {
+    registerAgentApp({} as never);
+    steps.push(() => ({ calls: [{ id: "c1", name: "draft_fake", args: {} }] }));
+    steps.push(() => ({ text: "تمام، كده اتسجل هدف توفير شهري." }));
+    steps.push(() => ({ text: "أعملك هدف توفير شهري؟" }));
+    const { promise } = turn("اعملي هدف");
+    const result = await promise;
+    expect(result.text).toBe("أعملك هدف توفير شهري؟");
+    const note = seen[2].items[seen[2].items.length - 1];
+    expect(note.role === "user" ? note.text : "").toContain("لسه مسودة");
   });
 
   it("will not guess when the repaired answer still has no backed figure", async () => {
