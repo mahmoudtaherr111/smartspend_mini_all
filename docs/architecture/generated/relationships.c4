@@ -172,6 +172,7 @@ model {
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.modules.ai-governance -[writes]-> smartspend.mysql.users
+  smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.ai-insights -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.ai-insights -[imports]-> smartspend.shared.contracts
