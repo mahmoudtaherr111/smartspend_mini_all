@@ -12301,6 +12301,144 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح.'**
   String get walletDetailStaleNotice;
+
+  /// No description provided for @receiptModeSingle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عملية واحدة'**
+  String get receiptModeSingle;
+
+  /// No description provided for @receiptModeByCategory.
+  ///
+  /// In ar, this message translates to:
+  /// **'حسب الفئة'**
+  String get receiptModeByCategory;
+
+  /// No description provided for @receiptModeItemized.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل بند لوحده'**
+  String get receiptModeItemized;
+
+  /// No description provided for @receiptReviewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مراجعة الفاتورة'**
+  String get receiptReviewTitle;
+
+  /// No description provided for @receiptDateUsePrinted.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الفاتورة: {p0}'**
+  String receiptDateUsePrinted(String p0);
+
+  /// No description provided for @receiptDateUseToday.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ النهارده'**
+  String get receiptDateUseToday;
+
+  /// No description provided for @receiptWarnMathMismatch.
+  ///
+  /// In ar, this message translates to:
+  /// **'مجموع البنود مختلف عن الإجمالي المطبوع — راجع المبلغ قبل الحفظ.'**
+  String get receiptWarnMathMismatch;
+
+  /// No description provided for @receiptWarnOldDate.
+  ///
+  /// In ar, this message translates to:
+  /// **'تاريخ الفاتورة قديم — هتتسجل بتاريخ النهارده إلا لو اخترت تاريخ الفاتورة.'**
+  String get receiptWarnOldDate;
+
+  /// No description provided for @receiptWarnBlurry.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصورة مش واضحة أوي — اتأكد من الأرقام قبل الحفظ.'**
+  String get receiptWarnBlurry;
+
+  /// No description provided for @receiptWarnHandwritten.
+  ///
+  /// In ar, this message translates to:
+  /// **'فاتورة مكتوبة بخط اليد — راجع المبلغ والبنود كويس.'**
+  String get receiptWarnHandwritten;
+
+  /// No description provided for @receiptWarnWordsMismatch.
+  ///
+  /// In ar, this message translates to:
+  /// **'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.'**
+  String get receiptWarnWordsMismatch;
+
+  /// No description provided for @receiptExtrasIncluded.
+  ///
+  /// In ar, this message translates to:
+  /// **'شامل الضريبة والخدمة (+{p0}) موزّعة نسبيًا على البنود'**
+  String receiptExtrasIncluded(String p0);
+
+  /// No description provided for @receiptDiscountApplied.
+  ///
+  /// In ar, this message translates to:
+  /// **'بعد الخصم (-{p0}) موزّع نسبيًا على البنود'**
+  String receiptDiscountApplied(String p0);
+
+  /// No description provided for @receiptSaveOne.
+  ///
+  /// In ar, this message translates to:
+  /// **'حفظ ({p0})'**
+  String receiptSaveOne(String p0);
+
+  /// No description provided for @receiptSaveMany.
+  ///
+  /// In ar, this message translates to:
+  /// **'حفظ {p0} عمليات ({p1})'**
+  String receiptSaveMany(String p0, String p1);
+
+  /// No description provided for @receiptPreviewPhoto.
+  ///
+  /// In ar, this message translates to:
+  /// **'شوف صورة الفاتورة'**
+  String get receiptPreviewPhoto;
+
+  /// No description provided for @receiptDetailsSection.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفاصيل الفاتورة'**
+  String get receiptDetailsSection;
+
+  /// No description provided for @receiptSubtotalLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'المجموع الفرعي'**
+  String get receiptSubtotalLabel;
+
+  /// No description provided for @receiptTaxLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الضريبة'**
+  String get receiptTaxLabel;
+
+  /// No description provided for @receiptServiceLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخدمة'**
+  String get receiptServiceLabel;
+
+  /// No description provided for @receiptDeliveryLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'التوصيل'**
+  String get receiptDeliveryLabel;
+
+  /// No description provided for @receiptDiscountLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخصم'**
+  String get receiptDiscountLabel;
+
+  /// No description provided for @receiptTotalLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'إجمالي الفاتورة'**
+  String get receiptTotalLabel;
 }
 
 class _AppLocalizationsDelegate

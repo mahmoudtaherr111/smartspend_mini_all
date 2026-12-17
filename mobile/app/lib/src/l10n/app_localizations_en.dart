@@ -7100,4 +7100,88 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walletDetailStaleNotice =>
       'This balance has not been updated for over a week. Confirm or edit it to keep your numbers right.';
+
+  @override
+  String get receiptModeSingle => 'Single total';
+
+  @override
+  String get receiptModeByCategory => 'By category';
+
+  @override
+  String get receiptModeItemized => 'Each item';
+
+  @override
+  String get receiptReviewTitle => 'Review receipt';
+
+  @override
+  String receiptDateUsePrinted(String p0) {
+    return 'Receipt date: $p0';
+  }
+
+  @override
+  String get receiptDateUseToday => 'Today';
+
+  @override
+  String get receiptWarnMathMismatch =>
+      'Line items don\'t match the printed total — check the amount before saving.';
+
+  @override
+  String get receiptWarnOldDate =>
+      'This receipt has an older date — it will save for today unless you pick its date.';
+
+  @override
+  String get receiptWarnBlurry =>
+      'The photo is a bit blurry — double-check the numbers before saving.';
+
+  @override
+  String get receiptWarnHandwritten =>
+      'Handwritten receipt — check the total and items carefully.';
+
+  @override
+  String get receiptWarnWordsMismatch =>
+      'The digits don\'t match the written-out total — double-check before saving.';
+
+  @override
+  String receiptExtrasIncluded(String p0) {
+    return 'Includes tax & service (+$p0) split across items';
+  }
+
+  @override
+  String receiptDiscountApplied(String p0) {
+    return 'After discount (-$p0) split across items';
+  }
+
+  @override
+  String receiptSaveOne(String p0) {
+    return 'Save ($p0)';
+  }
+
+  @override
+  String receiptSaveMany(String p0, String p1) {
+    return 'Save $p0 items ($p1)';
+  }
+
+  @override
+  String get receiptPreviewPhoto => 'View receipt photo';
+
+  @override
+  String get receiptDetailsSection => 'Receipt items';
+
+  @override
+  String get receiptSubtotalLabel => 'Subtotal';
+
+  @override
+  String get receiptTaxLabel => 'Tax';
+
+  @override
+  String get receiptServiceLabel => 'Service';
+
+  @override
+  String get receiptDeliveryLabel => 'Delivery';
+
+  @override
+  String get receiptDiscountLabel => 'Discount';
+
+  @override
+  String get receiptTotalLabel => 'Receipt total';
 }

@@ -299,9 +299,11 @@
     {
       "id": "receipt-parsing",
       "title": "Receipt parsing",
-      "description": "Receipt parsing with a vision model.",
+      "description": "Single-call multimodal receipt engine (`api/lib/receipts/`): compact structured schema without verbatim OCR echo, Taxonomy v2 prompt built from `contracts/taxonomy.ts`, deterministic verifier (math reconciliation, Largest Remainder tax/service/discount allocation, Arabic tafqeet cross-check, foreign-currency rejection, and smart single/by-category/itemized mode selection), and multi-key high-RPD vision route resolution.",
       "paths": [
-        "api/lib/receipt-image-parser.ts"
+        "api/lib/receipt-image-parser.ts",
+        "api/lib/receipts/**",
+        "api/qa/receipts/**"
       ]
     },
     {

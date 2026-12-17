@@ -17,9 +17,20 @@ import Anthropic from "@anthropic-ai/sdk";
 
 export const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
 
+export type ClaudeContentBlock =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: {
+        type: "base64";
+        media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+        data: string;
+      };
+    };
+
 export interface ClaudeTurn {
   role: "user" | "assistant";
-  content: string;
+  content: string | ClaudeContentBlock[];
 }
 
 export interface ClaudeRequest {

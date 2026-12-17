@@ -22,6 +22,7 @@ import 'edit_transaction_sheet.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'purpose_picker.dart';
+import 'receipts/receipt_models.dart';
 import 'record_screen.dart';
 import 'taxonomy_catalog.dart';
 
@@ -400,6 +401,9 @@ class _Filled extends ConsumerWidget {
     final description = entry.description?.trim();
     final rawText = entry.rawText?.trim();
     final sourceInfo = _sourceInfo(l10n, entry.source);
+    final receiptDetails = StoredReceiptDetails.fromMetadata(
+      entry.parsedMetadata,
+    );
 
     Widget iconTile = CategoryTile(category: entry.category);
     if (heroTag != null && SmartSpendMotion.enabledOf(context)) {
@@ -523,6 +527,65 @@ class _Filled extends ConsumerWidget {
               ),
           ],
         ),
+        if (receiptDetails != null &&
+            (receiptDetails.items.isNotEmpty ||
+                receiptDetails.tax > 0 ||
+                receiptDetails.serviceCharge > 0 ||
+                receiptDetails.discount > 0)) ...[
+          const SizedBox(height: SmartSpendSpacing.md),
+          GroupedSection(
+            title: l10n.receiptDetailsSection,
+            children: [
+              for (final item in receiptDetails.items)
+                GroupedRow(
+                  icon: Icons.receipt_long_outlined,
+                  title: item.quantity != null && item.quantity != 1
+                      ? '${inlineName(item.name)} × ${item.quantity}'
+                      : inlineName(item.name),
+                  value: AmountText(item.rawAmount),
+                ),
+              if (receiptDetails.subtotal != null &&
+                  receiptDetails.subtotal! > 0 &&
+                  receiptDetails.subtotal != receiptDetails.receiptTotal)
+                GroupedRow(
+                  icon: Icons.summarize_outlined,
+                  title: l10n.receiptSubtotalLabel,
+                  value: AmountText(receiptDetails.subtotal!),
+                ),
+              if (receiptDetails.serviceCharge > 0)
+                GroupedRow(
+                  icon: Icons.room_service_outlined,
+                  title: l10n.receiptServiceLabel,
+                  value: AmountText(receiptDetails.serviceCharge),
+                ),
+              if (receiptDetails.tax > 0)
+                GroupedRow(
+                  icon: Icons.percent_rounded,
+                  title: l10n.receiptTaxLabel,
+                  value: AmountText(receiptDetails.tax),
+                ),
+              if (receiptDetails.deliveryFee > 0)
+                GroupedRow(
+                  icon: Icons.local_shipping_outlined,
+                  title: l10n.receiptDeliveryLabel,
+                  value: AmountText(receiptDetails.deliveryFee),
+                ),
+              if (receiptDetails.discount > 0)
+                GroupedRow(
+                  icon: Icons.local_offer_outlined,
+                  title: l10n.receiptDiscountLabel,
+                  value: AmountText(receiptDetails.discount),
+                ),
+              if (receiptDetails.receiptTotal > 0 &&
+                  receiptDetails.mode != 'single')
+                GroupedRow(
+                  icon: Icons.receipt_rounded,
+                  title: l10n.receiptTotalLabel,
+                  value: AmountText(receiptDetails.receiptTotal),
+                ),
+            ],
+          ),
+        ],
         if (!online) ...[
           const SizedBox(height: SmartSpendSpacing.lg),
           InlineMessage(l10n.transactionEditOffline, tone: MessageTone.warning),

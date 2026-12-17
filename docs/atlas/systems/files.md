@@ -158,6 +158,11 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/rate-limit.ts` | [accounts](accounts.md) |
 | `api/lib/real-user-sim.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/receipt-image-parser.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/receipts/contract.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/receipts/engine.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/receipts/prompt.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/receipts/routes.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/receipts/verifier.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/redis-client.ts` | [platform](platform.md) |
 | `api/lib/refund-context.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/relationship-normalizer.ts` | [expense-capture](expense-capture.md) |
@@ -394,6 +399,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/plan-features.ts` | [platform](platform.md) |
 | `contracts/plans.ts` | [platform](platform.md) |
 | `contracts/profile-fields.ts` | [platform](platform.md) |
+| `contracts/receipts.ts` | [platform](platform.md) |
 | `contracts/taxonomy.ts` | [platform](platform.md) |
 | `contracts/types.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |

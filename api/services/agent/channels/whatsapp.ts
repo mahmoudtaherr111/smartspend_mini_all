@@ -367,8 +367,15 @@ async function wordsOf(
             expenseIds: [read.expenseId],
           });
         } else {
-          // Unsure readings go to the agent as words, so it drafts them and asks.
-          words.push(`صورة إيصال: ${read.merchant ? `${read.merchant}، ` : ""}${read.description ?? ""} بـ ${read.amount}${row.body ? ` (${row.body})` : ""}`);
+          // Mixed or flagged receipts go to the assistant as a structured summary so it drafts and asks.
+          const v2 = read.receiptV2;
+          const groupSummary =
+            v2 && v2.categoryGroups.length >= 2
+              ? ` (مقسمة: ${v2.categoryGroups.map((g) => `${g.purposeLabels.categoryAr} ${g.allocatedAmount}`).join(" + ")})`
+              : "";
+          words.push(
+            `صورة إيصال: ${read.merchant ? `${read.merchant}، ` : ""}${read.description ?? ""} بـ ${read.amount} جنيه${groupSummary}${row.body ? ` (${row.body})` : ""}`,
+          );
         }
       } catch (error) {
         refusals.push(error instanceof Error && error.message.length < 160 ? error.message : "مقدرتش أقرا الصورة دي. جرّب صورة أوضح أو اكتب المبلغ.");

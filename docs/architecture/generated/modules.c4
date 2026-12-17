@@ -186,10 +186,10 @@ model {
       }
     }
     receipt-parsing = module 'Receipt parsing' {
-      description 'Receipt parsing with a vision model.'
+      description 'Single-call multimodal receipt engine (`api/lib/receipts/`): compact structured schema without verbatim OCR echo, Taxonomy v2 prompt built from `contracts/taxonomy.ts`, deterministic verifier (math reconciliation, Largest Remainder tax/service/discount allocation, Arabic tafqeet cross-check, foreign-currency rejection, and smart single/by-category/itemized mode selection), and multi-key high-RPD vision route resolution.'
       metadata {
-        files '1'
-        paths 'api/lib/receipt-image-parser.ts'
+        files '6'
+        paths 'api/lib/receipt-image-parser.ts, api/lib/receipts/**, api/qa/receipts/**'
       }
     }
     security = module 'Request security' {
@@ -240,7 +240,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '19'
+        files '20'
         paths 'contracts/**'
       }
     }

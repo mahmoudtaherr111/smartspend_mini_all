@@ -70,9 +70,17 @@ export interface StructuredSchema {
   [key: string]: unknown;
 }
 
+export interface LlmImage {
+  mimeType: string;
+  /** Pure base64 payload without a data-URI prefix. */
+  data: string;
+}
+
 export interface LlmRequest {
   systemPrompt: string;
   userPrompt: string;
+  /** Optional inline images attached to the user turn (multimodal calls such as receipts). */
+  images?: LlmImage[];
   maxOutputTokens: number;
   /**
    * Ask for the least thinking the model allows. For a reply of a few dozen tokens
@@ -598,6 +606,17 @@ function hostOf(baseUrl: string): string {
  * only when this prompt is busy enough that the 1.25x write is read back; otherwise nothing is written. Older models
  * cache on their own for free, and a stable key keeps calls with this prompt on the same cache.
  */
+function openAiUserContent(req: LlmRequest): string | Array<Record<string, unknown>> {
+  if (!req.images?.length) return req.userPrompt;
+  return [
+    { type: "text", text: req.userPrompt },
+    ...req.images.map((img) => ({
+      type: "image_url",
+      image_url: { url: `data:${img.mimeType.split(";")[0]};base64,${img.data}`, detail: "high" },
+    })),
+  ];
+}
+
 async function openAiCacheFields(route: LlmRoute, req: LlmRequest): Promise<Record<string, unknown>> {
   const key = promptCacheKey(req.systemPrompt);
   if (!hasCacheBreakpoints(route.model)) return { prompt_cache_key: key };
@@ -605,7 +624,7 @@ async function openAiCacheFields(route: LlmRoute, req: LlmRequest): Promise<Reco
   if (await promptCacheBusy(route, req)) {
     fields.messages = [
       { role: "system", content: [{ type: "text", text: req.systemPrompt, prompt_cache_breakpoint: { mode: "explicit" } }] },
-      { role: "user", content: req.userPrompt },
+      { role: "user", content: openAiUserContent(req) },
     ];
   }
   return fields;
@@ -624,7 +643,7 @@ async function callOpenAICompatible(
   const url = `${route.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   const plainMessages = () => [
     { role: "system", content: req.systemPrompt },
-    { role: "user", content: req.userPrompt },
+    { role: "user", content: openAiUserContent(req) },
   ];
   const onOpenAi = hostOf(route.baseUrl) === "api.openai.com";
   const openAiReasoning = onOpenAi && isOpenAiReasoningModel(route.model);
@@ -650,7 +669,7 @@ async function callOpenAICompatible(
   if (claudeOnOpenRouter && req.promptCache && await promptCacheBusy(route, req)) {
     body.messages = [
       { role: "system", content: [{ type: "text", text: req.systemPrompt, cache_control: { type: "ephemeral" } }] },
-      { role: "user", content: req.userPrompt },
+      { role: "user", content: openAiUserContent(req) },
     ];
   }
 
@@ -841,15 +860,23 @@ async function callGemini(
       : genAI.getGenerativeModel({ model: route.model, systemInstruction: req.systemPrompt, generationConfig });
   };
   const wantsLowThinking = Boolean(req.lowThinking) && /^gemini-3/.test(route.model);
+  const userContent = req.images?.length
+    ? [
+        { text: req.userPrompt },
+        ...req.images.map((img) => ({
+          inlineData: { mimeType: img.mimeType.split(";")[0], data: img.data },
+        })),
+      ]
+    : req.userPrompt;
   const send = async (lowThinking: boolean) => {
     const left = () => Math.max(1, timeout - (Date.now() - startedAt));
     try {
-      return await withTimeout(modelFor(lowThinking).generateContent(req.userPrompt), left(), route.slug);
+      return await withTimeout(modelFor(lowThinking).generateContent(userContent), left(), route.slug);
     } catch (err) {
       if (!cacheName || !isPromptCacheFailure(err)) throw err;
       void promptCacheStore?.forget({ apiKey: route.apiKey, model: route.model, systemPrompt: req.systemPrompt }).catch(() => {});
       cacheName = null;
-      return withTimeout(modelFor(lowThinking).generateContent(req.userPrompt), left(), route.slug);
+      return withTimeout(modelFor(lowThinking).generateContent(userContent), left(), route.slug);
     }
   };
 
@@ -937,6 +964,17 @@ async function callAnthropic(
   const withSchema = mode === "json_schema";
   const timeout = Math.min(route.timeoutMs ?? Infinity, req.timeoutMs ?? 30_000);
   let result: ClaudeResult;
+  const allowedClaudeMimes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+  const claudeContent = req.images?.length
+    ? [
+        ...req.images.map((img) => {
+          const mime = img.mimeType.split(";")[0].toLowerCase();
+          const mediaType = (allowedClaudeMimes.has(mime) ? mime : "image/jpeg") as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+          return { type: "image" as const, source: { type: "base64" as const, media_type: mediaType, data: img.data } };
+        }),
+        { type: "text" as const, text: req.userPrompt },
+      ]
+    : req.userPrompt;
   try {
     result = await withTimeout(
       callClaude({
@@ -945,7 +983,7 @@ async function callAnthropic(
         model: route.model,
         system: req.systemPrompt,
         cacheSystem: Boolean(req.promptCache) && await promptCacheBusy(route, req),
-        messages: [{ role: "user", content: req.userPrompt }],
+        messages: [{ role: "user", content: claudeContent }],
         maxTokens: req.maxOutputTokens,
         ...(withSchema && req.schema ? { schema: req.schema } : {}),
         timeoutMs: timeout,

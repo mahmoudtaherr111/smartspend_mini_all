@@ -28,11 +28,13 @@ class DeviceReceiptImagePickerService implements ReceiptImagePickerService {
   final _picker = ImagePicker();
 
   Future<PickedReceiptImage?> _pick(ImageSource source) async {
+    // Sized to fit Gemini's 768x768 tiling grid in 2-4 tiles (~516-1032 tokens) while keeping
+    // small Arabic thermal text crisp on mobile connections.
     final file = await _picker.pickImage(
       source: source,
-      maxWidth: 1600,
-      maxHeight: 2400,
-      imageQuality: 80,
+      maxWidth: 1024,
+      maxHeight: 1536,
+      imageQuality: 84,
     );
     if (file == null) return null;
     return PickedReceiptImage(bytes: await file.readAsBytes());

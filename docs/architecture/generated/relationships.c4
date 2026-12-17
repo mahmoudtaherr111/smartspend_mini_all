@@ -669,9 +669,10 @@ model {
   smartspend.api.modules.platform -[writes]-> smartspend.mysql.scheduled_job_runs
   smartspend.api.modules.platform -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.modules.receipt-parsing -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.receipt-parsing -[imports]-> smartspend.api.modules.arabic-nlp
+  smartspend.api.modules.receipt-parsing -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.receipt-parsing -[imports]-> smartspend.api.modules.understanding
   smartspend.api.modules.receipt-parsing -[imports]-> smartspend.shared.contracts
-  smartspend.api.modules.receipt-parsing -[uses]-> gemini
   smartspend.api.modules.security -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.security -[reads]-> smartspend.mysql.financial_goals
   smartspend.api.modules.security -[reads]-> smartspend.mysql.user_businesses
@@ -1018,6 +1019,7 @@ model {
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.receipt-parsing
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.aiSetup.overview -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.aiSetup.removeModel -[uses]-> smartspend.api.modules.ai-providers
@@ -1365,10 +1367,8 @@ model {
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ledger
-  smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.receipt-parsing
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.localAuth.confirmVerificationCode -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.accounts
   smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.auth

@@ -17,12 +17,19 @@ when it is unsure, and the writes that put items in the ledger.
 - The model returns events with purpose ids. The server checks the evidence and chooses save, review or ask.
   The default is review. Installed clients can continue to use `expense.previewCategory`, which returns null
   without loading user context or calling a model. Manual filing and offline submission remain available.
-- Vision extracts literal receipt text, an Egyptian-pound total and the text that supports it. The same
-  Understanding reader classifies the evidence and reconciles it with the total. Mixed or inconsistent baskets
-  stay in review; the first item's purpose cannot label the total. Old OCR hints are accepted on the wire.
-  The image is read by the console's first Gemini model for `ocr` (`resolveFeatureRoutes`), else `ai_model_pro`.
-  Before the image is paid for, the balance must cover both calls: the image and one reading's reservation
-  (`ordinaryReadingReserve`).
+- Receipt images (`image.parseReceipt` in `api/image-router.ts`) run through Receipt Engine v2
+  (`api/lib/receipts/engine.ts#readReceipt`, [decision 0081](../decisions/0081-receipt-engine-v2.md)): a single
+  multimodal call through `api/lib/llm-router.ts` (compact short-key schema in `api/lib/receipts/contract.ts`, static
+  taxonomy-v2 prompt in `api/lib/receipts/prompt.ts`) with no second Understanding call. Routes come from
+  `api/lib/receipts/routes.ts#resolveReceiptRoutes`: the console's `ocr` models for the plan (any multimodal protocol:
+  Gemini, OpenAI-compatible Vision, or Claude), then the server's Gemini keys (`ai_api_key`, `ai_api_key_2`,
+  `ai_api_key_3`) across `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.8-flash`. Deterministic
+  verification (`api/lib/receipts/verifier.ts#verifyReceiptReply`) accepts Egyptian-pound receipts (explicit EGP or no
+  printed currency with no foreign signal), rejects foreign-currency receipts with a clear Egyptian Arabic message,
+  cross-checks Arabic written totals (`تفقيط`), reconciles tax/service/delivery/discount math, and allocates extras
+  across category groups or line items with `Decimal.js` Largest Remainder so split totals match the final paid total
+  to the exact piastre. The reply preserves legacy fields and adds `receiptV2` (`contracts/receipts.ts`). Old OCR hints
+  are accepted on the wire.
 - The bank reader owns the event identity, amount and direction. A free-text answer about purpose uses
   Understanding to classify that owned payment. A deliberate category selection bypasses model inference.
 - The shared writer applies the ledger movement, stores the item and updates its downstream effects. A confirmed
@@ -98,13 +105,19 @@ the reading. The accounting movement and the spending purpose are independent fi
   in the user's own log row (`api/services/recording/saved-reading.ts#readingItemFor`: the only item, or the item with its server-issued id when supplied, or for older clients the one
   item with the same amount). When the person kept the reading's category, subcategory and type, the row gets the
   reading's ledger kind, its wallet when none was sent, and `parsed_metadata.reading`. A `reading` a client sends is
-  dropped: only the log's is used.
+  dropped: only the log's is used. Both procedures also accept an optional `receiptMeta` (`contracts/receipts.ts#receiptMetaSchema`)
+  and persist the structured receipt summary and line items under `parsed_metadata.receipt`.
 - The review card: the person may change an item's amount, category, person or date, or leave an item out, before saving
   (the Flutter app's `ReviewSheet` in `mobile/app/lib/src/features/ledger/record_flow.dart`, as the web's review card).
   A named person is linked to a contact on save even when no relationship was stated.
   A changed category is learned after the save by `learnFromReview`; a chosen purpose is compared and learned by its
-  stored filing (`reviewedFiling` in `api/expense-router.ts`), whatever display names the client sent. The Flutter app
-  sends a read receipt through the outbox to the same card, so it is saved only after confirmation and once.
+  stored filing (`reviewedFiling` in `api/expense-router.ts`), whatever display names the client sent. For Receipt Engine
+  v2 responses (`receiptV2`), the Flutter app opens `ReceiptReviewSheet`
+  (`mobile/app/lib/src/features/ledger/receipts/receipt_review_sheet.dart`) with a smart default mode (`single` for
+  utility bills, payment slips, and single-category receipts; `by_category` for mixed baskets), a one-tap mode switcher
+  (`single` / `by_category` / `itemized`), printed-vs-today date toggle, warnings banner, and row editing, saving
+  through the outbox with `receiptMeta` so the transaction detail screen displays the itemized receipt breakdown; older
+  payloads keep `ReviewSheet`.
 - Commitments: `matchSavedExpenses` uses the saved item's own quoted clause when one exists. The model's
   proposed commitment can trigger a question when its amount fits. Automatic linking needs independent
   evidence from the payment and the checks in decision 0051. A multi-item reading contributes evidence from
@@ -123,12 +136,13 @@ Because the system prompt is the same on every call, the engine asks each provid
 Anything per request belongs in the user prompt: putting it in the system prompt turns the caching off.
 
 Tests: `api/lib/understanding/understanding-core.test.ts`, `api/lib/understanding/engine.test.ts`,
-`api/lib/understanding/context.test.ts`, `api/lib/understanding/routes.test.ts`, `api/services/recording/items.test.ts`,
+`api/lib/understanding/context.test.ts`, `api/lib/understanding/routes.test.ts`, `api/lib/receipts/receipts.test.ts`,
+`api/lib/receipt-image-parser.test.ts`, `api/services/recording/items.test.ts`,
 `api/services/recording/read-sentence.test.ts`, `api/services/recording/saved-reading.test.ts`, the reading cases of
 `api/services/coach/matcher.test.ts`, and on MySQL `tests/recording-reading.test.ts`. The labelled development sentences are
 `api/qa/understanding/dev-set.json`; `npm run eval:understand` reads them through one named model at a
 requests-per-minute limit and writes a report (the share of automatic saves that are wrong, questions, field
-accuracy, tokens and time). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency.
+accuracy, tokens and time). The harness also runs on the locked set. Reports separate provider coverage, wrong automatic saves, errors across all labelled fields, and latency. For receipt images, `npm run eval:receipts` (`api/qa/receipts/run.ts`) evaluates any local folder of receipt photos for parsing success, warnings, latency, tokens, and USD/EGP cost.
 
 ## Known issues
 Checked against the code; each one names where it lives.
@@ -211,7 +225,8 @@ row; older clients and other channels keep the default behavior. On the Flutter 
 open an immediate recovery sheet (showing the heard transcript in memory only, with record-again, edit-words, or
 dismiss), typed restatements stay in the composer for in-place editing, and waiting outbox items and server
 clarifications unify into at most one compact card on the home screen (collapsing two or more entries into a sheet)
-with undoable dismissal synced to `expense.dismissClarification`. The receipt path can return its independently
-verified printed total for manual review when the components cannot be reconciled. A mismatched movement or currency
-still requires a new receipt or manual filing. The policy version is stored with the prompt, taxonomy and model
-contract in each new reading.
+with undoable dismissal synced to `expense.dismissClarification`. Receipt Engine v2 verifies the printed total,
+tax/service/discount breakdown, and written Arabic total (`تفقيط`) deterministically; when items do not reconcile
+cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
+foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the
+prompt, taxonomy and model contract in each new reading.

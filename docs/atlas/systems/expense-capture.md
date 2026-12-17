@@ -59,7 +59,7 @@ flowchart LR
   mod_classification -.-> tbl_more
   mod_classification ==> tbl_user_correction_rules
   mod_classification_qa --> mod_classification
-  mod_receipt_parsing --> ext_gemini
+  mod_receipt_parsing --> mod_arabic_nlp
   mod_receipt_parsing --> mod_understanding
   mod_receipt_parsing --> sys_ai_platform
   mod_receipt_parsing --> sys_platform
@@ -93,11 +93,9 @@ flowchart LR
   router_expense ==> tbl_expense_categories
   router_expense ==> tbl_pending_clarifications
   router_image --> mod_receipt_parsing
-  router_image --> mod_understanding
   router_image --> sys_accounts
   router_image --> sys_ai_platform
   router_image --> sys_money
-  router_image --> sys_platform
   router_taxonomy --> sys_platform
   screens_money --> router_ai
   screens_money --> router_expense
@@ -151,7 +149,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `arabic-nlp` — Arabic and Egyptian text processing | Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog's ChatGPT (decision 0074) and speech-to-text corrections. | 12 |
 | `classification` — Expense classification pipeline | smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance. | 40 |
 | `classification-qa` — Classification benchmark helpers | Helpers used only by the classification benchmark and QA scripts: taxonomy assertions and simulated users. | 2 |
-| `receipt-parsing` — Receipt parsing | Receipt parsing with a vision model. | 1 |
+| `receipt-parsing` — Receipt parsing | Single-call multimodal receipt engine (`api/lib/receipts/`): compact structured schema without verbatim OCR echo, Taxonomy v2 prompt built from `contracts/taxonomy.ts`, deterministic verifier (math reconciliation, Largest Remainder tax/service/discount allocation, Arabic tafqeet cross-check, foreign-currency rejection, and smart single/by-category/itemized mode selection), and multi-key high-RPD vision route resolution. | 6 |
 | `understanding` — Sentence understanding engine | Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard's exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user's context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points. | 18 |
 | `web-capture` — Expense entry UI | The expense form on the home screen: typed, spoken and photographed entries, the review and clarification steps, the offline text queue, local suggestions and offline input checks, and image compression before a receipt is uploaded. | 3 |
 
@@ -207,7 +205,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | System | Kind | Modules |
 | --- | --- | --- |
-| Google Gemini API | ai-provider | `classification`, `receipt-parsing` |
+| Google Gemini API | ai-provider | `classification` |
 
 ## Other systems
 
@@ -220,7 +218,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
 | `FIREWORKS_API_KEY` | yes | `api/lib/understanding/routes.ts` |
-| `GEMINI_API_KEY` | yes | `api/lib/understanding/routes.ts` |
+| `GEMINI_API_KEY` | yes | `api/lib/receipts/routes.ts`, `api/lib/understanding/routes.ts` |
 | `GROQ_API_KEY` | yes | `api/lib/understanding/routes.ts` |
 | `NVIDIA_API_KEY` | yes | `api/lib/understanding/routes.ts` |
 | `DEV` | frontend | `src/components/expenses/ExpenseForm.tsx` |
@@ -229,7 +227,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>93 files and declarations</summary>
+<details><summary>98 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
@@ -291,6 +289,11 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/post-classifier-verifier.ts`
 - `api/lib/real-user-sim.ts`
 - `api/lib/receipt-image-parser.ts`
+- `api/lib/receipts/contract.ts`
+- `api/lib/receipts/engine.ts`
+- `api/lib/receipts/prompt.ts`
+- `api/lib/receipts/routes.ts`
+- `api/lib/receipts/verifier.ts`
 - `api/lib/refund-context.ts`
 - `api/lib/relationship-normalizer.ts`
 - `api/lib/rule-engine.ts`

@@ -16,6 +16,7 @@ import { applyListOrder, discoverRemoteModels, invalidateAiConfig, orderRouteMod
 import { aiCallCost } from "./lib/ai-pricing";
 import { CAPTURE_DEFAULT_MODELS } from "./lib/capture/model-reader";
 import { DEFAULT_EMBEDDING_MODEL } from "./lib/embedding-provider";
+import { DEFAULT_RECEIPT_MODELS } from "./lib/receipts/routes";
 import { env } from "./lib/env";
 import { asLlmProtocol, executeLlmChain, LlmChainError } from "./lib/llm-router";
 import { buildProviderChain } from "./lib/llm-provider-chain";
@@ -52,7 +53,7 @@ function fallbackModels(purposeId: string, planTier: (typeof AI_PLAN_TIERS)[numb
   if (purposeId === "embedding") return [DEFAULT_EMBEDDING_MODEL];
   // The defaults the features pass to `resolveFeatureRoutes`.
   if (purposeId === "goal") return [mapModelName(settings.ai_model_pro || env.GEMINI_MODEL_PRO)];
-  if (purposeId === "ocr") return [mapModelName(settings.ai_model_pro || env.GEMINI_MODEL_PRO || "gemini-3.8-flash")];
+  if (purposeId === "ocr") return [...DEFAULT_RECEIPT_MODELS];
   if (purposeId === "business") return [mapModelName("flash")];
   return [defaultGeminiModelForPlan(planTier)];
 }

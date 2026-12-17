@@ -1,4 +1,5 @@
 import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement";
+import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { spendingRowSql, ledgerBucketSql } from "./services/ledger-semantics";
 import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
@@ -1158,6 +1159,7 @@ export const expenseRouter = router({
         direction: z.enum(["incoming", "outgoing"]).optional(),
         personName: z.string().max(60).optional(),
         personRelationship: z.string().max(40).optional(),
+        receiptMeta: receiptMetaSchema.optional(),
         parsedMetadata: z.record(z.string(), z.any()).optional(),
       }),
     )
@@ -1225,7 +1227,9 @@ export const expenseRouter = router({
           movementKind: input.movementKind,
           clientRequestId: input.clientRequestId,
           purpose: input.purpose,
-          parsedMetadata: input.parsedMetadata,
+          parsedMetadata: input.receiptMeta
+            ? { ...(input.parsedMetadata ?? {}), receipt: input.receiptMeta }
+            : input.parsedMetadata,
           ...fromReading,
         },
         { afterCommit: () => learnFromReview(userId, requestUserType, input.classificationLogId, input) },
@@ -1269,6 +1273,7 @@ export const expenseRouter = router({
           // The person named beside a purpose category, linked to a contact on save.
           personName: z.string().max(60).optional(),
           personRelationship: z.string().max(40).optional(),
+          receiptMeta: receiptMetaSchema.optional(),
         })
       ).max(100, "حد أقصى 100 عملية في الطلب الواحد")
     )
@@ -1344,6 +1349,7 @@ export const expenseRouter = router({
         movementKind: item.movementKind,
         clientRequestId: item.clientRequestId,
         purpose: item.purpose,
+        ...(item.receiptMeta ? { parsedMetadata: { receipt: item.receiptMeta } } : {}),
         ...fromReadings[index],
       }));
 
