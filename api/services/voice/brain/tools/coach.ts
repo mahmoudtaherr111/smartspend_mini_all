@@ -15,36 +15,65 @@ import type { Draft } from "../drafts";
 import type { FactUnit } from "../facts";
 import { spellAmount } from "../spoken";
 import { canonicalCategoryId } from "../../../../lib/category-registry";
-import { num, str, type ToolContext } from "./types";
+import { isTextChannel, num, str, type ToolContext } from "./types";
+
+function formatMoneyForChannel(amount: number, ctx: ToolContext): string {
+  if (isTextChannel(ctx)) {
+    const rounded = Math.round(amount * 100) / 100;
+    return `${rounded.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 })} جنيه`;
+  }
+  return spellAmount(amount, { exact: true }).text;
+}
 
 type Fact = { label: string; value: number; unit?: FactUnit; exact?: boolean };
 type Answer = (built: { title: string; facts: Fact[]; extra?: Record<string, unknown>; coverage?: string }, label: string) => ToolRunOutcome;
 
-/** Fields are visible in the provider schema, not just buried in a prose list of action names. */
+/** Fields exposed to the model: `amount` unifies budget limit, goal target, wallet balance & commitment amount. */
 export const COACH_FIELDS_SCHEMA = {
   type: "object",
-  description: "Cairo dates: YYYY-MM-DD.",
+  description: "Cairo YYYY-MM-DD; `amount` = target/limit/balance/commitment EGP.",
   properties: {
-    title: { type: "string" }, goal: { type: "string" },
+    title: { type: "string" },
+    goal: { type: "string" },
     kind: { type: "string" },
     direction: { type: "string", enum: ["in", "out"] },
     amount: { type: "number" },
     recurrence: { type: "string", enum: ["once", "weekly", "monthly", "yearly"] },
-    start_day: { type: "string" }, end_day: { type: "string" },
+    start_day: { type: "string" },
+    end_day: { type: "string" },
     certainty: { type: "string", enum: ["confirmed", "estimated"] },
-    budget_id: { type: "integer" }, limit: { type: "number" }, paused: { type: "boolean" },
-    cashflow_id: { type: "integer" }, due_day: { type: "string" }, expense_id: { type: "integer" },
-    goal_id: { type: "integer" }, wallet_id: { type: "integer" }, category: { type: "string" },
-    provider: { type: "string" }, last_four: { type: "string" },
+    budget_id: { type: "integer" },
+    paused: { type: "boolean" },
+    cashflow_id: { type: "integer" },
+    due_day: { type: "string" },
+    expense_id: { type: "integer" },
+    goal_id: { type: "integer" },
+    wallet_id: { type: "integer" },
+    category: { type: "string" },
+    provider: { type: "string" },
+    last_four: { type: "string" },
     status: { type: "string", enum: ["active", "completed", "cancelled"] },
-    contact_id: { type: "integer" }, contact_name: { type: "string", description: "User's exact person name" },
+    contact_id: { type: "integer" },
+    contact_name: { type: "string" },
     step_id: { type: "integer" },
-    at: { type: "string", description: "YYYY-MM-DDTHH:mm Cairo" }, review_day: { type: "string" },
+    at: { type: "string", description: "YYYY-MM-DDTHH:mm Cairo" },
+    review_day: { type: "string" },
     evidence_refs: { type: "array", items: { type: "string" } },
-    steps: { type: "array", items: { type: "object", properties: {
-      title: { type: "string" }, kind: { type: "string" },
-      amount_per_day: { type: "number" }, amount: { type: "number" }, category: { type: "string" }, due_day: { type: "string" },
-    }, required: ["title", "kind"] } },
+    steps: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          kind: { type: "string" },
+          amount_per_day: { type: "number" },
+          amount: { type: "number" },
+          category: { type: "string" },
+          due_day: { type: "string" },
+        },
+        required: ["title", "kind"],
+      },
+    },
   },
 };
 
@@ -84,23 +113,33 @@ export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promi
     { label: cash.untilIsPayday ? "أيام لحد القبض" : "أيام لحد آخر الشهر", value: cash.days, unit: "days" },
   ];
   const caveats = [
-    cash.wallets.count === 0 ? "مفيش محافظ متسجلة، فالفاضل محسوب من صفر." : null,
-    cash.wallets.unknownAge ? `${cash.wallets.unknownAge} من المحافظ رصيدها مش معروف اتسجل امتى.` : null,
+    cash.wallets.count === 0 ? "مفيش محافظ متسجلة فالفاضل من صفر." : null,
+    cash.wallets.unknownAge ? `${cash.wallets.unknownAge} محفظة مش معروف اتسجل امتى رصيدها.` : null,
     cash.wallets.oldestObservedDay && cash.wallets.oldestObservedDay < addDays(cash.today, -3)
-      ? `فيه رصيد متكتب من يوم ${cash.wallets.oldestObservedDay}؛ اللي اتسجل على المحفظة بعده اتحسب، واللي اتسجل من غير محفظة مش متخصوم منه.` : null,
-    cash.duesUnknownAmount.length ? `فيه التزامات مبلغها مش معروف: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
-    cash.duesUnconfirmed.length ? `مش معروف اتدفع ولا لأ: ${cash.duesUnconfirmed.map((o) => `${o.title} (${o.dueDay})`).join("، ")}.` : null,
-    cash.undated.length ? `التزامات من غير ميعاد معروف مش محسوبة: ${cash.undated.map((u) => u.title).join("، ")}.` : null,
-    cash.incomeEstimated ? "الدخل المتوقع مش داخل في الفاضل؛ قوله لوحده «لو وصل»." : null,
-    // A schedule is not the loans ledger: "مين ليا ومين عليا" answered from here said "nothing owed" in an evaluation.
-    "السلف بين الناس (مين ليه ومين عليه) والجمعية مش هنا: دول في money_query debts.",
+      ? `في رصيد قديم من يوم ${cash.wallets.oldestObservedDay}.` : null,
+    cash.duesUnknownAmount.length ? `مبلغ مش معروف: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
+    cash.duesUnconfirmed.length ? `مش متأكد اتدفع ولا لأ: ${cash.duesUnconfirmed.map((o) => `${o.title} (${o.dueDay})`).join("، ")}.` : null,
+    cash.undated.length ? `من غير ميعاد (مش محسوبة): ${cash.undated.map((u) => u.title).join("، ")}.` : null,
+    cash.incomeEstimated ? "الدخل المتوقع مش داخل في الفاضل، قوله لوحده بـ«لو وصل»." : null,
   ].filter(Boolean);
   return answer({
     title: cash.untilIsPayday ? "لحد القبض" : "لحد آخر الشهر",
     facts,
     extra: {
       until: cash.until,
-      due: next.map((o) => ({ what: o.title, day: o.dueDay, left: o.remaining, state: STATUS[o.status], id: o.cashflowId, contact_id: o.contactId ?? null, person: o.contactName ?? null })),
+      ...(next.length
+        ? {
+            due: next.map((o) => ({
+              what: o.title,
+              day: o.dueDay,
+              left: o.remaining,
+              state: STATUS[o.status],
+              id: o.cashflowId,
+              ...(o.contactId != null ? { contact_id: o.contactId } : {}),
+              ...(o.contactName ? { person: o.contactName } : {}),
+            })),
+          }
+        : {}),
     },
     coverage: caveats.length ? caveats.join(" ") : undefined,
   }, cash.untilIsPayday ? `لحد القبض (${cash.until})` : `لحد ${cash.until}`);
@@ -118,20 +157,39 @@ export async function planAnswer(ctx: ToolContext, answer: Answer): Promise<Tool
   const period = { period: "custom" as const, startDate: since, endDate: today };
   const facts: Fact[] = [];
   const progress: Array<Record<string, unknown>> = [];
-  for (const step of plan.steps) {
-    const target = step.target ?? {};
-    const perDay = typeof target.amountPerDay === "number" ? target.amountPerDay : null;
-    const category = typeof target.category === "string" ? target.category : null;
-    if (step.kind === "spending_limit" && perDay && category) {
-      const spent = await getCategoryTotal(finance, category, period);
-      facts.push({ label: `المتفق عليه في اليوم: ${step.title}`, value: perDay }, { label: `الفعلي في اليوم من ساعة الاتفاق: ${category}`, value: Math.round(spent.totalExpense / days) });
+  const [stepTotals, byDay] = await Promise.all([
+    Promise.all(
+      plan.steps.map(async (step) => {
+        const target = step.target ?? {};
+        const perDay = typeof target.amountPerDay === "number" ? target.amountPerDay : null;
+        const category = typeof target.category === "string" ? target.category : null;
+        if (step.kind === "spending_limit" && perDay && category) {
+          const spent = await getCategoryTotal(finance, category, period);
+          return { step, perDay, category, spent };
+        }
+        return { step, perDay: null, category: null, spent: null };
+      }),
+    ),
+    // A day with nothing recorded is not a day of no spending: said apart, never counted as keeping to the plan.
+    getFinanceBreakdown(finance, { ...period, granularity: "day", limit: 30 }),
+  ]);
+  for (const { step, perDay, category, spent } of stepTotals) {
+    if (perDay && category && spent) {
+      facts.push(
+        { label: `المتفق عليه في اليوم: ${step.title}`, value: perDay, unit: "EGP/day" },
+        { label: `الفعلي في اليوم من ساعة الاتفاق: ${category}`, value: Math.round(spent.totalExpense / days), unit: "EGP/day" },
+      );
       progress.push({ step: step.title, id: step.id, status: step.status, spent: spent.totalExpense, days });
     } else {
-      progress.push({ step: step.title, id: step.id, status: step.status, due: step.dueDay, reminder: step.reminderStatus === "scheduled" ? step.remindAt : null });
+      progress.push({
+        step: step.title,
+        id: step.id,
+        status: step.status,
+        ...(step.dueDay ? { due: step.dueDay } : {}),
+        ...(step.reminderStatus === "scheduled" && step.remindAt ? { reminder: step.remindAt } : {}),
+      });
     }
   }
-  // A day with nothing recorded is not a day of no spending: said apart, never counted as keeping to the plan.
-  const byDay = await getFinanceBreakdown(finance, { ...period, granularity: "day", limit: 30 });
   const recordedDays = byDay.items.filter((item) => item.count > 0).length;
   return answer({
     title: plan.title,
@@ -291,7 +349,7 @@ export async function coachDraft(action: string, fields: Record<string, unknown>
       if (byCategory && "refuse" in byCategory) return byCategory;
       const budgetId = num(fields.budget_id) ?? byCategory?.id;
       if (!budgetId) return { refuse: "أنهي ميزانية؟ ابعت category بكلام المستخدم، أو budget_id من money_query budgets." };
-      const limit = knownAmount(ctx, fields.limit);
+      const limit = knownAmount(ctx, fields.limit ?? fields.amount ?? fields.monthlyLimit);
       if (limit === "unknown") return { refuse: "الحد الجديد لازم يكون رقم قاله المستخدم." };
       const status = fields.paused === true ? "paused" as const : fields.paused === false ? "active" as const : undefined;
       if (limit === null && !status) return { refuse: "عايز تغير الحد ولا توقفها ولا ترجعها؟" };
@@ -368,11 +426,11 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
       });
       if (payload.status === "paused") return "الميزانية وقفت";
       if (payload.status === "active") return "الميزانية رجعت تشتغل";
-      return `حد الميزانية بقى ${spellAmount(payload.monthlyLimit ?? 0, { exact: true }).text} في الشهر`;
+      return `حد الميزانية بقى ${formatMoneyForChannel(payload.monthlyLimit ?? 0, ctx)} في الشهر`;
     }
     case "commitment_paid": {
       const done = await settle(user, { cashflowId: payload.cashflowId, dueDay: payload.dueDay, expenseId: payload.expenseId, amount: payload.amount });
-      return `اتسجل إن ${spellAmount(done.amount, { exact: true }).text} اتدفعوا للميعاد ده`;
+      return `اتسجل إن ${formatMoneyForChannel(done.amount, ctx)} اتدفعوا للميعاد ده`;
     }
   }
 }

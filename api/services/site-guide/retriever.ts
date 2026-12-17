@@ -25,22 +25,38 @@ function vectorForChunk(chunk: SiteGuideChunk): number[] {
   return vector;
 }
 
-function keywordScore(query: string, chunk: SiteGuideChunk): number {
+function keywordScore(query: string, chunk: SiteGuideChunk): { score: number; matched: boolean } {
   const queryTokens = new Set(siteGuideTokens(query));
-  const haystack = normalizeSiteGuideText(
-    [chunk.title, chunk.area, chunk.tags.join(" "), chunk.content, chunk.steps.join(" ")].join(" "),
-  );
+  if (queryTokens.size === 0) return { score: 0, matched: false };
+  const titleAndTags = normalizeSiteGuideText([chunk.title, chunk.area, chunk.tags.join(" ")].join(" "));
+  const body = normalizeSiteGuideText([chunk.content, chunk.steps.join(" ")].join(" "));
+  const titleWords = new Set(siteGuideTokens(titleAndTags));
+  const bodyWords = new Set(siteGuideTokens(body));
   let score = 0;
+  let matched = false;
 
   for (const token of queryTokens) {
-    if (haystack.includes(token)) score += 0.08;
+    if (titleWords.has(token)) {
+      score += 0.16;
+      matched = true;
+    } else if (bodyWords.has(token)) {
+      score += 0.09;
+      matched = true;
+    } else if (token.length >= 4 && (titleAndTags.includes(token) || body.includes(token))) {
+      score += 0.06;
+      matched = true;
+    }
   }
 
   for (const tag of chunk.tags) {
-    if (queryTokens.has(normalizeSiteGuideText(tag))) score += 0.18;
+    const normTag = normalizeSiteGuideText(tag);
+    if (queryTokens.has(normTag)) {
+      score += 0.22;
+      matched = true;
+    }
   }
 
-  return score;
+  return { score, matched };
 }
 
 function siteGuideFact(dataNeedId: string, chunk: SiteGuideChunk & { score: number }, index: number): ResolvedFact {
@@ -83,10 +99,13 @@ export function searchSiteGuide(query: string, limit = 4): SiteGuideSearchResult
   const safeLimit = Math.min(Math.max(Math.floor(limit || 4), 1), 8);
   const queryVector = buildSiteGuideEmbedding(query);
   const chunks = SITE_GUIDE_CHUNKS
-    .map((chunk) => ({
-      ...chunk,
-      score: cosineSimilarity(queryVector, vectorForChunk(chunk)) + keywordScore(query, chunk),
-    }))
+    .map((chunk) => {
+      const kw = keywordScore(query, chunk);
+      const sim = cosineSimilarity(queryVector, vectorForChunk(chunk));
+      // Without at least one meaningful domain token match, cap pure hash-cosine noise so unrelated queries stay low.
+      const score = kw.matched ? sim + kw.score : Math.min(sim * 0.4, 0.12);
+      return { ...chunk, score };
+    })
     .filter((chunk) => chunk.score > 0.02)
     .sort((a, b) => b.score - a.score)
     .slice(0, safeLimit);

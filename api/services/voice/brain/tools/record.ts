@@ -32,14 +32,16 @@ import { isRefund } from "../../../../../contracts/expense-save";
 import { getFinanceCacheGen } from "../../../finance-semantic-layer/cache";
 import { normalizeArabic } from "../../../../lib/unified-normalizer";
 import {
+  isTextChannel,
   num,
+  renderModeOf,
   str,
   type BudgetStatus,
   type ParsedExpenseItem,
   type ToolContext,
   type VoiceTool,
 } from "./types";
-import { rememberCallAction, runAppAction } from "./app-actions";
+import { APP_ACTIONS, rememberCallAction, runAppAction } from "./app-actions";
 import { missingFieldHints, runtimeFields } from "./action-fields";
 import { COACH_ACTIONS, COACH_FIELDS_SCHEMA, coachDraft, executeCoachDraft } from "./coach";
 
@@ -167,8 +169,19 @@ function refusalAdvice(reason: GateRefusal): string {
   }
 }
 
-/** How long a clarification opened by this call can auto-attach to a follow-up answer when the model omits `clarification_id`. */
-const CLARIFICATION_CARRY_MS = 90_000;
+/** How long a clarification can auto-attach to a follow-up answer when the model omits `clarification_id`. */
+const VOICE_CLARIFICATION_CARRY_MS = 90_000;
+const TEXT_CLARIFICATION_CARRY_MS = 30 * 60_000;
+const VOICE_HEARD_WINDOW_MS = 45_000;
+const TEXT_HEARD_WINDOW_MS = 30 * 60_000;
+
+function formatAmountForChannel(amount: number, ctx: ToolContext): string {
+  if (isTextChannel(ctx)) {
+    const rounded = Math.round(amount * 100) / 100;
+    return `${rounded.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 })} جنيه`;
+  }
+  return spellAmount(amount, { exact: true }).text;
+}
 const DATE_PHRASE = /(?:^|\s)(?:امبارح|امس|أول\s+امبارح|اول\s+امبارح|النهارده|النهاردة|اليوم|يوم\s+\S+|بتاريخ|الاسبوع|الأسبوع)(?=\s|$)/;
 const TOPIC_SWITCH = /(?:^|\s)(?:لا|لاء|سيبك|انسي|انسى|كنسل|بلاش|حاجة\s+تانية|حاجه\s+تانيه|موضوع\s+تاني)(?=\s|$)/;
 
@@ -253,12 +266,14 @@ async function recordDraft(
 
   // An answer to an entry left waiting from before (money_query pending) or from an earlier clarify in this call:
   // combine the original words (which often carry the date like «امبارح» or the amount) with the answer in brackets.
+  const textChannel = isTextChannel(ctx);
+  const carryMs = textChannel ? TEXT_CLARIFICATION_CARRY_MS : VOICE_CLARIFICATION_CARRY_MS;
   const explicitClarificationId = num(args.clarification_id);
   const inCallPending = ctx.pendingClarification?.current ?? null;
   const freshInCall =
     inCallPending &&
     !inCallPending.restateSentence &&
-    ctx.now().getTime() - inCallPending.at <= CLARIFICATION_CARRY_MS
+    ctx.now().getTime() - inCallPending.at <= carryMs
       ? inCallPending
       : null;
   const autoPending =
@@ -290,10 +305,11 @@ async function recordDraft(
       : undefined;
   const text = supplement ? `${supplement} (${words})` : words;
 
-  const parsed = business
-    ? await ctx.app.parseExpense(ctx.identity, text, {
-        businessId: business.id,
-      })
+  const parseScope = business || ctx.channel
+    ? { ...(business ? { businessId: business.id } : {}), ...(ctx.channel ? { channel: ctx.channel } : {}) }
+    : undefined;
+  const parsed = parseScope
+    ? await ctx.app.parseExpense(ctx.identity, text, parseScope)
     : await ctx.app.parseExpense(ctx.identity, text);
   const parseCost = parsed.costUsd && parsed.costUsd > 0 ? { costUsd: parsed.costUsd } : {};
   if (parsed.noticeOnly) {
@@ -334,9 +350,10 @@ async function recordDraft(
 
   const amounts = parsed.items.map((item) => item.amount);
   // Numbers the user typed in a waiting entry are theirs as much as the ones just said.
+  const heardWindowMs = textChannel ? TEXT_HEARD_WINDOW_MS : VOICE_HEARD_WINDOW_MS;
   const heard = [
     ...extractSpokenNumbers(
-      ctx.drafts.wordsSince(ctx.now().getTime() - 45_000),
+      ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs),
     ),
     ...(supplement ? extractSpokenNumbers(supplement) : []),
   ].map((n) => n.value);
@@ -411,6 +428,7 @@ async function recordDraft(
   });
 
   ctx.ledger.nextBatch();
+  const mode = renderModeOf(ctx);
   const items = parsed.items.map((item, index) => {
     const fact = ctx.ledger.add({
       id: `${draft.id}_${index}`,
@@ -419,7 +437,13 @@ async function recordDraft(
       source: "draft",
       exact: true,
     });
-    return { what: fact.label, said_as: spokenWhat(item), say: fact.say, ref: fact.ref, date: item.date ?? null };
+    return {
+      what: fact.label,
+      ...(mode === "voice" ? { said_as: spokenWhat(item), say: fact.say } : { value: item.amount }),
+      ref: fact.ref,
+      ...(item.date ? { date: item.date } : {}),
+      ...(item.walletName ? { wallet: item.walletName } : {}),
+    };
   });
   const total =
     draft.total === undefined
@@ -431,13 +455,15 @@ async function recordDraft(
           source: "draft",
           exact: true,
         });
-  const doubleCheck = parsed.items
-    .filter((item) => confusableWith(item.amount) !== null)
-    .map((item) => spellAmount(item.amount, { exact: true }).text);
+  // A typed number is no sound-alike, so double_check applies to spoken voice calls only.
+  const doubleCheck = textChannel
+    ? []
+    : parsed.items
+        .filter((item) => confusableWith(item.amount) !== null)
+        .map((item) => spellAmount(item.amount, { exact: true }).text);
 
   // Text channels save what the reader found clear at once (the owner's decision for chat and WhatsApp); the call
-  // still reads every draft back. A typed number is no sound-alike, so double_check does not apply to written words.
-  const textChannel = ctx.channel === "chat" || ctx.channel === "whatsapp";
+  // still reads every draft back.
   if (textChannel && parsed.decision === "auto_save") {
     const gate = ctx.drafts.gate(draft.id, true);
     if (gate.ok) {
@@ -449,10 +475,15 @@ async function recordDraft(
           response: {
             ok: true,
             saved: true,
-            items: items.map((item) => ({ what: item.what, ref: item.ref, date: item.date })),
+            items: items.map((item) => ({
+              what: item.what,
+              ref: item.ref,
+              ...(item.date ? { date: item.date } : {}),
+              ...(item.wallet ? { wallet: item.wallet } : {}),
+            })),
             ...(total ? { total_ref: total.ref } : {}),
             scope: business ? `مشروع ${business.name}` : "الحساب الشخصي",
-            say: "اتسجل خلاص. قول اللي اتسجل في سطر قصير بالـref (مثلاً «اتسجل: {{f3}} مواصلات»)، والتراجع في الإيصال تحت.",
+            say: "اتسجل خلاص. قول اللي اتسجل في سطر قصير بالـref، والتراجع في الإيصال تحت.",
           },
           card: ctx.drafts.card(settled),
         };
@@ -472,7 +503,11 @@ async function recordDraft(
       draft_id: draft.id,
       items,
       scope: business ? `مشروع ${business.name}` : "الحساب الشخصي",
-      total_say: parsed.items.length > 1 && total ? total.say : undefined,
+      ...(parsed.items.length > 1 && total
+        ? mode === "voice"
+          ? { total_say: total.say }
+          : { total_ref: total.ref }
+        : {}),
       ...(parsed.items.some(isRefund)
         ? {
             refund:
@@ -482,10 +517,9 @@ async function recordDraft(
       ...(doubleCheck.length ? { double_check: doubleCheck } : {}),
       say:
         (textChannel
-          ? `لسه ماتسجلش حاجة. اسأله بسطر قصير زي: «أسجّل ${items.map((item) => `{{${item.ref}}} ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟». `
-          : `لسه ماتسجلش حاجة. اسأله بجملة قصيرة زي: «أسجّل ${items.map((item) => `${item.say} جنيه ${item.said_as}`).join(" و")}${business ? ` للمشروع` : ""}؟» (الفئة والحساب على الشاشة). `) +
-        "متقولش «سجلت» ولا «اتسجل» قبل ما confirm يرجع ok. " +
-        "الأرقام اللي في double_check قولها بوضوح عشان متتلخبطش.",
+          ? `لسه ماتسجلش. اسأل بسطر قصير: «أسجّل ${items.map((item, idx) => `{{${item.ref}}} ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`
+          : `لسه ماتسجلش. اسأل بجملة قصيرة: «أسجّل ${items.map((item, idx) => `${(item as { say?: string }).say ?? ""} جنيه ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`) +
+        (doubleCheck.length ? " وضح أرقام double_check عشان متتلخبطش." : ""),
     },
     card: ctx.drafts.card(draft),
   };
@@ -530,7 +564,9 @@ async function changeDraft(
         response: {
           ok: false,
           error: "nothing_to_undo",
-          say: "مفيش حاجة اتسجلت في المكالمة دي أقدر ألغيها. الحاجات القديمة بتتلغي من شاشة المصاريف.",
+          say: isTextChannel(ctx)
+            ? "مفيش حاجة اتسجلت في المحادثة دي أقدر ألغيها. الحاجات القديمة بتتلغي من شاشة المصاريف."
+            : "مفيش حاجة اتسجلت في المكالمة دي أقدر ألغيها. الحاجات القديمة بتتلغي من شاشة المصاريف.",
         },
       };
     }
@@ -701,7 +737,7 @@ async function changeDraft(
       response: {
         ok: false,
         error: "unknown_amount",
-        say: `المبلغ ${unheard.join("، ")} مش من كلام المستخدم ولا من رقم اتقرا في المكالمة. اسأله عن المبلغ بسؤال واحد.`,
+        say: `المبلغ ${unheard.join("، ")} مش من كلام المستخدم ولا من رقم اتقرا. اسأله عن المبلغ بسؤال واحد.`,
       },
     };
   }
@@ -715,16 +751,21 @@ async function changeDraft(
   if (prior && prior.kind === "action") {
     await dropRuntimeAction(prior, ctx);
   }
-  // The durable action is made now, once; confirming runs this id, however many times confirmation arrives.
-  const pending =
-    actionName === "goal.create"
-      ? await createPendingGoalAction(runtime, payload as GoalCreatePayload)
-      : await createPendingRuntimeAction(runtime, actionName, payload);
+  // Actions handled directly through APP_ACTIONS (budget.create, wallet.create/update) run through the app's own
+  // procedures and never need a throwaway pending row in ai_pending_actions.
+  const actionId = APP_ACTIONS[actionName]
+    ? 0
+    : Number(
+        (actionName === "goal.create"
+          ? await createPendingGoalAction(runtime, payload as GoalCreatePayload)
+          : await createPendingRuntimeAction(runtime, actionName, payload)
+        ).action.id,
+      );
   const draft = ctx.drafts.add<ActionDraftPayload>({
     kind: "action",
     title: summary,
     lines: [{ label: summary }],
-    payload: { actionName, payload, actionId: Number(pending.action.id) },
+    payload: { actionName, payload, actionId },
     edits: actionName.endsWith(".update"),
   });
   return {
@@ -732,7 +773,7 @@ async function changeDraft(
       ok: true,
       draft_id: draft.id,
       summary,
-      say: "لسه ماتعملش. اعرض الملخص ده بجملة واسأل سؤال واحد زي «أعملها؟». متقولش إنها اتعملت قبل ما confirm يرجع ok.",
+      say: "لسه ماتعملش. اعرض الملخص بجملة واسأل سؤال تأكيد واحد.",
     },
     card: ctx.drafts.card(draft),
   };
@@ -746,35 +787,38 @@ async function execute(
 ): Promise<{ ok: boolean; message: string }> {
   if (draft.kind === "expenses") {
     const payload = draft.payload as ExpenseDraftPayload;
-    const { ids } = await ctx.app.saveExpenses(
-      ctx.identity,
-      payload.items.map((item, index) => ({
-        ...item,
-        ...(payload.businessId ? { businessId: payload.businessId } : {}),
-        rawText: payload.rawText,
-        classificationLogId: payload.classificationLogId,
-        clientRequestId: `vc:${ctx.identity.callId}:${draft.id}:${index}`.slice(
-          0,
-          64,
-        ),
-      })),
-    );
+    const saveItems = payload.items.map((item, index) => ({
+      ...item,
+      ...(payload.businessId ? { businessId: payload.businessId } : {}),
+      rawText: payload.rawText,
+      classificationLogId: payload.classificationLogId,
+      clientRequestId: `vc:${ctx.identity.callId}:${draft.id}:${index}`.slice(
+        0,
+        64,
+      ),
+    }));
+    const { ids } = ctx.channel
+      ? await ctx.app.saveExpenses(ctx.identity, saveItems, { channel: ctx.channel })
+      : await ctx.app.saveExpenses(ctx.identity, saveItems);
     const closes = [
       ...ctx.openClarifications.splice(0),
       ...(payload.answers !== undefined ? [payload.answers] : []),
     ];
-    for (const id of closes)
-      await ctx.app
-        .dismissClarification(ctx.identity, id)
-        .catch(() => undefined);
+    if (closes.length) {
+      await Promise.all(
+        closes.map((id) =>
+          ctx.app.dismissClarification(ctx.identity, id).catch(() => undefined),
+        ),
+      );
+    }
     // The batch is one transaction: all of it or none. No row found means it was not written.
     if (ids.length !== payload.items.length) throw new Error("save_incomplete");
     const message =
       payload.items.length === 1
-        ? `اتسجل ${lineFor(payload.items[0]).label} بـ ${spellAmount(payload.items[0].amount, { exact: true }).text}`
+        ? `اتسجل ${lineFor(payload.items[0]).label} بـ ${formatAmountForChannel(payload.items[0].amount, ctx)}`
         : draft.total === undefined
           ? `اتسجلت ${operations(payload.items.length)}`
-          : `اتسجلت ${operations(payload.items.length)} بإجمالي ${spellAmount(draft.total, { exact: true }).text}`;
+          : `اتسجلت ${operations(payload.items.length)} بإجمالي ${formatAmountForChannel(draft.total, ctx)}`;
     ctx.drafts.settle(draft.id, "executed", { resultIds: ids, message });
     await rememberCallWrite(ctx, draft.id, ids, message);
     await recordsChanged(ctx);
@@ -801,6 +845,7 @@ async function execute(
   if (draft.kind === "coach") {
     const message = await executeCoachDraft(draft, ctx);
     ctx.drafts.settle(draft.id, "executed", { message });
+    await recordsChanged(ctx);
     return { ok: true, message };
   }
   const action = draft.payload as ActionDraftPayload;
@@ -857,9 +902,9 @@ async function forgetCallWrite(ctx: ToolContext, draftId: string): Promise<void>
     .catch(() => undefined);
 }
 
-/** Said with every executed write: the call's earlier figures are out of date until read again. */
+/** Said with every executed write: earlier figures are out of date until read again. */
 export const RECORDS_CHANGED_SAY =
-  "السجل اتغير: أي رقم اتقال قبل كده في المكالمة ممكن يكون اتغير؛ لو محتاج رقم هاته تاني بـ money_query.";
+  "السجل اتغير؛ لو محتاج رقم محدّث هاته تاني بـ money_query.";
 
 /**
  * The call's own write changed the records: every figure read before is marked out of date, and the ledger
@@ -912,8 +957,9 @@ async function confirm(
 ): Promise<ToolRunOutcome> {
   const id = draftIdFrom(args, ctx);
   let gate = ctx.drafts.gate(id, false);
-  // The user's "yes" may be transcribed a moment after the model heard it.
-  if (!gate.ok && gate.reason === "no_yes") {
+  // In a live voice call, the user's "yes" may be transcribed a moment after the model heard it.
+  // On text channels (chat/WhatsApp), the user's message is already complete — never sleep 1.2s.
+  if (!gate.ok && gate.reason === "no_yes" && !isTextChannel(ctx)) {
     await new Promise((resolve) => setTimeout(resolve, 1_200));
     gate = ctx.drafts.gate(id, false);
   }
@@ -1040,49 +1086,12 @@ export const recordDraftTool: VoiceTool = {
   run: recordDraft,
 };
 
-export const changeDraftTool: VoiceTool = {
-  declaration: {
-    name: "change_draft",
-    description:
-      "Prepare a change: a savings goal, a budget, a wallet, a profile detail, a recategorized expense, or undoing " +
-      "what this call recorded. Returns a draft to confirm.",
-    parameters: {
-      type: "object",
-      properties: {
-        action: {
-          type: "string",
-          enum: [
-            "goal_create",
-            "goal_update",
-            "budget_create",
-            "wallet_create",
-            "wallet_update",
-            "profile_update",
-            "recategorize",
-            "undo_last",
-          ],
-        },
-        words: {
-          type: "string",
-          description: "What the user asked for, in their words",
-        },
-        fields: {
-          type: "object",
-          description: "Exact fields when already known",
-        },
-      },
-      required: ["action"],
-    },
-  },
-  run: changeDraft,
-};
-
-/** The coach call's change_draft: the same actions, and saving a plan, its steps and reminders, and commitments. */
+/** Unified change_draft: goals, budgets, wallets, recategorize, undo, commitments, plans, steps & reminders. */
 export const changeDraftCoachTool: VoiceTool = {
   declaration: {
     name: "change_draft",
     description:
-      "Draft only; read back then confirm. Money from user/facts, dates as given. Every *_id from a read; budget_update may name category instead. " +
+      "Draft only; read back then confirm. Money from user/facts; *_id from a read (budget_update may use category). " +
       "commitment_add: title, kind, direction, amount, recurrence (once for one date), start_day.",
     parameters: {
       type: "object",
@@ -1095,7 +1104,6 @@ export const changeDraftCoachTool: VoiceTool = {
             "budget_create",
             "wallet_create",
             "wallet_update",
-            "profile_update",
             "recategorize",
             "undo_last",
             ...COACH_ACTIONS,
@@ -1103,7 +1111,7 @@ export const changeDraftCoachTool: VoiceTool = {
         },
         words: {
           type: "string",
-          description: "What the user asked for, in their words",
+          description: "User's request words",
         },
         fields: COACH_FIELDS_SCHEMA,
       },

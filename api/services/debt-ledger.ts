@@ -7,7 +7,7 @@
  */
 import Decimal from "decimal.js";
 import { movementOf } from "../../contracts/ledger-movement";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { db } from "../queries/connection";
 import { expenses, userContacts } from "../../db/schema";
 import { economicKindSql } from "./ledger-semantics";
@@ -118,7 +118,86 @@ export function debtBalances(rows: LoanRow[]): DebtBalance[] {
     .sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
 }
 
-/** Every open balance of the user, from all their loans. */
+/**
+ * Both open person balances and gam3eya standing in ONE scan of `expenses` instead of two separate JSON_EXTRACT
+ * scans (cuts cold `debts` latency roughly in half).
+ */
+export async function getDebtAndGam3eyaStanding(
+  userId: number,
+  userType: string,
+): Promise<{ balances: DebtBalance[]; gam3eya: Gam3eyaStanding }> {
+  const rows = await db
+    .select({
+      id: expenses.id,
+      amount: expenses.amount,
+      type: expenses.type,
+      category: expenses.category,
+      subCategory: expenses.subCategory,
+      contactId: expenses.contactId,
+      contactName: userContacts.name,
+      description: expenses.description,
+      parsedMetadata: expenses.parsedMetadata,
+      date: expenses.date,
+    })
+    .from(expenses)
+    .leftJoin(
+      userContacts,
+      and(
+        eq(userContacts.id, expenses.contactId),
+        eq(userContacts.userId, userId),
+        eq(userContacts.userType, userType),
+      ),
+    )
+    .where(
+      and(
+        eq(expenses.userId, userId),
+        eq(expenses.userType, userType),
+        isNull(expenses.businessId),
+        or(
+          economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY),
+          economicKindSql("gam3eya", LOAN_CATEGORY, GAM3EYA_SUBCATEGORY),
+        ),
+        eq(expenses.status, "confirmed"),
+      ),
+    )
+    .limit(5000);
+
+  const loanRows: LoanRow[] = [];
+  const gam3eyaRows: Array<{ amount: string | number; direction: string | null }> = [];
+  for (const row of rows) {
+    const meta = row.parsedMetadata as {
+      financial?: { version?: unknown; kind?: unknown; movement?: unknown };
+      capture?: { details?: { identityKind?: string; memoryKey?: string } };
+    } | null;
+    const finKind =
+      meta?.financial?.version === 1 && (meta.financial.movement === "in" || meta.financial.movement === "out")
+        ? meta.financial.kind
+        : null;
+    const isGam3eya =
+      finKind === "gam3eya" || (finKind === null && row.category === LOAN_CATEGORY && row.subCategory === GAM3EYA_SUBCATEGORY);
+    const direction = movementOf(row) === "in" ? "incoming" : movementOf(row) === "out" ? "outgoing" : null;
+    if (isGam3eya) {
+      gam3eyaRows.push({ amount: row.amount, direction });
+    } else {
+      const details = meta?.capture?.details;
+      loanRows.push({
+        amount: row.amount,
+        contactId: row.contactId,
+        contactName: row.contactName,
+        description: row.description,
+        direction,
+        date: row.date,
+        unlinkedKey:
+          details?.identityKind === "phone" && /^p:[a-f0-9]{64}$/.test(details.memoryKey ?? "")
+            ? details!.memoryKey
+            : `row:${row.id}`,
+      });
+    }
+  }
+
+  return { balances: debtBalances(loanRows), gam3eya: gam3eyaStanding(gam3eyaRows) };
+}
+
 export async function listDebtBalances(userId: number, userType: string): Promise<DebtBalance[]> {
   const rows = await db
     .select({

@@ -16,6 +16,8 @@ export interface ParsedExpenseItem {
   /** The person beside the purpose, linked to a contact on save; both or neither. */
   personName?: string;
   personRelationship?: string;
+  /** The wallet or card matched by the reader, when any. */
+  walletName?: string;
 }
 
 export interface ParseOutcome {
@@ -111,9 +113,13 @@ export interface VoiceAppCalls {
   parseExpense(
     identity: CallIdentity,
     text: string,
-    scope?: { businessId: number },
+    scope?: { businessId?: number; channel?: "voice" | "chat" | "whatsapp" },
   ): Promise<ParseOutcome>;
-  saveExpenses(identity: CallIdentity, items: SaveExpenseItem[]): Promise<{ ids: number[] }>;
+  saveExpenses(
+    identity: CallIdentity,
+    items: SaveExpenseItem[],
+    options?: { channel?: "voice" | "chat" | "whatsapp" },
+  ): Promise<{ ids: number[] }>;
   /** Deletes the call's own records; answers how many were deleted, so a partial undo is said as one. */
   deleteExpenses(identity: CallIdentity, ids: number[]): Promise<{ deleted: number }>;
   listBudgets(identity: CallIdentity): Promise<BudgetStatus[]>;
@@ -153,6 +159,14 @@ export interface ToolContext {
    * mark what they remember with their own source.
    */
   channel?: "voice" | "chat" | "whatsapp";
+  /**
+   * How tool responses shape facts for their consumer:
+   * - `voice`: spoken `say` without duplicating raw `value` (cards still receive `value`)
+   * - `text`: raw `value` + `ref` without spoken `say` prose (for chat/WhatsApp `{{ref}}` answers)
+   * - `analyst`: minimal raw `value` + `ref` without spoken `say` or UI cards (for the internal analyst loop)
+   * Defaults to `"text"` when `channel` is `"chat"` or `"whatsapp"`, else `"voice"`.
+   */
+  renderMode?: "voice" | "text" | "analyst";
   ledger: FactLedger;
   drafts: DraftBook;
   app: VoiceAppCalls;
@@ -190,3 +204,13 @@ export const num = (value: unknown): number | undefined => {
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
 };
+
+/** Effective response rendering mode for the current tool consumer. */
+export function renderModeOf(ctx: Pick<ToolContext, "channel" | "renderMode">): "voice" | "text" | "analyst" {
+  if (ctx.renderMode) return ctx.renderMode;
+  return ctx.channel === "chat" || ctx.channel === "whatsapp" ? "text" : "voice";
+}
+
+export function isTextChannel(ctx: Pick<ToolContext, "channel">): boolean {
+  return ctx.channel === "chat" || ctx.channel === "whatsapp";
+}

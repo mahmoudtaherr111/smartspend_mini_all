@@ -22,7 +22,7 @@ vi.mock("../../finance-semantic-layer/resolvers", () => ({
 
 import { createCallBrain, VOICE_TOOLS } from "./index";
 import type { VoiceAppCalls } from "./tools/types";
-import { moneyQuery } from "./tools/money-query";
+import { moneyQueryCoach } from "./tools/money-query";
 import { DraftBook } from "./drafts";
 import { FactLedger } from "./facts";
 
@@ -123,11 +123,11 @@ describe("figures after the records change during a call", () => {
 
   it("says the records moved when a bank message arrived since the last read, and marks the old figures", async () => {
     const context = ctx();
-    const first = await moneyQuery.run({ metric: "total" }, context);
+    const first = await moneyQueryCoach.run({ metric: "total" }, context);
     expect(first.response.records_changed).toBeUndefined();
     const old = context.ledger.all()[0];
     generation.value = 4;
-    const second = await moneyQuery.run({ metric: "total" }, context);
+    const second = await moneyQueryCoach.run({ metric: "total" }, context);
     expect(second.response.records_changed).toEqual(expect.stringContaining("اتسجلت عمليات جديدة"));
     expect(context.ledger.byRef(old.ref)?.stale).toBe(true);
     // The new answer is current.

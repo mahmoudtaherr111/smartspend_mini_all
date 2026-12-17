@@ -4,7 +4,7 @@ import { FactLedger } from "../facts";
 import {
   confusableWith,
   confirmTool,
-  changeDraftTool,
+  changeDraftCoachTool,
   recordDraftTool,
 } from "./record";
 import type {
@@ -411,7 +411,7 @@ describe("confirm", () => {
     ctx.drafts.heardUser("تمام");
     await confirmTool.run({ draft_id: draft.response.draft_id }, ctx);
 
-    const undo = await changeDraftTool.run({ action: "undo_last" }, ctx);
+    const undo = await changeDraftCoachTool.run({ action: "undo_last" }, ctx);
     expect(undo.response).toMatchObject({ ok: true });
     ctx.drafts.heardAssistant();
     clock.now += 1_000;
@@ -604,10 +604,30 @@ describe("confirm", () => {
   it("offers no undo when nothing was recorded in this call", async () => {
     const { ctx } = context(twoItems);
     expect(
-      (await changeDraftTool.run({ action: "undo_last" }, ctx)).response,
+      (await changeDraftCoachTool.run({ action: "undo_last" }, ctx)).response,
     ).toMatchObject({ ok: false, error: "nothing_to_undo" });
     expect(
-      (await changeDraftTool.run({ action: "goal_stop" }, ctx)).response,
+      (await changeDraftCoachTool.run({ action: "goal_stop" }, ctx)).response,
     ).toMatchObject({ ok: false, error: "not_by_voice" });
+  });
+
+  it("skips voice STT wait and 15/50 double_check on typed text channels", async () => {
+    const { ctx, clock } = context({
+      decision: "review",
+      items: [{ amount: 50, type: "expense", category: "مواصلات", description: "أوبر" }],
+    });
+    const chatCtx = { ...ctx, channel: "chat" as const };
+    chatCtx.drafts.heardUser("دفعت 50 أوبر");
+    const draft = await recordDraftTool.run({ words: "دفعت 50 أوبر" }, chatCtx);
+    expect(draft.response).toMatchObject({ ok: true });
+    expect(draft.response).not.toHaveProperty("double_check");
+    chatCtx.drafts.heardAssistant("هسجل 50 جنيه مواصلات، تمام؟");
+    clock.now += 1_000;
+    chatCtx.drafts.heardUser("تمام");
+    // Even if confirmation is not immediately ready without the 1200ms STT wait, confirm does not sleep 1200ms on chat.
+    const started = Date.now();
+    const res = await confirmTool.run({ draft_id: draft.response.draft_id }, chatCtx);
+    expect(Date.now() - started).toBeLessThan(400);
+    expect(res.response).toMatchObject({ ok: true });
   });
 });

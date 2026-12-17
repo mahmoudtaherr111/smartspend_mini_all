@@ -12,11 +12,14 @@ import { recordAiLedger } from "../../lib/ai-ledger";
 import { businessDateKey } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
 import { getProfileSnapshot } from "../finance-semantic-layer";
+import { getFinanceCacheGen } from "../finance-semantic-layer/cache";
 import { DraftBook, type Draft } from "../voice/brain/drafts";
 import { FactLedger } from "../voice/brain/facts";
 import { VOICE_TOOLS } from "../voice/brain/index";
 import { loadCallSnapshot } from "../voice/brain/snapshot";
 import { appHelpTopicTool } from "../voice/brain/tools/app-help";
+import { analyzeTextTool } from "../voice/brain/tools/analyze";
+import { memoryToolNoAnswer } from "../voice/brain/tools/memory";
 import type { PendingVoiceClarification, ToolContext, VoiceTool } from "../voice/brain/tools/types";
 import type { CallIdentity } from "../voice/gateway/call-session";
 import { agentApp } from "./app";
@@ -32,7 +35,18 @@ export interface AgentState {
   ledger?: ReturnType<FactLedger["snapshot"]>;
   drafts?: ReturnType<DraftBook["snapshot"]>;
   pendingClarification?: PendingVoiceClarification | null;
+  openClarifications?: number[];
   recordsSeen?: number | null;
+  /**
+   * Reused across turns while the user's ledger generation and Cairo day stay unchanged: avoids re-running 12
+   * snapshot queries on every message and keeps [fN] refs byte-identical so provider prompt caching hits.
+   */
+  cachedSnapshot?: {
+    gen: number;
+    day: string;
+    text: string;
+    firstName: string | null;
+  } | null;
   /** The route the conversation's last answer came from. */
   route?: { provider: string; model: string };
 }
@@ -77,8 +91,16 @@ export interface AgentTurnResult {
   ledgerChanged: boolean;
 }
 
-/** The tools of the text channels: the call's, with the guide picked by topic. */
-export const AGENT_TOOLS: VoiceTool[] = VOICE_TOOLS.map((tool) => (tool.declaration.name === "app_help" ? appHelpTopicTool : tool));
+/**
+ * The tools of the text channels: the call's, adapted for text (guide by topic enum, memory without voice onboarding
+ * `answer`, analyze without voice filler). Static across turns so provider prompt caches always hit.
+ */
+export const AGENT_TOOLS: VoiceTool[] = VOICE_TOOLS.map((tool) => {
+  if (tool.declaration.name === "app_help") return appHelpTopicTool;
+  if (tool.declaration.name === "memory") return memoryToolNoAnswer;
+  if (tool.declaration.name === "analyze") return analyzeTextTool;
+  return tool;
+});
 
 const STATUS_BY_TOOL: Record<string, "looking_up" | "analyzing" | "saving" | "guide" | "market" | "memory" | "thinking"> = {
   money_query: "looking_up",
@@ -169,42 +191,77 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   ledger.restore(input.state?.ledger);
   drafts.restore(input.state?.drafts);
   const pendingClarification = { current: input.state?.pendingClarification ?? null };
+  const openClarifications = input.state?.openClarifications ? [...input.state.openClarifications] : [];
   const records = { seen: input.state?.recordsSeen ?? null };
   const analysis = { ...input.analysis, used: 0 };
+  let salaryDayPromise: Promise<number | undefined> | null = null;
   const ctx: ToolContext = {
     identity,
     channel: input.channel,
+    renderMode: "text",
     ledger,
     drafts,
     app: agentApp(),
     signal: input.signal,
     now,
-    openClarifications: [],
+    openClarifications,
     pendingClarification,
     records,
     coach: true,
     forgotten: [],
     analysis,
-    salaryDay: () =>
-      getProfileSnapshot({ userId: input.user.id, userType: input.user.type })
-        .then((profile) => profile.salaryDay)
-        .catch(() => undefined),
+    salaryDay: () => {
+      if (!salaryDayPromise) {
+        salaryDayPromise = getProfileSnapshot({ userId: input.user.id, userType: input.user.type })
+          .then((profile) => profile.salaryDay)
+          .catch(() => undefined);
+      }
+      return salaryDayPromise;
+    },
   };
 
-  const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true }).catch((error: unknown) => {
-    log.warn({ err: error, event: "agent.snapshot_failed" }, "The user's facts could not be loaded");
-    return null;
-  });
+  const todayKey = businessDateKey(now());
+  const currentGen = await getFinanceCacheGen(input.user.id, input.user.type).catch(() => null);
+  const priorSnap = input.state?.cachedSnapshot ?? null;
+  const reuseSnapshot =
+    Boolean(priorSnap) &&
+    currentGen !== null &&
+    priorSnap!.gen === currentGen &&
+    priorSnap!.day === todayKey &&
+    ledger.all().length > 0;
+
+  let cachedSnapshot: AgentState["cachedSnapshot"] = priorSnap;
+  let userFactsText = priorSnap?.text ?? "";
+  let firstName: string | null = priorSnap?.firstName ?? null;
+
+  if (!reuseSnapshot) {
+    if (records.seen !== null && currentGen !== null && currentGen !== records.seen) {
+      ledger.markRecordsChanged();
+    }
+    const snapshot = await loadCallSnapshot(identity, ledger, now(), { refs: true, mode: "text" }).catch((error: unknown) => {
+      log.warn({ err: error, event: "agent.snapshot_failed" }, "The user's facts could not be loaded");
+      return null;
+    });
+    if (snapshot) {
+      userFactsText = snapshot.text;
+      firstName = snapshot.firstName ?? null;
+      cachedSnapshot =
+        currentGen !== null
+          ? { gen: currentGen, day: todayKey, text: snapshot.text, firstName: snapshot.firstName ?? null }
+          : null;
+    }
+    if (currentGen !== null) records.seen = currentGen;
+  }
   noteUserNumbers(ledger, input.message);
   drafts.beginUserRequest(false);
   drafts.heardUser(input.message);
 
   const system = agentInstructions(input.channel);
   const context = agentContext({
-    userFacts: snapshot?.text ?? "",
+    userFacts: userFactsText,
     summary: input.summary,
-    firstName: snapshot?.firstName ?? null,
-    today: businessDateKey(now()),
+    firstName,
+    today: todayKey,
   });
   const items: AgentTurnItem[] = [
     ...input.history.map((turn): AgentTurnItem =>
@@ -296,29 +353,68 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       break;
     }
     items.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
-    const results: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
-    for (const call of answer.calls) {
-      input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
-      toolsUsed.push(call.name);
+    const isReadOnlyCall = (call: { name: string; args: Record<string, unknown> }) =>
+      call.name === "money_query" ||
+      call.name === "app_help" ||
+      call.name === "market" ||
+      call.name === "analyze" ||
+      (call.name === "memory" && (call.args.op === "search" || call.args.op === "list" || call.args.op === undefined));
+
+    const runOne = async (call: { id: string; name: string; args: Record<string, unknown> }) => {
       const tool = tools.get(call.name);
       if (!tool) {
-        results.push({ id: call.id, name: call.name, response: { ok: false, error: "unknown_tool" } });
-        continue;
+        return {
+          result: { id: call.id, name: call.name, response: { ok: false, error: "unknown_tool" } as Record<string, unknown> },
+          block: null as AgentBlock | null,
+        };
       }
       try {
         const outcome = await tool.run(call.args, ctx);
         if (outcome.costUsd) usage.toolCostUsd += outcome.costUsd;
         const draftId = outcome.card?.kind === "draft" ? outcome.card.draftId : undefined;
         const block = blockOf(outcome.card, draftId ? drafts.get(draftId) : undefined, undoUntil);
-        if (block) {
-          blocks.push(block);
-          input.sink({ type: "block", block });
-        }
-        results.push({ id: call.id, name: call.name, response: toolResponse(outcome.response) });
+        return {
+          result: { id: call.id, name: call.name, response: toolResponse(outcome.response) },
+          block,
+        };
       } catch (error) {
         if (input.signal.aborted) throw error;
         log.warn({ err: error, event: "agent.tool_failed", tool: call.name }, "An agent tool failed");
-        results.push({ id: call.id, name: call.name, response: { ok: false, error: "tool_failed", say: "الجزء ده مش متاح دلوقتي. قول كده بوضوح." } });
+        return {
+          result: {
+            id: call.id,
+            name: call.name,
+            response: { ok: false, error: "tool_failed", say: "الجزء ده مش متاح دلوقتي. قول كده بوضوح." } as Record<string, unknown>,
+          },
+          block: null as AgentBlock | null,
+        };
+      }
+    };
+
+    const results: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
+    if (answer.calls.length > 1 && answer.calls.every(isReadOnlyCall)) {
+      for (const call of answer.calls) {
+        input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
+        toolsUsed.push(call.name);
+      }
+      const settled = await Promise.all(answer.calls.map(runOne));
+      for (const entry of settled) {
+        if (entry.block) {
+          blocks.push(entry.block);
+          input.sink({ type: "block", block: entry.block });
+        }
+        results.push(entry.result);
+      }
+    } else {
+      for (const call of answer.calls) {
+        input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
+        toolsUsed.push(call.name);
+        const entry = await runOne(call);
+        if (entry.block) {
+          blocks.push(entry.block);
+          input.sink({ type: "block", block: entry.block });
+        }
+        results.push(entry.result);
       }
     }
     items.push({ role: "tool", results });
@@ -361,6 +457,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const ledgerChanged = executed.length > 0;
 
   const ledgerState = ledger.snapshot();
+  // If this turn mutated the ledger, invalidate cachedSnapshot so the next turn loads fresh facts.
+  const nextCachedSnapshot = ledgerChanged ? null : cachedSnapshot;
   return {
     text: written.trim(),
     blocks,
@@ -368,7 +466,9 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       ledger: { ...ledgerState, facts: ledgerState.facts.slice(-120), userValues: ledgerState.userValues.slice(-60) },
       drafts: drafts.snapshot(),
       pendingClarification: pendingClarification.current,
+      openClarifications: openClarifications.slice(-10),
       recordsSeen: records.seen,
+      cachedSnapshot: nextCachedSnapshot,
       ...(pinned ? { route: pinned } : {}),
     },
     usage,

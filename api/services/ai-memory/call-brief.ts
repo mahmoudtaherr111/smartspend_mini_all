@@ -273,25 +273,24 @@ export interface RecalledMemory {
  * Memory for one question, asked in the call: the retriever the chat uses (words and, when enabled, meaning), at most
  * `limit` results, each with the section it belongs to. What it returns is marked used.
  */
-export async function recallMemory(identity: MemoryIdentity, query: string, limit = 4): Promise<RecalledMemory[]> {
-  const result = await retrieveMemoryContext({ userId: identity.userId, userType: identity.userType, query, limit });
+export async function recallMemory(
+  identity: MemoryIdentity,
+  query: string,
+  limit = 4,
+  options: { embeddingTimeoutMs?: number } = {},
+): Promise<RecalledMemory[]> {
+  const result = await retrieveMemoryContext({
+    userId: identity.userId,
+    userType: identity.userType,
+    query,
+    limit,
+    ...(options.embeddingTimeoutMs ? { embeddingTimeoutMs: options.embeddingTimeoutMs } : {}),
+  });
   const found = [...result.memories, ...result.capsules, ...result.actions]
     .sort((a, b) => b.score - a.score)
     .slice(0, Math.min(Math.max(limit, 1), 12));
   const ids = found.filter((item) => item.source === "memory").map((item) => Number(item.id)).filter(Number.isInteger);
-  const sections = new Map<number, MemorySection>();
   if (ids.length) {
-    const rows = await db
-      .select({ id: aiMemoryItems.id, section: aiMemoryItems.section })
-      .from(aiMemoryItems)
-      .where(
-        and(
-          inArray(aiMemoryItems.id, ids),
-          eq(aiMemoryItems.userId, identity.userId),
-          eq(aiMemoryItems.userType, identity.userType),
-        ),
-      );
-    for (const row of rows) sections.set(row.id, row.section as MemorySection);
     void markMemoryUsed(identity, ids).catch((error: unknown) =>
       log.warn({ event: "memory.recall_touch_failed", err: error }, "Memory use not marked"),
     );
@@ -300,7 +299,7 @@ export async function recallMemory(identity: MemoryIdentity, query: string, limi
     const memoryId = item.source === "memory" ? Number(item.id) : null;
     return {
       memoryId,
-      section: memoryId !== null ? (sections.get(memoryId) ?? null) : null,
+      section: memoryId !== null ? ((item.section as MemorySection | null | undefined) ?? null) : null,
       text: String(item.content).replace(/\s+/g, " ").slice(0, 160),
       date: item.createdAt ? businessDateKey(new Date(item.createdAt)) : null,
       score: item.score,

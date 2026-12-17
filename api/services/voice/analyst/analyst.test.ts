@@ -71,7 +71,9 @@ describe("runAnalysis", () => {
     );
     const ctx = context();
     const result = await runAnalysis({ question: "الأكل واخد قد إيه؟", level: "low", tools: [readFood] }, ctx);
-    expect(result.outcome.response).toMatchObject({ ok: true, level: "low" });
+    expect(result.outcome.response).toMatchObject({ ok: true });
+    expect(result.outcome.response).not.toHaveProperty("level");
+    expect(result.outcome.response).not.toHaveProperty("assumptions");
     expect(String(result.outcome.response.answer)).toContain("2450");
     expect(result.outcome.costUsd).toBeGreaterThan(0);
     expect(result.steps).toBe(1);
@@ -85,7 +87,7 @@ describe("runAnalysis", () => {
     const result = await runAnalysis({ question: "أوفر إزاي؟", level: "medium", tools: [readFood] }, context());
     expect(String(result.outcome.response.answer)).toContain("2450");
     expect(String(result.outcome.response.answer)).not.toContain("9000");
-    expect(result.outcome.response.options).toEqual([]);
+    expect(result.outcome.response.options).toBeUndefined();
   });
 
   it("says plainly when the model is busy, never a guess", async () => {

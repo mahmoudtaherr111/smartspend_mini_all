@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AGENT_TOOLS } from "../../../agent/turn";
 import { VOICE_TOOLS } from "../index";
 
 const TOOLS = VOICE_TOOLS;
@@ -13,16 +14,22 @@ function untyped(schema: Record<string, unknown>, path: string): string[] {
 }
 
 describe("the call's tool declarations", () => {
-  it("give every field a type", () => {
-    const missing = TOOLS.flatMap((tool) => untyped(tool.declaration.parameters as Record<string, unknown>, tool.declaration.name));
-    expect(missing).toEqual([]);
+  it("give every field a type across both VOICE_TOOLS and AGENT_TOOLS", () => {
+    const missingVoice = TOOLS.flatMap((tool) => untyped(tool.declaration.parameters as Record<string, unknown>, tool.declaration.name));
+    const missingAgent = AGENT_TOOLS.flatMap((tool) => untyped(tool.declaration.parameters as Record<string, unknown>, tool.declaration.name));
+    expect(missingVoice).toEqual([]);
+    expect(missingAgent).toEqual([]);
   });
 
   it("stay small, because they are billed again on every turn", () => {
-    const chars = TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
-    // Ten tools since the analyst and the full advisor reads (v3); billed every turn. Raised from 9,300 (2026-12-11)
-    // for the ids and keys change_draft needs to make a goal, budget or wallet at all (about 60 tokens a turn); the
-    // owner puts the call's accuracy above its cost.
-    expect(chars).toBeLessThan(9_500);
+    const voiceChars = TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
+    const agentChars = AGENT_TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
+    expect(voiceChars).toBeLessThan(8_500);
+    expect(agentChars).toBeLessThan(8_300);
+    // Text channels omit voice-only schema fields (memory:answer and analyze:audio_context).
+    const memoryAgent = AGENT_TOOLS.find((t) => t.declaration.name === "memory")!.declaration;
+    expect(JSON.stringify(memoryAgent)).not.toContain('"answer"');
+    const analyzeAgent = AGENT_TOOLS.find((t) => t.declaration.name === "analyze")!.declaration;
+    expect(JSON.stringify(analyzeAgent)).not.toContain('"audio_context"');
   });
 });

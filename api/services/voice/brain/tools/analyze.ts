@@ -47,25 +47,38 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
   return outcome;
 }
 
+const ANALYZE_PARAMETERS = {
+  type: "object" as const,
+  properties: {
+    question: { type: "string", description: "Full question with every user detail and number" },
+    depth: {
+      type: "string",
+      enum: ["quick", "normal", "deep"],
+      description: "quick: 2-3 figures; normal: plan/what-if/comparison; deep: big decision across goals or investments",
+    },
+  },
+  required: ["question", "depth"],
+};
+
 export const analyzeTool: VoiceTool = {
   declaration: {
     name: "analyze",
     description:
-      "Deep thinking by an analyst that reads their records and market prices and computes: several figures, a " +
-      "multi-step sum, a comparison with reasons, a plan, a what-if, affordability, an investment question. Not for a " +
-      "single figure or chat. Takes several seconds: say one short line of your own first.",
-    parameters: {
-      type: "object",
-      properties: {
-        question: { type: "string", description: "The full question with every detail and number the user gave" },
-        depth: {
-          type: "string",
-          enum: ["quick", "normal", "deep"],
-          description: "quick: two or three figures; normal: a plan, a what-if or a comparison; deep: a big decision across goals or investments",
-        },
-      },
-      required: ["question", "depth"],
-    },
+      "Deep analyst (reads records/market, computes): multi-step sum, comparison with reasons, plan, what-if, " +
+      "affordability, or investment question. Not for a single figure. Takes seconds: say one short line first.",
+    parameters: ANALYZE_PARAMETERS,
+  },
+  run,
+};
+
+/** Text channels' analyze: omits the voice-only filler instruction (the app/WhatsApp shows a live status). */
+export const analyzeTextTool: VoiceTool = {
+  declaration: {
+    name: "analyze",
+    description:
+      "Deep analyst (reads records/market, computes): multi-step sum, comparison with reasons, plan, what-if, " +
+      "affordability, or investment question. Not for a single figure.",
+    parameters: ANALYZE_PARAMETERS,
   },
   run,
 };

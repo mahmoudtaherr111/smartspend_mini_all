@@ -22,20 +22,45 @@ export function normalizeSiteGuideText(value: string): string {
     .trim();
 }
 
+/** Function words & generic Arabic question stems that appear in every guide entry and cause false positives. */
+const STOP_WORDS = new Set([
+  "في", "من", "علي", "عن", "الي", "مع", "لو", "بس", "او", "ان", "انه", "انها", "انا", "انت", "هو", "هي", "هم",
+  "ده", "دي", "دول", "اللي", "عشان", "علشان", "ازاي", "كيف", "ايه", "فين", "ليه", "امتي", "متي", "هل", "كام",
+  "ممكن", "عايز", "عاوز", "عايزه", "عاوزه", "محتاج", "محتاجه", "اقدر", "ينفع", "اعمل", "اعمله", "اعملها",
+  "تعمل", "تعملي", "نعمل", "طريقه", "خطوات", "عندي", "بتاع", "بتاعي", "بتاعت", "جوه", "بره", "تحت", "فوق",
+  "تطبيق", "التطبيق", "برنامج", "البرنامج", "app", "application",
+  "how", "to", "can", "the", "in", "on", "for", "of", "do", "make", "get",
+]);
+
 export function siteGuideTokens(value: string): string[] {
   const tokens = normalizeSiteGuideText(value)
     .split(" ")
     .map((token) => token.trim())
-    .filter((token) => token.length >= 2);
+    .filter((token) => token.length >= 2 && !STOP_WORDS.has(token));
 
   const variants = new Set<string>();
   for (const token of tokens) {
     variants.add(token);
-    if (token.startsWith("ال") && token.length > 4) variants.add(token.slice(2));
-    if (token.startsWith("ا") && token.length > 4) variants.add(token.slice(1));
-    if (token.endsWith("ي") && token.length > 4) variants.add(token.slice(0, -1));
-    if (token.startsWith("بال") && token.length > 5) variants.add(token.slice(3));
-    if (token.startsWith("ب") && token.length > 4) variants.add(token.slice(1));
+    if (token.startsWith("ال") && token.length > 4) {
+      const bare = token.slice(2);
+      if (!STOP_WORDS.has(bare)) variants.add(bare);
+    }
+    if (token.startsWith("ا") && token.length > 4) {
+      const bare = token.slice(1);
+      if (!STOP_WORDS.has(bare)) variants.add(bare);
+    }
+    if (token.endsWith("ي") && token.length > 4) {
+      const bare = token.slice(0, -1);
+      if (!STOP_WORDS.has(bare)) variants.add(bare);
+    }
+    if (token.startsWith("بال") && token.length > 5) {
+      const bare = token.slice(3);
+      if (!STOP_WORDS.has(bare)) variants.add(bare);
+    }
+    if (token.startsWith("ب") && token.length > 4) {
+      const bare = token.slice(1);
+      if (!STOP_WORDS.has(bare)) variants.add(bare);
+    }
   }
 
   return [...variants];

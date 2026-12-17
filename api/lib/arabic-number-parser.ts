@@ -345,6 +345,8 @@ export function parseArabicNumbers(text: string): string {
   if (!text) return text;
 
   let processed = arabicIndicToAscii(text).replace(/٫/g, ".").replace(/٬/g, ",");
+  // Separate digits glued to a spoken multiplier ("33ألف", "5مليون") so they compose as one number.
+  processed = processed.replace(/(\d)(?=(?:ألفين|الفين|ألف|الف|آلاف|الاف|ألاف|تلاف|تلآف|مليونين|مليون|ملايين|باكوين|باكو)\b)/g, "$1 ");
 
   // Punctuation must not hide a number word. Tokenizing on whitespace alone left
   // "وخمسين،" as one token that matched nothing, so "تلتمية وخمسين،" composed to 300 and

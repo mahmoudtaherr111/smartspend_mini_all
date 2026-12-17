@@ -54,9 +54,11 @@ describe("calculate", () => {
       ok: true,
       results: [
         { name: "left", say: "حداشر ألف وميتين" },
-        { name: "daily", value: 466.67, say: "حوالي ربعمية وسبعة وستين في اليوم" },
+        { name: "daily", say: "حوالي ربعمية وسبعة وستين في اليوم" },
       ],
     });
+    const dailyRef = (result.response.results as Array<{ ref: string }>)[1].ref;
+    expect(ledger.byRef(dailyRef)).toMatchObject({ value: 466.67, unit: "EGP/day" });
     expect(ledger.allows(467, false)).toBe(true);
   });
 
@@ -71,13 +73,32 @@ describe("calculate", () => {
     expect(result.response).toMatchObject({
       ok: true,
       results: [
-        { name: "left", value: 11_200, unit: "EGP" },
-        { name: "daily", value: 1_120, unit: "EGP/day", say: "ألف ومية وعشرين في اليوم" },
+        { name: "left", say: "حداشر ألف وميتين" },
+        { name: "daily", say: "ألف ومية وعشرين في اليوم" },
       ],
     });
+    const resList = result.response.results as Array<{ ref: string }>;
+    expect(ledger.byRef(resList[0].ref)).toMatchObject({ value: 11_200, unit: "EGP" });
+    expect(ledger.byRef(resList[1].ref)).toMatchObject({ value: 1_120, unit: "EGP/day" });
     // The results are facts the call may now say, with refs a later step can use.
     expect(ledger.allows(1_120, false)).toBe(true);
-    expect(result.card).toMatchObject({ kind: "fact", items: [{ value: 11_200 }, { value: 1_120 }] });
+    expect(result.card).toMatchObject({ kind: "fact", items: [{ value: 11_200, unit: "EGP" }, { value: 1_120, unit: "EGP/day" }] });
+    // On text channels, raw numeric value + unit are returned directly without voice `say` prose.
+    const textResult = await calculateTool.run({
+      steps: [
+        { name: "left", op: "sub", of: [refs.income, refs.spent], label: "الفاضل من الدورة" },
+        { name: "daily", op: "div", of: ["left", refs.days], label: "المتاح في اليوم" },
+      ],
+    }, { ...ctx, channel: "chat" });
+    expect(textResult.response).toMatchObject({
+      ok: true,
+      results: [
+        { name: "left", value: 11_200 },
+        { name: "daily", value: 1_120, unit: "EGP/day" },
+      ],
+    });
+    expect((textResult.response.results as Array<Record<string, unknown>>)[0].say).toBeUndefined();
+    expect((textResult.response.results as Array<Record<string, unknown>>)[0].unit).toBeUndefined();
   });
 
   it("refuses pounds times pounds, and adding pounds to days", () => {
@@ -94,7 +115,8 @@ describe("calculate", () => {
     expect(refused.response).toMatchObject({ ok: false, error: "unknown_amount" });
     ledger.noteUserValue(9_000);
     const taken = await calculateTool.run({ steps: [{ name: "x", op: "sub", of: [refs.income, "9000"] }] }, ctx);
-    expect(taken.response).toMatchObject({ ok: true, results: [{ value: 5_000, unit: "EGP" }] });
+    expect(taken.response).toMatchObject({ ok: true, results: [{ say: "خمس آلاف" }] });
+    expect(ledger.byRef((taken.response.results as Array<{ ref: string }>)[0].ref)).toMatchObject({ value: 5_000, unit: "EGP" });
     expect((await calculateTool.run({ steps: [{ name: "x", op: "add", of: ["f99", refs.income] }] }, ctx)).response)
       .toMatchObject({ ok: false, error: "unknown_fact" });
   });
@@ -115,6 +137,15 @@ describe("calculate", () => {
       { name: "months_up", op: "round", of: ["months"] },
     ], ctx);
     expect(results.map((r) => [r.value, r.unit])).toEqual([[2_800, "EGP"], [10.71, "ratio"], [11, "ratio"]]);
+  });
+
+  it("treats a bare positive integer <= 1000 as a divisor/multiplier on money without weakening unknown-money rejection", () => {
+    const { ctx, refs } = context();
+    // 14,000 EGP divided over 40 installments (bare "40" > 31, never spoken as money): inferred as count, not EGP.
+    const { results } = runCalculation([{ name: "per", op: "div", of: [refs.income, "40"], label: "قسط" }], ctx);
+    expect(results[0]).toMatchObject({ value: 350, unit: "EGP" });
+    // Still refuses bare "40" on add/sub where it would represent an ungrounded EGP amount.
+    expect(() => runCalculation([{ name: "bad", op: "add", of: [refs.income, "40"] }], ctx)).toThrow("unknown_amount");
   });
 
   it("is exact where floating point is not", () => {

@@ -18,6 +18,8 @@ export interface MarketQuoteInput {
 
 export interface MarketCallContext {
   identity: { userId: number; userType: string };
+  /** Where the lookup came from, so its cost is attributed to that channel's budget. */
+  channel?: "voice" | "chat" | "whatsapp";
   signal?: AbortSignal;
   /** The call's id, so the per-call quota counts one call's lookups together. */
   callId?: string;

@@ -14,6 +14,7 @@ import type { AppRouter } from "../../router";
 import type { CallIdentity } from "./gateway/call-session";
 import type { BudgetStatus, DebtStanding, InstallmentStanding, ParseOutcome, SeasonSpending, VoiceAppCalls } from "./brain/tools/types";
 import { SEASON_IDS, type SeasonId } from "../../lib/seasons";
+import { businessDateKey } from "../../lib/app-time";
 import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
@@ -45,10 +46,12 @@ export function createVoiceAppCalls(router: {
   return {
     async parseExpense(identity, text, scope): Promise<ParseOutcome> {
       const caller = await callerFor(identity);
+      const isText = scope?.channel === "chat" || scope?.channel === "whatsapp";
       const result = await caller.ai.parseExpense({
         text,
-        inputChannel: "voice",
-        ...(scope ? { businessMode: true } : {}),
+        inputChannel: isText ? "text" : "voice",
+        skipRestatementClarification: true,
+        ...(scope?.businessId ? { businessMode: true } : {}),
       });
       const trace = result.trace;
       let costUsd: number | undefined;
@@ -91,8 +94,9 @@ export function createVoiceAppCalls(router: {
       };
     },
 
-    async saveExpenses(identity, items) {
+    async saveExpenses(identity, items, options) {
       const caller = await callerFor(identity);
+      const isText = options?.channel === "chat" || options?.channel === "whatsapp";
       const businessIds = [
         ...new Set(
           items
@@ -118,7 +122,7 @@ export function createVoiceAppCalls(router: {
           subCategory: item.subCategory,
           description: item.description,
           rawText: item.rawText,
-          source: "voice" as const,
+          source: isText ? ("ai_parsed" as const) : ("voice" as const),
           date: item.date,
           classificationLogId: item.classificationLogId,
           readingItemId: item.readingItemId,
@@ -170,37 +174,43 @@ export function createVoiceAppCalls(router: {
     },
 
     async debts(identity): Promise<DebtStanding> {
-      const caller = await callerFor(identity);
-      const result = await caller.expense.getDebtBalances();
-      return {
-        people: result.balances.map((entry) => ({
-          name: entry.name,
-          contactId: entry.contactId,
-          balance: entry.balance,
-          lent: entry.lent,
-          received: entry.received,
-          count: entry.count,
-          lastDate: new Date(entry.lastDate).toISOString().slice(0, 10),
-        })),
-        owedToYou: result.owedToYou,
-        youOwe: result.youOwe,
-        gam3eya: result.gam3eya,
-      };
+      const key = financeCacheKey(identity.userId, identity.userType, "voice_debts", "now");
+      return withFinanceCache(key, 60, async () => {
+        const caller = await callerFor(identity);
+        const result = await caller.expense.getDebtBalances();
+        return {
+          people: result.balances.map((entry) => ({
+            name: entry.name,
+            contactId: entry.contactId,
+            balance: entry.balance,
+            lent: entry.lent,
+            received: entry.received,
+            count: entry.count,
+            lastDate: businessDateKey(new Date(entry.lastDate)),
+          })),
+          owedToYou: result.owedToYou,
+          youOwe: result.youOwe,
+          gam3eya: result.gam3eya,
+        };
+      });
     },
 
     async installments(identity): Promise<InstallmentStanding[]> {
-      const caller = await callerFor(identity);
-      const plans = await caller.expense.listInstallmentPlans();
-      return plans.map((plan) => ({
-        title: plan.title,
-        keyword: plan.keyword,
-        monthlyAmount: plan.monthlyAmount,
-        totalInstallments: plan.totalInstallments,
-        paid: plan.paid,
-        remaining: plan.remaining,
-        remainingAmount: plan.remainingAmount,
-        countedBy: plan.countedBy,
-      }));
+      const key = financeCacheKey(identity.userId, identity.userType, "voice_installments", "now");
+      return withFinanceCache(key, 60, async () => {
+        const caller = await callerFor(identity);
+        const plans = await caller.expense.listInstallmentPlans();
+        return plans.map((plan) => ({
+          title: plan.title,
+          keyword: plan.keyword,
+          monthlyAmount: plan.monthlyAmount,
+          totalInstallments: plan.totalInstallments,
+          paid: plan.paid,
+          remaining: plan.remaining,
+          remainingAmount: plan.remainingAmount,
+          countedBy: plan.countedBy,
+        }));
+      });
     },
 
     async updateBudget(identity, budgetId, change) {
@@ -250,23 +260,26 @@ export function createVoiceAppCalls(router: {
 
     async season(identity, season, year): Promise<SeasonSpending | null> {
       if (!(SEASON_IDS as readonly string[]).includes(season)) return null;
-      const caller = await callerFor(identity);
-      try {
-        const result = await caller.expense.getSeasonSpending({ season: season as SeasonId, ...(year ? { year } : {}) });
-        return {
-          label: result.label,
-          startDay: result.startDay,
-          endDay: result.endDay,
-          total: result.total,
-          count: result.count,
-          byCategory: result.byCategory.map((row) => ({ category: row.category, amount: row.amount })),
-          previous: result.previous,
-        };
-      } catch (error) {
-        // The procedure says NOT_FOUND for a season it has no dates for; anything else is a failure to say as one.
-        if (error instanceof Error && "code" in error && (error as { code?: string }).code === "NOT_FOUND") return null;
-        throw error;
-      }
+      const key = financeCacheKey(identity.userId, identity.userType, "voice_season", `${season}:${year ?? "latest"}`);
+      return withFinanceCache(key, 120, async () => {
+        const caller = await callerFor(identity);
+        try {
+          const result = await caller.expense.getSeasonSpending({ season: season as SeasonId, ...(year ? { year } : {}) });
+          return {
+            label: result.label,
+            startDay: result.startDay,
+            endDay: result.endDay,
+            total: result.total,
+            count: result.count,
+            byCategory: result.byCategory.map((row) => ({ category: row.category, amount: row.amount })),
+            previous: result.previous,
+          };
+        } catch (error) {
+          // The procedure says NOT_FOUND for a season it has no dates for; anything else is a failure to say as one.
+          if (error instanceof Error && "code" in error && (error as { code?: string }).code === "NOT_FOUND") return null;
+          throw error;
+        }
+      });
     },
 
     async answerProfileQuestion(identity, key, value, skipped) {

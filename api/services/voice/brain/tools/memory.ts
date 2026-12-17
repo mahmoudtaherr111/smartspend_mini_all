@@ -3,7 +3,7 @@
  * It uses the app's one AI memory (`ai_memory_items`, `retrieveMemoryContext`), never a store of its own, and it
  * refuses to keep age or gender (the owner's decision), however the user phrases it.
  */
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { aiMemoryEmbeddings, aiMemoryItems } from "../../../../../db/schema";
 import { db } from "../../../../queries/connection";
 import { businessDateKey } from "../../../../lib/app-time";
@@ -23,12 +23,18 @@ import { getSmartProfile } from "../../../user-profile-service";
 import { AGE_OR_GENDER } from "../never-kept";
 import { callQuestion, checkedAnswer } from "../profile-questions";
 import { extractSpokenNumbers } from "../validator";
-import { num, str, type ToolContext, type VoiceTool } from "./types";
+import { isTextChannel, num, str, type ToolContext, type VoiceTool } from "./types";
 
 async function search(query: string, ctx: ToolContext): Promise<ToolRunOutcome> {
   // The one recall of the store (decision 0071): it leaves out what has passed its end and marks what it returned as
-  // used, so the caps keep what the user actually relies on.
-  const recalled = await recallMemory(ctx.identity, query, 4);
+  // used, so the caps keep what the user actually relies on. On live voice calls, cap vector-embedding wait at 250ms
+  // so the caller never sits through 700ms of silence when lexical recall already answered.
+  const recalled = await recallMemory(
+    ctx.identity,
+    query,
+    4,
+    isTextChannel(ctx) ? {} : { embeddingTimeoutMs: 250 },
+  );
   const found = recalled.map((item) => ({ memory_id: item.memoryId, text: item.text, date: item.date }));
   // Numbers the user told us before may be repeated back.
   for (const item of found) for (const number of extractSpokenNumbers(item.text)) ctx.ledger.noteUserValue(number.value);
@@ -168,7 +174,16 @@ async function answer(args: Record<string, unknown>, ctx: ToolContext): Promise<
   return { response: { ok: true, saved: { key, value }, say: "قول إنك حفظتها في كلمتين، وإنه يقدر يغيرها من ملفه في الإعدادات." } };
 }
 
-/** "إنت عارف عني إيه؟": the profile the app keeps and the latest things remembered, in short. */
+/** Cleanly trims text on a word boundary so list items never end mid-word. */
+function trimClean(text: string, max = 110): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return (space > max * 0.55 ? cut.slice(0, space) : cut).trim() + "…";
+}
+
+/** "إنت عارف عني إيه؟": the profile the app keeps and the latest durable facts remembered (never call summaries). */
 async function list(ctx: ToolContext): Promise<ToolRunOutcome> {
   const { userId, userType } = ctx.identity;
   const [profile, rows] = await Promise.all([
@@ -181,6 +196,8 @@ async function list(ctx: ToolContext): Promise<ToolRunOutcome> {
           eq(aiMemoryItems.userId, userId),
           eq(aiMemoryItems.userType, userType),
           eq(aiMemoryItems.status, "active"),
+          inArray(aiMemoryItems.section, ["profile", "thread", "boundary", "note"]),
+          ne(aiMemoryItems.memoryType, "summary"),
           // A declined offer or a follow-up past its end is not known any more (the nightly pass retires it later).
           or(isNull(aiMemoryItems.validUntil), gt(aiMemoryItems.validUntil, ctx.now())),
         ),
@@ -201,31 +218,35 @@ async function list(ctx: ToolContext): Promise<ToolRunOutcome> {
     response: {
       ok: true,
       profile: known,
-      remembered: rows.map((row) => String(row.content).replace(/\s+/g, " ").slice(0, 100)),
+      remembered: rows.map((row) => trimClean(String(row.content), 110)),
       say: "لخّص في جملتين أهم اللي تعرفه، وقوله إنه يقدر يشوف كل حاجة ويمسحها من «ذاكرة المساعد» في «مركز AI».",
     },
   };
 }
 
+const BASE_MEMORY_PROPERTIES = {
+  query: { type: "string", description: "For search" },
+  fact: { type: "string", description: "Short sentence, for remember" },
+  slot: {
+    type: "string",
+    description:
+      "Optional for remember (replaces old): income.payday, income.monthly, housing.rent, preference.detail, goal:<topic>, refusal:<topic>, followup:<topic>",
+  },
+  memory_id: { type: "integer", description: "From search, for forget" },
+};
+
 export const memoryTool: VoiceTool = {
   declaration: {
     name: "memory",
-    description:
-      "search: what they said before. remember: what they ask you to keep (slot when one of income.payday, " +
-      "income.monthly, housing.rent, preference.detail, goal:<topic>, refusal:<topic>, followup:<topic>; it replaces " +
-      "the old). forget: by memory_id from a search. list: what you know. answer: to the CALL FACTS question (key, " +
-      "value, or skip).",
+    description: "search past notes, remember a fact, forget by memory_id, list known facts, or answer the CALL FACTS question (key, value/skip).",
     parameters: {
       type: "object",
       properties: {
         op: { type: "string", enum: ["search", "remember", "forget", "list", "answer"] },
-        query: { type: "string", description: "What to look for, for search" },
-        fact: { type: "string", description: "What to keep, in a short sentence, for remember" },
-        slot: { type: "string", description: "For remember: what it is about, e.g. income.payday or goal:phone (English topic)" },
-        memory_id: { type: "integer", description: "From a search result, for forget" },
-        key: { type: "string", description: "The question's key, for answer" },
-        value: { type: "string", description: "For answer: a number, true or false, an option value, or option values separated by commas" },
-        skip: { type: "boolean", description: "They would rather not say, for answer" },
+        ...BASE_MEMORY_PROPERTIES,
+        key: { type: "string", description: "Question key, for answer" },
+        value: { type: "string", description: "Answer value (number, boolean, or option(s))" },
+        skip: { type: "boolean", description: "Skip question, for answer" },
       },
       required: ["op"],
     },
@@ -244,4 +265,24 @@ export const memoryTool: VoiceTool = {
     }
     return search(str(args.query, 200) ?? "", ctx);
   },
+};
+
+/**
+ * Memory tool without the voice-onboarding `answer` op (and its 3 params): used statically by text channels
+ * (chat/WhatsApp) and by voice calls whose user has no pending profile question. Saves ~90 schema tokens/turn.
+ */
+export const memoryToolNoAnswer: VoiceTool = {
+  declaration: {
+    name: "memory",
+    description: "search past notes, remember a fact, forget by memory_id, or list known facts.",
+    parameters: {
+      type: "object",
+      properties: {
+        op: { type: "string", enum: ["search", "remember", "forget", "list"] },
+        ...BASE_MEMORY_PROPERTIES,
+      },
+      required: ["op"],
+    },
+  },
+  run: memoryTool.run,
 };

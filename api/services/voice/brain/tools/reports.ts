@@ -5,7 +5,7 @@
  * needs, because every word handed to the live model is billed again on each later turn.
  */
 import { and, desc, eq } from "drizzle-orm";
-import { aiSummaries, monthlyReports, pendingClarifications } from "../../../../../db/schema";
+import { aiSummaries, captureEvents, monthlyReports, pendingClarifications } from "../../../../../db/schema";
 import { businessDateKey } from "../../../../lib/app-time";
 import { db } from "../../../../queries/connection";
 import type { CallIdentity } from "../../gateway/call-session";
@@ -80,6 +80,62 @@ export interface WaitingEntry {
 }
 
 const oneLine = (text: unknown, max: number) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+export interface PendingBankMessage {
+  id: number;
+  amount: number;
+  currency: string;
+  merchant: string | null;
+  source: string | null;
+  card_last_four: string | null;
+  day: string | null;
+  kind: string;
+}
+
+/**
+ * Bank/wallet capture events waiting for the user's review (`capture_events.status = 'review'`), newest first.
+ * Uses `capture_events_user_status_idx`; never reads raw SMS text. `count` stops at 20.
+ */
+export async function readPendingBankMessages(
+  identity: CallIdentity,
+  limit = 3,
+): Promise<{ count: number; items: PendingBankMessage[] }> {
+  const rows = await db
+    .select({
+      id: captureEvents.id,
+      amount: captureEvents.amount,
+      amountEgp: captureEvents.amountEgp,
+      currency: captureEvents.currency,
+      merchantKey: captureEvents.merchantKey,
+      sourceSlug: captureEvents.sourceSlug,
+      cardSuffix: captureEvents.cardSuffix,
+      occurredAt: captureEvents.occurredAt,
+      kind: captureEvents.kind,
+    })
+    .from(captureEvents)
+    .where(
+      and(
+        eq(captureEvents.userId, identity.userId),
+        eq(captureEvents.userType, identity.userType),
+        eq(captureEvents.status, "review"),
+      ),
+    )
+    .orderBy(desc(captureEvents.createdAt))
+    .limit(20);
+  return {
+    count: rows.length,
+    items: rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      amount: Number(row.amountEgp ?? row.amount) || 0,
+      currency: String(row.currency || "EGP"),
+      merchant: row.merchantKey ? oneLine(row.merchantKey, 60) : null,
+      source: row.sourceSlug ? oneLine(row.sourceSlug, 40) : null,
+      card_last_four: row.cardSuffix ? String(row.cardSuffix).slice(-4) : null,
+      day: day(row.occurredAt),
+      kind: String(row.kind || "purchase"),
+    })),
+  };
+}
 
 /**
  * Entries the classifier could not record without an answer, newest first: the ones the Home card lists, which the

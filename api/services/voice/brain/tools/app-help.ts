@@ -29,9 +29,9 @@ export function topicRoute(chunk: Pick<SiteGuideChunk, "screens" | "open">): str
   return routes.find((route) => !MENUS.has(route)) ?? routes[0];
 }
 
-function answer(chunk: SiteGuideChunk, cannot: string[]) {
+function answer(chunk: SiteGuideChunk) {
   return {
-    response: { ok: true, found: true, topic: chunk.title, steps: chunk.steps.slice(0, 5), cannot },
+    response: { ok: true, found: true, topic: chunk.title, steps: chunk.steps.slice(0, 5) },
     card: { kind: "guide" as const, title: chunk.title, steps: chunk.steps.slice(0, 6), route: topicRoute(chunk) },
   };
 }
@@ -41,11 +41,11 @@ async function run(args: Record<string, unknown>, ctx: ToolContext) {
   const cannot = ctx.coach ? COACH_CANNOT : CANNOT;
   const topic = str(args.topic, 80);
   const chosen = topic ? SITE_GUIDE_CHUNKS.find((chunk) => chunk.id === topic) : undefined;
-  if (chosen) return answer(chosen, cannot);
+  if (chosen) return answer(chosen);
   const question = str(args.question, 200) ?? topic ?? "";
   const best = question ? searchSiteGuide(question, 2).chunks[0] : undefined;
-  // Real questions score 0.3 and up; unrelated ones stay near 0.1 (the guide never returns nothing on its own).
-  if (!best || best.score < 0.25) {
+  // Real questions score 0.30 and up after stop-word filtering; unrelated ones stay under 0.15.
+  if (!best || best.score < 0.28) {
     return {
       response: {
         ok: true,
@@ -56,7 +56,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext) {
       },
     };
   }
-  return answer(best, cannot);
+  return answer(best);
 }
 
 /**

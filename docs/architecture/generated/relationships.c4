@@ -716,6 +716,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_summaries
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.capture_events
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.monthly_reports

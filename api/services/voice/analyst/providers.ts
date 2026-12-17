@@ -28,6 +28,8 @@ export interface AnalystAnswer {
   calls: AnalystCall[];
   raw?: GeminiPart[];
   promptTokens: number;
+  cachedTokens: number;
+  cacheWriteTokens?: number;
   outputTokens: number;
   costUsd: number;
 }
@@ -39,6 +41,8 @@ export interface StepInput {
   level: AnalystLevel;
   signal: AbortSignal;
   maxOutputTokens: number;
+  /** Stable key for provider prompt caching across steps of one analysis. */
+  cacheKey?: string;
   /** The route that answered the first step: a conversation stays on one provider and model. */
   pinned?: { provider: string; model: string };
   tier: "free" | "pro" | "ultra";
@@ -124,6 +128,10 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
 const EFFORT: Record<AnalystLevel, string> = { low: "low", medium: "medium", high: "high" };
 const BUDGET: Record<AnalystLevel, number> = { low: 1_024, medium: 2_048, high: 4_096 };
 
+function isOpenAi(route: AdminRoute): boolean {
+  return route.slug === "openai" || /api\.openai\.com/.test(route.baseUrl);
+}
+
 async function openAiStep(route: AdminRoute, input: StepInput): Promise<Omit<AnalystAnswer, "costUsd">> {
   const json = await post(
     `${route.baseUrl.replace(/\/$/, "")}/chat/completions`,
@@ -136,6 +144,7 @@ async function openAiStep(route: AdminRoute, input: StepInput): Promise<Omit<Ana
         : {}),
       max_tokens: input.maxOutputTokens,
       ...(route.suppressReasoning ? { reasoning_effort: EFFORT[input.level] } : { temperature: 0.3 }),
+      ...(input.cacheKey && isOpenAi(route) ? { prompt_cache_key: input.cacheKey } : {}),
     },
     input.signal,
   );
@@ -143,7 +152,13 @@ async function openAiStep(route: AdminRoute, input: StepInput): Promise<Omit<Ana
     content?: string | null;
     tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>;
   };
-  const usage = (json.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number };
+  const usage = (json.usage ?? {}) as {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_cache_hit_tokens?: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+  };
+  const cachedTokens = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0;
   return {
     provider: route.slug,
     model: route.model,
@@ -158,27 +173,41 @@ async function openAiStep(route: AdminRoute, input: StepInput): Promise<Omit<Ana
       return { id: call.id, name: call.function.name, args };
     }),
     promptTokens: usage.prompt_tokens ?? 0,
+    cachedTokens,
     outputTokens: usage.completion_tokens ?? 0,
   };
 }
 
 async function anthropicStep(route: AdminRoute, input: StepInput): Promise<Omit<AnalystAnswer, "costUsd">> {
   const thinking = route.suppressReasoning ? { thinking: { type: "enabled", budget_tokens: BUDGET[input.level] } } : {};
+  const tools = input.tools.map((tool, index) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.parameters,
+    ...(index === input.tools.length - 1 ? { cache_control: { type: "ephemeral" } } : {}),
+  }));
   const json = await post(
     `${(route.baseUrl || "https://api.anthropic.com/v1").replace(/\/$/, "")}/messages`,
     { "x-api-key": route.apiKey, "anthropic-version": "2023-06-01" },
     {
       model: route.model,
-      system: input.system,
+      system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
       messages: toAnthropic(input.turns),
-      ...(input.tools.length ? { tools: input.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })) } : {}),
+      ...(tools.length ? { tools } : {}),
       max_tokens: input.maxOutputTokens + (route.suppressReasoning ? BUDGET[input.level] : 0),
       ...thinking,
     },
     input.signal,
   );
   const content = (json.content ?? []) as Array<{ type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }>;
-  const usage = (json.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+  const usage = (json.usage ?? {}) as {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+  };
+  const cachedTokens = usage.cache_read_input_tokens ?? 0;
+  const cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
   return {
     provider: route.slug,
     model: route.model,
@@ -186,7 +215,9 @@ async function anthropicStep(route: AdminRoute, input: StepInput): Promise<Omit<
     calls: content
       .filter((block) => block.type === "tool_use")
       .map((block) => ({ id: block.id ?? "", name: block.name ?? "", args: block.input ?? {} })),
-    promptTokens: usage.input_tokens ?? 0,
+    promptTokens: (usage.input_tokens ?? 0) + cachedTokens + cacheWriteTokens,
+    cachedTokens,
+    cacheWriteTokens,
     outputTokens: usage.output_tokens ?? 0,
   };
 }
@@ -198,7 +229,12 @@ async function routeStep(route: AdminRoute, input: StepInput): Promise<AnalystAn
     const step = await geminiStep({ ...geminiInput(input), pinned: route.model });
     answer = geminiAnswer(step);
   } else answer = await openAiStep(route, input);
-  const cost = await aiCallCost(answer.provider, answer.model, { promptTokens: answer.promptTokens, completionTokens: answer.outputTokens }).catch(() => null);
+  const cost = await aiCallCost(answer.provider, answer.model, {
+    promptTokens: answer.promptTokens,
+    completionTokens: answer.outputTokens,
+    cachedTokens: answer.cachedTokens,
+    cacheWriteTokens: answer.cacheWriteTokens,
+  }).catch(() => null);
   return { ...answer, costUsd: cost?.usd ?? 0 };
 }
 
@@ -223,6 +259,7 @@ function geminiAnswer(step: Awaited<ReturnType<typeof geminiStep>>): Omit<Analys
       .map((part, index) => ({ id: part.functionCall!.id ?? `call_${index}`, name: part.functionCall!.name, args: part.functionCall!.args ?? {} })),
     raw: step.parts,
     promptTokens: step.promptTokens,
+    cachedTokens: step.cachedTokens,
     outputTokens: step.outputTokens + step.thoughtTokens,
   };
 }
@@ -248,6 +285,10 @@ export async function analystProviderStep(input: StepInput): Promise<AnalystAnsw
   }
   const step = await geminiStep({ ...geminiInput(input), pinned: input.pinned?.provider === "gemini" ? input.pinned.model : undefined });
   const answer = geminiAnswer(step);
-  const cost = await aiCallCost("gemini", answer.model, { promptTokens: answer.promptTokens, completionTokens: answer.outputTokens }).catch(() => null);
+  const cost = await aiCallCost("gemini", answer.model, {
+    promptTokens: answer.promptTokens,
+    completionTokens: answer.outputTokens,
+    cachedTokens: answer.cachedTokens,
+  }).catch(() => null);
   return { ...answer, costUsd: cost?.usd ?? 0 };
 }

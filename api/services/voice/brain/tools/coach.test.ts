@@ -56,8 +56,8 @@ vi.mock("./reports", async (original) => ({
 
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
-import { moneyQueryCoach, moneyQuery } from "./money-query";
-import { cancelTool, changeDraftCoachTool, changeDraftTool, confirmTool } from "./record";
+import { moneyQueryCoach } from "./money-query";
+import { cancelTool, changeDraftCoachTool, confirmTool } from "./record";
 import type { ToolContext, VoiceAppCalls } from "./types";
 import { SpokenNumberValidator } from "../validator";
 
@@ -94,7 +94,10 @@ describe("the coach's follow-up reads", () => {
   it("gives what is free until payday with every unknown said, and income that may come kept apart", async () => {
     const result = await moneyQueryCoach.run({ metric: "commitments" }, ctx);
     expect(result.response).toMatchObject({ ok: true, until: "2026-09-25" });
-    const labels = (result.response.facts as Array<{ label: string; value: number }>).map((fact) => [fact.label, fact.value]);
+    const labels = (result.response.facts as Array<{ ref: string; label: string }>).map((fact) => [
+      fact.label,
+      ctx.ledger.byRef(fact.ref)?.value,
+    ]);
     expect(labels).toContainEqual(["الفاضل بعد الالتزامات لحد القبض (من غير أي دخل جاي)", 7_950]);
     expect(labels).toContainEqual(["دخل متوقع مش مؤكد", 3_000]);
     const coverage = String(result.response.coverage);
@@ -103,16 +106,17 @@ describe("the coach's follow-up reads", () => {
 
   it("measures a spending step from the day it was agreed, and says days with nothing recorded are not proof", async () => {
     const result = await moneyQueryCoach.run({ metric: "plan" }, ctx);
-    const facts = result.response.facts as Array<{ label: string; value: number }>;
+    const facts = result.response.facts as Array<{ ref: string; label: string }>;
     // 1,500 over the six days since 10 September.
-    expect(facts.map((fact) => fact.value)).toEqual([200, 250]);
+    expect(facts.map((fact) => ctx.ledger.byRef(fact.ref)?.value)).toEqual([200, 250]);
+    expect(facts.map((fact) => ctx.ledger.byRef(fact.ref)?.unit)).toEqual(["EGP/day", "EGP/day"]);
     expect(result.response).toMatchObject({ days_without_records: 3 });
     expect(String(result.response.coverage)).toContain("ممكن ماتسجلش");
   });
 
   it("is refused in the standard call", async () => {
-    expect((await moneyQuery.run({ metric: "plan" }, { ...ctx, coach: false })).response).toMatchObject({ ok: false, error: "not_available" });
-    expect((await changeDraftTool.run({ action: "plan_save", fields: {} }, { ...ctx, coach: false })).response).toMatchObject({ error: "not_by_voice" });
+    expect((await moneyQueryCoach.run({ metric: "plan" }, { ...ctx, coach: false })).response).toMatchObject({ ok: false, error: "not_available" });
+    expect((await changeDraftCoachTool.run({ action: "plan_save", fields: {} }, { ...ctx, coach: false })).response).toMatchObject({ error: "not_by_voice" });
   });
 });
 
@@ -275,7 +279,10 @@ describe("the coach's drafts", () => {
       updateBudget: async (_identity: unknown, id: number, change: unknown) => { changes.push({ id, change }); },
     } as never;
     const budgets = await moneyQueryCoach.run({ metric: "budgets" }, ctx);
-    expect(budgets.response).toMatchObject({ used: [{ budget: "أكل", budget_id: 12 }], paused: [{ budget: "خروجات", budget_id: 13 }] });
+    expect(budgets.response).toMatchObject({
+      facts: expect.arrayContaining([expect.objectContaining({ label: "ميزانية أكل", budget_id: 12 })]),
+      paused: [{ budget: "خروجات", budget_id: 13 }],
+    });
     // What was spent from a budget is spending: said as spending after the read, it is not a wrong number.
     const heard = new SpokenNumberValidator(ctx.ledger);
     expect(heard.addAssistantWords("المصروف الفعلي لحد دلوقتي ألف ومتين وخمسين، والحد ألفين جنيه. ")).toBeNull();
@@ -309,7 +316,12 @@ describe("the coach's drafts", () => {
     ctx.drafts.heardAssistant();
     clock.now += 1_000;
     ctx.drafts.heardUser("أيوه رجعها");
-    await confirmTool.run({ draft_id: resume.response.draft_id }, ctx);
+    const resumed = await confirmTool.run({ draft_id: resume.response.draft_id }, ctx);
+    expect(resumed.response).toMatchObject({ ok: true, records_changed: expect.any(String) });
     expect(changes).toEqual([{ id: 12, change: { monthlyLimit: 1_500 } }, { id: 13, change: { status: "active" } }]);
+    // Unified `amount` field works identically to `limit` for budget_update.
+    const byAmount = await changeDraftCoachTool.run({ action: "budget_update", fields: { budget_id: 12, amount: 1_500, title: "أكل" } }, ctx);
+    expect(byAmount.response).toMatchObject({ ok: true });
+    expect(byAmount.card).toMatchObject({ title: "تعديل حد الميزانية", items: [{ label: "أكل", amount: 1_500 }] });
   });
 });

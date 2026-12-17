@@ -68,4 +68,25 @@ describe("NumberGuard", () => {
     expect(writtenNumbers("صرفت ٢٬٤٥٠ جنيه").map((number) => number.value)).toEqual([2450]);
     expect(formatAmount(1234.5)).toBe("1,234.5");
   });
+
+  it("notes Egyptian Arabic word and multiplier amounts so the guard allows them back", () => {
+    const ledger = new FactLedger();
+    noteUserNumbers(ledger, "عليا قسط 33 ألف وصرفت خمسمية و33ألف كمان");
+    expect(ledger.heardFromUser(33_000)).toBe(true);
+    expect(ledger.heardFromUser(500)).toBe(true);
+    const result = guarded(ledger, ["قسطك 33,000 جنيه والمصروف 500 جنيه."]);
+    expect(result.stats.blockedSentences).toBe(0);
+    expect(result.text).toBe("قسطك 33,000 جنيه والمصروف 500 جنيه.");
+  });
+
+  it("renders and allows grounded percent facts from FactLedger", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const pct = ledger.add({ id: "pct_0", label: "نسبة الأكل", value: 45, unit: "percent", source: "ledger" });
+    const byRef = guarded(ledger, [`الأكل واخد {{${pct.ref}}} من الصرف.`]);
+    expect(byRef.text).toBe("الأكل واخد 45% من الصرف.");
+    expect(byRef.stats.blockedSentences).toBe(0);
+    const literal = guarded(ledger, ["الأكل واخد 45% من الصرف."]);
+    expect(literal.stats.blockedSentences).toBe(0);
+  });
 });

@@ -27,6 +27,7 @@ flowchart LR
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
     tbl_ai_summaries[("ai_summaries")]
+    tbl_capture_events[("capture_events")]
     tbl_expenses[("expenses")]
     tbl_local_users[("local_users")]
     tbl_monthly_reports[("monthly_reports")]
@@ -67,6 +68,7 @@ flowchart LR
   mod_voice --> sys_money
   mod_voice --> sys_platform
   mod_voice -.-> tbl_ai_summaries
+  mod_voice -.-> tbl_capture_events
   mod_voice -.-> tbl_expenses
   mod_voice -.-> tbl_local_users
   mod_voice -.-> tbl_monthly_reports
@@ -128,6 +130,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_memory_embeddings` | F | `voice` | — |
 | `ai_memory_items` | F | `voice` | `voice` |
 | `ai_summaries` | C | — | `voice` |
+| `capture_events` | E | — | `voice` |
 | `expenses` | B | — | `voice` |
 | `local_users` | A | — | `voice` |
 | `monthly_reports` | C | — | `voice` |

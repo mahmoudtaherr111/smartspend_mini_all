@@ -13,7 +13,7 @@ import type { VoiceFactCard } from "../../../../../contracts/voice-protocol";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import { isRecordedMoneyFact, type CallFact, type FactUnit } from "../facts";
 import { spellAmount, spellCount, spellDays } from "../spoken";
-import { str, type ToolContext, type VoiceTool } from "./types";
+import { renderModeOf, str, type ToolContext, type VoiceTool } from "./types";
 
 export const CALC_OPS = ["add", "sub", "mul", "div", "sum", "min", "max", "pct", "round"] as const;
 type Op = (typeof CALC_OPS)[number];
@@ -113,7 +113,12 @@ const LITERAL = /^(-?\d+(?:\.\d+)?)\s*(EGP|days|months|count|percent)?$/i;
 const UNIT_NAMES: Record<string, FactUnit> = { egp: "EGP", days: "days", months: "months", count: "count", percent: "percent" };
 
 /** One operand: a fact the call holds, an earlier step, or a number with its unit. */
-function operand(raw: unknown, steps: Map<string, Operand>, ctx: ToolContext): Operand {
+function operand(
+  raw: unknown,
+  steps: Map<string, Operand>,
+  ctx: ToolContext,
+  hint?: { op: Op; index: number; firstUnit?: FactUnit },
+): Operand {
   const text = typeof raw === "number" ? String(raw) : typeof raw === "string" ? raw.trim() : "";
   if (!text) throw new CalcError("bad_operand", "فيه رقم فاضي في الحسبة.");
   const step = steps.get(text);
@@ -128,8 +133,23 @@ function operand(raw: unknown, steps: Map<string, Operand>, ctx: ToolContext): O
   if (!literal) throw new CalcError("bad_operand", `«${text}» مش رقم ولا اسم خطوة ولا حقيقة.`);
   const value = new Decimal(literal[1]);
   const given = literal[2] ? UNIT_NAMES[literal[2].toLowerCase()] : undefined;
-  // A bare small whole number is a count ("2" people, "3" payments); anything else bare is money.
-  const unit: FactUnit = given ?? (value.abs().lte(31) && value.isInteger() ? "count" : "EGP");
+  // Operation-aware bare-number inference:
+  // - In `div(money, bareInt)` or `mul(money, bareInt)` (e.g. splitting 10,000 EGP over 40 days/installments), a bare
+  //   positive integer <= 1000 that was not explicitly heard as money is a count/divisor, preventing `unit_mismatch` on
+  //   MINIMAL models without weakening unknown-money rejection on `add`/`sub`/`sum`/`pct`.
+  const scalarInMulDiv =
+    !given &&
+    hint &&
+    (hint.op === "div" || hint.op === "mul") &&
+    hint.index > 0 &&
+    hint.firstUnit !== undefined &&
+    isMoney(hint.firstUnit) &&
+    value.isInteger() &&
+    value.gt(0) &&
+    value.lte(1000) &&
+    !ctx.ledger.heardFromUser(value.toNumber());
+  // Otherwise a bare small whole number is a count ("2" people, "3" payments); anything else bare is money.
+  const unit: FactUnit = given ?? (scalarInMulDiv || (value.abs().lte(31) && value.isInteger()) ? "count" : "EGP");
   if (!LITERAL_UNITS.includes(unit)) throw new CalcError("bad_operand", `وحدة غير معروفة: ${literal[2]}.`);
   if (unit === "EGP") {
     // An amount of money enters a sum only from the records (a fact the call read or computed, typed as a number) or
@@ -191,7 +211,11 @@ export function runCalculation(stepsInput: unknown, ctx: ToolContext): {
     if (steps.has(name)) throw new CalcError("bad_name", `الاسم «${name}» اتكرر.`);
     const op = String(raw?.op ?? "") as Op;
     if (!CALC_OPS.includes(op)) throw new CalcError("bad_op", `العملية «${op}» مش معروفة.`);
-    const operands = (Array.isArray(raw?.of) ? raw.of : []).map((item: unknown) => operand(item, steps, ctx));
+    const rawOf = Array.isArray(raw?.of) ? raw.of : [];
+    const operands: Operand[] = [];
+    for (let i = 0; i < rawOf.length; i += 1) {
+      operands.push(operand(rawOf[i], steps, ctx, { op, index: i, firstUnit: operands[0]?.unit }));
+    }
     const arity = op === "round" ? [1, 2] : op === "div" || op === "pct" ? [2, 2] : [2, 12];
     if (operands.length < arity[0] || operands.length > arity[1]) {
       throw new CalcError("bad_arity", `الخطوة «${name}» محتاجة ${arity[0]}${arity[1] > arity[0] ? " أو أكتر" : ""} أرقام.`);
@@ -229,20 +253,36 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
   try {
     const { results } = runCalculation(args.steps, ctx);
     const stale = results.some((result) => result.stale);
+    const mode = renderModeOf(ctx);
     const card: VoiceFactCard = {
       kind: "fact",
       id: `calc_${results[results.length - 1].ref}`,
       title: str(args.title, 80) ?? "الحسبة",
-      items: results.filter((result) => isMoney(result.unit)).slice(-6).map((result) => ({ label: result.label, value: result.value, unit: "EGP" })),
-      ...(stale ? { coverage: "فيها رقم اتقرا قبل ما السجل يتغير في المكالمة." } : {}),
+      items: results
+        .filter((result) => isMoney(result.unit))
+        .slice(-6)
+        .map((result) => ({ label: result.label, value: result.value, unit: result.unit })),
+      ...(stale ? { coverage: "فيها رقم اتقرا قبل ما السجل يتغير." } : {}),
     };
+    const lastIndex = results.length - 1;
+    const formatted = results.map(({ name, ref, label, value, unit, say: spoken, stale: old }, idx) => {
+      const compact = results.length > 2 && idx < lastIndex;
+      return {
+        name,
+        ref,
+        ...(compact ? {} : { label }),
+        ...(mode === "voice" ? { say: spoken } : { value }),
+        ...(unit !== "EGP" ? { unit } : {}),
+        ...(old ? { stale: true } : {}),
+      };
+    });
     return {
       response: {
         ok: true,
-        results: results.map(({ name, ref, label, value, unit, say: spoken, stale: old }) => ({ name, ref, label, value, unit, say: spoken, ...(old ? { stale: true } : {}) })),
+        results: formatted,
         ...(stale ? { note: "في رقم من دول اتقرا قبل ما السجل يتغير؛ هات الرقم تاني بـ money_query قبل ما تعتمد عليه." } : {}),
       },
-      ...(card.items.length ? { card } : {}),
+      ...(mode !== "analyst" && card.items.length ? { card } : {}),
     };
   } catch (error) {
     if (error instanceof CalcError) return { response: { ok: false, error: error.code, say: error.say } };
@@ -254,12 +294,12 @@ export const calculateTool: VoiceTool = {
   declaration: {
     name: "calculate",
     description:
-      "Any arithmetic on the user's money, in steps. `of`: a fact ref (\"f12\"), an earlier step's name, or a number " +
-      "with its unit (\"30 days\", \"20 percent\"; \"1500 EGP\" only if the user said it). Say the results' say forms.",
+      "Exact arithmetic on user money, in steps. `of`: fact ref (\"f12\"), earlier step name, or number with unit " +
+      "(\"30 days\", \"20 percent\"; \"1500 EGP\" only if user said it).",
     parameters: {
       type: "object",
       properties: {
-        title: { type: "string", description: "What the sum answers, in Arabic, for the screen" },
+        title: { type: "string", description: "Short Arabic title" },
         steps: {
           type: "array",
           items: {
@@ -268,7 +308,7 @@ export const calculateTool: VoiceTool = {
               name: { type: "string" },
               op: { type: "string", enum: [...CALC_OPS] },
               of: { type: "array", items: { type: "string" } },
-              label: { type: "string", description: "Arabic label of the result" },
+              label: { type: "string", description: "Arabic label" },
             },
             required: ["name", "op", "of"],
           },

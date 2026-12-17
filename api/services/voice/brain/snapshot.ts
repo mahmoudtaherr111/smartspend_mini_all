@@ -69,14 +69,26 @@ async function lastRecordedDay(identity: CallIdentity): Promise<string | null> {
   return row?.date ? businessDateKey(new Date(row.date)) : null;
 }
 
+function formatCompact(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return rounded.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 });
+}
+
 export async function loadCallSnapshot(
   identity: CallIdentity,
   ledger: FactLedger,
   now = new Date(),
-  options: { refs?: boolean; preserveBatch?: boolean } = {},
+  options: { refs?: boolean; preserveBatch?: boolean; mode?: "voice" | "text" } = {},
 ): Promise<CallSnapshot> {
+  const textMode = options.mode === "text";
   // The coach call computes from facts by ref ("[f2]"); the standard call has no calculator and must not read refs aloud.
   const tag = (fact: { ref: string }) => (options.refs ? ` [${fact.ref}]` : "");
+  const showMoney = (fact: { value: number; say: string; ref: string }) =>
+    textMode ? `${formatCompact(fact.value)} جنيه${tag(fact)}` : `${fact.say}${tag(fact)}`;
+  const showRate = (fact: { value: number; say: string; ref: string }) =>
+    textMode ? `${formatCompact(fact.value)} جنيه/يوم${tag(fact)}` : `${fact.say}${tag(fact)}`;
+  const showDays = (days: number, fact: { ref: string }) =>
+    textMode ? `${days} يوم${tag(fact)}` : `${spellDays(days)}${tag(fact)}`;
   const base = { userId: identity.userId, userType: identity.userType };
   const profileSnapshot = await capture(() => getProfileSnapshot(base));
   const ctx = { ...base, salaryDay: profileSnapshot?.salaryDay };
@@ -88,10 +100,12 @@ export async function loadCallSnapshot(
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
     capture(() => getFinanceSummary(ctx, { period: "salary_cycle" })),
-    capture(() => memoryBrief(identity, now)),
+    // Text channels never touch `last_used_at` on every turn; only fresh voice calls mark memory brief items used.
+    capture(() => buildCallMemoryBrief(base, { now, touch: !textMode }).then((brief) => brief.lines)),
     capture(() => lastRecordedDay(identity)),
     capture(() => getProactiveInsights({ ...base, limit: 3 })),
-    capture(() => lastAskedAt(identity.userId, identity.userType)),
+    // Chat and WhatsApp do not run the voice call's onboarding question flow.
+    textMode ? Promise.resolve(null) : capture(() => lastAskedAt(identity.userId, identity.userType)),
     // What they must pay in the coming week: the most useful thing to raise when the call opens.
     capture(() => upcoming(base, todayKey, addDays(todayKey, 7), todayKey)),
     // The questions nearly every money call asks (where it went, more than before?) answered here, each saves the
@@ -109,7 +123,7 @@ export async function loadCallSnapshot(
   const addSnap = (fact: Parameters<FactLedger["add"]>[0]) => ledger.add({ ...fact, batch });
   if (today) {
     const fact = addSnap({ id: "snapshot_today", label: "مصروف النهارده", value: today.totalExpense, source: "snapshot", exact: true });
-    lines.push(`مصروف النهارده المسجّل: ${fact.say}${tag(fact)} (${today.expenseCount} عملية).`);
+    lines.push(`مصروف النهارده المسجّل: ${showMoney(fact)} (${today.expenseCount} عملية).`);
   }
   if (cycle) {
     const fact = addSnap({ id: "snapshot_cycle", label: "مصروف الدورة", value: cycle.totalExpense, source: "snapshot", exact: true });
@@ -120,19 +134,25 @@ export async function loadCallSnapshot(
     });
     lines.push(
       cycle.period.isSalaryCycle
-        ? `المصروف في الدورة دي (من يوم المرتب ${cycle.period.salaryDay}، مش من أول الشهر): ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على المرتب الجاي.`
-        : `مصروف الشهر ده: ${fact.say}${tag(fact)}، وفاضل ${spellDays(daysLeft)}${tag(left)} على آخر الشهر.`,
+        ? `المصروف في الدورة دي (من يوم المرتب ${cycle.period.salaryDay}، مش من أول الشهر): ${showMoney(fact)}، وفاضل ${showDays(daysLeft, left)} على المرتب الجاي.`
+        : `مصروف الشهر ده: ${showMoney(fact)}، وفاضل ${showDays(daysLeft, left)} على آخر الشهر.`,
     );
     if (cycle.totalExpense > 0 && cycle.period.daysElapsed > 0) {
-      const average = addSnap({ id: "snapshot_daily_average", label: "متوسط المصروف في اليوم", value: cycle.dailyAverageExpense, source: "snapshot" });
-      lines.push(`متوسط المصروف في اليوم من أول الفترة: ${average.say}${tag(average)}.`);
+      const average = addSnap({
+        id: "snapshot_daily_average",
+        label: "متوسط المصروف في اليوم",
+        value: cycle.dailyAverageExpense,
+        unit: "EGP/day",
+        source: "snapshot",
+      });
+      lines.push(`متوسط المصروف في اليوم من أول الفترة: ${showRate(average)}.`);
     }
     const biggest = (top?.items ?? []).filter((item) => item.amount > 0);
     if (biggest.length) {
       const named = biggest.map((item, index) => {
         const name = arabicDisplayName(canonicalCategoryId(item.name)) || item.name;
         const fact = addSnap({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: item.amount, source: "snapshot" });
-        return `${name} ${fact.say}${tag(fact)}`;
+        return `${name} ${showMoney(fact)}`;
       });
       lines.push(`أكبر بنود الصرف في الفترة: ${named.join("، ")}${top?.partial ? " (محسوب من جزء من العمليات)" : ""}.`);
     }
@@ -142,12 +162,12 @@ export async function loadCallSnapshot(
       const gap = cycle.totalExpense - earlier.totalExpense;
       const diff = addSnap({ id: "snapshot_before_gap", label: "فرق المصروف عن الفترة اللي قبلها", value: Math.abs(gap), source: "snapshot" });
       lines.push(
-        `للمقارنة، ${before.label}: ${then.say}${tag(then)}؛ يعني ${gap > 0 ? "أكتر" : gap < 0 ? "أقل" : "زي"} الفترة دي ${gap === 0 ? "" : `بـ ${diff.say}${tag(diff)}`}.`.replace(/\s+\./, "."),
+        `للمقارنة، ${before.label}: ${showMoney(then)}؛ يعني ${gap > 0 ? "أكتر" : gap < 0 ? "أقل" : "زي"} الفترة دي ${gap === 0 ? "" : `بـ ${showMoney(diff)}`}.`.replace(/\s+\./, "."),
       );
     }
     if (cycle.totalIncome > 0) {
       const income = addSnap({ id: "snapshot_cycle_income", label: "دخل الدورة", value: cycle.totalIncome, source: "snapshot", exact: true });
-      lines.push(`الدخل المسجّل في العمليات خلال الفترة: ${income.say}${tag(income)}.`);
+      lines.push(`الدخل المسجّل في العمليات خلال الفترة: ${showMoney(income)}.`);
     }
   }
   const statedIncome = profileSnapshot?.monthlyIncome ?? 0;
@@ -160,7 +180,7 @@ export async function loadCallSnapshot(
       metric: "income",
       exact: true,
     });
-    lines.push(`المرتب المتوقع في البروفايل (غير العمليات المسجلة): ${profileInc.say}${tag(profileInc)}.`);
+    lines.push(`المرتب المتوقع في البروفايل (غير العمليات المسجلة): ${showMoney(profileInc)}.`);
   }
   if (lastDay && lastDay !== todayKey) {
     lines.push(`آخر مصروف متسجل كان ${spellRelativeDay(lastDay, todayKey)}؛ ممكن يكون فيه صرف ماتسجلش.`);
@@ -187,7 +207,7 @@ export async function loadCallSnapshot(
       for (const number of extractSpokenNumbers(line)) ledger.noteUserValue(number.value);
     }
   }
-  const question = profile ? nextCallQuestion(profile.onboardingAnswers ?? {}, askedAt ?? null, now) : null;
+  const question = !textMode && profile ? nextCallQuestion(profile.onboardingAnswers ?? {}, askedAt ?? null, now) : null;
   if (question) {
     lines.push(`حاجة لسه التطبيق مايعرفهاش (اسألها مرة واحدة بس، لما يخلص اللي كلّمك عشانه): ${questionLine(question)}.`);
   }

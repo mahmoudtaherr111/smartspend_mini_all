@@ -28,7 +28,7 @@ vi.mock("../../../action-runtime", () => ({
 
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
-import { cancelTool, changeDraftTool, confirmTool } from "./record";
+import { cancelTool, changeDraftCoachTool, confirmTool } from "./record";
 import type { ToolContext, VoiceAppCalls } from "./types";
 
 function context(clock = { now: 1_000_000 }): ToolContext {
@@ -50,36 +50,38 @@ function context(clock = { now: 1_000_000 }): ToolContext {
 const budgets: number[] = [];
 
 describe("an action drafted in a call", () => {
-  it("is made durable once, with the draft, and runs once however confirmation arrives", async () => {
+  it("runs an APP_ACTIONS draft (budget_create) directly through the app procedure without a throwaway pending row, and only once", async () => {
     runtime.created = 0;
     runtime.confirmed = [];
+    budgets.length = 0;
     const clock = { now: 1_000_000 };
     const ctx = context(clock);
-    const drafted = await changeDraftTool.run({ action: "budget_create", fields: { category: "أكل", monthlyLimit: 2000 } }, ctx);
+    const drafted = await changeDraftCoachTool.run({ action: "budget_create", fields: { category: "أكل", monthlyLimit: 2000 } }, ctx);
     expect(drafted.response).toMatchObject({ ok: true });
-    expect(runtime.created).toBe(1);
+    expect(runtime.created).toBe(0);
 
     ctx.drafts.heardAssistant();
     clock.now += 1_000;
     ctx.drafts.heardUser("آه اعملها");
     const draftId = String(drafted.response.draft_id);
-    // Before, each confirmation made a new pending action and confirmed it, so this ran twice.
     const results = await Promise.all([
       confirmTool.run({ draft_id: draftId }, ctx),
       confirmTool.run({ draft_id: draftId }, ctx),
     ]);
     expect(results.map((result) => result.response.ok)).toEqual([true, false]);
-    expect(runtime.created).toBe(1);
-    // A budget is written once, by the budget screen's own procedure, never by the runtime's copy of it.
     expect(budgets).toHaveLength(1);
     expect(runtime.confirmed).toEqual([]);
   });
 
-  it("drops its pending action when the user cancels it", async () => {
+  it("makes a runtime-backed action (goal_create) durable once, and drops its pending action on cancel", async () => {
     runtime.created = 0;
     runtime.cancelled = [];
     const ctx = context();
-    const drafted = await changeDraftTool.run({ action: "budget_create", fields: { category: "أكل", monthlyLimit: 2000 } }, ctx);
+    const drafted = await changeDraftCoachTool.run(
+      { action: "goal_create", fields: { title: "عربية", amount: 300_000, end_day: "2027-12-01" } },
+      ctx,
+    );
+    expect(runtime.created).toBe(1);
     await cancelTool.run({ draft_id: drafted.response.draft_id }, ctx);
     expect(runtime.cancelled).toEqual([71]);
   });
@@ -88,7 +90,7 @@ describe("an action drafted in a call", () => {
 describe("change_draft fields as the live call sends them", () => {
   it("turns the call's keys into the runtime's, so a goal keeps its amount and date", async () => {
     runtime.validated = [];
-    const drafted = await changeDraftTool.run(
+    const drafted = await changeDraftCoachTool.run(
       { action: "goal_create", fields: { title: "عربية", amount: 300_000, end_day: "2027-12-01" } },
       context(),
     );
@@ -102,9 +104,9 @@ describe("change_draft fields as the live call sends them", () => {
   it("makes a budget from category and limit, and changes a wallet named by its id from a read", async () => {
     runtime.validated = [];
     const ctx = context();
-    expect((await changeDraftTool.run({ action: "budget_create", fields: { category: "أكل", limit: 2_000 } }, ctx)).response)
+    expect((await changeDraftCoachTool.run({ action: "budget_create", fields: { category: "أكل", limit: 2_000 } }, ctx)).response)
       .toMatchObject({ ok: true });
-    expect((await changeDraftTool.run({ action: "wallet_update", fields: { wallet_id: 4, amount: 4_500 } }, ctx)).response)
+    expect((await changeDraftCoachTool.run({ action: "wallet_update", fields: { wallet_id: 4, amount: 4_500 } }, ctx)).response)
       .toMatchObject({ ok: true });
     expect(runtime.validated).toEqual([
       { name: "budget.create", payload: { title: "ميزانية أكل", category: "أكل", monthlyLimit: 2_000 } },
@@ -115,7 +117,7 @@ describe("change_draft fields as the live call sends them", () => {
   it("refuses an amount nobody said or read, before anything is made durable", async () => {
     runtime.created = 0;
     runtime.validated = [];
-    const result = await changeDraftTool.run({ action: "budget_create", fields: { category: "أكل", limit: 2_750 } }, context());
+    const result = await changeDraftCoachTool.run({ action: "budget_create", fields: { category: "أكل", limit: 2_750 } }, context());
     expect(result.response).toMatchObject({ ok: false, error: "unknown_amount" });
     expect(runtime.created).toBe(0);
   });

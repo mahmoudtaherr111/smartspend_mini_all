@@ -28,7 +28,7 @@ import { analyzeTool } from "./tools/analyze";
 import { appHelpTool } from "./tools/app-help";
 import { calculateTool } from "./tools/calculate";
 import { marketTool } from "./tools/market";
-import { memoryTool } from "./tools/memory";
+import { memoryTool, memoryToolNoAnswer } from "./tools/memory";
 import { moneyQueryCoach } from "./tools/money-query";
 import {
   cancelTool,
@@ -113,6 +113,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       ? "(ملاحظة من التطبيق: التنفيذ لسه ما اتأكدش إنه اكتمل. متقولش إنه اتحفظ. وضح إنك بتتأكد من النتيجة أو إن المحاولة ما اكتملتش، حسب رد الأداة.)"
       : "(ملاحظة من التطبيق: مفيش حاجة اتسجلت ولا فيه مسودة: الأداة رجعت سؤال أو رفض. متقولش إن حاجة اتسجلت؛ اسأل اللي الأداة طلبته.)";
   const incompletePreviews = new Set<string>();
+  let cachedSalaryDay: { at: number; value: number | undefined } | null = null;
 
   const context = (
     identity: CallIdentity,
@@ -132,13 +133,18 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     forgotten,
     beforeWrite,
     analysis,
-    salaryDay: () =>
-      getProfileSnapshot({
+    salaryDay: async () => {
+      const ts = now().getTime();
+      if (cachedSalaryDay && ts - cachedSalaryDay.at < 60_000) return cachedSalaryDay.value;
+      const value = await getProfileSnapshot({
         userId: identity.userId,
         userType: identity.userType,
       })
         .then((profile) => profile.salaryDay)
-        .catch(() => undefined),
+        .catch(() => undefined);
+      cachedSalaryDay = { at: ts, value };
+      return value;
+    },
   });
 
   const check = (mismatch: Mismatch | null): SpeechCheck | null => {
@@ -170,9 +176,14 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         await markAsked(identity.userId, identity.userType, now()).catch(
           () => undefined,
         );
+      // When the user has no pending profile question, omit memory's `answer` op & its 3 params for the whole call
+      // (~90 schema tokens saved on every single turn).
+      const callTools = [...tools.values()].map((tool) =>
+        !snapshot.question && tool === memoryTool ? memoryToolNoAnswer.declaration : tool.declaration,
+      );
       return {
         instruction: buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag }),
-        tools: [...tools.values()].map((tool) => tool.declaration),
+        tools: callTools,
       };
     },
 

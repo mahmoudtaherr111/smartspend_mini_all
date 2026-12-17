@@ -98,8 +98,23 @@ async function todayMessageCount(user: ChatUser): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
+/** Every AI ledger channel billed to the chat/WhatsApp assistant (including its analyst and market tool calls). */
+export const AGENT_SPEND_CHANNELS: readonly string[] = [
+  "chat",
+  "whatsapp",
+  "chat_analyst",
+  "whatsapp_analyst",
+  "chat_market",
+  "whatsapp_market",
+  "chat_market_search",
+  "whatsapp_market_search",
+];
+
 /** What the assistant's model calls cost the user this Cairo month, in pounds (the AI ledger's own sum). */
-export async function agentSpendThisMonth(user: Pick<ChatUser, "id" | "type">, channels: AgentChannel[] = ["chat", "whatsapp"]): Promise<number> {
+export async function agentSpendThisMonth(
+  user: Pick<ChatUser, "id" | "type">,
+  channels: readonly string[] = AGENT_SPEND_CHANNELS,
+): Promise<number> {
   const [row] = await db
     .select({ egp: sql<string>`COALESCE(SUM(${aiTokenLedgers.costEgp}), 0)` })
     .from(aiTokenLedgers)
@@ -108,7 +123,7 @@ export async function agentSpendThisMonth(user: Pick<ChatUser, "id" | "type">, c
         eq(aiTokenLedgers.userId, user.id),
         eq(aiTokenLedgers.userType, user.type),
         eq(aiTokenLedgers.billingPeriod, businessDateKey(new Date()).slice(0, 7)),
-        inArray(aiTokenLedgers.channel, channels),
+        inArray(aiTokenLedgers.channel, [...channels]),
       ),
     );
   return Number(row?.egp ?? 0);
@@ -373,60 +388,75 @@ export async function actOnDraft(
   user: ChatUser,
   input: { conversationId: number; draftId: string; action: "confirm" | "cancel"; channel?: AgentChannel },
 ): Promise<{ ok: boolean; message: string; block: AgentBlock | null; ledgerChanged: boolean; recordedExpenseIds: number[] }> {
-  const conversation = await ownedConversation(user, input.conversationId);
-  const state = agentStateOf(conversation.metadata) ?? {};
-  const drafts = new DraftBook(Date.now, 30 * 60_000);
-  const ledger = new FactLedger();
-  drafts.restore(state.drafts);
-  ledger.restore(state.ledger);
-  const draft = drafts.get(input.draftId);
-  if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "المسودة دي مش موجودة." });
-  const ctx: ToolContext = {
-    identity: { callId: `${input.channel ?? "chat"}:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role },
-    channel: input.channel ?? "chat",
-    ledger,
-    drafts,
-    app: agentApp(),
-    signal: new AbortController().signal,
-    now: () => new Date(),
-    openClarifications: [],
-    salaryDay: async () => undefined,
-  };
-  let ok = false;
-  let message: string;
-  if (input.action === "cancel") {
-    if (draft.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "المسودة دي اتقفلت خلاص." });
-    drafts.settle(draft.id, "cancelled");
-    await dropRuntimeAction(draft, ctx);
-    ok = true;
-    message = "اتلغت.";
-  } else {
-    const gate = drafts.gate(draft.id, true);
-    if (!gate.ok) {
-      message = gate.reason === "expired" ? "المسودة دي خلصت صلاحيتها. اطلبها تاني." : "المسودة دي اتقفلت خلاص.";
-    } else {
-      const result = await executeDraft(gate.draft, ctx);
-      ok = result.ok;
-      message = result.ok ? "اتعملت." : "ماتمتش. جرّب تاني.";
-    }
+  if (!(await takeTurnLock(user, AbortSignal.timeout(15_000)))) {
+    throw new TRPCError({ code: "CONFLICT", message: "لسه بننفذ طلب تاني ليك دلوقتي. ثواني وجرّب تاني." });
   }
-  const settled = drafts.get(draft.id)!;
-  await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), ledger: ledger.snapshot() });
-  const block: AgentBlock = {
-    kind: "draft",
-    draftId: settled.id,
-    title: settled.title,
-    items: settled.lines,
-    ...(settled.total !== undefined ? { total: settled.total } : {}),
-    status: settled.status,
-    expiresAt: new Date(settled.expiresAt).toISOString(),
-    ...(settled.message ? { message: settled.message } : {}),
-  };
-  await syncMessageBlocks(conversation.id, (blocks) =>
-    blocks.map((entry) => (entry.kind === "draft" && entry.draftId === settled.id ? block : entry)),
-  );
-  const recordedExpenseIds = settled.kind === "expenses" && settled.status === "executed" ? settled.resultIds ?? [] : [];
-  return { ok, message, block, ledgerChanged: ok && input.action === "confirm", recordedExpenseIds };
+  try {
+    const conversation = await ownedConversation(user, input.conversationId);
+    const state = agentStateOf(conversation.metadata) ?? {};
+    const drafts = new DraftBook(Date.now, 30 * 60_000);
+    const ledger = new FactLedger();
+    drafts.restore(state.drafts);
+    ledger.restore(state.ledger);
+    const draft = drafts.get(input.draftId);
+    if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "المسودة دي مش موجودة." });
+    const ctx: ToolContext = {
+      identity: { callId: `${input.channel ?? "chat"}:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role },
+      channel: input.channel ?? "chat",
+      ledger,
+      drafts,
+      app: agentApp(),
+      signal: new AbortController().signal,
+      now: () => new Date(),
+      openClarifications: state.openClarifications ? [...state.openClarifications] : [],
+      records: { seen: state.recordsSeen ?? null },
+      salaryDay: async () => undefined,
+    };
+    let ok = false;
+    let message: string;
+    if (input.action === "cancel") {
+      if (draft.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "المسودة دي اتقفلت خلاص." });
+      drafts.settle(draft.id, "cancelled");
+      await dropRuntimeAction(draft, ctx);
+      ok = true;
+      message = "اتلغت.";
+    } else {
+      const gate = drafts.gate(draft.id, true);
+      if (!gate.ok) {
+        message = gate.reason === "expired" ? "المسودة دي خلصت صلاحيتها. اطلبها تاني." : "المسودة دي اتقفلت خلاص.";
+      } else {
+        const result = await executeDraft(gate.draft, ctx);
+        ok = result.ok;
+        message = result.ok ? "اتعملت." : "ماتمتش. جرّب تاني.";
+      }
+    }
+    const settled = drafts.get(draft.id)!;
+    await saveAgentState(user, conversation.id, {
+      ...state,
+      drafts: drafts.snapshot(),
+      ledger: ledger.snapshot(),
+      openClarifications: ctx.openClarifications,
+      recordsSeen: ctx.records?.seen ?? state.recordsSeen ?? null,
+      ...(ok && input.action === "confirm" ? { cachedSnapshot: null } : {}),
+    });
+    const block: AgentBlock = {
+      kind: "draft",
+      draftId: settled.id,
+      title: settled.title,
+      items: settled.lines,
+      ...(settled.total !== undefined ? { total: settled.total } : {}),
+      status: settled.status,
+      expiresAt: new Date(settled.expiresAt).toISOString(),
+      ...(settled.message ? { message: settled.message } : {}),
+    };
+    await syncMessageBlocks(conversation.id, (blocks) =>
+      blocks.map((entry) => (entry.kind === "draft" && entry.draftId === settled.id ? block : entry)),
+    );
+    const recordedExpenseIds = settled.kind === "expenses" && settled.status === "executed" ? settled.resultIds ?? [] : [];
+    return { ok, message, block, ledgerChanged: ok && input.action === "confirm", recordedExpenseIds };
+  } finally {
+    await stateDel(turnLockKey(user)).catch(() => undefined);
+  }
 }
 
 /** A receipt's undo: the expenses it recorded are deleted through the app's procedure, within the undo window. */
@@ -434,37 +464,44 @@ export async function undoReceipt(
   user: ChatUser,
   input: { conversationId: number; expenseIds: number[] },
 ): Promise<{ ok: boolean; deleted: number; message: string }> {
-  const conversation = await ownedConversation(user, input.conversationId);
-  const settings = await getSystemSettings();
-  const windowMs = Math.max(1, Number.parseInt(settings.agent_undo_minutes || "10", 10) || 10) * 60_000;
-  const state = agentStateOf(conversation.metadata) ?? {};
-  const drafts = new DraftBook(Date.now, 30 * 60_000);
-  drafts.restore(state.drafts);
-  const wanted = new Set(input.expenseIds);
-  const draft = drafts
-    .snapshot()
-    .drafts.find((entry) => entry.kind === "expenses" && entry.status === "executed" && (entry.resultIds ?? []).some((id) => wanted.has(id)));
-  if (!draft || !draft.resultIds?.length) throw new TRPCError({ code: "NOT_FOUND", message: "مش لاقي التسجيل ده في المحادثة." });
-  if (Date.now() - (draft.settledAt ?? 0) > windowMs) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
+  if (!(await takeTurnLock(user, AbortSignal.timeout(15_000)))) {
+    throw new TRPCError({ code: "CONFLICT", message: "لسه بننفذ طلب تاني ليك دلوقتي. ثواني وجرّب تاني." });
   }
-  const identity = { callId: `chat:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role };
-  const { deleted } = await agentApp().deleteExpenses(identity, draft.resultIds);
-  if (deleted > 0) {
-    drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
-    await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot() });
-    const removedIds = new Set(draft.resultIds);
-    await syncMessageBlocks(conversation.id, (blocks) =>
-      blocks.map((entry) =>
-        entry.kind === "receipt" && entry.expenseIds.some((id) => removedIds.has(id)) ? { ...entry, undone: true } : entry,
-      ),
-    );
+  try {
+    const conversation = await ownedConversation(user, input.conversationId);
+    const settings = await getSystemSettings();
+    const windowMs = Math.max(1, Number.parseInt(settings.agent_undo_minutes || "10", 10) || 10) * 60_000;
+    const state = agentStateOf(conversation.metadata) ?? {};
+    const drafts = new DraftBook(Date.now, 30 * 60_000);
+    drafts.restore(state.drafts);
+    const wanted = new Set(input.expenseIds);
+    const draft = drafts
+      .snapshot()
+      .drafts.find((entry) => entry.kind === "expenses" && entry.status === "executed" && (entry.resultIds ?? []).some((id) => wanted.has(id)));
+    if (!draft || !draft.resultIds?.length) throw new TRPCError({ code: "NOT_FOUND", message: "مش لاقي التسجيل ده في المحادثة." });
+    if (Date.now() - (draft.settledAt ?? 0) > windowMs) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
+    }
+    const identity = { callId: `chat:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role };
+    const { deleted } = await agentApp().deleteExpenses(identity, draft.resultIds);
+    if (deleted > 0) {
+      drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
+      await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
+      const removedIds = new Set(draft.resultIds);
+      await syncMessageBlocks(conversation.id, (blocks) =>
+        blocks.map((entry) =>
+          entry.kind === "receipt" && entry.expenseIds.some((id) => removedIds.has(id)) ? { ...entry, undone: true } : entry,
+        ),
+      );
+    }
+    return {
+      ok: deleted === draft.resultIds.length,
+      deleted,
+      message: deleted === draft.resultIds.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${draft.resultIds.length} بس.`,
+    };
+  } finally {
+    await stateDel(turnLockKey(user)).catch(() => undefined);
   }
-  return {
-    ok: deleted === draft.resultIds.length,
-    deleted,
-    message: deleted === draft.resultIds.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${draft.resultIds.length} بس.`,
-  };
 }
 
 /** Updates the latest assistant message holding matching blocks so reopening the thread reflects confirmed/undone state. */

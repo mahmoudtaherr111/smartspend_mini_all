@@ -115,7 +115,16 @@ function hasStrongLexicalMemoryMatch(query: string, items: RetrievedMemory[]): b
   return items.some((item) => {
     const lexical = lexicalScore(query, item.content);
     const specific = specificTokenScore(query, item.content);
-    return lexical >= 0.42 && specific >= 0;
+    if (lexical >= 0.42 && specific >= 0) return true;
+    // Short targeted queries (1-2 specific keywords like "قسط" or "عربية") often match a longer sentence whose
+    // Jaccard/lexical ratio stays below 0.42; if every query token appears directly in the item, skip the embedding API.
+    if (queryTokens.size <= 2 && specific > 0) {
+      const itemTokens = keywordTokens(item.content);
+      let matched = 0;
+      for (const token of queryTokens) if (itemTokens.has(token)) matched += 1;
+      return matched === queryTokens.size;
+    }
+    return false;
   });
 }
 
@@ -161,6 +170,7 @@ async function loadVectorMemories(
     .select({
       memoryItemId: aiMemoryItems.id,
       memoryType: aiMemoryItems.memoryType,
+      section: aiMemoryItems.section,
       content: aiMemoryItems.content,
       importance: aiMemoryItems.importance,
       sourceConversationId: aiMemoryItems.sourceConversationId,
@@ -198,6 +208,7 @@ async function loadVectorMemories(
       return {
         id: row.memoryItemId,
         type: row.memoryType as MemoryType,
+        section: row.section ?? null,
         content: row.content,
         score:
           vectorContribution +
@@ -291,6 +302,7 @@ async function computeMemoryContext(
       .map((row) => ({
       id: row.id,
       type: row.memoryType as MemoryType,
+      section: row.section ?? null,
       content: row.content,
       score: 0,
       importance: row.importance ?? 50,
@@ -303,13 +315,31 @@ async function computeMemoryContext(
   // A precise lexical match answers the common "فاكر ...؟" case reliably. Do
   // not buy an embedding request just to rediscover the same stored memory.
   // Semantic lookup is retained as a fallback for ambiguous wording.
+  const runVector = async () => {
+    const work = loadVectorMemories(ctx, scoringQuery, candidateLimit).catch((error: unknown) => ({
+      items: [] as RetrievedMemory[],
+      cacheHits: [] as string[],
+      errors: [`embedding_retrieval:${error instanceof Error ? error.message : String(error)}`],
+    }));
+    if (!ctx.embeddingTimeoutMs || ctx.embeddingTimeoutMs <= 0) return work;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        work,
+        new Promise<{ items: RetrievedMemory[]; cacheHits: string[]; errors: string[] }>((resolve) => {
+          timer = setTimeout(
+            () => resolve({ items: [], cacheHits: ["embedding:timeout_lexical_fallback"], errors: [] }),
+            ctx.embeddingTimeoutMs,
+          );
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
   const vectorResult = hasStrongLexicalMemoryMatch(ctx.query, lexicalMemories)
     ? { items: [] as RetrievedMemory[], cacheHits: ["embedding:skipped_lexical_hit"], errors: [] as string[] }
-    : await loadVectorMemories(ctx, scoringQuery, candidateLimit).catch((error: unknown) => ({
-        items: [],
-        cacheHits: [],
-        errors: [`embedding_retrieval:${error instanceof Error ? error.message : String(error)}`],
-      }));
+    : await runVector();
   const memories = mergeMemoryCandidates([vectorResult.items, lexicalMemories], candidateLimit);
 
   const actions = scoreAndSort(

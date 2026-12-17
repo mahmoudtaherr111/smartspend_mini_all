@@ -7,6 +7,7 @@
  * a sentence with a money figure that came from nowhere is dropped before the live model ever sees it.
  */
 import { recordAiLedger } from "../../../lib/ai-ledger";
+import { businessDateKey } from "../../../lib/app-time";
 import { createLogger } from "../../../lib/log";
 import type { ToolRunOutcome } from "../gateway/call-session";
 import { extractSpokenNumbers } from "../brain/validator";
@@ -137,7 +138,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
     {
       role: "user",
       text:
-        `Today in Cairo: ${ctx.now().toISOString().slice(0, 10)}.\n` +
+        `Today in Cairo: ${businessDateKey(ctx.now())}.\n` +
         (knownFacts ? `KNOWN FACTS:\n${knownFacts}\n` : "") +
         `QUESTION: ${input.question}`,
     },
@@ -145,6 +146,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   const tier = ctx.identity.plan === "pro" || ctx.identity.plan === "ultra" ? ctx.identity.plan : "free";
   let costUsd = 0;
   let promptTokens = 0;
+  let cachedTokens = 0;
   let outputTokens = 0;
   let model: string | null = null;
   let provider = "gemini";
@@ -163,12 +165,14 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
         level: stepLevel,
         signal,
         maxOutputTokens: budget.maxOutputTokens,
+        cacheKey: `ss-analyst-${ctx.identity.userType}-${ctx.identity.userId}`,
         pinned: model ? { provider, model } : undefined,
         tier,
       });
       model = answer.model;
       provider = answer.provider;
       promptTokens += answer.promptTokens;
+      cachedTokens += answer.cachedTokens ?? 0;
       outputTokens += answer.outputTokens;
       costUsd += answer.costUsd;
       turns.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
@@ -183,7 +187,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
           if (!tool) response = { ok: false, error: "unknown_tool" };
           else {
             try {
-              const outcome = await tool.run(call.args ?? {}, { ...ctx, signal });
+              const outcome = await tool.run(call.args ?? {}, { ...ctx, renderMode: "analyst", signal });
               if (outcome.costUsd) costUsd += outcome.costUsd;
               response = outcome.response;
             } catch (error) {
@@ -198,7 +202,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
   } catch (error) {
     const code = error instanceof AnalystModelError ? error.code : deadline.aborted ? "timeout" : "failed";
     log.warn({ event: "voice.analyst_failed", callId: ctx.identity.callId, code, steps, level: input.level }, "Analysis did not finish");
-    await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps);
+    await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps, cachedTokens);
     // What the analysis read before it stopped is still true: the call answers from it instead of only apologising.
     const read = ctx.ledger
       .all()
@@ -222,7 +226,7 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       },
     };
   }
-  await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps);
+  await recordCost(ctx, provider, model, promptTokens, outputTokens, costUsd, input.level, steps, cachedTokens);
   const parsed = parseAnswer(finalText);
   if (!parsed?.say) {
     return { steps, model, outcome: { costUsd, response: { ok: false, error: "no_answer", say: "قول إنك محتاج توضيح بسيط، واسأل سؤال واحد يحدد المطلوب." } } };
@@ -241,6 +245,22 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       },
     };
   }
+  const assumptions = grounded(ctx, parsed.assumptions);
+  const missing = grounded(ctx, parsed.missing);
+  const textChannel = ctx.channel === "chat" || ctx.channel === "whatsapp";
+  const newFacts = textChannel
+    ? ctx.ledger
+        .all()
+        .slice(factsBefore)
+        .filter((fact) => !fact.stale && fact.source !== "draft")
+        .slice(-12)
+        .map((fact) => ({
+          ref: fact.ref,
+          label: fact.label,
+          value: fact.value,
+          ...(fact.unit !== "EGP" ? { unit: fact.unit } : {}),
+        }))
+    : [];
   return {
     steps,
     model,
@@ -248,13 +268,15 @@ export async function runAnalysis(input: AnalysisInput, ctx: ToolContext): Promi
       costUsd,
       response: {
         ok: true,
-        level: input.level,
-        answer: say,
-        options,
-        assumptions: grounded(ctx, parsed.assumptions),
-        missing: grounded(ctx, parsed.missing),
-        offer: parsed.offer,
-        say: "قول الإجابة بكلامك من answer (والاختيارات لو فيه) في جمل قصيرة. لو فيه missing اسأل عنه. اعرض offer لو مناسب.",
+        ...(say ? { answer: say } : {}),
+        ...(options.length ? { options } : {}),
+        ...(assumptions ? { assumptions } : {}),
+        ...(missing ? { missing } : {}),
+        ...(parsed.offer ? { offer: parsed.offer } : {}),
+        ...(newFacts.length ? { facts: newFacts } : {}),
+        say: textChannel
+          ? "اكتب الإجابة باختصار من answer باستخدام {{ref}} للأرقام اللي في facts."
+          : "قول الإجابة بكلامك من answer (والاختيارات لو فيه) في جمل قصيرة.",
       },
     },
   };
@@ -269,16 +291,19 @@ async function recordCost(
   costUsd: number,
   level: AnalystLevel,
   steps: number,
+  cachedTokens = 0,
 ): Promise<void> {
   if (!model || (!promptTokens && !completionTokens)) return;
+  const channelPrefix = ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice";
   await recordAiLedger({
     userId: ctx.identity.userId,
     userType: ctx.identity.userType,
-    channel: "voice_analyst",
+    channel: `${channelPrefix}_analyst`,
     providerSlug: provider,
     modelId: model,
     promptTokens,
     completionTokens,
+    ...(cachedTokens > 0 ? { cachedTokens } : {}),
     costUsd,
     metadata: { callId: ctx.identity.callId, level, steps },
   }).catch(() => undefined);

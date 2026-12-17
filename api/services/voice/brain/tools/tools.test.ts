@@ -56,6 +56,7 @@ vi.mock("./reports", () => ({
       { id: 45, question: "مين حسن؟", words: "حسن 300" },
     ],
   })),
+  readPendingBankMessages: vi.fn(async () => ({ count: 0, items: [] })),
 }));
 
 vi.mock("../../../ai-memory/slot-store", () => ({
@@ -70,7 +71,8 @@ vi.mock("../../text-model", () => ({ askTextModel: vi.fn() }));
 vi.mock("../../../../lib/ai-ledger", () => ({ recordAiLedger: vi.fn(async () => undefined) }));
 vi.mock("../../../../lib/redis-client", () => ({ cacheGet: vi.fn(async () => null), cacheSet: vi.fn(async () => undefined) }));
 
-import { getCategoryTotal, getFinanceSummary, getFinanceTransactions } from "../../../finance-semantic-layer/resolvers";
+import { getCategoryTotal, getFinanceSummary, getFinanceTransactions, getWalletSummary } from "../../../finance-semantic-layer/resolvers";
+import { readPendingBankMessages } from "./reports";
 import { putMemory } from "../../../ai-memory/slot-store";
 import { DraftBook } from "../drafts";
 import { FactLedger } from "../facts";
@@ -78,7 +80,7 @@ import { honorificFor } from "../honorific";
 import { buildInstruction, openingNote } from "../instructions";
 import { appHelpTool } from "./app-help";
 import { memoryTool } from "./memory";
-import { customPeriodProblem, moneyQuery, periodFor } from "./money-query";
+import { customPeriodProblem, moneyQueryCoach as moneyQuery, periodFor } from "./money-query";
 import type { ToolContext } from "./types";
 
 let ctx: ToolContext;
@@ -136,7 +138,8 @@ describe("money_query: what was already written, and why", () => {
   it("explains how a transaction got its category", async () => {
     const result = await moneyQuery.run({ metric: "why", search: "أوبر" }, ctx);
     // expense_id lets a wrong category be fixed in the call (change_draft recategorize).
-    expect(result.response).toMatchObject({ category: "مواصلات / تاكسي", by: "قاعدة ثابتة من كلامك", facts: [{ value: 85 }], expense_id: 9 });
+    expect(result.response).toMatchObject({ category: "مواصلات / تاكسي", by: "قاعدة ثابتة من كلامك", facts: [{ say: "خمسة وتمانين" }], expense_id: 9 });
+    expect(result.card).toMatchObject({ items: [{ value: 85 }] });
     expect((await moneyQuery.run({ metric: "why" }, ctx)).response).toMatchObject({ ok: false, error: "missing_search" });
   });
 
@@ -156,9 +159,13 @@ describe("money_query: what was already written, and why", () => {
 describe("money_query", () => {
   it("reads a direct total exactly and keeps rounding an explicit choice", async () => {
     const precise = await moneyQuery.run({ metric: "total", category: "أكل" }, ctx);
-    expect(precise.response).toMatchObject({ facts: [{ value: 1250, say: "ألف وميتين وخمسين" }] });
+    expect(precise.response).toMatchObject({ facts: [{ say: "ألف وميتين وخمسين" }] });
+    expect((precise.response.facts as Array<Record<string, unknown>>)[0]).not.toHaveProperty("value");
+    const textPrecise = await moneyQuery.run({ metric: "total", category: "أكل" }, { ...ctx, channel: "chat" });
+    expect(textPrecise.response).toMatchObject({ facts: [{ value: 1250 }] });
+    expect((textPrecise.response.facts as Array<Record<string, unknown>>)[0]).not.toHaveProperty("say");
     const approximate = await moneyQuery.run({ metric: "total", category: "أكل", exact: false }, ctx);
-    expect(approximate.response).toMatchObject({ facts: [{ value: 1250, say: "حوالي ألف وتلتمية" }] });
+    expect(approximate.response).toMatchObject({ facts: [{ say: "حوالي ألف وتلتمية" }] });
   });
 
   it("honors an exact readout for a breakdown without changing the default summary", async () => {
@@ -169,7 +176,7 @@ describe("money_query", () => {
   });
   it("answers a total with the Egyptian way to say it, and lets the call say it", async () => {
     const result = await moneyQuery.run({ metric: "total", period: "today" }, ctx);
-    expect(result.response).toMatchObject({ ok: true, period: "النهارده", facts: [{ label: "مصروف النهارده", value: 320, say: "تلتمية وعشرين" }] });
+    expect(result.response).toMatchObject({ ok: true, period: "النهارده", facts: [{ label: "مصروف النهارده", say: "تلتمية وعشرين" }] });
     expect(result.card).toMatchObject({ kind: "fact", items: [{ value: 320 }] });
     expect(ctx.ledger.allows(320, false)).toBe(true);
   });
@@ -177,9 +184,10 @@ describe("money_query", () => {
   it("compares this cycle with the same number of days of the last one", async () => {
     const result = await moneyQuery.run({ metric: "compare", period: "this_month" }, ctx);
     expect(result.response).toMatchObject({
-      facts: [{ value: 2_800 }, { value: 2_200 }, { label: "الفرق", value: 600, say: "ستمية" }],
+      facts: [{ say: expect.any(String) }, { say: expect.any(String) }, { label: "الفرق", say: "ستمية" }],
       direction: "more",
     });
+    expect(result.card).toMatchObject({ items: [{ value: 2_800 }, { value: 2_200 }, { value: 600 }] });
     expect(String((result.response.facts as Array<{ label: string }>)[1].label)).toContain("نفس الأيام");
   });
 
@@ -193,7 +201,8 @@ describe("money_query", () => {
       ],
     } as never);
     const result = await moneyQuery.run({ metric: "total", category: "أكل" }, ctx);
-    expect(result.response).toMatchObject({ facts: [{ label: "مصروف أكل", value: 1_141 }], count: 5, top: ["مطعم", "دليفري"] });
+    expect(result.response).toMatchObject({ facts: [{ label: "مصروف أكل" }], count: 5, top: ["مطعم", "دليفري"] });
+    expect(result.card).toMatchObject({ items: [{ value: 1_141 }] });
   });
 
   it("says when a busy period was only partly read", async () => {
@@ -203,13 +212,18 @@ describe("money_query", () => {
     expect(String((await moneyQuery.run({ metric: "total", category: "أكل" }, ctx)).response.coverage)).toContain("أحدث عشر آلاف");
   });
 
-  it("breaks the spending down with each share said in words", async () => {
+  it("breaks the spending down with each share attached inline (no duplicate shares array) and grounded in FactLedger", async () => {
     const result = await moneyQuery.run({ metric: "breakdown", period: "this_month" }, ctx);
     expect(result.response).toMatchObject({
-      facts: [{ label: "الإجمالي", value: 2_800 }, { label: "أكل وشرب", value: 1_250 }, { label: "مواصلات", value: 600 }],
-      shares: [{ name: "أكل وشرب" }, { name: "مواصلات" }],
+      facts: [
+        { label: "الإجمالي" },
+        { label: "أكل وشرب", share: expect.any(String), pct_ref: expect.any(String) },
+        { label: "مواصلات", share: expect.any(String), pct_ref: expect.any(String) },
+      ],
     });
+    expect(result.response).not.toHaveProperty("shares");
     expect(ctx.ledger.allows(1_250, false)).toBe(true);
+    expect(ctx.ledger.allows(45, false)).toBe(true);
   });
 
   it("lists the latest transactions, and finds one by the words the user uses for it", async () => {
@@ -218,10 +232,13 @@ describe("money_query", () => {
       totalMatched: 1,
     } as never);
     const list = await moneyQuery.run({ metric: "transactions", period: "this_month" }, ctx);
-    // A stored English key is said in Arabic.
-    expect(list.response).toMatchObject({ facts: [{ label: "مواصلات", value: 40 }], total_matched: 1 });
+    // A stored English key is said in Arabic, with date & expense_id attached inline.
+    expect(list.response).toMatchObject({ facts: [{ label: "مواصلات", date: "2026-09-21", expense_id: 3 }], total_matched: 1 });
+    expect(list.response).not.toHaveProperty("dates");
+    expect(list.response).not.toHaveProperty("expense_ids");
     const found = await moneyQuery.run({ metric: "transactions", search: "أوبر", latest: true }, ctx);
-    expect(found.response).toMatchObject({ facts: [{ label: "أوبر", value: 85 }], category: "مواصلات / تاكسي" });
+    expect(found.response).toMatchObject({ facts: [{ label: "أوبر" }], category: "مواصلات / تاكسي" });
+    expect(found.card).toMatchObject({ items: [{ value: 85 }] });
   });
 
   it("keeps a merchant's displayed row apart from the whole-period total, even when the model asks transactions", async () => {
@@ -230,37 +247,40 @@ describe("money_query", () => {
       totalMatched: 3,
     } as never);
     const result = await moneyQuery.run({ metric: "transactions", search: "طلبات" }, ctx);
-    expect(result.response).toMatchObject({ whole_period_spent: 640, total_matched: 3,
-      period: "الدورة دي (من يوم القبض)", facts: [{ value: 640 }, { value: 220 }] });
+    expect(result.response).toMatchObject({ whole_period_spent: 640, total_matched: 3, period: "الدورة دي (من يوم القبض)" });
+    expect(result.card).toMatchObject({ items: [{ value: 640 }, { value: 220 }] });
     expect(getFinanceTransactions).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ text: "طلبات", period: "current_month" }));
   });
 
-  it("gives each budget's limit and what was spent from it", async () => {
+  it("gives each budget's limit and what was spent from it with grounded percentage", async () => {
     const result = await moneyQuery.run({ metric: "budgets" }, ctx);
     expect(result.response).toMatchObject({
-      facts: [{ label: "ميزانية أكل", value: 2_000 }, { label: "المصروف من ميزانية أكل", value: 1_250 }],
-      used: [{ budget: "أكل", over: false }],
+      facts: [
+        { label: "ميزانية أكل", budget_id: 12, pct_ref: expect.any(String), used_say: expect.any(String) },
+        { label: "المصروف من أكل" },
+      ],
     });
+    expect(result.card).toMatchObject({ items: [{ value: 2_000 }, { value: 1_250 }] });
+    expect(ctx.ledger.allows(63, false)).toBe(true);
   });
 
-  it("gives the active goals with how long each is estimated to take", async () => {
+  it("gives the active goals with inline goal_id and estimated months", async () => {
     const result = await moneyQuery.run({ metric: "goals" }, ctx);
-    // goal_id is how change_draft goal_update names the goal; without it no goal could be changed in a call.
-    expect(result.response).toMatchObject({ facts: [{ label: "هدف عربية", value: 150_000 }], months: [50], goal_ids: [1], target_days: [null] });
+    expect(result.response).toMatchObject({ facts: [{ label: "هدف عربية", goal_id: 1, months: 50 }] });
+    expect(result.card).toMatchObject({ items: [{ value: 150_000 }] });
   });
 
-  it("says wallet balances are what the user entered, moved by what was recorded on the wallet, not a live statement", async () => {
+  it("surfaces wallet provider/source/entered inline and keeps coverage honest", async () => {
     const result = await moneyQuery.run({ metric: "balance" }, ctx);
     expect(result.response).toMatchObject({
-      facts: [{ label: "إجمالي الأرصدة المسجلة", value: 9_000, say: "تسع آلاف" }, { label: "الكاش", value: 9_000 }],
-      // A balance saved before its day was kept has an unknown age: said as unknown, never as today's.
-      entered: [{ wallet: "الكاش", wallet_id: 1, entered: "مش معروف امتى" }],
-      coverage: expect.stringContaining("مش كشف حساب"),
+      facts: [
+        { label: "إجمالي الأرصدة المسجلة", say: "تسع آلاف" },
+        { label: "الكاش", wallet_id: 1, provider: "cash", entered: "مش معروف امتى" },
+      ],
+      coverage: expect.stringContaining("مش كشف حساب بنكي"),
     });
-    // The app moves a balance by what is recorded on that wallet (owner decision 2026-12-08); the call never says
-    // spending is left out of it.
-    expect(String(result.response.coverage)).toContain("اتحرك بعده باللي اتسجل على المحفظة");
-    expect(String(result.response.coverage)).not.toContain("المصاريف بعدها مش متخصومة");
+    expect(result.response).not.toHaveProperty("entered");
+    expect(String(result.response.coverage)).toContain("متحرك باللي اتسجل على المحفظة");
   });
 
   it("compares a named category with itself, not the whole ledger", async () => {
@@ -270,7 +290,8 @@ describe("money_query", () => {
     expect(getCategoryTotal).toHaveBeenCalledTimes(2);
     expect(vi.mocked(getCategoryTotal).mock.calls.map((call) => call[1])).toEqual(["أكل", "أكل"]);
     expect(getFinanceSummary).not.toHaveBeenCalled();
-    expect(result.response).toMatchObject({ ok: true, facts: [{ value: 1_250 }, { value: 1_250 }, { value: 0 }] });
+    expect(result.response).toMatchObject({ ok: true });
+    expect(result.card).toMatchObject({ items: [{ value: 1_250 }, { value: 1_250 }, { value: 0 }] });
   });
 
   it("answers a person whole: what came from them, what went to them, and the loan standing apart", async () => {
@@ -282,10 +303,11 @@ describe("money_query", () => {
     for (const args of [{ metric: "total", person: "أحمد", type: "income" }, { metric: "transactions", person: "أحمد", type: "income" }]) {
       const result = await moneyQuery.run(args, ctx);
       expect(result.response.facts).toEqual([
-        expect.objectContaining({ label: "اللي جالك من أحمد كدخل", value: 2_500 }),
-        expect.objectContaining({ label: "اللي اتدفع لـأحمد", value: 400 }),
-        expect.objectContaining({ label: "إنت عليك لـأحمد (سلف)", value: 800 }),
+        expect.objectContaining({ label: "اللي جالك من أحمد كدخل" }),
+        expect.objectContaining({ label: "اللي اتدفع لـأحمد" }),
+        expect.objectContaining({ label: "إنت عليك لـأحمد (سلف)" }),
       ]);
+      expect(result.card).toMatchObject({ items: [{ value: 2_500 }, { value: 400 }, { value: 800 }] });
       expect(String(result.response.coverage)).toContain("السلفة مش دخل");
     }
     expect(vi.mocked(getFinanceTransactions)).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ transactionTypes: ["income"] }));
@@ -297,7 +319,8 @@ describe("money_query", () => {
       owedToYou: 0, youOwe: 800, gam3eya: { paid: 0, received: 0, held: 0, installments: 0 },
     }));
     const result = await moneyQuery.run({ metric: "transactions", type: "income", search: "أحمد" }, ctx);
-    expect(result.response.facts).toEqual(expect.arrayContaining([expect.objectContaining({ label: "إنت عليك لـأحمد (سلف)", value: 800 })]));
+    expect(result.response.facts).toEqual(expect.arrayContaining([expect.objectContaining({ label: "إنت عليك لـأحمد (سلف)" })]));
+    expect(result.card).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ value: 800 })]) });
   });
 
   it("gives back the recorded names when the one asked for matches nobody (a transliterated «Khaled»)", async () => {
@@ -318,14 +341,16 @@ describe("money_query", () => {
   it("answers a shop the model sent as a category with the shop, not the whole category under its name", async () => {
     // The evaluation: "صرفت كام على طلبات الدورة دي؟" came as category "طلبات" and was answered with all food.
     const shop = await moneyQuery.run({ metric: "total", category: "طلبات" }, ctx);
-    expect(shop.response).toMatchObject({ facts: [{ label: "المصروف على طلبات", value: 640 }] });
+    expect(shop.response).toMatchObject({ facts: [{ label: "المصروف على طلبات" }] });
+    expect(shop.card).toMatchObject({ items: [{ value: 640 }] });
     const food = await moneyQuery.run({ metric: "total", category: "أكل" }, ctx);
     expect((food.response.facts as Array<{ label: string }>)[0].label).toBe("مصروف أكل");
   });
 
   it("totals spending at a shop over every row of the period", async () => {
     const found = await moneyQuery.run({ metric: "total", search: "طلبات" }, ctx);
-    expect(found.response).toMatchObject({ facts: [{ label: "المصروف على طلبات", value: 640 }], count: 3 });
+    expect(found.response).toMatchObject({ facts: [{ label: "المصروف على طلبات" }], count: 3 });
+    expect(found.card).toMatchObject({ items: [{ value: 640 }] });
     const missing = await moneyQuery.run({ metric: "total", search: "كارفور" }, ctx);
     expect(missing.response).toMatchObject({ facts: [], coverage: "مالقيتش صرف باسم «كارفور» في الدورة دي (من يوم القبض)." });
   });
@@ -336,7 +361,8 @@ describe("money_query", () => {
       monthlyCapacity: -1_500, targetAmount: 15_000, estimatedMonths: null, feasibilityRating: "challenging", topExpenseLevers: [],
     } as never);
     const result = await moneyQuery.run({ metric: "feasibility", amount: 15_000 }, ctx);
-    expect((result.response.facts as unknown[])[1]).toMatchObject({ label: "العجز في الشهر (المصروف أكتر من الدخل المسجل)", value: 1_500 });
+    expect((result.response.facts as unknown[])[1]).toMatchObject({ label: "العجز في الشهر (المصروف أكتر من الدخل المسجل)" });
+    expect(result.card?.items[1]).toMatchObject({ value: 1_500 });
   });
 
   it("breaks a named category down by its subcategories, not into itself", async () => {
@@ -487,5 +513,76 @@ describe("money_query: a business's own ledger", () => {
     ctx.app.business = vi.fn(async () => "not_in_plan" as const);
     expect((await moneyQuery.run({ metric: "breakdown", scope: "business" }, ctx)).response).toMatchObject({ ok: false, error: "not_in_plan" });
     expect((await moneyQuery.run({ metric: "balance", scope: "business" }, ctx)).response).toMatchObject({ ok: false, error: "personal_only" });
+  });
+});
+
+describe("money_query & app_help: transfers, investments, bank wallets, bank messages, and negative help", () => {
+  it("reads transfer and investment totals and transaction lists", async () => {
+    vi.mocked(getFinanceSummary).mockResolvedValueOnce({
+      period: { kind: "custom", key: "p", label: "p", startDate: new Date("2026-09-01T00:00:00Z"), endDate: new Date("2026-09-30T00:00:00Z"), salaryDay: 25, daysElapsed: 10, daysTotal: 30, isSalaryCycle: true },
+      totalIncome: 14_000, totalExpense: 2_800, totalTransfers: 4_500, totalInvestments: 7_200,
+      netFlow: 11_200, transactionCount: 15, expenseCount: 10, incomeCount: 1, dailyAverageExpense: 280,
+    } as never);
+    const tr = await moneyQuery.run({ metric: "total", type: "transfer" }, { ...ctx, channel: "chat" });
+    expect(tr.response).toMatchObject({ ok: true, facts: [{ label: expect.stringContaining("تحويلات"), value: 4_500 }] });
+
+    vi.mocked(getFinanceSummary).mockResolvedValueOnce({
+      period: { kind: "custom", key: "p", label: "p", startDate: new Date("2026-09-01T00:00:00Z"), endDate: new Date("2026-09-30T00:00:00Z"), salaryDay: 25, daysElapsed: 10, daysTotal: 30, isSalaryCycle: true },
+      totalIncome: 14_000, totalExpense: 2_800, totalTransfers: 4_500, totalInvestments: 7_200,
+      netFlow: 11_200, transactionCount: 15, expenseCount: 10, incomeCount: 1, dailyAverageExpense: 280,
+    } as never);
+    const inv = await moneyQuery.run({ metric: "total", type: "investment" }, { ...ctx, channel: "chat" });
+    expect(inv.response).toMatchObject({ ok: true, facts: [{ label: expect.stringContaining("استثمارات"), value: 7_200 }] });
+
+    vi.mocked(getFinanceTransactions).mockResolvedValueOnce({
+      transactions: [{ id: 88, type: "investment", amount: 5_000, category: "ذهب", description: "سبيكة ذهب", date: "2026-09-19" }],
+      totalMatched: 1,
+    } as never);
+    const invTx = await moneyQuery.run({ metric: "transactions", type: "investment" }, { ...ctx, channel: "chat" });
+    expect(getFinanceTransactions).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ transactionTypes: ["investment"] }));
+    expect(invTx.response).toMatchObject({ facts: [{ label: "سبيكة ذهب", value: 5_000, expense_id: 88, date: "2026-09-19" }] });
+  });
+
+  it("surfaces wallet provider, last_four, bank_message source, and credit owed inline without duplicate entered[]", async () => {
+    vi.mocked(getWalletSummary).mockResolvedValueOnce({
+      totalBalance: 15_000,
+      walletCount: 2,
+      wallets: [
+        { id: 1, name: "فيزا CIB", provider: "cib", lastFourDigits: "4321", source: "bank_message", creditMeaning: "owed", balance: -3_500, observedDay: "2026-09-21" },
+        { id: 2, name: "فودافون كاش", provider: "vodafone_cash", source: "manual", balance: 18_500, observedDay: "2026-09-20" },
+      ],
+    } as never);
+    const res = await moneyQuery.run({ metric: "balance" }, { ...ctx, channel: "chat" });
+    expect(res.response).not.toHaveProperty("entered");
+    expect(res.response).toMatchObject({
+      facts: expect.arrayContaining([
+        expect.objectContaining({ label: "فيزا CIB (عليه)", value: 3_500, provider: "cib", last_four: "4321", source: "bank_message", credit: "owed" }),
+        expect.objectContaining({ label: "فودافون كاش", value: 18_500, provider: "vodafone_cash", source: "manual" }),
+      ]),
+    });
+    expect(String(res.response.coverage)).toContain("رسالة بنك");
+  });
+
+  it("includes pending bank capture messages alongside clarification questions", async () => {
+    vi.mocked(readPendingBankMessages).mockResolvedValueOnce({
+      count: 1,
+      items: [{ id: 901, amount: 420, currency: "EGP", merchant: "كارفور", source: "CIB", card_last_four: "4321", day: "2026-09-21", kind: "expense" }],
+    });
+    const res = await moneyQuery.run({ metric: "pending" }, { ...ctx, channel: "chat" });
+    expect(res.response).toMatchObject({
+      ok: true,
+      count: 2,
+      bank_messages_count: 1,
+      bank_messages: [{ id: 901, amount: 420, merchant: "كارفور", source: "CIB", card_last_four: "4321" }],
+    });
+  });
+
+  it("omits cannot when app_help finds a matching feature and returns found: false on unsupported queries", async () => {
+    const found = await appHelpTool.run({ question: "إزاي أربط رسائل البنك؟" }, ctx);
+    expect(found.response).toMatchObject({ ok: true, found: true });
+    expect(found.response).not.toHaveProperty("cannot");
+
+    const missing = await appHelpTool.run({ question: "إزاي أشتري بيتكوين أو أسهم من التطبيق؟" }, ctx);
+    expect(missing.response).toMatchObject({ ok: true, found: false, can: expect.any(Array), cannot: expect.any(Array) });
   });
 });

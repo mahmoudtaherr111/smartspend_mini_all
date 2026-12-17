@@ -30,6 +30,7 @@ export interface StepAnswer {
   model: string;
   parts: GeminiPart[];
   promptTokens: number;
+  cachedTokens: number;
   outputTokens: number;
   thoughtTokens: number;
 }
@@ -94,12 +95,18 @@ async function callOnce(
   }
   const json = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: GeminiPart[] } }>;
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+    usageMetadata?: {
+      promptTokenCount?: number;
+      cachedContentTokenCount?: number;
+      candidatesTokenCount?: number;
+      thoughtsTokenCount?: number;
+    };
   };
   return {
     model,
     parts: json.candidates?.[0]?.content?.parts ?? [],
     promptTokens: json.usageMetadata?.promptTokenCount ?? 0,
+    cachedTokens: json.usageMetadata?.cachedContentTokenCount ?? 0,
     outputTokens: json.usageMetadata?.candidatesTokenCount ?? 0,
     thoughtTokens: json.usageMetadata?.thoughtsTokenCount ?? 0,
   };

@@ -46,11 +46,14 @@ export interface MemoryRetrievalContext {
   userType: string;
   query: string;
   limit?: number;
+  /** Optional cap on vector-embedding retrieval latency (e.g. 250ms on live voice calls) before falling back to lexical results. */
+  embeddingTimeoutMs?: number;
 }
 
 export interface RetrievedMemory {
   id: number | string;
   type: MemoryType;
+  section?: string | null;
   content: string;
   score: number;
   importance: number;

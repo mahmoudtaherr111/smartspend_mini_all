@@ -6,7 +6,7 @@
  */
 import { getMarketQuote, searchFinance, type MarketFact } from "../../../market";
 import type { ToolRunOutcome } from "../../gateway/call-session";
-import { str, type ToolContext, type VoiceTool } from "./types";
+import { renderModeOf, str, type ToolContext, type VoiceTool } from "./types";
 
 const KINDS = ["gold", "fx", "certificates", "egx", "search"] as const;
 
@@ -20,9 +20,23 @@ const REFUSALS: Record<string, string> = {
   disabled: "الخدمة دي مش متاحة دلوقتي. قول ده بوضوح.",
 };
 
-function remember(ctx: ToolContext, facts: MarketFact[]) {
+/** Hoists uniform metadata (source, as_of, basis, currency, stale) to response level when all facts share it. */
+function remember(ctx: ToolContext, rawFacts: MarketFact[]) {
   ctx.ledger.nextBatch();
-  return facts.slice(0, 8).map((fact) => {
+  const slice = rawFacts.slice(0, 8);
+  const mode = renderModeOf(ctx);
+  const uniform = <T,>(pick: (f: MarketFact) => T): T | undefined => {
+    if (!slice.length) return undefined;
+    const first = pick(slice[0]);
+    return slice.every((f) => pick(f) === first) ? first : undefined;
+  };
+  const sharedSource = uniform((f) => f.source.name);
+  const sharedAsOf = uniform((f) => f.asOfDisplay);
+  const sharedBasis = uniform((f) => f.basis);
+  const sharedCurrency = uniform((f) => f.currency);
+  const sharedStale = uniform((f) => f.stale);
+
+  const facts = slice.map((fact) => {
     const entry = ctx.ledger.add({
       id: `market_${fact.ref ?? fact.label}`.slice(0, 60),
       label: fact.label,
@@ -34,40 +48,66 @@ function remember(ctx: ToolContext, facts: MarketFact[]) {
     return {
       ref: entry.ref,
       label: fact.label,
-      value: fact.value,
-      say: entry.say,
-      unit: fact.unit,
-      currency: fact.currency,
-      source: fact.source.name,
-      as_of: fact.asOfDisplay,
-      basis: fact.basis,
-      stale: fact.stale,
+      ...(mode === "voice" ? { say: entry.say } : { value: fact.value }),
+      ...(fact.unit && fact.unit !== "EGP" ? { unit: fact.unit } : {}),
+      ...(sharedCurrency === undefined && fact.currency ? { currency: fact.currency } : {}),
+      ...(sharedSource === undefined ? { source: fact.source.name } : {}),
+      ...(sharedAsOf === undefined ? { as_of: fact.asOfDisplay } : {}),
+      ...(sharedBasis === undefined ? { basis: fact.basis } : {}),
+      ...(sharedStale === undefined && fact.stale ? { stale: true } : {}),
       ...(fact.meta ? { meta: fact.meta } : {}),
     };
   });
+
+  const shared: Record<string, unknown> = {
+    ...(sharedSource ? { source: sharedSource } : {}),
+    ...(sharedAsOf ? { as_of: sharedAsOf } : {}),
+    ...(sharedBasis ? { basis: sharedBasis } : {}),
+    ...(sharedCurrency ? { currency: sharedCurrency } : {}),
+    ...(sharedStale ? { stale: true } : {}),
+  };
+  return { facts, shared };
+}
+
+function priceCard(facts: MarketFact[]) {
+  const first = facts[0];
+  if (!first) return undefined;
+  return {
+    kind: "price" as const,
+    title: first.label,
+    value: first.value,
+    unit: first.unit === "percent" ? "%" : first.currency || first.unit,
+    source: first.source.name,
+    asOf: first.asOf ?? first.asOfDisplay,
+    ...(first.source.url ? { url: first.source.url } : {}),
+  };
 }
 
 async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolRunOutcome> {
   const kind = KINDS.includes(args.kind as (typeof KINDS)[number]) ? (args.kind as (typeof KINDS)[number]) : null;
   if (!kind) return { response: { ok: false, error: "bad_kind" } };
-  const marketCtx = { identity: ctx.identity, signal: ctx.signal, callId: ctx.identity.callId, now: ctx.now() };
+  const mode = renderModeOf(ctx);
+  const marketCtx = { identity: ctx.identity, channel: ctx.channel, signal: ctx.signal, callId: ctx.identity.callId, now: ctx.now() };
   if (kind === "search") {
     const question = str(args.question, 300);
     if (!question) return { response: { ok: false, error: "missing_question" } };
     const result = await searchFinance(question, marketCtx);
     if (!result.ok) return { costUsd: result.costUsd, response: { ok: false, error: result.reason, say: REFUSALS[result.reason] ?? REFUSALS.no_confirmed_value } };
-    const facts = remember(ctx, result.facts);
+    const { facts, shared } = remember(ctx, result.facts);
+    const card = mode === "analyst" ? undefined : priceCard(result.facts);
     return {
       costUsd: result.costUsd,
       response: {
         ok: true,
         answer: result.answer,
-        facts,
+        ...shared,
+        ...(facts.length ? { facts } : {}),
         sources: result.sources.slice(0, 3).map((source) => source.name),
         as_of: result.asOfDisplay,
-        notes: result.notes,
-        say: "قول الإجابة باختصار ومعاها المصدر والوقت. معلومات بس، من غير ترشيح ولا توقع.",
+        ...(result.notes.length ? { notes: result.notes } : {}),
+        ...(mode === "voice" ? { say: "قول الإجابة باختصار ومعاها المصدر والوقت. معلومات بس، بلا ترشيح ولا توقع." } : {}),
       },
+      ...(card ? { card } : {}),
     };
   }
   const result = await getMarketQuote(
@@ -75,29 +115,19 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
     marketCtx,
   );
   if (!result.ok) return { costUsd: result.costUsd, response: { ok: false, error: result.reason, say: REFUSALS[result.reason] ?? REFUSALS.no_confirmed_value } };
-  const facts = remember(ctx, result.facts);
-  const first = result.facts[0];
-  const card = first
-    ? {
-        kind: "price" as const,
-        title: first.label,
-        value: first.value,
-        unit: first.unit === "percent" ? "%" : first.currency ?? first.unit,
-        source: first.source.name,
-        asOf: first.asOf ?? first.asOfDisplay,
-        ...(first.source.url ? { url: first.source.url } : {}),
-      }
-    : undefined;
+  const { facts, shared } = remember(ctx, result.facts);
+  const card = mode === "analyst" ? undefined : priceCard(result.facts);
   return {
     costUsd: result.costUsd,
     response: {
       ok: true,
+      ...shared,
       facts,
-      notes: result.notes,
-      degraded: result.degraded,
-      say:
-        "قول الرقم المطلوب ومعاه مصدره ووقته. لو basis مش grounded قول إنه محسوب أو سعر عالمي مرجعي. " +
-        "ده للمعلومة: متقولش يشتري ولا يبيع، ومتتوقعش السعر الجاي. أي حسبة على فلوسه بـ calculate.",
+      ...(result.notes.length ? { notes: result.notes } : {}),
+      ...(result.degraded ? { degraded: true } : {}),
+      ...(mode === "voice"
+        ? { say: "قول الرقم ومصدره ووقته. لو basis مش grounded وضّح إنه محسوب أو مرجعي. معلومات بس." }
+        : {}),
     },
     ...(card ? { card } : {}),
   };

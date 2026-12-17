@@ -37,9 +37,9 @@ import type { ToolRunOutcome } from "../../gateway/call-session";
 import type { FactMetric, FactUnit } from "../facts";
 import { spellPercent } from "../spoken";
 import { extractSpokenNumbers } from "../validator";
-import { readPendingQuestions, readStoredReport } from "./reports";
+import { readPendingBankMessages, readPendingQuestions, readStoredReport } from "./reports";
 import { commitmentsAnswer, planAnswer } from "./coach";
-import { num, str, type ToolContext, type VoiceTool } from "./types";
+import { isTextChannel, num, renderModeOf, str, type ToolContext, type VoiceTool } from "./types";
 
 const METRICS = [
   "total",
@@ -242,10 +242,45 @@ interface Built {
     unit?: FactUnit;
     /** When the label alone would bind the wrong subject ("المصروف من ميزانية" is spending, not a budget). */
     metric?: FactMetric;
+    /** Lightweight per-fact attributes (id, date, share, provider...) so no parallel array duplicates labels. */
+    meta?: Record<string, unknown>;
   }>;
   extra?: Record<string, unknown>;
   coverage?: string;
   title: string;
+}
+
+/** Metrics that do not depend on the user's salary-cycle day — skip the profile DB read for them. */
+const PERIOD_FREE_METRICS = new Set([
+  "balance",
+  "goals",
+  "budgets",
+  "debts",
+  "installments",
+  "pending",
+  "season",
+  "report",
+]);
+
+function recordPercentFact(
+  ctx: ToolContext,
+  id: string,
+  label: string,
+  percent: number,
+  periodLabel: string,
+): { ref: string; value: number; say: string } {
+  const value = Math.round(percent);
+  const say = spellPercent(value);
+  const entry = ctx.ledger.add({
+    id,
+    label,
+    value,
+    unit: "percent",
+    source: "ledger",
+    period: periodLabel,
+    say,
+  });
+  return { ref: entry.ref, value, say };
 }
 
 /** True when the word is the category's own name ("أكل", "الأكل" for أكل وشرب), not a shop or word that leads to it. */
@@ -282,6 +317,7 @@ function outcome(
   periodLabel: string,
 ): ToolRunOutcome {
   ctx.ledger.nextBatch();
+  const mode = renderModeOf(ctx);
   const facts = built.facts.map((fact, index) => {
     const entry = ctx.ledger.add({
       id: `mq_${index}`,
@@ -292,28 +328,34 @@ function outcome(
       unit: fact.unit,
       ...(fact.metric ? { metric: fact.metric } : {}),
       period: periodLabel,
-      ...(fact.unit && fact.unit !== "EGP" ? { say: String(fact.value) } : {}),
+      ...(fact.unit && fact.unit !== "EGP" && fact.unit !== "EGP/day" && fact.unit !== "EGP/month"
+        ? { say: String(fact.value) }
+        : {}),
     });
-    // The ref lets calculate use this figure without retyping it.
+    // Voice gets spoken `say` (no duplicate raw `value`); text & analyst get raw `value` (no spoken `say`).
+    // `calculate` takes `ref`, and the UI card receives raw `value` directly from `built.facts`.
     return {
       ref: entry.ref,
       label: fact.label,
-      value: fact.value,
-      say: entry.say,
+      ...(mode === "voice" ? { say: entry.say } : { value: fact.value }),
       ...(entry.unit !== "EGP" ? { unit: entry.unit } : {}),
+      ...(fact.meta ?? {}),
     };
   });
-  const card: VoiceFactCard = {
-    kind: "fact",
-    id: `mq_${Date.now()}`,
-    title: built.title,
-    period: periodLabel,
-    items: built.facts
-      .filter((fact) => !fact.unit || fact.unit === "EGP")
-      .slice(0, 8)
-      .map((fact) => ({ label: fact.label, value: fact.value, unit: "EGP" })),
-    coverage: built.coverage,
-  };
+  const card: VoiceFactCard | undefined =
+    mode === "analyst"
+      ? undefined
+      : {
+          kind: "fact",
+          id: `mq_${Date.now()}`,
+          title: built.title,
+          period: periodLabel,
+          items: built.facts
+            .filter((fact) => !fact.unit || fact.unit === "EGP" || fact.unit === "EGP/day" || fact.unit === "EGP/month")
+            .slice(0, 8)
+            .map((fact) => ({ label: fact.label, value: fact.value, unit: fact.unit ?? "EGP" })),
+          coverage: built.coverage,
+        };
   return {
     response: {
       ok: true,
@@ -322,7 +364,7 @@ function outcome(
       ...(built.coverage ? { coverage: built.coverage } : {}),
       ...built.extra,
     },
-    card,
+    ...(card ? { card } : {}),
   };
 }
 
@@ -513,8 +555,9 @@ async function run(
     ...result,
     response: {
       ...result.response,
-      records_changed:
-        "اتسجلت عمليات جديدة من ساعة ما بدأت المكالمة (رسالة بنك أو جهاز تاني): الأرقام اللي اتقالت قبل كده ممكن تكون اتغيرت، والأرقام دي هي الأحدث.",
+      records_changed: isTextChannel(ctx)
+        ? "اتسجلت عمليات جديدة (رسالة بنك أو جهاز تاني): الأرقام دي هي الأحدث."
+        : "اتسجلت عمليات جديدة من ساعة ما بدأت المكالمة (رسالة بنك أو جهاز تاني): الأرقام اللي اتقالت قبل كده ممكن تكون اتغيرت، والأرقام دي هي الأحدث.",
     },
   };
 }
@@ -557,7 +600,7 @@ async function answer(
   const finance: FinanceContext = {
     userId: ctx.identity.userId,
     userType: ctx.identity.userType,
-    salaryDay: await ctx.salaryDay(),
+    salaryDay: PERIOD_FREE_METRICS.has(metric) ? undefined : await ctx.salaryDay(),
   };
   // A business's own ledger, apart from the personal one: only the user's business, only on a plan that has them.
   let business: { id: number; name: string } | null = null;
@@ -615,49 +658,67 @@ async function answer(
       : named.label;
   // A business's figures say whose they are, so they are never taken for the person's.
   const label = business ? `${period} — مشروع ${business.name}` : period;
-  const income = args.type === "income";
+  const txType =
+    args.type === "income" || args.type === "transfer" || args.type === "investment"
+      ? (args.type as "income" | "transfer" | "investment")
+      : "expense";
+  const income = txType === "income";
+  const mode = renderModeOf(ctx);
   const category = str(args.category, 60);
   const search = str(args.search, 60);
   // A recorded person's name sent as words to search ("خالد اداني كام؟" came as search "خالد", and found no entry
-  // whose text says خالد) is a question about that person, answered whole like one.
+  // whose text says خالد) is a question about that person, answered whole like one. Only load personNames when needed.
+  const explicitPerson = str(args.person, 60);
   const person =
-    str(args.person, 60) ??
-    (search && !business && (await personNames(finance)).some((name) => comparableArabic(name) === comparableArabic(search))
+    explicitPerson ??
+    (search && !business && (metric === "transactions" || metric === "total") &&
+    (await personNames(finance)).some((name) => comparableArabic(name) === comparableArabic(search))
       ? search
       : undefined);
   const limit = Math.min(8, Math.max(1, Math.floor(num(args.limit) ?? 5)));
 
   if (metric === "balance") {
     const wallets = await getWalletSummary(finance);
-    // Each balance is what the user entered on a day; an entry older than a few days is said as old.
     const today = businessDateKey(ctx.now());
-    const ages = wallets.wallets.slice(0, limit).map((wallet) => ({
-      wallet: wallet.name,
-      // change_draft wallet_update names the wallet by this.
-      wallet_id: wallet.id,
-      entered: wallet.observedDay ?? "مش معروف امتى",
-      ...(wallet.observedDay && wallet.observedDay < shiftKey(today, -3)
-        ? { old: true }
-        : {}),
-    }));
+    const slice = wallets.wallets.slice(0, limit);
+    const hasBankSource = slice.some((w) => w.source === "bank_message");
+    const hasManualOrUnknown = slice.some((w) => w.source !== "bank_message");
+    const hasOld = slice.some((w) => w.observedDay && w.observedDay < shiftKey(today, -3));
+    const hasUnknownAge = slice.some((w) => !w.observedDay);
+    const balanceCoverage =
+      wallets.walletCount === 0
+        ? "مفيش محافظ متسجلة."
+        : hasBankSource && !hasManualOrUnknown
+          ? hasOld
+            ? "الأرصدة من رسايل البنك ومتحركة بالعمليات؛ فيه رصيد قديم (old) اسأل لو اتغير."
+            : "الأرصدة متحدثة من رسايل البنك ومتحركة بالعمليات المسجلة."
+          : [
+              "الرصيد هو آخر رصيد متسجل (من رسالة بنك لو source=bank_message أو كتبه المستخدم) ومتحرك باللي اتسجل على المحفظة؛ مش كشف حساب بنكي.",
+              hasOld || hasUnknownAge ? "لو التاريخ قديم (old) أو مش معروف، وضّح ده واسأل عن الرصيد دلوقتي." : null,
+            ]
+              .filter(Boolean)
+              .join(" ");
     return outcome(
       {
         title: "أرصدة المحافظ",
         facts: [
           { label: "إجمالي الأرصدة المسجلة", value: wallets.totalBalance },
-          ...wallets.wallets
-            .slice(0, limit)
+          ...slice.map((wallet) => ({
             // A credit card that keeps its position says what it owes, never a negative balance (decision 0069).
-            .map((wallet) => wallet.creditMeaning === "owed"
-              ? { label: `${wallet.name} (عليه)`, value: Math.max(0, -wallet.balance) }
-              : { label: wallet.name, value: wallet.balance }),
+            label: wallet.creditMeaning === "owed" ? `${wallet.name} (عليه)` : wallet.name,
+            value: wallet.creditMeaning === "owed" ? Math.max(0, -wallet.balance) : wallet.balance,
+            meta: {
+              wallet_id: wallet.id,
+              ...(wallet.provider ? { provider: wallet.provider } : {}),
+              ...(wallet.lastFourDigits ? { last_four: wallet.lastFourDigits } : {}),
+              ...(wallet.source ? { source: wallet.source } : {}),
+              ...(wallet.creditMeaning ? { credit: wallet.creditMeaning } : {}),
+              entered: wallet.observedDay ?? "مش معروف امتى",
+              ...(wallet.observedDay && wallet.observedDay < shiftKey(today, -3) ? { old: true } : {}),
+            },
+          })),
         ],
-        extra: wallets.walletCount ? { entered: ages } : {},
-        coverage:
-          wallets.walletCount === 0
-            ? "مفيش محافظ متسجلة."
-            : "كل رصيد هو اللي المستخدم كتبه يوم entered، واتحرك بعده باللي اتسجل على المحفظة دي؛ مش كشف حساب من البنك، " +
-              "والمصاريف اللي اتسجلت من غير محفظة مش متخصومة منه. لو التاريخ قديم أو مش معروف قول كده واسأل عن الرصيد دلوقتي.",
+        coverage: balanceCoverage,
       },
       ctx,
       "دلوقتي",
@@ -675,13 +736,12 @@ async function answer(
         facts: goals.map((goal) => ({
           label: `هدف ${goal.title}`,
           value: goal.targetAmount,
+          meta: {
+            goal_id: goal.id,
+            ...(goal.estimatedMonthsNeeded != null ? { months: goal.estimatedMonthsNeeded } : {}),
+            ...(goal.targetDate ? { target_day: goal.targetDate } : {}),
+          },
         })),
-        extra: {
-          months: goals.map((goal) => goal.estimatedMonthsNeeded ?? null),
-          // change_draft goal_update names the goal by goal_id; the target day is the one the user set, if any.
-          goal_ids: goals.map((goal) => goal.id),
-          target_days: goals.map((goal) => goal.targetDate ?? null),
-        },
         coverage: goals.length
           ? "المدة تقدير من الدخل والمصروف."
           : "مفيش أهداف شغالة.",
@@ -697,29 +757,34 @@ async function answer(
       .filter((budget) => budget.status !== "paused")
       .slice(0, limit);
     const paused = all.filter((budget) => budget.status === "paused");
+    const pcts = budgets.map((budget, i) =>
+      recordPercentFact(ctx, `mq_budget_pct_${i}`, `نسبة المستهلك من ميزانية ${budget.title}`, budget.percent, "الدورة دي"),
+    );
     return outcome(
       {
         title: "الميزانيات",
-        facts: budgets.flatMap((budget) => [
-          { label: `ميزانية ${budget.title}`, value: budget.limit, metric: "budget" as const },
-          { label: `المصروف من ميزانية ${budget.title}`, value: budget.spent, metric: "spending" as const },
+        facts: budgets.flatMap((budget, i) => [
+          {
+            label: `ميزانية ${budget.title}`,
+            value: budget.limit,
+            metric: "budget" as const,
+            meta: {
+              budget_id: budget.id,
+              pct_ref: pcts[i].ref,
+              ...(mode === "voice" ? { used_say: pcts[i].say } : { pct: pcts[i].value }),
+              ...(budget.exceeded ? { over: true } : {}),
+            },
+          },
+          { label: `المصروف من ${budget.title}`, value: budget.spent, metric: "spending" as const },
         ]),
-        extra: {
-          used: budgets.map((budget) => ({
-            budget: budget.title,
-            budget_id: budget.id,
-            say: spellPercent(budget.percent),
-            over: budget.exceeded,
-          })),
-          ...(paused.length
-            ? {
-                paused: paused.map((budget) => ({
-                  budget: budget.title,
-                  budget_id: budget.id,
-                })),
-              }
-            : {}),
-        },
+        extra: paused.length
+          ? {
+              paused: paused.map((budget) => ({
+                budget: budget.title,
+                budget_id: budget.id,
+              })),
+            }
+          : {},
         coverage: budgets.length
           ? undefined
           : paused.length
@@ -872,6 +937,10 @@ async function answer(
       );
     const tx =
       trace && trace.transaction.id === found.id ? trace.transaction : found;
+    const confidencePct =
+      trace && typeof trace.confidence === "number"
+        ? recordPercentFact(ctx, "mq_why_conf", "نسبة تأكد التصنيف", trace.confidence, label)
+        : null;
     return outcome(
       {
         title: `تصنيف ${tx.description || described}`,
@@ -890,10 +959,11 @@ async function answer(
             trace && trace.transaction.id === found.id
               ? (CLASSIFIED_BY[String(trace.parsedBy)] ?? "التصنيف التلقائي")
               : "التصنيف التلقائي",
-          sure:
-            trace && typeof trace.confidence === "number"
-              ? spellPercent(Math.round(trace.confidence))
-              : null,
+          ...(confidencePct
+            ? mode === "voice"
+              ? { sure: confidencePct.say }
+              : { sure_pct: confidencePct.value, sure_ref: confidencePct.ref }
+            : {}),
           date: tx.date,
         },
         coverage: "لو التصنيف مش مظبوط، ممكن نغيره (change_draft recategorize بالـexpense_id ده).",
@@ -1016,6 +1086,11 @@ async function answer(
                 ? `${person.name} عليه ليك`
                 : `إنت عليك لـ${person.name}`,
             value: Math.abs(person.balance),
+            meta: {
+              ...(person.contactId != null ? { contact_id: person.contactId } : {}),
+              since: person.lastDate,
+              moves: person.count,
+            },
           })),
           ...(gam3eya
             ? [
@@ -1029,18 +1104,9 @@ async function answer(
               ]
             : []),
         ],
-        extra: {
-          people: people.map((person) => ({
-            name: person.name,
-            contact_id: person.contactId ?? null,
-            since: person.lastDate,
-            moves: person.count,
-          })),
-        },
         // What the numbers rest on: loans and gam3eya transfers recorded with their direction; nothing else.
         coverage:
-          "محسوب من السلف والجمعيات المتسجلة كتحويل بس، كل شخص مجموع في رقم واحد: مفيش مواعيد استحقاق متسجلة، " +
-          "ولو فيه أكتر من جمعية فهي متجمعة مع بعض. اللي ماتسجلش مش محسوب.",
+          "محسوب من السلف والجمعيات المتسجلة كتحويل بس (من غير مواعيد استحقاق). اللي ماتسجلش مش محسوب.",
       },
       ctx,
       "لحد النهارده",
@@ -1052,28 +1118,29 @@ async function answer(
     return outcome(
       {
         title: "الأقساط",
-        facts: plans.flatMap((plan) => plan.countedBy === "ambiguous" ? [{ label: `قسط ${plan.title} الشهري`, value: plan.monthlyAmount }] : [
-          { label: `قسط ${plan.title} الشهري`, value: plan.monthlyAmount },
-          {
-            label: `أقساط ${plan.title} الفاضلة`,
-            value: plan.remaining,
-            unit: "count" as const,
-          },
-          { label: `الفاضل من ${plan.title}`, value: plan.remainingAmount },
-        ]),
-        extra: {
-          plans: plans.map((plan) => ({
-            title: plan.title,
-            paid: plan.countedBy === "ambiguous" ? null : plan.paid,
+        facts: plans.flatMap((plan) => {
+          const planMeta = {
+            ...(plan.countedBy !== "ambiguous" ? { paid: plan.paid } : {}),
             of: plan.totalInstallments,
             counted: plan.countedBy,
-          })),
-        },
+          };
+          return plan.countedBy === "ambiguous"
+            ? [{ label: `قسط ${plan.title} الشهري`, value: plan.monthlyAmount, meta: planMeta }]
+            : [
+                { label: `قسط ${plan.title} الشهري`, value: plan.monthlyAmount, meta: planMeta },
+                {
+                  label: `أقساط ${plan.title} الفاضلة`,
+                  value: plan.remaining,
+                  unit: "count" as const,
+                },
+                { label: `الفاضل من ${plan.title}`, value: plan.remainingAmount },
+              ];
+        }),
         coverage: !plans.length
           ? "مفيش خطط أقساط متسجلة في التطبيق."
           : plans.every((plan) => plan.countedBy === "linked")
-            ? "محسوبة من الدفعات اللي المستخدم ربطها بمواعيد القسط، والدفعة الجزئية محسوبة بمبلغها."
-            : "الخطط اللي فيها counted=ambiguous مش معروف دفعاتها تخص أنهي خطة؛ متقولش مبلغ نهائي للباقي. غير كده الدفعات غير المربوطة تقدير من مجموع مبالغ المصاريف الشخصية المطابقة للكلمة، مش عدد العمليات. ربطها بمواعيد القسط أدق.",
+            ? "محسوبة من الدفعات المربوطة بمواعيد القسط."
+            : "الخطط اللي فيها counted=ambiguous مش معروف دفعاتها تخص أنهي خطة؛ متقولش مبلغ نهائي للباقي. غير كده الدفعات غير المربوطة تقدير من مجموع المصاريف المطابقة.",
       },
       ctx,
       "لحد النهارده",
@@ -1132,16 +1199,46 @@ async function answer(
   }
 
   if (metric === "pending") {
-    // Words the classifier needs an answer about.
-    const pending = await readPendingQuestions(ctx.identity);
+    // Both: words the classifier needs an answer about, AND bank/wallet capture events waiting for review.
+    const [pending, bank] = await Promise.all([
+      readPendingQuestions(ctx.identity),
+      readPendingBankMessages(ctx.identity).catch(() => ({ count: 0, items: [] })),
+    ]);
+    const bankItems = bank.items.map((item, idx) => {
+      const fact = ctx.ledger.add({
+        id: `mq_bank_pending_${idx}`,
+        label: item.merchant || item.source || "رسالة بنك معلّقة",
+        value: item.amount,
+        source: "ledger",
+        exact: true,
+      });
+      return {
+        id: item.id,
+        ref: fact.ref,
+        ...(mode === "voice" ? { say: fact.say } : { amount: item.amount }),
+        ...(item.currency !== "EGP" ? { currency: item.currency } : {}),
+        ...(item.merchant ? { merchant: item.merchant } : {}),
+        ...(item.source ? { source: item.source } : {}),
+        ...(item.card_last_four ? { card_last_four: item.card_last_four } : {}),
+        ...(item.day ? { day: item.day } : {}),
+        kind: item.kind,
+      };
+    });
+    const hasQuestions = pending.count > 0;
+    const hasBank = bank.count > 0;
     return {
       response: {
         ok: true,
         count: pending.count,
-        waiting: pending.items,
-        say: pending.count
-          ? "فيه عمليات ماتسجلتش لسه عشان ناقصها تفصيلة: لو الوقت مناسب اسأل سؤال أول واحدة، ولما يرد نادي record_draft بردّه في words ومعاه clarification_id."
-          : "مفيش حاجة مستنية توضيح.",
+        ...(hasQuestions ? { waiting: pending.items } : {}),
+        ...(hasBank ? { bank_messages_count: bank.count, bank_messages: bankItems } : {}),
+        say: hasQuestions && hasBank
+          ? "فيه عمليات مستنية توضيح (نادي record_draft بردّه وclarification_id) وكمان رسايل بنك معلّقة للمراجعة في شاشة رسايل البنك."
+          : hasQuestions
+            ? "فيه عمليات ماتسجلتش لسه عشان ناقصها تفصيلة: اسأل سؤال أول واحدة، ولما يرد نادي record_draft بردّه في words ومعاه clarification_id."
+            : hasBank
+              ? "فيه رسايل بنك/محفظة معلّقة مستنية مراجعة وتصنيف من شاشة رسايل البنك في التطبيق."
+              : "مفيش حاجة مستنية توضيح ولا رسايل بنك معلّقة.",
       },
     };
   }
@@ -1164,6 +1261,10 @@ async function answer(
       previousValue > 0
         ? Math.round(((currentValue - previousValue) / previousValue) * 100)
         : null;
+    const changePct =
+      change === null
+        ? null
+        : recordPercentFact(ctx, "mq_compare_pct", "نسبة الفرق عن الفترة اللي قبلها", Math.abs(change), label);
     return outcome(
       {
         title: category
@@ -1183,7 +1284,11 @@ async function answer(
               : currentValue < previousValue
                 ? "less"
                 : "same",
-          change: change === null ? null : spellPercent(Math.abs(change)),
+          ...(changePct
+            ? mode === "voice"
+              ? { change: changePct.say, change_ref: changePct.ref }
+              : { change_pct: changePct.value, change_ref: changePct.ref }
+            : {}),
         },
         coverage:
           now.transactionCount === 0 || then.transactionCount === 0
@@ -1228,19 +1333,23 @@ async function answer(
               : (subCategoryName(category, item.name) ?? item.name)
             : item.name,
     }));
+    const itemPcts = items.map((item, i) =>
+      recordPercentFact(ctx, `mq_share_${i}`, `نسبة ${item.name}`, item.percent, label),
+    );
     return outcome(
       {
         title: "المصروف موزّع إزاي",
         facts: [
           { label: "الإجمالي", value: breakdown.totalExpense },
-          ...items.map((item) => ({ label: item.name, value: item.amount })),
-        ],
-        extra: {
-          shares: items.map((item) => ({
-            name: item.name,
-            share: spellPercent(item.percent),
+          ...items.map((item, i) => ({
+            label: item.name,
+            value: item.amount,
+            meta: {
+              pct_ref: itemPcts[i].ref,
+              ...(mode === "voice" ? { share: itemPcts[i].say } : { pct: itemPcts[i].value }),
+            },
           })),
-        },
+        ],
         coverage: breakdown.partial
           ? PARTIAL_NOTE
           : breakdown.items.length
@@ -1323,6 +1432,7 @@ async function answer(
 
   if (metric === "transactions") {
     const amount = num(args.amount);
+    const typesFilter = txType === "expense" ? undefined : [txType];
     if (args.latest === true || amount !== undefined) {
       const match = await findTransaction(
         finance,
@@ -1330,7 +1440,7 @@ async function answer(
         search,
         category,
         amount,
-        income ? ["income"] : undefined,
+        typesFilter,
       );
       const described = [search, amount !== undefined ? `${amount} جنيه` : ""]
         .filter(Boolean)
@@ -1362,32 +1472,47 @@ async function answer(
         label,
       );
     }
-    const list = await getFinanceTransactions(finance, {
-      ...input,
-      category,
-      ...(search ? { text: search } : {}),
-      limit,
-      transactionTypes: income ? ["income"] : ["expense"],
-    });
-    const merchantTotal = search && !income
-      ? await getTextSpendingTotal(finance, search, input) : null;
+    const [list, merchantTotal] = await Promise.all([
+      getFinanceTransactions(finance, {
+        ...input,
+        category,
+        ...(search ? { text: search } : {}),
+        limit,
+        transactionTypes: [txType],
+      }),
+      search && txType === "expense"
+        ? getTextSpendingTotal(finance, search, input)
+        : Promise.resolve(null),
+    ]);
     return outcome(
       {
-        title: "آخر العمليات",
+        title:
+          txType === "transfer"
+            ? "آخر التحويلات"
+            : txType === "investment"
+              ? "آخر الاستثمارات"
+              : txType === "income"
+                ? "آخر عمليات الدخل"
+                : "آخر العمليات",
         facts: [
-          ...(merchantTotal ? [{ label: `إجمالي المصروف على ${search} في ${label}`, value: merchantTotal.totalExpense, exact: true }] : []),
+          ...(merchantTotal
+            ? [{ label: `إجمالي المصروف على ${search} في ${label}`, value: merchantTotal.totalExpense, exact: true }]
+            : []),
           ...list.transactions.slice(0, limit).map((tx) => ({
-          label: tx.description || categoryName(tx.category),
-          value: tx.amount,
-          exact: true,
+            label: tx.description || categoryName(tx.category),
+            value: tx.amount,
+            exact: true,
+            meta: { date: tx.date, expense_id: tx.id },
           })),
         ],
         extra: {
-          dates: list.transactions.slice(0, limit).map((tx) => tx.date),
-          expense_ids: list.transactions.slice(0, limit).map((tx) => tx.id),
           total_matched: list.totalMatched,
-          ...(merchantTotal ? { whole_period_spent: merchantTotal.totalExpense,
-            note: "إجمالي الفترة مذكور لوحده؛ مبالغ العمليات المعروضة عينة من الفترة." } : {}),
+          ...(merchantTotal
+            ? {
+                whole_period_spent: merchantTotal.totalExpense,
+                note: "إجمالي الفترة مذكور لوحده؛ مبالغ العمليات المعروضة عينة من الفترة.",
+              }
+            : {}),
         },
         coverage: list.partial || merchantTotal?.partial ? PARTIAL_NOTE
           : list.transactions.length || merchantTotal?.transactionCount ? undefined : EMPTY_NOTE,
@@ -1423,41 +1548,43 @@ async function answer(
     );
   }
   // A shop the model sent as a category ("طلبات" is the delivery app, and an alias of food): the user asked about the
-  // shop, so its own spending answers, never the whole category said under the shop's name.
-  const shop =
-    search ??
-    (category && !income && !namesCategory(category) &&
-    (await getTextSpendingTotal(finance, category, input)).transactionCount
-      ? category
-      : undefined);
-  if (shop) {
-    const total = await getTextSpendingTotal(finance, shop, input);
-    const named = total.matchedAs ?? shop;
+  // shop, so its own spending answers, never the whole category said under the shop's name. Query once, never twice.
+  let shopTotal = search && txType === "expense" ? await getTextSpendingTotal(finance, search, input) : null;
+  let shopName = search && txType === "expense" ? search : undefined;
+  if (!shopName && category && txType === "expense" && !namesCategory(category)) {
+    const probe = await getTextSpendingTotal(finance, category, input);
+    if (probe.transactionCount) {
+      shopName = category;
+      shopTotal = probe;
+    }
+  }
+  if (shopName && shopTotal) {
+    const named = shopTotal.matchedAs ?? shopName;
     return outcome(
       {
         title: `المصروف على ${named}`,
-        facts: total.transactionCount
-          ? [{ label: `المصروف على ${named}`, value: total.totalExpense }]
+        facts: shopTotal.transactionCount
+          ? [{ label: `المصروف على ${named}`, value: shopTotal.totalExpense }]
           : [],
-        extra: total.transactionCount
+        extra: shopTotal.transactionCount
           ? {
-              count: total.transactionCount,
-              places: total.places.map((place) => place.name),
+              count: shopTotal.transactionCount,
+              places: shopTotal.places.map((place) => place.name),
               // The words as sent matched nothing; the closest word of the user's records was counted.
-              ...(total.matchedAs ? { searched_as: total.matchedAs } : {}),
+              ...(shopTotal.matchedAs ? { searched_as: shopTotal.matchedAs } : {}),
             }
           : {},
-        coverage: total.partial
+        coverage: shopTotal.partial
           ? PARTIAL_NOTE
-          : total.transactionCount
+          : shopTotal.transactionCount
             ? undefined
-            : `مالقيتش صرف باسم «${shop}» في ${label}.`,
+            : `مالقيتش صرف باسم «${shopName}» في ${label}.`,
       },
       ctx,
       label,
     );
   }
-  if (category) {
+  if (category && (txType === "expense" || txType === "income")) {
     const total = await getCategoryTotal(finance, category, input);
     const value = income ? total.totalIncome : total.totalExpense;
     // Named as the category it counted, so a word that only leads to a category is not said as its own total.
@@ -1486,6 +1613,24 @@ async function answer(
     );
   }
   const summary = await getFinanceSummary(finance, input);
+  if (txType === "transfer" || txType === "investment") {
+    const isTransfer = txType === "transfer";
+    const value = isTransfer ? summary.totalTransfers : summary.totalInvestments;
+    return outcome(
+      {
+        title: isTransfer ? "التحويلات" : "الاستثمارات",
+        facts: [{ label: isTransfer ? `تحويلات ${label}` : `استثمارات ${label}`, value }],
+        extra: { count: summary.transactionCount },
+        coverage: value > 0
+          ? isTransfer
+            ? "التحويلات منفصلة عن المصروف والدخل."
+            : "الاستثمارات منفصلة عن المصروف والدخل."
+          : EMPTY_NOTE,
+      },
+      ctx,
+      label,
+    );
+  }
   return outcome(
     {
       title: income ? "الدخل" : "المصروف",
@@ -1498,6 +1643,7 @@ async function answer(
                   {
                     label: "متوسط اليوم",
                     value: Math.round(summary.dailyAverageExpense),
+                    unit: "EGP/day" as const,
                   },
                 ]
               : []),
@@ -1511,127 +1657,43 @@ async function answer(
 }
 
 /**
- * The coach call's money_query: the same tool, with what is due and free until payday (commitments) and the agreed
- * plan's progress (plan).
+ * Unified money_query tool: every financial read (spending, income, transfers, investments, balances with
+ * provider/last-four/source, budgets, goals, commitments, plan, debts, installments, pending questions & bank
+ * messages, reports, feasibility, seasons).
  */
 export const moneyQueryCoach: VoiceTool = {
   declaration: {
     name: "money_query",
     description:
-      "Read the user's records. compare uses same days before; balance: entered amount moved by spending recorded on that wallet. " +
-      "commitments gives due and free until payday, expected income apart; plan gives follow-up. Facts carry refs for calculate.",
+      "Read user records (spending, income, transfers, investments, balances, commitments, plan, debts, pending " +
+      "questions & bank messages). Facts carry refs for calculate.",
     parameters: {
       type: "object",
       properties: {
-        // `exact` is not offered to the call (decision 0076): totals are exact by default, and the call says figures
-        // rounded the way people do; the field cost tokens on every response for a choice the model never needed.
-        latest: { type: "boolean", description: "One latest match only; else a list" },
         metric: { type: "string", enum: [...METRICS, ...COACH_METRICS] },
         period: {
           type: "string",
           enum: [...PERIODS],
-          description:
-            "Default current salary cycle. compare names the requested period; this_month compares it with the one before.",
+          description: "Default salary cycle; compare uses same days before",
         },
-        from: { type: "string", description: "YYYY-MM-DD, with period custom" },
-        to: { type: "string", description: "YYYY-MM-DD, with period custom" },
-        category: {
-          type: "string",
-          description: "Category in the user's words, e.g. أكل, مواصلات",
-        },
-        person: { type: "string", description: "A person's name exactly as the user said it, in the user's script (never transliterated)" },
-        search: { type: "string", description: "Merchant or word, e.g. طلبات" },
-        type: { type: "string", enum: ["expense", "income"] },
+        from: { type: "string", description: "YYYY-MM-DD (custom)" },
+        to: { type: "string", description: "YYYY-MM-DD (custom)" },
+        category: { type: "string", description: "User's Arabic category word" },
+        person: { type: "string", description: "Exact person name in user's script" },
+        search: { type: "string", description: "Merchant or word" },
+        type: { type: "string", enum: ["expense", "income", "transfer", "investment"] },
         group_by: {
           type: "string",
-          enum: [
-            "category",
-            "sub_category",
-            "day",
-            "week",
-            "month",
-            "merchant",
-          ],
-          description: "With a category, default sub_category",
+          enum: ["category", "sub_category", "day", "week", "month", "merchant"],
+          description: "Default sub_category when category set",
         },
+        latest: { type: "boolean", description: "One latest match only" },
         limit: { type: "integer" },
-        month: { type: "string", description: "YYYY-MM, for report" },
+        month: { type: "string", description: "YYYY-MM (report)" },
         season: { type: "string", enum: [...SEASONS] },
         year: { type: "integer" },
-        amount: {
-          type: "number",
-          description:
-            "EGP: for feasibility, or to find a transaction by its amount",
-        },
-        scope: {
-          type: "string",
-          enum: ["personal", "business"],
-          description:
-            "business: their business's own ledger (totals, breakdowns, comparisons, transactions)",
-        },
-      },
-      required: ["metric"],
-    },
-  },
-  run,
-};
-
-export const moneyQuery: VoiceTool = {
-  declaration: {
-    name: "money_query",
-    description:
-      "Read the user's records: totals, comparisons over same days, filtered transactions, classification (why, search), " +
-      "reports and affordability. balance: entered amount moved by spending recorded on that wallet. Use each fact's say form; debts includes the gam3eya.",
-    parameters: {
-      type: "object",
-      properties: {
-        latest: { type: "boolean", description: "One latest match only; otherwise a list plus merchant whole_period_spent." },
-        exact: { type: "boolean", description: "Exact amounts and piasters; totals default exact. False rounds a summary." },
-        metric: { type: "string", enum: [...METRICS] },
-        period: {
-          type: "string",
-          enum: [...PERIODS],
-          description:
-            "Default current salary cycle. compare names the requested period; this_month compares it with the one before.",
-        },
-        from: { type: "string", description: "YYYY-MM-DD, with period custom" },
-        to: { type: "string", description: "YYYY-MM-DD, with period custom" },
-        category: {
-          type: "string",
-          description: "Category in the user's words, e.g. أكل, مواصلات",
-        },
-        person: { type: "string", description: "A person's name exactly as the user said it, in the user's script (never transliterated)" },
-        search: { type: "string", description: "Merchant or word, e.g. طلبات" },
-        type: { type: "string", enum: ["expense", "income"] },
-        group_by: {
-          type: "string",
-          enum: ["category", "day", "week", "month", "merchant"],
-        },
-        limit: { type: "integer" },
-        month: {
-          type: "string",
-          description: "YYYY-MM, for report; default last month",
-        },
-        season: {
-          type: "string",
-          enum: [...SEASONS],
-          description: "For season",
-        },
-        year: {
-          type: "integer",
-          description: "For season; default the latest one",
-        },
-        amount: {
-          type: "number",
-          description:
-            "EGP: for feasibility, or to find a transaction by its amount (why, transactions)",
-        },
-        scope: {
-          type: "string",
-          enum: ["personal", "business"],
-          description:
-            "business: their business's own ledger (totals, breakdowns, comparisons, transactions)",
-        },
+        amount: { type: "number", description: "EGP (feasibility or tx lookup)" },
+        scope: { type: "string", enum: ["personal", "business"] },
       },
       required: ["metric"],
     },

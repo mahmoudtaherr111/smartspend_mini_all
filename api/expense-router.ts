@@ -2754,11 +2754,8 @@ export const expenseRouter = router({
 
   /** "ليك وعليك": what each person owes the user and what the user owes them, from loans. */
   getDebtBalances: authedProcedure.query(async ({ ctx }) => {
-    const { getGam3eyaStanding, listDebtBalances } = await import("./services/debt-ledger");
-    const [balances, gam3eya] = await Promise.all([
-      listDebtBalances(ctx.user!.id, ctx.user!.type),
-      getGam3eyaStanding(ctx.user!.id, ctx.user!.type),
-    ]);
+    const { getDebtAndGam3eyaStanding } = await import("./services/debt-ledger");
+    const { balances, gam3eya } = await getDebtAndGam3eyaStanding(ctx.user!.id, ctx.user!.type);
     return {
       balances,
       gam3eya,

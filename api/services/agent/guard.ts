@@ -7,6 +7,7 @@
  * counted (never logged as text). Sentences stream one by one: a sentence is the unit that can be held back whole.
  */
 import type { FactLedger } from "../voice/brain/facts";
+import { extractSpokenNumbers } from "../voice/brain/validator";
 
 /** Figures the way the app writes them: Western digits, thousands apart, piasters only when there are some. */
 export function formatAmount(value: number): string {
@@ -140,7 +141,8 @@ export class NumberGuard {
   }
 }
 
-/** Notes the user's own numbers so the answer may repeat them ("سجلت 120 مواصلات"). */
+/** Notes the user's own numbers (digits, Arabic words, and multipliers like «33 ألف» or «خمسمية») so the answer may repeat them. */
 export function noteUserNumbers(ledger: FactLedger, text: string): void {
   for (const number of writtenNumbers(text)) ledger.noteUserValue(number.value);
+  for (const number of extractSpokenNumbers(text)) ledger.noteUserValue(number.value);
 }

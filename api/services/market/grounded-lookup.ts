@@ -187,10 +187,11 @@ export async function groundedLookup<T>(input: GroundedLookupInput<T>): Promise<
   }
 
   const costUsd = await lookupCostUsd(answer.model, answer.inputTokens, answer.outputTokens, answer.queries.length, config.searchFeeUsd);
+  const channelPrefix = ctx.channel && ctx.channel !== "voice" ? ctx.channel : "voice";
   void recordAiLedger({
     userId: ctx.identity.userId,
     userType: ctx.identity.userType,
-    channel: input.purpose === "search" ? "voice_market_search" : "voice_market",
+    channel: input.purpose === "search" ? `${channelPrefix}_market_search` : `${channelPrefix}_market`,
     providerSlug: "gemini",
     modelId: answer.model,
     promptTokens: answer.inputTokens,

@@ -27,17 +27,24 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   server-sent events `status`, `delta`, `block`, `done`, `error`, signed in like tRPC and limited like `aiProcedure`)
   both run `api/services/agent/channels/chat.ts#runChatTurn`.
 - **Before any cost** (`assertAgentAllowed`): the plan's `chatbot_enabled_<plan>`, the chat's stop (`ai_off_chat`), the
-  daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat and WhatsApp channels from the AI
-  ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. A retried `clientTurnId` returns the stored
-  answer (Redis, a day); one turn runs at a time per user (`stateClaim` lock, waited for up to 20 seconds).
-- **The turn** (`api/services/agent/turn.ts#runAgentTurn`): the user's facts from the call's snapshot
-  (`loadCallSnapshot`, refs), the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
+  daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat, WhatsApp and their sub-model tool
+  channels (`chat_analyst`, `whatsapp_analyst`, `chat_market`, `whatsapp_market`, `chat_market_search`,
+  `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. A
+  retried `clientTurnId` returns the stored answer (Redis, a day); one turn or draft/undo action (`actOnDraft`,
+  `undoReceipt`) runs at a time per user (`takeTurnLock` / `stateClaim` lock, waited for up to 20 seconds).
+- **The turn** (`api/services/agent/turn.ts#runAgentTurn`): the user's facts from the compact text-mode snapshot
+  (`loadCallSnapshot` with `mode: "text"`, skipping `lastAskedAt` and memory `touch`), reused from
+  `metadata.agentState.cachedSnapshot` whenever `financeCacheGen` and the Cairo day (`businessDateKey`) are unchanged
+  so multi-turn `[fN]` refs stay byte-identical and provider prompt caching hits (invalidated immediately on writes),
+  the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
   (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed;
-  prompt caching on every provider, cached tokens priced) over `AGENT_TOOLS` (the call's tools, the guide by topic).
-  Each step is written to the AI ledger with the channel and the conversation.
+  prompt caching on every provider, cached tokens priced) over `AGENT_TOOLS` (the call's tools without voice-only
+  `memory:answer` and `analyze:audio_context`, with the guide by topic). Read-only tool batches in one step execute in
+  parallel (`Promise.all`). Each step is written to the AI ledger with the channel and the conversation.
 - **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` and the guard writes the figure
-  with its unit; a sentence with a number it typed is held to its end and dropped unless the ledger, the user's words,
-  a date or a small count backs it.
+  with its unit (including grounded `%` facts from `FactLedger`); `noteUserNumbers` extracts both written digits and
+  Egyptian Arabic word/multiplier amounts (`"33 ألف"`, `"33ألف"`, `"خمسمية"`); a sentence with a number it typed is
+  held to its end and dropped unless the ledger, the user's words, a date or a small count backs it.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
   (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures.
@@ -53,7 +60,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   report consents. Counts and money only.
 - **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks), updated
   when a draft is confirmed/cancelled or a receipt is undone; the conversation keeps `metadata.agentState` (ledger,
-  drafts, open question, route) and a rolling `metadata.agentSummary` refreshed on long threads for the next turn;
+  drafts, open question, `openClarifications`, `recordsSeen`, `cachedSnapshot`, route) and a rolling
+  `metadata.agentSummary` refreshed on long threads for the next turn;
   memory is written as before. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
   channel.
 
@@ -137,16 +145,18 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   first, at most `memory_digest_max_calls` a run, recorded in the AI ledger as channel `memory_digest`, the answer held
   to a strict shape, nothing never-kept, and no number that was not in its input), and deletes inactive rows past
   retention with their vectors. Every step reads what is there and converges, so a rerun changes nothing; it logs counts only.
-- **For the call**: `buildCallMemoryBrief` (`api/services/ai-memory/call-brief.ts`) picks what the call opens with within `memory_brief_chars` (1,600):
-  open or due threads first, then boundaries, other threads, profile facts the profile snapshot does not already say,
-  and the newest call's line. `recallMemory` asks one question of the same store through the retriever below. Both mark
-  what they returned as used.
+- **For the call and agent**: `buildCallMemoryBrief` (`api/services/ai-memory/call-brief.ts`) picks what opens a session
+  within `memory_brief_chars` (1,600): open or due threads first, then boundaries, other threads, profile facts the
+  profile snapshot does not already say, and the newest call's line (text-mode snapshots pass `touch: false` to avoid
+  per-message DB writes). `recallMemory` asks one question of the same store through the retriever below (reusing the
+  retrieved `section` without an extra DB round-trip, and racing voice embeddings against a 250 ms timeout).
 - **Reading** (`retrieveMemoryContext`): cached for five minutes per user and query, and invalidated by a generation
   counter. It scores recent capsules, active memories (leaving out a declined offer or follow-up past its end) and
   executed actions by words, importance and recency, and adds
-  vector similarity from the stored embeddings only when embeddings are on and no strong word match was found, against
-  the vectors of the model that embedded the question only. Query embeddings are cached in Redis for two weeks; with no
-  provider answering, a local stand-in vector says so in the trace (`embedding:fallback:…`) and matches nothing stored.
+  vector similarity from the stored embeddings only when embeddings are on and no strong word match was found (short
+  specific queries such as one or two domain words can satisfy a strong lexical match without an embedding call),
+  against the vectors of the model that embedded the question only. Query embeddings are cached in Redis for two weeks;
+  with no provider answering or on timeout (`embeddingTimeoutMs`), lexical results are returned cleanly.
 - **Managing**: `chat.listMemories`, `chat.forgetMemory` and `chat.clearAllMemories`, behind the memory manager.
   Forgetting deletes the memory and its embedding; nothing the user can see is kept behind a status (rows the caps or
   the nightly pass retired are invisible to every reader and deleted after the retention days). Deletion shares the account-row transaction lock with memory writers. A live call whose summary is not
