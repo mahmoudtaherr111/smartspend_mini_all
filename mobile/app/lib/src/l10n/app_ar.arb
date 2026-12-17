@@ -349,6 +349,13 @@
       "category": { "type": "String" }
     }
   },
+  "reviewWithPerson": "مع {name}",
+  "@reviewWithPerson": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "reviewFixPersonHint": "مثلاً: أحمد، ماما",
   "reviewReasonAmount": "راجع المبالغ اللي اتقرَت من الجملة.",
   "reviewReasonDate": "اتأكد من تاريخ العملية.",
   "reviewReasonDirection": "اتأكد الفلوس داخلة ولا طالعة.",

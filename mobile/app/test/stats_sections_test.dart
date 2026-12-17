@@ -153,10 +153,19 @@ void main() {
               'received': 500,
               'count': 2,
             },
+            {
+              'contactId': null,
+              'name': 'من غير اسم',
+              'note': 'سلفت كريم',
+              'expenseId': 99,
+              'balance': 180,
+              'lent': 180,
+              'received': 0,
+              'count': 1,
+            },
           ],
-          'totalLent': 1000,
-          'totalBorrowed': 500,
-          'net': 500,
+          'owedToYou': 680,
+          'youOwe': 250,
         },
       );
 
@@ -173,7 +182,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('فلوس مع الناس (ديون وسلف)'), findsOneWidget);
+      expect(find.textContaining('680'), findsWidgets);
+      expect(find.textContaining('250'), findsWidgets);
       expect(find.text('أحمد إبراهيم'), findsOneWidget);
+      expect(find.text('من غير اسم'), findsOneWidget);
+      expect(find.text('سلفت كريم'), findsOneWidget);
       expect(find.text('شوف كل الناس والديون'), findsOneWidget);
     },
   );

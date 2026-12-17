@@ -271,7 +271,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "099d27a34eb7",
+        "api/expense-router.ts#rest-of-file": "33b9e229d507",
         "api/image-router.ts": "0c9d8c5bc1e3",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -351,9 +351,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-17 21204163",
-      "arabic": "126cf3394609",
-      "arabicChecked": "2026-12-10 c2dd743f"
+      "checked": "2026-12-17 88bedeef",
+      "arabic": "69544a0baab6",
+      "arabicChecked": "2026-12-17 88bedeef"
     },
     "insights": {
       "files": {
@@ -385,12 +385,12 @@
         "api/services/personal-context-builder.ts": "1e5742c3811f",
         "api/services/pro-report-engine.ts": "dddbf8f0da83",
         "api/services/report-personalization-engine.ts": "003d11c89295",
-        "api/services/user-profile-service.ts": "424b44817b0e",
+        "api/services/user-profile-service.ts": "f1815a38517b",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-16 f313e4fc",
-      "arabic": "10f8f7c232cc",
-      "arabicChecked": "2026-12-16 f313e4fc"
+      "checked": "2026-12-17 88bedeef",
+      "arabic": "48b01b5728cb",
+      "arabicChecked": "2026-12-17 88bedeef"
     },
     "money": {
       "files": {
@@ -417,7 +417,7 @@
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "099d27a34eb7",
+        "api/expense-router.ts#rest-of-file": "33b9e229d507",
         "api/export-router.ts#export.myExpenses": "468905af1048",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/goals-router.ts": "49003869c097",
@@ -439,7 +439,7 @@
         "api/services/coach/recording-narration.ts": "21924f74becb",
         "api/services/coach/reminders.ts": "76c4e35cae44",
         "api/services/coach/schedule.ts": "6471e3d600c9",
-        "api/services/debt-ledger.ts": "024ffe758150",
+        "api/services/debt-ledger.ts": "254d74e38b7f",
         "api/services/expense-rollups.ts": "a18e7843b796",
         "api/services/financial-migration.ts": "3b6f7024e0a5",
         "api/services/financial-month.ts": "b9b532b0dd06",
@@ -474,9 +474,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-17 07a4c01a",
-      "arabic": "c2ce3ad1442a",
-      "arabicChecked": "2026-12-17 07a4c01a"
+      "checked": "2026-12-17 88bedeef",
+      "arabic": "d7ca1b8e0b6b",
+      "arabicChecked": "2026-12-17 88bedeef"
     },
     "notifications": {
       "files": {
@@ -553,7 +553,7 @@
         "contracts/categories.ts": "9d45d59db95d",
         "contracts/constants.ts": "f047c234a332",
         "contracts/errors.ts": "823cdb78cfc4",
-        "contracts/expense-save.ts": "253785b79850",
+        "contracts/expense-save.ts": "ebe804992414",
         "contracts/ledger-movement.ts": "5bde6df7b14d",
         "contracts/market.ts": "c089a0d3698a",
         "contracts/notification-types.ts": "65ab2d76c494",
@@ -569,7 +569,7 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-16 b992046f",
+      "checked": "2026-12-17 88bedeef",
       "arabic": "59dbb066c431",
       "arabicChecked": "2026-12-16 8e4cd1e1"
     },

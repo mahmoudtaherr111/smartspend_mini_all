@@ -181,7 +181,8 @@ spending, and delete. The assistant can also create them. The standing of each b
 ## ليك وعليك (who owes whom)
 `expense.getDebtBalances` reads every confirmed personal loan (transfer under تحويل/دين/سلفة with a direction) and nets it per
 person (`api/services/debt-ledger.ts`): money that went out (lent, or a debt repaid) raises what the person owes the
-user, money that came in lowers it. People are the loan's contact, else "من غير اسم"; settled people are left out.
+user, money that came in lowers it. People are the loan's contact, else "من غير اسم" (carrying the unlinked loan's note
+and, when a single row, its expense id so the mobile app can show and open it directly); settled people are left out.
 The statistics tab shows the open balances under the budgets (`src/components/debts/DebtsPanel.tsx`), with the totals
 owed to and by the user. The same procedure reads both loans and gam3eyas in a single scan over `expenses`
 (`getDebtAndGam3eyaStanding`: installments paid in,

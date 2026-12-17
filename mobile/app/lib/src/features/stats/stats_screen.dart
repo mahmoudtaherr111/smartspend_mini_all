@@ -708,13 +708,29 @@ class _DebtsOverviewSection extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(
-                      person.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        color: colors.foreground,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          person.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colors.foreground,
+                          ),
+                        ),
+                        if (person.contactId == null &&
+                            person.note != null &&
+                            person.note!.isNotEmpty)
+                          Text(
+                            inlineName(person.note!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: SmartSpendSpacing.sm),

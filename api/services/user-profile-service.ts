@@ -9,6 +9,7 @@ import {
 import { PROFILE_FIELD_KEYS } from "../../contracts/profile-fields";
 import { normalizeRelationship, parseNameAndRelationship, isRelationshipTerm } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
+import { foldName } from "../lib/names/name-key";
 import { createLogger } from "../lib/log";
 
 // A profile holds income, goals and the names of the people in someone's life: log counts and ids only
@@ -833,12 +834,12 @@ export async function recordProfileLearningEvent(input: {
  * Strips clarification prefixes, resolves suffixes, decouples compound answers,
  * and validates the name and relationship to avoid database profile corruption.
  */
-function cleanNameAndRelationship(
+export function cleanNameAndRelationship(
   name: string,
-  relationship: string,
+  relationship?: string | null,
 ): { name: string | null; relationship: string | null } {
   let cleanName = name.trim();
-  let cleanRel = relationship.trim();
+  let cleanRel = (relationship ?? "").trim();
 
   // Strip common clarification/introductory prefixes from both name and relationship
   const prefixesToStrip = [
@@ -901,7 +902,7 @@ function cleanNameAndRelationship(
   ];
 
   const noisyNames = [
-    "الناس", "الناس دول", "حد", "واحد", "واحدة", "واحده", "شخص", "شخص معروف", "عام"
+    "الناس", "الناس دول", "حد", "واحد", "واحدة", "واحده", "شخص", "شخص معروف", "عام", "من غير اسم"
   ];
 
   if (noisyNames.includes(compName) || noisyNames.includes(cleanName.toLowerCase().trim())) {
@@ -957,7 +958,7 @@ function cleanNameAndRelationship(
     return { name: null, relationship: null };
   }
 
-  return { name: finalName, relationship: cleanRel };
+  return { name: finalName, relationship: cleanRel || null };
 }
 
 /**
@@ -970,7 +971,7 @@ export async function addDynamicContact(
   userId: number,
   userType: string,
   name: string,
-  relationship: string,
+  relationship?: string | null,
 ): Promise<{
   isNew: boolean;
   name: string;
@@ -978,14 +979,14 @@ export async function addDynamicContact(
   contactId?: number;
 } | null> {
   const cleaned = cleanNameAndRelationship(name, relationship);
-  if (!cleaned.name || !cleaned.relationship) {
+  if (!cleaned.name) {
     log.info({ event: "contact.rejected", userId }, "A contact name was rejected as noise");
     return null;
   }
 
   const cleanName = cleaned.name;
   const cleanRel = cleaned.relationship;
-  const { normalized } = normalizeRelationship(cleanRel);
+  const normalized = cleanRel ? normalizeRelationship(cleanRel).normalized : null;
 
   const { db } = await import("../queries/connection");
   const genericTerms = [
@@ -1003,18 +1004,38 @@ export async function addDynamicContact(
       ))
       .limit(1);
 
-    if (existing.length > 0) {
-      const row = existing[0];
-      const hasSpecific = row.relation && !genericTerms.includes(row.relation);
-      const isNewGeneric = genericTerms.includes(cleanRel) || genericTerms.includes(normalized);
+    let matchedRow = existing[0] ?? null;
 
-      if (!hasSpecific || !isNewGeneric) {
-        await db
-          .update(userContacts)
-          .set({ relation: normalized })
-          .where(eq(userContacts.id, row.id));
+    if (!matchedRow) {
+      const targetKey = foldName(cleanName);
+      if (targetKey) {
+        const candidates = await db
+          .select()
+          .from(userContacts)
+          .where(and(
+            eq(userContacts.userId, userId),
+            eq(userContacts.userType, userType),
+          ));
+        const foldedMatches = candidates.filter((candidate) => foldName(candidate.name) === targetKey);
+        if (foldedMatches.length === 1) {
+          matchedRow = foldedMatches[0];
+        }
       }
-      return { isNew: false, name: cleanName, totalContacts: 0, contactId: row.id };
+    }
+
+    if (matchedRow) {
+      if (normalized) {
+        const hasSpecific = matchedRow.relation && !genericTerms.includes(matchedRow.relation);
+        const isNewGeneric = (cleanRel !== null && genericTerms.includes(cleanRel)) || genericTerms.includes(normalized);
+
+        if (!hasSpecific || !isNewGeneric) {
+          await db
+            .update(userContacts)
+            .set({ relation: normalized })
+            .where(eq(userContacts.id, matchedRow.id));
+        }
+      }
+      return { isNew: false, name: matchedRow.name, totalContacts: 0, contactId: matchedRow.id };
     } else {
       await db.insert(userContacts).values({
         userId,

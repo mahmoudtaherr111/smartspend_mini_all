@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_api.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
+import 'package:smartspend_app/src/features/ledger/record_flow.dart';
 import 'package:smartspend_app/src/features/ledger/taxonomy_catalog.dart';
 import 'package:smartspend_app/src/features/ledger/transactions_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
@@ -132,16 +133,40 @@ void main() {
       expect(readAmount(null), isNull);
     });
 
-    test('a refund keeps its direction, a person needs both parts', () {
+    test('a refund keeps its direction, and a named person saves without requiring a relationship', () {
       final refund = ParsedItem.fromJson({
         'amount': 600,
         'type': 'expense',
         'category': 'سفر',
         'direction': 'incoming',
-        'person_mentioned': 'ابني',
+        'person_mentioned': 'أحمد',
       });
       expect(refund.directionToSave, 'incoming');
-      expect(refund.personToSave, isEmpty);
+      expect(refund.personToSave, {'personName': 'أحمد'});
+      final withRelation = ParsedItem.fromJson({
+        'amount': 680,
+        'type': 'transfer',
+        'category': 'تحويل',
+        'subCategory': 'دين/سلفة',
+        'direction': 'outgoing',
+        'person_mentioned': 'أحمد',
+        'person_relationship': 'صديق',
+      });
+      expect(withRelation.personToSave, {
+        'personName': 'أحمد',
+        'personRelationship': 'صديق',
+      });
+      final withContactId = ParsedItem.fromJson({
+        'amount': 680,
+        'type': 'transfer',
+        'category': 'تحويل',
+        'subCategory': 'دين/سلفة',
+        'direction': 'outgoing',
+        'contactId': 12,
+        'person_mentioned': 'أحمد',
+      });
+      expect(withContactId.contactId, 12);
+      expect(withContactId.personToSave, isEmpty);
       expect(
         ParsedItem.fromJson({
           'amount': 1,
@@ -955,6 +980,65 @@ void main() {
           ),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'ReviewSheet shows extracted person and lets user pick an existing contact before saving',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'profile.listContacts',
+            (_) => {
+              'contacts': [
+                {'id': 7, 'name': 'أحمد سامي', 'relation': 'صديق'},
+              ],
+            },
+          );
+        await _signedIn(tester, api);
+        final context = tester.element(find.byType(Scaffold).first);
+        final item = ParsedItem.fromJson({
+          'amount': 680,
+          'type': 'transfer',
+          'category': 'تحويل',
+          'subCategory': 'دين/سلفة',
+          'description': 'سلفت أحمد',
+          'direction': 'outgoing',
+          'person_mentioned': 'أحمد',
+          'reviewReasons': ['person_needed'],
+        });
+
+        List<ParsedItem>? result;
+        final future =
+            showSmartSpendSheet<Object>(
+              context: context,
+              scrollable: true,
+              builder: (_) => ReviewSheet(items: [item], editLabel: 'إلغاء'),
+            ).then((value) {
+              if (value is List<ParsedItem>) result = value;
+            });
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('مع أحمد'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('review-item-0')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('review-fix-person')), findsOneWidget);
+        await tester.tap(find.text('أحمد سامي'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('تمام'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('مع أحمد سامي'), findsOneWidget);
+
+        await tester.tap(find.text('احفظ'));
+        await tester.pumpAndSettle();
+        await future;
+
+        expect(result, isNotNull);
+        expect(result!.single.contactId, 7);
+        expect(result!.single.personName, 'أحمد سامي');
       },
     );
   });

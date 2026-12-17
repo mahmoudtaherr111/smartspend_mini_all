@@ -358,6 +358,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
             ? _noteController.text.trim()
             : null,
         direction: _type == 'refund' ? 'incoming' : null,
+        contactId: _selectedContact?.id,
         personName: _selectedContact?.name,
         personRelationship: _selectedContact?.relation,
         date: _datePicked ? _date : null,

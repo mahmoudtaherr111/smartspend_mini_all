@@ -1064,6 +1064,18 @@ abstract class AppLocalizations {
   /// **'هتتسجّل في {category}'**
   String reviewFilesAs(String category);
 
+  /// No description provided for @reviewWithPerson.
+  ///
+  /// In ar, this message translates to:
+  /// **'مع {name}'**
+  String reviewWithPerson(String name);
+
+  /// No description provided for @reviewFixPersonHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثلاً: أحمد، ماما'**
+  String get reviewFixPersonHint;
+
   /// No description provided for @reviewReasonAmount.
   ///
   /// In ar, this message translates to:

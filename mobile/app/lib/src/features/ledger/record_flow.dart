@@ -712,6 +712,16 @@ class _ReviewRow extends StatelessWidget {
       arabic: Localizations.localeOf(context).languageCode == 'ar',
     );
     final arabicPurpose = item.purposeLabels?.label(arabic: true);
+    final personName = item.personName?.trim();
+    final needsPerson =
+        item.reviewReasons.contains('person_needed') ||
+        item.purpose?.category == 'debts' ||
+        (item.category == loanCategory && item.subCategory == loanSubCategory);
+    final personLabel = personName != null && personName.isNotEmpty
+        ? l10n.reviewWithPerson(inlineName(personName))
+        : needsPerson
+        ? l10n.editPersonNone
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -748,7 +758,13 @@ class _ReviewRow extends StatelessWidget {
             [
               if (purpose != null && arabicPurpose != item.categoryLabel)
                 l10n.reviewFilesAs(item.categoryLabel),
-              '$direction · ${date == null ? l10n.reviewDateAtSave : DateWords.of(context).date(date)}',
+              [
+                direction,
+                ?personLabel,
+                date == null
+                    ? l10n.reviewDateAtSave
+                    : DateWords.of(context).date(date),
+              ].join(' · '),
             ].join('\n'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -777,10 +793,16 @@ class FixReviewItemSheet extends ConsumerStatefulWidget {
 
 class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   late final _amount = TextEditingController(text: _plain(widget.item.amount));
+  late final _person = TextEditingController(
+    text: (widget.item.personName ?? '').trim(),
+  );
   // The number pad has no key that closes it; the bar above it does (iOS).
   final _amountFocus = FocusNode();
+  final _personFocus = FocusNode();
   TaxonomyPurpose? _purpose;
   TaxonomyOption? _sub;
+  late int? _contactId = widget.item.contactId;
+  late String? _personRelationship = widget.item.personRelationship;
   late DateTime? _day = reviewDay(widget.item);
   String? _error;
 
@@ -790,7 +812,9 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   @override
   void dispose() {
     _amount.dispose();
+    _person.dispose();
     _amountFocus.dispose();
+    _personFocus.dispose();
     super.dispose();
   }
 
@@ -819,7 +843,7 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
     if (picked != null && mounted) setState(() => _day = picked);
   }
 
-  void _done(List<TaxonomyPurpose> options) {
+  void _done(List<TaxonomyPurpose> options, List<ContactSummary> contacts) {
     final l10n = AppLocalizations.of(context);
     final amount = parseAmount(_amount.text);
     if (amount == null || amount <= 0) {
@@ -842,6 +866,27 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
     final dayChanged =
         day != null &&
         (originalDay == null || !DateUtils.isSameDay(originalDay, day));
+    final typedPerson = _person.text.trim();
+    var contactId = _contactId;
+    var relationship = _personRelationship;
+    if (typedPerson.isEmpty) {
+      contactId = null;
+      relationship = null;
+    } else if (contactId == null) {
+      final matches = contacts
+          .where(
+            (c) => c.name.trim().toLowerCase() == typedPerson.toLowerCase(),
+          )
+          .toList();
+      if (matches.length == 1) {
+        contactId = matches.single.id;
+        relationship = matches.single.relation;
+      }
+    }
+    final personChanged =
+        contactId != widget.item.contactId ||
+        typedPerson != (widget.item.personName ?? '').trim() ||
+        relationship != widget.item.personRelationship;
     Navigator.pop(
       context,
       widget.item.corrected(
@@ -851,6 +896,13 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
                 category: purpose.name,
                 subCategory: sub.name,
                 purpose: SpendingPurpose(category: purpose.id, sub: sub.id),
+              )
+            : null,
+        person: personChanged
+            ? (
+                contactId: contactId,
+                name: typedPerson.isEmpty ? null : typedPerson,
+                relationship: typedPerson.isEmpty ? null : relationship,
               )
             : null,
         date: dayChanged ? noonUtcOf(day) : null,
@@ -863,14 +915,27 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
     final l10n = AppLocalizations.of(context);
     final catalog =
         ref.watch(taxonomyCatalogProvider).value ?? const <TaxonomyPurpose>[];
+    final contacts =
+        ref.watch(contactsProvider).value ?? const <ContactSummary>[];
     final options = purposesForType(catalog, widget.item.type).toList();
     final current = _current(options);
     final purpose = _purpose ?? current?.$1;
     final sub = _sub ?? (_purpose == null ? current?.$2 : null);
     final textTheme = Theme.of(context).textTheme;
+    final personQuery = _person.text.trim().toLowerCase();
+    final visibleContacts =
+        (personQuery.isEmpty
+                ? contacts
+                : contacts.where(
+                    (c) =>
+                        c.name.toLowerCase().contains(personQuery) ||
+                        c.id == _contactId,
+                  ))
+            .take(8)
+            .toList();
 
     return SmartSpendKeyboardAccessory(
-      focusNodes: [_amountFocus],
+      focusNodes: [_amountFocus, _personFocus],
       doneLabel: l10n.keyboardDone,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -943,6 +1008,60 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
               ],
             ],
             const SizedBox(height: SmartSpendSpacing.md),
+            Text(l10n.editPersonLabel, style: textTheme.titleSmall),
+            const SizedBox(height: SmartSpendSpacing.xs),
+            TextField(
+              key: const ValueKey('review-fix-person'),
+              controller: _person,
+              focusNode: _personFocus,
+              maxLength: 60,
+              onChanged: (value) => setState(() {
+                _contactId = null;
+                if (value.trim() != (widget.item.personName ?? '').trim()) {
+                  _personRelationship = null;
+                }
+              }),
+              decoration: InputDecoration(
+                hintText: l10n.reviewFixPersonHint,
+                counterText: '',
+                suffixIcon: _person.text.trim().isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () => setState(() {
+                          _person.clear();
+                          _contactId = null;
+                          _personRelationship = null;
+                        }),
+                      )
+                    : null,
+              ),
+            ),
+            if (visibleContacts.isNotEmpty) ...[
+              const SizedBox(height: SmartSpendSpacing.xs),
+              Wrap(
+                spacing: SmartSpendSpacing.xs,
+                runSpacing: SmartSpendSpacing.xs,
+                children: [
+                  for (final contact in visibleContacts)
+                    ChoiceChip(
+                      label: Text(inlineName(contact.name)),
+                      selected: _contactId == contact.id,
+                      onSelected: (selected) => setState(() {
+                        if (selected) {
+                          _contactId = contact.id;
+                          _person.text = contact.name;
+                          _personRelationship = contact.relation;
+                        } else {
+                          _contactId = null;
+                          _person.clear();
+                          _personRelationship = null;
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: SmartSpendSpacing.md),
             Text(l10n.reviewFixDate, style: textTheme.titleSmall),
             const SizedBox(height: SmartSpendSpacing.xs),
             SmartSpendButton(
@@ -957,7 +1076,7 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
             const SizedBox(height: SmartSpendSpacing.lg),
             SmartSpendButton(
               label: l10n.reviewFixDone,
-              onPressed: () => _done(options),
+              onPressed: () => _done(options, contacts),
             ),
           ],
         ),

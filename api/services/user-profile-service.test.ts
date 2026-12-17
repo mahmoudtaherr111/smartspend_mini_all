@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDefaultSmartProfile,
+  cleanNameAndRelationship,
   mergeSmartProfilePatch,
   storedSpendingBehavior,
   summarizeProfileForAI,
@@ -65,5 +66,24 @@ describe("the spending behaviour and the learning events", () => {
     expect(summary).toContain("Spending behavior: بيصرف أكتر في آخر الشهر\n");
     expect(summary).toContain("Recent learning: onboarding_answer; profile_edit");
     expect(summary).not.toContain("أحدث أحداث التعلم");
+  });
+});
+
+describe("dynamic contact cleaning", () => {
+  it("keeps a named person even when no relationship was stated", () => {
+    expect(cleanNameAndRelationship("أحمد")).toEqual({ name: "احمد", relationship: null });
+    expect(cleanNameAndRelationship("أحمد", "")).toEqual({ name: "احمد", relationship: null });
+    expect(cleanNameAndRelationship("أحمد", "صاحبي")).toEqual({ name: "احمد", relationship: "صاحبي" });
+  });
+
+  it("still splits embedded relationships and recognizes kinship terms", () => {
+    expect(cleanNameAndRelationship("سلمى أختي")).toEqual({ name: "سلمي", relationship: "أختي" });
+    expect(cleanNameAndRelationship("أمي")).toEqual({ name: "امي", relationship: "أم" });
+  });
+
+  it("rejects noisy or placeholder names", () => {
+    for (const noise of ["شخص", "عام", "حد", "واحد", "الناس", "من غير اسم"]) {
+      expect(cleanNameAndRelationship(noise)).toEqual({ name: null, relationship: null });
+    }
   });
 });

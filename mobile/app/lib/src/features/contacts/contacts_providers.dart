@@ -96,6 +96,8 @@ final peopleDebtsDataProvider = FutureProvider<PeopleDebtsData>((ref) async {
           ContactDebtItem(
             contactId: b.contactId,
             name: b.name,
+            note: b.note,
+            expenseId: b.expenseId,
             balance: b.balance,
             transactionCount: b.count,
           ),

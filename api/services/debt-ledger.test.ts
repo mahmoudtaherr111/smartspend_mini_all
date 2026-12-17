@@ -23,6 +23,66 @@ describe("ليك وعليك", () => {
   it("keeps fractional pounds exact in the displayed loan totals", () => {
     expect(debtBalances([row(0.1, "outgoing", "خالد"), row(0.2, "outgoing", "خالد")])[0]).toMatchObject({ lent: 0.3, balance: 0.3 });
   });
+
+  it("carries the note and expense id on a single unlinked loan, and omits them for named contacts", () => {
+    const balances = debtBalances([
+      {
+        id: 42,
+        unlinkedKey: "row:42",
+        amount: 680,
+        contactId: null,
+        contactName: null,
+        description: "سلفت أحمد",
+        direction: "outgoing",
+        date: new Date(Date.UTC(2026, 11, 17)),
+      },
+      {
+        id: 50,
+        amount: 300,
+        contactId: 7,
+        contactName: "طه",
+        description: "سلفة لطه",
+        direction: "outgoing",
+        date: new Date(Date.UTC(2026, 11, 17)),
+      },
+    ]);
+    expect(balances[0]).toMatchObject({
+      contactId: null,
+      name: "من غير اسم",
+      balance: 680,
+      note: "سلفت أحمد",
+      expenseId: 42,
+    });
+    expect(balances[1].note).toBeUndefined();
+    expect(balances[1].expenseId).toBeUndefined();
+  });
+
+  it("drops expenseId when multiple unlinked rows share one balance key", () => {
+    const balances = debtBalances([
+      {
+        id: 42,
+        unlinkedKey: "p:hash",
+        amount: 400,
+        contactId: null,
+        contactName: null,
+        description: "سلفة أولى",
+        direction: "outgoing",
+        date: new Date(Date.UTC(2026, 11, 10)),
+      },
+      {
+        id: 43,
+        unlinkedKey: "p:hash",
+        amount: 280,
+        contactId: null,
+        contactName: null,
+        description: "سلفة تانية",
+        direction: "outgoing",
+        date: new Date(Date.UTC(2026, 11, 17)),
+      },
+    ]);
+    expect(balances[0]).toMatchObject({ balance: 680, count: 2, note: "سلفة تانية" });
+    expect(balances[0].expenseId).toBeUndefined();
+  });
 });
 
 describe("the gam3eya", () => {

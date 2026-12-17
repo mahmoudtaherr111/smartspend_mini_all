@@ -294,7 +294,7 @@ export async function saveClarifiedItems(
   return saved;
 }
 
-/** Adds the people an answered item named (with their relationship) to the user's contacts. */
+/** Adds the people an answered item named (with or without a relationship) to the user's contacts. */
 async function addMentionedContacts(
   items: ClarifiedItem[],
   userId: number,
@@ -305,8 +305,8 @@ async function addMentionedContacts(
   for (const item of items) {
     const name = item.person_mentioned?.trim();
     const relationship = item.person_relationship?.trim();
-    if (!name || !relationship || name === "عام" || name === "شخص") continue;
-    const result = await addDynamicContact(userId, userType, name, relationship);
+    if (!name || name === "عام" || name === "شخص") continue;
+    const result = await addDynamicContact(userId, userType, name, relationship || undefined);
     if (result?.isNew) added = result;
   }
   return added;
@@ -404,17 +404,18 @@ async function learnFromReview(
 /**
  * The person a saved item names, to link to a contact. It is either the category
  * ("اديت ماما 1000" → العائلة/ماما والدتك) or, when the category is the purpose, named
- * beside it ("مصاريف مدرسة ابني" → تعليم, ابني).
+ * beside it ("سلفت أحمد 680" → دين/سلفة, أحمد; "مصاريف مدرسة ابني" → تعليم, ابني).
  */
 export function namedPersonOf(
   item: Pick<ExpenseReferenceInput, "category" | "subCategory" | "personName" | "personRelationship">,
-): { name: string; relationship: string } | null {
+): { name: string; relationship?: string } | null {
   if (PERSON_EXPENSE_CATEGORIES.has(item.category) && item.subCategory && item.subCategory !== "عام") {
     return parseNameAndRelationship(item.subCategory, item.category);
   }
   const name = item.personName?.trim();
   const relationship = item.personRelationship?.trim();
-  return name && relationship ? { name, relationship } : null;
+  if (!name || name === "عام" || name === "شخص") return null;
+  return relationship ? { name, relationship } : { name };
 }
 
 async function resolveBatchExpenseReferences(

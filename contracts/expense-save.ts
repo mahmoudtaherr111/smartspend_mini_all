@@ -19,8 +19,9 @@ export function directionToSave(item: { type?: unknown; direction?: unknown }): 
 }
 
 /**
- * The person the parser found beside the purpose ("مصاريف مدرسة ابني" is تعليم for ابني), which the save links to a
- * contact. Both the name and the relationship are needed; either alone is not passed on.
+ * The person the parser found beside the purpose ("سلفت أحمد 680" is دين/سلفة for أحمد;
+ * "مصاريف مدرسة ابني" is تعليم for ابني), which the save links to a contact. A name alone
+ * is enough to match or create the contact; the relationship is carried along when stated.
  */
 export function personToSave(item: {
   person_mentioned?: unknown;
@@ -28,7 +29,8 @@ export function personToSave(item: {
 }): { personName?: string; personRelationship?: string } {
   const name = typeof item.person_mentioned === "string" ? item.person_mentioned.trim().slice(0, 60) : "";
   const relationship = typeof item.person_relationship === "string" ? item.person_relationship.trim().slice(0, 40) : "";
-  return name && relationship ? { personName: name, personRelationship: relationship } : {};
+  if (!name) return {};
+  return relationship ? { personName: name, personRelationship: relationship } : { personName: name };
 }
 
 /** True for an expense whose money came back: its amount is subtracted from its category, never added. */
