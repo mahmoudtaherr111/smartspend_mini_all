@@ -12235,6 +12235,60 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'حدّث الحالة'**
   String get whatsappCheckStatus;
+
+  /// No description provided for @walletsUpdateNow.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث دلوقتي'**
+  String get walletsUpdateNow;
+
+  /// No description provided for @walletStaleTag.
+  ///
+  /// In ar, this message translates to:
+  /// **'رصيد قديم'**
+  String get walletStaleTag;
+
+  /// No description provided for @walletQuickUpdateTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّث أرصدتك'**
+  String get walletQuickUpdateTitle;
+
+  /// No description provided for @walletQuickUpdateSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب الرصيد اللي معاك دلوقتي في كل حساب، أو أكّده لو لسه زي ما هو.'**
+  String get walletQuickUpdateSubtitle;
+
+  /// No description provided for @walletQuickUpdateConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد وحفظ'**
+  String get walletQuickUpdateConfirm;
+
+  /// No description provided for @walletQuickUpdateDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتحدثت الأرصدة.'**
+  String get walletQuickUpdateDone;
+
+  /// No description provided for @walletQuickUpdateOpenAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح كل المحافظ'**
+  String get walletQuickUpdateOpenAll;
+
+  /// No description provided for @walletQuickUpdateBalanceLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرصيد دلوقتي'**
+  String get walletQuickUpdateBalanceLabel;
+
+  /// No description provided for @walletDetailStaleNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح.'**
+  String get walletDetailStaleNotice;
 }
 
 class _AppLocalizationsDelegate

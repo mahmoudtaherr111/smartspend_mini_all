@@ -17,6 +17,7 @@ import { walletBalancesNow } from "../wallet-balance-now";
 import { financialMovement } from "../../../contracts/ledger-movement";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
+import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { addDays, cashPosition, dueDays, isCalendarDay, occurrences, planRepriceOverrides, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -248,6 +249,9 @@ export async function createCashflow(user: CoachUser, input: CashflowInput, exec
     remindersEnabled: input.remindersEnabled ?? true,
     clientRequestId: input.clientRequestId ?? null,
   });
+  if (executor === db) {
+    await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+  }
   return { id: Number(inserted.insertId) };
 }
 
@@ -348,6 +352,7 @@ export async function updateCashflow(
     if (changed.amount !== null && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
     await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
   });
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
 
 /**

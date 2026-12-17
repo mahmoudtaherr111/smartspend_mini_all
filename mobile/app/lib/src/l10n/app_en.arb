@@ -2194,5 +2194,14 @@
   "whatsappConsentsSaved": "WhatsApp preferences saved.",
   "whatsappLoadFailed": "We couldn't load your WhatsApp status right now.",
   "whatsappOpenFailed": "Couldn't open WhatsApp. Copy the code and send it manually.",
-  "whatsappCheckStatus": "Refresh status"
+  "whatsappCheckStatus": "Refresh status",
+  "walletsUpdateNow": "Update now",
+  "walletStaleTag": "Old balance",
+  "walletQuickUpdateTitle": "Update your balances",
+  "walletQuickUpdateSubtitle": "Enter what is in each account now, or confirm it if it has not changed.",
+  "walletQuickUpdateConfirm": "Confirm and save",
+  "walletQuickUpdateDone": "Balances updated.",
+  "walletQuickUpdateOpenAll": "Open all wallets",
+  "walletQuickUpdateBalanceLabel": "Current balance",
+  "walletDetailStaleNotice": "This balance has not been updated for over a week. Confirm or edit it to keep your numbers right."
 }

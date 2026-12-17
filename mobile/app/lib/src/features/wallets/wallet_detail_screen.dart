@@ -13,6 +13,7 @@ import '../capture/capture_review_screen.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
 import 'message_source.dart';
+import 'quick_balance_sheet.dart';
 import 'wallet_form.dart';
 import 'wallet_models.dart';
 import 'wallet_providers.dart';
@@ -181,6 +182,23 @@ class _Filled extends ConsumerWidget {
                 ? l10n.walletBalanceStoryMoved(when)
                 : l10n.walletBalanceStory(when),
             wash: true,
+          ),
+        if (staleWallets([wallet], clock.now()).isNotEmpty)
+          InlineMessage(
+            l10n.walletDetailStaleNotice,
+            tone: MessageTone.warning,
+            action: TextButton(
+              onPressed: () async {
+                if (await showQuickBalanceUpdateSheet(
+                      context,
+                      wallets: [wallet],
+                    ) &&
+                    context.mounted) {
+                  showSmartSpendNotice(context, l10n.walletQuickUpdateDone);
+                }
+              },
+              child: Text(l10n.walletsUpdateNow),
+            ),
           ),
         if (wallet.fromMessages == WalletFromMessages.unseen)
           _MadeFromMessages(

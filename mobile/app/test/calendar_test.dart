@@ -396,4 +396,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Tapping update on calendar old-balance warning opens quick update sheet and refreshes overview',
+    (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final api = FakeApi();
+      api.answer('wallet.updateWallet', (_) => {'success': true});
+      await _openCalendar(tester, api);
+
+      // sample_month includes InstaPay with null balanceObservedAt, triggering calOldBalances.
+      expect(find.text('رقم المتاح مبني على رصيد قديم.'), findsOneWidget);
+      await tester.tap(find.text('حدّث'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حدّث أرصدتك'), findsOneWidget);
+      final overviewCallsBefore = api.calls
+          .where((call) => call.path == 'coach.overview')
+          .length;
+
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-balance-3')),
+        '7500',
+      );
+      await tester.tap(find.text('تأكيد وحفظ'));
+      await tester.pumpAndSettle();
+
+      expect(api.lastInput('wallet.updateWallet'), {
+        'id': 3,
+        'balance': '7500',
+      });
+      final overviewCallsAfter = api.calls
+          .where((call) => call.path == 'coach.overview')
+          .length;
+      expect(overviewCallsAfter, greaterThan(overviewCallsBefore));
+    },
+  );
 }

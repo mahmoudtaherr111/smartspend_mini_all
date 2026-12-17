@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/wallets/wallet_models.dart';
+import 'package:smartspend_app/src/features/wallets/wallet_providers.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/sample_month.dart';
@@ -650,4 +651,92 @@ void main() {
     expect(month.moneyOut, 0);
     expect(month.count, 0);
   });
+
+  test(
+    'staleWallets ignores credit cards and uninitialized message accounts',
+    () {
+      final now = DateTime(2026, 12, 17, 12);
+      final fresh = Wallet.fromJson({
+        'id': 1,
+        'name': 'CIB',
+        'provider': 'CIB',
+        'balance': '5000',
+        'balanceObservedAt': now
+            .subtract(const Duration(days: 5))
+            .toUtc()
+            .toIso8601String(),
+      });
+      final staleManual = Wallet.fromJson({
+        'id': 2,
+        'name': 'كاش',
+        'provider': 'Cash',
+        'balance': '1200',
+        'balanceObservedAt': now
+            .subtract(const Duration(days: 10))
+            .toUtc()
+            .toIso8601String(),
+      });
+      final staleUnknownAge = Wallet.fromJson(const {
+        'id': 3,
+        'name': 'InstaPay',
+        'provider': 'InstaPay',
+        'balance': '6200',
+      });
+      final creditCard = Wallet.fromJson({
+        'id': 4,
+        'name': 'فيزا ائتمان',
+        'provider': 'CIB',
+        'balance': '-2000',
+        'balanceKind': 'credit',
+        'cashBalanceIncluded': false,
+        'balanceObservedAt': now
+            .subtract(const Duration(days: 15))
+            .toUtc()
+            .toIso8601String(),
+      });
+      final autoNoBalance = Wallet.fromJson(const {
+        'id': 5,
+        'name': 'حساب جديد',
+        'provider': 'NBE',
+        'balance': '0',
+      });
+
+      final result = staleWallets([
+        fresh,
+        staleManual,
+        staleUnknownAge,
+        creditCard,
+        autoNoBalance,
+      ], now);
+      expect(result.map((w) => w.id), [2, 3]);
+    },
+  );
+
+  testWidgets(
+    'quick balance update sheet confirms unchanged stale balance and stamps it',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer('wallet.updateWallet', (_) => {'success': true});
+      await _openWallets(tester, api);
+
+      // InstaPay in sample_month has balance 6200 with unknown observedAt -> stale.
+      expect(find.textContaining('رصيد قديم'), findsOneWidget);
+      await tester.tap(find.text('حدّث دلوقتي'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حدّث أرصدتك'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-balance-3')), findsOneWidget);
+
+      // Confirm without changing the number: still sends balance so server refreshes observedAt.
+      await tester.tap(find.text('تأكيد وحفظ'));
+      await tester.pumpAndSettle();
+
+      expect(api.lastInput('wallet.updateWallet'), {
+        'id': 3,
+        'balance': '6200',
+      });
+      expect(find.text('اتحدثت الأرصدة.'), findsOneWidget);
+    },
+  );
 }

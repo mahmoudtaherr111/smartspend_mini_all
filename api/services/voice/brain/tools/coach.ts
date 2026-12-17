@@ -25,8 +25,24 @@ function formatMoneyForChannel(amount: number, ctx: ToolContext): string {
   return spellAmount(amount, { exact: true }).text;
 }
 
+const ARABIC_MONTHS = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+
+/** Formats YYYY-MM-DD in natural Arabic («9 ديسمبر» or «9 ديسمبر 2026») so RTL cards never scramble ISO digits. */
+function formatArabicDay(dayKey: string, todayKey: string): string {
+  const parts = dayKey.split("-");
+  if (parts.length !== 3) return dayKey;
+  const [year, monthStr, dayStr] = parts;
+  const month = ARABIC_MONTHS[Number(monthStr) - 1];
+  const dayNum = Number(dayStr);
+  if (!month || !Number.isFinite(dayNum)) return dayKey;
+  return year === todayKey.slice(0, 4) ? `${dayNum} ${month}` : `${dayNum} ${month} ${year}`;
+}
+
 type Fact = { label: string; value: number; unit?: FactUnit; exact?: boolean };
-type Answer = (built: { title: string; facts: Fact[]; extra?: Record<string, unknown>; coverage?: string }, label: string) => ToolRunOutcome;
+type Answer = (built: { title: string; facts: Fact[]; extra?: Record<string, unknown>; coverage?: string; cardCoverage?: string | null }, label: string) => ToolRunOutcome;
 
 /** Fields exposed to the model: `amount` unifies budget limit, goal target, wallet balance & commitment amount. */
 export const COACH_FIELDS_SCHEMA = {
@@ -112,15 +128,28 @@ export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promi
     ...(cash.incomeEstimated ? [{ label: "دخل متوقع مش مؤكد", value: cash.incomeEstimated }] : []),
     { label: cash.untilIsPayday ? "أيام لحد القبض" : "أيام لحد آخر الشهر", value: cash.days, unit: "days" },
   ];
+  const staleCutoff = addDays(cash.today, -7);
+  const hasOldBalance = Boolean(cash.wallets.oldestObservedDay && cash.wallets.oldestObservedDay < staleCutoff);
   const caveats = [
     cash.wallets.count === 0 ? "مفيش محافظ متسجلة فالفاضل من صفر." : null,
     cash.wallets.unknownAge ? `${cash.wallets.unknownAge} محفظة مش معروف اتسجل امتى رصيدها.` : null,
-    cash.wallets.oldestObservedDay && cash.wallets.oldestObservedDay < addDays(cash.today, -3)
+    hasOldBalance
       ? `في رصيد قديم من يوم ${cash.wallets.oldestObservedDay}.` : null,
     cash.duesUnknownAmount.length ? `مبلغ مش معروف: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
     cash.duesUnconfirmed.length ? `مش متأكد اتدفع ولا لأ: ${cash.duesUnconfirmed.map((o) => `${o.title} (${o.dueDay})`).join("، ")}.` : null,
     cash.undated.length ? `من غير ميعاد (مش محسوبة): ${cash.undated.map((u) => u.title).join("، ")}.` : null,
     cash.incomeEstimated ? "الدخل المتوقع مش داخل في الفاضل، قوله لوحده بـ«لو وصل»." : null,
+  ].filter(Boolean);
+  const cardNotes = [
+    cash.wallets.count === 0 ? "مفيش محافظ متسجلة، فالمتاح محسوب من صفر." : null,
+    cash.wallets.unknownAge ? "فيه محفظة مش معروف آخر تحديث لرصيدها إمتى." : null,
+    hasOldBalance
+      ? `آخر تحديث لرصيد محفظة كان يوم ${formatArabicDay(cash.wallets.oldestObservedDay!, cash.today)}.` : null,
+    cash.duesUnknownAmount.length ? `التزامات مبلغها مش محدد: ${cash.duesUnknownAmount.map((o) => o.title).join("، ")}.` : null,
+    cash.duesUnconfirmed.length
+      ? `التزامات ميعادها فات ولسه ما اتأكدش دفعها: ${cash.duesUnconfirmed.map((o) => `${o.title} (${formatArabicDay(o.dueDay, cash.today)})`).join("، ")}.` : null,
+    cash.undated.length ? `مش محسوبة لأن ميعادها مش محدد: ${cash.undated.map((u) => u.title).join("، ")}.` : null,
+    cash.incomeEstimated ? "الدخل المتوقع مش داخل في رقم المتاح." : null,
   ].filter(Boolean);
   return answer({
     title: cash.untilIsPayday ? "لحد القبض" : "لحد آخر الشهر",
@@ -142,6 +171,7 @@ export async function commitmentsAnswer(ctx: ToolContext, answer: Answer): Promi
         : {}),
     },
     coverage: caveats.length ? caveats.join(" ") : undefined,
+    cardCoverage: cardNotes.length ? cardNotes.join("\n") : null,
   }, cash.untilIsPayday ? `لحد القبض (${cash.until})` : `لحد ${cash.until}`);
 }
 
@@ -202,6 +232,9 @@ export async function planAnswer(ctx: ToolContext, answer: Answer): Promise<Tool
     coverage: days - recordedDays > 0
       ? `فيه ${days - recordedDays} يوم من ساعة الاتفاق مفيهمش أي مصروف متسجل: ممكن ماتسجلش، مش لازم يكون التزم. اسأل قبل ما تحكم.`
       : undefined,
+    cardCoverage: days - recordedDays > 0
+      ? `فيه ${days - recordedDays} يوم من بداية الخطة من غير عمليات متسجلة.`
+      : null,
   }, `من ${since}`);
 }
 

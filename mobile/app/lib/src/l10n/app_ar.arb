@@ -3697,5 +3697,14 @@
   "whatsappConsentsSaved": "اتحفظت موافقات واتساب.",
   "whatsappLoadFailed": "مش قادرين نجيب حالة واتساب دلوقتي.",
   "whatsappOpenFailed": "ما عرفناش نفتح واتساب. انسخ الكود وابعته بنفسك.",
-  "whatsappCheckStatus": "حدّث الحالة"
+  "whatsappCheckStatus": "حدّث الحالة",
+  "walletsUpdateNow": "حدّث دلوقتي",
+  "walletStaleTag": "رصيد قديم",
+  "walletQuickUpdateTitle": "حدّث أرصدتك",
+  "walletQuickUpdateSubtitle": "اكتب الرصيد اللي معاك دلوقتي في كل حساب، أو أكّده لو لسه زي ما هو.",
+  "walletQuickUpdateConfirm": "تأكيد وحفظ",
+  "walletQuickUpdateDone": "اتحدثت الأرصدة.",
+  "walletQuickUpdateOpenAll": "افتح كل المحافظ",
+  "walletQuickUpdateBalanceLabel": "الرصيد دلوقتي",
+  "walletDetailStaleNotice": "الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح."
 }

@@ -96,7 +96,7 @@
         "api/services/agent/channels/chat.ts": "bbf828c20c3b",
         "api/services/agent/channels/whatsapp.ts": "dc5aed32d998",
         "api/services/agent/guard.ts": "e383ebcd79e0",
-        "api/services/agent/instructions.ts": "cf6ae3f03c5a",
+        "api/services/agent/instructions.ts": "91bbe6c3447b",
         "api/services/agent/model.ts": "a61126153443",
         "api/services/agent/turn.ts": "f0fad7b02bc1",
         "api/services/agent/types.ts": "c06d0d8ddbba",
@@ -142,9 +142,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-17 21204163",
-      "arabic": "5f35467f69f9",
-      "arabicChecked": "2026-12-17 21204163"
+      "checked": "2026-12-17 07a4c01a",
+      "arabic": "b1a5d4a8e4c1",
+      "arabicChecked": "2026-12-17 07a4c01a"
     },
     "ai-platform": {
       "files": {
@@ -430,9 +430,9 @@
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
         "api/profile-router.ts#rest-of-file": "14d86f519228",
         "api/services/budget-status.ts": "9061fa8b2aee",
-        "api/services/coach/cashflows.ts": "2521d82e6005",
+        "api/services/coach/cashflows.ts": "4e50570f9a28",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
-        "api/services/coach/commitments.ts": "d348883d614e",
+        "api/services/coach/commitments.ts": "9dd8390d95ad",
         "api/services/coach/matcher.ts": "08c58be12e17",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/recording-narration.ts": "21924f74becb",
@@ -473,9 +473,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-17 21204163",
-      "arabic": "56d43185544a",
-      "arabicChecked": "2026-12-17 21204163"
+      "checked": "2026-12-17 07a4c01a",
+      "arabic": "c2ce3ad1442a",
+      "arabicChecked": "2026-12-17 07a4c01a"
     },
     "notifications": {
       "files": {
@@ -603,20 +603,20 @@
         "api/services/voice/brain/facts.ts": "4c2f6d44d379",
         "api/services/voice/brain/honorific.ts": "451551920217",
         "api/services/voice/brain/index.ts": "0c55ce975c48",
-        "api/services/voice/brain/instructions.ts": "3b0b9432d778",
+        "api/services/voice/brain/instructions.ts": "e64923f5e182",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
-        "api/services/voice/brain/snapshot.ts": "9f9b02445f94",
+        "api/services/voice/brain/snapshot.ts": "4b34da0bcfec",
         "api/services/voice/brain/spoken.ts": "36dd823360f0",
         "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "db70dd0c5f91",
         "api/services/voice/brain/tools/app-actions.ts": "d4c3c3dff843",
         "api/services/voice/brain/tools/app-help.ts": "cff6a3ac0b6c",
         "api/services/voice/brain/tools/calculate.ts": "9ad909e4e62f",
-        "api/services/voice/brain/tools/coach.ts": "9253573a2a1e",
+        "api/services/voice/brain/tools/coach.ts": "8a10c1dea460",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
-        "api/services/voice/brain/tools/money-query.ts": "334f1ed02ee9",
+        "api/services/voice/brain/tools/money-query.ts": "49d1da03a321",
         "api/services/voice/brain/tools/record.ts": "84f303d72ea6",
         "api/services/voice/brain/tools/reports.ts": "27c2c488d8df",
         "api/services/voice/brain/tools/types.ts": "4029dfd954d4",
@@ -634,14 +634,14 @@
         "api/services/voice/gateway/socket.ts": "e188e9ef9e9b",
         "api/services/voice/gateway/start-call.ts": "c6cf1a64076b",
         "api/services/voice/gateway/store.ts": "3975cbe57ad5",
-        "api/services/voice/post-call.ts": "a01b40b92342",
+        "api/services/voice/post-call.ts": "dcaccdb6a7d1",
         "api/services/voice/text-model.ts": "24e5c7ff2046",
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-17 21204163",
-      "arabic": "08b10dcb2ae2",
-      "arabicChecked": "2026-12-17 21204163"
+      "checked": "2026-12-17 07a4c01a",
+      "arabic": "d2590b3b85f2",
+      "arabicChecked": "2026-12-17 07a4c01a"
     },
     "web-app": {
       "files": {

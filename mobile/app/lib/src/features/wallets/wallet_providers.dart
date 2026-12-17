@@ -259,11 +259,15 @@ final walletDetailProvider = FutureProvider.family<WalletDetail?, int>((
 });
 
 /// A balance moves with what a person does and only a bank message or the person updates it (see the wallets system
-/// page), so after a week it may no longer be true: these are the wallets to ask about.
+/// page), so after a week it may no longer be true: these are the cash/bank wallets with a known balance to ask about.
+/// Credit cards and message-created accounts without a balance yet are excluded from the available-cash check.
 List<Wallet> staleWallets(List<Wallet> wallets, DateTime now) => [
   for (final wallet in wallets)
-    if (wallet.balanceObservedAt == null ||
-        now.difference(wallet.balanceObservedAt!) > const Duration(days: 7))
+    if (wallet.cashBalanceIncluded &&
+        wallet.balanceKnown &&
+        (wallet.balanceObservedAt == null ||
+            now.difference(wallet.balanceObservedAt!) >
+                const Duration(days: 7)))
       wallet,
 ];
 

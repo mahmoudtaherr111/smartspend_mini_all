@@ -7,6 +7,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../ledger/ledger_providers.dart';
+import 'quick_balance_sheet.dart';
 import 'wallet_detail_screen.dart';
 import 'wallet_form.dart';
 import 'wallet_models.dart';
@@ -67,6 +68,8 @@ class WalletsScreen extends ConsumerWidget {
                       ],
                     );
                   }
+                  final stale = staleWallets(list, clock.now());
+                  final staleIds = {for (final wallet in stale) wallet.id};
                   return WalletsScrolling(
                     children: [
                       StaggeredReveal(
@@ -84,12 +87,25 @@ class WalletsScreen extends ConsumerWidget {
                             story: l10n.walletsTotalStory,
                             wash: true,
                           ),
-                          if (staleWallets(list, clock.now()).isNotEmpty)
+                          if (stale.isNotEmpty)
                             InlineMessage(
-                              l10n.walletsStale(
-                                '${staleWallets(list, clock.now()).length}',
-                              ),
+                              l10n.walletsStale('${stale.length}'),
                               tone: MessageTone.warning,
+                              action: TextButton(
+                                onPressed: () async {
+                                  if (await showQuickBalanceUpdateSheet(
+                                        context,
+                                        wallets: stale,
+                                      ) &&
+                                      context.mounted) {
+                                    showSmartSpendNotice(
+                                      context,
+                                      l10n.walletQuickUpdateDone,
+                                    );
+                                  }
+                                },
+                                child: Text(l10n.walletsUpdateNow),
+                              ),
                             ),
                           if (list.any(
                             (wallet) =>
@@ -130,7 +146,10 @@ class WalletsScreen extends ConsumerWidget {
                                 title: title,
                                 children: [
                                   for (final wallet in group)
-                                    _WalletRow(wallet: wallet),
+                                    _WalletRow(
+                                      wallet: wallet,
+                                      isStale: staleIds.contains(wallet.id),
+                                    ),
                                 ],
                               ),
                           GroupedSection(
@@ -181,9 +200,10 @@ class WalletsScreen extends ConsumerWidget {
 }
 
 class _WalletRow extends StatelessWidget {
-  const _WalletRow({required this.wallet});
+  const _WalletRow({required this.wallet, this.isStale = false});
 
   final Wallet wallet;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +213,7 @@ class _WalletRow extends StatelessWidget {
     final credit = wallet.isCredit && wallet.creditPosition;
     final details = [
       if (wallet.fromMessages == WalletFromMessages.unseen) l10n.walletsNewTag,
+      if (isStale) l10n.walletStaleTag,
       accountKindName(l10n, wallet),
       if (wallet.lastFour != null)
         l10n.walletsLastFour(ltrIsolate(wallet.lastFour!)),

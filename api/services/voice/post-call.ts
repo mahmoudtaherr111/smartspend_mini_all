@@ -83,13 +83,14 @@ assistant should remember for the next call. Answer with JSON only:
   ("بيحوش لعربية على سنة"), agreements ("اتفقنا يقلل الأكل برّه لحد 1500 في الشهر"), preferences
   ("بيحب الكلام المختصر"), stable facts ("بيقبض يوم 25", "بيدفع إيجار 4000"), offers they declined
   ("مش عايز ميزانية للأكل دلوقتي", type refusal, so it is not pushed again soon) and things to pick up next time
-  ("هيشوف قيمة القسط ويقولها", type followup). One short sentence each, in Egyptian Arabic, about the user in the
+  ("هيشوف قيمة القسط ويقولها", "ذكر قسط 33,000 الشهر الجاي — لسه ماتسجلش في التزاماته", type followup). One short sentence each, in Egyptian Arabic, about the user in the
   third person.
 - slot: what the fact is about, only from this list, or null: ${SLOT_NAMES.join(", ")}. <topic> is a short English
   snake_case word, the same every time for the same thing (goal:phone, refusal:food_budget, followup:installment_amount).
   A fact whose slot matches an EXISTING memory is its new value: use the same slot and put the old id in "replaces".
 - Never keep: age, gender, health, religion, politics, family matters, or any judgment of the person's character or
-  state of mind; a single expense that was recorded, or a budget or goal the app saved (the app has them).
+  state of mind; a single expense that was recorded, or a budget, goal or commitment the app saved (the app has them).
+  If an installment, bill or debt was mentioned but NOT saved as a commitment, keep it as type followup clearly marked unrecorded (or type refusal if they declined saving it).
 - EXISTING lists what is already remembered, with ids, slots and the day it was said. Do not repeat what did not change.
 - closes: ids of EXISTING followup memories this call settled.
 - FORGOTTEN lists what the user asked to forget. Keep nothing about it, in the facts or the summary, however it was

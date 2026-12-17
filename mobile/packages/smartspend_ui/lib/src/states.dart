@@ -77,7 +77,15 @@ class InlineMessage extends StatelessWidget {
             ),
             if (action != null) ...[
               const SizedBox(width: SmartSpendSpacing.sm),
-              action,
+              // Keep action labels in the main foreground colour so buttons read at 4.5:1 on tinted banners in both themes.
+              TextButtonTheme(
+                data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.foreground,
+                  ),
+                ),
+                child: action,
+              ),
             ],
           ],
         ),

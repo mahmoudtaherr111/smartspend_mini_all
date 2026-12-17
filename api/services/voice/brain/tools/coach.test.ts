@@ -102,6 +102,13 @@ describe("the coach's follow-up reads", () => {
     expect(labels).toContainEqual(["دخل متوقع مش مؤكد", 3_000]);
     const coverage = String(result.response.coverage);
     for (const said of ["مدرسة", "إيجار (2026-09-01)", "كهربا", "مش معروف اتسجل امتى", "من يوم 2026-09-01", "«لو وصل»"]) expect(coverage).toContain(said);
+    // The UI card carries clean Arabic lines for the user — never model instructions or raw ISO dates.
+    const cardCoverage = String((result.card as { coverage?: string } | undefined)?.coverage ?? "");
+    expect(cardCoverage).toContain("آخر تحديث لرصيد محفظة كان يوم 1 سبتمبر.");
+    expect(cardCoverage).toContain("مش محسوبة لأن ميعادها مش محدد: كهربا.");
+    expect(cardCoverage).toContain("الدخل المتوقع مش داخل في رقم المتاح.");
+    expect(cardCoverage).not.toContain("«لو وصل»");
+    expect(cardCoverage).not.toContain("2026-09-01");
   });
 
   it("measures a spending step from the day it was agreed, and says days with nothing recorded are not proof", async () => {
@@ -112,6 +119,9 @@ describe("the coach's follow-up reads", () => {
     expect(facts.map((fact) => ctx.ledger.byRef(fact.ref)?.unit)).toEqual(["EGP/day", "EGP/day"]);
     expect(result.response).toMatchObject({ days_without_records: 3 });
     expect(String(result.response.coverage)).toContain("ممكن ماتسجلش");
+    const cardCoverage = String((result.card as { coverage?: string } | undefined)?.coverage ?? "");
+    expect(cardCoverage).toContain("3 يوم من بداية الخطة من غير عمليات متسجلة");
+    expect(cardCoverage).not.toContain("اسأل قبل ما تحكم");
   });
 
   it("is refused in the standard call", async () => {

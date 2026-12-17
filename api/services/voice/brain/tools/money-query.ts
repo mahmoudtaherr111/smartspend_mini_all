@@ -247,6 +247,8 @@ interface Built {
   }>;
   extra?: Record<string, unknown>;
   coverage?: string;
+  /** User-facing note shown on the UI card when `coverage` carries model-only instructions; null hides it on the card. */
+  cardCoverage?: string | null;
   title: string;
 }
 
@@ -342,6 +344,10 @@ function outcome(
       ...(fact.meta ?? {}),
     };
   });
+  const cardCoverage =
+    built.cardCoverage !== undefined
+      ? (built.cardCoverage ?? undefined)
+      : built.coverage;
   const card: VoiceFactCard | undefined =
     mode === "analyst"
       ? undefined
@@ -354,7 +360,7 @@ function outcome(
             .filter((fact) => !fact.unit || fact.unit === "EGP" || fact.unit === "EGP/day" || fact.unit === "EGP/month")
             .slice(0, 8)
             .map((fact) => ({ label: fact.label, value: fact.value, unit: fact.unit ?? "EGP" })),
-          coverage: built.coverage,
+          coverage: cardCoverage,
         };
   return {
     response: {
@@ -683,7 +689,8 @@ async function answer(
     const slice = wallets.wallets.slice(0, limit);
     const hasBankSource = slice.some((w) => w.source === "bank_message");
     const hasManualOrUnknown = slice.some((w) => w.source !== "bank_message");
-    const hasOld = slice.some((w) => w.observedDay && w.observedDay < shiftKey(today, -3));
+    const staleCutoff = shiftKey(today, -7);
+    const hasOld = slice.some((w) => w.observedDay && w.observedDay < staleCutoff);
     const hasUnknownAge = slice.some((w) => !w.observedDay);
     const balanceCoverage =
       wallets.walletCount === 0
@@ -698,6 +705,16 @@ async function answer(
             ]
               .filter(Boolean)
               .join(" ");
+    const balanceCardCoverage =
+      wallets.walletCount === 0
+        ? "مفيش محافظ متسجلة لسه."
+        : hasBankSource && !hasManualOrUnknown
+          ? hasOld
+            ? "الأرصدة من رسايل البنك ومتحركة بالعمليات، وفيه رصيد قديم محتاج مراجعة."
+            : "الأرصدة من رسايل البنك ومتحركة بالعمليات المسجلة."
+          : hasOld || hasUnknownAge
+            ? "الرصيد مبني على آخر رصيد اتسجل والعمليات اللي بعده، وفيه رصيد قديم محتاج تحديث."
+            : "الرصيد مبني على آخر رصيد اتسجل والعمليات اللي بعده.";
     return outcome(
       {
         title: "أرصدة المحافظ",
@@ -714,11 +731,12 @@ async function answer(
               ...(wallet.source ? { source: wallet.source } : {}),
               ...(wallet.creditMeaning ? { credit: wallet.creditMeaning } : {}),
               entered: wallet.observedDay ?? "مش معروف امتى",
-              ...(wallet.observedDay && wallet.observedDay < shiftKey(today, -3) ? { old: true } : {}),
+              ...(wallet.observedDay && wallet.observedDay < staleCutoff ? { old: true } : {}),
             },
           })),
         ],
         coverage: balanceCoverage,
+        cardCoverage: balanceCardCoverage,
       },
       ctx,
       "دلوقتي",
@@ -967,6 +985,7 @@ async function answer(
           date: tx.date,
         },
         coverage: "لو التصنيف مش مظبوط، ممكن نغيره (change_draft recategorize بالـexpense_id ده).",
+        cardCoverage: "تقدر تطلب تغيير التصنيف لو مش مظبوط.",
       },
       ctx,
       label,
@@ -1141,6 +1160,11 @@ async function answer(
           : plans.every((plan) => plan.countedBy === "linked")
             ? "محسوبة من الدفعات المربوطة بمواعيد القسط."
             : "الخطط اللي فيها counted=ambiguous مش معروف دفعاتها تخص أنهي خطة؛ متقولش مبلغ نهائي للباقي. غير كده الدفعات غير المربوطة تقدير من مجموع المصاريف المطابقة.",
+        cardCoverage: !plans.length
+          ? "مفيش خطط أقساط متسجلة في التطبيق."
+          : plans.every((plan) => plan.countedBy === "linked")
+            ? "محسوبة من الدفعات المربوطة بمواعيد القسط."
+            : "بعض الدفعات مش مربوطة بخطة معينة، فالباقي تقديري.",
       },
       ctx,
       "لحد النهارده",
@@ -1424,6 +1448,14 @@ async function answer(
               : loan
                 ? "السلفة مش دخل ولا مصروف: قولها كسلف (مين عليه لمين)، والدخل والمصروف بفترتهم."
                 : undefined,
+        cardCoverage:
+          !total && !loan
+            ? `مفيش حد متسجل باسم «${person}».`
+            : facts.length === 0
+              ? `مفيش فلوس متسجلة مع ${total?.name ?? person} في ${label}.`
+              : loan
+                ? "السلف منفصلة عن الدخل والمصروف."
+                : null,
       },
       ctx,
       label,
@@ -1542,6 +1574,11 @@ async function answer(
           : count === 0
             ? `مفيش ${income ? "دخل" : "مصروف"} متسجل مربوط بـ${total.name} في ${label}.`
             : undefined,
+        cardCoverage: !total
+          ? `مفيش حد متسجل باسم «${person}».`
+          : count === 0
+            ? `مفيش ${income ? "دخل" : "مصروف"} متسجل مربوط بـ${total.name} في ${label}.`
+            : null,
       },
       ctx,
       label,

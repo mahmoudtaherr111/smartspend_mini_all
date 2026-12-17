@@ -13,6 +13,7 @@ import '../commitments/commitment_models.dart';
 import '../commitments/commitments_screen.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
+import '../wallets/quick_balance_sheet.dart';
 import '../wallets/wallet_providers.dart';
 import '../wallets/wallets_screen.dart';
 import 'calendar_grid.dart';
@@ -62,6 +63,7 @@ class CalendarScreen extends ConsumerWidget {
       ref.invalidate(commitmentsMonthProvider);
       ref.invalidate(calendarMonthStatsProvider);
       ref.invalidate(salaryDayProvider);
+      ref.invalidate(walletsProvider);
       await Future.wait([
         ref.read(coachOverviewProvider.future),
         ref.read(calendarMonthStatsProvider.future),
@@ -356,21 +358,36 @@ class _HeroPaydayPlan extends StatelessWidget {
               pos.undatedItems.isNotEmpty)
             const SizedBox(height: SmartSpendSpacing.xs),
 
-          // A plan on an old balance says so and offers the fix.
+          // A plan on an old balance says so and offers a one-tap quick update sheet right on the calendar.
           Consumer(
             builder: (context, ref, _) {
               final wallets = ref.watch(walletsProvider).value ?? const [];
-              if (staleWallets(wallets, clock.now()).isEmpty) {
+              final stale = staleWallets(wallets, clock.now());
+              if (stale.isEmpty) {
                 return const SizedBox.shrink();
               }
+              final l10n = AppLocalizations.of(context);
               return Padding(
                 padding: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
                 child: InlineMessage(
-                  AppLocalizations.of(context).calOldBalances,
+                  l10n.calOldBalances,
                   tone: MessageTone.warning,
                   action: TextButton(
-                    onPressed: () => context.push(WalletsScreen.path),
-                    child: Text(AppLocalizations.of(context).calUpdateBalances),
+                    onPressed: () async {
+                      if (await showQuickBalanceUpdateSheet(
+                            context,
+                            wallets: stale,
+                            onOpenAllWallets: () =>
+                                context.push(WalletsScreen.path),
+                          ) &&
+                          context.mounted) {
+                        showSmartSpendNotice(
+                          context,
+                          l10n.walletQuickUpdateDone,
+                        );
+                      }
+                    },
+                    child: Text(l10n.calUpdateBalances),
                   ),
                 ),
               );

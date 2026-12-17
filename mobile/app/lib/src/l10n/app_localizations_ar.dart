@@ -7001,4 +7001,33 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get whatsappCheckStatus => 'حدّث الحالة';
+
+  @override
+  String get walletsUpdateNow => 'حدّث دلوقتي';
+
+  @override
+  String get walletStaleTag => 'رصيد قديم';
+
+  @override
+  String get walletQuickUpdateTitle => 'حدّث أرصدتك';
+
+  @override
+  String get walletQuickUpdateSubtitle =>
+      'اكتب الرصيد اللي معاك دلوقتي في كل حساب، أو أكّده لو لسه زي ما هو.';
+
+  @override
+  String get walletQuickUpdateConfirm => 'تأكيد وحفظ';
+
+  @override
+  String get walletQuickUpdateDone => 'اتحدثت الأرصدة.';
+
+  @override
+  String get walletQuickUpdateOpenAll => 'افتح كل المحافظ';
+
+  @override
+  String get walletQuickUpdateBalanceLabel => 'الرصيد دلوقتي';
+
+  @override
+  String get walletDetailStaleNotice =>
+      'الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح.';
 }

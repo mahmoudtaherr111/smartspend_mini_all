@@ -33,9 +33,12 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   retried `clientTurnId` returns the stored answer (Redis, a day); one turn or draft/undo action (`actOnDraft`,
   `undoReceipt`) runs at a time per user (`takeTurnLock` / `stateClaim` lock, waited for up to 20 seconds).
 - **The turn** (`api/services/agent/turn.ts#runAgentTurn`): the user's facts from the compact text-mode snapshot
-  (`loadCallSnapshot` with `mode: "text"`, skipping `lastAskedAt` and memory `touch`), reused from
+  (`loadCallSnapshot` with `mode: "text"`, skipping `lastAskedAt` and memory `touch`), listing recorded commitments
+  from «التزاماتي» apart from recalled memory notes so the assistant never presents a remembered installment or debt as
+  a registered commitment and offers `commitment_add` instead, reused from
   `metadata.agentState.cachedSnapshot` whenever `financeCacheGen` and the Cairo day (`businessDateKey`) are unchanged
-  so multi-turn `[fN]` refs stay byte-identical and provider prompt caching hits (invalidated immediately on writes),
+  so multi-turn `[fN]` refs stay byte-identical and provider prompt caching hits (invalidated immediately on writes,
+  including commitment changes),
   the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
   (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed;
   prompt caching on every provider, cached tokens priced) over `AGENT_TOOLS` (the call's tools without voice-only

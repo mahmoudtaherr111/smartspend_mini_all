@@ -227,7 +227,8 @@ For duplicate names the tool returns owned contact choices with their relationsh
 identify one before preparing a draft. An unknown person's name is retained in the commitment title.
 - **Due dates** (`api/services/coach/schedule.ts#dueDays`, pure, Cairo day keys): a monthly 31st falls on a short
   month's last day and comes back to the 31st; a yearly 29 February is the 28th in other years; no start day means no
-  dated occurrence.
+  dated occurrence. Creating, updating, or changing the status of a commitment bumps the user's finance cache generation
+  (`invalidateFinanceUserCache`) so the AI Center snapshot sees updated «التزاماتي» immediately.
 - **Paid or not** (`occurrences`): `cashflow_settlements` links a payment to one due date, `linked` to a ledger row or
   `declared` when the user says it was paid off the records. `settle` checks, in one transaction with row locks, that
   the schedule and the expense are the user's (same id and type), that the day is one of the schedule's due dates,

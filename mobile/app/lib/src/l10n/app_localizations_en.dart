@@ -7063,4 +7063,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get whatsappCheckStatus => 'Refresh status';
+
+  @override
+  String get walletsUpdateNow => 'Update now';
+
+  @override
+  String get walletStaleTag => 'Old balance';
+
+  @override
+  String get walletQuickUpdateTitle => 'Update your balances';
+
+  @override
+  String get walletQuickUpdateSubtitle =>
+      'Enter what is in each account now, or confirm it if it has not changed.';
+
+  @override
+  String get walletQuickUpdateConfirm => 'Confirm and save';
+
+  @override
+  String get walletQuickUpdateDone => 'Balances updated.';
+
+  @override
+  String get walletQuickUpdateOpenAll => 'Open all wallets';
+
+  @override
+  String get walletQuickUpdateBalanceLabel => 'Current balance';
+
+  @override
+  String get walletDetailStaleNotice =>
+      'This balance has not been updated for over a week. Confirm or edit it to keep your numbers right.';
 }

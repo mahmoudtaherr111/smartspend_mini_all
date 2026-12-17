@@ -281,6 +281,10 @@ describe("money_query", () => {
     });
     expect(result.response).not.toHaveProperty("entered");
     expect(String(result.response.coverage)).toContain("متحرك باللي اتسجل على المحفظة");
+    const cardCoverage = String((result.card as { coverage?: string } | undefined)?.coverage ?? "");
+    expect(cardCoverage).not.toContain("source=bank_message");
+    expect(cardCoverage).not.toContain("(old)");
+    expect(cardCoverage).not.toContain("وضّح ده واسأل");
   });
 
   it("compares a named category with itself, not the whole ledger", async () => {
@@ -472,6 +476,7 @@ describe("instructions", () => {
     // The voice is written in Egyptian, with the words it never uses.
     expect(instruction).toContain("كلي آذان صاغية");
     expect(instruction).toContain("Never announce what you are about to do");
+    expect(instruction).toContain("من ذاكرة كلام سابق");
   });
 
   it("use the profile's title, never an invented one", () => {

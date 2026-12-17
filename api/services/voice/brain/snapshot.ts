@@ -19,8 +19,8 @@ import { honorificFor } from "./honorific";
 import { lastAskedAt, nextCallQuestion, questionLine } from "./profile-questions";
 import type { AdaptiveQuestion } from "../../adaptive-question-engine";
 import { spellDays, spellRelativeDay } from "./spoken";
-import { upcoming } from "../../coach/cashflows";
-import { addDays } from "../../coach/schedule";
+import { listCashflows, listSettlements } from "../../coach/cashflows";
+import { addDays, occurrences } from "../../coach/schedule";
 import { extractSpokenNumbers } from "./validator";
 
 export interface CallSnapshot {
@@ -95,7 +95,7 @@ export async function loadCallSnapshot(
   const todayKey = businessDateKey(now);
   const cycleInput = { period: "salary_cycle" as const };
   const before = comparableBefore(cycleInput, ctx);
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, dueSoon, top, earlier] = await Promise.all([
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -106,13 +106,19 @@ export async function loadCallSnapshot(
     capture(() => getProactiveInsights({ ...base, limit: 3 })),
     // Chat and WhatsApp do not run the voice call's onboarding question flow.
     textMode ? Promise.resolve(null) : capture(() => lastAskedAt(identity.userId, identity.userType)),
-    // What they must pay in the coming week: the most useful thing to raise when the call opens.
-    capture(() => upcoming(base, todayKey, addDays(todayKey, 7), todayKey)),
+    // Recorded commitments: tells the assistant what is actually in «التزاماتي» (versus unrecorded notes in memory)
+    // and powers the upcoming-week due item without querying `scheduled_cashflows` twice.
+    capture(() => listCashflows(base)),
+    capture(() => listSettlements(base, todayKey, addDays(todayKey, 7))),
     // The questions nearly every money call asks (where it went, more than before?) answered here, each saves the
     // model a tool call and so a whole response that re-reads the context.
     capture(() => getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 3 })),
     capture(() => getFinanceSummary(ctx, before.input)),
   ]);
+  const dueSoon =
+    cashflows && dueSettlements
+      ? occurrences(cashflows, dueSettlements, todayKey, addDays(todayKey, 7), todayKey)
+      : null;
 
   const weekday = WEEKDAYS[new Date(`${todayKey}T12:00:00Z`).getUTCDay()];
   const title = honorificFor(profile?.basicInfo?.profession as string | undefined);
@@ -187,6 +193,19 @@ export async function loadCallSnapshot(
   } else if (!lastDay) {
     lines.push("لسه مفيش ولا مصروف متسجل.");
   }
+  if (cashflows) {
+    const activeOut = cashflows.filter((item) => item.status === "active" && item.direction === "out" && !item.parentId);
+    if (activeOut.length) {
+      const names = activeOut
+        .slice(0, 6)
+        .map((item) => (item.startDay ? item.title : `${item.title} (من غير ميعاد)`))
+        .join("، ");
+      const more = activeOut.length > 6 ? ` و${activeOut.length - 6} غيرهم` : "";
+      lines.push(`الالتزامات المتسجلة في التطبيق (التزاماتي): ${names}${more}.`);
+    } else {
+      lines.push("مفيش التزامات متسجلة في التطبيق (التزاماتي) لحد دلوقتي.");
+    }
+  }
   const due = (dueSoon ?? [])
     .filter((item) => item.direction === "out" && item.status !== "paid" && item.status !== "skipped")
     .sort((a, b) => a.dueDay.localeCompare(b.dueDay))[0];
@@ -201,6 +220,7 @@ export async function loadCallSnapshot(
     lines.push(`ملاحظة تستاهل تتقال لو جت مناسبة: ${insight.title}.`);
   }
   if (memory?.length) {
+    lines.push("--- من ذاكرة كلام سابق (ملاحظات بس — مش متسجلة في التزامات التطبيق ولا في حساباته): ---");
     for (const line of memory) {
       lines.push(line);
       // What the user told us before may be said back ("بتحوش خمس آلاف كل شهر"); it is theirs, not a wrong number.

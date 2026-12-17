@@ -133,24 +133,33 @@ class CallCardView extends StatelessWidget {
         const SizedBox(height: SmartSpendSpacing.xs),
         for (final item in card.items)
           _row(context, item.label, _figure(context, item.value, item.unit)),
-        if (card.coverage != null) ...[
-          const SizedBox(height: SmartSpendSpacing.xs),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline, size: 16, color: colors.mutedForeground),
-              const SizedBox(width: SmartSpendSpacing.xs),
-              Expanded(
-                child: Text(
-                  card.coverage!,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.mutedForeground,
+        if (card.coverage != null)
+          for (final note
+              in card.coverage!
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .where((line) => line.isNotEmpty)) ...[
+            const SizedBox(height: SmartSpendSpacing.xs),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: colors.mutedForeground,
+                ),
+                const SizedBox(width: SmartSpendSpacing.xs),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
       ],
     );
   }

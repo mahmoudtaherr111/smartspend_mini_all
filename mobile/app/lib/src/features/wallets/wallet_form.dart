@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../calendar/calendar_providers.dart';
 import 'message_source.dart';
 import 'wallet_models.dart';
 import 'wallet_providers.dart';
@@ -309,11 +311,12 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
         );
       } else {
         final sourceChanged = source != _initialSource;
+        final isStale = staleWallets([wallet], clock.now()).isNotEmpty;
         await repository.update(
           wallet.id,
           name: name,
           lastFour: _hasMessages ? lastFour : '',
-          balance: _credit || balanceText == _initialBalance
+          balance: _credit || (balanceText == _initialBalance && !isStale)
               ? null
               : amount(balanceText),
           // An account takes the look of the bank it is now tied to; untied, it keeps the one it had.
@@ -337,6 +340,7 @@ class _WalletFormState extends ConsumerState<_WalletForm> {
       }
       unawaited(SmartSpendHaptics.success());
       ref.invalidate(walletsProvider);
+      ref.invalidate(coachOverviewProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);

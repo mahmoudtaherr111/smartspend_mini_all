@@ -31,6 +31,7 @@ import { CATEGORIES } from "../../../contracts/categories";
 import { planNumber } from "../../../contracts/plan-features";
 import { createLogger } from "../../lib/log";
 import { db } from "../../queries/connection";
+import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import {
   afterLedgerWrite, bumpStreakInTx, insertLedgerEntriesInTx, isDuplicateEntryError, ledgerEntriesByRequestId,
   updateLedgerEntry,
@@ -259,7 +260,7 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
   };
   const positive = (value: number | null | undefined) => value != null && value > 0;
   const key = input.clientRequestId ?? null;
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     let id: number;
     switch (input.shape) {
       case "fixed": {
@@ -356,6 +357,8 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
     }
     return { id, payoutId: null };
   });
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+  return created;
 }
 
 /** What was repaid of a debt before it was added: declared over its first dates (its one undated "date" when flexible). */
@@ -400,6 +403,7 @@ async function ownedRow(user: CoachUser, id: number) {
 export async function setCommitmentStatus(user: CoachUser, id: number, status: "active" | "paused" | "ended"): Promise<void> {
   await ownedRow(user, id);
   await db.update(scheduledCashflows).set({ status }).where(and(own(user), or(eq(scheduledCashflows.id, id), eq(scheduledCashflows.parentId, id))));
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
 
 /** One date changed by the user: skip it, move it, another amount this time; null clears the change. */
