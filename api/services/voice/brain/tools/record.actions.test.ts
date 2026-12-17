@@ -59,6 +59,10 @@ describe("an action drafted in a call", () => {
     const drafted = await changeDraftCoachTool.run({ action: "budget_create", fields: { category: "أكل", monthlyLimit: 2000 } }, ctx);
     expect(drafted.response).toMatchObject({ ok: true });
     expect(runtime.created).toBe(0);
+    // The read-back names the draft's own amount by ref: «خليها 3000» was read back as another figure (2026-12-17).
+    const amountRef = String(drafted.response.amount_ref);
+    expect(ctx.ledger.byRef(amountRef)).toMatchObject({ value: 2000, source: "draft" });
+    expect(String(drafted.response.say)).toContain(`{{${amountRef}}}`);
 
     ctx.drafts.heardAssistant();
     clock.now += 1_000;

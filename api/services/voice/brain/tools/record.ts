@@ -795,12 +795,28 @@ async function changeDraft(
     payload: { actionName, payload, actionId },
     edits: actionName.endsWith(".update"),
   });
+  // The draft's amount as a fact of its own, so the read-back names the figure the draft holds: «خليها 3000» was read
+  // back as 18,000, a figure of the month picture (2026-12-17).
+  const draftAmount = [
+    (payload as { monthlyLimit?: unknown }).monthlyLimit,
+    (payload as { targetAmount?: unknown }).targetAmount,
+    (payload as { amount?: unknown }).amount,
+    (payload as { balance?: unknown }).balance,
+  ]
+    .map((value) => num(value))
+    .find((value): value is number => value !== undefined && value > 0);
+  ctx.ledger.nextBatch();
+  const amountFact =
+    draftAmount !== undefined ? ctx.ledger.add({ id: `${draft.id}_amount`, label: "مبلغ المسودة", value: draftAmount, source: "draft", exact: true }) : null;
   return {
     response: {
       ok: true,
       draft_id: draft.id,
       summary,
-      say: "لسه ماتعملش. اعرض الملخص بجملة واسأل سؤال تأكيد واحد.",
+      ...(amountFact ? { amount_ref: amountFact.ref } : {}),
+      say: amountFact
+        ? `لسه ماتعملش. اعرض الملخص بجملة فيها المبلغ بالـref ده بالظبط {{${amountFact.ref}}} (مش أي رقم تاني) واسأل سؤال تأكيد واحد.`
+        : "لسه ماتعملش. اعرض الملخص بجملة واسأل سؤال تأكيد واحد.",
     },
     card: ctx.drafts.card(draft),
   };
