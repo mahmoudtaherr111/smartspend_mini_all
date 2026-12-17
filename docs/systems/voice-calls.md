@@ -472,9 +472,16 @@ The market tab («السوق») is decision 0072's.
 ## The same tools in text channels
 The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
 set to `chat` or `whatsapp`. There, `record_draft` saves at once when the reader decides `auto_save` and answers
-`saved` with each item's fact ref (the call still reads every draft back); its read-back names figures by ref; `memory`
-marks what it keeps with the channel as its source; and the agent's `DraftBook` waits 30 minutes for a typed yes
-(the call's two minutes stay the default of its constructor).
+`saved` with each item's fact ref (the call still reads every draft back), unless a line repeats one the same
+conversation saved in the last 30 minutes (`repeatsOfSaved` in `api/services/voice/brain/tools/record.ts`: same line,
+same amount): then nothing is saved, the draft waits for a yes and the answer lists `repeats_saved` and tells the model
+a correction is `amend_receipt` and a question is answered, not recorded (in the chat a correction typed as the whole
+sentence again, and a question taken for a recording, had saved every line two and three times). Its read-back names
+figures by ref; `memory` marks what it keeps with the channel as its source; and the agent's `DraftBook` waits 30
+minutes for a typed yes (the call's two minutes stay the default of its constructor). `saveExpenses` answers the ids in
+the order of the items, so a receipt's line N is its entry N, and `updateExpense` corrects one entry's amount or day
+through `expense.update` for the agent's `amend_receipt` ([AI Center](ai-center.md)); `ToolContext#amended` carries
+what a correction changed back to the turn.
 
 ## Where to change what
 | To change | Edit | Check with |

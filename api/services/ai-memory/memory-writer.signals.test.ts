@@ -46,4 +46,25 @@ describe("AI memory writer semantic signals", () => {
 
     expect(memories).toHaveLength(0);
   });
+
+  it("keeps neither the user's questions and requests nor «بكره» (tomorrow) as a dislike", () => {
+    const memories = extractSemanticMemories([
+      { role: "user", content: "هو أنا لو عاوز اوفر 300 جنيه كل شهر اعمل اي ؟" },
+      { role: "user", content: "عايز اشتري ايفون ب 55 الف، اقدر امتى؟" },
+      { role: "user", content: "خلاص اعملي خطة احوش للموبايل" },
+      { role: "user", content: "لا قصدي نلغي اشتراك كلود بكره" },
+    ]);
+    expect(memories).toHaveLength(0);
+  });
+
+  it("keeps what a question about linking says about the user, not the question", () => {
+    const [memory] = extractSemanticMemories([{ role: "user", content: "هو أنا اقدر اربط الرنامج دا ب sms ولو اقدر ف ازاي" }]);
+    expect(memory.content).toBe("سأل إزاي يربط رسايل البنك (SMS) بالتطبيق.");
+  });
+
+  it("still keeps a statement the user asks it to remember", () => {
+    const memories = extractSemanticMemories([{ role: "user", content: "افتكر اني بحب اشرب قهوة كل يوم الصبح" }]);
+    expect(memories).toHaveLength(1);
+    expect(memories[0].type).toBe("preference");
+  });
 });

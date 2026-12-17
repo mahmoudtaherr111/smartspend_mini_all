@@ -41,16 +41,41 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   including commitment changes),
   the last `agent_history_turns` turns, then at most `agent_max_steps` model steps
   (`api/services/agent/model.ts#agentModelStep`: the admin's `chat` routes, the older chatbot key, Gemini; streamed;
-  prompt caching on every provider, cached tokens priced) over `AGENT_TOOLS` (the call's tools without voice-only
-  `memory:answer` and `analyze:audio_context`, with the guide by topic). Read-only tool batches in one step execute in
-  parallel (`Promise.all`). Each step is written to the AI ledger with the channel and the conversation.
-- **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` and the guard writes the figure
-  with its unit (including grounded `%` facts from `FactLedger`); `noteUserNumbers` extracts both written digits and
-  Egyptian Arabic word/multiplier amounts (`"33 ألف"`, `"33ألف"`, `"خمسمية"`); a sentence with a number it typed is
-  held to its end and dropped unless the ledger, the user's words, a date or a small count backs it.
+  prompt caching on every provider, cached tokens priced; the plan's `chatbot_max_tokens` caps the reply, and Gemini
+  and OpenAI-shaped reasoning routes get `THINKING_ALLOWANCE` (1,024 tokens) on top, because they count thinking in
+  the same limit and a reply that thought ended empty or cut) over `AGENT_TOOLS` (the call's tools without voice-only
+  `memory:answer` and `analyze:audio_context`, with the guide by topic, plus `amend_receipt`). Read-only tool batches in
+  one step execute in parallel (`Promise.all`). A reply cut at its output limit (`MAX_TOKENS`, `length`, `max_tokens`)
+  leaves its unfinished sentence out; an empty reply is asked again once. A conversation stays on the route that
+  answered it (`metadata.agentState.route`), but a turn whose first step finds that route busy (`overloaded`, `quota`,
+  `network`) takes the next one: earlier turns reach the model as plain text, and only within a turn do the model's own
+  parts (thought signatures) tie it to one route. Each step is written to the AI ledger with the channel and the
+  conversation.
+- **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` (also read as `{f12}` or `[f12]`;
+  a figure in braces, `{{500}}`, is shown bare and checked as typed) and the guard writes the figure with its unit,
+  taking in a unit word the model added after it, so «جنيه» is never written twice. Figures read the way people say
+  them (`formatFact`): recorded amounts keep their piasters, a worked-out amount above a hundred and a rate are whole
+  pounds, a percent from ten up has no decimals, months are years and months («حوالي 16 سنة و9 شهور», also for a ratio
+  the model calls months), a figure the model typed is written with its separators («33,000») and a rate's «في اليوم»
+  is said once. `noteUserNumbers` extracts both written digits and Egyptian Arabic word/multiplier amounts
+  (`"33 ألف"`, `"33ألف"`, `"خمسمية"`). A sentence with a number it typed is held to its end and let through only when
+  the ledger, the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
+  first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
+  once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
+  marked as the app's and not to be answered), and the model continues from there, using refs, `calculate`, a read or
+  no figure. A sentence the reader already has is not shown again. After that one repair a failing sentence is dropped;
+  a turn left with no words says it will not give a figure it cannot confirm and asks which period or line is meant.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
-  (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures.
+  (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures. A
+  recording with a line this conversation saved in the last half hour (same line, same amount) is never saved by
+  itself: it waits as a draft and the model is told it may be a correction or a question (`repeats_saved`, in
+  [voice calls](voice-calls.md#the-same-tools-in-text-channels)). A correction of a saved line («لا الأوبر كان 120 مش
+  140») or «امسحها» goes through `amend_receipt` (`api/services/agent/amend-receipt.ts`): the line is found by the ref
+  its save gave, else by the user's word and its old amount, and changed (`expense.update`, an amount the user wrote,
+  or a day) or deleted (`expense.delete`) as the user, only among the entries this conversation saved. The receipt
+  stored in the earlier message follows (`amendedReceipt` in `api/services/agent/channels/chat.ts`) and the turn says
+  the ledger changed.
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
   [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
@@ -107,8 +132,11 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 - **Writing** (`api/services/ai-memory/memory-writer.ts#writeConversationMemory`), after every chat turn and at the
   end of a voice call: a capsule and a running summary per conversation in `ai_conversation_summaries`; up to five
   memories per turn, picked by word rules from the user's messages (preferences such as "بحب", commitments and limits
-  such as "متنفذش غير لما أأكد" or a budget cap, interest in linking a card or bank messages, and an assistant plan the
-  user agreed to) into `ai_memory_items`, deduplicated by content (a voice call adds its own, some with a slot that keeps
+  such as "متنفذش غير لما أأكد" or a budget cap, interest in linking a card or bank messages, kept as a statement
+  such as «سأل إزاي يربط رسايل البنك (SMS) بالتطبيق.», and an assistant plan the user agreed to) into `ai_memory_items`.
+  A question or a request to the assistant is never kept (`isQuestionOrRequest`), and «بكره» is not a preference word
+  (in Egyptian Arabic it is first «بكرة», tomorrow); `scripts/ops/purge-question-memories.ts` removed the ones kept
+  before (dry run by default, `--apply` deletes them with their vectors). Memories are deduplicated by content (a voice call adds its own, some with a slot that keeps
   one current value per subject and an end date for declined offers and follow-ups, `api/services/ai-memory/slots.ts`;
   [after the call](voice-calls.md#after-the-call)); and, unless `ai_memory_embedding_enabled` is
   `false`, a vector of each memory in `ai_memory_embeddings`, written in the background with the model that made it.
@@ -225,7 +253,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 | --- | --- | --- |
 | The agent's words, scope and rules (chat, WhatsApp) | `api/services/agent/instructions.ts` | `api/services/agent/turn.test.ts` |
 | Which models answer, streaming and caching | the console's `chat` routes; `api/services/agent/model.ts` (default `gemini-3.1-flash-lite`, decision 0080) | `api/services/agent/model.test.ts`, `api/qa/agent-eval/run.ts` |
-| How figures are checked and written | `api/services/agent/guard.ts` | `api/services/agent/guard.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` |
+| How figures are checked and written, and the one repair of a held sentence | `api/services/agent/guard.ts`, `repairNote` in `api/services/agent/turn.ts` | `api/services/agent/guard.test.ts`, `api/services/agent/turn.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` |
+| Correcting or deleting what the chat saved | `api/services/agent/amend-receipt.ts`; the repeat check in `api/services/voice/brain/tools/record.ts` | `api/services/agent/amend-receipt.test.ts`, `api/services/voice/brain/tools/record.test.ts` |
 | The chat's limits, budget, lock and replay | `api/services/agent/channels/chat.ts`; settings `agent_max_steps`, `agent_history_turns`, `agent_undo_minutes`, `agent_monthly_budget_egp_<plan>`, `understanding_auto_save` | `api/services/agent/turn.test.ts`, `tests/security/agent-whatsapp-security.test.ts` |
 | How a fact is computed from the ledger | `api/services/finance-semantic-layer/resolvers.ts` and its helpers | `api/services/finance-semantic-layer/` tests |
 | What is remembered and how it is found | `api/services/ai-memory/memory-writer.ts`, `api/services/ai-memory/memory-retriever.ts` | `api/services/ai-memory/` tests |
@@ -246,7 +275,7 @@ database.
 
 ## Tests
 The agent & golden sets: `api/services/agent/turn.test.ts`, `api/services/agent/model.test.ts`,
-`api/services/agent/guard.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` (220 chat + 65 WhatsApp golden cases),
+`api/services/agent/guard.test.ts`, `api/services/agent/amend-receipt.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` (220 chat + 65 WhatsApp golden cases),
 `tests/security/agent-whatsapp-security.test.ts`, `api/chat-router.phase6.test.ts` (memory controls & privacy),
 `api/services/ai-memory/`, `api/services/finance-semantic-layer/`, `api/services/action-runtime/`,
 `api/services/site-guide/`, and `tests/ai-chatbot-resilience.test.ts`. With MySQL (`npm run test:db`):

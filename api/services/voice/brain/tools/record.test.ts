@@ -28,6 +28,7 @@ function context(parse: ParseOutcome, clock = { now: 1_000_000 }) {
       deleted.push(ids);
       return { deleted: ids.length };
     }),
+    updateExpense: vi.fn(async () => undefined),
     listBudgets: vi.fn(async () => []),
     dismissClarification: vi.fn(async (_identity, id: number) => {
       dismissed.push(id);
@@ -271,6 +272,27 @@ describe("record_draft", () => {
       question: "مين أحمد؟",
     });
     expect(clarify.ctx.openClarifications).toEqual([33]);
+  });
+
+  it("never saves in the chat a line this conversation just saved; it waits for the user to say it is new", async () => {
+    const { ctx, saved } = context({
+      decision: "auto_save",
+      items: [
+        { amount: 85, type: "expense", category: "أكل وشرب", subCategory: "فطار" },
+        { amount: 50, type: "expense", category: "فواتير", subCategory: "شحن رصيد" },
+      ],
+    });
+    const chatCtx = { ...ctx, channel: "chat" as const };
+    chatCtx.drafts.heardUser("فطرت ب 85 وشحنت رصيد 50");
+    const first = await recordDraftTool.run({ words: "فطرت ب 85 وشحنت رصيد 50" }, chatCtx);
+    expect(first.response).toMatchObject({ ok: true, saved: true });
+    // «كده صرفت كام النهارده؟» taken for a recording, or a correction typed as the whole sentence again.
+    chatCtx.drafts.heardUser("فطرت ب 85 وشحنت رصيد 50");
+    const again = await recordDraftTool.run({ words: "فطرت ب 85 وشحنت رصيد 50" }, chatCtx);
+    expect(again.response).toMatchObject({ ok: true, repeats_saved: ["فطار", "شحن رصيد"] });
+    expect(again.response).not.toHaveProperty("saved");
+    expect(String(again.response.say)).toContain("amend_receipt");
+    expect(saved).toHaveLength(1);
   });
 
   it("reports a statement with no financial event without opening a draft or question", async () => {

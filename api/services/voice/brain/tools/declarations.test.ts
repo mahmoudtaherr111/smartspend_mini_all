@@ -25,7 +25,8 @@ describe("the call's tool declarations", () => {
     const voiceChars = TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
     const agentChars = AGENT_TOOLS.reduce((sum, tool) => sum + JSON.stringify(tool.declaration).length, 0);
     expect(voiceChars).toBeLessThan(8_500);
-    expect(agentChars).toBeLessThan(8_300);
+    // amend_receipt (about 600 characters) keeps a correction from saving an entry twice (2026-12-17).
+    expect(agentChars).toBeLessThan(9_000);
     // Text channels omit voice-only schema fields (memory:answer and analyze:audio_context).
     const memoryAgent = AGENT_TOOLS.find((t) => t.declaration.name === "memory")!.declaration;
     expect(JSON.stringify(memoryAgent)).not.toContain('"answer"');

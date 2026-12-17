@@ -287,10 +287,11 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
         blocks: [],
         state: agentStateOf(conversation.metadata) ?? {},
         usage: { steps: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, toolCostUsd: 0 },
-        guard: { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0 },
+        guard: { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0, truncatedSentences: 0 },
         toolsUsed: [],
         recordedExpenseIds: [],
         ledgerChanged: false,
+        amended: [],
       };
     }
 
@@ -324,6 +325,12 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       .where(and(eq(chatConversations.id, conversation.id), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
 
     if (tokens > 0) await trackAiTokens({ id: user.id, type: user.type }, tokens, "parse", model).catch(() => undefined);
+    // A correction changed or deleted an entry a receipt above shows: the stored receipt follows it.
+    for (const change of result.amended) {
+      await syncMessageBlocks(conversation.id, (blocks) => blocks.map((block) => amendedReceipt(block, change))).catch(
+        (error: unknown) => log.warn({ err: error, event: "agent.receipt_sync_failed" }, "A corrected receipt was not updated"),
+      );
+    }
 
     const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
     const memoryWrite = writeConversationMemory({
@@ -368,6 +375,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
         cachedTokens: result.usage.cachedTokens,
         promptTokens: result.usage.promptTokens,
         blocked: result.guard.blockedSentences,
+        truncated: result.guard.truncatedSentences,
       },
       "An agent turn ended",
     );
@@ -502,6 +510,20 @@ export async function undoReceipt(
   } finally {
     await stateDel(turnLockKey(user)).catch(() => undefined);
   }
+}
+
+/** A receipt block after one of its entries was corrected or deleted (other blocks unchanged). */
+export function amendedReceipt(block: AgentBlock, change: { expenseId: number; amount?: number; deleted?: boolean }): AgentBlock {
+  if (block.kind !== "receipt") return block;
+  const index = block.expenseIds.indexOf(change.expenseId);
+  if (index < 0) return block;
+  if (change.deleted) {
+    const items = block.items.filter((_, at) => at !== index);
+    const expenseIds = block.expenseIds.filter((_, at) => at !== index);
+    return { ...block, items, expenseIds, ...(expenseIds.length ? {} : { undone: true }) };
+  }
+  if (change.amount === undefined) return block;
+  return { ...block, items: block.items.map((item, at) => (at === index ? { ...item, amount: change.amount! } : item)) };
 }
 
 /** Updates the latest assistant message holding matching blocks so reopening the thread reflects confirmed/undone state. */

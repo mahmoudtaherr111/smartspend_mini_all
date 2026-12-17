@@ -4,11 +4,24 @@ import type { AgentEvent, AgentStepAnswer, AgentStepInput } from "./types";
 const steps: Array<(input: AgentStepInput) => Partial<AgentStepAnswer>> = [];
 const seen: AgentStepInput[] = [];
 
+const busyOnce: { pinned: boolean } = { pinned: false };
+
 vi.mock("./model", () => ({
   AgentModelError: class extends Error {
-    code = "network";
+    constructor(
+      readonly code: string,
+      message: string,
+      readonly streamed = false,
+    ) {
+      super(message);
+    }
   },
   agentModelStep: vi.fn(async (input: AgentStepInput) => {
+    if (busyOnce.pinned && input.pinned) {
+      busyOnce.pinned = false;
+      const { AgentModelError } = await import("./model");
+      throw new AgentModelError("overloaded", "http_503");
+    }
     seen.push({ ...input, items: [...input.items] });
     const next = steps.shift();
     const answer = next ? next(input) : { text: "تمام." };
@@ -25,6 +38,7 @@ vi.mock("./model", () => ({
       outputTokens: 50,
       costUsd: 0.0001,
       latencyMs: 10,
+      finishReason: answer.finishReason,
     };
   }),
 }));
@@ -119,11 +133,83 @@ describe("an agent turn", () => {
     expect(JSON.stringify(toolTurn)).toContain('"ref":"f1"');
   });
 
-  it("drops a figure no fact backs, and says it could not confirm it when nothing is left", async () => {
-    steps.push(() => ({ text: "صرفت 9,999 جنيه على الأكل." }));
+  it("hands a figure no fact backs back to the model once, and shows only the repaired answer", async () => {
+    vi.mocked(loadCallSnapshot).mockImplementation(async (_id, ledger) => {
+      ledger.nextBatch();
+      const fact = ledger.add({ id: "snap_0", label: "مصروف الأكل", value: 1200, source: "snapshot" });
+      return { firstName: "منى", title: null, text: `الأكل [${fact.ref}]`, question: null };
+    });
+    steps.push(() => ({ text: "صرفت على الأكل {{f1}}. يعني 9,999 جنيه في الأسبوع." }));
+    steps.push(() => ({ text: "مش متأكد من رقم الأسبوع لسه." }));
     const result = await turn("صرفت كام؟").promise;
-    expect(result.text).toContain("مقدرتش أأكد الأرقام");
+    expect(result.text).toBe("صرفت على الأكل 1,200 جنيه. مش متأكد من رقم الأسبوع لسه.");
     expect(result.guard.blockedSentences).toBe(1);
+    const note = seen[1].items[seen[1].items.length - 1];
+    expect(note.role).toBe("user");
+    expect(note.role === "user" ? note.text : "").toContain("9,999");
+    expect(seen[1].tools.length).toBeGreaterThan(0);
+  });
+
+  it("tells the repair what the reader already saw, and never shows a sentence twice", async () => {
+    vi.mocked(loadCallSnapshot).mockImplementation(async (_id, ledger) => {
+      ledger.nextBatch();
+      const fact = ledger.add({ id: "snap_0", label: "مصروف الأكل", value: 1200, source: "snapshot" });
+      return { firstName: "منى", title: null, text: `الأكل [${fact.ref}]`, question: null };
+    });
+    steps.push(() => ({ text: "فاهمك، خلينا نركز على اللي نقدر نتحكم فيه. الأكل {{f1}} ويعني 9,999 في الشهر." }));
+    steps.push(() => ({ text: "فاهمك، خلينا نركز على اللي نقدر نتحكم فيه. الأكل {{f1}} لحد دلوقتي." }));
+    const result = await turn("مش هقدر ألغي الاشتراكات").promise;
+    expect(result.text).toBe("فاهمك، خلينا نركز على اللي نقدر نتحكم فيه. الأكل 1,200 جنيه لحد دلوقتي.");
+    const note = seen[1].items[seen[1].items.length - 1];
+    expect(note.role === "user" ? note.text : "").toContain("المستخدم شاف لحد دلوقتي بس");
+    expect(note.role === "user" ? note.text : "").toContain("متردش على الرسالة دي");
+  });
+
+  it("moves a new turn to another model when the model it was pinned to is busy", async () => {
+    steps.push(() => ({ text: "أهلاً." }));
+    const first = await turn("أهلا").promise;
+    busyOnce.pinned = true;
+    steps.push(() => ({ text: "تمام." }));
+    const second = await turn("عامل ايه", { state: first.state }).promise;
+    expect(second.text).toBe("تمام.");
+    expect(seen[seen.length - 1].pinned).toBeUndefined();
+  });
+
+  it("will not guess when the repaired answer still has no backed figure", async () => {
+    steps.push(() => ({ text: "صرفت 9,999 جنيه على الأكل." }));
+    steps.push(() => ({ text: "صرفت 8,888 جنيه." }));
+    const result = await turn("صرفت كام؟").promise;
+    expect(result.text).toContain("مش هقولك رقم مش متأكد منه");
+    expect(result.guard.blockedSentences).toBe(2);
+  });
+
+  it("asks an empty reply again once", async () => {
+    steps.push(() => ({ text: "", finishReason: "MAX_TOKENS" }));
+    steps.push(() => ({ text: "أهلاً يا منى." }));
+    const result = await turn("عامل ايه").promise;
+    expect(result.text).toBe("أهلاً يا منى.");
+    expect(seen).toHaveLength(2);
+  });
+
+  it("leaves out the unfinished sentence of a reply cut at its limit", async () => {
+    steps.push(() => ({ text: "أقدر أتابع معاك مصاريفك. وأحلل وضعك عشان تعرف", finishReason: "MAX_TOKENS" }));
+    const result = await turn("تقدر تساعدني في ايه؟").promise;
+    expect(result.text).toBe("أقدر أتابع معاك مصاريفك.");
+    expect(result.guard.truncatedSentences).toBe(1);
+  });
+
+  it("corrects an entry it saved instead of saving it again, and says the ledger changed", async () => {
+    const updateExpense = vi.fn(async () => undefined);
+    steps.push(() => ({ calls: [{ id: "c1", name: "record_draft", args: { words: "دفعت 120 مواصلات" } }] }));
+    const first = await turn("دفعت 120 مواصلات").promise;
+    registerAgentApp({ updateExpense } as never);
+    steps.push(() => ({ calls: [{ id: "c2", name: "amend_receipt", args: { op: "change", what: "المواصلات", amount: 100 } }] }));
+    steps.push(() => ({ text: "اتعدل." }));
+    const second = await turn("لا كانت 100 مش 120", { state: first.state }).promise;
+    expect(updateExpense).toHaveBeenCalledWith(expect.anything(), 77, { amount: 100 });
+    expect(second.amended).toEqual([{ expenseId: 77, amount: 100 }]);
+    expect(second.ledgerChanged).toBe(true);
+    expect(second.toolsUsed).toEqual(["amend_receipt"]);
   });
 
   it("answers from what it read when the steps run out", async () => {

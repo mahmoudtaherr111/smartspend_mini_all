@@ -2,11 +2,15 @@
  * No number the facts do not back ever reaches the screen, even while the answer streams (GOAL standard 3).
  *
  * The model writes money as a fact reference, `{{f12}}`, and the guard writes the figure from the fact ledger with its
- * unit; a figure it typed itself is held with its sentence until the sentence ends, then let through only when the
- * ledger, the user's own words, or the shape of a date or a small count backs it. A sentence that fails is dropped and
- * counted (never logged as text). Sentences stream one by one: a sentence is the unit that can be held back whole.
+ * unit, the way people say it (a rate in whole pounds, months as years and months); a figure it typed itself is held
+ * with its sentence until the sentence ends, then let through only when the ledger, the user's own words, or the shape
+ * of a date or a small count backs it. A sentence that fails is never shown. While the turn may still repair its answer
+ * (`allowRepair`), the failed sentence and everything after it in that step are held back for the turn to hand to the
+ * model once (`takeHeld`), so the reader never sees a reply with a hole in it; after that, a failing sentence is
+ * dropped and counted. Nothing held is ever logged as text. Sentences stream one by one: a sentence is the unit that can
+ * be held back whole.
  */
-import type { FactLedger } from "../voice/brain/facts";
+import type { CallFact, FactLedger } from "../voice/brain/facts";
 import { extractSpokenNumbers } from "../voice/brain/validator";
 
 /** Figures the way the app writes them: Western digits, thousands apart, piasters only when there are some. */
@@ -15,20 +19,61 @@ export function formatAmount(value: number): string {
   return rounded.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 });
 }
 
-export function formatFact(value: number, unit: string): string {
+/** «شهر», «شهرين», «3 شهور», «11 شهر»: Egyptian Arabic counts. */
+function countWord(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${formatAmount(n)} ${many}`;
+}
+
+/** Days as a count: «يومين», «5 أيام», «19 يوم». */
+export function daysText(value: number): string {
+  const days = Math.round(Math.abs(value));
+  if (days === 0) return "0 يوم";
+  return countWord(days, "يوم", "يومين", "أيام", "يوم");
+}
+
+/** Months as people say them: «4 شهور», «حوالي 16 سنة و9 شهور» (200.89 months), never «200.89 شهر». */
+export function monthsText(value: number): string {
+  const months = Math.abs(value);
+  const whole = Math.abs(months - Math.round(months)) < 0.05;
+  const about = whole ? "" : "حوالي ";
+  if (months < 0.5) return "أقل من شهر";
+  if (months >= 12) {
+    let years = Math.floor(months / 12);
+    let rest = Math.round(months - years * 12);
+    if (rest === 12) {
+      years += 1;
+      rest = 0;
+    }
+    const yearsText = countWord(years, "سنة", "سنتين", "سنين", "سنة");
+    return `${about}${rest ? `${yearsText} و${countWord(rest, "شهر", "شهرين", "شهور", "شهر")}` : yearsText}`;
+  }
+  return `${about}${countWord(Math.round(months), "شهر", "شهرين", "شهور", "شهر")}`;
+}
+
+/**
+ * A fact's figure with its unit. Recorded amounts keep their piasters (12,350.5 is what was entered); what was worked
+ * out (a monthly installment, a daily allowance, a share) is said the way a person says it: whole pounds above a
+ * hundred, a rate in whole pounds, a percent without decimals from ten up.
+ */
+export function formatFact(value: number, unit: string, source?: CallFact["source"]): string {
   switch (unit) {
-    case "EGP":
-      return `${formatAmount(value)} جنيه`;
+    case "EGP": {
+      const shown = source === "computed" && Math.abs(value) >= 100 ? Math.round(value) : value;
+      return `${formatAmount(shown)} جنيه`;
+    }
     case "EGP/day":
-      return `${formatAmount(value)} جنيه في اليوم`;
+      return `${formatAmount(Math.abs(value) >= 10 ? Math.round(value) : value)} جنيه في اليوم`;
     case "EGP/month":
-      return `${formatAmount(value)} جنيه في الشهر`;
+      return `${formatAmount(Math.abs(value) >= 100 ? Math.round(value) : value)} جنيه في الشهر`;
     case "percent":
-      return `${formatAmount(value)}%`;
+      return `${formatAmount(Math.abs(value) >= 10 ? Math.round(value) : Math.round(value * 10) / 10)}%`;
     case "days":
-      return `${formatAmount(value)} يوم`;
+      return daysText(value);
     case "months":
-      return `${formatAmount(value)} شهر`;
+      return monthsText(value);
     default:
       return formatAmount(value);
   }
@@ -51,8 +96,57 @@ export function writtenNumbers(text: string): Array<{ value: number; index: numb
   return found;
 }
 
-const REF = /\{\{\s*(f\d+)\s*\}\}/g;
+/**
+ * A fact reference however the model spelled it: `{{f12}}` as asked, `{f12}` or `[f12]` (the context shows refs in
+ * brackets), and `{{…}}` holding something else, such as a figure (`{{500}}`), which is checked as typed.
+ */
+const REF_ANY = /\{\{\s*([^{}]{0,24}?)\s*\}\}|\{\s*(f\d+)\s*\}|\[\[?\s*(f\d+)\s*\]?\]/gi;
+/** A unit the model wrote after a ref whose figure already carries one («{{f3}} جنيه»). */
+const UNIT_AFTER =
+  /^\s*(جنيهاً|جنيها|جنيه|جنية|ج\.م\.?|EGP|%|في المية|بالمية|أيام|ايام|يوم|شهور|شهر|سنين|سنة|سنه)(?:\s+(في اليوم|يومياً|يوميا|في الشهر|شهرياً|شهريا))?/i;
 const SENTENCE_END = /[.!?؟\n]/;
+
+/** The figure a ref stands for, with the unit word the model added after it taken in, never said twice. */
+function withUnit(fact: CallFact, unit: RegExpExecArray | null): { text: string; consumed: number } {
+  const base = formatFact(fact.value, fact.unit, fact.source);
+  if (!unit) return { text: base, consumed: 0 };
+  const word = unit[1];
+  const per = unit[2];
+  const wordEnd = unit[0].indexOf(word) + word.length;
+  const money = fact.unit === "EGP" || fact.unit === "EGP/day" || fact.unit === "EGP/month";
+  if (money && /^(?:جنيه|جنية|ج\.م|EGP)/i.test(word)) {
+    // «{{f}} جنيه في اليوم» for plain pounds: the rate is the model's own words and stays.
+    if (fact.unit === "EGP" && per) return { text: `${base} ${per}`, consumed: unit[0].length };
+    return { text: base, consumed: per ? unit[0].length : wordEnd };
+  }
+  if (fact.unit === "percent" && /^(?:%|في المية|بالمية)$/.test(word)) return { text: base, consumed: wordEnd };
+  const days = /^(?:يوم|أيام|ايام)$/.test(word);
+  const months = /^(?:شهر|شهور)$/.test(word);
+  if (fact.unit === "days" && days) return { text: base, consumed: wordEnd };
+  if (fact.unit === "months" && months) return { text: base, consumed: wordEnd };
+  // A ratio the model calls months or days ("{{f36}} شهر" for 2,000,000 ÷ 9,955.5) is said as months or days.
+  if ((fact.unit === "ratio" || fact.unit === "count") && months) return { text: monthsText(fact.value), consumed: wordEnd };
+  if ((fact.unit === "ratio" || fact.unit === "count") && days) return { text: daysText(fact.value), consumed: wordEnd };
+  return { text: base, consumed: 0 };
+}
+
+/** Words the filling can leave twice: «حوالي حوالي 16 سنة», «جنيه جنيه». */
+function tidy(text: string): string {
+  return text
+    .replace(/(حوالي|تقريباً|تقريبا)\s+(?:حوالي|تقريباً|تقريبا)\s+/g, "$1 ")
+    .replace(/جنيه(?:\s+جنيه)+/g, "جنيه")
+    // «900 جنيه 900 جنيه»: a figure the model typed next to its ref.
+    .replace(/(?<![\d,.])(\d[\d,.]*\s*جنيه)(?:\s+\1)+/g, "$1")
+    .replace(/(?<![\d,.])(\d[\d,.]*)\s+(\1\s*جنيه)/g, "$2")
+    .replace(/في اليوم(?:\s+(?:في اليوم|يومياً|يوميا))+/g, "في اليوم")
+    .replace(/في الشهر(?:\s+(?:في الشهر|شهرياً|شهريا))+/g, "في الشهر")
+    // A figure the model typed (and the facts back) is written the way the app writes figures: «33,000», not «33000».
+    .replace(/(?<![\d,./:-])(\d{4,})(\.\d+)?(?![\d/:-])/g, (match, whole: string, decimals: string | undefined) => {
+      const value = Number(whole);
+      if (!decimals && value >= 1990 && value <= 2100) return match;
+      return formatAmount(Number(`${whole}${decimals ?? ""}`));
+    });
+}
 
 /** A number that is a date, a year, a time or a small count, not a figure to check. */
 function isBenign(text: string, number: { value: number; index: number; raw: string }): boolean {
@@ -62,6 +156,9 @@ function isBenign(text: string, number: { value: number; index: number; raw: str
   if (/^\s*[/:-]\s*\d/.test(after) || /\d\s*[/:-]\s*$/.test(before)) return true; // 15/12, 10:30, 2026-12-15
   if (number.value >= 1990 && number.value <= 2100 && Number.isInteger(number.value)) return true; // a year
   if (/(?:يوم|اليوم|تاريخ|الساعة|ساعة|شهر|سنة)\s*$/.test(before) && number.value <= 31) return true; // يوم 25
+  // A stretch of time, «في 10 شهور», «على 12 شهر», «19 يوم»: a count of days or months, not money.
+  if (/^\s*(?:يوم|أيام|ايام|شهر|شهور|سنة|سنه|سنين|أسبوع|اسبوع|أسابيع|اسابيع|ساعة|ساعات)(?![\p{L}])/u.test(after) && Number.isInteger(number.value) && number.value <= 120)
+    return true;
   return number.value < 10;
 }
 
@@ -69,16 +166,34 @@ export interface GuardStats {
   blockedSentences: number;
   unknownRefs: number;
   checkedNumbers: number;
+  /** Unfinished sentences left out because the model's reply was cut at its output limit. */
+  truncatedSentences: number;
+}
+
+/** What a step wrote that could not be shown: its text from the first failing sentence on, and why. */
+export interface HeldText {
+  text: string;
+  /** Figures typed that no fact, user word or date backs. */
+  numbers: number[];
+  /** Refs that name no fact the turn holds. */
+  unknownRefs: string[];
 }
 
 export class NumberGuard {
   private pending = "";
-  readonly stats: GuardStats = { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0 };
+  private repairable = false;
+  private held: HeldText | null = null;
+  readonly stats: GuardStats = { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0, truncatedSentences: 0 };
 
   constructor(
     private readonly ledger: FactLedger,
     private readonly emit: (text: string) => void,
   ) {}
+
+  /** While true, a failing sentence and the rest of its step are held for one repair instead of dropped. */
+  allowRepair(allowed: boolean): void {
+    this.repairable = allowed;
+  }
 
   /** Text from the model; whole sentences that pass go out at once. */
   push(delta: string): void {
@@ -98,6 +213,19 @@ export class NumberGuard {
     this.pending = "";
   }
 
+  /** The model's reply was cut at its output limit: an unfinished last sentence is left out, never shown cut. */
+  dropPartial(): void {
+    if (this.pending.trim()) this.stats.truncatedSentences += 1;
+    this.pending = "";
+  }
+
+  /** What the step held back since the last call, if anything; the guard shows the next step's text again. */
+  takeHeld(): HeldText | null {
+    const held = this.held;
+    this.held = null;
+    return held;
+  }
+
   /** The index just past the first real sentence end, or -1 when no sentence is complete yet. */
   private sentenceEnd(): number {
     for (let i = 0; i < this.pending.length; i += 1) {
@@ -110,34 +238,62 @@ export class NumberGuard {
     return -1;
   }
 
-  /** Writes a sentence out, its refs filled, or drops it when a figure in it is not backed. */
+  /** Writes a sentence out, its refs filled, or holds or drops it when a figure in it is not backed. */
   private release(sentence: string): void {
-    let unknown = false;
-    const filled = sentence.replace(REF, (_, ref: string) => {
-      const fact = this.ledger.byRef(ref);
-      if (!fact) {
-        unknown = true;
-        return "";
-      }
-      return formatFact(fact.value, fact.unit);
-    });
-    if (unknown) {
-      this.stats.unknownRefs += 1;
-      this.stats.blockedSentences += 1;
+    if (this.held) {
+      this.held.text += sentence;
       return;
     }
-    // Only the numbers the model typed itself are checked; the refs it used are the ledger's own.
-    const typed = sentence.replace(REF, " ");
-    const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من/.test(typed);
-    for (const number of writtenNumbers(typed)) {
-      if (isBenign(typed, number)) continue;
-      this.stats.checkedNumbers += 1;
-      if (!this.ledger.allows(number.value, approximate)) {
-        this.stats.blockedSentences += 1;
-        return;
+    let filled = "";
+    let typed = "";
+    let last = 0;
+    const unknownRefs: string[] = [];
+    const pattern = new RegExp(REF_ANY.source, "gi");
+    for (let match = pattern.exec(sentence); match; match = pattern.exec(sentence)) {
+      const between = sentence.slice(last, match.index);
+      filled += between;
+      typed += between;
+      let end = match.index + match[0].length;
+      const inner = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+      if (/^f\d+$/i.test(inner)) {
+        const fact = this.ledger.byRef(inner.toLowerCase());
+        if (!fact) unknownRefs.push(inner);
+        else {
+          const filling = withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));
+          filled += filling.text;
+          typed += " ";
+          end += filling.consumed;
+        }
+      } else if (/^[\d٠-٩][\d٠-٩,٬.٫]*$/.test(inner)) {
+        // «{{500}}»: a figure where a ref goes. It is shown without the braces and checked as typed.
+        filled += inner;
+        typed += inner;
+      } else {
+        unknownRefs.push(inner || "{{}}");
+      }
+      last = end;
+      pattern.lastIndex = end;
+    }
+    filled += sentence.slice(last);
+    typed += sentence.slice(last);
+
+    const unbacked: number[] = [];
+    if (!unknownRefs.length) {
+      // Only the numbers the model typed itself are checked; the refs it used are the ledger's own.
+      const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من/.test(typed);
+      for (const number of writtenNumbers(typed)) {
+        if (isBenign(typed, number)) continue;
+        this.stats.checkedNumbers += 1;
+        if (!this.ledger.allows(number.value, approximate)) unbacked.push(number.value);
       }
     }
-    if (filled) this.emit(filled);
+    if (unknownRefs.length || unbacked.length) {
+      if (unknownRefs.length) this.stats.unknownRefs += 1;
+      this.stats.blockedSentences += 1;
+      if (this.repairable) this.held = { text: sentence, numbers: unbacked, unknownRefs };
+      return;
+    }
+    if (filled) this.emit(tidy(filled));
   }
 }
 

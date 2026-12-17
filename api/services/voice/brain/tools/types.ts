@@ -122,6 +122,8 @@ export interface VoiceAppCalls {
   ): Promise<{ ids: number[] }>;
   /** Deletes the call's own records; answers how many were deleted, so a partial undo is said as one. */
   deleteExpenses(identity: CallIdentity, ids: number[]): Promise<{ deleted: number }>;
+  /** Corrects the amount or the day of one of its own records (the edit dialog's procedure, its rollups and checks). */
+  updateExpense(identity: CallIdentity, id: number, change: { amount?: number; date?: string }): Promise<void>;
   listBudgets(identity: CallIdentity): Promise<BudgetStatus[]>;
   /** Debts and the gam3eya, from the loans and gam3eya transfers recorded (the debts screen's procedure). */
   debts(identity: CallIdentity): Promise<DebtStanding>;
@@ -170,6 +172,8 @@ export interface ToolContext {
   ledger: FactLedger;
   drafts: DraftBook;
   app: VoiceAppCalls;
+  /** Text channels: entries a correction changed or deleted in this turn, so the receipts already shown follow. */
+  amended?: Array<{ expenseId: number; amount?: number; deleted?: boolean }>;
   signal: AbortSignal;
   now: () => Date;
   /** Salary day for the finance layer, read once per call. */

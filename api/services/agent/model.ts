@@ -31,6 +31,13 @@ export class AgentModelError extends Error {
 
 /** How long one route may take to start answering before the next one is asked. */
 const FIRST_BYTE_MS = 12_000;
+/**
+ * Room for a model's thinking on top of the reply cap. Gemini (and OpenAI-shaped reasoning models) count thinking
+ * in the same output limit as the reply: with the plan's cap alone (600 on Pro, 350 on Free) a reply that thought a
+ * little ended empty or cut mid-sentence (`MAX_TOKENS`, three times in fifty chat turns on 2026-12-17). The plan's
+ * cap stays the cap of what the user reads.
+ */
+export const THINKING_ALLOWANCE = 1_024;
 /** How long a whole step may stream. */
 const STEP_MS = 45_000;
 
@@ -158,7 +165,7 @@ async function openAiStep(route: Route, input: AgentStepInput): Promise<Omit<Age
       ...(input.tools.length
         ? { tools: input.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })), tool_choice: "auto" }
         : {}),
-      max_tokens: input.maxOutputTokens,
+      max_tokens: input.maxOutputTokens + (route.suppressReasoning ? THINKING_ALLOWANCE : 0),
       ...(route.suppressReasoning ? { reasoning_effort: "low" } : { temperature: 0.3 }),
       ...(isOpenAi(route) ? { prompt_cache_key: input.cacheKey } : {}),
     },
@@ -348,7 +355,11 @@ async function geminiStep(route: Route, input: AgentStepInput): Promise<Omit<Age
       systemInstruction: { parts: [{ text: input.system }, { text: input.context }] },
       contents: geminiContents(input.items),
       ...geminiTools(input.tools),
-      generationConfig: { temperature: 0.3, maxOutputTokens: input.maxOutputTokens, thinkingConfig: { thinkingLevel: "LOW" } },
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: input.maxOutputTokens + THINKING_ALLOWANCE,
+        thinkingConfig: { thinkingLevel: "LOW" },
+      },
     },
     input.signal,
   );

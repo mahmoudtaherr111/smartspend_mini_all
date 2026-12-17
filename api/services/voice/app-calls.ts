@@ -133,13 +133,25 @@ export function createVoiceAppCalls(router: {
           ...(item.businessId ? { businessId: item.businessId } : {}),
         })),
       );
-      // The procedure answers with a count; the ids are what "undo" needs, found by the request ids it stored.
-      const rows = await db.select({ id: expenses.id }).from(expenses).where(and(
+      // The procedure answers with a count; the ids are what "undo" needs, found by the request ids it stored, in the
+      // order of the items (a receipt's line N is the entry with id N, so one line can be corrected alone).
+      const rows = await db.select({ id: expenses.id, clientRequestId: expenses.clientRequestId }).from(expenses).where(and(
         eq(expenses.userId, identity.userId),
         eq(expenses.userType, identity.userType),
         inArray(expenses.clientRequestId, items.map((item) => item.clientRequestId)),
       ));
-      return { ids: rows.map((row) => row.id) };
+      const byRequest = new Map(rows.map((row) => [row.clientRequestId, row.id]));
+      const ordered = items.map((item) => byRequest.get(item.clientRequestId)).filter((id): id is number => id !== undefined);
+      return { ids: ordered.length === rows.length ? ordered : rows.map((row) => row.id) };
+    },
+
+    async updateExpense(identity, id, change) {
+      const caller = await callerFor(identity);
+      await caller.expense.update({
+        id,
+        ...(change.amount !== undefined ? { amount: change.amount } : {}),
+        ...(change.date ? { date: change.date } : {}),
+      });
     },
 
     async deleteExpenses(identity, ids) {

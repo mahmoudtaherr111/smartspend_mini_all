@@ -141,6 +141,7 @@ model {
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.platform

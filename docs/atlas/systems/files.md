@@ -222,6 +222,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/action-runtime/types.ts` | [ai-center](ai-center.md) |
 | `api/services/adaptive-question-engine.ts` | [insights](insights.md) |
 | `api/services/admin-alerts.ts` | [platform](platform.md) |
+| `api/services/agent/amend-receipt.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/app.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/channels/chat-stream.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/channels/chat.ts` | [ai-center](ai-center.md) |

@@ -33,9 +33,9 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `receipt-parsing` | Receipt parsing | 1 | `ai-providers`, `contracts`, `understanding` | `api-routers` | `gemini` |
 | `classification-qa` | Classification benchmark helpers | 2 | `classification` | — | — |
 | `understanding` | Sentence understanding engine | 18 | `ai-governance`, `ai-providers`, `arabic-nlp`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `api-routers`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
-| `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-insights`, `api-routers`, `arabic-nlp`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `voice` | `gemini` |
+| `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `arabic-nlp`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `voice` | `gemini` |
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
-| `ai-agent` | AI assistant agent (chat and WhatsApp) | 9 | `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `voice`, `whatsapp` | `api-core`, `api-routers` | `anthropic`, `fireworks`, `gemini` |
+| `ai-agent` | AI assistant agent (chat and WhatsApp) | 10 | `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `voice`, `whatsapp` | `api-core`, `api-routers` | `anthropic`, `fireworks`, `gemini` |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
 | `ai-memory` | AI memory | 21 | `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
 | `finance-semantic-layer` | Finance semantic layer | 10 | `capture-catalog`, `capture-intake`, `classification`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
@@ -607,6 +607,7 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `api/services/agent/amend-receipt.ts` | `classification`, `voice` | — | — | — |
 | `api/services/agent/app.ts` | — | — | — | — |
 | `api/services/agent/channels/chat-stream.ts` | `api-core`, `platform` | — | — | — |
 | `api/services/agent/channels/chat.ts` | `ai-governance`, `ai-memory`, `contracts`, `database`, `platform`, `voice` | — | `ai_token_ledgers`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages` |

@@ -57,8 +57,8 @@ const MEMORY_SIGNAL_RULES: Array<{
     importance: 72,
     reason: "preference_signal",
     patterns: [
+      // Not «بكره»: in Egyptian Arabic it is first «بكرة», tomorrow («نلغي اشتراك كلود بكره» was kept as a dislike).
       "بحب",
-      "بكره",
       "افضل",
       "مفضل",
       "مش بحب",
@@ -141,6 +141,32 @@ function memorySignalFor(content: string): {
   return null;
 }
 
+/**
+ * A question or a request to the assistant is what the user asked, not something to remember about them. The chat kept
+ * «عايز اشتري ايفون ب 55 الف، اقدر امتى؟» as a fact and «خلاص اعملي خطة احوش للموبايل» as a plan, and the assistant
+ * read them back as what the user had said about themselves (2026-12-17).
+ */
+export function isQuestionOrRequest(content: string): boolean {
+  if (/[؟?]\s*$/.test(content.trim())) return true;
+  const normalized = normalizeMemoryText(content);
+  return /^(?:(?:هو|هي|طب|طيب|بس|خلاص|يعني|لا|ممكن)\s+)*(?:انا\s+)?(?:ازاي|ازى|كيف|ايه|اي|امتي|كام|ليه|لي|هل|فين|مين|اقدر|ينفع|تقدر|اعملي|اعمللي|اعمل لي|احسبلي|احسب|قولي|قلي|قارن|حلل|وريني|ورينى|هاتلي|رشحلي)(?:\s|$)/.test(
+    normalized,
+  );
+}
+
+/** What a question about linking the bank, a card or messages says about the user, without the question itself. */
+function siteHelpInterest(content: string): string {
+  const normalized = normalizeMemoryText(content);
+  const topic = /sms|رسايل|رسائل|رساله|رسالة/.test(normalized)
+    ? "رسايل البنك (SMS)"
+    : /فيزا|visa|كارت|card/.test(normalized)
+      ? "الكارت"
+      : /بنك|bank/.test(normalized)
+        ? "البنك"
+        : "حاجة في التطبيق";
+  return `سأل إزاي يربط ${topic} بالتطبيق.`;
+}
+
 function importanceFor(content: string): number {
   const normalized = normalizeMemoryText(content);
   let score = 55;
@@ -160,12 +186,7 @@ function memoryTypeFor(content: string): ExtractedMemory["type"] {
     return "plan";
   if (normalized.includes("اتفقنا") || normalized.includes("اتفاق"))
     return "agreement";
-  if (
-    normalized.includes("افضل") ||
-    normalized.includes("بحب") ||
-    normalized.includes("بكره")
-  )
-    return "preference";
+  if (normalized.includes("افضل") || normalized.includes("بحب")) return "preference";
   if (
     normalized.includes("ميزانيه") ||
     normalized.includes("حد") ||
@@ -421,8 +442,10 @@ export function extractSemanticMemories(
 
     const signal = memorySignalFor(message.content);
     if (!signal) continue;
+    const helpInterest = signal.reason === "site_help_interest_signal";
+    if (!helpInterest && isQuestionOrRequest(message.content)) continue;
 
-    const content = truncateWords(message.content, 40);
+    const content = helpInterest ? siteHelpInterest(message.content) : truncateWords(message.content, 40);
     if (content.length < 8) continue;
 
     const hash = contentHash(content);

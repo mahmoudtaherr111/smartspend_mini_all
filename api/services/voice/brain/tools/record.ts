@@ -128,6 +128,27 @@ function lineFor(item: ParsedExpenseItem): {
   };
 }
 
+/** How far back a new recording is compared with what the same conversation already saved. */
+const REPEAT_WINDOW_MS = 30 * 60_000;
+
+/**
+ * The lines this conversation saved in the last half hour that a new recording repeats (same line, same amount). In
+ * the chat a correction typed as the whole sentence again («لا الأوبر كان 120 مش 140») or a question the model took
+ * for a recording («كده صرفت كام النهارده؟») saved every line a second and a third time (2026-12-17): a repeat is
+ * never saved by itself, it waits for the user to say it is new.
+ */
+function repeatsOfSaved(items: ParsedExpenseItem[], ctx: ToolContext): Array<{ label: string; amount: number }> {
+  const since = ctx.now().getTime() - REPEAT_WINDOW_MS;
+  const saved = ctx.drafts
+    .snapshot()
+    .drafts.filter((draft) => draft.kind === "expenses" && draft.status === "executed" && (draft.settledAt ?? 0) >= since)
+    .flatMap((draft) => draft.lines);
+  return items
+    .map(lineFor)
+    .filter((line) => saved.some((done) => done.label === line.label && done.amount !== undefined && Math.abs(done.amount - line.amount) < 0.5))
+    .map((line) => ({ label: line.label, amount: line.amount }));
+}
+
 /**
  * What a draft line is called aloud: the user's own word for it when the reader kept one («فطار»), else the category,
  * after its kind when it is not plain spending («مرتجع جزمة»). The category is on the card.
@@ -463,8 +484,9 @@ async function recordDraft(
         .map((item) => spellAmount(item.amount, { exact: true }).text);
 
   // Text channels save what the reader found clear at once (the owner's decision for chat and WhatsApp); the call
-  // still reads every draft back.
-  if (textChannel && parsed.decision === "auto_save") {
+  // still reads every draft back. A repeat of what this conversation just saved waits for the user instead.
+  const repeats = textChannel ? repeatsOfSaved(parsed.items, ctx) : [];
+  if (textChannel && parsed.decision === "auto_save" && !repeats.length) {
     const gate = ctx.drafts.gate(draft.id, true);
     if (gate.ok) {
       const result = await executeDraft(gate.draft, ctx);
@@ -515,11 +537,16 @@ async function recordDraft(
           }
         : {}),
       ...(doubleCheck.length ? { double_check: doubleCheck } : {}),
+      ...(repeats.length ? { repeats_saved: repeats.map((line) => line.label) } : {}),
       say:
-        (textChannel
+        repeats.length
+          ? "لسه ماتسجلش، لأن فيه سطور زي اللي اتسجل في المحادثة دي من شوية بالظبط (repeats_saved). لو المستخدم بيصحح حاجة " +
+            "اتسجلت، ده amend_receipt على السطر ده، مش تسجيل جديد، والمسودة دي تتساب. لو كان بيسأل سؤال، جاوب سؤاله بس. " +
+            "ولو قال إنها عملية جديدة فعلاً، اسأله بسطر واحد: «دي غير اللي سجلناه من شوية؟ أسجلها تاني؟»."
+          : ((textChannel
           ? `لسه ماتسجلش. اسأل بسطر قصير: «أسجّل ${items.map((item, idx) => `{{${item.ref}}} ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`
           : `لسه ماتسجلش. اسأل بجملة قصيرة: «أسجّل ${items.map((item, idx) => `${(item as { say?: string }).say ?? ""} جنيه ${spokenWhat(parsed.items[idx])}`).join(" و")}${business ? " للمشروع" : ""}؟».`) +
-        (doubleCheck.length ? " وضح أرقام double_check عشان متتلخبطش." : ""),
+        (doubleCheck.length ? " وضح أرقام double_check عشان متتلخبطش." : "")),
     },
     card: ctx.drafts.card(draft),
   };
@@ -910,7 +937,7 @@ export const RECORDS_CHANGED_SAY =
  * The call's own write changed the records: every figure read before is marked out of date, and the ledger
  * generation it moved to is taken as seen, so the next read does not report it as someone else's change.
  */
-async function recordsChanged(ctx: ToolContext): Promise<void> {
+export async function recordsChanged(ctx: ToolContext): Promise<void> {
   ctx.ledger.markRecordsChanged();
   if (!ctx.records) return;
   ctx.records.seen = await getFinanceCacheGen(

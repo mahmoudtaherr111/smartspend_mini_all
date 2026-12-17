@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FactLedger } from "../voice/brain/facts";
-import { formatAmount, NumberGuard, noteUserNumbers, writtenNumbers } from "./guard";
+import { formatAmount, formatFact, monthsText, NumberGuard, noteUserNumbers, writtenNumbers } from "./guard";
 
 function guarded(ledger: FactLedger, chunks: string[]) {
   const out: string[] = [];
@@ -88,5 +88,85 @@ describe("NumberGuard", () => {
     expect(byRef.stats.blockedSentences).toBe(0);
     const literal = guarded(ledger, ["الأكل واخد 45% من الصرف."]);
     expect(literal.stats.blockedSentences).toBe(0);
+  });
+
+  it("reads a ref however the model spelled it, and writes its unit once", () => {
+    const ledger = ledgerWith(3810);
+    const ref = ledger.all()[0].ref;
+    expect(guarded(ledger, [`الاشتراكات [${ref}] والفواتير.`]).text).toBe("الاشتراكات 3,810 جنيه والفواتير.");
+    expect(guarded(ledger, [`الاشتراكات {${ref}} بس.`]).text).toBe("الاشتراكات 3,810 جنيه بس.");
+    expect(guarded(ledger, [`الفرق {{${ref}}} جنيه بالظبط.`]).text).toBe("الفرق 3,810 جنيه بالظبط.");
+  });
+
+  it("shows a figure put in braces without them, checked as typed", () => {
+    const ledger = ledgerWith(500);
+    expect(guarded(ledger, ["المجموع فعلاً {{500}} جنيه."]).text).toBe("المجموع فعلاً 500 جنيه.");
+    expect(guarded(ledger, ["المجموع {{777}} جنيه."]).stats.blockedSentences).toBe(1);
+    expect(guarded(ledger, ["المجموع {{total}}."]).stats.unknownRefs).toBe(1);
+  });
+
+  it("says a ratio the model calls months as years and months, and a rate in whole pounds", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const months = ledger.add({ id: "c_0", label: "شهور هدف العربية", value: 200.89, unit: "ratio", source: "computed" });
+    const rate = ledger.add({ id: "c_1", label: "المتاح في اليوم", value: 455.24, unit: "EGP", source: "computed" });
+    const daily = ledger.add({ id: "c_2", label: "متوسط اليوم", value: 1151.29, unit: "EGP/day", source: "computed" });
+    expect(guarded(ledger, [`هتحتاج {{${months.ref}}} شهر.`]).text).toBe("هتحتاج حوالي 16 سنة و9 شهور.");
+    expect(guarded(ledger, [`تقدر تصرف {{${rate.ref}}} جنيه في اليوم.`]).text).toBe("تقدر تصرف 455 جنيه في اليوم.");
+    expect(guarded(ledger, [`متوسطك {{${daily.ref}}} جنيه في اليوم.`]).text).toBe("متوسطك 1,151 جنيه في اليوم.");
+    expect(monthsText(4)).toBe("4 شهور");
+    expect(monthsText(2)).toBe("شهرين");
+    expect(monthsText(24)).toBe("سنتين");
+    expect(formatFact(32.4, "percent")).toBe("32%");
+    // A recorded amount keeps its piasters; a worked-out one above a hundred does not.
+    expect(formatFact(12350.5, "EGP", "snapshot")).toBe("12,350.5 جنيه");
+    expect(formatFact(4583.33, "EGP", "computed")).toBe("4,583 جنيه");
+  });
+
+  it("holds a failing sentence and the rest of its step for one repair, then drops later ones", () => {
+    const ledger = ledgerWith(2450);
+    const ref = ledger.all()[0].ref;
+    const out: string[] = [];
+    const guard = new NumberGuard(ledger, (text) => out.push(text));
+    guard.allowRepair(true);
+    guard.push(`الأكل {{${ref}}}. وده معناه إنك صرفت 9,999 الشهر ده. تحب نعمل ميزانية؟`);
+    guard.flush();
+    expect(out.join("")).toBe("الأكل 2,450 جنيه.");
+    const held = guard.takeHeld();
+    expect(held).toMatchObject({ numbers: [9999], unknownRefs: [] });
+    expect(held?.text).toContain("تحب نعمل ميزانية؟");
+    expect(guard.takeHeld()).toBeNull();
+    guard.allowRepair(false);
+    guard.push("صرفت 8,888. تمام.");
+    guard.flush();
+    expect(out.join("")).toBe("الأكل 2,450 جنيه. تمام.");
+    expect(guard.takeHeld()).toBeNull();
+  });
+
+  it("leaves out the unfinished sentence of a reply cut at its limit", () => {
+    const out: string[] = [];
+    const guard = new NumberGuard(new FactLedger(), (text) => out.push(text));
+    guard.push("أقدر أتابع معاك مصاريفك. وأحلل وضعك عشان تعرف");
+    guard.dropPartial();
+    expect(out.join("")).toBe("أقدر أتابع معاك مصاريفك.");
+    expect(guard.stats.truncatedSentences).toBe(1);
+  });
+
+  it("takes a stretch of time for a count, and never shows an amount twice", () => {
+    const ledger = ledgerWith(3500, 900, 1900);
+    expect(guarded(ledger, ["لو عايز تخلص في 10 شهور هتوفر 3,500 جنيه."]).stats.blockedSentences).toBe(0);
+    expect(guarded(ledger, ["قدامك 19 يوم على المرتب."]).stats.blockedSentences).toBe(0);
+    const ref = ledger.all()[1].ref;
+    expect(guarded(ledger, [`صرفت {{${ref}}} 900 جنيه على اللحوم.`]).text).toBe("صرفت 900 جنيه على اللحوم.");
+    expect(guarded(ledger, ["صرفت 1,900 جنيه و900 جنيه."]).text).toBe("صرفت 1,900 جنيه و900 جنيه.");
+  });
+
+  it("writes a typed figure with its separators, keeps a year, and says a rate's «في اليوم» once", () => {
+    const ledger = ledgerWith(33000, 8649.5);
+    expect(guarded(ledger, ["القسط 33000 جنيه ومعاك 8649.5 جنيه في 2026."]).text).toBe("القسط 33,000 جنيه ومعاك 8,649.5 جنيه في 2026.");
+    const rate = new FactLedger();
+    rate.nextBatch();
+    const fact = rate.add({ id: "r", label: "المتاح في اليوم", value: 455.24, unit: "EGP/day", source: "computed" });
+    expect(guarded(rate, [`بمعدل {{${fact.ref}}} في اليوم.`]).text).toBe("بمعدل 455 جنيه في اليوم.");
   });
 });

@@ -20,7 +20,7 @@ model {
     ai-agent = module 'AI assistant agent (chat and WhatsApp)' {
       description 'Answers a chat or WhatsApp message with the voice call’s tools: one streamed model step at a time on the admin’s chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel’s limits, monthly budget, per-user turn lock, replay and SSE route.'
       metadata {
-        files '9'
+        files '10'
         paths 'api/services/agent/**'
       }
     }

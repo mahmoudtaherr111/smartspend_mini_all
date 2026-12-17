@@ -22,8 +22,9 @@ import { analyzeTextTool } from "../voice/brain/tools/analyze";
 import { memoryToolNoAnswer } from "../voice/brain/tools/memory";
 import type { PendingVoiceClarification, ToolContext, VoiceTool } from "../voice/brain/tools/types";
 import type { CallIdentity } from "../voice/gateway/call-session";
+import { amendReceiptTool } from "./amend-receipt";
 import { agentApp } from "./app";
-import { formatAmount, NumberGuard, noteUserNumbers, type GuardStats } from "./guard";
+import { formatAmount, NumberGuard, noteUserNumbers, type GuardStats, type HeldText } from "./guard";
 import { agentContext, agentInstructions } from "./instructions";
 import { AgentModelError, agentModelStep } from "./model";
 import type { AgentChannel, AgentEventSink, AgentStepAnswer, AgentTurnItem } from "./types";
@@ -89,24 +90,31 @@ export interface AgentTurnResult {
   toolsUsed: string[];
   recordedExpenseIds: number[];
   ledgerChanged: boolean;
+  /** Entries a correction changed or deleted: the receipts already shown are brought in line. */
+  amended: Array<{ expenseId: number; amount?: number; deleted?: boolean }>;
 }
 
 /**
  * The tools of the text channels: the call's, adapted for text (guide by topic enum, memory without voice onboarding
  * `answer`, analyze without voice filler). Static across turns so provider prompt caches always hit.
  */
-export const AGENT_TOOLS: VoiceTool[] = VOICE_TOOLS.map((tool) => {
-  if (tool.declaration.name === "app_help") return appHelpTopicTool;
-  if (tool.declaration.name === "memory") return memoryToolNoAnswer;
-  if (tool.declaration.name === "analyze") return analyzeTextTool;
-  return tool;
-});
+export const AGENT_TOOLS: VoiceTool[] = [
+  ...VOICE_TOOLS.map((tool) => {
+    if (tool.declaration.name === "app_help") return appHelpTopicTool;
+    if (tool.declaration.name === "memory") return memoryToolNoAnswer;
+    if (tool.declaration.name === "analyze") return analyzeTextTool;
+    return tool;
+  }),
+  // Text channels save a clear recording at once, so a correction is an edit of what was saved.
+  amendReceiptTool,
+];
 
 const STATUS_BY_TOOL: Record<string, "looking_up" | "analyzing" | "saving" | "guide" | "market" | "memory" | "thinking"> = {
   money_query: "looking_up",
   calculate: "thinking",
   analyze: "analyzing",
   record_draft: "saving",
+  amend_receipt: "saving",
   change_draft: "saving",
   confirm: "saving",
   cancel: "saving",
@@ -161,6 +169,35 @@ function blockOf(card: VoiceCard | undefined, draft: Draft | undefined, undoUnti
   return card;
 }
 
+/** A provider's word for a reply cut at its output limit (Gemini, OpenAI-shaped, Anthropic). */
+const TRUNCATED = /^(?:MAX_TOKENS|length|max_tokens)$/i;
+
+/**
+ * The one repair a turn may make when the guard held part of its answer back: the model is told which figures nothing
+ * backs and continues from what the reader already saw. Never shown to the user, never logged.
+ */
+function repairNote(held: HeldText, shown: string): string {
+  const why = [
+    held.numbers.length ? `الأرقام دي مش من أداة ولا من كلام المستخدم: ${held.numbers.map((n) => formatAmount(n)).join("، ")}` : "",
+    held.unknownRefs.length ? `الـrefs دي مش موجودة: ${held.unknownRefs.join("، ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("؛ ");
+  const seen = shown.trim()
+    ? `المستخدم شاف لحد دلوقتي بس: «${shown.trim().slice(-500)}». كمّل بعده مباشرة، ومتكررش ولا جملة منه.`
+    : "المستخدم لسه ماشافش أي كلمة من ردك: اكتب الرد كله من الأول.";
+  return (
+    `[رسالة داخلية من التطبيق، المستخدم مش شايفها ومقالهاش: الجزء ده من ردك اتمنع: «${held.text.trim().slice(0, 600)}». ${why}. ` +
+    `${seen} اكتب كل رقم بالـref بتاعه {{fN}}، أو احسبه بـ calculate، أو اقرأه بأداة، أو قول الجملة من غير الرقم؛ لو مفيش ` +
+    "مصدر للرقم، قول إنك مش متأكد منه بدل ما تخمّن. متردش على الرسالة دي، ومتعتذرش، ومتقولش «معاك حق»: كلامك رايح للمستخدم كأن مفيش انقطاع.]"
+  );
+}
+
+/** Words compared for a repeat: no punctuation, no spacing, no bullets. */
+function sentenceKey(text: string): string {
+  return text.replace(/[\s*•\-.,،!?؟:«»"()]+/g, "");
+}
+
 /** "اتسجل: 120 جنيه مواصلات، و45 جنيه قهوة." from the receipts of this turn, with figures from the facts. */
 function receiptSentence(receipts: AgentBlock[]): string {
   const items = receipts.flatMap((block) => (block.kind === "receipt" ? block.items : []));
@@ -209,6 +246,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     records,
     coach: true,
     forgotten: [],
+    amended: [],
     analysis,
     salaryDay: () => {
       if (!salaryDayPromise) {
@@ -279,9 +317,20 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const blocks: AgentBlock[] = [];
   let written = "";
   const guard = new NumberGuard(ledger, (text) => {
-    written += text;
-    input.sink({ type: "delta", text });
+    // A sentence the reader already has (a repaired answer starting over, a step repeating the last one) is not shown twice.
+    const key = sentenceKey(text);
+    if (key.length >= 12 && sentenceKey(written).includes(key)) return;
+    // A held or repeated sentence leaves its line breaks behind: never more than one empty line in a row.
+    if (!text.trim() && /\n\s*\n\s*$/.test(written)) return;
+    // A step's words continue the last step's: never glued to its last sentence.
+    const piece = written && !/\s$/.test(written) && !/^\s/.test(text) ? ` ${text}` : text;
+    written += piece;
+    input.sink({ type: "delta", text: piece });
   });
+  // One repair a turn: the first sentence the guard cannot back is handed back to the model instead of dropped.
+  guard.allowRepair(true);
+  let repaired = false;
+  let retriedEmpty = false;
   const undoUntil = new Date(now().getTime() + Math.max(1, input.undoMinutes ?? 10) * 60_000).toISOString();
   let pinned = input.state?.route;
   const tier = tierOf(input.user.plan);
@@ -299,8 +348,12 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       pinned,
       onText: (delta) => guard.push(delta),
     }).catch(async (error: unknown) => {
-      // The pinned route is gone (its model was removed): the next step may take any route.
-      if (pinned && error instanceof AgentModelError && error.code === "no_route") {
+      // The pinned route is gone (its model was removed), or it is busy on a turn's first step: the step may take any
+      // route. A new turn carries only plain text from earlier turns, so it may move to another model; within a turn the
+      // model's own parts (thought signatures) keep it on the route it started on. A 503 from the pinned Gemini model
+      // used to fail the whole turn while the next model in the chain was free (2026-12-17).
+      const busy = error instanceof AgentModelError && !error.streamed && ["overloaded", "quota", "network"].includes(error.code);
+      if (pinned && error instanceof AgentModelError && (error.code === "no_route" || (busy && usage.steps === 0))) {
         pinned = undefined;
         return agentModelStep({
           system,
@@ -346,9 +399,29 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   let final = false;
   for (let index = 0; index < input.maxSteps && !final; index += 1) {
     input.signal.throwIfAborted();
+    const writtenBefore = written.length;
     const answer = await step(true);
-    guard.flush();
+    // A reply cut at its output limit leaves its unfinished sentence out; a whole reply ends as it is.
+    const truncated = TRUNCATED.test(answer.finishReason ?? "");
+    if (truncated) guard.dropPartial();
+    else guard.flush();
+    const held = guard.takeHeld();
     if (!answer.calls.length) {
+      if (held && !repaired) {
+        repaired = true;
+        guard.allowRepair(false);
+        items.push({ role: "model", text: answer.text, calls: [], raw: answer.raw });
+        items.push({ role: "user", text: repairNote(held, written) });
+        index -= 1;
+        continue;
+      }
+      // An empty reply (only thinking, or cut before its first sentence) is asked again once; a reply the guard held
+      // back is not empty and is not asked again.
+      if (written.length === writtenBefore && !written.trim() && (!answer.text.trim() || truncated) && !retriedEmpty) {
+        retriedEmpty = true;
+        index -= 1;
+        continue;
+      }
       final = true;
       break;
     }
@@ -436,13 +509,15 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   // Out of steps with tools still asked for: one last step answers from what was read.
   if (!final) {
     items.push({ role: "user", text: "(ملاحظة من التطبيق: جاوب دلوقتي من اللي قريته، من غير أدوات تانية.)" });
-    await step(false);
-    guard.flush();
+    const last = await step(false);
+    if (TRUNCATED.test(last.finishReason ?? "")) guard.dropPartial();
+    else guard.flush();
+    guard.takeHeld();
   }
 
   if (!written.trim()) {
     const fallback = guard.stats.blockedSentences
-      ? "مقدرتش أأكد الأرقام دي من بياناتك دلوقتي. جرّب تسأل بشكل أضيق، زي «صرفت كام على الأكل الشهر ده؟»."
+      ? "مش هقولك رقم مش متأكد منه. قولي تقصد أنهي فترة أو بند بالظبط وأنا أجيبهولك من حساباتك."
       : "مقدرتش أوصل لإجابة دلوقتي. جرّب تاني كمان شوية.";
     written = fallback;
     input.sink({ type: "delta", text: fallback });
@@ -454,7 +529,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     .snapshot()
     .drafts.filter((draft) => draft.status === "executed" && (draft.settledAt ?? 0) >= now().getTime() - 5 * 60_000);
   const recordedExpenseIds = executed.filter((draft) => draft.kind === "expenses").flatMap((draft) => draft.resultIds ?? []);
-  const ledgerChanged = executed.length > 0;
+  const amended = ctx.amended ?? [];
+  const ledgerChanged = executed.length > 0 || amended.length > 0;
 
   const ledgerState = ledger.snapshot();
   // If this turn mutated the ledger, invalidate cachedSnapshot so the next turn loads fresh facts.
@@ -476,5 +552,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     toolsUsed,
     recordedExpenseIds,
     ledgerChanged,
+    amended,
   };
 }

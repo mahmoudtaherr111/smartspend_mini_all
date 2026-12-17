@@ -6,7 +6,7 @@ vi.mock("../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () =
 vi.mock("../voice/analyst/gemini", () => ({ analystKeys: vi.fn(async () => []) }));
 vi.mock("../../lib/ai-pricing", () => ({ aiCallCost: vi.fn(async () => ({ usd: 0.001, egp: 0.05, priced: true, rateSource: "published" })) }));
 
-import { agentModelStep, AgentModelError } from "./model";
+import { agentModelStep, AgentModelError, THINKING_ALLOWANCE } from "./model";
 import type { AgentStepInput } from "./types";
 
 function sse(lines: string[]): Response {
@@ -111,6 +111,9 @@ describe("agentModelStep", () => {
       { functionCall: { name: "money_query", args: { metric: "total" } }, thoughtSignature: "sig2" },
     ]);
     expect(answer).toMatchObject({ promptTokens: 900, cachedTokens: 700 });
+    // Thinking has its own room above the plan's reply cap, so a reply that thought is never left empty or cut.
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.generationConfig.maxOutputTokens).toBe(300 + THINKING_ALLOWANCE);
   });
 
   it("moves to the next route when one fails before answering, never after words were sent", async () => {

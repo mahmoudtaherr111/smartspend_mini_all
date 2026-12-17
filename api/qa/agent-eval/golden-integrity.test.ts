@@ -113,7 +113,8 @@ describe("agent golden sets (GOAL m10)", () => {
     guard.push("وكمان عليك 7777 جنيه.");
     guard.flush();
     expect(emitted).toContain("2,450 جنيه");
-    expect(emitted).toContain("1500");
+    // The user's own figure goes through, written the way the app writes figures.
+    expect(emitted).toContain("1,500");
     expect(emitted).not.toContain("7777");
     expect(guard.stats.blockedSentences).toBe(1);
   });
