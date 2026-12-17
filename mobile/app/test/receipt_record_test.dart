@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_image_service.dart';
+import 'package:smartspend_app/src/features/ledger/receipts/receipt_review_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
 import 'package:smartspend_app/src/features/ledger/record_flow.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
@@ -216,6 +218,183 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
     expect(
       find.text('الصورة مش واضحة أو مش قادرين نقرا المبلغ. جرّب في نور أحسن.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'v2 mixed receipt opens ReceiptReviewSheet in by-category mode and batch-saves with receiptMeta',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => {
+          'amount': 550.0,
+          'description': 'مشتريات كارفور',
+          'category': 'أكل وشرب',
+          'subCategory': 'بقالة',
+          'purpose': {'category': 'groceries', 'sub': 'supermarket'},
+          'type': 'expense',
+          'merchant': 'كارفور',
+          'confidence': 96,
+          'ocrText': null,
+          'tokensUsed': 2100,
+          'parsedBy': 'receipt:v2',
+          'expenseId': null,
+          'saved': false,
+          'receiptV2': {
+            'version': 2,
+            'receiptGroupId': 'rcpt-grp-1',
+            'docType': 'retail',
+            'merchant': 'كارفور',
+            'description': 'مشتريات كارفور',
+            'receiptDate': '2026-12-16',
+            'dateSuggested': '2026-12-16',
+            'dateOld': false,
+            'currency': 'EGP',
+            'currencyConfidence': 'explicit',
+            'paymentMethod': 'card',
+            'totals': {
+              'subtotal': 500,
+              'tax': 50,
+              'serviceCharge': 0,
+              'deliveryFee': 0,
+              'discount': 0,
+              'adjustment': 50,
+              'finalTotal': 550,
+            },
+            'mathStatus': 'verified',
+            'warnings': <String>[],
+            'recommendedMode': 'by_category',
+            'availableModes': ['by_category', 'single', 'itemized'],
+            'items': [
+              {
+                'id': 'i1',
+                'name': 'طماطم',
+                'rawAmount': 200,
+                'allocatedAmount': 220,
+                'category': 'أكل وشرب',
+                'subCategory': 'بقالة',
+                'purpose': {'category': 'groceries', 'sub': 'vegetables_fruits'},
+              },
+              {
+                'id': 'i2',
+                'name': 'مسحوق غسيل',
+                'rawAmount': 300,
+                'allocatedAmount': 330,
+                'category': 'سكن',
+                'subCategory': 'منظفات',
+                'purpose': {'category': 'housing', 'sub': 'supplies'},
+              },
+            ],
+            'categoryGroups': [
+              {
+                'id': 'grp:groceries',
+                'category': 'أكل وشرب',
+                'subCategory': 'بقالة',
+                'purpose': {'category': 'groceries', 'sub': 'vegetables_fruits'},
+                'description': 'طماطم — كارفور',
+                'rawAmount': 200,
+                'allocatedAmount': 220,
+                'itemCount': 1,
+                'itemIds': ['i1'],
+              },
+              {
+                'id': 'grp:housing',
+                'category': 'سكن',
+                'subCategory': 'منظفات',
+                'purpose': {'category': 'housing', 'sub': 'supplies'},
+                'description': 'مسحوق غسيل — كارفور',
+                'rawAmount': 300,
+                'allocatedAmount': 330,
+                'itemCount': 1,
+                'itemIds': ['i2'],
+              },
+            ],
+          },
+        },
+      );
+      fakeApi.answer('expense.batchCreate', (_) => {'ids': [101, 102]});
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReceiptReviewSheet), findsOneWidget);
+      expect(find.byKey(const ValueKey('receipt-mode-switcher')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('receipt-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReceiptReviewSheet), findsNothing);
+      final batch = fakeApi.lastInput('expense.batchCreate')! as List;
+      expect(batch, hasLength(2));
+      expect((batch[0] as Map)['receiptMeta'], isA<Map>());
+    },
+  );
+
+  testWidgets('foreign currency server rejection shows exact server message', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    fakeApi.answer(
+      'image.parseReceipt',
+      (_) => throw const ApiException(
+        code: 'UNPROCESSABLE_CONTENT',
+        message: 'الفاتورة دي بعملة أجنبية (499 ريال سعودي).',
+      ),
+    );
+
+    final fakePicker = FakeReceiptImagePickerService(
+      mockImage: PickedReceiptImage(
+        bytes: Uint8List.fromList(List.filled(200, 42)),
+        mimeType: 'image/jpeg',
+      ),
+    );
+
+    final app = TestApp(
+      token: 'stored-token',
+      api: fakeApi,
+      overrides: [
+        userPlanProvider.overrideWith(
+          (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+        ),
+        receiptImagePickerProvider.overrideWithValue(fakePicker),
+      ],
+    );
+    await app.pump(tester);
+
+    await tester.tap(find.byTooltip('صوّر فاتورة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الكاميرا'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('الفاتورة دي بعملة أجنبية (499 ريال سعودي).'),
       findsOneWidget,
     );
   });

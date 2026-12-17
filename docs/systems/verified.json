@@ -64,7 +64,7 @@
         "api/admin-console-router.ts": "542b46283772",
         "api/admin-router.ts": "854e83e7a951",
         "api/ads-router.ts": "4b92bd623916",
-        "api/ai-setup-router.ts": "2be108463b4d",
+        "api/ai-setup-router.ts": "6189dcd2b684",
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
@@ -73,9 +73,9 @@
         "api/support-router.ts": "c8460023ce73",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-11 f10633bf",
-      "arabic": "cb35fcee9325",
-      "arabicChecked": "2026-12-11 f10633bf"
+      "checked": "2026-12-17 1fe4b942",
+      "arabic": "c8668971b299",
+      "arabicChecked": "2026-12-17 1fe4b942"
     },
     "ai-center": {
       "files": {
@@ -95,7 +95,7 @@
         "api/services/agent/app.ts": "29dcc2b50114",
         "api/services/agent/channels/chat-stream.ts": "446d6c03b6b0",
         "api/services/agent/channels/chat.ts": "ab41261948b6",
-        "api/services/agent/channels/whatsapp.ts": "dc5aed32d998",
+        "api/services/agent/channels/whatsapp.ts": "2c5ccdf5605d",
         "api/services/agent/chat-memory.ts": "e271ca9447bb",
         "api/services/agent/guard.ts": "584a401e55eb",
         "api/services/agent/instructions.ts": "237e5018116c",
@@ -146,8 +146,8 @@
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
       "checked": "2026-12-17 0e128391",
-      "arabic": "7e1989c58adc",
-      "arabicChecked": "2026-12-17 1fe4b942"
+      "arabic": "64dc9304c321",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "ai-platform": {
       "files": {
@@ -157,8 +157,8 @@
         "api/lib/ai-ledger.ts": "83e55502b112",
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
-        "api/lib/ai-usage-policy.ts": "51d1959e9ee8",
-        "api/lib/anthropic-client.ts": "718e32e039f1",
+        "api/lib/ai-usage-policy.ts": "3512aa6f132a",
+        "api/lib/anthropic-client.ts": "02ba9867d01f",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
@@ -166,7 +166,7 @@
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
-        "api/lib/llm-router.ts": "8971e482be31",
+        "api/lib/llm-router.ts": "d0fcbbeb93b4",
         "api/lib/model-mapper.ts": "125b648f19ed",
         "api/lib/nvidia-client.ts": "63815969f5a6",
         "api/lib/prompt-cache.ts": "262aeb82e8ad",
@@ -175,9 +175,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-16 f313e4fc",
-      "arabic": "c36a7dd28cb9",
-      "arabicChecked": "2026-12-16 f313e4fc"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "bb1fb6f3dcbf",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "bank-messages": {
       "files": {
@@ -266,15 +266,15 @@
         "api/ai-router.ts#rest-of-file": "4c08aaa1fda8",
         "api/boot.ts#job:classification-log-cleanup": "4b85025f200f",
         "api/expense-router.ts#expense.answerClarification": "8bf4fb499fb0",
-        "api/expense-router.ts#expense.batchCreate": "43fbb5d5f500",
+        "api/expense-router.ts#expense.batchCreate": "b16a6c177335",
         "api/expense-router.ts#expense.commitPartialReading": "bc438f00ad2a",
-        "api/expense-router.ts#expense.create": "c78e114ccee0",
+        "api/expense-router.ts#expense.create": "672eca09fc81",
         "api/expense-router.ts#expense.createCategory": "8b691f7a3e91",
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "33b9e229d507",
-        "api/image-router.ts": "0c9d8c5bc1e3",
+        "api/expense-router.ts#rest-of-file": "f83e5a72198b",
+        "api/image-router.ts": "f66350fe26df",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
         "api/lib/amount-linker.ts": "23fb47c27442",
@@ -318,7 +318,12 @@
         "api/lib/pipeline-person.ts": "e8d44e297e5a",
         "api/lib/post-classifier-verifier.ts": "64e8bebff98d",
         "api/lib/real-user-sim.ts": "569dd5235fe1",
-        "api/lib/receipt-image-parser.ts": "515e02eed87d",
+        "api/lib/receipt-image-parser.ts": "57a9b426f954",
+        "api/lib/receipts/contract.ts": "e794f76c0e96",
+        "api/lib/receipts/engine.ts": "b3da77206c1b",
+        "api/lib/receipts/prompt.ts": "c83f77496b46",
+        "api/lib/receipts/routes.ts": "df1b0b58f111",
+        "api/lib/receipts/verifier.ts": "bda8b4cf3a84",
         "api/lib/refund-context.ts": "655d8c4d3225",
         "api/lib/relationship-normalizer.ts": "be8cc3a84254",
         "api/lib/rule-engine.ts": "2e45d76c66a7",
@@ -353,9 +358,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-17 88bedeef",
-      "arabic": "69544a0baab6",
-      "arabicChecked": "2026-12-17 88bedeef"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "23a1cb232730",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "insights": {
       "files": {
@@ -419,7 +424,7 @@
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "33b9e229d507",
+        "api/expense-router.ts#rest-of-file": "f83e5a72198b",
         "api/export-router.ts#export.myExpenses": "468905af1048",
         "api/export-router.ts#rest-of-file": "8b31c19d91d2",
         "api/goals-router.ts": "49003869c097",
@@ -476,7 +481,7 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-17 88bedeef",
+      "checked": "2026-12-17 1fe4b942",
       "arabic": "d7ca1b8e0b6b",
       "arabicChecked": "2026-12-17 88bedeef"
     },
@@ -549,7 +554,7 @@
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
         "contracts/agent-blocks.ts": "01de94e8273c",
-        "contracts/ai-models.ts": "b001c292ea94",
+        "contracts/ai-models.ts": "0255ab56cba2",
         "contracts/capture-intake.ts": "aa2358019d1b",
         "contracts/capture.ts": "2ed592545c93",
         "contracts/categories.ts": "9d45d59db95d",
@@ -559,9 +564,10 @@
         "contracts/ledger-movement.ts": "5bde6df7b14d",
         "contracts/market.ts": "c089a0d3698a",
         "contracts/notification-types.ts": "65ab2d76c494",
-        "contracts/plan-features.ts": "9de35359abe3",
+        "contracts/plan-features.ts": "81311c018630",
         "contracts/plans.ts": "bc4731dd42e6",
         "contracts/profile-fields.ts": "5bf4f78b90e6",
+        "contracts/receipts.ts": "ead4672b124c",
         "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
         "contracts/voice-models.ts": "82bdb6a73798",
@@ -571,9 +577,9 @@
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-17 88bedeef",
-      "arabic": "59dbb066c431",
-      "arabicChecked": "2026-12-16 8e4cd1e1"
+      "checked": "2026-12-17 fed8e84c",
+      "arabic": "22c1977a5997",
+      "arabicChecked": "2026-12-17 fed8e84c"
     },
     "voice-calls": {
       "files": {

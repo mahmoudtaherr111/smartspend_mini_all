@@ -1,93 +1,88 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { generateContent, runSmartPipeline, executeLlmChain, trackAiTokens, recordGeminiCall, recordModelCalls, createLedgerEntry } = vi.hoisted(() => ({
-  generateContent: vi.fn(),
-  runSmartPipeline: vi.fn(),
+const { executeLlmChain, trackAiTokens, recordModelCalls, createLedgerEntry } = vi.hoisted(() => ({
   executeLlmChain: vi.fn(),
   trackAiTokens: vi.fn(),
-  recordGeminiCall: vi.fn(),
   recordModelCalls: vi.fn(),
   createLedgerEntry: vi.fn(),
 }));
 
-vi.mock("@google/generative-ai", () => ({
-  GoogleGenerativeAI: class {
-    getGenerativeModel() {
-      return { generateContent };
-    }
-  },
-  SchemaType: new Proxy({}, { get: (_target, name) => String(name) }),
+vi.mock("./llm-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./llm-router")>()),
+  executeLlmChain,
 }));
-vi.mock("./smart-pipeline", () => ({ runSmartPipeline }));
-vi.mock("./llm-router", async (importOriginal) => ({ ...await importOriginal<typeof import("./llm-router")>(), executeLlmChain }));
 vi.mock("./ai-usage-policy", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./ai-usage-policy")>(),
-  loadSystemConfig: vi.fn(async () => ({ recording_engine: "rules", understanding_auto_save: "true" })),
-  assertAiBudget: vi.fn(async () => ({ used: 0, limit: 50_000, remaining: 50_000, plan: "pro", perRequestMax: 1500 })),
+  ...(await importOriginal<typeof import("./ai-usage-policy")>()),
+  loadSystemConfig: vi.fn(async () => ({})),
+  assertAiBudget: vi.fn(async () => ({ used: 0, limit: 50_000, remaining: 50_000, plan: "pro", perRequestMax: 2_500 })),
   trackAiTokens,
 }));
-vi.mock("./ai-ledger", () => ({ recordGeminiCall, recordModelCalls }));
+vi.mock("./ai-ledger", () => ({ recordModelCalls }));
 vi.mock("../services/ledger-writer", () => ({ createLedgerEntry }));
-vi.mock("./understanding/context", () => ({
-  loadReadingContext: async () => assembleContext({ today: "2026-11-23", weekday: "Monday" }),
+vi.mock("./receipts/routes", () => ({
+  DEFAULT_RECEIPT_MODELS: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"],
+  DEFAULT_RECEIPT_PRIMARY_MODEL: "gemini-3.5-flash-lite",
+  resolveReceiptRoutes: async () => [visionRoute],
 }));
-vi.mock("./understanding/routes", () => ({ resolveUnderstandingRoutes: async () => [classificationRoute] }));
 
-import {
-  MAX_IMAGE_BASE64_CHARS,
-  guardImagePayloadSize,
-} from "./receipt-image-parser";
+import { MAX_IMAGE_BASE64_CHARS, guardImagePayloadSize } from "./receipt-image-parser";
 import { imageRouter } from "../image-router";
 import { assertAiBudget } from "./ai-usage-policy";
 import { LlmChainError } from "./llm-router";
-import { assembleContext } from "./understanding/reading-context";
 
-const classificationRoute = { slug: "classifier", protocol: "openai", baseUrl: "", apiKey: "key", model: "example-model", priority: 0 };
+const visionRoute = {
+  slug: "gemini",
+  protocol: "gemini" as const,
+  baseUrl: "",
+  apiKey: "key",
+  model: "gemini-3.5-flash-lite",
+  priority: 0,
+};
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(100)]).toString("base64");
 const user = { id: 1, type: "local", plan: "pro", role: "admin" } as const;
 
-const mixedText = "دواء 120 جنيه\nقهوة 80 جنيه\nالإجمالي 200 جنيه";
-function visionResponse(overrides: Record<string, unknown> = {}) {
-  return {
-    response: {
-      text: () => JSON.stringify({
-        amount: 200, amount_evidence: "الإجمالي 200 جنيه", currency: "EGP", ocr_text: mixedText,
-        description: "مشتريات", merchant: "المحل", transaction_type: "expense", ...overrides,
-      }),
-      usageMetadata: { totalTokenCount: 300, promptTokenCount: 200, candidatesTokenCount: 100 },
-    },
-  };
-}
-
-function readingReply(events: unknown[], numbers: unknown[] = [{ text: "200", role: "total" }]) {
-  const tokens = { promptTokens: 100, completionTokens: 50, cachedTokens: 0, totalTokens: 150 };
+function llmReply(body: Record<string, unknown>, totalTokens = 2_100) {
+  const tokens = { promptTokens: totalTokens - 300, completionTokens: 300, cachedTokens: 0, totalTokens };
   return {
     ...tokens,
-    text: JSON.stringify({ events, ignored: [], numbers, ask: "", ask_about: "none" }),
-    route: classificationRoute, latencyMs: 5, degradedSchema: false, attemptTotals: tokens,
-    attempts: [{ slug: classificationRoute.slug, model: classificationRoute.model, ok: true, latencyMs: 5, ...tokens }],
+    text: JSON.stringify(body),
+    route: visionRoute,
+    latencyMs: 120,
+    degradedSchema: false,
+    attemptTotals: tokens,
+    attempts: [{ slug: visionRoute.slug, model: visionRoute.model, ok: true, latencyMs: 120, ...tokens }],
   };
 }
-
-const spending = (quote: string, amount: number, category: string, sub: string) => ({
-  quote, amount, category, sub, kind: "spending", flow: "out", what: "", person: "",
-  person_role: "none", person_relation: "", commitment: "", installments: 0, wallet: "", date: "", doubt: "none",
-});
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("receipt-image-parser", () => {
+describe("receipt-image-parser & image.parseReceipt (v2)", () => {
   it("refuses an image over the cap instead of cutting it short", () => {
     expect(guardImagePayloadSize("data:image/jpeg;base64,AAAA")).toBe("AAAA");
     expect(() => guardImagePayloadSize("A".repeat(MAX_IMAGE_BASE64_CHARS + 1))).toThrow(RangeError);
   });
 
-  it("uses the structured reader on literal OCR and returns a mixed receipt for explicit review", async () => {
-    generateContent.mockResolvedValueOnce(visionResponse());
-    executeLlmChain.mockResolvedValueOnce(readingReply([
-      spending("دواء 120 جنيه", 120, "health", "pharmacy"),
-      spending("قهوة 80 جنيه", 80, "dining", "cafe"),
-    ]));
+  it("reads a mixed receipt in ONE multimodal call, returns receiptV2 category groups, and holds it for review", async () => {
+    executeLlmChain.mockResolvedValueOnce(
+      llmReply({
+        st: "ok",
+        dt: "retail",
+        m: "كارفور",
+        d: "2026-12-16",
+        cur: "EGP",
+        cur_s: "explicit",
+        k: "spending",
+        tot: 200,
+        c: "groceries",
+        s: "supermarket",
+        desc: "مشتريات كارفور",
+        it: [
+          { n: "دواء", t: 120, c: "health", s: "pharmacy" },
+          { n: "قهوة", t: 80, c: "dining", s: "cafe" },
+        ],
+        db: "none",
+      }),
+    );
 
     const receipt = await imageRouter.createCaller({ user }).parseReceipt({
       imageBase64: jpeg,
@@ -95,75 +90,126 @@ describe("receipt-image-parser", () => {
       saveExpense: true,
     });
 
-    expect(receipt).toMatchObject({ amount: 200, category: "متنوعات", parsedBy: "image:understanding", tokensUsed: 450, saved: false, expenseId: null });
-    expect(executeLlmChain.mock.calls[0]?.[1].userPrompt).toContain("دواء 120 جنيه قهوة 80 جنيه الإجمالي 200 جنيه");
-    expect(executeLlmChain.mock.calls[0]?.[1].userPrompt).not.toContain("999");
-    expect(runSmartPipeline).not.toHaveBeenCalled();
+    expect(executeLlmChain).toHaveBeenCalledOnce();
+    expect(executeLlmChain.mock.calls[0]?.[1].images).toHaveLength(1);
+    expect(receipt).toMatchObject({
+      amount: 200,
+      parsedBy: "receipt:v2",
+      tokensUsed: 2_100,
+      saved: false,
+      expenseId: null,
+    });
+    expect(receipt.receiptV2.recommendedMode).toBe("by_category");
+    expect(receipt.receiptV2.categoryGroups).toHaveLength(2);
     expect(createLedgerEntry).not.toHaveBeenCalled();
-    expect(trackAiTokens.mock.calls.map(([, tokens, channel]) => [tokens, channel])).toEqual([[450, "image"]]);
-    expect(recordGeminiCall).toHaveBeenCalledOnce();
+    expect(trackAiTokens).toHaveBeenCalledWith(user, 2_100, "image", "gemini-3.5-flash-lite");
     expect(recordModelCalls).toHaveBeenCalledOnce();
   });
 
-  it("never saves when a structured reading returns the first item alone or invents a total event", async () => {
-    const first = spending("دواء 120 جنيه", 120, "health", "pharmacy");
-    for (const events of [[first], [spending("دواء 120 جنيه", 200, "health", "pharmacy")]]) {
-      generateContent.mockResolvedValueOnce(visionResponse());
-      executeLlmChain.mockResolvedValueOnce(readingReply(events));
-      const receipt = await imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg });
-      expect(receipt).toMatchObject({ amount: 200, category: "متنوعات", saved: false, expenseId: null });
-    }
-    expect(createLedgerEntry).not.toHaveBeenCalled();
-  });
-
-  it("saves a verified single-filing receipt when the caller asks to save it", async () => {
-    generateContent.mockResolvedValueOnce(visionResponse({
-      ocr_text: "دواء 120 جنيه\nفيتامين 80 جنيه\nالإجمالي 200 جنيه",
-    }));
-    executeLlmChain.mockResolvedValueOnce(readingReply([
-      spending("دواء 120 جنيه", 120, "health", "pharmacy"),
-      spending("فيتامين 80 جنيه", 80, "health", "pharmacy"),
-    ]));
+  it("auto-saves a clean single-category Egyptian receipt with structured receipt metadata when saveExpense is true", async () => {
+    executeLlmChain.mockResolvedValueOnce(
+      llmReply({
+        st: "ok",
+        dt: "utility_bill",
+        m: "شركة الكهرباء",
+        d: "2026-12-15",
+        cur: "EGP",
+        cur_s: "explicit",
+        k: "spending",
+        tot: 462,
+        c: "bills",
+        s: "electricity",
+        desc: "فاتورة كهرباء",
+        db: "none",
+      }),
+    );
     createLedgerEntry.mockResolvedValueOnce({ id: 7 });
 
-    const receipt = await imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg });
+    const receipt = await imageRouter.createCaller({ user }).parseReceipt({
+      imageBase64: jpeg,
+      saveExpense: true,
+    });
 
-    expect(receipt).toMatchObject({ amount: 200, category: "صحة", saved: true, expenseId: 7 });
-    expect(createLedgerEntry).toHaveBeenCalledWith({ userId: 1, userType: "local" }, expect.objectContaining({ amount: 200, category: "صحة", source: "image" }));
+    expect(receipt).toMatchObject({
+      amount: 462,
+      category: "فواتير",
+      subCategory: "كهرباء",
+      saved: true,
+      expenseId: 7,
+    });
+    expect(createLedgerEntry).toHaveBeenCalledWith(
+      { userId: 1, userType: "local" },
+      expect.objectContaining({
+        amount: 462,
+        category: "فواتير",
+        source: "image",
+        parsedMetadata: expect.objectContaining({
+          parsedBy: "receipt:v2",
+          receipt: expect.objectContaining({
+            docType: "utility_bill",
+            receiptTotal: 462,
+          }),
+        }),
+      }),
+    );
   });
 
-  it.each([
-    { amount: 120, amount_evidence: "الإجمالي 200 جنيه" },
-    { amount_evidence: "المبلغ المستحق 200 جنيه" },
-    { currency: "USD" },
-  ])("charges vision but refuses unverified or foreign totals before classification (%j)", async (overrides) => {
-    generateContent.mockResolvedValueOnce(visionResponse(overrides));
+  it("rejects foreign-currency receipts cleanly and still tracks the call's tokens", async () => {
+    executeLlmChain.mockResolvedValueOnce(
+      llmReply(
+        {
+          st: "ok",
+          dt: "restaurant",
+          m: "Steak House",
+          d: "2026-12-10",
+          cur: "SAR",
+          cur_s: "explicit",
+          k: "spending",
+          tot: 499,
+          c: "dining",
+          s: "restaurant",
+          desc: "غدا ستيك هاوس",
+          db: "none",
+        },
+        1_900,
+      ),
+    );
 
-    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT" });
-    expect(trackAiTokens.mock.calls.map(([, tokens, channel]) => [tokens, channel])).toEqual([[300, "image"]]);
-    expect(executeLlmChain).not.toHaveBeenCalled();
+    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({
+      code: "UNPROCESSABLE_CONTENT",
+      message: expect.stringContaining("ريال سعودي"),
+    });
+    expect(trackAiTokens).toHaveBeenCalledWith(user, 1_900, "image", "gemini-3.5-flash-lite");
     expect(createLedgerEntry).not.toHaveBeenCalled();
   });
 
-  it("refuses before paying for the image when the balance cannot also cover reading it", async () => {
-    vi.mocked(assertAiBudget).mockResolvedValueOnce({ used: 49_000, limit: 50_000, remaining: 1000, plan: "pro", perRequestMax: 1500 });
+  it("refuses before calling the model when the remaining budget cannot cover one receipt call", async () => {
+    vi.mocked(assertAiBudget).mockResolvedValueOnce({
+      used: 49_000,
+      limit: 50_000,
+      remaining: 1_000,
+      plan: "pro",
+      perRequestMax: 2_500,
+    });
 
-    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(generateContent).not.toHaveBeenCalled();
+    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(executeLlmChain).not.toHaveBeenCalled();
     expect(trackAiTokens).not.toHaveBeenCalled();
-    expect(executeLlmChain).not.toHaveBeenCalled();
-    expect(createLedgerEntry).not.toHaveBeenCalled();
   });
 
-  it("charges paid reader failures to image usage and saves nothing", async () => {
-    generateContent.mockResolvedValueOnce(visionResponse());
-    executeLlmChain.mockRejectedValueOnce(new LlmChainError("unavailable", [{
-      slug: classificationRoute.slug, model: classificationRoute.model, ok: false, latencyMs: 8, promptTokens: 90, totalTokens: 90,
-    }]));
+  it("charges failed provider attempts to image usage and returns SERVICE_UNAVAILABLE", async () => {
+    executeLlmChain.mockRejectedValueOnce(
+      new LlmChainError("unavailable", [
+        { slug: visionRoute.slug, model: visionRoute.model, ok: false, latencyMs: 12, promptTokens: 420, totalTokens: 420 },
+      ]),
+    );
 
-    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
-    expect(trackAiTokens.mock.calls.map(([, tokens, channel]) => [tokens, channel])).toEqual([[390, "image"]]);
+    await expect(imageRouter.createCaller({ user }).parseReceipt({ imageBase64: jpeg })).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+    });
+    expect(trackAiTokens).toHaveBeenCalledWith(user, 420, "image", "gemini-3.5-flash-lite");
     expect(recordModelCalls).toHaveBeenCalledOnce();
-    expect(createLedgerEntry).not.toHaveBeenCalled();
   });
 });

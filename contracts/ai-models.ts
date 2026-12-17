@@ -11,8 +11,8 @@ export const AI_ROUTED_PURPOSES = [
   { id: "embedding", label: "البحث بالمعنى (Embeddings)" },
   // Only the models assigned here read bank messages; with none, the server's Gemini key does (decision 0025).
   { id: "sms", label: "قراءة رسايل البنوك والمحافظ" },
-  // Reading an image needs a Gemini model today: the first Gemini model here reads receipts.
-  { id: "ocr", label: "قراءة صور الإيصالات (Gemini بس)" },
+  // Any multimodal model (Gemini, OpenAI-compatible Vision, Claude) can serve receipt images.
+  { id: "ocr", label: "قراءة صور الإيصالات" },
   { id: "goal", label: "تحليل الأهداف" },
   { id: "business", label: "اقتراحات فئات النشاط التجاري" },
   // The live call's deep thinking (api/services/voice/analyst): with no model here, the server's Gemini keys and

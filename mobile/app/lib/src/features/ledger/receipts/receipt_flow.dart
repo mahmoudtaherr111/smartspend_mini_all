@@ -15,6 +15,7 @@ import '../ledger_providers.dart';
 import '../offline/outbox.dart';
 import 'receipt_image_service.dart';
 import 'receipt_models.dart';
+import 'receipt_review_sheet.dart';
 import 'receipt_source_sheet.dart';
 
 /// The largest photo sent; the server refuses what it cannot read in one request.
@@ -150,23 +151,57 @@ Future<SubmitOutcome?> startReceiptIntake({
     return null;
   }
 
-  // 6. The same review card as a typed sentence or a voice note, through the outbox: nothing is saved before the
-  // person agrees, the amount and category can be corrected, and a retried save is stored once.
+  // 6. Receipt Engine v2 opens the dedicated ReceiptReviewSheet with mode switching (single / by category / itemized),
+  // date selection, warnings, and photo preview, then confirms through the outbox with stable clientRequestIds.
+  // Legacy server responses without `receiptV2` keep the original ReviewSheet path.
   final l10n = AppLocalizations.of(context);
   final name = parsedReceipt.merchant?.trim().isNotEmpty == true
       ? parsedReceipt.merchant!.trim()
       : parsedReceipt.description.trim();
+  final label = name.isEmpty ? l10n.monReceipt : '${l10n.monReceipt} · $name';
+
+  if (parsedReceipt.v2 != null) {
+    final chosen = await showSmartSpendSheet<List<ParsedItem>>(
+      context: context,
+      scrollable: true,
+      builder: (_) => MoneyPrivacy(
+        hidden: false,
+        child: ReceiptReviewSheet(
+          receipt: parsedReceipt!,
+          imageBytes: picked!.bytes,
+        ),
+      ),
+    );
+    if (chosen == null || chosen.isEmpty || !context.mounted) return null;
+    await ref.read(outboxProvider.future);
+    try {
+      return await ref
+          .read(outboxProvider.notifier)
+          .confirmReceipt(label, chosen);
+    } on ApiException catch (error) {
+      if (context.mounted) showSmartSpendNotice(context, error.message);
+      return null;
+    } on ApiNetworkException {
+      if (context.mounted) {
+        showSmartSpendNotice(context, l10n.monWeCouldnTSaveIt);
+      }
+      return null;
+    }
+  }
+
   await ref.read(outboxProvider.future);
   return ref
       .read(outboxProvider.notifier)
       .submitReceipt(
-        name.isEmpty ? l10n.monReceipt : '${l10n.monReceipt} · $name',
+        label,
         ParsedItem(
           amount: parsedReceipt.amount,
           type: parsedReceipt.type,
+          direction: parsedReceipt.direction,
           category: parsedReceipt.category,
           subCategory: parsedReceipt.subCategory,
           purpose: parsedReceipt.purpose,
+          purposeLabels: parsedReceipt.purposeLabels,
           description: name.isEmpty ? l10n.monReceipt : name,
           source: 'image',
         ),
@@ -221,9 +256,14 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
                 ),
               );
             } else {
+              final serverMessage = error is ApiException
+                  ? error.message.trim()
+                  : '';
               showSmartSpendNotice(
                 context,
-                AppLocalizations.of(context).monThePhotoIsnTClear2,
+                serverMessage.isNotEmpty
+                    ? serverMessage
+                    : AppLocalizations.of(context).monThePhotoIsnTClear2,
               );
             }
           }

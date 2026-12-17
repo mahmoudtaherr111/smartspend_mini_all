@@ -101,6 +101,7 @@ final class ParsedItem {
     this.purposeLabels,
     this.purpose,
     this.readingItemId,
+    this.receiptMeta,
   });
 
   factory ParsedItem.fromJson(Map<String, Object?> json) => ParsedItem(
@@ -126,6 +127,9 @@ final class ParsedItem {
       final Map<String, Object?> labels => ParsedPurposeLabels.fromJson(labels),
       _ => null,
     },
+    receiptMeta: json['receiptMeta'] is Map<String, Object?>
+        ? json['receiptMeta'] as Map<String, Object?>
+        : null,
   );
 
   final num amount;
@@ -148,6 +152,7 @@ final class ParsedItem {
   final ParsedPurposeLabels? purposeLabels;
   final SpendingPurpose? purpose;
   final String? readingItemId;
+  final Map<String, Object?>? receiptMeta;
 
   /// The same keys [ParsedItem.fromJson] reads, so an item can wait in the outbox.
   Map<String, Object?> toJson() => {
@@ -167,6 +172,7 @@ final class ParsedItem {
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     'purpose': ?purpose?.toJson(),
     if (readingItemId != null) 'readingItemId': readingItemId,
+    if (receiptMeta != null) 'receiptMeta': receiptMeta,
   };
 
   /// The item as the person corrected it on the review card. A new filing drops the reading's purpose labels,
@@ -196,6 +202,7 @@ final class ParsedItem {
     purposeLabels: filing == null ? purposeLabels : null,
     purpose: filing == null ? purpose : filing.purpose,
     readingItemId: readingItemId,
+    receiptMeta: receiptMeta,
   );
 
   /// Whether `expense.create` would accept it (`api/expense-router.ts`: a positive amount and a category).

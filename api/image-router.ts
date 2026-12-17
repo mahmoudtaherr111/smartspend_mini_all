@@ -1,79 +1,58 @@
 import { z } from "zod";
 import { router, receiptsProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
-import { env } from "./lib/env";
 import {
   loadSystemConfig,
   assertAiBudget,
   assertAiBudgetRemaining,
   clampOutputTokens,
   trackAiTokens,
-  asPlan,
-  type AiBudget,
-  type AiUsageUser,
 } from "./lib/ai-usage-policy";
 import {
   MAX_IMAGE_BASE64_CHARS,
-  parseReceiptWithVision,
-  reconcileReceiptReading,
+  guardImagePayloadSize,
   stripDataUri,
-  validatedReceiptEvidence,
 } from "./lib/receipt-image-parser";
 import { verifyImageMagicBytes } from "./lib/image-magic-bytes";
-import { recordGeminiCall, recordModelCalls } from "./lib/ai-ledger";
-import { budgetReading, ordinaryReadingReserve } from "./services/recording/read-sentence";
-import { resolveFeatureRoutes } from "./lib/feature-routes";
-import { loadReadingContext } from "./lib/understanding/context";
-import { understand, UnderstandingUnavailableError } from "./lib/understanding/engine";
-import { resolveUnderstandingRoutes } from "./lib/understanding/routes";
+import { recordModelCalls } from "./lib/ai-ledger";
+import { createLogger } from "./lib/log";
+import { readReceipt, ReceiptUnavailableError } from "./lib/receipts/engine";
+import { resolveReceiptRoutes } from "./lib/receipts/routes";
+import type { ReceiptMeta } from "../contracts/receipts";
 
-interface ReceiptImage {
-  imageBase64: string;
-  mimeType: string;
-  apiKey: string;
-  modelName: string;
-  maxTokens: number;
-}
+const log = createLogger("image-router");
 
-async function readReceiptWithUnderstanding(
-  user: AiUsageUser,
-  image: ReceiptImage,
-  settings: Record<string, string>,
-  budget: AiBudget,
-) {
-  const vision = await parseReceiptWithVision(
-    image.imageBase64, image.mimeType, image.apiKey, image.modelName, image.maxTokens,
-  );
-  recordGeminiCall(user, "image", image.modelName, vision.visionUsage);
-  let tokensUsed = vision.tokensUsed;
-  try {
-    const evidence = validatedReceiptEvidence(vision);
-    if (!evidence) return null;
+/** Typical single-call multimodal input budget: ~774 image tiles + ~1,350 compact receipt prompt. */
+const ESTIMATED_RECEIPT_INPUT_TOKENS = 2_200;
 
-    const [context, resolvedRoutes] = await Promise.all([
-      loadReadingContext(user),
-      resolveUnderstandingRoutes(asPlan(user.plan), settings),
-    ]);
-    const remaining = budget.remaining === Number.MAX_SAFE_INTEGER
-      ? budget.remaining
-      : Math.max(0, budget.remaining - vision.tokensUsed);
-    const { routes, maxOutputTokens } = budgetReading(evidence.text, context, settings, resolvedRoutes, { ...budget, remaining });
-    const reading = await understand({ text: evidence.text, context, settings, routes, maxOutputTokens }).catch((err: unknown) => {
-      if (err instanceof UnderstandingUnavailableError) {
-        const last = err.attempts.at(-1);
-        tokensUsed += err.tokens.totalTokens;
-        recordModelCalls(user, "image", err.attempts, { model: last?.model, tokens: err.tokens.totalTokens, providerSlug: last?.slug });
-      }
-      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نقرا الإيصال دلوقتي. جرّب كمان شوية.", cause: err });
-    });
-    const { usage } = reading;
-    tokensUsed += usage.totalTokens;
-    recordModelCalls(user, "image", usage.attempts, { model: usage.model, tokens: usage.totalTokens, providerSlug: usage.servedBy ?? undefined });
-    return reconcileReceiptReading(evidence.receipt, reading);
-  } finally {
-    // Keep one image usage event per receipt for the burst guard, with separate costs per provider call.
-    if (tokensUsed > 0) await trackAiTokens(user, tokensUsed, "image", image.modelName);
-  }
+function toStoredReceiptMeta(receiptV2: NonNullable<import("../contracts/receipts").ReceiptV2Payload>): ReceiptMeta {
+  return {
+    receiptGroupId: receiptV2.receiptGroupId,
+    mode: "single",
+    docType: receiptV2.docType,
+    merchant: receiptV2.merchant,
+    receiptDate: receiptV2.receiptDate,
+    paymentMethod: receiptV2.paymentMethod,
+    receiptTotal: receiptV2.totals.finalTotal,
+    subtotal: receiptV2.totals.subtotal,
+    tax: receiptV2.totals.tax,
+    serviceCharge: receiptV2.totals.serviceCharge,
+    deliveryFee: receiptV2.totals.deliveryFee,
+    discount: receiptV2.totals.discount,
+    mathStatus: receiptV2.mathStatus,
+    ...(receiptV2.items.length
+      ? {
+          items: receiptV2.items.map((item) => ({
+            name: item.name,
+            ...(item.quantity !== undefined ? { quantity: item.quantity } : {}),
+            rawAmount: item.rawAmount,
+            allocatedAmount: item.allocatedAmount,
+            category: item.category,
+            subCategory: item.subCategory,
+          })),
+        }
+      : {}),
+  };
 }
 
 export const imageRouter = router({
@@ -91,16 +70,13 @@ export const imageRouter = router({
       if (stripDataUri(input.imageBase64).length > MAX_IMAGE_BASE64_CHARS) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message:
-            "الصورة كبيرة أوي. صوّرها تاني بجودة أقل وجرّب.",
+          message: "الصورة كبيرة أوي. صوّرها تاني بجودة أقل وجرّب.",
         });
       }
 
       // Security Boundary (R8): Binary signature (magic bytes) verification
-      const rawBase64 = input.imageBase64.includes(",")
-        ? input.imageBase64.split(",")[1]!
-        : input.imageBase64;
-      const imageBuffer = Buffer.from(rawBase64, "base64");
+      const pureBase64 = guardImagePayloadSize(input.imageBase64);
+      const imageBuffer = Buffer.from(pureBase64, "base64");
       const magicResult = verifyImageMagicBytes(imageBuffer);
       if (!magicResult.valid) {
         throw new TRPCError({
@@ -111,60 +87,101 @@ export const imageRouter = router({
       }
 
       const cfg = await loadSystemConfig();
-      const estimated = 900;
-      const budget = await assertAiBudget(ctx.user, "image", estimated, cfg);
-      // The console's first Gemini model for «قراءة صور الإيصالات» (reading an image needs Gemini today), else the
-      // server's Gemini key with the default model.
-      const ocrRoutes = await resolveFeatureRoutes("ocr", ctx.user.plan, cfg.ai_model_pro || env.GEMINI_MODEL_PRO || "gemini-3.8-flash", cfg);
-      const vision = ocrRoutes.find((route) => route.protocol === "gemini");
-      if (!vision) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "قراءة الإيصالات مش متاحة دلوقتي." });
-      const apiKey = vision.apiKey;
-      const modelName = vision.model;
-      const maxTokens = clampOutputTokens(
+      const budget = await assertAiBudget(ctx.user, "image", ESTIMATED_RECEIPT_INPUT_TOKENS, cfg);
+      const routes = await resolveReceiptRoutes(ctx.user.plan, cfg);
+      if (!routes.length) {
+        throw new TRPCError({
+          code: "SERVICE_UNAVAILABLE",
+          message: "قراءة الإيصالات مش متاحة دلوقتي.",
+        });
+      }
+
+      const maxOutputTokens = clampOutputTokens(
         budget.perRequestMax,
         budget.remaining,
-        estimated,
+        ESTIMATED_RECEIPT_INPUT_TOKENS,
       );
-      // Both calls before paying for the first: the image, then reading its text as a recording. Without this the
-      // image was paid for and the reading could still be refused for lack of balance.
-      assertAiBudgetRemaining(budget, estimated + maxTokens + ordinaryReadingReserve(cfg, budget.perRequestMax));
+      assertAiBudgetRemaining(budget, ESTIMATED_RECEIPT_INPUT_TOKENS + maxOutputTokens);
 
-      const image = {
-        imageBase64: input.imageBase64,
-        mimeType: magicResult.mime || input.mimeType,
-        apiKey,
-        modelName,
-        maxTokens,
-      };
-      const parsed = await readReceiptWithUnderstanding(ctx.user, image, cfg, budget);
+      let outcome;
+      try {
+        outcome = await readReceipt({
+          imageBase64: pureBase64,
+          mimeType: magicResult.mime || input.mimeType,
+          routes,
+          settings: cfg,
+          maxOutputTokens,
+        });
+      } catch (err: unknown) {
+        if (err instanceof ReceiptUnavailableError) {
+          const last = err.attempts.at(-1);
+          recordModelCalls(ctx.user, "image", err.attempts, {
+            model: last?.model,
+            tokens: err.tokens.totalTokens,
+            providerSlug: last?.slug,
+          });
+          if (err.tokens.totalTokens > 0) {
+            await trackAiTokens(ctx.user, err.tokens.totalTokens, "image", last?.model);
+          }
+          log.warn(
+            {
+              event: "receipt.unavailable",
+              userId: ctx.user.id,
+              userType: ctx.user.type,
+              attempts: err.attempts.length,
+              failures: err.attempts.map((a) => a.failure ?? (a.ok ? "unreadable" : "failed")),
+            },
+            "No provider could read the receipt",
+          );
+        }
+        throw new TRPCError({
+          code: "SERVICE_UNAVAILABLE",
+          message: "مش قادرين نقرا الإيصال دلوقتي. جرّب كمان شوية.",
+          cause: err,
+        });
+      }
 
-      if (!parsed) {
+      const { result, usage } = outcome;
+      recordModelCalls(ctx.user, "image", usage.attempts, {
+        model: usage.model,
+        tokens: usage.totalTokens,
+        providerSlug: usage.servedBy ?? undefined,
+      });
+      if (usage.totalTokens > 0) {
+        await trackAiTokens(ctx.user, usage.totalTokens, "image", usage.model ?? undefined);
+      }
+
+      if (!result.ok) {
         throw new TRPCError({
           code: "UNPROCESSABLE_CONTENT",
-          message:
-            "لم نتمكن من استخراج مبلغ أو فئة من الصورة. جرّب صورة أوضح أو أدخل العملية يدوياً.",
+          message: result.message,
         });
       }
 
       let expenseId: number | null = null;
-      if (input.saveExpense && !parsed.requiresReview) {
+      if (input.saveExpense && !result.requiresReview) {
         const { createLedgerEntry } = await import("./services/ledger-writer");
+        const entryDate = result.receiptV2.dateSuggested
+          ? new Date(`${result.receiptV2.dateSuggested}T12:00:00Z`)
+          : new Date();
         const created = await createLedgerEntry(
           { userId: ctx.user.id, userType: ctx.user.type },
           {
-            type: parsed.type,
-            amount: parsed.amount,
-            purpose: parsed.purpose,
-            category: parsed.category,
-            subCategory: parsed.subCategory,
-            description: parsed.description,
-            rawText: parsed.ocrText || `[image] ${parsed.description}`,
+            type: result.type,
+            ...(result.direction ? { direction: result.direction } : {}),
+            amount: result.amount,
+            purpose: result.purpose,
+            category: result.category,
+            subCategory: result.subCategory,
+            description: result.description,
+            rawText: `[image] ${result.description}`,
             source: "image",
-            date: new Date(),
+            date: entryDate,
             parsedMetadata: {
-              parsedBy: parsed.parsedBy,
-              merchant: parsed.merchant,
-              confidence: parsed.confidence,
+              parsedBy: "receipt:v2",
+              merchant: result.merchant,
+              confidence: result.confidence,
+              receipt: toStoredReceiptMeta(result.receiptV2),
             },
           },
         );
@@ -172,19 +189,22 @@ export const imageRouter = router({
       }
 
       return {
-        amount: parsed.amount,
-        purpose: parsed.purpose,
-        description: parsed.description,
-        category: parsed.category,
-        subCategory: parsed.subCategory,
-        type: parsed.type,
-        ocrText: parsed.ocrText ?? null,
-        confidence: parsed.confidence,
-        merchant: parsed.merchant,
-        tokensUsed: parsed.tokensUsed,
-        parsedBy: parsed.parsedBy,
+        amount: result.amount,
+        purpose: result.purpose,
+        purposeLabels: result.purposeLabels,
+        description: result.description,
+        category: result.category,
+        subCategory: result.subCategory,
+        type: result.type,
+        ...(result.direction ? { direction: result.direction } : {}),
+        ocrText: null,
+        confidence: result.confidence,
+        merchant: result.merchant,
+        tokensUsed: usage.totalTokens,
+        parsedBy: "receipt:v2",
         expenseId,
         saved: expenseId !== null,
+        receiptV2: result.receiptV2,
       };
     }),
 });

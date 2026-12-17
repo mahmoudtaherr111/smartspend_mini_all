@@ -12,12 +12,12 @@ the per-plan token budget every paid call is measured against, and the two place
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Admin routes | `api/lib/ai-gateway.ts` | Reads `ai_providers` and `ai_models` into a per-process cache that reloads when the shared generation `aiconfiggen` moves, opens the keys (moving any on an older secret to the current one), and answers "which models did the admin give this purpose and plan, in what order" (`orderRouteModels`) |
-| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery) |
+| Claude | `api/lib/anthropic-client.ts` | Calls Claude through Anthropic's SDK for every caller (router, gateway, chat, model discovery), including inline image content blocks for multimodal requests |
 | AI setup | `api/ai-setup-router.ts` (`aiSetup.*`), the console page «إعداد الذكاء» | The order of the models of each purpose and plan, the models of each connector, and one real call to check a model ([admin](admin.md)) |
 | Provider keys | `sealProviderKey` and `openProviderKey` in `api/lib/provider-key-crypto.ts` | AES-256-GCM over the keys stored in `ai_providers`, sealed with `AI_GATEWAY_SECRET` (or `JWT_SECRET` while it is unset) and opened with any secret the server still holds |
 | Model discovery | `discoverRemoteModels` in `api/lib/ai-gateway.ts` | Asks a provider for the models a key can reach ([admin](admin.md)) |
 | Provider chain | `api/lib/llm-provider-chain.ts` | Builds the ordered list of routes: the admin's rows first, then every built-in provider whose key is present |
-| Router | `api/lib/llm-router.ts` | Sends the request, classifies the failure, moves to the next route, opens the breaker, and reports what every attempt cost |
+| Router | `api/lib/llm-router.ts` | Sends text or multimodal (`images`) requests across Gemini, OpenAI-compatible, and Anthropic routes, classifies failures, moves to the next route, opens the breaker, and reports what every attempt cost |
 | Prompt cache | `promptCache` in `api/lib/llm-router.ts`, `api/lib/prompt-cache.ts` | Has each provider bill a long system prompt that repeats (the recording reader's instructions) at its cached rate, in its own way (see Prompt caching) |
 | Provider health | `api/lib/provider-health.ts` | Writes what the breaker learns into `ai_providers.healthStatus`, at most once a minute per provider |
 | Model names | `api/lib/model-mapper.ts` | Maps shorthand and retired names, tells a provider's models apart, and gives each provider a default per plan |
@@ -92,9 +92,12 @@ own settings ([insights](insights.md)); the WhatsApp monthly report calls no mod
 models of the console's «تحويل الصوت لكلام» tab, through `api/lib/speech-routes.ts#resolveSpeechRoutes` for both the
 voice note and `ai.speechToText`: the plan's service, model and key slot (Free its own, Pro and Ultra Pro's), then
 `stt_fallback_model`, then that fallback on the second Gemini key, without repeats or routes that have no key.
-Goal analysis, business suggestions and receipt images ask the console's models for `goal`, `business` and `ocr`
-(`api/lib/feature-routes.ts#resolveFeatureRoutes`, receipts the first Gemini one), then Gemini on the server's key
-with the feature's default model.
+Goal analysis and business suggestions ask the console's models for `goal` and `business`
+(`api/lib/feature-routes.ts#resolveFeatureRoutes`), then Gemini on the server's key with the feature's default model.
+Receipt images (`ocr`) ask `api/lib/receipts/routes.ts#resolveReceiptRoutes`: the console's `ocr` models for the plan
+(any multimodal protocol: Gemini, OpenAI-compatible Vision, or Claude), then the server's Gemini keys (`ai_api_key`,
+`ai_api_key_2`, `ai_api_key_3`) across `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.8-flash`
+([decision 0082](../decisions/0082-receipt-engine-v2.md)).
 The live call's analyst asks the console's models for `voice_analyst` (any provider with tool calling: OpenAI-compatible,
 Anthropic or Gemini; `api/services/voice/analyst/providers.ts`), then Google with the text-model key and
 `voice_analyst_model` (see [voice calls](voice-calls.md#the-advisor-and-the-analyst)).
@@ -235,7 +238,7 @@ what each call saves, which does not depend on the prompt's length).
   cached input at its own rate, and input written to a cache (Claude's `cache_creation_input_tokens`, OpenAI's
   `cache_write_tokens`, carried as `cacheWriteTokens` on the attempt and kept in `metadata.cacheWriteTokens`) at 1.25x
   input (`costAtRates`).
-- **Who records.** Parsing, receipts (the vision call and the classification behind it), goal analysis, business
+- **Who records.** Parsing, receipts (one multimodal call per receipt through Receipt Engine v2), goal analysis, business
   category suggestions and the WhatsApp monthly report write one row per attempt of their chain, failovers included,
   each under the provider that served it and at its price (`recordModelCalls`). The router's output count includes
   thinking (`completionTokens`, which budgets read) and reports the thinking part apart (`reasoningTokens`: Gemini's

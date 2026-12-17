@@ -3713,5 +3713,66 @@
   "walletQuickUpdateDone": "اتحدثت الأرصدة.",
   "walletQuickUpdateOpenAll": "افتح كل المحافظ",
   "walletQuickUpdateBalanceLabel": "الرصيد دلوقتي",
-  "walletDetailStaleNotice": "الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح."
+  "walletDetailStaleNotice": "الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح.",
+  "receiptModeSingle": "عملية واحدة",
+  "receiptModeByCategory": "حسب الفئة",
+  "receiptModeItemized": "كل بند لوحده",
+  "receiptReviewTitle": "مراجعة الفاتورة",
+  "receiptDateUsePrinted": "تاريخ الفاتورة: {p0}",
+  "@receiptDateUsePrinted": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptDateUseToday": "تاريخ النهارده",
+  "receiptWarnMathMismatch": "مجموع البنود مختلف عن الإجمالي المطبوع — راجع المبلغ قبل الحفظ.",
+  "receiptWarnOldDate": "تاريخ الفاتورة قديم — هتتسجل بتاريخ النهارده إلا لو اخترت تاريخ الفاتورة.",
+  "receiptWarnBlurry": "الصورة مش واضحة أوي — اتأكد من الأرقام قبل الحفظ.",
+  "receiptWarnHandwritten": "فاتورة مكتوبة بخط اليد — راجع المبلغ والبنود كويس.",
+  "receiptWarnWordsMismatch": "المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.",
+  "receiptExtrasIncluded": "شامل الضريبة والخدمة (+{p0}) موزّعة نسبيًا على البنود",
+  "@receiptExtrasIncluded": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptDiscountApplied": "بعد الخصم (-{p0}) موزّع نسبيًا على البنود",
+  "@receiptDiscountApplied": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptSaveOne": "حفظ ({p0})",
+  "@receiptSaveOne": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptSaveMany": "حفظ {p0} عمليات ({p1})",
+  "@receiptSaveMany": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptPreviewPhoto": "شوف صورة الفاتورة",
+  "receiptDetailsSection": "تفاصيل الفاتورة",
+  "receiptSubtotalLabel": "المجموع الفرعي",
+  "receiptTaxLabel": "الضريبة",
+  "receiptServiceLabel": "الخدمة",
+  "receiptDeliveryLabel": "التوصيل",
+  "receiptDiscountLabel": "الخصم",
+  "receiptTotalLabel": "إجمالي الفاتورة"
 }

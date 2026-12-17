@@ -240,6 +240,25 @@ class Outbox extends AsyncNotifier<OutboxView> {
         ),
       );
 
+  /// Saves receipt items already reviewed and confirmed inside [ReceiptReviewSheet] through the outbox
+  /// so they carry stable `clientRequestId`s and return their saved ids for one-tap undo.
+  Future<SubmitOutcome> confirmReceipt(
+    String label,
+    List<ParsedItem> items,
+  ) async {
+    final item = OutboxItem(
+      id: ref.read(ledgerApiProvider).newRequestId(),
+      text: label,
+      createdAt: clock.now(),
+      state: OutboxState.sending,
+      parse: ParseResult(decision: ParseDecision.review, items: items),
+      isVoice: true,
+    );
+    await _change((entries) => [...entries, item]);
+    final ids = await confirm(item);
+    return SubmitSaved(items, ids, automatic: false);
+  }
+
   /// Records a manual transaction directly with known values (REC-12).
   /// Saves immediately when online, or queues into the outbox when offline.
   Future<SubmitOutcome> submitManual({

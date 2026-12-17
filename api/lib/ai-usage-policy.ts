@@ -53,7 +53,7 @@ const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
     report: 2_000,
     // Receipts stay off for free through feature_receipts_free and image_max_tokens_free
     // (0 by default); this ceiling only lets an admin who turns them on be obeyed.
-    image: 2_500,
+    image: 4_000,
     sms: 800,
     goal: 500,
     business: 2_048,
@@ -62,7 +62,7 @@ const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
     parse: 6_000,
     speech: 4_000,
     report: 8_000,
-    image: 2_500,
+    image: 4_000,
     sms: 1_500,
     goal: 3_500,
     business: 3_000,
@@ -71,7 +71,7 @@ const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
     parse: 8_000,
     speech: 5_000,
     report: 10_000,
-    image: 3_500,
+    image: 5_000,
     sms: 2_000,
     goal: 5_000,
     business: 4_000,
@@ -199,8 +199,8 @@ export function resolvePlanMaxPerRequest(
   if (channel === "image") {
     const defaults: Record<PlanId, number> = {
       free: 0,
-      pro: 1_500,
-      ultra: 2_500,
+      pro: 2_500,
+      ultra: 3_500,
     };
     return parseSafeInt(cfg[`image_max_tokens_${plan}`], defaults[plan]);
   }

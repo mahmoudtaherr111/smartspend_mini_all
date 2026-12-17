@@ -119,6 +119,7 @@ class LedgerApi {
       'readingItemId': ?item.readingItemId,
       'purpose': ?item.purpose?.toJson(),
       'direction': ?item.directionToSave,
+      'receiptMeta': ?item.receiptMeta,
       ...item.personToSave,
       'clientRequestId': id,
     };

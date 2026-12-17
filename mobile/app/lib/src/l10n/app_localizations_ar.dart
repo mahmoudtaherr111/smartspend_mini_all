@@ -7038,4 +7038,88 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get walletDetailStaleNotice =>
       'الرصيد ده ما اتحدثش من أكتر من أسبوع. أكّده أو عدّله عشان حساباتك تفضل صح.';
+
+  @override
+  String get receiptModeSingle => 'عملية واحدة';
+
+  @override
+  String get receiptModeByCategory => 'حسب الفئة';
+
+  @override
+  String get receiptModeItemized => 'كل بند لوحده';
+
+  @override
+  String get receiptReviewTitle => 'مراجعة الفاتورة';
+
+  @override
+  String receiptDateUsePrinted(String p0) {
+    return 'تاريخ الفاتورة: $p0';
+  }
+
+  @override
+  String get receiptDateUseToday => 'تاريخ النهارده';
+
+  @override
+  String get receiptWarnMathMismatch =>
+      'مجموع البنود مختلف عن الإجمالي المطبوع — راجع المبلغ قبل الحفظ.';
+
+  @override
+  String get receiptWarnOldDate =>
+      'تاريخ الفاتورة قديم — هتتسجل بتاريخ النهارده إلا لو اخترت تاريخ الفاتورة.';
+
+  @override
+  String get receiptWarnBlurry =>
+      'الصورة مش واضحة أوي — اتأكد من الأرقام قبل الحفظ.';
+
+  @override
+  String get receiptWarnHandwritten =>
+      'فاتورة مكتوبة بخط اليد — راجع المبلغ والبنود كويس.';
+
+  @override
+  String get receiptWarnWordsMismatch =>
+      'المبلغ بالأرقام مختلف عن المكتوب بالحروف — اتأكد منه قبل الحفظ.';
+
+  @override
+  String receiptExtrasIncluded(String p0) {
+    return 'شامل الضريبة والخدمة (+$p0) موزّعة نسبيًا على البنود';
+  }
+
+  @override
+  String receiptDiscountApplied(String p0) {
+    return 'بعد الخصم (-$p0) موزّع نسبيًا على البنود';
+  }
+
+  @override
+  String receiptSaveOne(String p0) {
+    return 'حفظ ($p0)';
+  }
+
+  @override
+  String receiptSaveMany(String p0, String p1) {
+    return 'حفظ $p0 عمليات ($p1)';
+  }
+
+  @override
+  String get receiptPreviewPhoto => 'شوف صورة الفاتورة';
+
+  @override
+  String get receiptDetailsSection => 'تفاصيل الفاتورة';
+
+  @override
+  String get receiptSubtotalLabel => 'المجموع الفرعي';
+
+  @override
+  String get receiptTaxLabel => 'الضريبة';
+
+  @override
+  String get receiptServiceLabel => 'الخدمة';
+
+  @override
+  String get receiptDeliveryLabel => 'التوصيل';
+
+  @override
+  String get receiptDiscountLabel => 'الخصم';
+
+  @override
+  String get receiptTotalLabel => 'إجمالي الفاتورة';
 }

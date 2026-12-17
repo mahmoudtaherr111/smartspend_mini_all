@@ -52,6 +52,7 @@
     "bench:classify:compare": "tsx api/qa/classification-baseline.ts --compare",
     "eval:understand": "tsx api/qa/understanding/run.ts",
     "eval:understand:score": "tsx api/qa/understanding/report.ts",
+    "eval:receipts": "tsx api/qa/receipts/run.ts",
     "qa:ai-center:full": "npm run qa:ai-center",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
