@@ -75,6 +75,25 @@ function formatCompact(value: number): string {
   return rounded.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(rounded) ? 0 : 2 });
 }
 
+/**
+ * The biggest categories of a breakdown, one line each with its purposes added up («أكل برّه» and «بقالة وتموين» are
+ * both أكل وشرب). Each purpose line named by its category was taken for the whole category: «الأكل الشهر ده» answered
+ * the eating-out 2,981.8 of a food total of 3,946.8. A name no category knows keeps its own line and name.
+ */
+export function biggestCategories(items: Array<{ name: string; amount: number }>, count = 3): Array<{ name: string; amount: number }> {
+  const byCategory = new Map<string, { name: string; amount: number }>();
+  for (const item of items) {
+    if (item.amount <= 0) continue;
+    const id = canonicalCategoryId(item.name);
+    const known = id !== "uncategorized";
+    const key = known ? id : `uncategorized:${item.name}`;
+    const line = byCategory.get(key) ?? { name: (known && arabicDisplayName(id)) || item.name, amount: 0 };
+    line.amount = Math.round((line.amount + item.amount) * 100) / 100;
+    byCategory.set(key, line);
+  }
+  return [...byCategory.values()].sort((a, b) => b.amount - a.amount).slice(0, count);
+}
+
 export async function loadCallSnapshot(
   identity: CallIdentity,
   ledger: FactLedger,
@@ -113,7 +132,8 @@ export async function loadCallSnapshot(
     capture(() => listSettlements(base, todayKey, addDays(todayKey, 7))),
     // The questions nearly every money call asks (where it went, more than before?) answered here, each saves the
     // model a tool call and so a whole response that re-reads the context.
-    capture(() => getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 3 })),
+    // Every line, merged by category below: the breakdown names purposes, and «أكل برّه» alone is not the food total.
+    capture(() => getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 40 })),
     capture(() => getFinanceSummary(ctx, before.input)),
     // Text channels open with the month picture (fixed and variable, the projection to payday, what deserves a word):
     // the chat's questions are mostly "how am I doing" and "what should I do", and its small model must not work them
@@ -159,11 +179,10 @@ export async function loadCallSnapshot(
       });
       lines.push(`متوسط المصروف في اليوم من أول الفترة: ${showRate(average)}.`);
     }
-    const biggest = (top?.items ?? []).filter((item) => item.amount > 0);
+    const biggest = biggestCategories(top?.items ?? []);
     if (biggest.length) {
-      const named = biggest.map((item, index) => {
-        const name = arabicDisplayName(canonicalCategoryId(item.name)) || item.name;
-        const fact = addSnap({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: item.amount, source: "snapshot" });
+      const named = biggest.map(({ name, amount }, index) => {
+        const fact = addSnap({ id: `snapshot_top_${index}`, label: `مصروف ${name} في الفترة`, value: amount, source: "snapshot" });
         return `${name} ${showMoney(fact)}`;
       });
       lines.push(`أكبر بنود الصرف في الفترة: ${named.join("، ")}${top?.partial ? " (محسوب من جزء من العمليات)" : ""}.`);

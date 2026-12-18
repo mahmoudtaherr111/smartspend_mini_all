@@ -294,6 +294,24 @@ describe("money_query", () => {
     expect(getFinanceTransactions).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ text: "طلبات", period: "current_month" }));
   });
 
+  it("answers «وامبارح؟ (الأكل)» from the category however the model sends it, on the call's own clock", async () => {
+    // A category's own name sent as words to search is the category, never a text search that finds no entry.
+    await moneyQuery.run({ metric: "transactions", period: "yesterday", search: "أكل والشرب" }, ctx);
+    const searched = vi.mocked(getFinanceTransactions).mock.calls.at(-1)![1];
+    expect(searched).toMatchObject({ category: "أكل والشرب", period: "yesterday" });
+    expect(searched).not.toHaveProperty("text");
+    // «امبارح» is the day before the call's clock, which the finance layer reads too.
+    expect(vi.mocked(getFinanceTransactions).mock.calls.at(-1)![0]).toMatchObject({ referenceDate: ctx.now() });
+    // A shop that leads to the category stays a search.
+    await moneyQuery.run({ metric: "transactions", search: "طلبات" }, ctx);
+    expect(getFinanceTransactions).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ text: "طلبات" }));
+    // Days sent without period «custom» are those days, never the cycle said under their name.
+    vi.mocked(getCategoryTotal).mockClear();
+    const day = await moneyQuery.run({ metric: "total", category: "أكل وشرب", from: "2026-09-21", to: "2026-09-21" }, ctx);
+    expect(vi.mocked(getCategoryTotal).mock.calls[0][2]).toMatchObject({ period: "custom", startDate: "2026-09-21", endDate: "2026-09-21" });
+    expect(day.response).toMatchObject({ period: "يوم 2026-09-21" });
+  });
+
   it("gives each budget's limit and what was spent from it with grounded percentage", async () => {
     const result = await moneyQuery.run({ metric: "budgets" }, ctx);
     expect(result.response).toMatchObject({

@@ -615,7 +615,7 @@
         "api/services/voice/brain/instructions.ts": "e64923f5e182",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
-        "api/services/voice/brain/snapshot.ts": "02818e18f5b0",
+        "api/services/voice/brain/snapshot.ts": "1c0f23c56195",
         "api/services/voice/brain/spoken.ts": "36dd823360f0",
         "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "3e8cbacd77fc",
@@ -625,7 +625,7 @@
         "api/services/voice/brain/tools/coach.ts": "59108093ac2f",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
-        "api/services/voice/brain/tools/money-query.ts": "f42d291e6b1c",
+        "api/services/voice/brain/tools/money-query.ts": "33db464b6383",
         "api/services/voice/brain/tools/record.ts": "6b6f87ac4aab",
         "api/services/voice/brain/tools/reports.ts": "27c2c488d8df",
         "api/services/voice/brain/tools/types.ts": "4fcd51f599fe",
@@ -648,9 +648,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-18 a16aef14",
-      "arabic": "a6fed63ca160",
-      "arabicChecked": "2026-12-18 a16aef14"
+      "checked": "2026-12-18 f07a3625",
+      "arabic": "d5f75bec1ac1",
+      "arabicChecked": "2026-12-18 f07a3625"
     },
     "web-app": {
       "files": {

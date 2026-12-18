@@ -307,12 +307,24 @@ async function partialBefore(
   };
 }
 
-/** True when the word is the category's own name ("أكل", "الأكل" for أكل وشرب), not a shop or word that leads to it. */
+/** The words without their article, every word ("الأكل والشرب" is "اكل وشرب"), so a name is compared as it is said. */
+function bareWords(text: string): string {
+  return comparableArabic(text)
+    .trim()
+    .split(" ")
+    .map((word) => word.replace(/^(و?)ال(?=\S{2})/, "$1"))
+    .join(" ");
+}
+
+/**
+ * True when the word is the category's own name ("أكل", "الأكل", "أكل والشرب" for أكل وشرب), not a shop or word that
+ * leads to it.
+ */
 function namesCategory(word: string): boolean {
   const id = canonicalCategoryId(word);
   if (id === "uncategorized") return true;
-  const own = comparableArabic(arabicDisplayName(id));
-  const said = comparableArabic(word.trim().replace(/^ال(?=\S)/, ""));
+  const own = bareWords(arabicDisplayName(id));
+  const said = bareWords(word);
   return said.length > 0 && own.includes(said);
 }
 
@@ -618,17 +630,22 @@ async function answer(
     metric === "why" ||
     metric === "includes" ||
     (metric === "transactions" && (args.latest === true || num(args.amount) !== undefined));
+  // Days sent without period «custom» are still the days asked about, never the month said under their name.
   const periodName = (PERIODS as readonly string[]).includes(
     String(args.period),
   )
     ? (String(args.period) as Period)
-    : lookup
-      ? "last_90_days"
-      : "this_month";
+    : validKey(str(args.from)) || validKey(str(args.to))
+      ? "custom"
+      : lookup
+        ? "last_90_days"
+        : "this_month";
   const finance: FinanceContext = {
     userId: ctx.identity.userId,
     userType: ctx.identity.userType,
     salaryDay: PERIOD_FREE_METRICS.has(metric) ? undefined : await ctx.salaryDay(),
+    // «امبارح» is the day before the call's own clock, the clock its labels and custom days are read from.
+    referenceDate: ctx.now(),
   };
   // A business's own ledger, apart from the personal one: only the user's business, only on a plan that has them.
   let business: { id: number; name: string } | null = null;
@@ -692,8 +709,16 @@ async function answer(
       : "expense";
   const income = txType === "income";
   const mode = renderModeOf(ctx);
-  const category = str(args.category, 60);
-  const search = str(args.search, 60);
+  // A category's own name sent as words to search («أكل والشرب») is that category: no entry spells it so, and the text
+  // search answered «مفيش أكل امبارح» while the category held 2,396.8.
+  const searched = str(args.search, 60);
+  const searchNamesCategory =
+    !str(args.category, 60) &&
+    searched !== undefined &&
+    canonicalCategoryId(searched) !== "uncategorized" &&
+    namesCategory(searched);
+  const category = str(args.category, 60) ?? (searchNamesCategory ? searched : undefined);
+  const search = searchNamesCategory ? undefined : searched;
   // A recorded person's name sent as words to search ("خالد اداني كام؟" came as search "خالد", and found no entry
   // whose text says خالد) is a question about that person, answered whole like one. Only load personNames when needed.
   const explicitPerson = str(args.person, 60);
