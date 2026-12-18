@@ -193,4 +193,11 @@ describe("NumberGuard", () => {
     const ref = ledger.all()[0].ref;
     expect(guarded(ledger, [`اللي بيفضل (حوالي 377 جنيه) {{${ref}}} بس.`]).text).toBe("اللي بيفضل (حوالي 377 جنيه) بس.");
   });
+
+  it("drops a typed rate the model wrote before its ref", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const rate = ledger.add({ id: "r", label: "معدل الأكل", value: 303.6, unit: "EGP/day", source: "computed" });
+    expect(guarded(ledger, [`معدلك (اللي هو 303.6 جنيه في اليوم {{${rate.ref}}}).`]).text).toBe("معدلك (اللي هو 304 جنيه في اليوم).");
+  });
 });

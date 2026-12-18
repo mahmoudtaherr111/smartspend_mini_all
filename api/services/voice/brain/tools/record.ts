@@ -648,12 +648,22 @@ async function changeDraft(
       payload: built.payload,
       edits: built.payload.op === "budget_update",
     });
+    // As for an action draft: the read-back names the draft's own amount («خليها 3000» on an existing budget was
+    // read back as 7,551.8, 2026-12-18).
+    const coachAmount = built.lines.map((line) => line.amount).find((value): value is number => value !== undefined && value > 0);
+    ctx.ledger.nextBatch();
+    const coachFact =
+      coachAmount !== undefined ? ctx.ledger.add({ id: `${draft.id}_amount`, label: "مبلغ المسودة", value: coachAmount, source: "draft", exact: true }) : null;
     return {
       response: {
         ok: true,
         draft_id: draft.id,
         summary: built.title,
-        say: "لسه ماتحفظش. اقرا الملخص بجملة واسأل سؤال واحد. متقولش إنه اتحفظ قبل ما confirm يرجع ok.",
+        ...(coachFact ? { amount_ref: coachFact.ref } : {}),
+        say:
+          "لسه ماتحفظش. اقرا الملخص بجملة" +
+          (coachFact ? ` فيها المبلغ بالـref ده بالظبط {{${coachFact.ref}}} (مش أي رقم تاني)` : "") +
+          " واسأل سؤال واحد. متقولش إنه اتحفظ قبل ما confirm يرجع ok.",
       },
       card: ctx.drafts.card(draft),
     };

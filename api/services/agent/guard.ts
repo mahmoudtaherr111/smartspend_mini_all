@@ -267,12 +267,12 @@ export class NumberGuard {
         if (!fact) unknownRefs.push(inner);
         else {
           // «حوالي 377.48 جنيه {{f13}}»: the model typed the figure and then its ref; the ref says it once.
-          const typedBefore = /(\d[\d,.]*)\s*(?:جنيه)?\s*$/.exec(filled);
+          const typedBefore = /(\d[\d,.]*)\s*(?:جنيه)?(?:\s*(?:في اليوم|في الشهر))?\s*$/.exec(filled);
           if (typedBefore) {
             const value = Number(typedBefore[1].replace(/,/g, ""));
             if (Number.isFinite(value) && Math.abs(value - fact.value) <= Math.max(1, Math.abs(fact.value) * 0.01)) {
               filled = filled.slice(0, typedBefore.index);
-              typed = typed.replace(/(\d[\d,.]*)\s*(?:جنيه)?\s*$/, "");
+              typed = typed.replace(/(\d[\d,.]*)\s*(?:جنيه)?(?:\s*(?:في اليوم|في الشهر))?\s*$/, "");
             }
           }
           const filling = withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));

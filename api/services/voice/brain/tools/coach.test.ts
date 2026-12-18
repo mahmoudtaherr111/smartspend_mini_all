@@ -160,6 +160,14 @@ describe("the coach's drafts", () => {
     expect((calls.cashflows[0] as { clientRequestId?: string }).clientRequestId).toMatch(new RegExp(`^vc:[^:]+:${draft.response.draft_id}$`));
   });
 
+  it("names a coach draft's amount by its own ref", async () => {
+    ctx.ledger.noteUserValue(3_000);
+    const draft = await changeDraftCoachTool.run({ action: "budget_update", fields: { budget_id: 12, amount: 3_000 } }, ctx);
+    const ref = String(draft.response.amount_ref);
+    expect(ctx.ledger.byRef(ref)).toMatchObject({ value: 3_000 });
+    expect(String(draft.response.say)).toContain(`{{${ref}}}`);
+  });
+
   it("ends a commitment by its name after a yes, never marks it paid", async () => {
     const draft = await changeDraftCoachTool.run({ action: "commitment_stop", fields: { title: "claude" } }, ctx);
     expect(draft.card).toMatchObject({ title: "إنهاء التزام", items: [{ label: "اشتراك Claude" }] });

@@ -150,8 +150,8 @@ follow-up from the last call, payday or a commitment due this week) as a questio
 ### The advisor and the analyst
 `change_draft` `commitment_stop` ends (or, with `paused`, pauses) an active commitment found by `cashflow_id` or by its
 title among the user's active ones, through `updateCashflow` after the yes; several or none matching are refused with
-the names there are. A drafted action with an amount (a budget's limit, a goal's target, a balance) answers its own
-fact as `amount_ref`, and the read-back must name it, so «خليها 3000» is never read back as another figure. The text model (`api/services/voice/text-model.ts`) also takes `agent_eval_judge_model` for the
+the names there are. A drafted action or coach change with an amount (a budget's new or changed limit, a goal's target, a balance)
+answers its own fact as `amount_ref`, and the read-back must name it, so «خليها 3000» is never read back as another figure. The text model (`api/services/voice/text-model.ts`) also takes `agent_eval_judge_model` for the
 conversation evaluation's judge.
 
 The analyst starts from the month picture ([AI Center](ai-center.md#the-finance-semantic-layer)): `analyze` loads it,

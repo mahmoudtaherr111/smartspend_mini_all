@@ -325,6 +325,10 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const turnStartedAt = now().getTime();
   // «تمام، كده اتسجل هدف توفير شهري… أأكد؟»: a draft made in this turn and still waiting is never said to be done.
   const claimVeto = (sentence: string): string | null => {
+    // «NB: `change_draft` is available…»: the model's own notes and tool names never reach the user.
+    if (/`|(?:^|\s)NB:|\b(?:change_draft|record_draft|money_query|amend_receipt|app_help|draft_id|amount_ref|repeats_saved)\b/i.test(sentence)) {
+      return "الجملة دي فيها كلام داخلي أو اسم أداة: المستخدم مايشوفش ده، اكتبها بكلام عادي ليه";
+    }
     const waiting = drafts.latestPending();
     return waiting && waiting.createdAt >= turnStartedAt && claimsDone(sentence)
       ? "الجملة دي بتقول إن حاجة اتسجلت أو اتعملت وهي لسه مسودة مستنية موافقته: اقرأها في سطر واسأله يأكد"

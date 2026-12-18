@@ -69,7 +69,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   marked as the app's and not to be answered), and the model continues from there, using refs, `calculate`, a read or
   no figure. A sentence the reader already has is not shown again, nor a figure the model typed next to its own ref. A
   sentence that says a draft made in this turn is done («كده اتسجل هدف…») while it still waits for a yes is held the
-  same way (`claimsDone` from the call), so the repair reads the draft back instead. After that one repair a failing sentence is dropped;
+  same way (`claimsDone` from the call), so the repair reads the draft back instead, and so is a sentence carrying the
+  model's own notes or tool names («NB: `change_draft` is available…»), which the repair writes plainly. After that one repair a failing sentence is dropped;
   a turn left with no words says it will not give a figure it cannot confirm and asks which period or line is meant.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap

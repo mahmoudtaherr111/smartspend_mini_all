@@ -194,6 +194,13 @@ describe("an agent turn", () => {
     expect(note.role === "user" ? note.text : "").toContain("لسه مسودة");
   });
 
+  it("never shows the model's own notes or tool names; the repair writes it plainly", async () => {
+    steps.push(() => ({ text: "NB: `change_draft` is available. تحب نعمل ميزانية للأكل؟" }));
+    steps.push(() => ({ text: "تحب نعمل ميزانية للأكل؟" }));
+    const result = await turn("عايز احط ميزانية للأكل").promise;
+    expect(result.text).toBe("تحب نعمل ميزانية للأكل؟");
+  });
+
   it("will not guess when the repaired answer still has no backed figure", async () => {
     steps.push(() => ({ text: "صرفت 9,999 جنيه على الأكل." }));
     steps.push(() => ({ text: "صرفت 8,888 جنيه." }));

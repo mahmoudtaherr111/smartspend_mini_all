@@ -97,10 +97,10 @@
         "api/services/agent/channels/chat.ts": "ab41261948b6",
         "api/services/agent/channels/whatsapp.ts": "2c5ccdf5605d",
         "api/services/agent/chat-memory.ts": "e271ca9447bb",
-        "api/services/agent/guard.ts": "584a401e55eb",
+        "api/services/agent/guard.ts": "488b922cd319",
         "api/services/agent/instructions.ts": "237e5018116c",
         "api/services/agent/model.ts": "3d09b637d622",
-        "api/services/agent/turn.ts": "1ffa89992625",
+        "api/services/agent/turn.ts": "854793b5996c",
         "api/services/agent/types.ts": "c06d0d8ddbba",
         "api/services/ai-kernel/types.ts": "152c3885727c",
         "api/services/ai-memory/call-brief.ts": "841bfa6cf3e5",
@@ -145,9 +145,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-17 0e128391",
-      "arabic": "64dc9304c321",
-      "arabicChecked": "2026-12-17 fed8e84c"
+      "checked": "2026-12-18 a16aef14",
+      "arabic": "b3d7506573bd",
+      "arabicChecked": "2026-12-18 a16aef14"
     },
     "ai-platform": {
       "files": {
@@ -626,7 +626,7 @@
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
         "api/services/voice/brain/tools/money-query.ts": "f42d291e6b1c",
-        "api/services/voice/brain/tools/record.ts": "f44e59036a3c",
+        "api/services/voice/brain/tools/record.ts": "6b6f87ac4aab",
         "api/services/voice/brain/tools/reports.ts": "27c2c488d8df",
         "api/services/voice/brain/tools/types.ts": "4fcd51f599fe",
         "api/services/voice/brain/validator.ts": "06827fc856cd",
@@ -648,9 +648,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-17 0e128391",
-      "arabic": "4b0cbe30ccd8",
-      "arabicChecked": "2026-12-17 0e128391"
+      "checked": "2026-12-18 a16aef14",
+      "arabic": "a6fed63ca160",
+      "arabicChecked": "2026-12-18 a16aef14"
     },
     "web-app": {
       "files": {
