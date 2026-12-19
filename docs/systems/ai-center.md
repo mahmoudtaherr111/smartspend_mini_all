@@ -54,7 +54,13 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 - **The advisor** (`api/services/agent/instructions.ts`): every answer is the answer, what it means and one next step,
   never only a question, with short ways to answer what people ask most (a greeting, «مخنوق», «مستقر؟», saving an
   amount, affording a purchase or a goal, a goal out of reach, cancelling a subscription), from the month picture.
-  Ending a commitment is `change_draft` `commitment_stop`, never `commitment_paid`.
+  Ending a commitment is `change_draft` `commitment_stop`, never `commitment_paid`. An offer is one thing to say yes
+  to, never «X ولا Y؟». «تفاصيل» or «على إيه؟» about spending is the period's transactions (each with its category),
+  never the total again, and a line's category, shop or reason is said only as a tool or the opening gave it. «لا مش
+  صح» after an answer is first checked against the records: an answer that matches them is neither apologized for nor
+  repeated (the assistant says what the records hold and asks what looks wrong); a mistake of the assistant's own is
+  admitted and never turned into an offer to change a record that already matches. On 2026-12-19 (conversation 164)
+  it said a charger filed under تسوق was «أكل وشرب», then offered to "fix" it to تسوق.
 - **Figures** (`api/services/agent/guard.ts#NumberGuard`): the model writes `{{f12}}` (also read as `{f12}` or `[f12]`;
   a figure in braces, `{{500}}`, is shown bare and checked as typed) and the guard writes the figure with its unit,
   taking in a unit word the model added after it, so «جنيه» is never written twice. Figures read the way people say

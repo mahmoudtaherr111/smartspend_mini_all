@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biggestCategories } from "./snapshot";
+import { biggestCategories, namedLines } from "./snapshot";
 
 describe("the opening's biggest categories", () => {
   it("adds a category's purposes up, so eating out alone is never said as all the food", () => {
@@ -25,5 +25,23 @@ describe("the opening's biggest categories", () => {
       { name: "حاجة غريبة خالص", amount: 40 },
       { name: "حاجة غريبة تانية", amount: 30 },
     ]);
+  });
+});
+
+describe("the opening's lines of today", () => {
+  it("names each line with where it is filed, so «صرفت كام النهاردة؟» is answered whole", () => {
+    // Conversation 164 (2026-12-19): told only «200 (1 عملية)», the chat asked whether to give the details, then said
+    // the charger was «أكل وشرب».
+    const [line] = namedLines([{ amount: 200, category: "تسوق", subCategory: "أجهزة إلكترونية", description: "وايرلس تشارجر" }]);
+    expect(line.label).toBe("وايرلس تشارجر");
+    expect(line.value).toBe(200);
+    expect(line.filing).toMatch(/^تسوق.* \/ أجهزة إلكترونية$/);
+    expect(line.filing).not.toMatch(/أكل/);
+  });
+
+  it("says a line with no words by its category, in Arabic", () => {
+    const [line] = namedLines([{ amount: 40, category: "transport", subCategory: null, description: " " }]);
+    expect(line.label).toBe("مواصلات");
+    expect(line.filing).toBe("مواصلات");
   });
 });

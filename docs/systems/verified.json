@@ -98,7 +98,7 @@
         "api/services/agent/channels/whatsapp.ts": "e835c497411f",
         "api/services/agent/chat-memory.ts": "e271ca9447bb",
         "api/services/agent/guard.ts": "488b922cd319",
-        "api/services/agent/instructions.ts": "237e5018116c",
+        "api/services/agent/instructions.ts": "e126fde8f077",
         "api/services/agent/model.ts": "3d09b637d622",
         "api/services/agent/turn.ts": "ef900b7b40b6",
         "api/services/agent/types.ts": "c06d0d8ddbba",
@@ -145,9 +145,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-19 3a76f591",
-      "arabic": "1f9ee0802886",
-      "arabicChecked": "2026-12-19 3a76f591"
+      "checked": "2026-12-19 2b72b396",
+      "arabic": "de3210998b0c",
+      "arabicChecked": "2026-12-19 2b72b396"
     },
     "ai-platform": {
       "files": {
@@ -615,7 +615,7 @@
         "api/services/voice/brain/instructions.ts": "e64923f5e182",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
-        "api/services/voice/brain/snapshot.ts": "1c0f23c56195",
+        "api/services/voice/brain/snapshot.ts": "66882dfcba9d",
         "api/services/voice/brain/spoken.ts": "36dd823360f0",
         "api/services/voice/brain/tools/action-fields.ts": "9e193f16fd9b",
         "api/services/voice/brain/tools/analyze.ts": "3e8cbacd77fc",
@@ -625,7 +625,7 @@
         "api/services/voice/brain/tools/coach.ts": "59108093ac2f",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
-        "api/services/voice/brain/tools/money-query.ts": "33db464b6383",
+        "api/services/voice/brain/tools/money-query.ts": "214ce7c988ec",
         "api/services/voice/brain/tools/record.ts": "4177ebb884de",
         "api/services/voice/brain/tools/reports.ts": "27c2c488d8df",
         "api/services/voice/brain/tools/types.ts": "e9ea8946f488",
@@ -648,9 +648,9 @@
         "api/voice-router.ts": "1685af473fcf",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-19 3a76f591",
-      "arabic": "3dd878491ab6",
-      "arabicChecked": "2026-12-19 3a76f591"
+      "checked": "2026-12-19 2b72b396",
+      "arabic": "c27c9761ea97",
+      "arabicChecked": "2026-12-19 2b72b396"
     },
     "web-app": {
       "files": {

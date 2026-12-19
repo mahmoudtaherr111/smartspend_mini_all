@@ -8,10 +8,10 @@ import { and, desc, eq } from "drizzle-orm";
 import { expenses, localUsers, users } from "../../../../db/schema";
 import { businessDateKey } from "../../../lib/app-time";
 import { db } from "../../../queries/connection";
-import { getFinanceBreakdown, getFinanceSummary, getProactiveInsights, getProfileSnapshot } from "../../finance-semantic-layer";
+import { getFinanceBreakdown, getFinanceSummary, getFinanceTransactions, getProactiveInsights, getProfileSnapshot } from "../../finance-semantic-layer";
 import { addMoneyPictureFacts, getMoneyPicture } from "../../finance-semantic-layer/money-picture";
 import { arabicDisplayName, canonicalCategoryId } from "../../../lib/category-registry";
-import { comparableBefore } from "./tools/money-query";
+import { categoryName, comparableBefore } from "./tools/money-query";
 import { buildCallMemoryBrief } from "../../ai-memory/call-brief";
 import { getSmartProfile } from "../../user-profile-service";
 import type { CallIdentity } from "../gateway/call-session";
@@ -32,6 +32,19 @@ export interface CallSnapshot {
   question: AdaptiveQuestion | null;
 }
 
+/** Spending lines as the user knows them: the name they gave it (or its category) and where it is filed. */
+export function namedLines(
+  transactions: ReadonlyArray<{ amount: number; category: string; subCategory?: string | null; description?: string | null }>,
+): Array<{ label: string; value: number; filing: string }> {
+  return transactions.map((tx) => ({
+    label: tx.description?.trim() || categoryName(tx.category),
+    value: tx.amount,
+    filing: categoryName(tx.category, tx.subCategory),
+  }));
+}
+
+/** How many of today's spending lines the chat's opening names (the newest first). */
+const TODAY_LINES = 6;
 const WEEKDAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
 
 async function capture<T>(work: () => Promise<T>): Promise<T | null> {
@@ -115,7 +128,7 @@ export async function loadCallSnapshot(
   const todayKey = businessDateKey(now);
   const cycleInput = { period: "salary_cycle" as const };
   const before = comparableBefore(cycleInput, ctx);
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture] = await Promise.all([
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture, todayLines] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -139,6 +152,11 @@ export async function loadCallSnapshot(
     // the chat's questions are mostly "how am I doing" and "what should I do", and its small model must not work them
     // out itself. The call keeps its shorter opening.
     textMode ? capture(() => getMoneyPicture(base, now)) : Promise.resolve(null),
+    // Text channels name today's spending lines with their filing: told only "200 (1 عملية)", the chat asked whether to
+    // give the details, then named a category nothing had given it («أكل وشرب» for a charger filed under تسوق).
+    textMode
+      ? capture(() => getFinanceTransactions(ctx, { period: "today", limit: TODAY_LINES, transactionTypes: ["expense"] }))
+      : Promise.resolve(null),
   ]);
   const dueSoon =
     cashflows && dueSettlements
@@ -155,6 +173,15 @@ export async function loadCallSnapshot(
   if (today) {
     const fact = addSnap({ id: "snapshot_today", label: "مصروف النهارده", value: today.totalExpense, source: "snapshot", exact: true });
     lines.push(`مصروف النهارده المسجّل: ${showMoney(fact)} (${today.expenseCount} عملية).`);
+    const listed = namedLines(todayLines?.transactions ?? []);
+    if (listed.length) {
+      const named = listed.map(({ label, value, filing }, index) => {
+        const line = addSnap({ id: `snapshot_today_tx_${index}`, label, value, source: "snapshot", exact: true });
+        return `${label} ${showMoney(line)} (${filing})`;
+      });
+      const more = today.expenseCount - listed.length;
+      lines.push(`عمليات النهارده (الاسم، المبلغ، التصنيف المتسجل): ${named.join("، ")}${more > 0 ? `، و${more} غيرهم` : ""}.`);
+    }
   }
   if (cycle) {
     const fact = addSnap({ id: "snapshot_cycle", label: "مصروف الدورة", value: cycle.totalExpense, source: "snapshot", exact: true });

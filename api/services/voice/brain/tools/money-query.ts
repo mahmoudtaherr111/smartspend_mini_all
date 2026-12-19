@@ -492,7 +492,7 @@ function subCategoryName(
 }
 
 /** A stored category (often an English key such as "transport") as the user would say it. */
-function categoryName(
+export function categoryName(
   category: string | null | undefined,
   sub?: string | null,
 ): string {
@@ -1623,7 +1623,9 @@ async function answer(
             label: tx.description || categoryName(tx.category),
             value: tx.amount,
             exact: true,
-            meta: { date: tx.date, expense_id: tx.id },
+            // Its filing too: given only a name and an amount, the model named a category itself («اتسجلت في أكل
+            // وشرب» for a charger filed under تسوق) and then offered to "fix" the record it had never read.
+            meta: { date: tx.date, expense_id: tx.id, category: categoryName(tx.category, tx.subCategory) },
           })),
         ],
         extra: {

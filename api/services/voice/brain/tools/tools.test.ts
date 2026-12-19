@@ -283,6 +283,19 @@ describe("money_query", () => {
     expect(found.card).toMatchObject({ items: [{ value: 85 }] });
   });
 
+  it("gives every listed transaction its filing, so the model never has to guess where it is", async () => {
+    // Conversation 164 (2026-12-19): handed «وايرلس تشارجر 200» alone, the chat said it was «أكل وشرب», then offered to
+    // "fix" it to تسوق, where it already was.
+    vi.mocked(getFinanceTransactions).mockResolvedValueOnce({
+      transactions: [{ id: 972, type: "expense", amount: 200, category: "تسوق", subCategory: "أجهزة إلكترونية", description: "وايرلس تشارجر", date: "2026-12-19" }],
+      totalMatched: 1,
+    } as never);
+    const list = await moneyQuery.run({ metric: "transactions", period: "today" }, ctx);
+    expect(list.response).toMatchObject({
+      facts: [{ label: "وايرلس تشارجر", expense_id: 972, category: expect.stringMatching(/تسوق.*\/ أجهزة إلكترونية$/) }],
+    });
+  });
+
   it("keeps a merchant's displayed row apart from the whole-period total, even when the model asks transactions", async () => {
     vi.mocked(getFinanceTransactions).mockResolvedValueOnce({
       transactions: [{ id: 3, type: "expense", amount: 220, category: "أكل وشرب", description: "طلبات", date: "2026-09-21" }],
