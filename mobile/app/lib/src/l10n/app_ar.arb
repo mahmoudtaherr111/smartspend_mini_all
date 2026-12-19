@@ -3827,5 +3827,11 @@
   "captureIgnorePhraseLabel": "الكلمة زي ما هي في الرسالة",
   "captureIgnorePhraseNeeded": "اكتب 3 حروف على الأقل.",
   "captureIgnorePhraseAdd": "تجاهلها",
-  "captureIgnorePhraseDone": "اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل."
+  "captureIgnorePhraseDone": "اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.",
+  "pushOfferTitle": "نفكّرك ونتابع ميزانيتك؟",
+  "@pushOfferTitle": {"description": "Title of the sheet shown once after a saved recording, before the phone asks to allow notifications."},
+  "pushOfferBody": "هنبعتلك لما تقرب من سقف ميزانية، وتذكير بالليل لو نسيت تسجّل. تقدر تقفلها من الإعدادات في أي وقت.",
+  "@pushOfferBody": {"description": "What notifications bring: only what the server sends (budget alerts, the logging reminder)."},
+  "pushOfferAllow": "فعّل الإشعارات",
+  "@pushOfferAllow": {"description": "Button that goes on to the phone's own notification question."}
 }

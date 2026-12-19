@@ -33,7 +33,15 @@ const WORDS: Record<string, { title: string; say: (state: Check["state"], facts:
       state === "ok" ? `شغالة، وآخر مهمة اشتغلت ${dayTime(String(f.lastRunAt))}.`
         : `مفيش مهمة اشتغلت آخر 10 دقايق: رسايل البنك والإشعارات والتقارير واقفة. لازم سيرفر واحد شغال بـ ENABLE_CRONS=true${f.thisProcessRunsThem ? " (السيرفر ده متحدد كده، فشوف سجله)" : ""}.`,
   },
-  push: { title: "إشعارات الموبايل (Firebase)", say: (state) => (state === "ok" ? "شغالة." : "Firebase مش متحدد: مفيش ولا إشعار بيوصل لأي موبايل. حط FIREBASE_PROJECT_ID، FIREBASE_CLIENT_EMAIL، FIREBASE_PRIVATE_KEY.") },
+  push: {
+    title: "إشعارات الموبايل (Firebase)",
+    say: (state, f) =>
+      !f.firebase ? "Firebase مش متحدد: مفيش ولا إشعار بيوصل لأي موبايل. حط FIREBASE_PROJECT_ID، FIREBASE_CLIENT_EMAIL، FIREBASE_PRIVATE_KEY."
+        : f.devices === null ? "Firebase شغال، بس ماقدرناش نعد الأجهزة."
+        : Number(f.seenLastMonth) === 0 ? `Firebase شغال، بس مفيش ولا جهاز فتح التطبيق وسمح بالإشعارات آخر 30 يوم (${f.devices} جهاز متسجّل): الإشعارات مش بتوصل لحد.`
+        : state === "warn" ? `أغلب الأجهزة فشل آخر إشعار ليها (${f.failing} من ${f.devices}). شوف «اللي اتبعت» في التواصل.`
+        : `شغالة: ${f.devices} جهاز، ${f.seenLastMonth} منهم فتحوا التطبيق آخر 30 يوم${Number(f.failing) ? `، و${f.failing} فشل آخر إشعار ليهم` : ""}.`,
+  },
   whatsapp: { title: "واتساب", say: (state) => (state === "ok" ? "متوصّل." : "مش متوصّل: كود التحقق والتقرير الشهري على واتساب مش بيتبعتوا.") },
   storage: {
     title: "تخزين الملفات",

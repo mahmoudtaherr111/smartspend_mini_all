@@ -50,6 +50,11 @@ class PushNotificationService {
   final Ref _ref;
   bool _listening = false;
   String? _fcmToken;
+
+  /// When the server last took this phone's token: every start registers again, and so does a return to the app
+  /// after [reRegisterAfter], so the server can tell a live device from a stale one (Firebase's own advice).
+  DateTime? _registeredAt;
+  int _registration = 0;
   final _foregroundMessageController =
       StreamController<ForegroundPush>.broadcast();
 
@@ -61,6 +66,16 @@ class PushNotificationService {
     Duration(seconds: 4),
     Duration(seconds: 8),
   ];
+
+  /// The waits before trying again when the server did not take the token (no network, the server restarting).
+  @visibleForTesting
+  static List<Duration> registrationRetryDelays = const [
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+  ];
+
+  static const reRegisterAfter = Duration(hours: 12);
 
   String? get fcmToken => _fcmToken;
 
@@ -146,8 +161,26 @@ class PushNotificationService {
   /// by id, so the FCM token itself is deleted: the server's next push finds it unregistered and drops the row
   /// (`api/notification-engine.ts`). Without this the phone kept showing the account's notifications, amounts
   /// included, on its lock screen. The next sign-in registers a new token.
+  /// Back in the foreground: notifications the person turned on in the phone's settings start now, and a token the
+  /// server has not heard about for [reRegisterAfter] is registered again. Never asks the phone anything.
+  Future<void> refreshOnResume() async {
+    if (!_listening) {
+      await initialize();
+      return;
+    }
+    final token = _fcmToken;
+    final last = _registeredAt;
+    if (token == null || token.isEmpty) return;
+    if (last != null && DateTime.now().difference(last) < reRegisterAfter) {
+      return;
+    }
+    await _registerTokenWithBackend(token);
+  }
+
   Future<void> forget() async {
     _fcmToken = null;
+    _registeredAt = null;
+    _registration++;
     try {
       if (Firebase.apps.isEmpty) return;
       await FirebaseMessaging.instance.deleteToken();
@@ -279,21 +312,42 @@ class PushNotificationService {
     return null;
   }
 
+  /// Sends the token to the server. If the server cannot be reached it tries again a few times in the background, so
+  /// nothing that waits for this (the settings screen asking the phone) waits for the retries. A newer registration
+  /// (another token, another account, or signing out) ends the older one's retries.
   Future<void> _registerTokenWithBackend(String token) async {
+    final registration = ++_registration;
+    if (await _sendToken(token)) return;
+    unawaited(_retryRegistration(token, registration));
+  }
+
+  Future<void> _retryRegistration(String token, int registration) async {
+    for (final wait in registrationRetryDelays) {
+      await Future<void>.delayed(wait);
+      if (registration != _registration || _fcmToken != token) return;
+      if (await _sendToken(token)) return;
+    }
+  }
+
+  Future<bool> _sendToken(String token) async {
     try {
       final deviceType = !kIsWeb && Platform.isIOS ? 'ios' : 'android';
+      // The server reads the app's version from the user agent of this request.
       final client = _ref.read(trpcClientProvider);
       await client.mutate(
         Procedures.profile.savePushSubscription,
         input: {'fcmToken': token, 'deviceType': deviceType},
       );
+      _registeredAt = DateTime.now();
       if (kDebugMode) {
-        print('FCM Token successfully registered with backend ($deviceType).');
+        print('FCM token registered with the server ($deviceType).');
       }
+      return true;
     } catch (e) {
       if (kDebugMode) {
-        print('Failed to register FCM token with backend: $e');
+        print('FCM token registration failed: $e');
       }
+      return false;
     }
   }
 }

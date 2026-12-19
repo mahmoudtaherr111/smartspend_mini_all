@@ -7297,4 +7297,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get captureIgnorePhraseDone =>
       'اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.';
+
+  @override
+  String get pushOfferTitle => 'نفكّرك ونتابع ميزانيتك؟';
+
+  @override
+  String get pushOfferBody =>
+      'هنبعتلك لما تقرب من سقف ميزانية، وتذكير بالليل لو نسيت تسجّل. تقدر تقفلها من الإعدادات في أي وقت.';
+
+  @override
+  String get pushOfferAllow => 'فعّل الإشعارات';
 }

@@ -13,7 +13,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | --- | --- | --- |
 | Engine | `api/notification-engine.ts` | Templates, scheduled and event notifications, the activity checks, the budget alert, push delivery |
 | Firebase | `api/services/firebase.ts` | Firebase Cloud Messaging for tokens from Android, iOS and browsers |
-| Push subscriptions | `profile.savePushSubscription` in `api/profile-router.ts`, `src/hooks/usePushNotifications.ts`, `src/components/notifications/PushNotificationPrompt.tsx` | Asking for permission and saving the device's token or Web Push subscription |
+| Push devices | `profile.savePushSubscription` in `api/profile-router.ts`, `src/hooks/usePushNotifications.ts`, `src/components/notifications/PushNotificationPrompt.tsx`, `mobile/app/lib/src/features/notifications/` | Asking for permission and saving the device's token or Web Push subscription, one row per device |
 | Destinations | `contracts/notification-types.ts#NOTIFICATION_TYPES`, `resolveNotificationTarget` | Each type and the page it opens; old stored destinations repaired |
 | Notification center | `src/components/NotificationBell.tsx`, `src/components/notifications/NotificationList.tsx`, `src/pages/Notifications.tsx`, `profile.getInAppNotifications`, `profile.markInAppNotificationRead`, `profile.markAllInAppNotificationsRead` | The bell with the unread count, the list in a sheet and on `/notifications`, marking one or all read |
 | Settings | `src/components/notifications/NotificationSettings.tsx` | This device's push state and the budget-alerts switch |
@@ -22,12 +22,19 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | Templates admin | the notification procedures of `api/admin-router.ts`, `admin/src/pages/comms/` | Creating, scheduling and switching templates, running the activity check at once, logs and device statistics; see [admin](admin.md) |
 
 ## Delivering a notification
-- `sendPush` (one device) and `sendPushBatch` (many) send through Firebase Cloud Messaging when the subscription has a
-  token and Firebase is configured (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`), and through
-  Web Push with the `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` keys otherwise (validated in `api/lib/env.ts` and set once,
-  in `api/notification-engine.ts`, with `VAPID_SUBJECT`). A single send deletes a token Firebase
-  reports as unregistered, and Web Push deletes a subscription reported gone; batches pace themselves, Firebase in large
-  chunks with a pause and Web Push a few devices at a time.
+- Every push goes through `sendPushBatch` (`sendPush` and `sendPushToUser` are one-device and one-user forms of it):
+  Firebase Cloud Messaging when the device has a token and Firebase is configured (`FIREBASE_PROJECT_ID`,
+  `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`), Web Push with the `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` keys
+  otherwise (validated in `api/lib/env.ts` and set once, in `api/notification-engine.ts`, with `VAPID_SUBJECT`).
+  Firebase gets at most 500 messages a request (`sendEach`) with a pause between requests; Web Push goes a few devices
+  at a time.
+- Every answer is read (`classifyFcmError`, `classifyWebPushStatus`), following Firebase's token and scale guides: a
+  dead token (unregistered, invalid, another project's) removes the device; a refusal of our own message or
+  credentials (`INVALID_ARGUMENT` about the payload, a missing APNs key) and a busy or failing service keep it. So a
+  mistake in our payload never wipes the phones. Each device row keeps `last_sent_at` and the code of its last refused
+  send (`last_error`), and the delivery returns a report (devices, sent, failed, removed, codes, people reached) that
+  is logged by ids and counts only (`push.delivery`).
+- Nothing retries a refused send yet: a busy Firebase loses that notification (known issues).
 - Both carry the title, body, type and destination (`fcmMessage`, `legacyPayload`). The web payload includes the app
   icon, badge, language and type tag. FCM also sets native Android channel, icon, priority, TTL and collapse key, and
   APNs priority, expiry and collapse headers and a badge of 1. The type-specific values come from
@@ -40,7 +47,22 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   Settings › Notifications), read in the query that already reads the language; scheduled admin messages still arrive.
 - A template has an Arabic and an English title and body with `{{variables}}`; the text follows `preferences.language`
   in the user's profile and falls back to Arabic.
-- A templated notification is also stored in `in_app_notifications` for the bell and logged in `notification_logs`.
+- A templated notification is also stored in `in_app_notifications` for the bell and logged in `notification_logs`,
+  one row per person: `push` when they have a device, `in_app` when they have none, and `failed` with the refusal codes
+  when no device of theirs took it. A scheduled or activity run writes its log before sending, so a run that stops
+  halfway never sends twice.
+
+## The devices
+- `push_subscriptions` holds one row per device, found by `token_hash` (SHA-256 of the FCM token, or of the Web Push
+  endpoint) under a unique index, so the same phone is never saved twice and a registration is one indexed lookup.
+- Every registration moves `last_seen_at` (Firebase's sign of a live device) and keeps the app's version, read from
+  the user agent every build of the app sends (`readClient` in `api/lib/client-platform.ts`), so the people on an old
+  build can be reached. A phone's token moves to whoever signs in on it; a web endpoint moves only with the same keys,
+  and an endpoint sent beside a token is checked the same way.
+- `pushDeviceStats` counts the devices by kind, those seen in the last 30 days and those whose last send failed, in
+  SQL; the console's numbers and the server status read it.
+- The server status (`api/services/server-status.ts`) fails the push check without Firebase and warns when no device
+  was seen in 30 days or when most devices failed their last send; Firebase starting is not push working.
 
 ## What sends notifications
 | Trigger | When | Who gets it |
@@ -52,7 +74,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and last recorded 12 to 36 hours ago; once a day |
 | `pro_conversion_streak` | the same run | Free users with a streak of at least 4 who recorded in the last 36 hours; once a week |
 | `dormant_reactivation` | the same run | users whose last recorded day was 7 to 8 days ago; once a week |
-| Admin pushes from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, or one user; push only, logged in `notification_logs` |
+| Admin pushes from «التواصل والإعلانات», `admin.sendInstantNotification` | on demand | everyone, Free, Pro or Ultra users, one user, or the admin's own devices («أنا (تجربة)»); push only, chosen in SQL, answered with what Firebase did (reached, failed, removed) and logged per person |
 
 The thresholds of the activity checks can be changed in a template's segment (`minStreak`, `inactivityDays`). The default
 templates (`DEFAULT_TEMPLATES`, short, in the house voice, no emoji) are created when their event type has none, by the
@@ -85,8 +107,17 @@ runs; a stored template still holding the previous default title and body is upd
   only the Home-Screen app can) and the budget-alerts switch.
 
 ## Push in the Flutter app
+- Android 13 and newer install apps with notifications off, and iOS asks only once, so the app asks in context:
+  `offerPushAfterSave` (`push_permission_offer.dart`) runs a few seconds after a recording is saved (after the saved
+  notice and its undo), and only when the phone does not allow notifications yet. A sheet says what they bring
+  (budget alerts, the evening reminder) with «فعّل الإشعارات», which lets the phone ask, and «مش دلوقتي». It comes back
+  after a week, three times at most (`pushOfferCount`, `pushOfferedAt` in the phone's preferences). Settings ›
+  Notifications can turn them on any time.
 - `PushNotificationService` (`mobile/app/lib/src/features/notifications/push_notification_service.dart`) starts once
   someone is signed in (`SmartSpendApp`) and only when the phone already allows notifications; it never asks at launch.
+  When the app comes back to the foreground (`refreshOnResume`) it starts push if the person turned notifications on
+  in the phone's settings meanwhile, and registers the token again when the server has not heard of it for 12 hours.
+  A registration the server did not take is tried again after 5 seconds, 30 seconds and 2 minutes, in the background.
   It attaches the handlers first (a new token, a message in the foreground, a tap from the background, the tap that
   opened the app) and then asks for the FCM token, so a late or failed token loses none of them. On iOS FCM has no
   token before APNs gives one: it waits for the APNs token a few times (1, 2, 4 and 8 seconds) and otherwise takes the
@@ -95,7 +126,11 @@ runs; a stored template still holding the previous default title and body is upd
   out, or the server ending the session, for example from another device) `forget` deletes the FCM token: no
   procedure removes a subscription, so the server's next push finds the token unregistered and drops the row, and the
   phone stops showing that account's notifications. The next sign-in asks FCM for a new token.
-- A tap opens the destination of the data (`url`, `route`, else the type) as an app route (`resolveTargetRoute`).
+- A tap opens the destination of the data (`url`, the `route` of older pushes, else the type) as an app route
+  (`resolveTargetRoute`). The server sends no `route` key: Android turns every data key into an extra of the tap's
+  intent, and `MainActivity` opens a `route` extra as it is (bank capture's own notifications use it), so a web
+  destination landed on a missing page. `MainActivity` also leaves a tap on a Firebase push (`google.message_id`) to
+  firebase_messaging.
 - In the foreground neither Android nor iOS shows the notification (the app sets no iOS presentation options), so
   `PushNoticeListener` in `mobile/app/lib/src/app.dart` shows its title and body as a notice and refreshes the bell:
   only the title while amounts are hidden, nothing while the app lock covers the screen.
@@ -194,15 +229,28 @@ stop words), `api/lib/whatsapp/outbox.test.ts` (retry delays, status order) and 
 
 ## Known issues
 Checked against the code; each one names where it lives.
-1. **Debt.** The activity checks and scheduled templates have no test against a real database;
-   `api/notification-engine.delivery.test.ts` covers the push payloads only.
-2. **Gap.** The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never
+1. **Gap.** No outbox for pushes: an event push is sent by the code that caused it, a scheduled run sends in its job,
+   and an admin broadcast sends inside the request (`admin.sendInstantNotification`), so a broadcast to many
+   thousands of devices holds the request for a minute or more. A refused send is not retried (a busy Firebase loses
+   it), and two sends of one event for one person are not stopped by a key. Planned: one notification outbox with a
+   dedupe key and a dispatcher job, like the WhatsApp outbox.
+2. **Gap.** No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
+3. **Gap.** Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android
+   expires a token after 270 days); a dead token is removed only when a send finds it dead.
+4. **Gap.** Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
+5. **Debt.** The activity checks and scheduled templates have no test against a real database;
+   `api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and
+   `api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.
+6. **Gap.** The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never
    recorded gets none.
-3. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
+7. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
    that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-4. **Gap.** A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`.
+8. **Gap.** A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`.
    It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no
-   type, so the icon is read from the destination; the Capacitor shells have no native push of their own.
+   type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts
+   (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
+9. **Gap.** iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push
+   entitlement. It needs the paid developer program, an APNs key in Firebase and a signed build (TestFlight).
 
 ## Related systems
 - [Accounts, sign-in and security](accounts.md): phone verification and the passkey suggestion.

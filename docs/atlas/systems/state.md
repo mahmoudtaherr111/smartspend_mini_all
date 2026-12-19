@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 91 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 96 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -14,14 +14,14 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-19 2b72b396 | 2026-12-19 2b72b396 | 10 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-19 2b72b396 | 2026-12-19 2b72b396 | 10 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-17 88bedeef | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-19 c2cfcbb4 | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 c2cfcbb4 | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-19 c2cfcbb4 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 7412559a | 2026-12-16 7412559a | 4 | — | — | 3 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-17 1fe4b942 | 2026-12-17 1fe4b942 | 7 | — | — | 5 | — |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 4 | — | — | 8 | 1 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (91 issue(s))
+## What is waiting (96 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (60)
+### Gaps (65)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -111,9 +111,14 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Nothing renews a subscription, since each Paymob payment is a one-time charge: the user is reminded three days and one day before the end and pays again; in the last week the subscription card on the plans screen (`src/pages/Pro.tsx`) offers the same plan in one tap (`pro.createCheckoutSession` with the current plan), and the paid period starts where the current one ends. Charging a stored card needs Paymob's recurring flow. `pro.cancel` only changes the status the plans screen shows, and there is no refund path.
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
+- No outbox for pushes: an event push is sent by the code that caused it, a scheduled run sends in its job, and an admin broadcast sends inside the request (`admin.sendInstantNotification`), so a broadcast to many thousands of devices holds the request for a minute or more. A refused send is not retried (a busy Firebase loses it), and two sends of one event for one person are not stopped by a key. Planned: one notification outbox with a dedupe key and a dispatcher job, like the WhatsApp outbox.
+- No limit per person per day and no quiet hours; reminders and admin messages are not held at night.
+- Devices not seen for a long time are never pruned (Firebase suggests a month for staleness; Android expires a token after 270 days); a dead token is removed only when a send finds it dead.
+- Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
 - The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never recorded gets none.
 - A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-- A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`. It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own.
+- A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`. It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
+- iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push entitlement. It needs the paid developer program, an APNs key in Firebase and a signed build (TestFlight).
 
 **Admin console, support and growth tools** — [docs/systems/admin.md](../../systems/admin.md)
 - `logAdminAction` in `api/lib/admin-audit.ts` records actions in `admin_audit_logs` and the audit tab shows them, but not every procedure of `api/admin-router.ts` calls it yet, and a failed write of the trail does not stop the action.
@@ -165,7 +170,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - No test covers the grant's transaction (`grantProSubscription` against a database) or the expiry job.
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
-- The activity checks and scheduled templates have no test against a real database; `api/notification-engine.delivery.test.ts` covers the push payloads only.
+- The activity checks and scheduled templates have no test against a real database; `api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and `api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.
 
 **AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
 - `executeAiGateway` — the execution half of the "universal gateway", with its own price-based cost calculation and ledger write — has one caller, the voice call's `think` tool. Elsewhere only its route resolution is used, for example by `api/lib/understanding/routes.ts`.

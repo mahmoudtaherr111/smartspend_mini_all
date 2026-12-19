@@ -148,7 +148,7 @@ _None._
 | `admin.getClassificationQuality` | query | `adminProcedure` | `classification_logs` | — | — |
 | `admin.getLearnedRules` | query | `adminProcedure` | `local_users`, `user_dictionaries`, `users` | — | — |
 | `admin.getNotificationLogs` | query | `adminProcedure` | `notification_logs` | — | — |
-| `admin.getNotificationStats` | query | `adminProcedure` | `push_subscriptions` | — | — |
+| `admin.getNotificationStats` | query | `adminProcedure` | — | — | — |
 | `admin.getNotificationTemplates` | query | `adminProcedure` | `notification_templates` | — | — |
 | `admin.getPendingClarifications` | query | `adminProcedure` | `pending_clarifications` | — | — |
 | `admin.getSettings` | query | `adminProcedure` | — | — | — |
@@ -243,7 +243,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `notification_templates` | A | `admin.createNotificationTemplate`, `admin.deleteNotificationTemplate`, `admin.toggleNotificationTemplate`, `admin.updateNotificationTemplate` | `admin.getNotificationTemplates` |
 | `pending_clarifications` | D | `admin.resolveClarification` | `admin.getPendingClarifications` |
 | `pro_subscriptions` | A | `admin.updateUserPlanV2` | `adminConsole.money`, `adminConsole.person` |
-| `push_subscriptions` | A | — | `admin.getNotificationStats`, `admin.sendInstantNotification` |
+| `push_subscriptions` | A | — | `admin.sendInstantNotification` |
 | `seo_pages` | A | `seo.delete`, `seo.upsert` | `seo.getPage`, `seo.list`, `seo.upsert` |
 | `sessions` | D | — | `adminConsole.person` |
 | `store_events` | E | — | `adminConsole.money` |

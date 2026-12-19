@@ -1784,7 +1784,7 @@ export const scheduledJobRuns = mysqlTable(
   (t) => [index("job_runs_name_started_idx").on(t.jobName, t.startedAt)],
 );
 
-// ─── Web Push Subscriptions ───
+// ─── Push devices: a phone's FCM token or a browser's Web Push subscription ───
 export const pushSubscriptions = mysqlTable(
   "push_subscriptions",
   {
@@ -1796,9 +1796,21 @@ export const pushSubscriptions = mysqlTable(
     auth: varchar("auth", { length: 255 }), // Nullable for FCM
     fcmToken: text("fcm_token"), // For Firebase Cloud Messaging tokens
     deviceType: varchar("device_type", { length: 50 }).default("web"), // web | ios | android
+    /** SHA-256 of the FCM token, or of the endpoint: one row per device, found through an index. */
+    tokenHash: varchar("token_hash", { length: 64 }),
+    /** The app build that last registered this device, to reach the people on an old one. */
+    appVersion: varchar("app_version", { length: 32 }),
+    /** Each registration moves it (the app registers on every start): how Firebase tells a live device from a stale one. */
+    lastSeenAt: datetime("last_seen_at"),
+    lastSentAt: datetime("last_sent_at"),
+    /** The code of the last refused send; cleared by the next one that goes through. */
+    lastError: varchar("last_error", { length: 64 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
-  (t) => [index("push_subs_user_idx").on(t.userId, t.userType)],
+  (t) => [
+    index("push_subs_user_idx").on(t.userId, t.userType),
+    uniqueIndex("push_subs_token_hash_unique").on(t.tokenHash),
+  ],
 );
 
 // ─── WebAuthn Credentials (Passkeys) ───

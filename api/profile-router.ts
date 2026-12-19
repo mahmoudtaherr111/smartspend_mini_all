@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -17,8 +18,10 @@ import {
   userContacts,
   scheduledCashflows,
 } from "../db/schema";
-import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or, inArray } from "drizzle-orm";
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
+import { readClient } from "./lib/client-platform";
+import { getIncomingHeader } from "./lib/get-client-ip";
 import { businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
 
 import {
@@ -646,21 +649,19 @@ export const profileRouter = router({
         }
       }
 
-      const [existingByEndpoint] = endpoint
-        ? await db
-            .select()
-            .from(pushSubscriptions)
-            .where(eq(pushSubscriptions.endpoint, endpoint))
-            .limit(1)
-        : [];
-
-      const [existingByFcm] = fcmToken
-        ? await db
-            .select()
-            .from(pushSubscriptions)
-            .where(eq(pushSubscriptions.fcmToken, fcmToken))
-            .limit(1)
-        : [];
+      // One row per device, found by the hash of its token (or endpoint) through a unique index. An endpoint sent
+      // beside a token is looked up too, so it cannot be used to take over someone else's browser.
+      const hashOf = (value: string) => createHash("sha256").update(value).digest("hex");
+      const tokenHash = hashOf((fcmToken ?? endpoint)!);
+      const hashes = fcmToken && endpoint ? [tokenHash, hashOf(endpoint)] : [tokenHash];
+      // The app's version, from the user agent every build of the app sends; the web has none.
+      const appVersion = ctx.req ? readClient(getIncomingHeader(ctx.req, "user-agent")).version?.slice(0, 32) ?? undefined : undefined;
+      const now = new Date();
+      const existing = await db
+        .select()
+        .from(pushSubscriptions)
+        .where(inArray(pushSubscriptions.tokenHash, hashes))
+        .limit(hashes.length);
 
       const assertCanClaimRow = (row: typeof pushSubscriptions.$inferSelect) => {
         const isSameOwner =
@@ -679,39 +680,41 @@ export const profileRouter = router({
         }
       };
 
-      if (existingByEndpoint) assertCanClaimRow(existingByEndpoint);
-      if (existingByFcm && existingByFcm.id !== existingByEndpoint?.id) {
-        assertCanClaimRow(existingByFcm);
-      }
-
-      const target = existingByEndpoint ?? existingByFcm;
+      for (const row of existing) assertCanClaimRow(row);
+      const target = existing.find((row) => row.tokenHash === tokenHash);
 
       if (!target) {
-        await db.insert(pushSubscriptions).values({
-          userId: ctx.user.id as number,
-          userType: ctx.user.type,
-          endpoint: endpoint || null,
-          p256dh: p256dh || null,
-          auth: auth || null,
-          fcmToken: fcmToken || null,
-          deviceType: input.deviceType || "web",
-        });
+        await db
+          .insert(pushSubscriptions)
+          .values({
+            userId: ctx.user.id as number,
+            userType: ctx.user.type,
+            endpoint: endpoint || null,
+            p256dh: p256dh || null,
+            auth: auth || null,
+            fcmToken: fcmToken || null,
+            deviceType: input.deviceType || "web",
+            tokenHash,
+            appVersion: appVersion ?? null,
+            lastSeenAt: now,
+          })
+          // Two registrations of one device racing: the second only says the device is still there.
+          .onDuplicateKeyUpdate({ set: { lastSeenAt: now } });
       } else {
-        const isSameOwner =
-          target.userId === ctx.user.id &&
-          target.userType === ctx.user.type;
-        if (!isSameOwner || (endpoint && (target.p256dh !== p256dh || target.auth !== auth))) {
-          await db
-            .update(pushSubscriptions)
-            .set({
-              userId: ctx.user.id as number,
-              userType: ctx.user.type,
-              p256dh: p256dh ?? target.p256dh,
-              auth: auth ?? target.auth,
-              deviceType: input.deviceType || target.deviceType,
-            })
-            .where(eq(pushSubscriptions.id, target.id));
-        }
+        // Every registration says the device is alive (Firebase's staleness signal); it also moves a phone's token
+        // to whoever signed in on it now.
+        await db
+          .update(pushSubscriptions)
+          .set({
+            userId: ctx.user.id as number,
+            userType: ctx.user.type,
+            p256dh: p256dh ?? target.p256dh,
+            auth: auth ?? target.auth,
+            deviceType: input.deviceType || target.deviceType,
+            appVersion: appVersion ?? target.appVersion,
+            lastSeenAt: now,
+          })
+          .where(eq(pushSubscriptions.id, target.id));
       }
       return { success: true };
     }),

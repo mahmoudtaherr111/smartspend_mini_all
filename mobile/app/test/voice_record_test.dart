@@ -24,36 +24,38 @@ void main() {
     expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
   });
 
-  testWidgets('long press on mic starts recording and cancel button discards', (
-    tester,
-  ) async {
-    final fakeApi = FakeApi();
-    fakeApi.answer('localAuth.me', (_) => phoneUser());
-    answerSampleMonth(fakeApi);
-    final app = TestApp(token: 'stored-token', api: fakeApi);
-    await app.pump(tester);
+  testWidgets(
+    'in hold mode a long press records and the cancel button discards',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await _useHoldMode(tester);
 
-    // Long press starts recording (> 500ms for kLongPressTimeout)
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(seconds: 1));
+      // Long press starts recording (> 500ms for kLongPressTimeout)
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
 
-    // Shows recording bar
-    expect(find.byType(VoiceLevelMeter), findsOneWidget);
-    expect(find.text('اسحب للإلغاء'), findsOneWidget);
-    expect(find.byKey(const Key('voice-cancel-button')), findsOneWidget);
+      // Shows recording bar
+      expect(find.byType(VoiceLevelMeter), findsOneWidget);
+      expect(find.text('اسحب للإلغاء'), findsOneWidget);
+      expect(find.byKey(const Key('voice-cancel-button')), findsOneWidget);
 
-    // Tap cancel button
-    await tester.tap(find.byKey(const Key('voice-cancel-button')));
-    await gesture.up();
-    await tester.pumpAndSettle();
+      // Tap cancel button
+      await tester.tap(find.byKey(const Key('voice-cancel-button')));
+      await gesture.up();
+      await tester.pumpAndSettle();
 
-    // Restores normal composer
-    expect(find.byType(VoiceLevelMeter), findsNothing);
-    expect(find.byKey(const Key('voice-mic-button')), findsOneWidget);
-  });
+      // Restores normal composer
+      expect(find.byType(VoiceLevelMeter), findsNothing);
+      expect(find.byKey(const Key('voice-mic-button')), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'recording voice parses and auto-saves transaction with undo toast',
@@ -88,17 +90,8 @@ void main() {
       final app = TestApp(token: 'stored-token', api: fakeApi);
       await app.pump(tester);
 
-      // Start recording via gesture
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-      );
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(seconds: 2));
-
-      // Releasing the hold completes and processes the recording
-      await gesture.up();
-      await tester.pump();
-      await tester.pumpAndSettle();
+      // One tap starts, a second tap on the stop button sends.
+      await _recordVoice(tester);
 
       // Verifies parseVoiceExpense was called
       expect(fakeApi.paths, contains('ai.parseVoiceExpense'));
@@ -303,7 +296,7 @@ void main() {
   });
 
   testWidgets(
-    'tap-to-record accessibility mode allows single tap recording (Rule 12.2)',
+    'one tap starts recording by default, and the switch turns hold mode on (Rule 12.2)',
     (tester) async {
       final fakeApi = FakeApi();
       fakeApi.answer('localAuth.me', (_) => phoneUser());
@@ -311,11 +304,7 @@ void main() {
       final app = TestApp(token: 'stored-token', api: fakeApi);
       await app.pump(tester);
 
-      // Initially in hold mode. Toggle to tap-to-record mode via suffix icon
-      expect(find.byIcon(Icons.gesture_rounded), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.gesture_rounded));
-      await tester.pumpAndSettle();
-
+      // Tap mode from the start: no toggling needed.
       expect(find.byIcon(Icons.touch_app_rounded), findsOneWidget);
 
       // Single tap on mic starts recording
@@ -329,6 +318,13 @@ void main() {
       await tester.tap(find.byKey(const Key('voice-cancel-button')));
       await tester.pumpAndSettle();
       expect(find.byType(VoiceLevelMeter), findsNothing);
+
+      // The switch brings hold mode back: a plain tap then only explains, and records nothing.
+      await _useHoldMode(tester);
+      await tester.tap(find.byKey(const Key('voice-mic-button')));
+      await tester.pumpAndSettle();
+      expect(app.recorder.isRecording, isFalse);
+      expect(find.text('دوس مطوّل على المايك علشان تسجل'), findsOneWidget);
     },
   );
 
@@ -344,6 +340,7 @@ void main() {
         recorder: FakeAudioRecorderService(hasPermissionByDefault: false),
       );
       await app.pump(tester);
+      await _useHoldMode(tester);
 
       // The first hold opens the explanation; the finger leaves the mic while it is read.
       final gesture = await tester.startGesture(
@@ -363,12 +360,13 @@ void main() {
     },
   );
 
-  testWidgets('a recording under a second is not sent', (tester) async {
+  testWidgets('a held recording under a second is not sent', (tester) async {
     final fakeApi = FakeApi();
     fakeApi.answer('localAuth.me', (_) => phoneUser());
     answerSampleMonth(fakeApi);
     final app = TestApp(token: 'stored-token', api: fakeApi);
     await app.pump(tester);
+    await _useHoldMode(tester);
 
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('voice-mic-button'))),
@@ -406,12 +404,7 @@ void main() {
     await app.pump(tester);
     await app.container.read(userLimitsProvider.future);
 
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    await gesture.up();
+    await tester.tap(find.byKey(const Key('voice-mic-button')));
     await tester.pumpAndSettle();
 
     expect(find.byType(UpgradePromptSheet), findsOneWidget);
@@ -445,10 +438,8 @@ void main() {
       await app.pump(tester);
       await app.container.read(userLimitsProvider.future);
 
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-      );
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const Key('voice-mic-button')));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('00:01'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
@@ -457,8 +448,7 @@ void main() {
       final sent = fakeApi.lastInput('ai.parseVoiceExpense')! as Map;
       expect(sent['durationSeconds'], 3);
       expect(app.recorder.isRecording, isFalse);
-      await gesture.up();
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('voice-mic-button')), findsOneWidget);
       expect(
         fakeApi.paths.where((path) => path == 'ai.parseVoiceExpense'),
         hasLength(1),
@@ -486,14 +476,7 @@ void main() {
     await app.pump(tester);
 
     // Start and complete recording
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(seconds: 2));
-    await gesture.up();
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await _recordVoice(tester);
 
     // Verify upgrade prompt sheet opened
     expect(find.byType(UpgradePromptSheet), findsOneWidget);
@@ -569,7 +552,8 @@ void main() {
       answerSampleMonth(fakeApi);
       final app = TestApp(token: 'stored-token', api: fakeApi);
       await app.pump(tester);
-      await _recordVoice(tester);
+      await _useHoldMode(tester);
+      await _recordVoice(tester, hold: true);
 
       await tester.tap(
         find.byKey(const ValueKey('voice-restate-record-again')),
@@ -670,13 +654,28 @@ void main() {
   );
 }
 
-Future<void> _recordVoice(WidgetTester tester) async {
-  final gesture = await tester.startGesture(
-    tester.getCenter(find.byKey(const Key('voice-mic-button'))),
-  );
-  await tester.pump(const Duration(milliseconds: 600));
-  await tester.pump(const Duration(seconds: 2));
-  await gesture.up();
+/// Records two seconds the way the current mode does: a tap to start and a tap to send, or a hold released.
+Future<void> _recordVoice(WidgetTester tester, {bool hold = false}) async {
+  if (hold) {
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('voice-mic-button'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(seconds: 2));
+    await gesture.up();
+  } else {
+    await tester.tap(find.byKey(const Key('voice-mic-button')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.byKey(const Key('voice-stop-button')));
+  }
   await tester.pump();
   await tester.pumpAndSettle();
+}
+
+/// Turns the composer's switch from the default tap mode to hold mode.
+Future<void> _useHoldMode(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.touch_app_rounded));
+  await tester.pumpAndSettle();
+  expect(find.byIcon(Icons.gesture_rounded), findsOneWidget);
 }

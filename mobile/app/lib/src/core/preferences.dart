@@ -52,6 +52,8 @@ final class DevicePreferences {
     this.iosShortcutsPicked = const [],
     this.iosShortcutsTurnedOn = const [],
     this.callVoice,
+    this.pushOfferCount = 0,
+    this.pushOfferedAt,
   });
 
   final AppLanguage language;
@@ -74,6 +76,11 @@ final class DevicePreferences {
   /// admin still offers it.
   final String? callVoice;
 
+  /// How many times the app offered notifications after a save, and when last (`offerPushAfterSave`): it offers
+  /// at most three times, a week apart, and never once the phone allows them.
+  final int pushOfferCount;
+  final DateTime? pushOfferedAt;
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
@@ -83,6 +90,8 @@ final class DevicePreferences {
     List<String>? iosShortcutsPicked,
     List<String>? iosShortcutsTurnedOn,
     String? callVoice,
+    int? pushOfferCount,
+    DateTime? pushOfferedAt,
   }) => DevicePreferences(
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
@@ -92,6 +101,8 @@ final class DevicePreferences {
     iosShortcutsPicked: iosShortcutsPicked ?? this.iosShortcutsPicked,
     iosShortcutsTurnedOn: iosShortcutsTurnedOn ?? this.iosShortcutsTurnedOn,
     callVoice: callVoice ?? this.callVoice,
+    pushOfferCount: pushOfferCount ?? this.pushOfferCount,
+    pushOfferedAt: pushOfferedAt ?? this.pushOfferedAt,
   );
 
   Map<String, Object?> toJson() => {
@@ -105,6 +116,8 @@ final class DevicePreferences {
     if (iosShortcutsTurnedOn.isNotEmpty)
       'iosShortcutsTurnedOn': iosShortcutsTurnedOn,
     'callVoice': ?callVoice,
+    if (pushOfferCount > 0) 'pushOfferCount': pushOfferCount,
+    'pushOfferedAt': ?pushOfferedAt?.toUtc().toIso8601String(),
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -127,6 +140,14 @@ final class DevicePreferences {
         iosShortcutsTurnedOn: _words(json['iosShortcutsTurnedOn']),
         callVoice: switch (json['callVoice']) {
           final String id when id.isNotEmpty && id.length <= 64 => id,
+          _ => null,
+        },
+        pushOfferCount: switch (json['pushOfferCount']) {
+          final int count when count >= 0 => count,
+          _ => 0,
+        },
+        pushOfferedAt: switch (json['pushOfferedAt']) {
+          final String at => DateTime.tryParse(at),
           _ => null,
         },
       );

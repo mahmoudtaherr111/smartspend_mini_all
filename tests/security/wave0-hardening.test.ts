@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import { hasExactPlanAmount } from "../../contracts/plans";
@@ -151,6 +152,7 @@ describe("Wave 0 security hardening regressions", () => {
       auth: "victim-auth-secret",
       fcmToken: null as string | null,
       deviceType: "web",
+      tokenHash: createHash("sha256").update("https://fcm.googleapis.com/fcm/send/victim-sub").digest("hex"),
     };
 
     const insertValues = vi.fn(async () => [{ insertId: 100 }]);

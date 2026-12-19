@@ -82,7 +82,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `admin.getClassificationQuality` | query | `adminProcedure` | yes | `classification_logs` | — | — | — |
 | `admin.getLearnedRules` | query | `adminProcedure` | yes | `local_users`, `user_dictionaries`, `users` | — | — | — |
 | `admin.getNotificationLogs` | query | `adminProcedure` | no | `notification_logs` | — | — | — |
-| `admin.getNotificationStats` | query | `adminProcedure` | no | `push_subscriptions` | — | — | — |
+| `admin.getNotificationStats` | query | `adminProcedure` | no | — | — | `api/notification-engine.ts` | — |
 | `admin.getNotificationTemplates` | query | `adminProcedure` | no | `notification_templates` | — | — | — |
 | `admin.getPendingClarifications` | query | `adminProcedure` | no | `pending_clarifications` | — | — | — |
 | `admin.getSettings` | query | `adminProcedure` | no | — | — | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` | — |
@@ -445,7 +445,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `profile.mergeContacts` | mutation | `authedProcedure` | yes | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.refreshInferences` | mutation | `authedProcedure` | yes | `expenses` | `monthly_behavior_snapshots` | `api/lib/app-time.ts`, `api/services/lifestyle-inference-engine.ts`, `api/services/user-profile-service.ts` | — |
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/whatsapp/client.ts`, `api/lib/whatsapp/outbox.ts`, `api/lib/whatsapp/templates.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | — |
-| `profile.savePushSubscription` | mutation | `authedProcedure` | yes | `push_subscriptions` | `push_subscriptions` | `api/lib/ssrf-guard.ts` | `src/hooks/usePushNotifications.ts` |
+| `profile.savePushSubscription` | mutation | `authedProcedure` | yes | `push_subscriptions` | `push_subscriptions` | `api/lib/client-platform.ts`, `api/lib/get-client-ip.ts`, `api/lib/ssrf-guard.ts` | `src/hooks/usePushNotifications.ts` |
 | `profile.submitOnboardingAnswer` | mutation | `authedProcedure` | yes | — | — | `api/services/adaptive-question-engine.ts`, `api/services/user-profile-service.ts` | `src/components/OnboardingCard.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `profile.updateContact` | mutation | `authedProcedure` | yes | `user_contacts` | `user_contacts` | `api/lib/ownership-guard.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.updateProfile` | mutation | `authedProcedure` | yes | — | `user_profiles` | `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | — |

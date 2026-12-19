@@ -38,7 +38,7 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     final session = ref.read(sessionProvider);
     _schedulePushInitIfSignedIn(session);
     _syncStoreListener(session);
-    _lifecycle = AppLifecycleListener(onResume: _sendCapturedMessages);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
   }
 
   @override
@@ -53,6 +53,14 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
   void _sendCapturedMessages() {
     if (!mounted || ref.read(sessionProvider) is! SignedIn) return;
     unawaited(ref.read(captureConnectorProvider).sendWaiting());
+  }
+
+  void _onResume() {
+    _sendCapturedMessages();
+    // Notifications turned on in the phone's settings start now; a token unheard of for half a day registers again.
+    if (mounted && ref.read(sessionProvider) is SignedIn) {
+      unawaited(ref.read(pushNotificationServiceProvider).refreshOnResume());
+    }
   }
 
   void _syncStoreListener(SessionState session) {

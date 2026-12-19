@@ -12679,6 +12679,24 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.'**
   String get captureIgnorePhraseDone;
+
+  /// Title of the sheet shown once after a saved recording, before the phone asks to allow notifications.
+  ///
+  /// In ar, this message translates to:
+  /// **'نفكّرك ونتابع ميزانيتك؟'**
+  String get pushOfferTitle;
+
+  /// What notifications bring: only what the server sends (budget alerts, the logging reminder).
+  ///
+  /// In ar, this message translates to:
+  /// **'هنبعتلك لما تقرب من سقف ميزانية، وتذكير بالليل لو نسيت تسجّل. تقدر تقفلها من الإعدادات في أي وقت.'**
+  String get pushOfferBody;
+
+  /// Button that goes on to the phone's own notification question.
+  ///
+  /// In ar, this message translates to:
+  /// **'فعّل الإشعارات'**
+  String get pushOfferAllow;
 }
 
 class _AppLocalizationsDelegate

@@ -28,6 +28,7 @@ import 'package:smartspend_app/src/features/ledger/voice/voice_providers.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
 import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
+import 'package:smartspend_app/src/features/notifications/push_permission_offer.dart';
 import 'package:smartspend_app/src/features/plans/store_purchases.dart';
 
 import 'device_fakes.dart';
@@ -290,6 +291,12 @@ final class FakePushService implements PushNotificationService {
   Future<void> initialize({bool askPermission = false}) async =>
       initializations++;
 
+  /// How many times the app came back to the foreground and refreshed push.
+  int resumes = 0;
+
+  @override
+  Future<void> refreshOnResume() async => resumes++;
+
   @override
   Future<void> forget() async => forgets++;
 }
@@ -393,6 +400,7 @@ final class TestApp {
           ledgerStoreProvider.overrideWithValue(ledgerStore),
           connectivityProvider.overrideWith((ref) => connection.stream),
           outboxRetryDelaysProvider.overrideWithValue(const []),
+          pushOfferDelayProvider.overrideWithValue(Duration.zero),
           lockStoreProvider.overrideWithValue(lockStore),
           deviceLockProvider.overrideWithValue(deviceLock),
           preferencesStoreProvider.overrideWithValue(preferences),

@@ -19,9 +19,10 @@ describe("what a push looks like on the phone", () => {
   it("groups by type, reads right to left in Arabic, and opens the destination", () => {
     const message = fcmMessage("token", item);
     expect(message.webpush.notification).toMatchObject({ tag: "budget_near_limit", dir: "rtl", lang: "ar" });
+    // No `route`: Android's activity would open it raw and land on a missing page (it is for bank capture's own
+    // notifications); the app maps `url`.
     expect(message.data).toEqual({
       url: item.actionUrl,
-      route: item.actionUrl,
       type: item.type,
       channelId: "channel_budget_spending",
     });

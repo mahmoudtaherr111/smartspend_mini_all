@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/record_screen.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
 import 'package:smartspend_app/src/features/more/more_screen.dart';
 import 'package:smartspend_app/src/features/notifications/notification_settings_screen.dart';
 import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
+import 'package:smartspend_app/src/features/notifications/push_permission_offer.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
 
 import 'support/test_app.dart';
@@ -248,6 +250,124 @@ void main() {
 
       expect(tester.widget<SwitchListTile>(tile).value, isTrue);
       expect(find.text('ماقدرناش نكمّل الطلب. جرّب تاني.'), findsOneWidget);
+    });
+  });
+
+  group('the offer after a save', () {
+    FakeApi savingApi() => _api()
+      ..answer(
+        'ai.parseExpense',
+        (_) => {
+          'decision': 'auto_save',
+          'items': [
+            {
+              'amount': 185,
+              'type': 'expense',
+              'category': 'أكل وشرب',
+              'subCategory': 'عام',
+              'description': 'طلبات',
+              'currency': 'EGP',
+            },
+          ],
+          'clarificationQuestion': null,
+          'clarificationId': null,
+          'classificationLogId': 901,
+        },
+      )
+      ..answer('expense.create', (_) => {'id': 77});
+
+    Future<void> saveOne(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField), 'طلبات 185');
+      await tester.tap(find.byTooltip('ابعت'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'a phone that does not allow notifications is told what they bring, then asked',
+      (tester) async {
+        final app = TestApp(token: 'session-token', api: savingApi());
+        app.push.permissionNow = PushPermission.notGranted;
+        await app.pump(tester);
+
+        await saveOne(tester);
+        expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsOneWidget);
+        expect(app.push.requests, 0);
+
+        await tester.tap(find.text('فعّل الإشعارات'));
+        await tester.pumpAndSettle();
+        expect(app.push.requests, 1);
+        expect(app.preferences.preferences.pushOfferCount, 1);
+      },
+    );
+
+    testWidgets('«مش دلوقتي» asks the phone nothing and waits a week', (
+      tester,
+    ) async {
+      final app = TestApp(token: 'session-token', api: savingApi());
+      app.push.permissionNow = PushPermission.notGranted;
+      await app.pump(tester);
+
+      await saveOne(tester);
+      await tester.tap(find.text('مش دلوقتي'));
+      await tester.pumpAndSettle();
+      expect(app.push.requests, 0);
+
+      await saveOne(tester);
+      expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsNothing);
+    });
+
+    testWidgets('a phone that already allows them is never offered', (
+      tester,
+    ) async {
+      final app = TestApp(token: 'session-token', api: savingApi());
+      await app.pump(tester);
+
+      await saveOne(tester);
+      expect(find.text('نفكّرك ونتابع ميزانيتك؟'), findsNothing);
+    });
+
+    test('comes back after a week, three times at most', () {
+      final now = DateTime.utc(2026, 12, 19, 12);
+      expect(mayOfferPush(const DevicePreferences(), now), isTrue);
+      expect(
+        mayOfferPush(
+          DevicePreferences(
+            pushOfferCount: 1,
+            pushOfferedAt: now.subtract(const Duration(days: 6)),
+          ),
+          now,
+        ),
+        isFalse,
+      );
+      expect(
+        mayOfferPush(
+          DevicePreferences(
+            pushOfferCount: 2,
+            pushOfferedAt: now.subtract(const Duration(days: 7)),
+          ),
+          now,
+        ),
+        isTrue,
+      );
+      expect(
+        mayOfferPush(
+          DevicePreferences(
+            pushOfferCount: 3,
+            pushOfferedAt: now.subtract(const Duration(days: 30)),
+          ),
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('the phone keeps when it was offered', () {
+      final at = DateTime.utc(2026, 12, 19, 12);
+      final back = DevicePreferences.fromJson(
+        DevicePreferences(pushOfferCount: 2, pushOfferedAt: at).toJson(),
+      );
+      expect(back.pushOfferCount, 2);
+      expect(back.pushOfferedAt, at);
     });
   });
 }

@@ -4,7 +4,7 @@
       "count": 7
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-console": {
       "count": 3
@@ -347,13 +347,10 @@
   },
   "api/notification-engine.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 19
+      "count": 14
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
-    },
-    "no-console": {
-      "count": 9
     },
     "no-empty": {
       "count": 1

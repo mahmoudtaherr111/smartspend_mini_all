@@ -86,9 +86,11 @@ export function fcmMessage(token: string, item: PushContent) {
       title: item.title,
       body: item.body,
     },
+    // No `route` key: on Android every data key becomes an extra of the tap's intent, and the app's activity opens
+    // a `route` extra as it is (bank capture's own notifications use it), so a web destination such as
+    // `/dashboard?tab=stats#budget` opened a missing page. The app maps `url` itself (`resolveTargetRoute`).
     data: {
       url: item.actionUrl,
-      route: item.actionUrl,
       type: item.type,
       channelId: config.channelId,
     },
@@ -102,7 +104,8 @@ export function fcmMessage(token: string, item: PushContent) {
         channelId: config.channelId,
         // A receipt of what the assistant recorded replaces the one before it, so a busy day is one notification.
         ...(item.type.startsWith("expense_receipt") ? { tag: config.collapseId } : {}),
-        icon: "ic_stat_notification",
+        // The status-bar icon the app ships (drawable/ic_stat_smartspend); a name the app lacks falls back to it anyway.
+        icon: "ic_stat_smartspend",
         color: "#00D09E",
         sound: "default",
         defaultSound: true,
@@ -153,71 +156,220 @@ function parseSegment(segment: any): any {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function sendPushBatch(
-  notifications: Array<PushContent & { sub: any }>
-) {
-  if (notifications.length === 0) return;
+/** A device row as `push_subscriptions` holds it: what delivery needs of it. */
+type PushDevice = Pick<typeof pushSubscriptions.$inferSelect, "id" | "userId" | "userType" | "fcmToken" | "endpoint" | "p256dh" | "auth">;
 
-  const fcmMessages: any[] = [];
-  const legacyWebPushList: any[] = [];
+/** What one delivery did, for the logs, the admin console and the notification log. */
+export interface DeliveryReport {
+  devices: number;
+  sent: number;
+  failed: number;
+  /** Devices removed because their token is dead (the app was removed, or the token belongs to no app of ours). */
+  removed: number;
+  /** How many sends each refusal ended with, by code. */
+  errors: Record<string, number>;
+  /** `type:id` of each user at least one of whose devices took the push. */
+  reachedUsers: Set<string>;
+}
 
-  for (const item of notifications) {
-    const { sub } = item;
-    if (isFirebaseInitialized && messaging && sub.fcmToken) {
-      fcmMessages.push(fcmMessage(sub.fcmToken, item));
-    } else if (sub.endpoint && sub.p256dh && sub.auth) {
-      legacyWebPushList.push(item);
-    }
-  }
+export function emptyDeliveryReport(): DeliveryReport {
+  return { devices: 0, sent: 0, failed: 0, removed: 0, errors: {}, reachedUsers: new Set() };
+}
 
-  // 1. Send FCM in chunks of 500 (FCM limits multicast/batch to 500) with a 2-second cooldown to pace network load
-  if (fcmMessages.length > 0 && isFirebaseInitialized && messaging) {
-    const chunkSize = 500;
-    for (let i = 0; i < fcmMessages.length; i += chunkSize) {
-      if (i > 0) {
-        await delay(2000); // 2-second cooldown to stagger FCM delivery
-      }
-      const chunk = fcmMessages.slice(i, i + chunkSize);
-      try {
-        await messaging.sendEach(chunk);
-      } catch (err) {
-        console.error("FCM batch send error:", err);
-      }
-    }
-  }
+/**
+ * What a refused send means (Firebase, "Best practices for FCM registration management" and "sending at scale"):
+ * - `remove`: the token is dead or not ours; sending to it again is wasted, so the device row goes.
+ * - `retry`: Firebase or the phone's push service is busy or down; the device is fine.
+ * - `message`: our message was refused; the device is fine, the code is the bug to fix.
+ * - `config`: our credentials (the service account, the APNs key, the VAPID keys); every device of that kind fails.
+ * INVALID_ARGUMENT names either the token or the message, so only a token Firebase calls invalid is removed: a
+ * mistake in our payload must never wipe every phone. PERMISSION_DENIED and SENDER_ID_MISMATCH share one code; only
+ * the sender mismatch is the token's.
+ */
+export type PushFailure = "remove" | "retry" | "message" | "config";
 
-  // 2. Send legacy Web Push in paced parallel requests (e.g. 10 at a time, with a 1-second delay) to prevent socket exhaustion
-  if (legacyWebPushList.length > 0) {
-    const chunkSize = 10;
-    for (let i = 0; i < legacyWebPushList.length; i += chunkSize) {
-      if (i > 0) {
-        await delay(1000); // 1-second cooldown between legacy batches
-      }
-      const chunk = legacyWebPushList.slice(i, i + chunkSize);
-      await Promise.allSettled(
-        chunk.map(async (item) => {
-          try {
-            await webpush.sendNotification({
-              endpoint: item.sub.endpoint,
-              keys: { p256dh: item.sub.p256dh, auth: item.sub.auth }
-            }, legacyPayload(item));
-          } catch (err: any) {
-            console.error("Legacy push failed for sub:", item.sub.id, err.message);
-            if (err.statusCode === 410 || err.statusCode === 404) {
-              await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, item.sub.id));
-            }
-          }
-        })
-      );
-    }
+export function classifyFcmError(code: string | undefined, message = ""): PushFailure {
+  switch (code) {
+    case "messaging/registration-token-not-registered":
+    case "messaging/invalid-registration-token":
+    case "messaging/installation-id-not-registered":
+      return "remove";
+    case "messaging/mismatched-credential":
+      return /sender/i.test(message) ? "remove" : "config";
+    case "messaging/invalid-argument":
+      return /registration token/i.test(message) ? "remove" : "message";
+    case "messaging/invalid-payload":
+    case "messaging/invalid-data-payload-key":
+    case "messaging/payload-size-limit-exceeded":
+    case "messaging/invalid-options":
+    case "messaging/invalid-package-name":
+      return "message";
+    case "messaging/third-party-auth-error":
+    case "messaging/authentication-error":
+      return "config";
+    default:
+      // Rate limits, Firebase unavailable or failing, and anything unknown: keep the device.
+      return "retry";
   }
 }
 
+/** The same for a Web Push service's HTTP answer. */
+export function classifyWebPushStatus(status: number | undefined): PushFailure {
+  if (status === 404 || status === 410) return "remove";
+  if (status === 400 || status === 413) return "message";
+  if (status === 401 || status === 403) return "config";
+  return "retry";
+}
+
+const FCM_CHUNK = 500; // the most `sendEach` takes at once
+const FCM_CHUNK_PAUSE_MS = 2000; // Firebase asks for a ramp, not every message at once
+const WEB_PUSH_CHUNK = 10;
+const WEB_PUSH_CHUNK_PAUSE_MS = 1000;
+const ID_CHUNK = 1000;
+
+async function forIdChunks(ids: number[], run: (chunk: number[]) => Promise<unknown>) {
+  for (let i = 0; i < ids.length; i += ID_CHUNK) await run(ids.slice(i, i + ID_CHUNK));
+}
+
+/** Writes what the sends did to the device rows: the dead ones go, the rest keep their last send and last error. */
+async function recordDeviceOutcomes(sentIds: number[], removeIds: number[], failedByCode: Map<string, number[]>) {
+  const now = new Date();
+  await forIdChunks(removeIds, (chunk) => db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, chunk)));
+  await forIdChunks(sentIds, (chunk) =>
+    db.update(pushSubscriptions).set({ lastSentAt: now, lastError: null }).where(inArray(pushSubscriptions.id, chunk)),
+  );
+  for (const [code, ids] of failedByCode) {
+    await forIdChunks(ids, (chunk) =>
+      db.update(pushSubscriptions).set({ lastError: code.slice(0, 64) }).where(inArray(pushSubscriptions.id, chunk)),
+    );
+  }
+}
+
+/**
+ * Sends each push to its device and reads every answer: FCM in chunks of 500 with a pause between chunks, Web Push
+ * a few at a time. Dead devices are removed, the others keep their last send and last error, and the report says
+ * what happened. A failed write of the outcomes is logged and never fails the send.
+ */
+export async function sendPushBatch(notifications: Array<PushContent & { sub: PushDevice }>): Promise<DeliveryReport> {
+  const report = emptyDeliveryReport();
+  if (notifications.length === 0) return report;
+
+  const sentIds: number[] = [];
+  const removeIds: number[] = [];
+  const failedByCode = new Map<string, number[]>();
+  const fail = (sub: PushDevice, code: string, kind: PushFailure) => {
+    report.failed += 1;
+    report.errors[code] = (report.errors[code] ?? 0) + 1;
+    if (kind === "remove") {
+      removeIds.push(sub.id);
+      report.removed += 1;
+    } else {
+      failedByCode.set(code, [...(failedByCode.get(code) ?? []), sub.id]);
+    }
+  };
+  const succeed = (sub: PushDevice) => {
+    report.sent += 1;
+    sentIds.push(sub.id);
+    report.reachedUsers.add(`${sub.userType}:${sub.userId}`);
+  };
+
+  const fcmItems: Array<PushContent & { sub: PushDevice }> = [];
+  const webItems: Array<PushContent & { sub: PushDevice }> = [];
+  for (const item of notifications) {
+    if (isFirebaseInitialized && messaging && item.sub.fcmToken) fcmItems.push(item);
+    else if (item.sub.endpoint && item.sub.p256dh && item.sub.auth) webItems.push(item);
+  }
+  report.devices = fcmItems.length + webItems.length;
+
+  if (fcmItems.length > 0 && messaging) {
+    for (let i = 0; i < fcmItems.length; i += FCM_CHUNK) {
+      if (i > 0) await delay(FCM_CHUNK_PAUSE_MS);
+      const chunk = fcmItems.slice(i, i + FCM_CHUNK);
+      try {
+        const answer = await messaging.sendEach(chunk.map((item) => fcmMessage(item.sub.fcmToken!, item)));
+        answer.responses.forEach((response, index) => {
+          const sub = chunk[index]!.sub;
+          if (response.success) succeed(sub);
+          else {
+            const code = response.error?.code ?? "messaging/unknown-error";
+            fail(sub, code, classifyFcmError(code, response.error?.message));
+          }
+        });
+      } catch (err: any) {
+        // The whole request failed (network, credentials): every device of the chunk stays.
+        log.error({ err, event: "push.fcm.chunk_failed", devices: chunk.length }, "An FCM batch could not be sent");
+        for (const item of chunk) fail(item.sub, err?.code ?? "messaging/request-failed", "retry");
+      }
+    }
+  }
+
+  for (let i = 0; i < webItems.length; i += WEB_PUSH_CHUNK) {
+    if (i > 0) await delay(WEB_PUSH_CHUNK_PAUSE_MS);
+    const chunk = webItems.slice(i, i + WEB_PUSH_CHUNK);
+    await Promise.all(
+      chunk.map(async (item) => {
+        try {
+          await webpush.sendNotification(
+            { endpoint: item.sub.endpoint!, keys: { p256dh: item.sub.p256dh!, auth: item.sub.auth! } },
+            legacyPayload(item),
+          );
+          succeed(item.sub);
+        } catch (err: any) {
+          const status = typeof err?.statusCode === "number" ? err.statusCode : undefined;
+          fail(item.sub, `webpush/${status ?? "request-failed"}`, classifyWebPushStatus(status));
+        }
+      }),
+    );
+  }
+
+  try {
+    await recordDeviceOutcomes(sentIds, removeIds, failedByCode);
+  } catch (err) {
+    log.error({ err, event: "push.outcome_write_failed" }, "Could not record push outcomes on the devices");
+  }
+  // Ids and counts only: a token lets anyone holding the server key push to that phone.
+  const level = report.failed > report.sent ? "warn" : "info";
+  log[level](
+    { event: "push.delivery", type: notifications[0]!.type, devices: report.devices, sent: report.sent, failed: report.failed, removed: report.removed, errors: report.errors },
+    "Push delivery",
+  );
+  return report;
+}
+
+/** How many devices can be reached, by kind, and how many were seen lately or failed their last send. */
+export async function pushDeviceStats() {
+  const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [row] = await db
+    .select({
+      total: sql<number>`COUNT(*)`,
+      web: sql<number>`SUM(${pushSubscriptions.deviceType} = 'web' OR ${pushSubscriptions.deviceType} IS NULL)`,
+      ios: sql<number>`SUM(${pushSubscriptions.deviceType} = 'ios')`,
+      android: sql<number>`SUM(${pushSubscriptions.deviceType} = 'android')`,
+      fcm: sql<number>`SUM(${pushSubscriptions.fcmToken} IS NOT NULL)`,
+      legacy: sql<number>`SUM(${pushSubscriptions.fcmToken} IS NULL AND ${pushSubscriptions.endpoint} IS NOT NULL)`,
+      seenLastMonth: sql<number>`SUM(${pushSubscriptions.lastSeenAt} >= ${monthAgo})`,
+      failing: sql<number>`SUM(${pushSubscriptions.lastError} IS NOT NULL)`,
+    })
+    .from(pushSubscriptions);
+  const n = (value: unknown) => Number(value ?? 0);
+  return {
+    total: n(row?.total),
+    web: n(row?.web),
+    ios: n(row?.ios),
+    android: n(row?.android),
+    fcm: n(row?.fcm),
+    legacy: n(row?.legacy),
+    seenLastMonth: n(row?.seenLastMonth),
+    failing: n(row?.failing),
+  };
+}
+
+/** Sends one push to every device of one user. */
 export async function sendPushToUser(
   userId: number,
   userType: string,
   item: Omit<PushContent, "lang"> & { lang?: string },
-) {
+): Promise<DeliveryReport> {
   const subs = await db
     .select()
     .from(pushSubscriptions)
@@ -227,14 +379,7 @@ export async function sendPushToUser(
         eq(pushSubscriptions.userType, userType),
       ),
     );
-  if (subs.length === 0) return;
-  await sendPushBatch(
-    subs.map((sub) => ({
-      ...item,
-      lang: item.lang || "ar",
-      sub,
-    })),
-  );
+  return sendPushBatch(subs.map((sub) => ({ ...item, lang: item.lang || "ar", sub })));
 }
 
 async function triggerTemplateNotificationsBatch(
@@ -302,6 +447,8 @@ async function triggerTemplateNotificationsBatch(
 
   const inAppInserts: any[] = [];
   const logsInserts: any[] = [];
+  const pushedUsers: Array<{ id: number; type: string }> = [];
+  const runStartedAt = new Date();
   const pushBatchList: any[] = [];
 
   for (const user of targets) {
@@ -328,15 +475,8 @@ async function triggerTemplateNotificationsBatch(
       actionUrl
     });
 
-    logsInserts.push({
-      templateId: template.id,
-      userId: user.id,
-      userType: user.type,
-      sentVia: "system",
-      status: "sent"
-    });
-
     const subs = subsByUser.get(`${user.type}:${user.id}`) || [];
+    let hasDevice = false;
     for (const sub of subs) {
       // Device segment filter (web | ios | android) from target segment if present
       const targetDevice = parseSegment(template.targetSegment).device;
@@ -344,8 +484,20 @@ async function triggerTemplateNotificationsBatch(
         continue;
       }
 
+      hasDevice = true;
       pushBatchList.push({ sub, title, body, actionUrl, type, lang });
     }
+    if (hasDevice) pushedUsers.push(user);
+
+    // Logged before the push, so a run that stops halfway never sends twice; a push no device took is marked after.
+    logsInserts.push({
+      templateId: template.id,
+      userId: user.id,
+      userType: user.type,
+      sentVia: hasDevice ? "push" : "in_app",
+      status: "sent",
+      sentAt: runStartedAt,
+    });
   }
 
   // Bulk insert in-app notifications with a 500ms cooldown to reduce DB query spikes
@@ -372,7 +524,37 @@ async function triggerTemplateNotificationsBatch(
 
   // Bulk send push notifications
   if (pushBatchList.length > 0) {
-    await sendPushBatch(pushBatchList);
+    const report = await sendPushBatch(pushBatchList);
+    await markUnreachedLogs(template.id, runStartedAt, pushedUsers, report);
+  }
+}
+
+/** The log of a user none of whose devices took the push says so, with the refusals of this delivery. */
+async function markUnreachedLogs(
+  templateId: number | null,
+  since: Date,
+  users: Array<{ id: number; type: string }>,
+  report: DeliveryReport,
+) {
+  const unreached = users.filter((user) => !report.reachedUsers.has(`${user.type}:${user.id}`));
+  if (unreached.length === 0) return;
+  const errorMessage = Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null;
+  const after = new Date(since.getTime() - 1000);
+  for (const userType of ["oauth", "local"]) {
+    const ids = unreached.filter((user) => user.type === userType).map((user) => user.id);
+    await forIdChunks(ids, (chunk) =>
+      db
+        .update(notificationLogs)
+        .set({ status: "failed", errorMessage })
+        .where(
+          and(
+            templateId === null ? isNull(notificationLogs.templateId) : eq(notificationLogs.templateId, templateId),
+            eq(notificationLogs.userType, userType),
+            inArray(notificationLogs.userId, chunk),
+            gte(notificationLogs.sentAt, after),
+          ),
+        ),
+    );
   }
 }
 
@@ -383,10 +565,10 @@ if (vapidPublicKey && vapidPrivateKey) {
   try {
     webpush.setVapidDetails(env.VAPID_SUBJECT, vapidPublicKey, vapidPrivateKey);
   } catch (error) {
-    console.warn("⚠️ Failed to set VAPID details for Web Push. Web Push fallback might not function:", error);
+    log.warn({ err: error, event: "push.vapid_invalid" }, "The VAPID keys were refused: Web Push is off");
   }
 } else {
-  console.warn("⚠️ VAPID keys not configured in environment. Web Push fallback is disabled.");
+  log.info({ event: "push.vapid_not_configured" }, "No VAPID keys: Web Push is off");
 }
 
 /**
@@ -407,56 +589,22 @@ export async function getUserNotificationPrefs(userId: number, userType: string)
       return { lang: prefs?.language || "ar", alertsEnabled: prefs?.alertsEnabled !== false };
     }
   } catch (error) {
-    console.error("Failed to retrieve user language:", error);
+    log.error({ err: error, event: "notifications.prefs_failed", userId, userType }, "Could not read notification preferences");
   }
   return { lang: "ar", alertsEnabled: true };
 }
 
-/**
- * Universal helper to send a push notification to a device subscription.
- * Handles both modern FCM tokens (iOS/Android/Web) and legacy Web-Push endpoints.
- */
-export async function sendPush(sub: any, item: PushContent): Promise<boolean> {
-  if (isFirebaseInitialized && messaging && sub.fcmToken) {
-    try {
-      await messaging.send(fcmMessage(sub.fcmToken, item));
-      return true;
-    } catch (err: any) {
-      // A registration token lets anyone holding the server key push to that phone: the row id is enough.
-      log.error({ err, event: "push.fcm.failed", subscriptionId: sub.id }, "FCM push failed");
-      // Clean up invalid or stale tokens
-      if (
-        err.code === "messaging/registration-token-not-registered" || 
-        err.code === "messaging/invalid-argument"
-      ) {
-        await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
-      }
-      return false;
-    }
-  } else if (sub.endpoint && sub.p256dh && sub.auth) {
-    // Legacy Web Push Web-Push fallback
-    try {
-      await webpush.sendNotification({
-        endpoint: sub.endpoint,
-        keys: { p256dh: sub.p256dh, auth: sub.auth }
-      }, legacyPayload(item));
-      return true;
-    } catch (err: any) {
-      console.error("Legacy Web Push failed for sub id:", sub.id, err);
-      if (err.statusCode === 410 || err.statusCode === 404) {
-        await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
-      }
-      return false;
-    }
-  }
-  return false;
+/** Sends one push to one device, through the same delivery (and the same reading of refusals) as a batch. */
+export async function sendPush(sub: PushDevice, item: PushContent): Promise<boolean> {
+  const report = await sendPushBatch([{ ...item, sub }]);
+  return report.sent > 0;
 }
 
 let isSeeded = false;
 
 export async function processScheduledNotifications() {
   if (!isSeeded) {
-    await seedDefaultTemplates().catch(err => console.error("Error seeding default templates:", err));
+    await seedDefaultTemplates().catch((err) => log.error({ err, event: "notifications.seed_failed" }, "Could not seed default templates"));
     isSeeded = true;
   }
   const now = new Date();
@@ -557,17 +705,18 @@ export async function triggerEventNotification(eventType: string, user: { id: nu
     const subs = await db.select().from(pushSubscriptions).where(
         and(eq(pushSubscriptions.userId, user.id), eq(pushSubscriptions.userType, user.type))
     );
+    const report = await sendPushBatch(subs.map((sub) => ({ sub, title, body, actionUrl, type: eventType, lang })));
+    const reached = report.reachedUsers.size > 0;
 
-    for (const sub of subs) {
-       await sendPush(sub, { title, body, actionUrl, type: eventType, lang });
-    }
-    
     await db.insert(notificationLogs).values({
       templateId: template.id,
       userId: user.id,
       userType: user.type,
-      sentVia: "system",
-      status: "sent"
+      sentVia: subs.length > 0 ? "push" : "in_app",
+      status: subs.length > 0 && !reached ? "failed" : "sent",
+      errorMessage: subs.length > 0 && !reached
+        ? Object.entries(report.errors).map(([code, count]) => `${code} x${count}`).join(", ").slice(0, 500) || null
+        : null,
     });
   }
 }
@@ -663,7 +812,7 @@ export async function checkUserBudgetExceeded(userId: number, userType: string) 
       }
     }
   } catch (error) {
-    console.error("Error checking user budget limit:", error);
+    log.error({ err: error, event: "notifications.budget_check_failed", userId, userType }, "Budget alert check failed");
   }
 }
 
@@ -1018,6 +1167,6 @@ export async function checkAndTriggerSmartActivityNotifications() {
       );
     }
   } catch (error) {
-    console.error("Error running smart activity notifications:", error);
+    log.error({ err: error, event: "notifications.activity_failed" }, "Smart activity notifications failed");
   }
 }

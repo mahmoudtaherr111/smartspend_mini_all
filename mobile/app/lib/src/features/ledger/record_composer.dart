@@ -10,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
+import '../notifications/push_permission_offer.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -338,6 +339,10 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         final firstQuestion = partial?.questions.firstOrNull;
         if (firstQuestion != null) {
           await answerPartialQuestion(context, ref, firstQuestion);
+        }
+        // Right after something was saved is when reminders and budget alerts make sense: offer them once.
+        if (ids.isNotEmpty && mounted) {
+          unawaited(offerPushAfterSave(context, ref));
         }
       case SubmitNeedsReview(:final item):
         final saved = await reviewAndSave(context, ref, item);

@@ -7354,4 +7354,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureIgnorePhraseDone =>
       'Ignored. Messages with this word won\'t be recorded.';
+
+  @override
+  String get pushOfferTitle => 'Reminders and budget alerts?';
+
+  @override
+  String get pushOfferBody =>
+      'We\'ll tell you when a budget is close to its limit, and remind you in the evening if you forgot to record. You can turn them off in Settings any time.';
+
+  @override
+  String get pushOfferAllow => 'Turn on notifications';
 }

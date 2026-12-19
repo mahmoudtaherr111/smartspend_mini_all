@@ -51,7 +51,7 @@ function Preview({ title, body }: { title: string; body: string }) {
 
 function SendNow() {
   const stats = trpc.admin.getNotificationStats.useQuery();
-  const [target, setTarget] = useState<"all" | "free" | "pro" | "ultra" | "specific">("all");
+  const [target, setTarget] = useState<"all" | "free" | "pro" | "ultra" | "specific" | "self">("all");
   const [search, setSearch] = useState("");
   const [person, setPerson] = useState<{ id: number; type: string; name: string } | null>(null);
   const [title, setTitle] = useState("");
@@ -59,11 +59,16 @@ function SendNow() {
   const [confirming, setConfirming] = useState(false);
   const people = trpc.adminConsole.searchPeople.useQuery({ query: search.trim() }, { enabled: target === "specific" && search.trim().length >= 2 });
   const send = trpc.admin.sendInstantNotification.useMutation({
-    onSuccess: (result) => { toast.success(`اتبعت لـ ${result.sentCount} جهاز`); setConfirming(false); setTitle(""); setBody(""); },
+    // The answer says what Firebase did with each device, not only that the request went out.
+    onSuccess: (result) => {
+      setConfirming(false);
+      if (result.sent > 0) { toast.success(result.message); setTitle(""); setBody(""); }
+      else toast.error(result.message);
+    },
     onError: (error) => toast.error(error.message),
   });
   const ready = title.trim() && body.trim() && (target !== "specific" || person);
-  const audience = target === "specific" ? person?.name : target === "all" ? "كل الناس" : `باقة ${PLAN[target]}`;
+  const audience = target === "specific" ? person?.name : target === "self" ? "موبايلاتك انت (تجربة)" : target === "all" ? "كل الناس" : `باقة ${PLAN[target]}`;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -71,9 +76,9 @@ function SendNow() {
         <div className="space-y-1.5">
           <Label>لمين</Label>
           <div className="flex flex-wrap gap-2">
-            {(["all", "free", "pro", "ultra", "specific"] as const).map((value) => (
+            {(["all", "free", "pro", "ultra", "specific", "self"] as const).map((value) => (
               <Button key={value} size="sm" variant={target === value ? "default" : "outline"} onClick={() => setTarget(value)}>
-                {value === "all" ? "كل الناس" : value === "specific" ? "شخص واحد" : PLAN[value]}
+                {value === "all" ? "كل الناس" : value === "specific" ? "شخص واحد" : value === "self" ? "أنا (تجربة)" : PLAN[value]}
               </Button>
             ))}
           </div>

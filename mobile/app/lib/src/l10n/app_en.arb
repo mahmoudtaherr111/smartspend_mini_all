@@ -2268,5 +2268,8 @@
   "captureIgnorePhraseLabel": "The word as the message writes it",
   "captureIgnorePhraseNeeded": "Type at least 3 letters.",
   "captureIgnorePhraseAdd": "Ignore it",
-  "captureIgnorePhraseDone": "Ignored. Messages with this word won't be recorded."
+  "captureIgnorePhraseDone": "Ignored. Messages with this word won't be recorded.",
+  "pushOfferTitle": "Reminders and budget alerts?",
+  "pushOfferBody": "We'll tell you when a budget is close to its limit, and remind you in the evening if you forgot to record. You can turn them off in Settings any time.",
+  "pushOfferAllow": "Turn on notifications"
 }

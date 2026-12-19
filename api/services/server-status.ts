@@ -8,7 +8,7 @@
 import os from "node:os";
 import { count, eq, gte, sql } from "drizzle-orm";
 import journal from "../../db/migrations/meta/_journal.json";
-import { aiProviders, localUsers, scheduledJobRuns, users } from "../../db/schema";
+import { aiProviders, localUsers, pushSubscriptions, scheduledJobRuns, users } from "../../db/schema";
 import { env } from "../lib/env";
 import { openProviderKey } from "../lib/provider-key-crypto";
 import { getCacheRuntimeStatus } from "../lib/redis-client";
@@ -89,7 +89,27 @@ export async function loadServerStatus(now = new Date()): Promise<{ checks: Stat
     facts: { lastRunAt: lastJobAt ? lastJobAt.toISOString() : null, thisProcessRunsThem: env.ENABLE_CRONS === "true" },
   });
 
-  checks.push({ id: "push", state: isFirebaseInitialized ? "ok" : "fail", facts: { firebase: isFirebaseInitialized } });
+  // Firebase starting is not push working: the devices that can be reached, and how many failed their last send.
+  let devices: { total: number; seenLastMonth: number; failing: number } | null = null;
+  try {
+    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const [row] = await db
+      .select({
+        total: count(),
+        seenLastMonth: sql<number>`COALESCE(SUM(${pushSubscriptions.lastSeenAt} >= ${monthAgo}), 0)`,
+        failing: sql<number>`COALESCE(SUM(${pushSubscriptions.lastError} IS NOT NULL), 0)`,
+      })
+      .from(pushSubscriptions);
+    devices = { total: Number(row?.total ?? 0), seenLastMonth: Number(row?.seenLastMonth ?? 0), failing: Number(row?.failing ?? 0) };
+  } catch {
+    devices = null;
+  }
+  const mostFailing = devices !== null && devices.total >= 10 && devices.failing * 2 > devices.total;
+  checks.push({
+    id: "push",
+    state: !isFirebaseInitialized ? "fail" : mostFailing || devices?.seenLastMonth === 0 ? "warn" : "ok",
+    facts: { firebase: isFirebaseInitialized, devices: devices?.total ?? null, seenLastMonth: devices?.seenLastMonth ?? null, failing: devices?.failing ?? null },
+  });
   checks.push({ id: "whatsapp", state: whatsAppConfig() ? "ok" : "warn", facts: { configured: Boolean(whatsAppConfig()) } });
 
   const objectStorage = getStorageDriver() instanceof S3StorageDriver;

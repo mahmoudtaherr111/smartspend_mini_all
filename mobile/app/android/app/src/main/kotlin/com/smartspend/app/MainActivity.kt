@@ -66,7 +66,10 @@ class MainActivity : FlutterActivity() {
             sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
         }
         // Fallback for callers that pass a route extra without an ACTION_VIEW URI (which FlutterActivity handles natively).
-        if (intent?.data == null) {
+        // A tap on a Firebase push is firebase_messaging's: it maps the push's destination to an app route, while a data
+        // key opened here as it is would be a web path the app has no page for.
+        val fromPush = intent?.extras?.containsKey("google.message_id") == true
+        if (intent?.data == null && !fromPush) {
             val route = intent?.getStringExtra("route")?.takeIf { it.startsWith("/") }
             if (route != null) {
                 val engine = flutterEngine

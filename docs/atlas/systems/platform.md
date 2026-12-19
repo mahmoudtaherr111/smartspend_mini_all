@@ -291,6 +291,7 @@ flowchart LR
   mod_platform --> sys_notifications
   mod_platform -.-> tbl_ai_providers
   mod_platform -.-> tbl_local_users
+  mod_platform -.-> tbl_push_subscriptions
   mod_platform -.-> tbl_system_settings
   mod_platform -.-> tbl_users
   mod_platform ==> tbl_api_key_errors
@@ -388,7 +389,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `pending_clarifications` | D | `api-routers`, `jobs` | `api-routers` |
 | `pro_subscriptions` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `profile_learning_events` | E | `jobs` | — |
-| `push_subscriptions` | A | `api-routers` | `api-routers` |
+| `push_subscriptions` | A | `api-routers` | `api-routers`, `platform` |
 | `recording_requests` | D | `jobs` | — |
 | `scheduled_cashflows` | C | `api-routers` | `api-routers` |
 | `scheduled_job_runs` | E | `jobs`, `platform` | `platform` |

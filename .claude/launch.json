@@ -76,6 +76,19 @@
         "--strictPort"
       ],
       "port": 3000
+    },
+    {
+      "name": "api-phone-test",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "NODE_ENV=production",
+        "PORT=3006",
+        "ENABLE_CRONS=true",
+        "node",
+        "dist/boot.js"
+      ],
+      "port": 3006
     }
   ]
 }

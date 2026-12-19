@@ -11,13 +11,14 @@ final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
 
 class TapToRecordNotifier extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() => true;
 
   void toggle() => state = !state;
   void setMode(bool value) => state = value;
 }
 
-/// Whether the user toggled tap-to-record mode instead of hold-to-record (Accessibility Rule 12.2).
+/// Whether the mic records with one tap to start and one to send (the default, as most apps do), or only while held
+/// (the switch in the composer turns it off). Accessibility Rule 12.2.
 final tapToRecordModeProvider = NotifierProvider<TapToRecordNotifier, bool>(
   TapToRecordNotifier.new,
 );
