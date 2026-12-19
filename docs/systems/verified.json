@@ -333,7 +333,7 @@
         "api/lib/taxonomy-ssot.ts": "fb99f8118120",
         "api/lib/text-normalizer.ts": "05ac2af6ca6a",
         "api/lib/understanding/bridge.ts": "70e3206cbbfd",
-        "api/lib/understanding/context.ts": "5a766f01b6d1",
+        "api/lib/understanding/context.ts": "78e470aa59dc",
         "api/lib/understanding/contract.ts": "c1b419a579da",
         "api/lib/understanding/currency.ts": "d747d23ecbab",
         "api/lib/understanding/engine.ts": "5dde05485852",
@@ -341,7 +341,7 @@
         "api/lib/understanding/numbers.ts": "00318130d0ae",
         "api/lib/understanding/policy.ts": "6a3df571e1e2",
         "api/lib/understanding/prompt.ts": "970a87b4626c",
-        "api/lib/understanding/reading-context.ts": "9f2a441c6c6a",
+        "api/lib/understanding/reading-context.ts": "780eeba3e851",
         "api/lib/understanding/routes.ts": "8380964d9ba8",
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
@@ -358,9 +358,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-17 fed8e84c",
-      "arabic": "23a1cb232730",
-      "arabicChecked": "2026-12-17 fed8e84c"
+      "checked": "2026-12-19 94f62ef1",
+      "arabic": "153b1d203e2f",
+      "arabicChecked": "2026-12-19 94f62ef1"
     },
     "insights": {
       "files": {

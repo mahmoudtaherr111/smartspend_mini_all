@@ -11,7 +11,7 @@
  * user's history, whatever the user has stored.
  */
 import { TAXONOMY_VERSION, taxonomySub } from "../../../contracts/taxonomy";
-import { isUnambiguousFiling, storedFiling, v2OfStored } from "./bridge";
+import { isUnambiguousFiling, v2OfStored } from "./bridge";
 import type { GuardContext } from "./guard";
 import { foldForMatch } from "./numbers";
 import type { PolicyFacts } from "./policy";
@@ -104,6 +104,8 @@ export interface VocabularyRow {
 export interface FilingRow {
   category: string;
   subCategory: string | null;
+  /** The reading's own pair, stored beside the legacy names since taxonomy 2 (absent on older rows). */
+  purpose?: { category: string | null; sub: string | null; version: string | null } | null;
 }
 
 export interface ContextParts {
@@ -196,14 +198,29 @@ export function personMatcher(contacts: readonly ContactRow[]): (name: string) =
 
 // ─── Ledger familiarity ──────────────────────────────────────────────────────────
 
-const storedKey = (category: string, subCategory: string | null | undefined) => `${category}|${subCategory || "عام"}`;
+const pairKey = (category: string, sub: string) => `${category}/${sub}`;
 
-/** The stored pairs saved at least `CONTEXT_LIMITS.familiarSaves` times in the given rows. */
+/**
+ * The taxonomy pair a ledger row was saved as: its stored purpose when it has one, else the one pair its legacy names
+ * stand for. Legacy names several pairs share prove nothing: salary's base, pension and other are all «مرتب / مرتب
+ * أساسي», and a salary saved by name only was never familiar, so every salary of 5,000 or more was shown first.
+ */
+function filedPair(row: FilingRow): string | undefined {
+  const purpose = row.purpose;
+  if (purpose?.category && purpose.sub && purpose.version === TAXONOMY_VERSION && taxonomySub(purpose.category, purpose.sub)) {
+    return pairKey(purpose.category, purpose.sub);
+  }
+  if (!isUnambiguousFiling({ category: row.category, subCategory: row.subCategory || "عام" })) return undefined;
+  const v2 = v2OfStored(row.category, row.subCategory);
+  return v2 ? pairKey(v2.category, v2.sub) : undefined;
+}
+
+/** The taxonomy pairs saved at least `CONTEXT_LIMITS.familiarSaves` times in the given rows. */
 export function familiarPairs(rows: readonly FilingRow[]): ReadonlySet<string> {
   const counts = new Map<string, number>();
   for (const row of rows.slice(0, CONTEXT_LIMITS.familiarRows)) {
-    const key = storedKey(row.category, row.subCategory);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const key = filedPair(row);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return new Set([...counts].filter(([, count]) => count >= CONTEXT_LIMITS.familiarSaves).map(([key]) => key));
 }
@@ -287,10 +304,7 @@ export function assembleContext(parts: ContextParts): ReadingContext {
     wallets,
     walletRefs,
     vocabulary: vocabularyOf(parts.vocabulary ?? []),
-    isFamiliar: (category, sub) => {
-      const stored = storedFiling(category, sub);
-      return isUnambiguousFiling(stored) && familiar.has(storedKey(stored.category, stored.subCategory));
-    },
+    isFamiliar: (category, sub) => familiar.has(pairKey(category, sub)),
     isKnownPerson: personMatcher(contacts),
     businessMode,
     businessCategories,

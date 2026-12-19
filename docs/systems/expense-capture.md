@@ -66,7 +66,11 @@ the reading. The accounting movement and the spending purpose are independent fi
   that the sentence never writes (the two of «سندوتشين») is passed over, not doubted.
 - `api/lib/understanding/policy.ts#decide`: save, show or ask, with no confidence number. A clean ordinary event is
   saved. A large amount in a category the user never saved, an entry dated on another day or a loan to someone the
-  user has not named is shown first when the evidence still supports the proposed movement. Conflicting evidence
+  user has not named is shown first when the evidence still supports the proposed movement. "Saved" counts a purpose
+  saved twice in the latest 400 rows, each row by its stored purpose (`familiarPairs` in
+  `api/lib/understanding/reading-context.ts`), and only rows without one by their legacy names when those stand for a
+  single purpose: salary's kinds share «مرتب / مرتب أساسي», and by name alone a salary was never familiar, so
+  «قبضت المرتب 12000» was shown on an account that had saved its salary twice. Conflicting evidence
   requires a fresh statement without any savable draft.
 - `api/lib/understanding/prompt.ts`: the static system prompt built from the taxonomy's guide lines and worked
   examples, and the per-request prompt with today's date, the user's people, commitments, wallets and own words, and

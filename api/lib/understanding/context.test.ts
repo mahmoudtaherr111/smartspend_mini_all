@@ -52,7 +52,7 @@ vi.mock("../../queries/connection", async () => {
   return { db, getDb: () => db };
 });
 
-import { TAXONOMY } from "../../../contracts/taxonomy";
+import { TAXONOMY, TAXONOMY_VERSION } from "../../../contracts/taxonomy";
 import { storedFiling, v2OfStored } from "./bridge";
 import {
   assembleContext,
@@ -161,6 +161,31 @@ describe("assembling a context", () => {
     expect(facts.isFamiliar("car", "car_purchase")).toBe(false);
     expect(facts.isFamiliar("financial_fees", "installment")).toBe(false);
     expect(facts.isFamiliar("groceries", "supermarket")).toBe(false);
+  });
+
+  it("knows a pair by the purpose a row was saved with, where legacy names are shared", () => {
+    // Salary's base, pension and other are all stored «مرتب / مرتب أساسي»: by name alone salary was never familiar,
+    // and «قبضت المرتب 12000» was shown first on an account that had saved its salary twice.
+    const salary = { category: "مرتب", subCategory: "مرتب أساسي" };
+    const saved = assembleContext({
+      ...base,
+      recentFilings: [
+        { ...salary, purpose: { category: "salary", sub: "base", version: TAXONOMY_VERSION } },
+        { ...salary, purpose: { category: "salary", sub: "base", version: TAXONOMY_VERSION } },
+        { ...salary, purpose: null },
+      ],
+    });
+    expect(toPolicyFacts(saved).isFamiliar("salary", "base")).toBe(true);
+    expect(toPolicyFacts(saved).isFamiliar("salary", "pension")).toBe(false);
+    // Rows from before the purpose was stored, or of another taxonomy version, still prove nothing for a shared name.
+    const legacy = assembleContext({
+      ...base,
+      recentFilings: [
+        { ...salary, purpose: null },
+        { ...salary, purpose: { category: "salary", sub: "base", version: "1" } },
+      ],
+    });
+    expect(toPolicyFacts(legacy).isFamiliar("salary", "base")).toBe(false);
   });
 });
 

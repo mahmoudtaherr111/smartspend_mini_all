@@ -209,14 +209,26 @@ export async function loadDictionaryRows(user: CoachUser): Promise<VocabularyRow
  * history holds. Outside business mode only personal rows count.
  */
 export async function loadRecentFilings(user: CoachUser, businessMode: boolean): Promise<FilingRow[]> {
-  // personal: expenses_covering_rollup_idx (user_id, user_type, business_id, date, …, category, sub_category);
-  // business mode: expenses_user_date_idx (user_id, user_type, date)
-  return db
-    .select({ category: expenses.category, subCategory: expenses.subCategory })
+  // personal: expenses_covering_rollup_idx (user_id, user_type, business_id, date, …) finds the rows in order;
+  // business mode: expenses_user_date_idx (user_id, user_type, date). The purpose columns are read from each row
+  // (at most CONTEXT_LIMITS.familiarRows): legacy names alone cannot tell salary's kinds apart.
+  const rows = await db
+    .select({
+      category: expenses.category,
+      subCategory: expenses.subCategory,
+      purposeCategory: expenses.purposeCategoryId,
+      purposeSub: expenses.purposeSubId,
+      purposeVersion: expenses.purposeVersion,
+    })
     .from(expenses)
     .where(and(owns(expenses, user), ...(businessMode ? [] : [isNull(expenses.businessId)])))
     .orderBy(desc(expenses.date))
     .limit(CONTEXT_LIMITS.familiarRows);
+  return rows.map((row) => ({
+    category: row.category,
+    subCategory: row.subCategory,
+    purpose: { category: row.purposeCategory, sub: row.purposeSub, version: row.purposeVersion },
+  }));
 }
 
 /** The active business's own category names, the way the business screen names them. */
