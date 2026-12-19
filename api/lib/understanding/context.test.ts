@@ -57,6 +57,7 @@ import { storedFiling, v2OfStored } from "./bridge";
 import {
   assembleContext,
   loadReadingContext,
+  personLookalike,
   personMatcher,
   toGuardContext,
   toPolicyFacts,
@@ -186,6 +187,22 @@ describe("assembling a context", () => {
       ],
     });
     expect(toPolicyFacts(legacy).isFamiliar("salary", "base")).toBe(false);
+  });
+});
+
+describe("a person written in the other script", () => {
+  it("is told apart from a new person by the sounds of the name, Franco digits included", () => {
+    const lookalike = personLookalike([{ name: "أحمد" }, { name: "Mona" }, { name: "محمد علي" }, { name: "مريم", isSilenced: true }]);
+    expect(lookalike("a7med")).toBe(true);
+    expect(lookalike("ahmed")).toBe(true);
+    expect(lookalike("mo7amed")).toBe(true);
+    expect(lookalike("منى")).toBe(true);
+    // The same script is a different person, or the same one already matched as written.
+    expect(lookalike("حامد")).toBe(false);
+    // A name that sounds like nobody the user has.
+    expect(lookalike("5aled")).toBe(false);
+    expect(lookalike("maryam")).toBe(false);
+    expect(lookalike("")).toBe(false);
   });
 });
 

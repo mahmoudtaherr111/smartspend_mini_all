@@ -43,6 +43,7 @@ export {
   assembleContext,
   CONTEXT_LIMITS,
   familiarPairs,
+  personLookalike,
   personMatcher,
   toGuardContext,
   toPolicyFacts,

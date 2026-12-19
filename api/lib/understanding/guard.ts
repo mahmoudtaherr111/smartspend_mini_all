@@ -16,6 +16,7 @@ import { detectNegation } from "../negation-detector";
 import type { ReadEvent, Reading } from "./contract";
 import { businessDateKey } from "../app-time";
 import { foldForMatch, normalizeNumbersForMatching, numberMentionSpans, quoteIsFromText, sourceOfAmount, type AmountSource } from "./numbers";
+import { nameSaidInOtherScript } from "../names/name-key";
 
 export type EventFlag =
   | "amount_missing"
@@ -365,7 +366,12 @@ export function guardReading(reading: Reading, sentence: string, ctx: GuardConte
       }
     }
 
-    if (event.person && !quoteIsFromText(event.person, sentence)) flags.push("person_unverified");
+    // A name the model wrote in the other script («طه» for "ta7a") is still the user's when every word sounds the same:
+    // shown first, as a doubt about the person (its spelling is the model's, and sounds cannot choose the person),
+    // never sent back to be written again. A name that is not in the sentence at all is.
+    if (event.person && !quoteIsFromText(event.person, sentence)) {
+      flags.push(nameSaidInOtherScript(event.person, sentence) ? "model_doubt:person" : "person_unverified");
+    }
 
     // ── References ──
     if (event.commitment && !ctx.commitmentRefs.has(event.commitment)) {

@@ -35,6 +35,8 @@ export interface UnderstandInput {
   routes: LlmRoute[];
   /** A ceiling from the caller's budget. */
   maxOutputTokens?: number;
+  /** Transcribed speech rather than typed text: a person named in it may have been misheard. */
+  spoken?: boolean;
 }
 
 export interface UnderstoodEvent extends GuardedEvent {
@@ -317,7 +319,7 @@ export async function understand(input: UnderstandInput, deps: { execute?: typeo
     problems.push(...parsed.problems);
 
     const guarded = guardReading(parsed.reading, text, toGuardContext(ctx, settings), parsed.hasDroppedEvents);
-    const verdict = decide(guarded, toPolicyFacts(ctx), policyFromSettings(settings));
+    const verdict = decide(guarded, toPolicyFacts(ctx), policyFromSettings(settings), { spoken: input.spoken });
     if (ctx.degraded.length && verdict.outcome !== "ask") {
       verdict.outcome = "show";
       verdict.reasons.push("context_incomplete");

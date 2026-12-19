@@ -15,7 +15,7 @@
 import type { AskAbout, IgnoredReason } from "./contract";
 import type { EventFlag, GuardedEvent, GuardedReading, ReplyFlag } from "./guard";
 
-export const RECORDING_POLICY_VERSION = "2";
+export const RECORDING_POLICY_VERSION = "3";
 
 export type Outcome = "save" | "show" | "ask";
 
@@ -42,6 +42,14 @@ export interface PolicyFacts {
   isFamiliar: (category: string, sub: string) => boolean;
   /** Is this name one of the user's own people? */
   isKnownPerson: (name: string) => boolean;
+  /** Could this name be one of the user's people written in the other script? Absent: never. */
+  resemblesKnownPerson?: (name: string) => boolean;
+}
+
+/** What the policy knows about how the sentence reached it. */
+export interface SentenceFacts {
+  /** Transcribed speech: a name in it may have been misheard. */
+  spoken?: boolean;
 }
 
 export interface EventVerdict {
@@ -73,14 +81,22 @@ const NOTHING_TO_RECORD: Record<IgnoredReason | "empty", string> = {
   empty: "مش لاقيين عملية في الكلام ده. اكتب دفعت إيه وبكام.",
 };
 
-function eventReasons(event: GuardedEvent, facts: PolicyFacts, settings: PolicySettings): string[] {
+function eventReasons(event: GuardedEvent, facts: PolicyFacts, settings: PolicySettings, sentence: SentenceFacts): string[] {
   const reasons: string[] = [...event.flags];
   if (event.amount >= settings.reviewAmount && !facts.isFamiliar(event.category, event.sub)) {
     reasons.push("large_first_time");
   }
   if (event.date && settings.reviewDated) reasons.push("dated");
-  if ((event.kind === "loan" || event.kind === "personal_transfer") && !(event.person && facts.isKnownPerson(event.person))) {
-    reasons.push("person_needed");
+  // Money lent or sent to someone is saved under that person. A typed name is the user's own spelling and saves with
+  // the person added (asking first only lost the loan when the user moved on, and «نعم» added the same name anyway).
+  // It is shown first when nobody is named, when the name was heard rather than typed, and when it may be one of the
+  // user's people written in the other script, where saving would add that person twice. One reason for all three:
+  // the installed apps label it «مين الشخص؟».
+  if (event.kind === "loan" || event.kind === "personal_transfer") {
+    const person = event.person?.trim();
+    const unsure = !person ||
+      (!facts.isKnownPerson(person) && (Boolean(sentence.spoken) || Boolean(facts.resemblesKnownPerson?.(person))));
+    if (unsure) reasons.push("person_needed");
   }
   return reasons;
 }
@@ -140,9 +156,14 @@ function requiredRestatement(reading: GuardedReading): { question: string; askAb
   }
 }
 
-export function decide(reading: GuardedReading, facts: PolicyFacts, settings: PolicySettings = DEFAULT_POLICY): Verdict {
+export function decide(
+  reading: GuardedReading,
+  facts: PolicyFacts,
+  settings: PolicySettings = DEFAULT_POLICY,
+  sentence: SentenceFacts = {},
+): Verdict {
   const saveable = reading.events.filter((event) => event.amount > 0);
-  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings) }));
+  const events = reading.events.map((event) => ({ reasons: eventReasons(event, facts, settings, sentence) }));
   const restatement = requiredRestatement(reading);
   if (restatement) {
     return {

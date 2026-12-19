@@ -40,6 +40,8 @@ export interface ChatTurnRequest {
   user: ChatUser;
   channel: AgentChannel;
   message: string;
+  /** The message is the words of a voice note (WhatsApp), not typed. */
+  spoken?: boolean;
   conversationId?: number;
   clientTurnId?: string;
   signal: AbortSignal;
@@ -273,6 +275,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
         channel: request.channel,
         conversationId: conversation.id,
         message,
+        ...(request.spoken ? { spoken: true } : {}),
         history,
         summary: (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null,
         state: agentStateOf(conversation.metadata),

@@ -327,7 +327,11 @@ async function recordDraft(
   const text = supplement ? `${supplement} (${words})` : words;
 
   const parseScope = business || ctx.channel
-    ? { ...(business ? { businessId: business.id } : {}), ...(ctx.channel ? { channel: ctx.channel } : {}) }
+    ? {
+        ...(business ? { businessId: business.id } : {}),
+        ...(ctx.channel ? { channel: ctx.channel } : {}),
+        ...(ctx.spoken ? { spoken: true } : {}),
+      }
     : undefined;
   const parsed = parseScope
     ? await ctx.app.parseExpense(ctx.identity, text, parseScope)

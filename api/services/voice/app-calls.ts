@@ -49,7 +49,8 @@ export function createVoiceAppCalls(router: {
       const isText = scope?.channel === "chat" || scope?.channel === "whatsapp";
       const result = await caller.ai.parseExpense({
         text,
-        inputChannel: isText ? "text" : "voice",
+        // A voice note's words are speech even in a text channel: the reader asks about a name it may have misheard.
+        inputChannel: isText && !scope?.spoken ? "text" : "voice",
         skipRestatementClarification: true,
         ...(scope?.businessId ? { businessMode: true } : {}),
       });

@@ -386,7 +386,7 @@ async function readWithReservation(
 
   let understanding: Understanding;
   try {
-    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens });
+    understanding = await understandFn({ text, context, settings, routes, maxOutputTokens, spoken: input.channel === "voice" });
   } catch (err) {
     const failed = err instanceof UnderstandingUnavailableError ? err : null;
     const attempts = failed?.attempts ?? [];

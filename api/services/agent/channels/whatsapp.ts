@@ -325,11 +325,12 @@ async function wordsOf(
   plan: string,
   settings: Record<string, string>,
   config: WhatsAppCloudConfig,
-): Promise<{ words: string[]; receipts: AgentBlock[]; refusals: string[] }> {
+): Promise<{ words: string[]; receipts: AgentBlock[]; refusals: string[]; spoken: boolean }> {
   const identity = { callId: `whatsapp:${owner.userType}:${owner.userId}`, userId: owner.userId, userType: owner.userType, plan, role: "user" };
   const words: string[] = [];
   const receipts: AgentBlock[] = [];
   const refusals: string[] = [];
+  let spoken = false;
   for (const row of rows) {
     if (row.kind === "text" && row.body) words.push(row.body);
     else if (row.kind === "audio" && row.mediaId) {
@@ -345,7 +346,10 @@ async function wordsOf(
           mimeType: media.mimeType,
           durationSeconds: Math.max(1, oggDurationSeconds(media.bytes)),
         })) as { text?: string };
-        if (heard.text?.trim()) words.push(heard.text.trim());
+        if (heard.text?.trim()) {
+          words.push(heard.text.trim());
+          spoken = true;
+        }
         else refusals.push("مسمعتش كلام واضح في الفويس. ابعته تاني أو اكتبه.");
       } catch (error) {
         refusals.push(error instanceof Error && /رصيد|limit|حد/.test(error.message) ? error.message : "مقدرتش أسمع الفويس دلوقتي. اكتبه ولا ابعته تاني.");
@@ -382,7 +386,7 @@ async function wordsOf(
       }
     }
   }
-  return { words, receipts, refusals };
+  return { words, receipts, refusals, spoken };
 }
 
 async function pushReceipt(owner: Owner, conversationId: number, blocks: AgentBlock[]): Promise<void> {
@@ -515,7 +519,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   let notes: string[] = [];
   let photoReceipts: AgentBlock[] = [];
   try {
-    const { words, receipts, refusals } = await wordsOf(content, owner, user.plan, settings, config);
+    const { words, receipts, refusals, spoken } = await wordsOf(content, owner, user.plan, settings, config);
     photoReceipts = receipts;
     notes = refusals;
     if (words.length) {
@@ -523,6 +527,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
         user,
         channel: "whatsapp",
         message: words.join("\n"),
+        ...(spoken ? { spoken: true } : {}),
         conversationId,
         clientTurnId: `wa_${lastContent.metaMessageId.replace(/[^A-Za-z0-9_-]/g, "").slice(-60)}`,
         signal: AbortSignal.timeout(100_000),

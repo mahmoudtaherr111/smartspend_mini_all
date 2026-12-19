@@ -246,6 +246,13 @@ describe("the guard", () => {
     const reading = flagsOf(sentence, [event({ quote: sentence, amount: 500, person: "يوسف" })]);
     expect(reading.events[0].flags).toContain("person_unverified");
   });
+  it("shows a typed name the model wrote in the other script instead of sending the sentence back", () => {
+    const sentence = "salaft ta7a 200";
+    const reading = flagsOf(sentence, [event({ quote: sentence, amount: 200, kind: "loan", category: "debts", sub: "people", person: "طه", personRole: "to" })]);
+    expect(reading.events[0].flags).toContain("model_doubt:person");
+    expect(reading.events[0].flags).not.toContain("person_unverified");
+    expect(decide(reading, facts).outcome).toBe("show");
+  });
   it("passes a true reading clean", () => {
     const guarded = flagsOf("دفعت القسط التاني للمدرسة 8000", [
       event({ quote: "دفعت القسط التاني للمدرسة 8000", amount: 8000, category: "education", sub: "school_fees" }),
@@ -532,11 +539,21 @@ describe("save, show or ask", () => {
     expect(decide(guarded, facts)).toMatchObject({ outcome: "show", events: [{ reasons: ["sub_repaired"] }] });
   });
 
-  it("shows a loan to someone the user has not named before", () => {
+  it("saves a typed loan to someone new, and shows it when the person is unsure", () => {
     const sentence = "سلفت احمد 1000";
     const item = event({ quote: sentence, amount: 1000, kind: "loan", category: "debts", sub: "people", person: "احمد", personRole: "to" });
-    expect(decide(clean(sentence, [item]), { ...facts, isKnownPerson: () => false }).outcome).toBe("show");
+    const stranger = { ...facts, isKnownPerson: () => false };
+    // Typed: the user's own spelling, saved with the person added.
+    expect(decide(clean(sentence, [item]), stranger).outcome).toBe("save");
     expect(decide(clean(sentence, [item]), facts).outcome).toBe("save");
+    // Heard: the name may have been misheard.
+    expect(decide(clean(sentence, [item]), stranger, undefined, { spoken: true })).toMatchObject({ outcome: "show", events: [{ reasons: ["person_needed"] }] });
+    expect(decide(clean(sentence, [item]), facts, undefined, { spoken: true }).outcome).toBe("save");
+    // One of the user's people written in the other script: saving would add them twice.
+    expect(decide(clean(sentence, [item]), { ...stranger, resemblesKnownPerson: () => true })).toMatchObject({ outcome: "show", events: [{ reasons: ["person_needed"] }] });
+    // Nobody named.
+    const nobody = "سلفت 1000";
+    expect(decide(clean(nobody, [{ ...item, quote: nobody, person: "" }]), facts).outcome).toBe("show");
   });
 
   it("asks only when nothing can be recorded, with the model's question or its own", () => {

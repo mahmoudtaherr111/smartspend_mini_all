@@ -65,8 +65,14 @@ the reading. The accounting movement and the spending purpose are independent fi
   detector disagreeing, and, for the reply, a number of the sentence nothing accounts for. A number the model lists
   that the sentence never writes (the two of «سندوتشين») is passed over, not doubted.
 - `api/lib/understanding/policy.ts#decide`: save, show or ask, with no confidence number. A clean ordinary event is
-  saved. A large amount in a category the user never saved, an entry dated on another day or a loan to someone the
-  user has not named is shown first when the evidence still supports the proposed movement. "Saved" counts a purpose
+  saved. A large amount in a category the user never saved or an entry dated on another day is shown first when the
+  evidence still supports the proposed movement. A loan or a transfer to a person (`person_needed`) is shown first only
+  when nobody is named, when the sentence was spoken (`UnderstandInput.spoken`: the phone's recording, the live call, a
+  WhatsApp voice note) and the person is not one of the user's, or when a typed name may be one of the user's people
+  written in the other script («a7med» beside a saved «أحمد», `personLookalike` in
+  `api/lib/understanding/reading-context.ts`, Franco digits read by `personNameKey` in `api/lib/names/name-key.ts`).
+  A typed name of someone new is the user's own spelling: it saves, and the save adds the person. Showing it first
+  never stopped a wrong name (a confirm adds it all the same) and lost the loan when the user moved on unanswered. "Saved" counts a purpose
   saved twice in the latest 400 rows, each row by its stored purpose (`familiarPairs` in
   `api/lib/understanding/reading-context.ts`), and only rows without one by their legacy names when those stand for a
   single purpose: salary's kinds share «مرتب / مرتب أساسي», and by name alone a salary was never familiar, so
@@ -183,7 +189,9 @@ parse/save flow again. Lists can opt into fee grouping; existing clients retain 
 text/voice classification decisions or the explicit review of manually entered drafts.
 
 On a fresh configuration, recording starts in review mode. Automated saving requires an explicit understanding_auto_save=true. The evaluation harness enables that policy for measurement. Under the understanding engine, amount evidence belongs to the quoted event. Unit prices, totals, contradicted dates, dropped events, repaired subcategories and incomplete personal context can require review. An explicitly foreign-currency reading asks for a restatement in Egyptian pounds before producing ledger items. The authenticated taxonomy.get query returns the versioned purpose labels. Flutter review receives these labels alongside the filing used by the ledger, the direction, date and reasons for review. Typed retries and transcribed voice drafts use the outbox.
-The reading schema requires the person, their role and stated relationship, with empty values when nobody was named, and every event's quote and doubt. The prompt's examples are written with every required key, and a test holds the examples, the keys the prompt marks (always) and the schema's required list together. A proposed name missing from the sentence requires review. Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment.
+The reading schema requires the person, their role and stated relationship, with empty values when nobody was named, and every event's quote and doubt. The prompt's examples are written with every required key, and a test holds the examples, the keys the prompt marks (always) and the schema's required list together. A proposed name missing from the sentence requires a fresh statement, except a name the model wrote in the other
+script whose every word sounds like a word the user typed («طه» for "ta7a", `nameSaidInOtherScript`): that one is
+shown first as a doubt about the person (`model_doubt:person`). Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment.
 
 ### Choosing a spending purpose
 

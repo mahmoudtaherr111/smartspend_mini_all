@@ -16,7 +16,7 @@ import type { GuardContext } from "./guard";
 import { foldForMatch } from "./numbers";
 import type { PolicyFacts } from "./policy";
 import type { PromptCommitment, PromptContext, PromptPerson, PromptVocabulary, PromptWallet } from "./prompt";
-import { foldName, sameName } from "../names/name-key";
+import { foldName, personNameKey, sameName } from "../names/name-key";
 
 export const CONTEXT_LIMITS = {
   people: 30,
@@ -57,6 +57,8 @@ export interface ReadingContext {
   isFamiliar: (category: string, sub: string) => boolean;
   /** Is this name, as said, one of the user's own people? */
   isKnownPerson: (name: string) => boolean;
+  /** Could this name be one of the user's people written in the other script («a7med» for «أحمد»)? */
+  resemblesKnownPerson: (name: string) => boolean;
   businessMode: boolean;
   /** The active business's own category names; empty outside business mode. */
   businessCategories: string[];
@@ -191,6 +193,28 @@ export function personResolver<T extends ContactRow>(contacts: readonly T[]): (n
   };
 }
 
+/**
+ * True when a name not known as written sounds like one of the user's people written in the other script: «a7med» or
+ * "ahmed" beside a saved «أحمد», or «أحمد» beside a saved "Ahmed". Saving it would add the same person twice, and its
+ * sounds alone cannot choose the person («حامد» sounds like "ahmed" too), so such an entry is shown first. Keys equal
+ * at any length: a false alarm costs one question, a missed one a duplicate person.
+ */
+export function personLookalike(contacts: readonly ContactRow[]): (name: string) => boolean {
+  const latin = (text: string) => /[a-z]/i.test(text);
+  const keyOf = (text: string) => foldName(text).split(" ").filter(Boolean).map(personNameKey).join(" ");
+  const known = contacts
+    .filter((contact) => !contact.isSilenced)
+    .flatMap((contact) => [contact.name, ...aliasesOf(contact.aliases)])
+    .filter((raw): raw is string => typeof raw === "string" && raw.trim().length > 0)
+    .map((raw) => ({ latin: latin(raw), keys: new Set([keyOf(raw), personNameKey(foldName(raw).split(" ")[0] ?? "")].filter(Boolean)) }));
+  return (name) => {
+    const key = keyOf(name);
+    if (!key.trim()) return false;
+    const written = latin(name);
+    return known.some((entry) => entry.latin !== written && entry.keys.has(key));
+  };
+}
+
 export function personMatcher(contacts: readonly ContactRow[]): (name: string) => boolean {
   const resolve = personResolver(contacts);
   return name => resolve(name) !== undefined;
@@ -306,6 +330,7 @@ export function assembleContext(parts: ContextParts): ReadingContext {
     vocabulary: vocabularyOf(parts.vocabulary ?? []),
     isFamiliar: (category, sub) => familiar.has(pairKey(category, sub)),
     isKnownPerson: personMatcher(contacts),
+    resemblesKnownPerson: personLookalike(contacts),
     businessMode,
     businessCategories,
     degraded: [...(parts.degraded ?? [])],
@@ -367,5 +392,5 @@ export function toGuardContext(ctx: ReadingContext, settings: Record<string, str
 }
 
 export function toPolicyFacts(ctx: ReadingContext): PolicyFacts {
-  return { isFamiliar: ctx.isFamiliar, isKnownPerson: ctx.isKnownPerson };
+  return { isFamiliar: ctx.isFamiliar, isKnownPerson: ctx.isKnownPerson, resemblesKnownPerson: ctx.resemblesKnownPerson };
 }

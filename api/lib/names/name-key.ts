@@ -64,6 +64,33 @@ export function nameKey(word: string): string {
   return /[؀-ۿ]/.test(folded) ? arabicKey(folded) : latinKey(folded);
 }
 
+/** Franco-Arabic digits as the sounds they stand for: 2 ء, 3 ع (both silent in a key), 5 خ, 6 ط, 7 ح, 8 غ, 9 ص. */
+const FRANCO: Record<string, string> = { "2": "", "3": "", "5": "kh", "6": "t", "7": "h", "8": "gh", "9": "s" };
+
+/**
+ * The key of a person's name word, reading a word typed in Franco-Arabic by its digits' sounds: «a7med» is `hmd` like
+ * «أحمد», «mo7amed» is `mhmd` like «محمد», «3ali» is `l` like «علي». Only for people: a brand keeps its digits ("ps5").
+ */
+export function personNameKey(word: string): string {
+  const folded = foldName(word).replace(/\s+/g, "");
+  return nameKey(/[a-z]/.test(folded) ? folded.replace(/[2356789]/g, (digit) => FRANCO[digit]) : folded);
+}
+
+/**
+ * Every word of `name` sounds like a word of `text` written in the other script: «طه» in "salaft ta7a 200", "Ahmed" in
+ * «سلفت أحمد». A model that writes a typed name in its own script still names a person the user said.
+ */
+export function nameSaidInOtherScript(name: string, text: string): boolean {
+  const latin = (word: string) => /[a-z]/.test(word);
+  const wanted = foldName(name).split(" ").filter(Boolean);
+  const words = foldName(text).split(" ").filter(Boolean);
+  if (!wanted.length) return false;
+  return wanted.every((part) => {
+    const key = personNameKey(part);
+    return Boolean(key) && words.some((word) => latin(word) !== latin(part) && personNameKey(word) === key);
+  });
+}
+
 /** Two words are one name: the same key, or one typo apart on a key long enough to be unambiguous. */
 export function sameName(a: string, b: string): boolean {
   const keyA = nameKey(a);

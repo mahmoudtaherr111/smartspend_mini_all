@@ -295,6 +295,18 @@ describe("record_draft", () => {
     expect(saved).toHaveLength(1);
   });
 
+  it("reads a voice note's words in a text channel as speech, so a misheard name is asked about", async () => {
+    const { ctx, app } = context({ decision: "review", items: [{ amount: 500, type: "transfer", category: "تحويل", subCategory: "دين/سلفة" }] });
+    const noteCtx = { ...ctx, channel: "whatsapp" as const, spoken: true };
+    noteCtx.drafts.heardUser("سلفت أحمد 500");
+    await recordDraftTool.run({ words: "سلفت أحمد 500" }, noteCtx);
+    expect(app.parseExpense).toHaveBeenLastCalledWith(ctx.identity, "سلفت أحمد 500", { channel: "whatsapp", spoken: true });
+    const typedCtx = { ...ctx, channel: "whatsapp" as const };
+    typedCtx.drafts.heardUser("سلفت أحمد 500");
+    await recordDraftTool.run({ words: "سلفت أحمد 500" }, typedCtx);
+    expect(app.parseExpense).toHaveBeenLastCalledWith(ctx.identity, "سلفت أحمد 500", { channel: "whatsapp" });
+  });
+
   it("reports a statement with no financial event without opening a draft or question", async () => {
     const { ctx } = context({
       decision: "clarify", items: [], noticeOnly: true, clarificationQuestion: "مفيش عملية للتسجيل.",

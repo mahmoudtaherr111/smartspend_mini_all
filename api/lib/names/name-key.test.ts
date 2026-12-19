@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nameIn, nameKey, ordinaryWord, sameName } from "./name-key";
+import { nameIn, nameKey, nameSaidInOtherScript, ordinaryWord, personNameKey, sameName } from "./name-key";
 
 describe("one key for a name, whatever script and spelling", () => {
   it.each([
@@ -30,5 +30,21 @@ describe("one key for a name, whatever script and spelling", () => {
     expect(ordinaryWord("كريم")).toBe(true);
     expect(ordinaryWord("SHAHID")).toBe(false);
     expect(ordinaryWord("نتفليكس")).toBe(false);
+  });
+});
+
+describe("a person's name across scripts", () => {
+  it("reads Franco digits as their sounds, for people only", () => {
+    expect(personNameKey("a7med")).toBe(nameKey("أحمد"));
+    expect(personNameKey("mo7amed")).toBe(nameKey("محمد"));
+    expect(personNameKey("3ali")).toBe(nameKey("علي"));
+    expect(nameKey("ps5")).toBe("bs5");
+  });
+  it("finds a name the model wrote in the other script among the words the user typed", () => {
+    expect(nameSaidInOtherScript("طه", "salaft ta7a 200")).toBe(true);
+    expect(nameSaidInOtherScript("Ahmed", "سلفت أحمد 500")).toBe(true);
+    expect(nameSaidInOtherScript("يوسف", "salaft ta7a 200")).toBe(false);
+    // The same script is no transliteration: «حامد» is not «أحمد» written another way.
+    expect(nameSaidInOtherScript("حامد", "سلفت أحمد 500")).toBe(false);
   });
 });

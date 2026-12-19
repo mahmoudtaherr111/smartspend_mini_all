@@ -58,6 +58,8 @@ export interface AgentTurnInput {
   channel: AgentChannel;
   conversationId: number;
   message: string;
+  /** The message is the words of a voice note (WhatsApp), not typed. */
+  spoken?: boolean;
   /** The latest turns of the conversation, oldest first, without the new message. */
   history: Array<{ role: "user" | "assistant"; content: string }>;
   summary?: string | null;
@@ -241,6 +243,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const ctx: ToolContext = {
     identity,
     channel: input.channel,
+    ...(input.spoken ? { spoken: true } : {}),
     renderMode: "text",
     ledger,
     drafts,

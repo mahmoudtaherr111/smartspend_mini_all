@@ -113,7 +113,12 @@ export interface VoiceAppCalls {
   parseExpense(
     identity: CallIdentity,
     text: string,
-    scope?: { businessId?: number; channel?: "voice" | "chat" | "whatsapp" },
+    scope?: {
+      businessId?: number;
+      channel?: "voice" | "chat" | "whatsapp";
+      /** A text channel's words came from a voice note: a person named in them may have been misheard. */
+      spoken?: boolean;
+    },
   ): Promise<ParseOutcome>;
   saveExpenses(
     identity: CallIdentity,
@@ -161,6 +166,8 @@ export interface ToolContext {
    * mark what they remember with their own source.
    */
   channel?: "voice" | "chat" | "whatsapp";
+  /** A text channel's turn whose words came from a voice note (WhatsApp): read as speech by the recording reader. */
+  spoken?: boolean;
   /**
    * How tool responses shape facts for their consumer:
    * - `voice`: spoken `say` without duplicating raw `value` (cards still receive `value`)
