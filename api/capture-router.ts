@@ -6,8 +6,10 @@
  * The rest sets capture up and answers it: `registerDevice` gives the installation the device token its native code
  * sends signals with (`/api/capture/v1`, api/capture-v1-routes.ts), `setConsent` records what the user agreed to,
  * `pending` lists the transactions waiting for the user, and `answer` records or dismisses one through the ledger
- * writer. `ignored`, `ignore` and `unignore` keep the cards and phrases the user asked capture to ignore (decision 0033);
- * `walletOffers` suggests a wallet for a card seen in messages, and `deleteMyData` forgets what capture keeps (0034).
+ * writer. `ignored`, `ignore` and `unignore` keep the cards, senders and phrases the user asked capture to ignore
+ * (decisions 0033 and 0084); `ignoreTarget` says what «مش بتاعي» would ignore and what was recorded from it, and
+ * `ignoreAccount` ignores it and, when asked, removes that past. `walletOffers` suggests a wallet for a card seen in
+ * messages, and `deleteMyData` forgets what capture keeps (0034).
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -22,6 +24,7 @@ import { autoOffers, setPairAuto } from "./lib/capture/memory";
 import { captureOpenFor } from "./lib/capture/access";
 import { acceptWalletOffer, declineWalletOffer, deleteMyCaptureData, walletOffers } from "./lib/capture/care";
 import { CAPTURE_IGNORE_KINDS, addCaptureMarker, listCaptureMarkers, removeCaptureMarker, walletBalanceKind, setWalletBalanceKind } from "./lib/capture/markers";
+import { ignoreAccount, ignorePreview } from "./lib/capture/account-removal";
 import { planNumber } from "../contracts/plan-features";
 import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -34,6 +37,13 @@ import { atmCashSetting } from "./lib/capture/wallet-links";
 import { answerSamePayment } from "./lib/capture/same-payment";
 import { answerPurposeQuestion, nextPurposeQuestion } from "./lib/capture/questions";
 import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
+
+/** Where «مش بتاعي» starts: one of the person's accounts, a transaction from a bank message, or digits with their bank. */
+const ignoreTargetInput = z.union([
+  z.object({ walletId: z.number().int().positive() }),
+  z.object({ expenseId: z.number().int().positive() }),
+  z.object({ digits: z.string().trim().min(1).max(12), sourceSlug: z.string().trim().min(1).max(64).nullish() }),
+]);
 
 // A stolen session should not mint device tokens in bulk.
 const deviceRegistrations = createRateLimiter(10, 3_600_000);
@@ -138,10 +148,29 @@ export const captureRouter = router({
   /** The cards and phrases the user asked capture to ignore. */
   ignored: authedProcedure.query(async ({ ctx }) => listCaptureMarkers(ownerOf(ctx))),
 
-  /** Ignores a card or account by its last digits, or a phrase: matching messages are dropped from now on. */
+  /**
+   * Ignores a card or account by its last digits, or a phrase, from one bank (`sourceSlug`) or any: matching messages
+   * are dropped from now on. Digits with their past go through `ignoreTarget` and `ignoreAccount`.
+   */
   ignore: authedProcedure
-    .input(z.object({ kind: z.enum(CAPTURE_IGNORE_KINDS), value: z.string().trim().min(1).max(120) }))
-    .mutation(async ({ ctx, input }) => addCaptureMarker(ownerOf(ctx), input.kind, input.value)),
+    .input(z.object({ kind: z.enum(CAPTURE_IGNORE_KINDS), value: z.string().trim().min(1).max(120), sourceSlug: z.string().trim().min(1).max(64).nullish() }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.sourceSlug && !(await getCaptureCatalog()).sources.some((source) => source.slug === input.sourceSlug)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "اختار البنك من القايمة." });
+      }
+      return addCaptureMarker(ownerOf(ctx), input.kind, input.value, input.sourceSlug ?? null);
+    }),
+
+  /** What «مش بتاعي» would ignore (an account, a transaction's card, or digits with their bank) and what was recorded from it. */
+  ignoreTarget: authedProcedure.input(ignoreTargetInput).query(async ({ ctx, input }) => ignorePreview(ownerOf(ctx), input)),
+
+  /** Ignores that card from now on; with `removePast`, its recorded rows and its account go too (decision 0084). */
+  ignoreAccount: authedProcedure
+    .input(z.intersection(ignoreTargetInput, z.object({ removePast: z.boolean() })))
+    .mutation(async ({ ctx, input }) => {
+      const { removePast, ...target } = input;
+      return ignoreAccount(ownerOf(ctx), target, removePast);
+    }),
 
   unignore: authedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
     await removeCaptureMarker(ownerOf(ctx), input.id);

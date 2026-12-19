@@ -319,6 +319,49 @@ void accountQuestionTests() {
     },
   );
 
+  testWidgets(
+    'a card that is none of the person\'s accounts is ignored from the question, and its payment goes',
+    (tester) async {
+      final api = _detailApi({'needsWallet': true})
+        ..answer(
+          'capture.ignoreTarget',
+          (_) => {
+            'walletId': null,
+            'walletName': null,
+            'sourceSlug': 'cib',
+            'digits': ['9876'],
+            'wholeSender': false,
+            'past': {'count': 1, 'moneyOut': '100.25', 'moneyIn': '0.00'},
+          },
+        )
+        ..answer(
+          'capture.ignoreAccount',
+          (_) => {'added': 1, 'removed': 1, 'walletRemoved': false},
+        );
+      final app = TestApp(token: 'synthetic-session', api: api);
+      await app.pump(tester);
+      await _openBankMessages(app, tester);
+      await tester.tap(find.text('إرسال إلى Sara · CIB'));
+      await tester.pumpAndSettle();
+      final notMine = find.byKey(const ValueKey('pick-wallet-not-mine'));
+      await tester.ensureVisible(notMine);
+      await tester.pumpAndSettle();
+      await tester.tap(notMine);
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.ignoreTarget'), {'expenseId': 12});
+      // No account of the person's holds it: only its payments go.
+      expect(find.text('امسحها'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('not-mine-remove')));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.ignoreAccount'), {
+        'expenseId': 12,
+        'removePast': true,
+      });
+      expect(find.text('اتجاهلناه ومسحنا عملية واحدة.'), findsOneWidget);
+      expect(find.text('العملية دي كانت من أنهي حساب؟'), findsNothing);
+    },
+  );
+
   testWidgets('asks whether a bank message repeats a typed payment', (
     tester,
   ) async {

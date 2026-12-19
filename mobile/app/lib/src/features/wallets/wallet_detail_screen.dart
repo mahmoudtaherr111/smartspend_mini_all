@@ -8,8 +8,10 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../capture/capture_api.dart';
 import '../capture/capture_controller.dart';
 import '../capture/capture_review_screen.dart';
+import '../capture/not_mine_sheet.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
 import 'message_source.dart';
@@ -251,6 +253,16 @@ class _Filled extends ConsumerWidget {
                 trailing: const SizedBox.shrink(),
                 onTap: edit,
               ),
+              // A family member's or a work card on this phone: its messages are ignored (decision 0084).
+              if (linkLabel.isNotEmpty)
+                GroupedRow(
+                  key: const ValueKey('wallet-not-mine'),
+                  icon: Icons.visibility_off_outlined,
+                  title: l10n.walletNotMine,
+                  subtitle: l10n.walletNotMineBody,
+                  trailing: const SizedBox.shrink(),
+                  onTap: () => _notMine(context, ref, wallet),
+                ),
             ],
             GroupedRow(
               icon: Icons.edit_rounded,
@@ -395,11 +407,33 @@ class _MadeFromMessagesState extends ConsumerState<_MadeFromMessages> {
             variant: ButtonVariant.quiet,
             onPressed: _busy
                 ? null
-                : () => _confirmDelete(context, widget.wallet),
+                : () => _notMine(context, ref, widget.wallet),
           ),
         ],
       ),
     );
+  }
+}
+
+/// «مش بتاعي» (decision 0084): this account's messages are ignored from today, and what it recorded goes or stays, as
+/// the person answers once.
+Future<void> _notMine(
+  BuildContext context,
+  WidgetRef ref,
+  Wallet wallet,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final router = GoRouter.of(context);
+  final result = await showNotMineSheet(
+    context,
+    NotMineTarget.account(wallet.id),
+  );
+  if (result == null || !context.mounted) return;
+  showSmartSpendNotice(context, notMineNotice(l10n, result));
+  if (result.walletRemoved) {
+    router.go(WalletsScreen.path);
+  } else {
+    ref.invalidate(walletDetailProvider(wallet.id));
   }
 }
 

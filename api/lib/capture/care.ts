@@ -25,6 +25,7 @@ import { captureConsentsOf } from "./consent";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { optionalCaptureTables } from "./schema-state";
 import { sameDigits } from "./wallet-choice";
+import { captureIgnoreRulesOf, ignoredAtIntake, ignoredCardOf } from "./markers";
 import { WALLET_FACT_KINDS } from "./wallet-links";
 import { lockLedgerOwner } from "../../services/ledger-writer";
 
@@ -147,12 +148,16 @@ export async function walletOffers(owner: CaptureOwner, now = new Date()): Promi
   const declined = await db
     .select({ value: captureMarkers.value })
     .from(captureMarkers)
-    .where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), inArray(captureMarkers.kind, ["no_wallet", "ignore_card"])));
+    .where(and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "no_wallet")));
   const no = new Set(declined.map((row) => row.value));
+  // A card the person said is not theirs is never offered as a wallet (decision 0084).
+  const ignored = await captureIgnoreRulesOf(owner, db);
   const catalog = await getCaptureCatalog();
   const offers = [
-    ...seen.filter((row) => Number(row.payments) >= 2 && !holds(row.sourceSlug!, row.suffix) && !no.has(offerKey(row.sourceSlug!, row.suffix)) && !no.has(row.suffix)),
-    ...bare.filter((row) => Number(row.payments) >= 2 && !linked.has(row.sourceSlug!) && !no.has(offerKey(row.sourceSlug!, "")))
+    ...seen.filter((row) => Number(row.payments) >= 2 && !holds(row.sourceSlug!, row.suffix) && !no.has(offerKey(row.sourceSlug!, row.suffix))
+      && !ignoredCardOf(ignored, row.sourceSlug, row.suffix)),
+    ...bare.filter((row) => Number(row.payments) >= 2 && !linked.has(row.sourceSlug!) && !no.has(offerKey(row.sourceSlug!, ""))
+      && !ignoredAtIntake(ignored, row.sourceSlug, [], ""))
       .map((row) => ({ ...row, suffix: "" })),
   ];
   return offers

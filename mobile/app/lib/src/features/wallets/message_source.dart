@@ -62,18 +62,25 @@ WalletKind walletKindForSource(String? slug) => switch (slug) {
   _ => WalletKind.card,
 };
 
-/// Opens the list. Returns the chosen slug, an empty string for "no messages", or null when closed without a choice.
-Future<String?> pickMessageSource(BuildContext context, {String? current}) =>
-    showSmartSpendSheet<String>(
-      context: context,
-      scrollable: true,
-      builder: (_) => _SourcePicker(current: current),
-    );
+/// Opens the list. Returns the chosen slug, an empty string for the first row ("no messages", or [noneLabel]), or
+/// null when closed without a choice.
+Future<String?> pickMessageSource(
+  BuildContext context, {
+  String? current,
+  String? noneLabel,
+}) => showSmartSpendSheet<String>(
+  context: context,
+  scrollable: true,
+  builder: (_) => _SourcePicker(current: current, noneLabel: noneLabel),
+);
 
 class _SourcePicker extends ConsumerStatefulWidget {
-  const _SourcePicker({this.current});
+  const _SourcePicker({this.current, this.noneLabel});
 
   final String? current;
+
+  /// What the first row, no source, means here.
+  final String? noneLabel;
 
   @override
   ConsumerState<_SourcePicker> createState() => _SourcePickerState();
@@ -123,7 +130,11 @@ class _SourcePickerState extends ConsumerState<_SourcePicker> {
           ),
           const SizedBox(height: SmartSpendSpacing.sm),
           if (query.isEmpty)
-            row('', l10n.walletSourceNoneOption, Icons.payments_outlined),
+            row(
+              '',
+              widget.noneLabel ?? l10n.walletSourceNoneOption,
+              Icons.payments_outlined,
+            ),
           sources.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(SmartSpendSpacing.xl),

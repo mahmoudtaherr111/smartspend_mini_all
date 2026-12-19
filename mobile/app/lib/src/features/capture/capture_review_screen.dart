@@ -10,6 +10,7 @@ import 'capture_activity_providers.dart';
 import 'capture_api.dart';
 import 'capture_controller.dart';
 import 'capture_overview_card.dart';
+import 'not_mine_sheet.dart';
 
 /// The captured bank transactions waiting for the person (decision 0028): each one is recorded or dismissed here,
 /// as from its notification, and one whose amount the message gave in another currency asks for the pounds first.
@@ -323,20 +324,28 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
     }
   }
 
-  /// Ignores this card's messages from now on (a family member's or a work card), and dismisses this one.
+  /// Ignores this card's messages from now on (a family member's or a work card), asking once about what it recorded
+  /// (decision 0084), and dismisses this one.
   Future<void> _ignoreCard() async {
     final l10n = AppLocalizations.of(context);
+    final result = await showNotMineSheet(
+      context,
+      NotMineTarget.digits(
+        widget.item.card!,
+        sourceSlug: widget.item.sourceSlug,
+      ),
+    );
+    if (result == null || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final api = ref.read(captureApiProvider);
-      await api.ignoreCard(widget.item.card!);
-      await api.answer(widget.item.eventId, record: false);
-      ref
-        ..invalidate(capturePendingProvider)
-        ..invalidate(captureIgnoredProvider);
+      await ref
+          .read(captureApiProvider)
+          .answer(widget.item.eventId, record: false);
+      ref.invalidate(capturePendingProvider);
+      if (mounted) showSmartSpendNotice(context, notMineNotice(l10n, result));
     } on Object {
       if (mounted) setState(() => _error = l10n.captureAnswerFailed);
     }

@@ -408,6 +408,73 @@ void main() {
     expect(find.text('مفيش محافظ ولا كروت لسه'), findsOneWidget);
   });
 
+  testWidgets(
+    'an account made from messages that is not mine is ignored, with its past',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer(
+          'wallet.getWallets',
+          (_) => [
+            {
+              'id': 1,
+              'name': 'كارت CIB',
+              'provider': 'CIB',
+              'balance': '0',
+              'lastFourDigits': '4821',
+              'captureSourceSlug': 'cib',
+              'fromMessages': 'new',
+            },
+          ],
+        )
+        ..answer(
+          'capture.ignoreTarget',
+          (_) => {
+            'walletId': 1,
+            'walletName': 'كارت CIB',
+            'sourceSlug': 'cib',
+            'digits': ['4821'],
+            'mark': null,
+            'wholeSender': false,
+            'past': {'count': 3, 'moneyOut': '420.00', 'moneyIn': '0.00'},
+          },
+        )
+        ..answer(
+          'capture.ignoreAccount',
+          (_) => {'added': 1, 'removed': 3, 'walletRemoved': true},
+        );
+      await _openCib(tester, api);
+
+      final notMine = find.text('مش حسابي');
+      await tester.ensureVisible(notMine);
+      await tester.pumpAndSettle();
+      await tester.tap(notMine);
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.ignoreTarget'), {'walletId': 1});
+      expect(find.text('«كارت CIB» مش بتاعك؟'), findsOneWidget);
+      expect(
+        find.textContaining('اتسجلت منه 3 عمليات قبل كده.'),
+        findsOneWidget,
+      );
+      // Deleting the account alone is no longer what «مش حسابي» does.
+      expect(api.paths, isNot(contains('wallet.deleteWallet')));
+
+      api.answer('wallet.getWallets', (_) => <Object>[]);
+      final remove = find.byKey(const ValueKey('not-mine-remove'));
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.ignoreAccount'), {
+        'walletId': 1,
+        'removePast': true,
+      });
+      expect(find.text('اتجاهلناه ومسحنا 3 عمليات.'), findsOneWidget);
+      expect(find.text('مفيش محافظ ولا كروت لسه'), findsOneWidget);
+    },
+  );
+
   testWidgets('a wallet deleted elsewhere says so and leads back', (
     tester,
   ) async {

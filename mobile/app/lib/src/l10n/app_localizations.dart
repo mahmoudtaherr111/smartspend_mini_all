@@ -377,13 +377,13 @@ abstract class AppLocalizations {
   /// No description provided for @captureIgnoredTitle.
   ///
   /// In ar, this message translates to:
-  /// **'كروت بنتجاهلها'**
+  /// **'كروت ورسايل بنتجاهلها'**
   String get captureIgnoredTitle;
 
   /// No description provided for @captureIgnoredBody.
   ///
   /// In ar, this message translates to:
-  /// **'رسايل الكروت دي مابتتحفظش خالص، زي كارت حد من أهلك أو كارت الشغل.'**
+  /// **'رسايلها مابتتسجلش ولا بتتحفظ، زي كارت حد من أهلك أو كارت الشغل. الفلوس اللي بتبعتها ليها أو بتستلمها منها بتفضل تتسجل.'**
   String get captureIgnoredBody;
 
   /// No description provided for @captureIgnoredRemove.
@@ -11237,7 +11237,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletFromMessagesNotMine.
   ///
   /// In ar, this message translates to:
-  /// **'مش حسابي، امسحه'**
+  /// **'مش حسابي'**
   String get walletFromMessagesNotMine;
 
   /// No description provided for @walletMerge.
@@ -12439,6 +12439,246 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إجمالي الفاتورة'**
   String get receiptTotalLabel;
+
+  /// No description provided for @notMineTitleAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'«{name}» مش بتاعك؟'**
+  String notMineTitleAccount(String name);
+
+  /// No description provided for @notMineTitleCard.
+  ///
+  /// In ar, this message translates to:
+  /// **'كارت آخره {digits} مش بتاعك؟'**
+  String notMineTitleCard(String digits);
+
+  /// No description provided for @notMineTitleSender.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل {sender} مش بتاعتك؟'**
+  String notMineTitleSender(String sender);
+
+  /// No description provided for @notMineAnyBank.
+  ///
+  /// In ar, this message translates to:
+  /// **'أي بنك'**
+  String get notMineAnyBank;
+
+  /// No description provided for @notMineWhatDigits.
+  ///
+  /// In ar, this message translates to:
+  /// **'من النهارده، أي رسالة من {bank} عن كارت آخره {digits} مش هتتسجل ولا هتتحفظ.'**
+  String notMineWhatDigits(String bank, String digits);
+
+  /// No description provided for @notMineWhatSender.
+  ///
+  /// In ar, this message translates to:
+  /// **'من النهارده، أي رسالة جاية من {sender} مش هتتسجل ولا هتتحفظ.'**
+  String notMineWhatSender(String sender);
+
+  /// No description provided for @notMineWhatMark.
+  ///
+  /// In ar, this message translates to:
+  /// **'من النهارده، أي رسالة من {bank} فيها «{mark}» مش هتتسجل ولا هتتحفظ.'**
+  String notMineWhatMark(String bank, String mark);
+
+  /// No description provided for @notMineWhatAlsoMark.
+  ///
+  /// In ar, this message translates to:
+  /// **'وكمان أي رسالة منه فيها «{mark}».'**
+  String notMineWhatAlsoMark(String mark);
+
+  /// No description provided for @notMineKeepsTransfers.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفلوس اللي بتبعتها للكارت ده أو بتستلمها منه هتفضل تتسجل عندك.'**
+  String get notMineKeepsTransfers;
+
+  /// No description provided for @notMineSupplementary.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو ده كارت إضافي على حسابك وانت اللي بتدفع فاتورته، متتجاهلوش: مصاريفه من فلوسك.'**
+  String get notMineSupplementary;
+
+  /// No description provided for @notMinePastCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{اتسجلت منه عملية واحدة قبل كده.} =2{اتسجلت منه عمليتين قبل كده.} few{اتسجلت منه {count} عمليات قبل كده.} other{اتسجلت منه {count} عملية قبل كده.}}'**
+  String notMinePastCount(int count);
+
+  /// No description provided for @notMinePastOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'خرج فيها {amount}.'**
+  String notMinePastOut(String amount);
+
+  /// No description provided for @notMinePastQuestion.
+  ///
+  /// In ar, this message translates to:
+  /// **'نعمل فيها إيه؟'**
+  String get notMinePastQuestion;
+
+  /// No description provided for @notMineRemoveWithAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'امسحها هي والحساب'**
+  String get notMineRemoveWithAccount;
+
+  /// No description provided for @notMineRemove.
+  ///
+  /// In ar, this message translates to:
+  /// **'امسحها'**
+  String get notMineRemove;
+
+  /// No description provided for @notMineKeep.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيبها زي ما هي'**
+  String get notMineKeep;
+
+  /// No description provided for @notMineConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهله'**
+  String get notMineConfirm;
+
+  /// No description provided for @notMineCancel.
+  ///
+  /// In ar, this message translates to:
+  /// **'رجوع'**
+  String get notMineCancel;
+
+  /// No description provided for @notMineUndo.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقدر ترجّعه من إعدادات رسايل البنك. الرسايل اللي هتتجاهل لحد ساعتها مش هترجع.'**
+  String get notMineUndo;
+
+  /// No description provided for @notMineDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهلناه. رسايله مش هتتسجل تاني.'**
+  String get notMineDone;
+
+  /// No description provided for @notMineDoneRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{اتجاهلناه ومسحنا عملية واحدة.} =2{اتجاهلناه ومسحنا عمليتين.} few{اتجاهلناه ومسحنا {count} عمليات.} other{اتجاهلناه ومسحنا {count} عملية.}}'**
+  String notMineDoneRemoved(int count);
+
+  /// No description provided for @notMineLoadFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'ماقدرناش نجيب تفاصيله. جرّب تاني.'**
+  String get notMineLoadFailed;
+
+  /// No description provided for @walletNotMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش بتاعي'**
+  String get walletNotMine;
+
+  /// No description provided for @walletNotMineBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهل رسايله من النهارده'**
+  String get walletNotMineBody;
+
+  /// No description provided for @transactionNotMine.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكارت ده مش بتاعي'**
+  String get transactionNotMine;
+
+  /// No description provided for @transactionNotMineBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهل رسايله من النهارده'**
+  String get transactionNotMineBody;
+
+  /// No description provided for @transactionNotMyAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش من حساباتي'**
+  String get transactionNotMyAccount;
+
+  /// No description provided for @captureIgnoredSender.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل رسايل {sender}'**
+  String captureIgnoredSender(String sender);
+
+  /// No description provided for @captureIgnoredPhrase.
+  ///
+  /// In ar, this message translates to:
+  /// **'فيها «{phrase}»'**
+  String captureIgnoredPhrase(String phrase);
+
+  /// No description provided for @captureIgnoredHits.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{اتجاهلت رسالة واحدة} =2{اتجاهلت رسالتين} few{اتجاهلت {count} رسايل} other{اتجاهلت {count} رسالة}} · آخرها {when}'**
+  String captureIgnoredHits(int count, String when);
+
+  /// No description provided for @captureIgnoredNoHits.
+  ///
+  /// In ar, this message translates to:
+  /// **'لسه ماجاتش رسالة ليه'**
+  String get captureIgnoredNoHits;
+
+  /// No description provided for @captureIgnoredRemoved.
+  ///
+  /// In ar, this message translates to:
+  /// **'رجّعناه. رسايله الجاية هتتسجل.'**
+  String get captureIgnoredRemoved;
+
+  /// No description provided for @captureIgnoreCardTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهل كارت بأرقامه'**
+  String get captureIgnoreCardTitle;
+
+  /// No description provided for @captureIgnoreBankLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'البنك'**
+  String get captureIgnoreBankLabel;
+
+  /// No description provided for @captureIgnorePhraseTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهل بكلمة'**
+  String get captureIgnorePhraseTitle;
+
+  /// No description provided for @captureIgnorePhraseBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'لكارت رسايله مفيهاش رقم: انسخ كلمة بتيجي في رسايله هو بس، زي اسم الكارت. كلمة عامة زي اسم محل هتخفي كل مصاريفك عنده.'**
+  String get captureIgnorePhraseBody;
+
+  /// No description provided for @captureIgnorePhraseLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكلمة زي ما هي في الرسالة'**
+  String get captureIgnorePhraseLabel;
+
+  /// No description provided for @captureIgnorePhraseNeeded.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب 3 حروف على الأقل.'**
+  String get captureIgnorePhraseNeeded;
+
+  /// No description provided for @captureIgnorePhraseAdd.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجاهلها'**
+  String get captureIgnorePhraseAdd;
+
+  /// No description provided for @captureIgnorePhraseDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.'**
+  String get captureIgnorePhraseDone;
 }
 
 class _AppLocalizationsDelegate

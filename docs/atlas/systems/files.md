@@ -60,6 +60,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/benchmark-taxonomy-assert.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/cache-keys.ts` | [platform](platform.md) |
 | `api/lib/capture/access.ts` | [bank-messages](bank-messages.md) |
+| `api/lib/capture/account-removal.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/accounts-from-messages.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/activity.ts` | [bank-messages](bank-messages.md) |
 | `api/lib/capture/admission.ts` | [bank-messages](bank-messages.md) |

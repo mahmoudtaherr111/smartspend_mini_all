@@ -17,7 +17,7 @@ import { reportPeriod } from "./services/financial-month";
 import { setWalletMark, walletMarksOf } from "./lib/capture/markers";
 import { getCaptureCatalog } from "./lib/capture/catalog";
 import { CAPTURE_WALLET_KINDS } from "../contracts/capture";
-import { declineKeyOf } from "./lib/capture/accounts-from-messages";
+import { deleteWalletInTx } from "./lib/capture/account-removal";
 import { WALLET_DIGITS_MAX, removeWalletLinks, setCreditPosition, setWalletAuto, setWalletDigits, setWalletLimit, setWalletSender, walletLinksOf, type WalletLinks } from "./lib/capture/wallet-links";
 import { sameDigits } from "./lib/capture/wallet-choice";
 
@@ -326,38 +326,7 @@ export const walletRouter = router({
       await db.transaction(async (tx) => {
         await lockLedgerOwner(tx, owner);
         // An account made from messages and deleted is the person's no: it is never made again (decision 0069).
-        const links = (await walletLinksOf(owner, tx)).get(input.id);
-        if (links?.auto) {
-          const [row] = await tx.select({ source: userWallets.captureSourceSlug, digits: userWallets.lastFourDigits }).from(userWallets)
-            .where(and(eq(userWallets.id, input.id), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)));
-          const key = row ? declineKeyOf({ sourceSlug: row.source, sender: row.source ? null : links.sender }, row.digits) : null;
-          if (key) await tx.insert(captureMarkers).ignore().values({ ...owner, kind: "no_wallet", value: key });
-        }
-        await removeWalletLinks(tx, owner, input.id);
-        await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` }).where(and(
-          eq(expenses.userId, ctx.user.id as number), eq(expenses.userType, ctx.user.type), sql`${counterWalletSql} = ${input.id}`,
-        ));
-        // Nullify foreign keys on linked expenses first to prevent orphaned references
-        await tx
-          .update(expenses)
-          .set({ walletId: null })
-          .where(
-            and(
-              eq(expenses.walletId, input.id),
-              eq(expenses.userId, ctx.user.id as number),
-              eq(expenses.userType, ctx.user.type),
-            ),
-          );
-
-        await tx
-          .delete(userWallets)
-          .where(
-            and(
-              eq(userWallets.id, input.id),
-              eq(userWallets.userId, ctx.user.id as number),
-              eq(userWallets.userType, ctx.user.type),
-            ),
-          );
+        await deleteWalletInTx(tx, owner, input.id, { decline: true });
       });
       // The wallet's rows lost their wallet: per-wallet figures are cached, and read them.
       await bumpFinanceCacheGen(ctx.user.id as number, ctx.user.type as "oauth" | "local");

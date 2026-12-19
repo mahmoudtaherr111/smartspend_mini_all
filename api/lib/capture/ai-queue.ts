@@ -25,7 +25,8 @@ import { getSystemSettings } from "../settings-cache";
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
 import { keepCaptureSample } from "./samples";
 import type { CaptureDevice } from "./devices";
-import { autoPolicyOf, lockCaptureUser, noteWalletBalance, placeSignal, startIntakeRun, type SignalReading } from "./intake";
+import { autoPolicyOf, headOfMessage, lockCaptureUser, noteWalletBalance, placeSignal, startIntakeRun, type SignalReading } from "./intake";
+import { ignoredCardOf, noteIgnoreHit } from "./markers";
 import { openCaptureText } from "./vault";
 import { readCaptureWithModel } from "./model-reader";
 import { captureHmac, merchantKey } from "./memory";
@@ -300,6 +301,16 @@ async function readJob(job: Job): Promise<void> {
     }
     run.policy = autoPolicyOf(fresh);
     run.limit = planNumber(fresh, stillAlive.plan, "capture_monthly_limit");
+    // A card the person said is not theirs (decision 0084), now that the side the money moved on is known: nothing
+    // of the message is kept, and nothing is recorded.
+    const ignored = ignoredCardOf(run.ignore, headOfMessage(run, signal.sourceSlug, stored.sender), reading.cardSuffix ?? reading.accountSuffix);
+    if (ignored) {
+      await tx.delete(captureSignals).where(and(eq(captureSignals.id, signal.id), eq(captureSignals.userId, owner.userId), eq(captureSignals.userType, owner.userType)));
+      await tx.update(captureAiJobs).set({ status: "done", outcome: "user_ignored", leaseUntil: null, notice: null, noticeDeliveredAt: new Date() })
+        .where(eq(captureAiJobs.id, job.id));
+      await noteIgnoreHit(owner, ignored, new Date(), tx);
+      return;
+    }
     reading.modelRead = { ...reading.modelRead!, model: result.model, provider: result.provider };
     const placed = await placeSignal(tx, run, { signalId: signal.id, clientSignalId: signal.clientSignalId, channel: signal.channel, sourceSlug: signal.sourceSlug,
       textHmac: signal.textHmac, receivedAt: signal.receivedAt, reading });

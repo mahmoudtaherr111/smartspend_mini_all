@@ -1502,10 +1502,13 @@ export const captureMarkers = mysqlTable(
     id: int("id").primaryKey().autoincrement(),
     userId: int("user_id").notNull(),
     userType: varchar("user_type", { length: 50 }).notNull(),
-    /** ignore_card or ignore_phrase. */
+    /** ignore_card, ignore_phrase, no_wallet, or an account's link (`api/lib/capture/wallet-links.ts`). */
     kind: varchar("kind", { length: 16 }).notNull(),
     value: varchar("value", { length: 120 }).notNull(),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** An ignore rule's count of the messages it hid, and the last time (decision 0084); no text is kept. */
+    hits: int("hits").notNull().default(0),
+    lastHitAt: datetime("last_hit_at"),
   },
   (t) => [uniqueIndex("capture_markers_user_value_idx").on(t.userId, t.userType, t.kind, t.value)],
 );

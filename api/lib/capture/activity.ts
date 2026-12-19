@@ -20,7 +20,7 @@ const DELAYS: Record<string, string> = {
   invalid_reply: "retrying",
 };
 /** Finished with no money moved. */
-const NOTHING = new Set(["not_transaction", "declined", "on_hold"]);
+const NOTHING = new Set(["not_transaction", "declined", "on_hold", "user_ignored"]);
 /** Finished without a reading, and nothing more will happen to it. */
 const NO_EVENT = new Set([...NOTHING, "gone", "read", "recorded", "nothing_to_read"]);
 

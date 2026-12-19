@@ -6,6 +6,7 @@ import 'package:smartspend_app/src/features/capture/capture_controller.dart';
 import 'package:smartspend_app/src/features/capture/capture_review_screen.dart';
 import 'package:smartspend_app/src/features/capture/capture_settings_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
+import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/test_app.dart';
 
@@ -589,6 +590,7 @@ void main() {
           'reading': {
             ...(_pending(41)['reading']! as Map<String, Object?>),
             'cardSuffix': '1234',
+            'sourceSlug': 'cib',
           },
         },
       ];
@@ -597,7 +599,21 @@ void main() {
         CaptureReviewScreen.path,
         (api) => api
           ..answer('capture.pending', (_) => left)
-          ..answer('capture.ignore', (_) => {'id': 5, 'value': '234'})
+          ..answer(
+            'capture.ignoreTarget',
+            (_) => {
+              'walletId': null,
+              'walletName': null,
+              'sourceSlug': 'cib',
+              'digits': ['1234'],
+              'wholeSender': false,
+              'past': {'count': 0, 'moneyOut': '0.00', 'moneyIn': '0.00'},
+            },
+          )
+          ..answer(
+            'capture.ignoreAccount',
+            (_) => {'added': 1, 'removed': 0, 'walletRemoved': false},
+          )
           ..answer('capture.answer', (_) {
             left = [];
             return {'result': 'dismissed'};
@@ -608,15 +624,112 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(ignore);
       await tester.pumpAndSettle();
-      expect(api.lastInput('capture.ignore'), {
-        'kind': 'ignore_card',
-        'value': '1234',
+      expect(api.lastInput('capture.ignoreTarget'), {
+        'digits': '1234',
+        'sourceSlug': 'cib',
+      });
+      // Nothing was recorded from it: one button, and the warning about a card the person pays for.
+      expect(find.byKey(const ValueKey('not-mine-remove')), findsNothing);
+      expect(find.textContaining('كارت إضافي'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('not-mine-confirm')));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('capture.ignoreAccount'), {
+        'digits': '1234',
+        'sourceSlug': 'cib',
+        'removePast': false,
       });
       expect(api.lastInput('capture.answer'), {
         'eventId': 41,
         'action': 'dismiss',
       });
+      expect(find.text('اتجاهلناه. رسايله مش هتتسجل تاني.'), findsOneWidget);
     });
+
+    testWidgets(
+      'lists what each rule ignores and hid, and adds a phrase of one bank',
+      (tester) async {
+        var rules = <Object?>[
+          {
+            'id': 7,
+            'kind': 'ignore_card',
+            'value': '1234',
+            'sourceSlug': 'cib',
+            'sender': null,
+            'wholeSender': false,
+            'hits': 3,
+            'lastHitAt': DateTime.now().toUtc().toIso8601String(),
+          },
+          {
+            'id': 8,
+            'kind': 'ignore_card',
+            'value': '',
+            'sourceSlug': null,
+            'sender': 'qnbalahli',
+            'wholeSender': true,
+            'hits': 0,
+            'lastHitAt': null,
+          },
+        ];
+        final (_, api) = await open(
+          tester,
+          CaptureSettingsScreen.path,
+          (api) => api
+            ..answer('capture.devices', (_) => <Object?>[])
+            ..answer('capture.ignored', (_) => rules)
+            ..answer(
+              'capture.sources',
+              (_) => {
+                'sources': [
+                  {
+                    'slug': 'cib',
+                    'kind': 'bank',
+                    'nameAr': 'البنك التجاري الدولي',
+                    'nameEn': 'CIB',
+                  },
+                ],
+              },
+            )
+            ..answer('capture.ignore', (_) => {'id': 9, 'value': 'platinum'})
+            ..answer('capture.unignore', (_) => {'success': true}),
+        );
+        expect(
+          find.text('كارت آخره ${ltrIsolate('1234')} · البنك التجاري الدولي'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('اتجاهلت 3 رسايل · آخرها'), findsOneWidget);
+        expect(
+          find.text('كل رسايل ${ltrIsolate('qnbalahli')}'),
+          findsOneWidget,
+        );
+        expect(find.text('لسه ماجاتش رسالة ليه'), findsOneWidget);
+
+        final phrase = find.byKey(const ValueKey('ignore-phrase'));
+        await tester.ensureVisible(phrase);
+        await tester.enterText(phrase, 'Platinum');
+        final bank = find.text('البنك').last;
+        await tester.ensureVisible(bank);
+        await tester.pumpAndSettle();
+        await tester.tap(bank);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('source-cib')));
+        await tester.pumpAndSettle();
+        rules = [...rules];
+        final add = find.byKey(const ValueKey('ignore-phrase-add'));
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(api.lastInput('capture.ignore'), {
+          'kind': 'ignore_phrase',
+          'value': 'Platinum',
+          'sourceSlug': 'cib',
+        });
+        expect(
+          find.text('اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('stops this phone, and deletes the data after asking once', (
       tester,

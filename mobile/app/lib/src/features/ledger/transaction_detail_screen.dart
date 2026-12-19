@@ -8,6 +8,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../capture/capture_api.dart';
+import '../capture/not_mine_sheet.dart';
 import '../commitments/add_commitment_screen.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
@@ -516,6 +518,16 @@ class _Filled extends ConsumerWidget {
                 title: l10n.transactionSourceLabel,
                 subtitle: sourceInfo.$2,
               ),
+            // A family member's or a work card on this phone: its messages are ignored (decision 0084).
+            if (entry.source == 'sms' && online)
+              GroupedRow(
+                key: const ValueKey('transaction-not-mine'),
+                icon: Icons.visibility_off_outlined,
+                title: l10n.transactionNotMine,
+                subtitle: l10n.transactionNotMineBody,
+                trailing: const SizedBox.shrink(),
+                onTap: () => _notMine(context, ref, entry),
+              ),
             // A hand-entered transaction has no sentence: its stored text is one the app made up from its fields.
             if (rawText != null &&
                 rawText.isNotEmpty &&
@@ -831,6 +843,15 @@ class _PickWalletState extends ConsumerState<_PickWallet> {
                       ? () => showWalletForm(context)
                       : null,
                 ),
+                // Not the person's at all: a family member's or a work card (decision 0084).
+                ActionChip(
+                  key: const ValueKey('pick-wallet-not-mine'),
+                  avatar: const Icon(Icons.visibility_off_outlined),
+                  label: Text(l10n.transactionNotMyAccount),
+                  onPressed: widget.online && !_saving
+                      ? () => _notMine(context, ref, widget.entry)
+                      : null,
+                ),
               ],
             ),
           ],
@@ -838,6 +859,21 @@ class _PickWalletState extends ConsumerState<_PickWallet> {
       ),
     );
   }
+}
+
+/// «الكارت ده مش بتاعي» (decision 0084): the card this bank message came from is ignored from today, and what it
+/// recorded goes or stays, as the person answers once. When this transaction went with it, the screen closes.
+Future<void> _notMine(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerEntry entry,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final result = await showNotMineSheet(context, NotMineTarget.entry(entry.id));
+  if (result == null || !context.mounted) return;
+  showSmartSpendNotice(context, notMineNotice(l10n, result));
+  refreshLedger(ref);
+  if (result.removed > 0 && context.canPop()) context.pop();
 }
 
 /// The first withdrawal from a machine (decision 0069): whether withdrawals raise the person's cash, asked once.

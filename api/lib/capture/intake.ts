@@ -30,7 +30,7 @@ import { getSystemSettings } from "../settings-cache";
 import { createLogger } from "../log";
 import { getCaptureCatalog, sourceForPackage, sourceForSender, subscriptionForMerchant, type CaptureCatalog, type CaptureSource } from "./catalog";
 import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./consent";
-import { captureIgnoreRulesOf, isIgnored, isPrivateIdentityIgnored, markedWallet, walletBalanceKind, walletMarksOf, type CaptureIgnoreRules } from "./markers";
+import { captureIgnoreRulesOf, ignoredAtIntake, markedWallet, noteIgnoreHit, walletBalanceKind, walletMarksOf, type CaptureIgnoreRules } from "./markers";
 import type { CaptureDevice, CaptureOwner } from "./devices";
 import { matchSignal, MATCH_WINDOWS, type EventKeys, type SignalKeys } from "./events";
 import {
@@ -51,7 +51,7 @@ import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
 import { captureJobOutcome } from "./activity";
-import { chooseWallet, foldSender, type WalletForChoice } from "./wallet-choice";
+import { chooseWallet, foldSender, senderHead, type WalletForChoice } from "./wallet-choice";
 import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, looksLikeSenderId, messageKeyOf, type CardKind } from "./accounts-from-messages";
 import { atmCashSetting, balanceFromMessage, walletLinksOf } from "./wallet-links";
 import { walletBalancePolicies } from "../../services/wallet-balance-policy";
@@ -758,6 +758,12 @@ export function walletForChoice(
   };
 }
 
+/** Who sent a message, as an ignore rule names it (`senderHead`): an unknown sender counts only when it looks like a sender id. */
+export function headOfMessage(run: Pick<IntakeRun, "catalog">, sourceSlug: string | null, sender: string | null | undefined): string | null {
+  const key = messageKeyOf(run.catalog, sourceSlug, sender ?? null);
+  return senderHead(key.sourceSlug, key.sender);
+}
+
 /** The message's key and whether nothing fitting may make an account of it. */
 function messageForChoice(run: IntakeRun, sourceSlug: string | null, reading: SignalReading, options: { mayCreate: boolean }) {
   const key = messageKeyOf(run.catalog, sourceSlug, reading.sender);
@@ -1112,7 +1118,11 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
       }
       // A one-time code is never stored or sent to a model, whatever else the message says.
       if (looksLikeOneTimeCode(prepared.value.text)) return { id: signal.id, result: "ignored", reason: "otp" };
-      if (isPrivateIdentityIgnored(run.ignore, prepared.value) || isIgnored(run.ignore, { cardSuffix: null, accountSuffix: null }, signal.text)) {
+      // A card the person said is not theirs (decision 0084): dropped here only when nothing in it could be theirs.
+      const instruments = localInstruments(prepared.value);
+      const ignored = ignoredAtIntake(run.ignore, headOfMessage(run, gate.source?.slug ?? null, signal.sender), instruments.map((item) => item.suffix), signal.text);
+      if (ignored) {
+        await noteIgnoreHit(device, ignored, now);
         return { id: signal.id, result: "ignored", reason: "user_ignored" };
       }
 
@@ -1129,7 +1139,7 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
       if (cardKind) reading.cardKind = cardKind;
       const referenceValue = referenceOf(prepared.value);
       if (referenceValue) reading.referenceHmac = captureHmac("reference", referenceValue);
-      const instrument = localInstruments(prepared.value).find((item) => item.role !== "to");
+      const instrument = instruments.find((item) => item.role !== "to");
       if (instrument?.kind === "card") reading.cardSuffix = instrument.suffix;
       if (instrument?.kind === "account") reading.accountSuffix = instrument.suffix;
       reading.modelRead = { envelope: sealCaptureText(prepared.value, { userId: device.userId, userType: device.userType as "oauth" | "local", deviceId: device.deviceId, clientSignalId: signal.id }) };

@@ -1127,7 +1127,10 @@ model {
   smartspend.api.trpc.capture.autoOffers -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.deleteMyData -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.devices -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.ignore -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.capture.ignore -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.ignoreAccount -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.capture.ignoreTarget -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.ignored -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.iosShortcuts -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.capture.nextQuestion -[uses]-> smartspend.api.modules.capture-intake
@@ -1551,13 +1554,9 @@ model {
   smartspend.api.trpc.wallet.createWallet -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.wallet.createWallet -[writes]-> smartspend.mysql.capture_markers
   smartspend.api.trpc.wallet.createWallet -[writes]-> smartspend.mysql.user_wallets
-  smartspend.api.trpc.wallet.deleteWallet -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.wallet.deleteWallet -[uses]-> smartspend.api.modules.ledger
-  smartspend.api.trpc.wallet.deleteWallet -[writes]-> smartspend.mysql.capture_markers
-  smartspend.api.trpc.wallet.deleteWallet -[writes]-> smartspend.mysql.expenses
-  smartspend.api.trpc.wallet.deleteWallet -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.trpc.wallet.getWalletMonth -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.platform

@@ -4,24 +4,24 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 88 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 91 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-19 3a76f591 | 2026-12-19 3a76f591 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-15 34c38c51 | 2026-12-15 34c38c51 | 9 | — | — | 8 | 2 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-19 2b72b396 | 2026-12-19 2b72b396 | 10 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-19 2b72b396 | 2026-12-19 2b72b396 | 10 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-17 88bedeef | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-17 1fe4b942 | 2026-12-17 88bedeef | 11 | — | 1 | 10 | 1 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-16 664b19d8 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-16 7412559a | 2026-12-16 7412559a | 4 | — | — | 3 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-17 1fe4b942 | 2026-12-17 1fe4b942 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (88 issue(s))
+## What is waiting (91 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (58)
+### Gaps (60)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -67,6 +67,8 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check step asks the person to turn it off when it is on (decision 0069).
 - An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an account under that name (`looksLikeSenderId`). To check on a device.
 - The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
+- A move the person once paired with a card as their own (`own_transfer`) stays an own move after that card is ignored with its past: `deleteWalletInTx` removes only the link, so the money is still left out of the totals.
+- A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the account removes that account's rows instead.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
 - The speech detector's thresholds (in the Flutter call) are tuned on synthetic audio in tests; they have not been checked against recordings of real users on phones in noisy places, nor have the native echo cancellation, Bluetooth routes and the lock-screen service been heard on real phones. The plugin's Swift was written without a Mac: CI's iOS job is its first compile (`mobile/packages/smartspend_call_audio`).
@@ -137,11 +139,12 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (24)
+### Debt (25)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
 - Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer teaches nothing new. The form asks for a word in that case only when the person opens it.
+- An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
 
 **Live voice assistant** — [docs/systems/voice-calls.md](../../systems/voice-calls.md)
 - An action draft that expires untouched, or that an expense or coach draft replaces, leaves its runtime action pending until the runtime's own expiry (`api/services/voice/brain/tools/record.ts#dropRuntimeAction` runs on cancel, on a newer action draft, on a confirm that finds it expired and after an app-procedure write); nothing can confirm it from the call.

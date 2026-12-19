@@ -67,6 +67,7 @@ final class PendingCapture {
     required this.certain,
     this.possibleDuplicate = false,
     this.card,
+    this.sourceSlug,
   });
 
   final int eventId;
@@ -97,6 +98,9 @@ final class PendingCapture {
 
   /// The last digits of the card or account the message named, so the person can ignore that card.
   final String? card;
+
+  /// The bank or wallet's `capture.sources` slug, when the catalog knows it.
+  final String? sourceSlug;
 
   static PendingCapture? fromJson(Object? data) {
     if (data is! Map<String, Object?>) return null;
@@ -132,6 +136,7 @@ final class PendingCapture {
       card:
           reading['cardSuffix'] as String? ??
           reading['accountSuffix'] as String?,
+      sourceSlug: reading['sourceSlug'] as String?,
     );
   }
 }
@@ -193,19 +198,39 @@ final class WalletOffer {
   }
 }
 
-/// A card or phrase the person asked capture to ignore (`capture.ignored`, decision 0033).
+/// A card, a sender or a phrase the person asked capture to ignore (`capture.ignored`, decisions 0033 and 0084).
 final class IgnoredMarker {
   const IgnoredMarker({
     required this.id,
     required this.card,
     required this.value,
+    this.sourceSlug,
+    this.sender,
+    this.wholeSender = false,
+    this.hits = 0,
+    this.lastHitAt,
   });
 
   final int id;
 
-  /// A card or account (its last three digits), else a phrase.
+  /// A card or account (its last digits, or every message of [sourceSlug] or [sender]), else a phrase.
   final bool card;
+
+  /// The digits or the phrase; empty when [wholeSender].
   final String value;
+
+  /// The bank or wallet whose messages it names (a `capture.sources` slug); null with [sender] or for any bank.
+  final String? sourceSlug;
+
+  /// The sender id it names when the catalog does not know it (folded).
+  final String? sender;
+
+  /// Every message of that sender.
+  final bool wholeSender;
+
+  /// How many messages it hid, and when the last one came. Nothing of them is kept.
+  final int hits;
+  final DateTime? lastHitAt;
 
   static IgnoredMarker? fromJson(Object? data) {
     if (data is! Map<String, Object?>) return null;
@@ -214,8 +239,113 @@ final class IgnoredMarker {
     final value = data['value'];
     if (id is! int || value is! String) return null;
     if (kind != 'ignore_card' && kind != 'ignore_phrase') return null;
-    return IgnoredMarker(id: id, card: kind == 'ignore_card', value: value);
+    return IgnoredMarker(
+      id: id,
+      card: kind == 'ignore_card',
+      value: value,
+      sourceSlug: switch (data['sourceSlug']) {
+        final String slug when slug.isNotEmpty => slug,
+        _ => null,
+      },
+      sender: switch (data['sender']) {
+        final String sender when sender.isNotEmpty => sender,
+        _ => null,
+      },
+      wholeSender: data['wholeSender'] == true,
+      hits: (data['hits'] as num?)?.toInt() ?? 0,
+      lastHitAt: switch (data['lastHitAt']) {
+        final String at => DateTime.tryParse(at)?.toLocal(),
+        _ => null,
+      },
+    );
   }
+}
+
+/// Where «مش بتاعي» starts (decision 0084): one of the person's accounts, a transaction from a bank message, or
+/// digits typed with their bank.
+final class NotMineTarget {
+  NotMineTarget.account(int walletId) : input = {'walletId': walletId};
+  NotMineTarget.entry(int expenseId) : input = {'expenseId': expenseId};
+  NotMineTarget.digits(String digits, {String? sourceSlug})
+    : input = {'digits': digits, 'sourceSlug': ?sourceSlug};
+
+  final Map<String, Object?> input;
+}
+
+/// What «مش بتاعي» would ignore, and what was recorded from it (`capture.ignoreTarget`).
+final class NotMinePreview {
+  const NotMinePreview({
+    this.walletId,
+    this.walletName,
+    this.sourceSlug,
+    this.sender,
+    this.digits = const [],
+    this.mark,
+    this.wholeSender = false,
+    this.pastCount = 0,
+    this.moneyOut = 0,
+    this.moneyIn = 0,
+  });
+
+  factory NotMinePreview.fromJson(Map<String, Object?> json) {
+    final past = json['past'];
+    final money = past is Map<String, Object?>
+        ? past
+        : const <String, Object?>{};
+    num amount(Object? value) => switch (value) {
+      final num number => number,
+      final String text => num.tryParse(text) ?? 0,
+      _ => 0,
+    };
+    return NotMinePreview(
+      walletId: (json['walletId'] as num?)?.toInt(),
+      walletName: json['walletName'] as String?,
+      sourceSlug: json['sourceSlug'] as String?,
+      sender: json['sender'] as String?,
+      digits: [
+        for (final digits in (json['digits'] as List<Object?>? ?? const []))
+          if (digits is String && digits.isNotEmpty) digits,
+      ],
+      mark: json['mark'] as String?,
+      wholeSender: json['wholeSender'] == true,
+      pastCount: (money['count'] as num?)?.toInt() ?? 0,
+      moneyOut: amount(money['moneyOut']),
+      moneyIn: amount(money['moneyIn']),
+    );
+  }
+
+  /// The person's account for this card: removing the past removes it too.
+  final int? walletId;
+  final String? walletName;
+  final String? sourceSlug;
+  final String? sender;
+  final List<String> digits;
+  final String? mark;
+  final bool wholeSender;
+
+  /// Payments recorded from it, and the money that went out and came in with them.
+  final int pastCount;
+  final num moneyOut;
+  final num moneyIn;
+}
+
+/// What «مش بتاعي» did (`capture.ignoreAccount`).
+final class NotMineResult {
+  const NotMineResult({required this.removed, required this.walletRemoved});
+
+  factory NotMineResult.fromJson(Object? data) {
+    final json = data is Map<String, Object?>
+        ? data
+        : const <String, Object?>{};
+    return NotMineResult(
+      removed: (json['removed'] as num?)?.toInt() ?? 0,
+      walletRemoved: json['walletRemoved'] == true,
+    );
+  }
+
+  /// Payments removed with it.
+  final int removed;
+  final bool walletRemoved;
 }
 
 /// A phone registered to send the person's bank messages (`capture.devices`).
@@ -448,10 +578,37 @@ class CaptureApi {
     ];
   }
 
-  /// Ignores the messages of a card or account from now on, by its last digits.
-  Future<void> ignoreCard(String digits) => _client.mutate(
-    Procedures.capture.ignore,
-    input: {'kind': 'ignore_card', 'value': digits},
+  /// Ignores from now on the messages carrying a word or phrase, of one bank ([sourceSlug]) or any.
+  Future<void> ignorePhrase(String phrase, {String? sourceSlug}) =>
+      _client.mutate(
+        Procedures.capture.ignore,
+        input: {
+          'kind': 'ignore_phrase',
+          'value': phrase,
+          'sourceSlug': ?sourceSlug,
+        },
+      );
+
+  /// What «مش بتاعي» would ignore for [target], and what was recorded from it (decision 0084).
+  Future<NotMinePreview> ignoreTarget(NotMineTarget target) async {
+    final data = await _client.query(
+      Procedures.capture.ignoreTarget,
+      input: target.input,
+    );
+    return NotMinePreview.fromJson(
+      data is Map<String, Object?> ? data : const {},
+    );
+  }
+
+  /// Ignores [target] from now on; with [removePast], what was recorded from it and its account go too.
+  Future<NotMineResult> ignoreAccount(
+    NotMineTarget target, {
+    required bool removePast,
+  }) async => NotMineResult.fromJson(
+    await _client.mutate(
+      Procedures.capture.ignoreAccount,
+      input: {...target.input, 'removePast': removePast},
+    ),
   );
 
   Future<void> unignore(int id) =>

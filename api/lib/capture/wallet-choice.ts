@@ -59,6 +59,16 @@ export function foldSender(sender: string | null | undefined): string | null {
   return folded.length >= 2 ? folded.slice(0, 40) : null;
 }
 
+/**
+ * Who sent a message, as the key a declined account and an ignored card are kept by: the catalog source's slug, else
+ * `s:` and the folded sender id; null when neither is known.
+ */
+export function senderHead(sourceSlug: string | null | undefined, sender: string | null | undefined): string | null {
+  if (sourceSlug) return sourceSlug;
+  const folded = foldSender(sender);
+  return folded ? `s:${folded}` : null;
+}
+
 export function sameDigits(walletDigits: string | null | undefined, suffix: string | null): boolean {
   if (!walletDigits || !suffix) return false;
   const length = walletDigits.length >= 4 && suffix.length >= 4 ? 4 : 3;

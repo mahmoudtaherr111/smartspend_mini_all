@@ -181,11 +181,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureDeviceStop => 'Stop';
 
   @override
-  String get captureIgnoredTitle => 'Cards we ignore';
+  String get captureIgnoredTitle => 'Cards and messages we ignore';
 
   @override
   String get captureIgnoredBody =>
-      'These cards\' messages are never kept, like a family member\'s card or a work card.';
+      'Their messages are never recorded or kept, like a family member\'s card or a work card. Money you send to them or receive from them is still recorded.';
 
   @override
   String get captureIgnoredRemove => 'Stop ignoring';
@@ -6488,7 +6488,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletFromMessagesFix => 'Fix';
 
   @override
-  String get walletFromMessagesNotMine => 'Not mine, delete it';
+  String get walletFromMessagesNotMine => 'Not mine';
 
   @override
   String get walletMerge => 'Join it to another account';
@@ -7184,4 +7184,174 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptTotalLabel => 'Receipt total';
+
+  @override
+  String notMineTitleAccount(String name) {
+    return 'Is «$name» not yours?';
+  }
+
+  @override
+  String notMineTitleCard(String digits) {
+    return 'Is the card ending $digits not yours?';
+  }
+
+  @override
+  String notMineTitleSender(String sender) {
+    return 'Are $sender\'s messages not yours?';
+  }
+
+  @override
+  String get notMineAnyBank => 'any bank';
+
+  @override
+  String notMineWhatDigits(String bank, String digits) {
+    return 'From today, no message from $bank about the card ending $digits will be recorded or kept.';
+  }
+
+  @override
+  String notMineWhatSender(String sender) {
+    return 'From today, no message from $sender will be recorded or kept.';
+  }
+
+  @override
+  String notMineWhatMark(String bank, String mark) {
+    return 'From today, no message from $bank that says «$mark» will be recorded or kept.';
+  }
+
+  @override
+  String notMineWhatAlsoMark(String mark) {
+    return 'Nor any of its messages that says «$mark».';
+  }
+
+  @override
+  String get notMineKeepsTransfers =>
+      'Money you send to this card or receive from it is still recorded.';
+
+  @override
+  String get notMineSupplementary =>
+      'If it is a supplementary card on your account and you pay its bill, don\'t ignore it: what it spends is your money.';
+
+  @override
+  String notMinePastCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions were recorded from it.',
+      one: 'One transaction was recorded from it.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notMinePastOut(String amount) {
+    return '$amount went out with them.';
+  }
+
+  @override
+  String get notMinePastQuestion => 'What should we do with them?';
+
+  @override
+  String get notMineRemoveWithAccount => 'Delete them and the account';
+
+  @override
+  String get notMineRemove => 'Delete them';
+
+  @override
+  String get notMineKeep => 'Keep them as they are';
+
+  @override
+  String get notMineConfirm => 'Ignore it';
+
+  @override
+  String get notMineCancel => 'Back';
+
+  @override
+  String get notMineUndo =>
+      'You can bring it back from the bank messages settings. Messages ignored until then don\'t come back.';
+
+  @override
+  String get notMineDone => 'Ignored. Its messages won\'t be recorded again.';
+
+  @override
+  String notMineDoneRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ignored, and $count transactions deleted.',
+      one: 'Ignored, and one transaction deleted.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notMineLoadFailed => 'We couldn\'t load its details. Try again.';
+
+  @override
+  String get walletNotMine => 'Not mine';
+
+  @override
+  String get walletNotMineBody => 'Ignore its messages from today';
+
+  @override
+  String get transactionNotMine => 'This card isn\'t mine';
+
+  @override
+  String get transactionNotMineBody => 'Ignore its messages from today';
+
+  @override
+  String get transactionNotMyAccount => 'None of my accounts';
+
+  @override
+  String captureIgnoredSender(String sender) {
+    return 'Every message from $sender';
+  }
+
+  @override
+  String captureIgnoredPhrase(String phrase) {
+    return 'Says «$phrase»';
+  }
+
+  @override
+  String captureIgnoredHits(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ignored $count messages',
+      one: 'Ignored one message',
+    );
+    return '$_temp0 · last $when';
+  }
+
+  @override
+  String get captureIgnoredNoHits => 'No message for it yet';
+
+  @override
+  String get captureIgnoredRemoved =>
+      'Brought back. Its next messages will be recorded.';
+
+  @override
+  String get captureIgnoreCardTitle => 'Ignore a card by its digits';
+
+  @override
+  String get captureIgnoreBankLabel => 'Bank';
+
+  @override
+  String get captureIgnorePhraseTitle => 'Ignore by a word';
+
+  @override
+  String get captureIgnorePhraseBody =>
+      'For a card whose messages show no number: copy a word only its messages carry, like the card\'s name. A common word like a shop\'s name hides all your spending there.';
+
+  @override
+  String get captureIgnorePhraseLabel => 'The word as the message writes it';
+
+  @override
+  String get captureIgnorePhraseNeeded => 'Type at least 3 letters.';
+
+  @override
+  String get captureIgnorePhraseAdd => 'Ignore it';
+
+  @override
+  String get captureIgnorePhraseDone =>
+      'Ignored. Messages with this word won\'t be recorded.';
 }

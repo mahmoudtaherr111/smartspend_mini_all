@@ -716,5 +716,95 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       expect(job.notice).toBeNull();
       expect(job.noticeDeliveredAt).not.toBeNull();
     });
+
+    describe("a card that is not mine (decision 0084)", () => {
+      const wallets = () => walletRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free" } } as never);
+      const familyPurchase = "Successful purchase EGP 100 including service fee EGP 5 at ZED MARKET from card ending 1234. Available balance EGP 900.";
+      const transfer: CaptureModelReply = { ...reply, kind: "transfer", fee: null, feeIncluded: null, balance: null, party: null, partyType: null, method: "bank_transfer" };
+      const post = async (id: string, message: string) => {
+        const response = await app.request("/api/capture/v1/signals", { method: "POST", headers: { "content-type": "application/json", "x-capture-device": token },
+          body: JSON.stringify({ signals: [{ id, channel: "notification", app: "com.cibeg.ddc1.digitalbanking.live", text: message, postedAt: new Date().toISOString() }] }) });
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+
+      it("drops the card's own messages before keeping anything, counts them, and keeps money the person sends to it", async () => {
+        const [mine] = await db.insert(userWallets).values({ ...owner, name: "Synthetic own account", provider: "bank", lastFourDigits: "5678", captureSourceSlug: "cib" });
+        expect(await caller.ignoreAccount({ digits: "1234", sourceSlug: "cib", removePast: false })).toMatchObject({ added: 1, removed: 0 });
+        expect(await post("synthetic-notmine-01", familyPurchase)).toMatchObject({ results: [{ result: "ignored", reason: "user_ignored" }] });
+        expect(await db.select().from(captureSignals).where(own(captureSignals))).toHaveLength(0);
+        expect(await db.select().from(captureAiJobs).where(own(captureAiJobs))).toHaveLength(0);
+
+        fake.reply = { ...transfer };
+        await send("synthetic-notmine-02", "Successful transfer. Sent EGP 100 from account ending 5678 to card ending 1234.");
+        const rows = await db.select().from(expenses).where(own(expenses));
+        expect(rows).toHaveLength(1);
+        expect(rows[0].walletId).toBe(mine.insertId);
+
+        const [rule] = await caller.ignored();
+        expect(rule).toMatchObject({ kind: "ignore_card", value: "1234", sourceSlug: "cib", wholeSender: false, hits: 1 });
+        expect(rule.lastHitAt).not.toBeNull();
+      });
+
+      it("drops after the reading a movement of the ignored card that names another account", async () => {
+        await caller.ignoreAccount({ digits: "1234", sourceSlug: "cib", removePast: false });
+        fake.reply = { ...transfer };
+        await send("synthetic-notmine-03", "Successful transfer. Sent EGP 100 from card ending 1234 to account ending 9999.");
+        expect(await db.select().from(expenses).where(own(expenses))).toHaveLength(0);
+        expect(await db.select().from(captureSignals).where(own(captureSignals))).toHaveLength(0);
+        const [job] = await db.select().from(captureAiJobs).where(own(captureAiJobs));
+        expect(job).toMatchObject({ status: "done", outcome: "user_ignored", eventId: null });
+        expect((await caller.ignored())[0].hits).toBe(1);
+      });
+
+      it("removes what an account made from messages recorded, and the account, when the person asks", async () => {
+        await send("synthetic-notmine-04", familyPurchase);
+        const [account] = await db.select().from(userWallets).where(own(userWallets));
+        expect(account).toMatchObject({ lastFourDigits: "1234", captureSourceSlug: "cib" });
+        const preview = await caller.ignoreTarget({ walletId: account.id });
+        expect(preview).toMatchObject({ walletId: account.id, sourceSlug: "cib", digits: ["1234"], wholeSender: false, past: { count: 1, moneyOut: "100.00" } });
+
+        expect(await caller.ignoreAccount({ walletId: account.id, removePast: true })).toMatchObject({ added: 1, removed: 1, walletRemoved: true });
+        expect(await db.select().from(expenses).where(own(expenses))).toHaveLength(0);
+        expect(await db.select().from(userWallets).where(own(userWallets))).toHaveLength(0);
+        expect((await db.select().from(captureEvents).where(own(captureEvents)))[0].status).toBe("deleted");
+        expect(await getFinanceSummary(owner)).toMatchObject({ totalExpense: 0 });
+        // Nothing of the card comes back, not even its account.
+        expect(await post("synthetic-notmine-05", familyPurchase)).toMatchObject({ results: [{ result: "ignored", reason: "user_ignored" }] });
+        expect(await db.select().from(userWallets).where(own(userWallets))).toHaveLength(0);
+      });
+
+      it("keeps the past when the person says so, from a transaction, and marks the account looked at", async () => {
+        await send("synthetic-notmine-06", familyPurchase);
+        const [row] = await db.select().from(expenses).where(and(own(expenses), eq(expenses.amount, "95.00")));
+        expect(await caller.ignoreAccount({ expenseId: row.id, removePast: false })).toMatchObject({ added: 1, removed: 0, walletRemoved: false });
+        expect(await db.select().from(expenses).where(own(expenses))).toHaveLength(2);
+        const [account] = await wallets().getWallets();
+        expect(account).toMatchObject({ fromMessages: "seen" });
+      });
+
+      it("refuses digits another of the person's accounts holds, and a whole sender they have an account at", async () => {
+        const [card] = await db.insert(userWallets).values({ ...owner, name: "Synthetic own card", provider: "bank", lastFourDigits: "1234", captureSourceSlug: "cib" });
+        await db.insert(userWallets).values({ ...owner, name: "Synthetic copy", provider: "bank", lastFourDigits: "1234", captureSourceSlug: "cib" });
+        const [noDigits] = await db.insert(userWallets).values({ ...owner, name: "Synthetic CIB", provider: "bank", captureSourceSlug: "cib" });
+        await expect(caller.ignoreTarget({ walletId: noDigits.insertId })).rejects.toThrow(/نفس الراسل/);
+        await expect(caller.ignoreTarget({ walletId: card.insertId })).rejects.toThrow(/حساب تاني/);
+        await expect(caller.ignoreAccount({ digits: "1234", sourceSlug: "cib", removePast: false })).rejects.toThrow(/أكتر من حساب/);
+        // Another bank's card with the same digits is another card.
+        expect(await caller.ignoreTarget({ digits: "1234", sourceSlug: "nbe" })).toMatchObject({ walletId: null, sourceSlug: "nbe", digits: ["1234"] });
+        expect(await caller.ignored()).toHaveLength(0);
+      });
+
+      it("ignores a phrase of one bank only, and refuses a bank the catalog does not list", async () => {
+        await caller.ignore({ kind: "ignore_phrase", value: "ZED MARKET", sourceSlug: "nbe" });
+        await send("synthetic-notmine-07", familyPurchase);
+        expect(await db.select().from(expenses).where(own(expenses))).toHaveLength(2);
+        await caller.ignore({ kind: "ignore_phrase", value: "ZED MARKET", sourceSlug: "cib" });
+        expect(await post("synthetic-notmine-08", familyPurchase.replace("EGP 100", "EGP 200"))).toMatchObject({ results: [{ result: "ignored", reason: "user_ignored" }] });
+        await expect(caller.ignore({ kind: "ignore_phrase", value: "ZED", sourceSlug: "unknown-bank" })).rejects.toThrow(/القايمة/);
+        const listed = await caller.ignored();
+        expect(listed.map((rule) => [rule.value, rule.sourceSlug])).toEqual([["zed market", "nbe"], ["zed market", "cib"]]);
+      });
+    });
   },
 );

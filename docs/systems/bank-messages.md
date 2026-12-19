@@ -18,6 +18,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
 | Ready-made iPhone shortcuts | `api/lib/capture/ios-shortcuts.ts` (`capture.iosShortcuts`, setting `capture_ios_shortcuts`, default links in `contracts/capture.ts`), the console's «اختصارات الآيفون الجاهزة» (`admin/src/pages/bank/CaptureSettings.tsx`), `mobile/app/lib/src/features/capture/ios_setup_screen.dart` with `ios_setup_pictures.dart` and `ios_ui_labels.dart`, the More tab's `mobile/app/lib/src/features/more/ios_bank_entry.dart` | One shortcut per word a bank writes; each passes the message, its sender, its word and its version. The person sets them up one step at a time ([decision 0061](../decisions/0061-ready-made-iphone-shortcuts.md), [decision 0069](../decisions/0069-accounts-from-messages.md)) |
 | Accounts from messages | `api/lib/capture/accounts-from-messages.ts` (`createAccountFromMessage`, `cardKindOf`, `messageKeyOf`), `api/lib/capture/wallet-links.ts`, `api/lib/capture/atm-cash.ts`, `wallet.reviewWallet`, `wallet.mergeWallet`, `wallet.seenDigits`, the console's «مرسلين جداد» (`captureAdmin.unknownSenders`) | A completed movement that fits no account makes one, keyed by its catalog source or its sender id; extra digits, a credit card's limit and position, and whether withdrawals raise cash ([decision 0069](../decisions/0069-accounts-from-messages.md)). The console lists unknown senders at least two people got |
+| Cards that are not the person's | `api/lib/capture/markers.ts` (`ignoredAtIntake`, `ignoredCardOf`, `noteIgnoreHit`, `addCaptureMarker`), `api/lib/capture/account-removal.ts` (`ignorePreview`, `ignoreAccount`, `deleteWalletInTx`), `capture.ignored`, `capture.ignore`, `capture.ignoreTarget`, `capture.ignoreAccount`, `capture.unignore`, the app's `mobile/app/lib/src/features/capture/not_mine_sheet.dart` | A card, a whole sender or a phrase the person says is not theirs, named by who sends it: dropped before anything is kept, or after the reading when the money moved on that card; «مش بتاعي» on an account, a transaction and the settings asks once whether to remove what was recorded from it ([decision 0084](../decisions/0084-cards-that-are-not-mine.md)) |
 | Intake routes | `api/capture-v1-routes.ts` (`/api/capture/v1/signals`, `/config`, `/notices`, `/notices/ack`, `/actions`, `/heartbeat`), shapes in `contracts/capture-intake.ts` | What phones call with a device token |
 | Intake | `api/lib/capture/intake.ts` (`admitSignal`, `ingestSignals`, `placeSignal`, `mayRecordAlone`, `suggestLedgerEntry`, `answerEvent`) | Who is admitted, the sealed signal and its job, placing a reading, where it is filed, and the user's answers |
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
@@ -28,7 +29,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
 | Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on: a notification only; the app no longer asks it on screen and keeps the procedures for earlier builds |
 | Memory | `api/lib/capture/memory.ts` | Where the user files a merchant or person, used before the model's category |
-| Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, the wallets offered for cards seen and for sources whose messages carry no digits (an accepted one names its source), deleting the user's data, who capture is open to |
+| Devices, consent, care | `api/lib/capture/devices.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/care.ts`, `api/lib/capture/access.ts` | Device tokens, what the user agreed to, phone health, the wallets offered for cards seen and for sources whose messages carry no digits (an accepted one names its source; never a card or sender the person ignores), deleting the user's data, who capture is open to |
 | Admin | `api/capture-admin-router.ts`, `api/lib/capture/operations.ts`, the console's رسايل البنوك section and `admin/src/pages/bank/CaptureSettings.tsx` | The catalog, the numbers, the breaker, the bulk undo, the switches |
 | The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart`, the purpose section of `mobile/app/lib/src/features/ledger/transaction_detail_screen.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user; the latest bank payments (`capture_overview_card.dart`), each opening its transaction, a payment saved without a known purpose marked «حدد التصنيف» and filed from the transaction with the purpose picker. Nothing opens on its own |
 | Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker and the stalled model queue tell the admins in the app, once an hour |
@@ -63,7 +64,11 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 3. **Privacy** (`prepareCaptureText`). Phones, cards, accounts, references, codes, e-mails, IBANs and any leftover
    run of ten digits become numbered markers (`[PHONE_1]`); the values stay on the server, sealed to the signal
    (`sealCaptureText`). Names of shops and people are not masked: the model needs them to tell a shop from a person.
-   A one-time code (`looksLikeOneTimeCode`) is ignored and nothing of it is stored.
+   A one-time code (`looksLikeOneTimeCode`) is ignored and nothing of it is stored. Then the person's ignore rules
+   (`ignoredAtIntake`, decision 0084): every message of an ignored sender, a message carrying an ignored phrase of its
+   sender or of any bank, or one whose card and account numbers are all ignored cards of its sender is answered
+   `ignored` (`user_ignored`), counted on its rule (`hits`, `last_hit_at`) and not kept. A message that also names a
+   card of the person's (money sent to or received from an ignored card) goes on to the reading.
 4. **Keeping.** A signal is kept once per phone id (a retry with other text is refused), redacted, with one
    `capture_ai_jobs` row. Two runs of the iPhone's automations on one SMS (channel `shortcut`, the same words from
    the same phone within two minutes) keep only the first: the second is answered with what became of the first,
@@ -78,7 +83,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the
    attempt its claim counted, so only real tries count toward giving up (`attemptsAfterDefer`). When the person opens
    their list of messages (`capture.activity`) or a phone fetches notices, their jobs waiting for a later time are
-   brought forward, at most once a minute (`nudgeCaptureJobs`).
+   brought forward, at most once a minute (`nudgeCaptureJobs`). Before placing, the worker compares the card or account
+   the money moved on (the paying side for money out, the receiving side for money in) with the ignored cards of that
+   sender (`ignoredCardOf`): an ignored one deletes the signal, ends the job `user_ignored` and records nothing.
 6. **Placing** (`placeSignal`). The reading is matched with the user's recent events; a new payment counts against
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
    duplicate, a source the admin paused, a foreign charge without its pound value or a transfer without a direction
@@ -236,7 +243,9 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 - `capture_events` (one payment and the keys signals are matched on): `0032_capture_events.sql`,
   `0033_capture_signals_drop_review.sql`, `0037_capture_events_source.sql`.
 - `capture_usage` (the month's count, the held ones, the day's signals and questions): `0034_capture_usage.sql`,
-  `0038_capture_markers.sql` (with `capture_markers`, the cards and phrases a user ignores).
+  `0038_capture_markers.sql` (with `capture_markers`, the cards, senders and phrases a user ignores, each value
+  `<sender>|<digits or phrase>` with `*` for any bank, and since `0063_tranquil_ravenous.sql` the `hits` and
+  `last_hit_at` each rule counts; a value without `|` was kept before decision 0084 and means any bank).
 - `capture_memory` and `capture_user_pairs`: `0035_capture_memory.sql`. Pairs are no longer written: everything
   complete is recorded on its own.
 - `capture_ai_jobs` (one row per signal: status, attempts, lease, outcome, the event and the notice), kept 7 days, a
@@ -250,6 +259,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 | --- | --- | --- |
 | What the phone sends | `CAPTURE_KEYWORDS` in `api/lib/capture/intake.ts`, `CaptureGate.DEFAULT_KEYWORDS`, `contracts/capture-fixtures/phone-gate.json` (all three equal) | `api/lib/capture/phone-gate-fixtures.test.ts`, `CaptureGateTest` |
 | Who is admitted, and what is kept | `admitSignal`, `ingestSignals` in `api/lib/capture/intake.ts`; `api/lib/capture/privacy.ts` | `api/lib/capture/intake.test.ts`, `api/lib/capture/privacy.test.ts`, `tests/capture-intake.test.ts` |
+| What a person ignores, and «مش بتاعي» | `api/lib/capture/markers.ts`, `api/lib/capture/account-removal.ts`, `not_mine_sheet.dart` and `capture_settings_screen.dart` in the app | `api/lib/capture/markers.test.ts`, `tests/capture-automatic.test.ts` (a card that is not mine), `mobile/app/test/capture_test.dart`, `mobile/app/test/wallets_screen_test.dart` |
 | What the model is asked and accepted back | `api/lib/capture/model-contract.ts`; change `CAPTURE_PROMPT_VERSION` with the prompt | `api/lib/capture/model-contract.test.ts`, then `npm run bench:capture` on the frozen set and real messages |
 | Which models read, and the costs | the AI providers screen, purpose `sms`; `api/lib/capture/model-reader.ts` | `api/lib/capture/model-reader.test.ts` |
 | Retries, placing, notices | `api/lib/capture/ai-queue.ts` | `tests/capture-intake.test.ts`, `tests/capture-automatic.test.ts` |
@@ -277,6 +287,9 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
 `api/lib/capture/model-reader.test.ts` checks the transport against a fake provider (the labelled message, the
 reservation and the bill, the next route on a bad reply or an outage, the server key without an admin route).
 `api/lib/capture/privacy.test.ts` checks what is hidden, what is kept and the one-time-code drop.
+`api/lib/capture/markers.test.ts` checks the ignore rules on invented messages: a card's own message dropped, money
+sent to or received from it kept, the person's card of another bank or other digits kept, a rule from before 0084, a
+whole sender and a phrase of one bank.
 `api/lib/capture/events.test.ts` checks every merge rule. `tests/capture-intake.test.ts` and
 `tests/capture-automatic.test.ts` (`npm run test:db`) run the routes, the worker and the ledger on MySQL with a stub
 model: any bank recorded on its own, a code stored nowhere, an outage then recording, the SMS and the app's
@@ -309,6 +322,13 @@ Checked against the code; each one names where it lives.
    (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
 10. **Debt.** Two cards of one bank whose messages carry no digits and no mark ask on every message: the answer
     teaches nothing new. The form asks for a word in that case only when the person opens it.
+11. **Gap.** A move the person once paired with a card as their own (`own_transfer`) stays an own move after that
+    card is ignored with its past: `deleteWalletInTx` removes only the link, so the money is still left out of the
+    totals.
+12. **Debt.** An iPhone whose two shortcuts both catch one ignored SMS counts it twice in `hits`, and a message dropped
+    after the reading is read again when the phone sends it again: nothing of it was kept to say it was seen.
+13. **Gap.** A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the
+    account removes that account's rows instead.
 
 ## Related systems
 - [Money](money.md): the ledger, wallets and the totals that leave own moves out.

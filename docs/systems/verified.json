@@ -190,17 +190,18 @@
         "api/boot.ts#job:cashflow-cutover-at-boot": "99f3f9121b27",
         "api/boot.ts#job:seed-capture-catalog": "06e7522b7072",
         "api/capture-admin-router.ts": "83f27b7890f8",
-        "api/capture-router.ts": "2af33b65a893",
+        "api/capture-router.ts": "946cff524c0a",
         "api/capture-v1-routes.ts": "85bae58cd5d5",
         "api/jobs/cashflow-cutover-job.ts": "7f6adefe9122",
         "api/lib/capture/access.ts": "23da3d33aebd",
-        "api/lib/capture/accounts-from-messages.ts": "df36fe6bed07",
-        "api/lib/capture/activity.ts": "d9590b816eb3",
+        "api/lib/capture/account-removal.ts": "410b95ae6aea",
+        "api/lib/capture/accounts-from-messages.ts": "672fc2f9b8ac",
+        "api/lib/capture/activity.ts": "fb52ab557457",
         "api/lib/capture/admission.ts": "743a668dd677",
-        "api/lib/capture/ai-queue.ts": "4383bd39c22b",
+        "api/lib/capture/ai-queue.ts": "0d8b8325a31f",
         "api/lib/capture/atm-cash.ts": "82133c927e5a",
         "api/lib/capture/brand-logos.ts": "51ecaf1a8d96",
-        "api/lib/capture/care.ts": "8f1ea50119d2",
+        "api/lib/capture/care.ts": "32bb10fbced7",
         "api/lib/capture/catalog.ts": "aad25dba1a88",
         "api/lib/capture/consent.ts": "208ada0119ba",
         "api/lib/capture/devices.ts": "c9f61d8bb373",
@@ -208,9 +209,9 @@
         "api/lib/capture/fees.ts": "95c528f3cb4f",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "ef2628c28cb9",
+        "api/lib/capture/intake.ts": "d1ed1a4e3fc0",
         "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
-        "api/lib/capture/markers.ts": "3daacb3183ba",
+        "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "278f827d0973",
         "api/lib/capture/model-reader.ts": "1180d7f8bfc9",
@@ -225,14 +226,14 @@
         "api/lib/capture/seed-subscriptions.ts": "9d02d53d9ac8",
         "api/lib/capture/simulator.ts": "5fbcb8ab5681",
         "api/lib/capture/vault.ts": "fae7d2695222",
-        "api/lib/capture/wallet-choice.ts": "753222d385fb",
+        "api/lib/capture/wallet-choice.ts": "c8a15273632d",
         "api/lib/capture/wallet-links.ts": "6ccffb1b7fbf",
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-15 34c38c51",
-      "arabic": "7d8ec7f43c5b",
-      "arabicChecked": "2026-12-15 34c38c51"
+      "checked": "2026-12-19 9445b78c",
+      "arabic": "a04a1f433fea",
+      "arabicChecked": "2026-12-19 9445b78c"
     },
     "billing": {
       "files": {
@@ -456,7 +457,7 @@
         "api/services/ledger-writer.ts": "3b664bcbb7fd",
         "api/services/wallet-balance-now.ts": "02028c84c347",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
-        "api/wallet-router.ts": "7a6e913a9073",
+        "api/wallet-router.ts": "c2fd71cd8ec6",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
         "src/components/dashboard/BehaviorInsights.tsx": "47729e6b7532",
         "src/components/dashboard/ExpenseChart.tsx": "460702c8e92d",
@@ -481,9 +482,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-17 1fe4b942",
-      "arabic": "d7ca1b8e0b6b",
-      "arabicChecked": "2026-12-17 88bedeef"
+      "checked": "2026-12-19 9445b78c",
+      "arabic": "952fc0afe0dc",
+      "arabicChecked": "2026-12-19 9445b78c"
     },
     "notifications": {
       "files": {
@@ -573,13 +574,13 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "0db10fa91f5e",
         "db/relations.ts": "2a7db795fb52",
-        "db/schema.ts": "0d4602181a95",
+        "db/schema.ts": "433c229ffda6",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "ddab81d01c72"
       },
-      "checked": "2026-12-17 fed8e84c",
-      "arabic": "22c1977a5997",
-      "arabicChecked": "2026-12-17 fed8e84c"
+      "checked": "2026-12-19 9445b78c",
+      "arabic": "413f2d8c87a9",
+      "arabicChecked": "2026-12-19 9445b78c"
     },
     "voice-calls": {
       "files": {

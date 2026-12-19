@@ -135,7 +135,11 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 ## Wallets
 `wallet.getWallets`, `wallet.createWallet` (name, provider, last four digits, balance: an amount, Arabic digits and
 thousands separators read, anything else refused by `walletBalanceSchema`), `wallet.updateWallet` and
-`wallet.deleteWallet`, which detaches the wallet from the user's items in the same transaction.
+`wallet.deleteWallet`, which detaches the wallet from the user's items in the same transaction
+(`deleteWalletInTx` in `api/lib/capture/account-removal.ts`: its capture links, its place as the other side of moves,
+and the wallet its rows name; an account made from messages is never made again). «مش بتاعي» on a wallet's page is not
+a delete: it ignores the card's messages from then on, and removes its rows and the wallet only when the person asks
+([bank messages](bank-messages.md), decision 0084).
 `wallet.getWalletTransactions` pages through the items of one wallet. `wallet.getWalletMonth` sums a wallet's money in
 and out over one Cairo month (from payday when the caller passes a salary day): income and refunds are money in,
 spending and outgoing transfers are money out, incoming transfers are money in, and items waiting for confirmation are left out. The web card and the

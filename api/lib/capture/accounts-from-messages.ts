@@ -16,7 +16,7 @@ import { asciiDigits } from "../anonymizer";
 import { normalizeArabic } from "../unified-normalizer";
 import type { CaptureCatalog, CaptureSource } from "./catalog";
 import type { CaptureOwner } from "./devices";
-import { foldSender, type WalletForChoice } from "./wallet-choice";
+import { foldSender, senderHead, type WalletForChoice } from "./wallet-choice";
 import { setCreditPosition, setWalletAuto, setWalletSender } from "./wallet-links";
 
 export type CardKind = "credit" | "debit" | "prepaid";
@@ -65,7 +65,7 @@ export function messageKeyOf(catalog: CaptureCatalog, sourceSlug: string | null,
 
 /** The key a declined account is remembered by: `<source or s:sender>:<digits or nothing>`. */
 export function declineKeyOf(key: Pick<MessageKey, "sourceSlug" | "sender">, digits: string | null): string | null {
-  const head = key.sourceSlug ?? (key.sender ? `s:${foldSender(key.sender)}` : null);
+  const head = senderHead(key.sourceSlug, key.sender);
   return head ? `${head}:${digits ? digits.slice(-3) : ""}`.slice(0, 120) : null;
 }
 

@@ -180,11 +180,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get captureDeviceStop => 'وقّف';
 
   @override
-  String get captureIgnoredTitle => 'كروت بنتجاهلها';
+  String get captureIgnoredTitle => 'كروت ورسايل بنتجاهلها';
 
   @override
   String get captureIgnoredBody =>
-      'رسايل الكروت دي مابتتحفظش خالص، زي كارت حد من أهلك أو كارت الشغل.';
+      'رسايلها مابتتسجلش ولا بتتحفظ، زي كارت حد من أهلك أو كارت الشغل. الفلوس اللي بتبعتها ليها أو بتستلمها منها بتفضل تتسجل.';
 
   @override
   String get captureIgnoredRemove => 'بطّل تتجاهله';
@@ -6430,7 +6430,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get walletFromMessagesFix => 'صحّح';
 
   @override
-  String get walletFromMessagesNotMine => 'مش حسابي، امسحه';
+  String get walletFromMessagesNotMine => 'مش حسابي';
 
   @override
   String get walletMerge => 'ضمّه لحساب تاني';
@@ -7122,4 +7122,179 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get receiptTotalLabel => 'إجمالي الفاتورة';
+
+  @override
+  String notMineTitleAccount(String name) {
+    return '«$name» مش بتاعك؟';
+  }
+
+  @override
+  String notMineTitleCard(String digits) {
+    return 'كارت آخره $digits مش بتاعك؟';
+  }
+
+  @override
+  String notMineTitleSender(String sender) {
+    return 'رسايل $sender مش بتاعتك؟';
+  }
+
+  @override
+  String get notMineAnyBank => 'أي بنك';
+
+  @override
+  String notMineWhatDigits(String bank, String digits) {
+    return 'من النهارده، أي رسالة من $bank عن كارت آخره $digits مش هتتسجل ولا هتتحفظ.';
+  }
+
+  @override
+  String notMineWhatSender(String sender) {
+    return 'من النهارده، أي رسالة جاية من $sender مش هتتسجل ولا هتتحفظ.';
+  }
+
+  @override
+  String notMineWhatMark(String bank, String mark) {
+    return 'من النهارده، أي رسالة من $bank فيها «$mark» مش هتتسجل ولا هتتحفظ.';
+  }
+
+  @override
+  String notMineWhatAlsoMark(String mark) {
+    return 'وكمان أي رسالة منه فيها «$mark».';
+  }
+
+  @override
+  String get notMineKeepsTransfers =>
+      'الفلوس اللي بتبعتها للكارت ده أو بتستلمها منه هتفضل تتسجل عندك.';
+
+  @override
+  String get notMineSupplementary =>
+      'لو ده كارت إضافي على حسابك وانت اللي بتدفع فاتورته، متتجاهلوش: مصاريفه من فلوسك.';
+
+  @override
+  String notMinePastCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتسجلت منه $count عملية قبل كده.',
+      few: 'اتسجلت منه $count عمليات قبل كده.',
+      two: 'اتسجلت منه عمليتين قبل كده.',
+      one: 'اتسجلت منه عملية واحدة قبل كده.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notMinePastOut(String amount) {
+    return 'خرج فيها $amount.';
+  }
+
+  @override
+  String get notMinePastQuestion => 'نعمل فيها إيه؟';
+
+  @override
+  String get notMineRemoveWithAccount => 'امسحها هي والحساب';
+
+  @override
+  String get notMineRemove => 'امسحها';
+
+  @override
+  String get notMineKeep => 'سيبها زي ما هي';
+
+  @override
+  String get notMineConfirm => 'اتجاهله';
+
+  @override
+  String get notMineCancel => 'رجوع';
+
+  @override
+  String get notMineUndo =>
+      'تقدر ترجّعه من إعدادات رسايل البنك. الرسايل اللي هتتجاهل لحد ساعتها مش هترجع.';
+
+  @override
+  String get notMineDone => 'اتجاهلناه. رسايله مش هتتسجل تاني.';
+
+  @override
+  String notMineDoneRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتجاهلناه ومسحنا $count عملية.',
+      few: 'اتجاهلناه ومسحنا $count عمليات.',
+      two: 'اتجاهلناه ومسحنا عمليتين.',
+      one: 'اتجاهلناه ومسحنا عملية واحدة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notMineLoadFailed => 'ماقدرناش نجيب تفاصيله. جرّب تاني.';
+
+  @override
+  String get walletNotMine => 'مش بتاعي';
+
+  @override
+  String get walletNotMineBody => 'اتجاهل رسايله من النهارده';
+
+  @override
+  String get transactionNotMine => 'الكارت ده مش بتاعي';
+
+  @override
+  String get transactionNotMineBody => 'اتجاهل رسايله من النهارده';
+
+  @override
+  String get transactionNotMyAccount => 'مش من حساباتي';
+
+  @override
+  String captureIgnoredSender(String sender) {
+    return 'كل رسايل $sender';
+  }
+
+  @override
+  String captureIgnoredPhrase(String phrase) {
+    return 'فيها «$phrase»';
+  }
+
+  @override
+  String captureIgnoredHits(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتجاهلت $count رسالة',
+      few: 'اتجاهلت $count رسايل',
+      two: 'اتجاهلت رسالتين',
+      one: 'اتجاهلت رسالة واحدة',
+    );
+    return '$_temp0 · آخرها $when';
+  }
+
+  @override
+  String get captureIgnoredNoHits => 'لسه ماجاتش رسالة ليه';
+
+  @override
+  String get captureIgnoredRemoved => 'رجّعناه. رسايله الجاية هتتسجل.';
+
+  @override
+  String get captureIgnoreCardTitle => 'اتجاهل كارت بأرقامه';
+
+  @override
+  String get captureIgnoreBankLabel => 'البنك';
+
+  @override
+  String get captureIgnorePhraseTitle => 'اتجاهل بكلمة';
+
+  @override
+  String get captureIgnorePhraseBody =>
+      'لكارت رسايله مفيهاش رقم: انسخ كلمة بتيجي في رسايله هو بس، زي اسم الكارت. كلمة عامة زي اسم محل هتخفي كل مصاريفك عنده.';
+
+  @override
+  String get captureIgnorePhraseLabel => 'الكلمة زي ما هي في الرسالة';
+
+  @override
+  String get captureIgnorePhraseNeeded => 'اكتب 3 حروف على الأقل.';
+
+  @override
+  String get captureIgnorePhraseAdd => 'تجاهلها';
+
+  @override
+  String get captureIgnorePhraseDone =>
+      'اتجاهلناها. أي رسالة فيها الكلمة دي مش هتتسجل.';
 }

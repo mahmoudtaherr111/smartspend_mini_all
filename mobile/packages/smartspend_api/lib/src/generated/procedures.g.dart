@@ -131,6 +131,8 @@ final class CaptureProcedures {
   ApiMutation get deleteMyData => const ApiMutation('capture.deleteMyData', builder: 'authedProcedure');
   ApiQuery get devices => const ApiQuery('capture.devices', builder: 'authedProcedure');
   ApiMutation get ignore => const ApiMutation('capture.ignore', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get ignoreAccount => const ApiMutation('capture.ignoreAccount', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get ignoreTarget => const ApiQuery('capture.ignoreTarget', builder: 'authedProcedure', hasInput: true);
   ApiQuery get ignored => const ApiQuery('capture.ignored', builder: 'authedProcedure');
   ApiQuery get iosShortcuts => const ApiQuery('capture.iosShortcuts', builder: 'authedProcedure');
   ApiMutation get nextQuestion => const ApiMutation('capture.nextQuestion', builder: 'authedProcedure');
