@@ -15,7 +15,9 @@ import {
   type ThinkingLevel,
   type VoiceEntitlementUser,
 } from "../../entitlements/voice";
-import { resolveVoice } from "../brain/voices";
+import { voiceGender } from "../brain/voices";
+import { pickPersona, savedPersona } from "../../personas/choice";
+import { personaForVoiceGender, type PersonaId } from "../../personas";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { admissionLimits, admitCall, releaseCall } from "./admission";
 import { closeAbandonedCalls } from "./persistence";
@@ -29,6 +31,9 @@ export interface TicketPayload {
   role: string;
   model: string;
   voiceName: string;
+  /** The assistant on the call (decision 0085); missing on tickets written before it. */
+  persona?: PersonaId;
+  laughter?: boolean;
   thinkingLevel: ThinkingLevel;
   languageCode?: string;
   vocabulary?: string[];
@@ -50,6 +55,7 @@ export type StartCallResult =
       maxSeconds: number;
       remainingSeconds: number;
       voice: string;
+      persona: PersonaId;
     };
 
 const BLOCKED_MESSAGES: Record<string, string> = {
@@ -69,7 +75,7 @@ const BLOCKED_MESSAGES: Record<string, string> = {
 
 export async function startVoiceCall(
   user: VoiceEntitlementUser,
-  input: { voice?: string; client: VoiceClientPlatform },
+  input: { persona?: PersonaId; voice?: string; client: VoiceClientPlatform },
 ): Promise<StartCallResult> {
   const entitlements = await getVoiceEntitlements(user);
   const reason = entitlements.blockedReason;
@@ -82,7 +88,11 @@ export async function startVoiceCall(
   await closeAbandonedCalls({ userId: user.id, userType: user.type });
 
   const callId = `vc_${randomUUID().replace(/-/g, "")}`;
-  const voiceName = resolveVoice(input.voice, entitlements.voices);
+  // The assistant asked for, else the user's own, else the first the admin has on; an app build that still sends a
+  // voice gets the assistant of that voice's gender.
+  const requested = input.persona ?? (input.voice ? personaForVoiceGender(voiceGender(input.voice)) : null);
+  const persona = pickPersona(requested, await savedPersona(user.id, user.type), entitlements.personas);
+  const voiceName = entitlements.personas.voices[persona];
   const model = mapModelName(entitlements.model);
   // A seat in the model's shared pool before anything is written: a full pool or a quota pause is said now, not after
   // the app has connected. The call renews the seat while it lives and gives it back when it ends.
@@ -123,6 +133,7 @@ export async function startVoiceCall(
       engine: "gemini_live",
       model,
       voice: voiceName,
+      persona,
       client: input.client,
       month: entitlements.month,
       maxSeconds: entitlements.allowedCallSeconds,
@@ -141,6 +152,8 @@ export async function startVoiceCall(
     role: String(user.role ?? "user"),
     model,
     voiceName,
+    persona,
+    laughter: entitlements.personas.laughter,
     thinkingLevel: entitlements.thinkingLevel,
     languageCode: entitlements.languageCode,
     vocabulary: entitlements.vocabulary,
@@ -168,5 +181,6 @@ export async function startVoiceCall(
     maxSeconds: entitlements.allowedCallSeconds,
     remainingSeconds: entitlements.remainingSecondsThisMonth,
     voice: voiceName,
+    persona,
   };
 }

@@ -15,7 +15,7 @@ import { str, type ToolContext, type VoiceTool } from "./types";
 const readOnlyMemory: VoiceTool = {
   declaration: {
     name: "memory",
-    description: "Search what the user told Smart before (their plans, preferences, agreements) or list what is known.",
+    description: "Search what the user told you before (their plans, preferences, agreements) or list what is known.",
     parameters: {
       type: "object",
       properties: {

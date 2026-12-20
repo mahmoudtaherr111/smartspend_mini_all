@@ -7,6 +7,7 @@ import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../assistant/assistant_providers.dart';
 import 'voice_call_cards.dart';
 import 'voice_call_controller.dart';
 import 'voice_call_state.dart';
@@ -52,22 +53,45 @@ String waitText(AppLocalizations l10n, VoiceWaitDetail? detail) =>
       _ => l10n.callStatusThinking,
     };
 
-String callStatusText(AppLocalizations l10n, VoiceCallState call) =>
-    switch (call.status) {
-      VoiceCallStatus.idle ||
-      VoiceCallStatus.connecting => l10n.callStatusConnecting,
-      VoiceCallStatus.listening =>
-        !call.micAvailable
-            ? l10n.callStatusListeningText
-            : call.userSpeaking
-            ? l10n.callStatusUserSpeaking
-            : l10n.callStatusListening,
-      VoiceCallStatus.thinking => waitText(l10n, call.waitDetail),
-      VoiceCallStatus.speaking => l10n.callStatusSpeaking,
-      VoiceCallStatus.awaitingConfirmation => l10n.callStatusAwaiting,
-      VoiceCallStatus.reconnecting => l10n.callStatusReconnecting,
-      VoiceCallStatus.ended => l10n.aiCallEnded,
-    };
+/// The assistant on the call (decision 0085), for the words that name it: its name in the interface language and
+/// whether its verbs are feminine («لوجي بتتكلم») or masculine («حازم بيتكلم»).
+({String name, bool female}) callAssistant(
+  BuildContext context,
+  WidgetRef ref,
+) {
+  final arabic = Localizations.localeOf(context).languageCode == 'ar';
+  final persona = ref.watch(assistantChoiceProvider).value?.currentPersona;
+  return (
+    name:
+        persona?.name(arabic: arabic) ??
+        AppLocalizations.of(context).assistantDefaultName,
+    female: persona?.isFemale ?? true,
+  );
+}
+
+String callStatusText(
+  AppLocalizations l10n,
+  VoiceCallState call, {
+  String name = '',
+  bool female = true,
+}) => switch (call.status) {
+  VoiceCallStatus.idle ||
+  VoiceCallStatus.connecting => l10n.callStatusConnecting,
+  VoiceCallStatus.listening =>
+    !call.micAvailable
+        ? l10n.callStatusListeningText
+        : call.userSpeaking
+        ? l10n.callStatusUserSpeaking
+        : l10n.callStatusListening,
+  VoiceCallStatus.thinking => waitText(l10n, call.waitDetail),
+  VoiceCallStatus.speaking =>
+    female
+        ? l10n.callStatusSpeakingFemale(name)
+        : l10n.callStatusSpeaking(name),
+  VoiceCallStatus.awaitingConfirmation => l10n.callStatusAwaiting,
+  VoiceCallStatus.reconnecting => l10n.callStatusReconnecting,
+  VoiceCallStatus.ended => l10n.aiCallEnded,
+};
 
 CallOrbMood callOrbMood(VoiceCallState call) {
   if (call.userSpeaking && call.isLive) return CallOrbMood.userSpeaking;
@@ -345,7 +369,13 @@ class _LiveView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final status = callStatusText(l10n, call);
+    final assistant = callAssistant(context, ref);
+    final status = callStatusText(
+      l10n,
+      call,
+      name: assistant.name,
+      female: assistant.female,
+    );
     final compact =
         MediaQuery.sizeOf(context).height < 640 || call.cards.isNotEmpty;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -506,7 +536,9 @@ class _LiveView extends ConsumerWidget {
                     textInputAction: TextInputAction.send,
                     enabled: call.isLive,
                     onSubmitted: (_) => onSend(),
-                    decoration: InputDecoration(hintText: l10n.callTypeHint),
+                    decoration: InputDecoration(
+                      hintText: l10n.callTypeHint(assistant.name),
+                    ),
                   ),
                 ),
                 const SizedBox(width: SmartSpendSpacing.sm),

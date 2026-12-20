@@ -49,7 +49,13 @@ export function worthRemembering(message: string): boolean {
 }
 
 /** The facts the model chose, written as the call writes them (slots, replacement, expiry, caps), source the chat. */
-async function writeFacts(user: { userId: number; userType: string }, channel: AgentChannel, conversationId: number, memory: CallMemory): Promise<number> {
+async function writeFacts(
+  user: { userId: number; userType: string },
+  channel: AgentChannel,
+  conversationId: number,
+  memory: CallMemory,
+  persona?: string,
+): Promise<number> {
   const said = new Date();
   const day = businessDateKey(said);
   const facts = memory.facts.filter((fact) => !isQuestionOrRequest(fact.content));
@@ -74,6 +80,8 @@ async function writeFacts(user: { userId: number; userType: string }, channel: A
             conversationId,
             day,
             extractedBy: "agent_model",
+            // Which assistant heard it (decision 0085), so the other one can say where it came from.
+            ...(persona ? { persona } : {}),
             ...(fact.slot ? { slot: fact.slot } : {}),
             ...(until ? { validUntil: until.toISOString() } : {}),
           },
@@ -105,6 +113,8 @@ export async function rememberFromChat(input: {
   turns: Array<{ role: "user" | "assistant"; content: string }>;
   /** What the user asked to forget in this turn: kept out whatever the words say. */
   forgotten?: string[];
+  /** The assistant that answered the turn (decision 0085). */
+  persona?: string;
 }): Promise<number> {
   const owner = { userId: input.user.id, userType: input.user.type };
   try {
@@ -134,7 +144,7 @@ export async function rememberFromChat(input: {
     }).catch(() => undefined);
     const memory = readCallMemory(answer.text, existing, input.forgotten ?? []);
     if (!memory) return 0;
-    return await writeFacts(owner, input.channel, input.conversationId, memory);
+    return await writeFacts(owner, input.channel, input.conversationId, memory, input.persona);
   } catch (error) {
     log.warn({ err: error, event: "agent.memory_model_failed" }, "The chat's memory was not written");
     return 0;

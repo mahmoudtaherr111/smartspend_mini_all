@@ -49,9 +49,9 @@ export function digestContent(month: string, text: string): string {
   return `${DIGEST_PREFIX}${monthLabel(month)}: ${text}`;
 }
 
-/** What a stored line says without the label in front of it ("مكالمة 23/9: ..." or "خلاصة مكالمات ...: ..."). */
+/** What a stored line says without the label in front of it ("مكالمة 23/9: ...", "مكالمة مع لوجي 23/9: ..." or "خلاصة مكالمات ...: ..."). */
 export function bareText(content: string): string {
-  return content.replace(/\s+/g, " ").replace(/^(?:مكالمة\s+\d{1,2}\/\d{1,2}|خلاصة مكالمات\s+[^:]{3,30})\s*:\s*/, "").trim();
+  return content.replace(/\s+/g, " ").replace(/^(?:مكالمة(?:\s+مع\s+\S+)?\s+\d{1,2}\/\d{1,2}|خلاصة مكالمات\s+[^:]{3,30})\s*:\s*/, "").trim();
 }
 
 /** The lines of a month, newest first, cut where the digest is full: the newest are the ones that still matter. */

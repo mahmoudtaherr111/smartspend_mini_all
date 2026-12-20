@@ -6,7 +6,7 @@ import type { EngineEvent, EngineSetup } from "./types";
 const setup: EngineSetup = {
   model: "gemini-3.8-live",
   voiceName: "Kore",
-  systemInstruction: "انت سمارت",
+  systemInstruction: "انتي لوجي",
   tools: [{ name: "money_query", description: "numbers", parameters: { type: "object", properties: {} } }],
   compression: { triggerTokens: 16_000, targetTokens: 8_000 },
 };

@@ -45,7 +45,7 @@ describe("searchFinance", () => {
   it("serves the same question asked another way from the cache, for any user", async () => {
     gemini.queue.push(groundedReply(answer, allowed));
     await searchFinance("هل البنك المركزي غيّر سعر الفايدة؟", ctx());
-    const again = await searchFinance("يا سمارت هل البنك المركزي غير سعر الفايدة", ctx({ identity: { userId: 70, userType: "oauth" } }));
+    const again = await searchFinance("يا لوجي هل البنك المركزي غير سعر الفايدة", ctx({ identity: { userId: 70, userType: "oauth" } }));
     expect(again, JSON.stringify(again)).toMatchObject({ ok: true, fromCache: true, costUsd: 0 });
     expect(gemini.calls).toHaveLength(1);
   });

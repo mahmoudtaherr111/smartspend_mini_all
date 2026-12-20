@@ -309,8 +309,8 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 5 |
-| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 32 |
-| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 20 |
+| `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 33 |
+| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 21 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 5 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors. | 16 |
@@ -490,7 +490,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>61 files and declarations</summary>
+<details><summary>62 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -541,6 +541,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `contracts/ledger-movement.ts`
 - `contracts/market.ts`
 - `contracts/notification-types.ts`
+- `contracts/personas.ts`
 - `contracts/plan-features.ts`
 - `contracts/plans.ts`
 - `contracts/profile-fields.ts`

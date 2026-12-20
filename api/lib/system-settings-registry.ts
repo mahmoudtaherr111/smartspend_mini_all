@@ -100,14 +100,20 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_model_pro", default: "" },
   { key: "voice_model_ultra", default: "" },
   { key: "voice_session_thinking", default: "minimal" },
-  // The speech language and the voices the app offers (Google's Egyptian Arabic prebuilt voices, ids from
-  // scripts/voice-lab/list-voices.ts), first is the default.
+  // The speech language of the call.
   { key: "voice_language_code", default: "ar-EG" },
-  { key: "voice_voices", default: "ar-eg-csagent-2,ar-eg-csagent-9,ar-eg-podcaster-9,ar-eg-concierge-4" },
+  // The two assistants (decision 0085, contracts/personas.ts): which are on, the Google Egyptian voice each speaks
+  // with (ids from scripts/voice-lab/list-voices.ts; empty = the voice the owner chose in the lab of 2026-12-20), and
+  // whether the call may laugh ("false" drops the one line that allows it).
+  { key: "persona_loji_enabled", default: "true" },
+  { key: "persona_hazem_enabled", default: "true" },
+  { key: "persona_loji_voice", default: "" },
+  { key: "persona_hazem_voice", default: "" },
+  { key: "persona_laughter", default: "true" },
   // Words the speech recognition should expect, one per line or comma (Egyptian money words, wallets, banks).
   {
     key: "voice_vocabulary",
-    default: "جمعية,فودافون كاش,إنستاباي,اتصالات كاش,أورنج كاش,فوري,ميزة,البنك الأهلي,بنك مصر,سي آي بي,تمنمية,ربعمية,خمسمية,ستمية,سبعمية,تسعمية,جنيه,قرش",
+    default: "لوجي,حازم,جمعية,فودافون كاش,إنستاباي,اتصالات كاش,أورنج كاش,فوري,ميزة,البنك الأهلي,بنك مصر,سي آي بي,تمنمية,ربعمية,خمسمية,ستمية,سبعمية,تسعمية,جنيه,قرش",
   },
   // Silence (ms) after which Google ends a turn itself; the app's own speech end comes first.
   { key: "voice_silence_ms", default: "700" },

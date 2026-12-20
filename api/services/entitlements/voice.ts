@@ -13,6 +13,7 @@ import { getSystemSettings } from "../../lib/settings-cache";
 import { settingDefaults } from "../../lib/system-settings-registry";
 import { voiceEnabledSetting } from "../../lib/voice-settings";
 import { db } from "../../queries/connection";
+import { readPersonaSettings, type PersonaSettings } from "../personas/choice";
 
 export type VoicePlan = "free" | "pro" | "ultra";
 /** The live session's thinking level (fixed for a session on gemini-4-live). */
@@ -75,6 +76,9 @@ export interface VoiceEntitlements {
   thinkingLevel: ThinkingLevel;
   languageCode: string;
   /** Voice ids the app may offer, the first is the default. */
+  /** The assistants the admin has on, the voice each speaks with and whether the call may laugh (decision 0085). */
+  personas: PersonaSettings;
+  /** The voices of those assistants, for app builds that still choose a voice. */
   voices: string[];
   vocabulary: string[];
   silenceMs: number;
@@ -147,7 +151,8 @@ export function resolveVoiceEntitlements(
   const monthlyCostCapUsd = override?.monthlyCostCapUsd ?? nonNegativeNumber(merged[`voice_monthly_cost_cap_usd_${p}`], 0);
   const monthlyTokenCap = override?.monthlyTokenCap ?? nonNegativeInt(merged[`voice_monthly_token_cap_${p}`], 0);
   const model = (merged[`voice_model_${p}`] || merged.voice_model || "gemini-4-live").trim();
-  const voices = list(merged.voice_voices);
+  const personas = readPersonaSettings(merged);
+  const voices = personas.enabled.map((id) => personas.voices[id]);
 
   // What is left under each money cap; the smallest is the call's budget.
   const budgets = [
@@ -180,7 +185,8 @@ export function resolveVoiceEntitlements(
     model,
     thinkingLevel: sessionLevel(merged.voice_session_thinking),
     languageCode: (merged.voice_language_code || "ar-EG").trim(),
-    voices: voices.length ? voices : ["ar-eg-csagent-2"],
+    personas,
+    voices,
     vocabulary: list(merged.voice_vocabulary).slice(0, 1_000),
     silenceMs: Math.min(2_000, Math.max(300, nonNegativeInt(merged.voice_silence_ms, 700))),
     analysis: {

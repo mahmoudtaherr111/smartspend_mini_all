@@ -15,6 +15,7 @@ import 'agent_blocks_view.dart';
 import 'ai_action_card.dart';
 import 'ai_models.dart';
 import 'ai_providers.dart';
+import 'assistant/assistant_row.dart';
 
 /// The interactive AI chatbot conversation view (AI-01, AI-02, AI-04).
 class AiChatView extends ConsumerStatefulWidget {
@@ -116,6 +117,9 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       children: [
         if (!isOnline)
           OfflineBanner(AppLocalizations.of(context).aiYouReOfflineYourDraft),
+
+        // Who answers, and the way to change it (decision 0085).
+        const AssistantChatHeader(),
 
         // Daily limit reached, with the way past it
         if (dailyLimitError != null)

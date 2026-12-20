@@ -1940,6 +1940,8 @@ export const chatMessages = mysqlTable(
     toolResults: json("tool_results"),
     tokensUsed: int("tokens_used").default(0),
     model: varchar("model", { length: 100 }),
+    /** The assistant that wrote an assistant message, `loji` or `hazem` (decision 0085); null before it. */
+    persona: varchar("persona", { length: 16 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
@@ -2342,6 +2344,8 @@ export const voiceCalls = mysqlTable(
     engine: varchar("engine", { length: 40 }).notNull(),
     model: varchar("model", { length: 100 }).notNull(),
     voice: varchar("voice", { length: 40 }),
+    /** The assistant on the call, `loji` or `hazem` (decision 0085); null on calls before it. */
+    persona: varchar("persona", { length: 16 }),
     // web | pwa | android | ios
     client: varchar("client", { length: 20 }),
     month: varchar("month", { length: 7 }).notNull(), // Cairo "YYYY-MM"

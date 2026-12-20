@@ -453,7 +453,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
         config,
         null,
         to,
-        "أهلاً بيك! أنا سمارت، مساعد SmartSpend. عشان أقدر أساعدك هنا، نزّل تطبيق SmartSpend واعمل حسابك، وبعدين من «المزيد» اربط الواتساب.",
+        "أهلاً بيك! ده رقم SmartSpend. عشان نقدر نساعدك هنا، نزّل تطبيق SmartSpend واعمل حسابك، وبعدين من «المزيد» اربط الواتساب.",
       );
     }
     return "ignored";

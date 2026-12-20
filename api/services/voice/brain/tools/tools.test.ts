@@ -540,7 +540,7 @@ describe("memory", () => {
 
 describe("instructions", () => {
   it("stay short: they are billed again on every turn", () => {
-    const instruction = buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, voiceGender: "female", noteTag: "#abc123" });
+    const instruction = buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, persona: "loji", noteTag: "#abc123" });
     // v4 (decision 0076): about 7,400 characters, down from 10,400, with every rule that protects money kept. The
     // context is re-read on every model response, so it must not grow without a measured reason.
     expect(instruction.length).toBeLessThan(8_000);
@@ -553,8 +553,8 @@ describe("instructions", () => {
   });
 
   it("use the profile's title, never an invented one", () => {
-    expect(buildInstruction({ snapshot: { firstName: "منى", title: "دكتورة", text: "" }, voiceGender: "male" })).toContain("يا دكتورة");
-    expect(buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, voiceGender: "male" })).toContain("Do not invent a title");
+    expect(buildInstruction({ snapshot: { firstName: "منى", title: "دكتورة", text: "" }, persona: "hazem", noteTag: "#abc123" })).toContain("يا دكتورة");
+    expect(buildInstruction({ snapshot: { firstName: null, title: null, text: "" }, persona: "hazem", noteTag: "#abc123" })).toContain("Do not invent a title");
   });
 
   it("open a new call without numbers, and continue a dropped one without greeting again", () => {

@@ -10,6 +10,8 @@ import 'ai_memories_sheet.dart';
 import 'ai_providers.dart';
 import 'ai_report_view.dart';
 import 'ai_yearly_insights_view.dart';
+import 'assistant/assistant_picker_sheet.dart';
+import 'assistant/assistant_providers.dart';
 import 'voice/past_calls_view.dart';
 import 'voice/voice_call_launcher.dart';
 
@@ -40,6 +42,26 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
     _showCalls = ref.read(voiceEligibilityProvider).value?.available ?? false;
     _tabController = TabController(length: _showCalls ? 5 : 4, vsync: this);
     _applyInitialConversation(widget.initialConversationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askAssistantOnce());
+  }
+
+  /// The first time: who to talk to, Loji or Hazem (decision 0085). Closing the sheet keeps Loji for now; the call
+  /// asks again, and Settings changes it any time.
+  bool _askedAssistant = false;
+  Future<void> _askAssistantOnce() async {
+    if (_askedAssistant || !mounted) return;
+    _askedAssistant = true;
+    try {
+      final choice = await ref.read(assistantChoiceProvider.future);
+      if (!mounted || !choice.needsChoice) return;
+      await pickAssistant(
+        context,
+        choice: choice,
+        save: ref.read(assistantChoiceProvider.notifier).choose,
+      );
+    } on Object {
+      // Without an answer from the server the chat still works, with Loji.
+    }
   }
 
   @override

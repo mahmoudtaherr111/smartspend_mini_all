@@ -6,6 +6,7 @@
  * Redis, and for VOICE_RESUME_GRACE_MS any server can pick the call up again. Billed time, tokens and cost are
  * checkpointed every 15 seconds, so a server that dies mid-call has already written what the call used.
  */
+import type { PersonaId } from "../../personas";
 import { randomBytes, randomUUID } from "crypto";
 import {
   VOICE_RESUME_GRACE_MS,
@@ -55,6 +56,9 @@ export interface CallOptions {
   /** The Live model and its session thinking level (fixed for the session: gemini-4-live cannot change it mid-call). */
   model: string;
   voiceName: string;
+  /** The assistant on the call and whether it may laugh (decision 0085); missing on calls stored before it. */
+  persona?: PersonaId;
+  laughter?: boolean;
   thinkingLevel: ThinkingLevel;
   /** BCP-47 speech language for the provider (`ar-EG`), when the model takes one. */
   languageCode?: string;

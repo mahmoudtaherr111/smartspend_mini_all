@@ -6622,7 +6622,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileProfessionHint =>
-      'e.g. Engineer, Doctor — Smart addresses you by title in calls.';
+      'e.g. Engineer, Doctor — Loji and Hazem address you by title in calls.';
 
   @override
   String get captureSettingsButton => 'Bank messages settings';
@@ -6724,7 +6724,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callStatusThinking => 'Thinking…';
 
   @override
-  String get callStatusSpeaking => 'Smart is speaking';
+  String callStatusSpeaking(String name) {
+    return '$name is speaking';
+  }
 
   @override
   String get callStatusAwaiting => 'A draft is waiting for your answer';
@@ -6798,7 +6800,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callMinimize => 'Minimise the call';
 
   @override
-  String get callTypeHint => 'Type to Smart';
+  String callTypeHint(String name) {
+    return 'Type to $name';
+  }
 
   @override
   String get callSend => 'Send';
@@ -6808,11 +6812,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get callNoticeMicDenied =>
-      'The microphone is not allowed. You can type to Smart and it will answer by voice. To speak, allow the microphone in the phone\'s settings.';
+      'The microphone is not allowed. You can type and the answer comes by voice. To speak, allow the microphone in the phone\'s settings.';
 
   @override
   String get callNoticeAudioUnavailable =>
-      'Sound is not working right now. You can type to Smart and it will answer.';
+      'Sound is not working right now. You can type and you will get an answer.';
 
   @override
   String get callNoticeInterrupted =>
@@ -6909,35 +6913,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callGuideOpen => 'Open the page';
 
   @override
-  String get callIntroTitle => 'Talk to Smart by voice';
-
-  @override
-  String get callIntroBody =>
-      'The microphone is on during the call so Smart can hear you and answer by voice. The audio is processed during the call only and is not saved.';
-
-  @override
-  String get callVoiceTitle => 'Choose Smart\'s voice';
-
-  @override
-  String get callVoiceBody =>
-      'Smart will talk to you in this voice for the whole call. We will remember your choice for next time.';
-
-  @override
-  String get callVoiceFemale => 'Female voice';
-
-  @override
-  String get callVoiceMale => 'Male voice';
-
-  @override
-  String get callVoiceNeutral => 'Neutral voice';
-
-  @override
-  String callVoiceOption(String name, String kind) {
-    return '$name, $kind';
+  String callIntroTitle(String name) {
+    return 'Talk to $name by voice';
   }
 
   @override
-  String get callVoiceStart => 'Start the call';
+  String get callIntroBody =>
+      'The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only and is not saved.';
 
   @override
   String get callBarTitle => 'Call in progress';
@@ -6946,7 +6928,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get callBarOpen => 'Open the call';
 
   @override
-  String get callNotifTitle => 'Smart call';
+  String callNotifTitle(String name) {
+    return 'Call with $name';
+  }
 
   @override
   String get callNotifText => 'The call is on. Tap to go back to it.';
@@ -7429,4 +7413,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seasonSummer => 'Summer';
+
+  @override
+  String callStatusSpeakingFemale(String name) {
+    return '$name is speaking';
+  }
+
+  @override
+  String get assistantPickTitle => 'Who would you like to talk to?';
+
+  @override
+  String get assistantPickBody =>
+      'Choose once; both remember the same things about you. Change any time in Settings, or write «I want to talk to Hazem» in the chat.';
+
+  @override
+  String assistantPickStart(String name) {
+    return 'Go with $name';
+  }
+
+  @override
+  String assistantPickOption(String name, String tagline) {
+    return '$name, $tagline';
+  }
+
+  @override
+  String get assistantSettingsTitle => 'Your assistant';
+
+  @override
+  String assistantSettingsSubtitle(String name) {
+    return 'You talk to $name. Tap to change.';
+  }
+
+  @override
+  String assistantChatWith(String name) {
+    return 'Talking to $name';
+  }
+
+  @override
+  String get assistantChatChange => 'Change';
+
+  @override
+  String get assistantDefaultName => 'Loji';
 }

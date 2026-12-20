@@ -93,7 +93,7 @@ export const PROFILE_FIELDS: readonly ProfileField[] = [
     label: { ar: "الشغل", en: "Work" },
     question: { ar: "بتشتغل إيه؟", en: "What do you do for work?" },
     why: {
-      ar: "سمارت هيناديك بلقبك في المكالمات، زي «يا باشمهندس» أو «يا دكتورة».",
+      ar: "لوجي وحازم هينادوك بلقبك في المكالمات، زي «يا باشمهندس» أو «يا دكتورة».",
       en: "Smart will address you by your title in calls.",
     },
     unit: "text",

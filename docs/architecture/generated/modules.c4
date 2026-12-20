@@ -69,7 +69,7 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '32'
+        files '33'
         paths 'api/*-router.ts'
       }
     }
@@ -178,6 +178,13 @@ model {
         paths 'api/notification-engine.ts, api/services/firebase.ts'
       }
     }
+    personas = module 'Assistants' {
+      description 'The two assistants, Loji and Hazem (decision 0085, api/services/personas): each one’s identity, personality and speaking rules for the call and for the chat and WhatsApp, the admin’s switches and voices per assistant, the user’s choice kept in user_profiles.preferences.assistant, and the switch read from a short request such as «عايز أكلم حازم» before any model runs.'
+      metadata {
+        files '3'
+        paths 'api/services/personas/**'
+      }
+    }
     platform = module 'Platform services' {
       description 'Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors.'
       metadata {
@@ -240,7 +247,7 @@ model {
     contracts = module 'Shared contracts' {
       description 'Types, limits and billing plans shared by the web app and the API.'
       metadata {
-        files '20'
+        files '21'
         paths 'contracts/**'
       }
     }

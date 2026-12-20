@@ -14,6 +14,7 @@ abstract final class Procedures {
   static const ai = AiProcedures._();
   static const analytics = AnalyticsProcedures._();
   static const appConfig = AppConfigProcedures._();
+  static const assistant = AssistantProcedures._();
   static const auth = AuthProcedures._();
   static const budget = BudgetProcedures._();
   static const business = BusinessProcedures._();
@@ -76,6 +77,14 @@ final class AppConfigProcedures {
   const AppConfigProcedures._();
 
   ApiQuery get get => const ApiQuery('appConfig.get', builder: 'publicProcedure');
+}
+
+/// The `assistant` router, `api/assistant-router.ts`.
+final class AssistantProcedures {
+  const AssistantProcedures._();
+
+  ApiQuery get get => const ApiQuery('assistant.get', builder: 'authedProcedure');
+  ApiMutation get set => const ApiMutation('assistant.set', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `auth` router, `api/auth-router.ts`.

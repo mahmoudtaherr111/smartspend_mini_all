@@ -47,6 +47,11 @@ views {
     include *
   }
 
+  view router_assistant of smartspend.api.trpc.assistant {
+    title 'tRPC router · assistant'
+    include *
+  }
+
   view router_auth of smartspend.api.trpc.auth {
     title 'tRPC router · auth'
     include *
@@ -289,6 +294,11 @@ views {
 
   view module_notifications of smartspend.api.modules.notifications {
     title 'Module · Notifications'
+    include *
+  }
+
+  view module_personas of smartspend.api.modules.personas {
+    title 'Module · Assistants'
     include *
   }
 

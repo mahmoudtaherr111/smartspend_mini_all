@@ -6569,7 +6569,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get profileProfessionHint =>
-      'مثلاً: مهندس، دكتورة، محاسب — سمارت بيناديك بلقبك في المكالمات.';
+      'مثلاً: مهندس، دكتورة، محاسب — لوجي وحازم بينادوك بلقبك في المكالمات.';
 
   @override
   String get captureSettingsButton => 'إعدادات رسايل البنك';
@@ -6668,7 +6668,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callStatusThinking => 'بيفكّر…';
 
   @override
-  String get callStatusSpeaking => 'سمارت بيتكلم';
+  String callStatusSpeaking(String name) {
+    return '$name بيتكلم';
+  }
 
   @override
   String get callStatusAwaiting => 'في مسودة مستنية ردّك';
@@ -6742,7 +6744,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callMinimize => 'صغّر المكالمة';
 
   @override
-  String get callTypeHint => 'اكتب لسمارت';
+  String callTypeHint(String name) {
+    return 'اكتب لـ$name';
+  }
 
   @override
   String get callSend => 'ابعت';
@@ -6752,11 +6756,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callNoticeMicDenied =>
-      'الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.';
+      'الميكروفون مش مسموح. تقدر تكتب والرد هيوصلك بالصوت. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.';
 
   @override
   String get callNoticeAudioUnavailable =>
-      'الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.';
+      'الصوت مش شغال دلوقتي. تقدر تكتب والرد هيوصلك.';
 
   @override
   String get callNoticeInterrupted =>
@@ -6850,35 +6854,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callGuideOpen => 'افتح الصفحة';
 
   @override
-  String get callIntroTitle => 'كلّم سمارت بصوتك';
-
-  @override
-  String get callIntroBody =>
-      'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
-
-  @override
-  String get callVoiceTitle => 'اختار صوت سمارت';
-
-  @override
-  String get callVoiceBody =>
-      'سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.';
-
-  @override
-  String get callVoiceFemale => 'صوت نسائي';
-
-  @override
-  String get callVoiceMale => 'صوت رجالي';
-
-  @override
-  String get callVoiceNeutral => 'صوت محايد';
-
-  @override
-  String callVoiceOption(String name, String kind) {
-    return '$name، $kind';
+  String callIntroTitle(String name) {
+    return 'كلّم $name بصوتك';
   }
 
   @override
-  String get callVoiceStart => 'ابدأ المكالمة';
+  String get callIntroBody =>
+      'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
 
   @override
   String get callBarTitle => 'مكالمة شغالة';
@@ -6887,7 +6869,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get callBarOpen => 'افتح المكالمة';
 
   @override
-  String get callNotifTitle => 'مكالمة سمارت';
+  String callNotifTitle(String name) {
+    return 'مكالمة مع $name';
+  }
 
   @override
   String get callNotifText => 'المكالمة شغالة. اضغط للرجوع ليها.';
@@ -7370,4 +7354,45 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get seasonSummer => 'الصيف';
+
+  @override
+  String callStatusSpeakingFemale(String name) {
+    return '$name بتتكلم';
+  }
+
+  @override
+  String get assistantPickTitle => 'تحب تكلّم مين؟';
+
+  @override
+  String get assistantPickBody =>
+      'اختار مرة واحدة، والاتنين فاكرين نفس الحاجات عنك. تقدر تغيّر في أي وقت من الإعدادات، أو تكتب في الشات «عايز أكلم حازم».';
+
+  @override
+  String assistantPickStart(String name) {
+    return 'يلا مع $name';
+  }
+
+  @override
+  String assistantPickOption(String name, String tagline) {
+    return '$name، $tagline';
+  }
+
+  @override
+  String get assistantSettingsTitle => 'مساعدك';
+
+  @override
+  String assistantSettingsSubtitle(String name) {
+    return 'بتكلّم $name. اضغط عشان تغيّر.';
+  }
+
+  @override
+  String assistantChatWith(String name) {
+    return 'بتكلّم $name';
+  }
+
+  @override
+  String get assistantChatChange => 'غيّر';
+
+  @override
+  String get assistantDefaultName => 'لوجي';
 }

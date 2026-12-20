@@ -33,6 +33,12 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. A
   retried `clientTurnId` returns the stored answer (Redis, a day); one turn or draft/undo action (`actOnDraft`,
   `undoReceipt`) runs at a time per user (`takeTurnLock` / `stateClaim` lock, waited for up to 20 seconds).
+- **The assistant** (decision 0085): Loji or Hazem answers, the person's own choice
+  (`api/services/personas/choice.ts#currentPersona`: `user_profiles.preferences.assistant`, else Loji, skipping one the
+  admin turned off). A short message that asks for the other one («عايز أكلم حازم»، «حوّلني للوجي») is read by code
+  before any model (`api/services/personas/switch.ts#switchRequest`: one name, a verb of asking, at most eight words,
+  no question mark, not «يا حازم …» to the one already there): the choice is saved and the new assistant answers with
+  a fixed line, with no model call and no cost. The reply carries `persona`, and the app's header follows it.
 - **The turn** (`api/services/agent/turn.ts#runAgentTurn`): the user's facts from the compact text-mode snapshot
   (`loadCallSnapshot` with `mode: "text"`, skipping `lastAskedAt` and memory `touch`), listing recorded commitments
   from «التزاماتي» apart from recalled memory notes so the assistant never presents a remembered installment or debt as
@@ -52,7 +58,10 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   `network`) takes the next one: earlier turns reach the model as plain text, and only within a turn do the model's own
   parts (thought signatures) tie it to one route. Each step is written to the AI ledger with the channel and the
   conversation.
-- **The advisor** (`api/services/agent/instructions.ts`): every answer is the answer, what it means and one next step,
+- **The advisor** (`api/services/agent/instructions.ts#agentInstructions`, after the assistant's text block from
+  `api/services/personas/index.ts#textPersonaBlock`: who it is, that it is an AI, its character; Loji may use «ههه» or
+  one emoji now and then; one fixed text per assistant and channel, so each keeps its provider cache, whose key also
+  names the assistant): every answer is the answer, what it means and one next step,
   never only a question, with short ways to answer what people ask most (a greeting, «مخنوق», «مستقر؟», saving an
   amount, affording a purchase or a goal, a goal out of reach, cancelling a subscription), from the month picture.
   Ending a commitment is `change_draft` `commitment_stop`, never `commitment_paid`. An offer is one thing to say yes
@@ -105,7 +114,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   report consents, and the quality of the answers: average time and how many took over 8 seconds, answers with a held
   figure and how many were repaired, cut or fallback answers, failed turns, and how many user messages said an answer
   was wrong (counted by a pattern in SQL, never read). Counts and money only.
-- **Stored.** The assistant message keeps `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks) and
+- **Stored.** The assistant message keeps `persona` (who answered, decision 0085), `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks) and
   `toolResults.quality` (time, steps, held and cut sentences, repaired, retried empty, fallback, failed), updated
   when a draft is confirmed/cancelled or a receipt is undone; the conversation keeps `metadata.agentState` (ledger,
   drafts, open question, `openClarifications`, `recordsSeen`, `cachedSnapshot`, route) and a rolling
@@ -154,7 +163,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   which did not already use the `memory` tool, the memory model (`voice_memory_model`) reads the last turns with what
   is already remembered and the call's rules (`chatMemorySystem`, from the call's `MEMORY_SYSTEM`), and keeps a few
   third-person facts with slots, refusals and follow-ups that expire, closing settled follow-ups; written as the call
-  writes them (`putMemory`, caps), source the channel, `extractedBy: agent_model`, cost in the AI ledger as
+  writes them (`putMemory`, caps), source the channel, `extractedBy: agent_model`, the assistant that heard it
+  (`metadata.persona`, decision 0085), cost in the AI ledger as
   `chat_memory` / `whatsapp_memory` (counted in the assistant's monthly budget). The word rules below then keep only
   the conversation's capsule and summary (`wordRuleMemories: false`).
 - **Writing** (`api/services/ai-memory/memory-writer.ts#writeConversationMemory`), after every chat turn and at the

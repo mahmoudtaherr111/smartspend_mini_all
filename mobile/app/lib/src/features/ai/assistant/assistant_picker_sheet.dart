@@ -2,37 +2,37 @@ import 'package:flutter/material.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
-import 'voice_models.dart';
+import 'assistant_models.dart';
 
-/// The sheet before a call starts, when the admin offers more than one voice: each voice on its own row with the
-/// server's Arabic label and a cue for how it sounds (an icon and a word, never a colour alone), the remembered or
-/// default one already chosen. It answers the chosen voice's id, or null when the person closes it, and then no
-/// call starts.
-class VoicePickerSheet extends StatefulWidget {
-  const VoicePickerSheet({
+/// Who the person talks to, Loji or Hazem (decision 0085): asked once before the first chat or call, and again from
+/// Settings or the chat's header. Each one on its own row with its name, one line on how it talks and the first
+/// letter of its name (never a colour alone). It answers the chosen id, or null when the person closes it.
+class AssistantPickerSheet extends StatefulWidget {
+  const AssistantPickerSheet({
     super.key,
-    required this.voices,
+    required this.personas,
     required this.initialId,
   });
 
-  final List<VoiceChoice> voices;
+  final List<AssistantPersona> personas;
   final String initialId;
 
   static Future<String?> show(
     BuildContext context, {
-    required List<VoiceChoice> voices,
+    required List<AssistantPersona> personas,
     required String initialId,
   }) => showSmartSpendSheet<String>(
     context: context,
     scrollable: true,
-    builder: (_) => VoicePickerSheet(voices: voices, initialId: initialId),
+    builder: (_) =>
+        AssistantPickerSheet(personas: personas, initialId: initialId),
   );
 
   @override
-  State<VoicePickerSheet> createState() => _VoicePickerSheetState();
+  State<AssistantPickerSheet> createState() => _AssistantPickerSheetState();
 }
 
-class _VoicePickerSheetState extends State<VoicePickerSheet> {
+class _AssistantPickerSheetState extends State<AssistantPickerSheet> {
   late String _selected = widget.initialId;
 
   void _select(String id) {
@@ -46,13 +46,18 @@ class _VoicePickerSheetState extends State<VoicePickerSheet> {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    AssistantPersona? chosen;
+    for (final persona in widget.personas) {
+      if (persona.id == _selected) chosen = persona;
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SheetHeader(
-          title: l10n.callVoiceTitle,
+          title: l10n.assistantPickTitle,
           trailing: IconButton(
             tooltip: l10n.appClose,
             icon: const Icon(Icons.close_rounded),
@@ -64,7 +69,7 @@ class _VoicePickerSheetState extends State<VoicePickerSheet> {
             horizontal: SmartSpendSpacing.screen,
           ),
           child: Text(
-            l10n.callVoiceBody,
+            l10n.assistantPickBody,
             style: textTheme.bodyMedium?.copyWith(
               color: colors.mutedForeground,
             ),
@@ -78,11 +83,12 @@ class _VoicePickerSheetState extends State<VoicePickerSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final voice in widget.voices) ...[
-                _VoiceRow(
-                  voice: voice,
-                  selected: voice.id == _selected,
-                  onTap: () => _select(voice.id),
+              for (final persona in widget.personas) ...[
+                _PersonaRow(
+                  persona: persona,
+                  arabic: arabic,
+                  selected: persona.id == _selected,
+                  onTap: () => _select(persona.id),
                 ),
                 const SizedBox(height: SmartSpendSpacing.sm),
               ],
@@ -98,8 +104,8 @@ class _VoicePickerSheetState extends State<VoicePickerSheet> {
             SmartSpendSpacing.lg,
           ),
           child: SmartSpendButton(
-            label: l10n.callVoiceStart,
-            icon: Icons.call_rounded,
+            label: l10n.assistantPickStart(chosen?.name(arabic: arabic) ?? ''),
+            icon: Icons.check_rounded,
             onPressed: () => Navigator.of(context).pop(_selected),
           ),
         ),
@@ -108,27 +114,16 @@ class _VoicePickerSheetState extends State<VoicePickerSheet> {
   }
 }
 
-String voiceGenderText(AppLocalizations l10n, VoiceGender gender) =>
-    switch (gender) {
-      VoiceGender.female => l10n.callVoiceFemale,
-      VoiceGender.male => l10n.callVoiceMale,
-      VoiceGender.neutral => l10n.callVoiceNeutral,
-    };
-
-IconData _genderIcon(VoiceGender gender) => switch (gender) {
-  VoiceGender.female => Icons.female_rounded,
-  VoiceGender.male => Icons.male_rounded,
-  VoiceGender.neutral => Icons.record_voice_over_outlined,
-};
-
-class _VoiceRow extends StatelessWidget {
-  const _VoiceRow({
-    required this.voice,
+class _PersonaRow extends StatelessWidget {
+  const _PersonaRow({
+    required this.persona,
+    required this.arabic,
     required this.selected,
     required this.onTap,
   });
 
-  final VoiceChoice voice;
+  final AssistantPersona persona;
+  final bool arabic;
   final bool selected;
   final VoidCallback onTap;
 
@@ -137,13 +132,14 @@ class _VoiceRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final kind = voiceGenderText(l10n, voice.gender);
+    final name = persona.name(arabic: arabic);
+    final tagline = persona.tagline(arabic: arabic);
 
-    // One radio in a group for a screen reader: «صوت ست هادي، صوت نسائي»; the group says which is chosen.
+    // One radio in a group for a screen reader: «لوجي، دمها خفيف…»; the group says which is chosen.
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: l10n.callVoiceOption(voice.label, kind),
+      label: l10n.assistantPickOption(name, tagline),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -164,7 +160,7 @@ class _VoiceRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(SmartSpendRadii.md),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: SmartSpendSpacing.md,
@@ -173,11 +169,11 @@ class _VoiceRow extends StatelessWidget {
               child: Row(
                 children: [
                   CircleAvatar(
-                    radius: 20,
-                    backgroundColor: colors.surfaceRaised,
-                    child: Icon(
-                      _genderIcon(voice.gender),
-                      color: colors.foreground,
+                    radius: 22,
+                    backgroundColor: colors.ai.withValues(alpha: 0.14),
+                    child: Text(
+                      name.isEmpty ? '' : name.characters.first,
+                      style: textTheme.titleMedium?.copyWith(color: colors.ai),
                     ),
                   ),
                   const SizedBox(width: SmartSpendSpacing.md),
@@ -187,13 +183,13 @@ class _VoiceRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          voice.label,
+                          name,
                           style: textTheme.titleMedium?.copyWith(
                             color: colors.foreground,
                           ),
                         ),
                         Text(
-                          kind,
+                          tagline,
                           style: textTheme.bodySmall?.copyWith(
                             color: colors.mutedForeground,
                           ),
@@ -216,4 +212,25 @@ class _VoiceRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Asks for the assistant when the person has not chosen yet (or [always], from Settings and the chat's header), and
+/// saves the answer. Returns the assistant to use, or null when the person closed the sheet without choosing.
+Future<String?> pickAssistant(
+  BuildContext context, {
+  required AssistantChoice choice,
+  required Future<void> Function(String persona) save,
+  bool always = false,
+}) async {
+  if (choice.personas.isEmpty) return choice.current;
+  if (!always && !choice.needsChoice) return choice.current;
+  if (choice.personas.length < 2 && !always) return choice.current;
+  final picked = await AssistantPickerSheet.show(
+    context,
+    personas: choice.personas,
+    initialId: choice.chosen ?? choice.current,
+  );
+  if (picked == null) return null;
+  if (picked != choice.chosen) await save(picked);
+  return picked;
 }

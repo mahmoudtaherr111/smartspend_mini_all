@@ -9,6 +9,7 @@ import '../account/delete_account_sheet.dart';
 import '../account/money_preferences_screen.dart';
 import '../account/onboarding_questions_screen.dart';
 import '../account/sessions_screen.dart';
+import '../ai/assistant/assistant_row.dart';
 import '../export/export_screen.dart';
 import '../infrastructure/app_info_sheet.dart';
 import '../infrastructure/appearance_sheet.dart';
@@ -60,6 +61,7 @@ class SettingsScreen extends ConsumerWidget {
             GroupedSection(
               title: l10n.calAccount,
               children: [
+                const AssistantRow(),
                 GroupedRow(
                   icon: Icons.tune_rounded,
                   title: l10n.calMoneyPreferences,

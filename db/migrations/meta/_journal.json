@@ -456,6 +456,13 @@
       "when": 1797662749003,
       "tag": "0064_push_device_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "5",
+      "when": 1797750657294,
+      "tag": "0065_assistant_personas",
+      "breakpoints": true
     }
   ]
 }

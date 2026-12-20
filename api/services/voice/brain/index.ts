@@ -48,6 +48,12 @@ import {
 } from "./validator";
 import { spellAmount } from "./spoken";
 import { voiceGender } from "./voices";
+import { personaForVoiceGender, type PersonaId } from "../../personas";
+
+/** The call's assistant: the ticket's, else (a call stored before decision 0085) the one of its voice's gender. */
+function callPersona(options: { persona?: PersonaId; voiceName: string }): PersonaId {
+  return options.persona ?? personaForVoiceGender(voiceGender(options.voiceName));
+}
 
 export type { VoiceAppCalls } from "./tools/types";
 
@@ -88,6 +94,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     new Map(list.map((tool) => [tool.declaration.name, tool]));
   const tools = toolMap(options.tools ?? VOICE_TOOLS);
   const analysis = { maxLevel: "medium" as "off" | "low" | "medium" | "high", perCall: 3, used: 0 };
+  let persona: PersonaId = "loji";
   const records: { seen: number | null } = { seen: null };
   let searches = 0;
   const forgotten: string[] = [];
@@ -167,6 +174,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
 
   return {
     async prepare(identity, callOptions) {
+      persona = callPersona(callOptions);
       if (callOptions.analysis) {
         analysis.maxLevel = callOptions.analysis.maxLevel;
         analysis.perCall = callOptions.analysis.perCall;
@@ -182,7 +190,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         !snapshot.question && tool === memoryTool ? memoryToolNoAnswer.declaration : tool.declaration,
       );
       return {
-        instruction: buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag }),
+        instruction: buildInstruction({ snapshot, persona: callPersona(callOptions), laughter: callOptions.laughter, noteTag }),
         tools: callTools,
       };
     },
@@ -192,10 +200,10 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         refs: true,
         ...(refreshOptions?.preserveLatestBatch ? { preserveBatch: true } : {}),
       });
-      return buildInstruction({ snapshot, voiceGender: voiceGender(callOptions.voiceName), noteTag });
+      return buildInstruction({ snapshot, persona: callPersona(callOptions), laughter: callOptions.laughter, noteTag });
     },
 
-    openingNote,
+    openingNote: (resumed, recent) => openingNote(resumed, recent, persona),
 
     replyNudge: (after) => (after === "turn" ? TURN_NUDGE : REPLY_NUDGE),
 

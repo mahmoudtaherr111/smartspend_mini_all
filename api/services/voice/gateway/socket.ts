@@ -107,6 +107,8 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
       const session = new CallSession(identity, {
         model: payload.model,
         voiceName: payload.voiceName,
+        persona: payload.persona,
+        laughter: payload.laughter,
         thinkingLevel: payload.thinkingLevel ?? "minimal",
         languageCode: payload.languageCode,
         vocabulary: payload.vocabulary,

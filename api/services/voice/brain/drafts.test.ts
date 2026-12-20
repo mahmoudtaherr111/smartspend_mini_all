@@ -114,6 +114,8 @@ describe("readReply", () => {
 
   it("folds spellings and takes a yes with a few words beside it, not a sentence about something else", () => {
     expect(readReply("أيوة يا سمارت سجلها لو سمحت")).toBe("yes");
+    expect(readReply("أيوة يا لوجي سجلها لو سمحت")).toBe("yes");
+    expect(readReply("تمام يا حازم سجلها")).toBe("yes");
     expect(readReply("آه سجل الأكل والمواصلات")).toBe("yes");
     expect(readReply("تمام الحمد لله النهارده كان يوم طويل في الشغل")).toBe("unclear");
   });

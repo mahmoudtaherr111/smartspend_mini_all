@@ -63,7 +63,7 @@ export function inFinanceDomain(folded: string, topics: string[]): boolean {
   });
 }
 
-const FILLER = new Set(["لو سمحت", "يا سمارت", "سمارت", "ممكن", "عايز اعرف", "عاوز اعرف", "قولي", "قولى", "بالله", "طيب", "يعني", "هو", "هي", "ايه"]);
+const FILLER = new Set(["لو سمحت", "يا سمارت", "سمارت", "يا لوجي", "لوجي", "يا حازم", "حازم", "ممكن", "عايز اعرف", "عاوز اعرف", "قولي", "قولى", "بالله", "طيب", "يعني", "هو", "هي", "ايه"]);
 
 /** The question as the cache knows it: folded, without filler, so the same question asked two ways is one entry. */
 export function normaliseQuestion(question: string): string {

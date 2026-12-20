@@ -37,7 +37,7 @@ function brainFor(
   return {
     async prepare() {
       return {
-        instruction: "انت سمارت",
+        instruction: "انتي لوجي",
         tools: Object.keys(tools).map((name) => ({
           name,
           description: name,
@@ -46,7 +46,7 @@ function brainFor(
       };
     },
     openingNote: () => "[greet]",
-    refreshInstruction: async () => "انت سمارت [fresh facts]",
+    refreshInstruction: async () => "انتي لوجي [fresh facts]",
     replyNudge: () => "[answer now]",
     writes: (name) => name === "confirm",
     forgotten: () => ["مرتبه بينزل يوم 25"],

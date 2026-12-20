@@ -21,7 +21,7 @@ const EVENTS: Record<string, { label: string; when: string; vars: string[] }> = 
   inactivity_reminder: { label: "تذكير بالتسجيل", when: "لمستخدم ماسجلش النهارده.", vars: [] },
   pro_conversion_streak: { label: "أيام متتالية", when: "لمستخدم مجاني بيسجل أيام ورا بعض.", vars: ["currentStreak"] },
   dormant_reactivation: { label: "رجوع بعد غياب", when: "لمستخدم بقاله أسبوع ماسجلش.", vars: [] },
-  coach_reminder: { label: "تذكير المدرب", when: "بعد مكالمة مع سمارت المدرب.", vars: [] },
+  coach_reminder: { label: "تذكير المدرب", when: "بعد مكالمة مع لوجي أو حازم.", vars: [] },
   manual_scheduled: { label: "إشعار مجدول", when: "في المعاد اللي حددته، للناس اللي اخترتهم.", vars: [] },
 };
 

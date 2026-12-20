@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:smartspend_api/smartspend_api.dart';
 
 import 'ai_models.dart';
+import 'assistant/assistant_models.dart';
 import 'voice/voice_models.dart';
 
 /// Calls the tRPC chat, ai, voice, and export routers for AI Center.
@@ -294,14 +295,30 @@ final class AiApi {
     return const VoiceEligibility(available: false);
   }
 
-  /// Asks the server for a call (`voice.startCall`): a single-use ticket for the socket, or the reason it said no.
-  Future<VoiceStartResult> startVoiceCall({String? voice}) async {
+  /// Asks the server for a call (`voice.startCall`) with the person's assistant (decision 0085): a single-use ticket
+  /// for the socket, or the reason it said no.
+  Future<VoiceStartResult> startVoiceCall({String? persona}) async {
     final res = await _client.mutate(
       Procedures.voice.startCall,
-      input: {'client': Platform.isIOS ? 'ios' : 'android', 'voice': ?voice},
+      input: {
+        'client': Platform.isIOS ? 'ios' : 'android',
+        'persona': ?persona,
+      },
     );
     if (res is Map<String, Object?>) return VoiceStartResult.fromJson(res);
     return const VoiceStartBlocked(reason: 'unavailable', message: null);
+  }
+
+  /// The assistants the admin has on and the person's choice (`assistant.get`).
+  Future<AssistantChoice> getAssistant() async {
+    final res = await _client.query(Procedures.assistant.get);
+    if (res is Map<String, Object?>) return AssistantChoice.fromJson(res);
+    return const AssistantChoice(personas: [], chosen: null, current: 'loji');
+  }
+
+  /// Saves the person's assistant (`assistant.set`); the call, the chat and WhatsApp follow it.
+  Future<void> setAssistant(String persona) async {
+    await _client.mutate(Procedures.assistant.set, input: {'persona': persona});
   }
 
   /// The person's recent calls (`voice.listCalls`).

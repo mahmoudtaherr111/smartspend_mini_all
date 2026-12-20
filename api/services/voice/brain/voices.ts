@@ -1,8 +1,7 @@
 /**
  * The voices the call can speak with: Google's prebuilt Egyptian Arabic voices for gemini-4-live (listed on
- * 2026-12-10 with scripts/voice-lab/list-voices.ts). The admin picks which ones the app offers (`voice_voices`).
- * The assistant speaks of itself in the grammatical gender of its voice ("أنا فاهمة" or "أنا فاهم"); a neutral voice
- * speaks without gendered forms.
+ * 2026-12-10 with scripts/voice-lab/list-voices.ts). Each assistant speaks with one of them (decision 0085,
+ * `persona_<id>_voice`); a voice's gender maps an old app's voice choice to an assistant.
  */
 export type VoiceGender = "female" | "male" | "neutral";
 
@@ -101,8 +100,10 @@ export const EGYPTIAN_VOICES: Record<string, { gender: VoiceGender; pitch: strin
   "ar-eg-tutor-9": { gender: "male", pitch: "low" },
 };
 
-/** Short Arabic names for the voices the app shows by default; others are named by gender and pitch. */
+/** Short Arabic names: the assistants' own voices by their names, a few others by how they sound; the rest by gender and pitch. */
 const LABELS: Record<string, string> = {
+  "ar-eg-commercial-9": "لوجي",
+  "ar-eg-storyteller-8": "حازم",
   "ar-eg-csagent-2": "صوت ست ودود",
   "ar-eg-csagent-9": "صوت راجل قريب",
   "ar-eg-podcaster-9": "صوت ست هادي",

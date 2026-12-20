@@ -85,6 +85,7 @@ flowchart LR
   mod_voice ==> tbl_voice_calls
   router_voice --> mod_voice
   router_voice --> sys_accounts
+  router_voice --> sys_platform
   router_voice -.-> tbl_voice_calls
   router_voice ==> tbl_voice_user_overrides
 ```

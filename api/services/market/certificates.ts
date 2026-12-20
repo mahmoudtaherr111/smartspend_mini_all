@@ -154,7 +154,7 @@ export async function certificatesQuote(input: MarketQuoteInput, ctx: MarketCall
       ok: true,
       kind: "certificates",
       facts: tableFacts(wanted, updatedAt, false),
-      notes: [`الأرقام من جدول بيحدّثه فريق سمارت بتاريخ ${updatedAt}. قول التاريخ، والعائد ممكن يتغير. الشهادات معلومة مش ترشيح.`],
+      notes: [`الأرقام من جدول بيحدّثه فريق التطبيق بتاريخ ${updatedAt}. قول التاريخ، والعائد ممكن يتغير. الشهادات معلومة مش ترشيح.`],
       degraded: false,
       fromCache: false,
       costUsd: 0,

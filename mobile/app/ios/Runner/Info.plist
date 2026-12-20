@@ -76,7 +76,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>عشان تفتح SmartSpend بوشّك بدل الرمز السري.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>علشان تسجّل مصاريفك بصوتك، وتكلّم سمارت في المكالمة المباشرة.</string>
+	<string>علشان تسجّل مصاريفك بصوتك، وتكلّم لوجي أو حازم في المكالمة المباشرة.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>علشان تحفظ التقارير والفواتير في معرض الصور.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

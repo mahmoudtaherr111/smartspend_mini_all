@@ -7,6 +7,7 @@
  * It runs as soon as a call ends on the server that ran it (gateway/index.ts), and `sweepCallMemories` (a background
  * job in api/boot.ts) picks up calls a restart or a failed model call left behind while their words are still there.
  */
+import { isPersonaId, PERSONAS } from "../personas";
 import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { aiMemoryItems, voiceCalls } from "../../../db/schema";
 import { businessDateKey } from "../../lib/app-time";
@@ -267,6 +268,8 @@ interface CallRow {
   userId: number;
   userType: string;
   endedAt: Date | null;
+  /** The assistant on the call (decision 0085); null on calls before it. */
+  persona?: string | null;
 }
 
 export interface PostCallDeps {
@@ -418,6 +421,7 @@ export const databaseDeps: PostCallDeps = {
         userId: voiceCalls.userId,
         userType: voiceCalls.userType,
         endedAt: voiceCalls.endedAt,
+        persona: voiceCalls.persona,
       })
       .from(voiceCalls)
       .where(eq(voiceCalls.id, callId))
@@ -558,7 +562,9 @@ export const databaseDeps: PostCallDeps = {
       const day = user.endedAt
         ? businessDateKey(user.endedAt)
         : businessDateKey();
-      const metadata = { source: "voice_call", callId, day };
+      // Which assistant was on the call, so the other one can say «لوجي قالتلي…» (decision 0085).
+      const persona = isPersonaId(user.persona) ? user.persona : null;
+      const metadata = { source: "voice_call", callId, day, ...(persona ? { persona } : {}) };
       const scope = and(
         eq(aiMemoryItems.userId, user.userId),
         eq(aiMemoryItems.userType, user.userType),
@@ -566,7 +572,7 @@ export const databaseDeps: PostCallDeps = {
       if (memory.summary) {
         // One episode per call; the caps below fold older ones into the month's digest (api/services/ai-memory/caps.ts).
         await putEpisode(tx, user, {
-          content: `مكالمة ${dayLabel(user.endedAt ?? new Date())}: ${memory.summary}`,
+          content: `مكالمة${persona ? ` مع ${PERSONAS[persona].nameAr}` : ""} ${dayLabel(user.endedAt ?? new Date())}: ${memory.summary}`,
           metadata,
         });
       }

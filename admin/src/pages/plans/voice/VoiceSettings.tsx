@@ -8,18 +8,13 @@ import { PlanMatrix, type Props, type Row } from "../PlanMatrix";
 import { Field, NumberInput, Panel, Select } from "./fields";
 import { MemorySettings } from "./MemorySettings";
 import {
-  GENDER,
   PITCH,
-  addVoice,
   effectiveSeats,
-  joinVoices,
-  makeDefaultVoice,
-  parseList,
-  removeVoice,
   seatsFromTpm,
   vocabularyCount,
   withCurrent,
 } from "./helpers";
+import { PERSONA_IDS, PERSONAS } from "@contracts/personas";
 
 const LIVE: [string, string][] = VOICE_LIVE_MODELS.map((model) => [model.id, model.label]);
 const ANALYST: [string, string][] = VOICE_ANALYST_MODELS.map((model) => [model.id, model.label]);
@@ -63,57 +58,49 @@ const ANALYSIS: Row[] = [
   { kind: "number", label: "عمليات بحث في اليوم", hint: "أسعار السوق والبحث في مواقع معينة.", key: (plan) => `voice_searches_per_day_${plan}`, unit: "بحث" },
 ];
 
-/** The voices the app offers: the first is the default; every voice shows its gender and pitch. */
-function VoicePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/**
+ * The two assistants (decision 0085): each one on or off and the Google voice it speaks with (empty = the voice the
+ * owner chose by ear in the lab of 2026-12-20), and whether the call may laugh. Who a user talks to is their own choice;
+ * a user whose assistant is off gets the other one.
+ */
+function PersonaSettings({ formData, updateField }: Props) {
   const catalog = trpc.voice.adminVoices.useQuery(undefined, { staleTime: Number.POSITIVE_INFINITY });
-  const chosen = parseList(value);
   const voices = catalog.data?.voices ?? [];
-  const byId = new Map(voices.map((voice) => [voice.id, voice]));
-  const free = voices.filter((voice) => !chosen.includes(voice.id));
-  const set = (ids: string[]) => onChange(joinVoices(ids));
-
+  const value = (key: string) => formData[key] ?? "";
+  const enabledCount = PERSONA_IDS.filter((id) => value(`persona_${id}_enabled`) !== "false").length;
   return (
-    <div className="space-y-3">
-      {chosen.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">مفيش صوت متحدد، والتطبيق هيستخدم صوت احتياطي. ضيف صوت واحد على الأقل.</p>
-      ) : (
-        <ol className="divide-y rounded-lg border">
-          {chosen.map((id, index) => {
-            const voice = byId.get(id);
-            return (
-              <li key={id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">
-                    {voice?.label ?? id} {index === 0 && <Badge className="ms-1">الافتراضي</Badge>}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {voice ? `${GENDER[voice.gender] ?? voice.gender} · صوت ${PITCH[voice.pitch] ?? voice.pitch}` : "مش في قايمة جوجل المعروفة"} · <span dir="ltr">{id}</span>
-                  </div>
-                </div>
-                {index > 0 && <Button size="sm" variant="outline" onClick={() => set(makeDefaultVoice(chosen, id))}>خليه الافتراضي</Button>}
-                <Button size="sm" variant="ghost" aria-label={`شيل ${voice?.label ?? id}`} onClick={() => set(removeVoice(chosen, id))}>شيل</Button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="ضيف صوت" className="h-9 min-w-56 flex-1 rounded-md border bg-background px-2 text-sm" value="" onChange={(e) => e.target.value && set(addVoice(chosen, e.target.value))} disabled={!free.length}>
-          <option value="">{catalog.isLoading ? "بيحمّل الأصوات…" : free.length ? "ضيف صوت…" : "كل الأصوات مضافة"}</option>
-          {(["female", "male", "neutral"] as const).map((gender) => {
-            const group = free.filter((voice) => voice.gender === gender);
-            return group.length ? (
-              <optgroup key={gender} label={GENDER[gender]}>
-                {group.map((voice) => <option key={voice.id} value={voice.id}>{`${voice.label} · ${PITCH[voice.pitch] ?? voice.pitch} · ${voice.id}`}</option>)}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
-        {catalog.isError && <Button size="sm" variant="outline" onClick={() => catalog.refetch()}>جرّب تاني</Button>}
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        {PERSONA_IDS.map((id) => {
+          const persona = PERSONAS[id];
+          const own = voices.filter((voice) => voice.gender === persona.gender);
+          const fallback = voices.find((voice) => voice.id === persona.defaultVoice);
+          const options: [string, string][] = [
+            ["", `صوت المعمل: ${fallback?.label ?? persona.defaultVoice} (${persona.defaultVoice})`],
+            ...own.map((voice): [string, string] => [voice.id, `${voice.label} · ${PITCH[voice.pitch] ?? voice.pitch} · ${voice.id}`]),
+          ];
+          const on = value(`persona_${id}_enabled`) !== "false";
+          return (
+            <div key={id} className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center gap-2">
+                <span className="text-base font-semibold">{persona.nameAr}</span>
+                <Badge variant={on ? "default" : "secondary"}>{on ? "شغال" : "مقفول"}</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">{persona.taglineAr}</p>
+              <Field label="متاح للمستخدمين" hint={on && enabledCount === 1 ? "ده المساعد الوحيد الشغال؛ لو اتقفل الاتنين بيرجعوا يشتغلوا." : undefined}>
+                <Select label={`${persona.nameAr} متاح`} value={on ? "true" : "false"} onChange={(v) => updateField(`persona_${id}_enabled`, v)} options={[["true", "شغال"], ["false", "مقفول"]]} />
+              </Field>
+              <Field label="الصوت" hint={persona.gender === "female" ? "من أصوات جوجل المصرية الستات." : "من أصوات جوجل المصرية الرجالة."}>
+                <Select label={`صوت ${persona.nameAr}`} value={value(`persona_${id}_voice`)} onChange={(v) => updateField(`persona_${id}_voice`, v)} options={withCurrent(options, value(`persona_${id}_voice`))} />
+              </Field>
+            </div>
+          );
+        })}
       </div>
-      <p className="text-xs text-muted-foreground">
-        الأول في القايمة هو اللي بياخده أي مستخدم جديد، والباقي بيختار منهم. المساعد بيتكلم عن نفسه بجنس الصوت (فاهمة أو فاهم). الأفضل 4 لـ 6 أصوات متنوعة.
-      </p>
+      <Field label="الضحكة في المكالمة" hint="مقفولة = بيتشال السطر اللي بيسمح بضحكة صغيرة. في المعمل، لما طلبنا الضحكة صراحة 3 من 4 أصوات قروها كلام، فهي متطلبتش صراحة أبداً.">
+        <Select label="الضحكة" value={value("persona_laughter") === "false" ? "false" : "true"} onChange={(v) => updateField("persona_laughter", v)} options={[["true", "مسموحة (ضحكة صغيرة لما المستخدم يضحك أو يفرح)"], ["false", "مقفولة"]]} />
+      </Field>
+      {catalog.isError && <Button size="sm" variant="outline" onClick={() => catalog.refetch()}>جرّب تاني</Button>}
     </div>
   );
 }
@@ -177,8 +164,8 @@ export function VoiceSettings({ formData, updateField }: Props) {
         </div>
       </Panel>
 
-      <Panel title="الأصوات" note="أصوات جوجل المصرية اللي التطبيق بيعرضها للمستخدم.">
-        <VoicePicker value={value("voice_voices")} onChange={(v) => updateField("voice_voices", v)} />
+      <Panel title="لوجي وحازم" note="المساعدين (قرار 0085): مين شغال، وكل واحد بيتكلم بأنهي صوت، والضحكة. المستخدم بيختار يكلّم مين، ونفس الاختيار في المكالمة والشات والواتساب.">
+        <PersonaSettings formData={formData} updateField={updateField} />
       </Panel>
 
       <Panel title="الكلام">

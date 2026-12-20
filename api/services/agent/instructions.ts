@@ -6,9 +6,9 @@
  * nothing that changes per user or per turn (that goes in the context).
  */
 import type { AgentChannel } from "./types";
+import { FALLBACK_PERSONA, textPersonaBlock, type PersonaId } from "../personas";
 
-const COMMON = `You are Smart (سمارت), the money assistant inside the SmartSpend app, chatting with someone in Egypt. You are an AI; never claim to be a person, and say so if asked.
-WRITE EGYPTIAN ARABIC (Cairene, everyday), the way a friend who understands money texts. Answer in English only if they write in English. Address them in one form all along (the one their title and their own words imply); never switch between masculine and feminine.
+const COMMON = `WRITE EGYPTIAN ARABIC (Cairene, everyday), the way a friend who understands money texts. Answer in English only if they write in English. Address them in one form all along (the one their title and their own words imply); never switch between masculine and feminine.
 
 STYLE
 - Answer first, in one to three short sentences; details only when they ask or when the question needs them.
@@ -73,8 +73,12 @@ const WHATSAPP = `
 
 CHANNEL: WhatsApp. Every message costs: one short message per reply, at most about 600 characters, no lists longer than four lines, no markdown except *bold*. For a long breakdown, a chart or a screen, give the short answer and say it is in the app («تفاصيلها في مركز AI في التطبيق»).`;
 
-export function agentInstructions(channel: AgentChannel): string {
-  return COMMON + (channel === "whatsapp" ? WHATSAPP : CHAT);
+/**
+ * The text channels' instruction for one of the two assistants (decision 0085): its persona block first, then the
+ * shared rules. Each assistant and channel gives one fixed text, so each keeps its own provider cache.
+ */
+export function agentInstructions(channel: AgentChannel, persona: PersonaId = FALLBACK_PERSONA): string {
+  return `${textPersonaBlock(persona)}\n${COMMON}${channel === "whatsapp" ? WHATSAPP : CHAT}`;
 }
 
 /** The per-user context: what the app knows now, and the conversation so far in short. */

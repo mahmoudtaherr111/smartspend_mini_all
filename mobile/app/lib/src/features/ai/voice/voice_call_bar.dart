@@ -19,6 +19,7 @@ class VoiceCallBar extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
+    final assistant = callAssistant(context, ref);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
     final finished =
@@ -55,7 +56,12 @@ class VoiceCallBar extends ConsumerWidget {
                             child: Text(
                               finished
                                   ? l10n.aiCallEnded
-                                  : callStatusText(l10n, call),
+                                  : callStatusText(
+                                      l10n,
+                                      call,
+                                      name: assistant.name,
+                                      female: assistant.female,
+                                    ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.titleSmall?.copyWith(

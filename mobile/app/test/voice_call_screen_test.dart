@@ -185,7 +185,7 @@ void main() {
       );
 
       await h.say({'type': 'state', 'state': 'speaking'});
-      expect(find.text('سمارت بيتكلم'), findsWidgets);
+      expect(find.text('لوجي بتتكلم'), findsWidgets);
     },
   );
 

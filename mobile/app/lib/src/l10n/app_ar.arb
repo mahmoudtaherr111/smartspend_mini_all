@@ -3529,7 +3529,7 @@
   "moneyPrefsCyclePreview": "شهرك المالي: من يوم {start} ليوم {end}",
   "@moneyPrefsCyclePreview": {"placeholders": {"start": {"type": "String"}, "end": {"type": "String"}}},
   "profileProfessionLabel": "الشغل أو المهنة (اختياري)",
-  "profileProfessionHint": "مثلاً: مهندس، دكتورة، محاسب — سمارت بيناديك بلقبك في المكالمات.",
+  "profileProfessionHint": "مثلاً: مهندس، دكتورة، محاسب — لوجي وحازم بينادوك بلقبك في المكالمات.",
   "captureSettingsButton": "إعدادات رسايل البنك",
   "captureStatusActive": "التسجيل التلقائي شغّال",
   "captureStatusAllSet": "كل العمليات مكتملة",
@@ -3561,7 +3561,12 @@
   "callStatusListeningText": "اكتب سؤالك تحت.",
   "callStatusUserSpeaking": "بسمعك…",
   "callStatusThinking": "بيفكّر…",
-  "callStatusSpeaking": "سمارت بيتكلم",
+  "callStatusSpeaking": "{name} بيتكلم",
+  "@callStatusSpeaking": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callStatusAwaiting": "في مسودة مستنية ردّك",
   "callStatusReconnecting": "الخط قطع. بنرجّعه…",
   "callWaitRecords": "بيراجع حساباتك…",
@@ -3592,11 +3597,16 @@
   "callRouteBluetoothAllow": "سماعات البلوتوث",
   "callEnd": "إنهاء",
   "callMinimize": "صغّر المكالمة",
-  "callTypeHint": "اكتب لسمارت",
+  "callTypeHint": "اكتب لـ{name}",
+  "@callTypeHint": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callSend": "ابعت",
   "callTypeToggle": "اكتب",
-  "callNoticeMicDenied": "الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.",
-  "callNoticeAudioUnavailable": "الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.",
+  "callNoticeMicDenied": "الميكروفون مش مسموح. تقدر تكتب والرد هيوصلك بالصوت. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.",
+  "callNoticeAudioUnavailable": "الصوت مش شغال دلوقتي. تقدر تكتب والرد هيوصلك.",
   "callNoticeInterrupted": "مكالمة تانية أو تطبيق تاني أخد الصوت. هنكمل أول ما يرجع.",
   "callFailedCouldNotStart": "ماقدرناش نبدأ المكالمة. اتأكد من النت وجرّب تاني.",
   "callFailedCouldNotReach": "ماقدرناش نوصل للمكالمة. اتأكد من النت وجرّب تاني.",
@@ -3639,28 +3649,21 @@
     }
   },
   "callGuideOpen": "افتح الصفحة",
-  "callIntroTitle": "كلّم سمارت بصوتك",
-  "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.",
-  "callVoiceTitle": "اختار صوت سمارت",
-  "callVoiceBody": "سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.",
-  "callVoiceFemale": "صوت نسائي",
-  "callVoiceMale": "صوت رجالي",
-  "callVoiceNeutral": "صوت محايد",
-  "callVoiceOption": "{name}، {kind}",
-  "@callVoiceOption": {
+  "callIntroTitle": "كلّم {name} بصوتك",
+  "@callIntroTitle": {
     "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "kind": {
-        "type": "String"
-      }
+      "name": { "type": "String" }
     }
   },
-  "callVoiceStart": "ابدأ المكالمة",
+  "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.",
   "callBarTitle": "مكالمة شغالة",
   "callBarOpen": "افتح المكالمة",
-  "callNotifTitle": "مكالمة سمارت",
+  "callNotifTitle": "مكالمة مع {name}",
+  "@callNotifTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callNotifText": "المكالمة شغالة. اضغط للرجوع ليها.",
   "callNotifChannel": "المكالمة الصوتية",
   "callCaptionsOf": "الكلام على الشاشة",
@@ -3853,5 +3856,41 @@
   "seasonEidFitr": "عيد الفطر",
   "seasonEidAdha": "عيد الأضحى",
   "seasonSchool": "دخول المدارس",
-  "seasonSummer": "الصيف"
+  "seasonSummer": "الصيف",
+  "callStatusSpeakingFemale": "{name} بتتكلم",
+  "@callStatusSpeakingFemale": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantPickTitle": "تحب تكلّم مين؟",
+  "assistantPickBody": "اختار مرة واحدة، والاتنين فاكرين نفس الحاجات عنك. تقدر تغيّر في أي وقت من الإعدادات، أو تكتب في الشات «عايز أكلم حازم».",
+  "assistantPickStart": "يلا مع {name}",
+  "@assistantPickStart": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantPickOption": "{name}، {tagline}",
+  "@assistantPickOption": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "tagline": { "type": "String" }
+    }
+  },
+  "assistantSettingsTitle": "مساعدك",
+  "assistantSettingsSubtitle": "بتكلّم {name}. اضغط عشان تغيّر.",
+  "@assistantSettingsSubtitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantChatWith": "بتكلّم {name}",
+  "@assistantChatWith": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantChatChange": "غيّر",
+  "assistantDefaultName": "لوجي"
 }

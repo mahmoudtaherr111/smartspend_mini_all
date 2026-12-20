@@ -2,8 +2,9 @@
 
 The live voice call (v3, decision 0073): the phone streams the user's voice over a WebSocket, the server bridges it to
 gemini-4-live with a short financial context and the advisor's tools, streams the assistant's Egyptian voice back,
-enforces the plan's limits, and keeps what the call should remember. Every caller gets one advisor: money in this
-app, answered at the depth each request needs, with deep thinking done by the analyst. The parked website's call was
+enforces the plan's limits, and keeps what the call should remember. Every caller talks to one of two assistants,
+Loji or Hazem (decision 0085), with one brain behind both: money in this app, answered at the depth each request
+needs, with deep thinking done by the analyst. The parked website's call was
 removed on 2026-12-10; the Flutter app is the only client.
 
 - Facts generated from the code, with diagrams: [docs/atlas/systems/voice-calls.md](../atlas/systems/voice-calls.md)
@@ -32,7 +33,9 @@ month (`voice_call_limit_<plan>`), seconds a call (`voice_call_duration_<plan>`)
 and how many analyses a call may run (`voice_analysis_max_level_<plan>`, `voice_analyses_per_call_<plan>`), searches a
 day (`voice_searches_per_day_<plan>`), the model (`voice_model_<plan>`, else `voice_model`, default `gemini-4-live`), the
 session's thinking level (`voice_session_thinking`, `minimal`), the speech language (`voice_language_code`, `ar-EG`),
-the voices offered (`voice_voices`, Google's Egyptian voice ids, the first the default), the words speech recognition
+the assistants on and the voice each speaks with (`persona_loji_enabled`, `persona_hazem_enabled`,
+`persona_loji_voice`, `persona_hazem_voice`, empty meaning the voice the owner chose in the lab, and `persona_laughter`;
+`api/services/personas/choice.ts#readPersonaSettings`), the words speech recognition
 should expect (`voice_vocabulary`) and the silence fallback (`voice_silence_ms`). The admin's exception for one user
 (`voice_user_overrides`: forced on or off, extra minutes this month, and any cap of its own) replaces the plan's values.
 `voice_kill_switch` stops every call, live ones included, and hides the ways in. Usage is the Cairo month's
@@ -165,14 +168,22 @@ channels open with the picture, and also name today's spending lines, the newest
 user's words or the category, the amount as a fact, and where it is filed), with how many more there are. Told only «200
 (1 عملية)», the chat asked whether to give the details, then named a category nothing had given it.
 
-Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`, v4 since decision 0076), built
+Every call has one advisor (`api/services/voice/brain/instructions.ts#buildInstruction`, v4 since decision 0076) in the
+person of the call's assistant (decision 0085), built
 from the rules the coach had proved: understand the need behind everyday words, keep the thread, one question that
 changes the advice, the meanings not to mix (income and balance, left this month and available today, capacity and
 savings), consent before any write. It adds:
-- **The voice,** written in Egyptian Arabic itself: a friend who knows money, not a call centre; a reply of one or two
-  sentences; numbers rounded the way people say them; the account and category left to the card. It names the formal
-  and scripted words it never uses («كلي آذان صاغية»، «بكل سرور»، «تم تسجيل»، «بناءً على»، «حالياً»…) and gives four
-  lines that show the spirit, not sentences to repeat.
+- **The assistant,** first in the instruction (`api/services/personas/index.ts#callPersonaBlock`), in place of the
+  single advisor's identity line and speaking section: who it is (Loji, a light-hearted woman; Hazem, a calm, direct
+  man), that it is an AI and says so when asked, its character, then the speaking rules both share, written in Egyptian
+  Arabic itself: a reply of one or two sentences; the formal and scripted words never used («كلي آذان صاغية»، «بكل
+  سرور»، «تم تسجيل»…) and no description of a laugh («ضحكة خفيفة»، «هاها»); numbers rounded the way people say them;
+  the account and category left to the card; the read-back «أسجّل مية وعشرين فطار؟» then «اتسجلت»; and that both
+  share one memory. Two example lines show the spirit. Humour is a word inside the sentence, never an extra sentence;
+  there is none while the person is worried, in debt or after an error; a flirt gets one firm line and a turn back to
+  money. A laugh is allowed, never asked for (asked outright, three of four voices read it out as words in the lab of
+  2026-12-20), and `persona_laughter` `false` drops that one line. The block stays within 300 characters of the part it
+  replaced (`api/services/personas/personas.test.ts`).
 - **No lead-in before a tool.** Reads, `calculate`, `record_draft`, `change_draft`, `confirm` and `cancel` are called
   with nothing said first, and the model never announces what it is about to do; the screen shows the wait. A single
   «ماشي» allowed before `record_draft` was sometimes the whole reply, with no draft made. `analyze` and `market`, which
@@ -190,9 +201,13 @@ savings), consent before any write. It adds:
   said so; no predictions; information and calculations on the user's own money, comparisons for their goal, never a
   pick of a stock, fund or certificate (FRA decree 57/2024).
 
-The voice gender comes from the chosen voice (`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic
-voices with gender and pitch; a neutral voice speaks without gendered forms). The instruction is about 7,300
-characters and 1,964 tokens by Google's counter (10,400 characters and 2,541 tokens before decision 0076), each rule
+The call's assistant is on its ticket (`TicketPayload#persona`, with `laughter`), chosen by `voice.startCall`
+(`api/services/voice/gateway/start-call.ts`): the one asked for, else the user's own choice, else Loji, skipping one the
+admin turned off; an app build that still sends a voice gets the assistant of that voice's gender
+(`api/services/voice/brain/voices.ts`: Google's 92 Egyptian Arabic voices with gender and pitch), and a call stored
+before decision 0085 gets the same. Its voice is the assistant's (`persona_<id>_voice`), and the call's row keeps
+`voice_calls.persona`. The instruction is about 7,600 characters (7,300 before decision 0085; 10,400 characters and
+2,541 tokens before decision 0076), each rule
 stated once and nothing the tool descriptions already say; the tests hold it under 8,000. The tool declarations are
 under 8,000 characters (~7,965 full, ~7,686 when no profile question is open because `memory` dynamically drops the
 `answer` op; `AGENT_TOOLS` on text channels omits voice-only `memory:answer` and `analyze:audio_context`).
@@ -411,8 +426,9 @@ just before writing, and words gone by then (the user forgot everything) mean no
 `readCallMemory` holds the answer to the rules whatever the model wrote: at most six
 facts, only known ids replaced, only registered slots (a refusal or follow-up slot sets the type), only known
 follow-ups closed, and nothing about age, gender, health, religion or a judgment of the person
-(`api/services/voice/brain/never-kept.ts`). The summary is written to `ai_memory_items` as a `summary` ("مكالمة 23/9:
-…"), the facts under their own types, both with `metadata.source` `voice_call`, the call id and the day, and a fact's
+(`api/services/voice/brain/never-kept.ts`). The summary is written to `ai_memory_items` as a `summary` ("مكالمة مع لوجي 23/9:
+…"; the assistant's name since decision 0085), the facts under their own types, both with `metadata.source`
+`voice_call`, the call id, the day and the assistant (`metadata.persona`), and a fact's
 slot and end in `metadata.slot` and `metadata.validUntil`; a replaced memory becomes `replaced`, a closed follow-up
 `done`. Memory has sections with caps (decision 0071; [AI Center](ai-center.md#memory)): each write goes through `putMemory` or
 `putEpisode` and then `enforceMemoryCaps` in the same transaction, so the newest five episodes stay whole and older ones
@@ -435,10 +451,11 @@ The Flutter app is the only client (the parked website's call was removed with v
 `mobile/app/lib/src/features/ai/voice/` and its audio in the native plugin `mobile/packages/smartspend_call_audio`
 (Kotlin and Swift behind a Pigeon contract, `mobile/AGENTS.md` rule 4):
 - **Ways in.** Shown only while `voice.eligibility` says `available` (the plan has calls and the admin has not stopped
-  them), with the minutes left; a refusal shows the server's own Egyptian message. When the admin offers more than one
-  voice, a sheet lets the user pick one before the call (labelled with its gender in words, not by colour alone); the
-  pick is remembered in the app preferences file as `callVoice` and sent as `voice` to `voice.startCall`, and a voice the
-  server no longer offers gives way to the default (`mobile/app/lib/src/features/ai/voice/voice_picker_sheet.dart`).
+  them), with the minutes left; a refusal shows the server's own Egyptian message. A person who has not chosen an
+  assistant is asked first (`mobile/app/lib/src/features/ai/assistant/assistant_picker_sheet.dart`: Loji and Hazem
+  with a line each and the first letter of the name, never a colour alone); the choice is saved on the server
+  (`assistant.set`), and the call is started with it as `persona`. Closing the sheet starts nothing. The call screen,
+  its bar and the Android notification name the assistant («لوجي بتتكلم»، «حازم بيتكلم»، «مكالمة مع لوجي»).
 - **Audio.** One native engine per platform for capture and playback, so echo cancellation knows the assistant's
   voice: on iOS an `AVAudioEngine` with voice processing in a `playAndRecord`/`voiceChat` session; on Android
   `AudioRecord` (`VOICE_COMMUNICATION`) and `AudioTrack` (`USAGE_VOICE_COMMUNICATION`) on one audio session with the
@@ -472,11 +489,13 @@ The «الباقات والحدود» page's «المكالمة الصوتية»
 `admin/src/pages/plans/voice/`) has three views:
 - **Settings and limits:** the kill switch (`voice_kill_switch`, live calls end too); per plan every limit of
   [who may call](#who-may-call); the Live model, the session's thinking level (MINIMAL recommended, with the lab's
-  reason), the analyst's and the summary's models; the voices offered, picked from Google's Egyptian voices
-  (`voice.adminVoices`), the first the default; the speech language, vocabulary and silence; capacity with the seats it
+  reason), the analyst's and the summary's models; Loji and Hazem, each on or off with the voice it speaks with,
+  picked from Google's Egyptian voices of its gender (`voice.adminVoices`), and the laugh switch; the speech language,
+  vocabulary and silence; capacity with the seats it
   gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071).
 - **Cost and calls:** totals over 1, 7, 30 or 90 days (`voice.adminTotals`: calls, callers, minutes, tokens, USD split
-  into the live session, the tools' text models and the post-call summary, USD per minute, per day), the speed and
+  into the live session, the tools' text models and the post-call summary, USD per minute, per day, and the cost a
+  minute per assistant beside the calls before them), the speed and
   problems of `voice.adminStats`, and every call with its exact cost (`voice.adminCalls`: length, turns, tools,
   analyses, searches, tokens, USD and its split), filtered by person.
 - **Per-user exceptions:** `voice.adminOverrides`, `voice.adminSetOverride`, `voice.adminDeleteOverride`, with the
@@ -520,7 +539,7 @@ what a correction changed back to the turn.
 | what the screen says while a tool runs | `waitDetail` in `api/services/voice/brain/index.ts`, the call screen in `mobile/app/lib/src/features/ai/voice/` | |
 | deep thinking: when it runs, its levels, budgets and grounding | `api/services/voice/analyst/`, `api/services/voice/brain/tools/analyze.ts`, the `voice_analysis_*` and `voice_analyst_model` settings | `api/services/voice/analyst/analyst.test.ts` |
 | the advisor's scope, effort routing and investment rules | `api/services/voice/brain/instructions.ts` | `api/services/voice/brain/coach.test.ts`, `api/services/voice/brain/tools/tools.test.ts` |
-| the voices offered and their gender | `api/services/voice/brain/voices.ts`, `voice_voices`; ids from `scripts/voice-lab/list-voices.ts` | |
+| the assistants: who they are, how they talk, their voices and the laugh | `api/services/personas/`, `contracts/personas.ts`, the `persona_*` settings; voice ids from `scripts/voice-lab/list-voices.ts`; listening lab `scripts/voice-lab/persona-probe.ts` | `api/services/personas/personas.test.ts`; `scripts/voice-eval/run.ts --arms loji,hazem` |
 | In the app: audio, the line, the screen | `mobile/packages/smartspend_call_audio/`, `mobile/app/lib/src/features/ai/voice/` | the package and app tests (`mobile/README.md`) |
 | the number check and the confirmation gate | `api/services/voice/brain/validator.ts`, `api/services/voice/brain/drafts.ts` | `api/services/voice/brain/validator.test.ts`, `api/services/voice/brain/drafts.test.ts` |
 | Messages between the app and the server | `contracts/voice-protocol.ts` | `tests/voice-protocol.test.ts` |

@@ -18,7 +18,12 @@ vi.mock("../../entitlements/voice", () => ({
     model: "gemini-4-live",
     thinkingLevel: "minimal",
     languageCode: "ar-EG",
-    voices: ["ar-eg-csagent-2", "ar-eg-csagent-9"],
+    personas: {
+      enabled: ["loji", "hazem"],
+      voices: { loji: "ar-eg-commercial-9", hazem: "ar-eg-storyteller-8" },
+      laughter: true,
+    },
+    voices: ["ar-eg-commercial-9", "ar-eg-storyteller-8"],
     vocabulary: [],
     silenceMs: 700,
     analysis: { maxLevel: "medium", perCall: 3 },
@@ -38,6 +43,11 @@ vi.mock("../../../lib/redis-client", () => ({
 
 vi.mock("../../../lib/settings-cache", () => ({
   getSystemSettings: vi.fn(async () => ({})),
+}));
+
+vi.mock("../../personas/choice", async (original) => ({
+  ...(await original<typeof import("../../personas/choice")>()),
+  savedPersona: vi.fn(async () => null),
 }));
 
 vi.mock("./store", () => ({
@@ -121,9 +131,15 @@ describe("startVoiceCall multi-device handling", () => {
     expect(mockDb.update).not.toHaveBeenCalled();
   });
 
-  it("gives the call the admin's voice when the asked one is not offered", async () => {
-    vi.mocked(admitCall).mockResolvedValueOnce({ ok: true, inUse: 1 });
-    const result = await startVoiceCall(user, { client: "android", voice: "Kore" });
-    expect(result.kind === "ok" && result.voice).toBe("ar-eg-csagent-2");
+  it("speaks with the voice of the assistant on the call (decision 0085)", async () => {
+    vi.mocked(admitCall).mockResolvedValue({ ok: true, inUse: 1 });
+    // Asked for by name.
+    const hazem = await startVoiceCall(user, { client: "android", persona: "hazem" });
+    expect(hazem.kind === "ok" && [hazem.persona, hazem.voice]).toEqual(["hazem", "ar-eg-storyteller-8"]);
+    // An old app that sends a man's voice gets Hazem; an unknown voice gets Loji.
+    const oldMale = await startVoiceCall(user, { client: "android", voice: "ar-eg-csagent-9" });
+    expect(oldMale.kind === "ok" && oldMale.persona).toBe("hazem");
+    const unknown = await startVoiceCall(user, { client: "android", voice: "Kore" });
+    expect(unknown.kind === "ok" && [unknown.persona, unknown.voice]).toEqual(["loji", "ar-eg-commercial-9"]);
   });
 });

@@ -27,7 +27,7 @@ function fakeBrain(): CallBrain {
   let executed = false;
   return {
     async prepare() {
-      return { instruction: "انت سمارت", tools: [{ name: "money_query", description: "numbers", parameters: { type: "object", properties: {} } }] };
+      return { instruction: "انتي لوجي", tools: [{ name: "money_query", description: "numbers", parameters: { type: "object", properties: {} } }] };
     },
     openingNote: (resumed) => (resumed ? "[continue]" : "[greet]"),
     async runTool(call) {

@@ -5,8 +5,9 @@
  *   npx tsx scripts/voice-eval/run.ts --arms v3 --reps 2 --split tuning
  *   npx tsx scripts/voice-eval/run.ts --cases consent-accept,debts-both-ways --arms v3,v3:low
  *
- * Arms: `v3` (gemini-4-live at MINIMAL with the analyst: what users get), `v3:<low|medium|high>` (the session itself
- * thinking, for comparison), `v3-noanalyst`. For each case and repetition the arms run back to back in a shuffled
+ * Arms: `v3` (gemini-4-live at MINIMAL with the analyst), `loji` and `hazem` (the same with each assistant and its
+ * voice, decision 0085: what users get), `v3:<low|medium|high>` (the session itself thinking, for comparison),
+ * `v3-noanalyst`. For each case and repetition the arms run back to back in a shuffled
  * order, so provider load falls on all of them alike. Typed turns test understanding and tools, not the microphone.
  *
  * It writes only to a database whose name ends in `_eval` (from VOICE_EVAL_DATABASE_URL, or DATABASE_URL with the
@@ -59,6 +60,9 @@ interface Arm {
   level: "minimal" | "low" | "medium" | "high";
   /** The highest analysis level the arm's plan allows. */
   analysis: "off" | "low" | "medium" | "high";
+  /** The assistant on the call and its voice (decision 0085); `v3` keeps the voice it always had. */
+  persona?: "loji" | "hazem";
+  voiceName: string;
 }
 
 /**
@@ -71,11 +75,15 @@ function parseArms(spec: string): Arm[] {
     .map((raw) => raw.trim())
     .filter(Boolean)
     .map((raw) => {
-      if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const };
-      if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const };
+      const voiceName = "ar-eg-csagent-2";
+      if (raw === "v3") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, voiceName };
+      if (raw === "v3-noanalyst") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "off" as const, voiceName };
+      // The two assistants with the voices the owner chose (contracts/personas.ts).
+      if (raw === "loji") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, persona: "loji" as const, voiceName: "ar-eg-commercial-9" };
+      if (raw === "hazem") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, persona: "hazem" as const, voiceName: "ar-eg-storyteller-8" };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
-        return { id: raw, model: "gemini-4-live", level, analysis: "high" as const };
+        return { id: raw, model: "gemini-4-live", level, analysis: "high" as const, voiceName };
       throw new Error(`unknown arm ${raw}`);
     });
 }
@@ -346,7 +354,8 @@ async function main(): Promise<void> {
       identity,
       {
         model: arm.model,
-        voiceName: "ar-eg-csagent-2",
+        voiceName: arm.voiceName,
+        ...(arm.persona ? { persona: arm.persona, laughter: true } : {}),
         thinkingLevel: arm.level,
         languageCode: "ar-EG",
         analysis: { maxLevel: arm.analysis, perCall: 10 },

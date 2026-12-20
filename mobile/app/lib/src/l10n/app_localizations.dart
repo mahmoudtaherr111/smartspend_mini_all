@@ -11435,7 +11435,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileProfessionHint.
   ///
   /// In ar, this message translates to:
-  /// **'مثلاً: مهندس، دكتورة، محاسب — سمارت بيناديك بلقبك في المكالمات.'**
+  /// **'مثلاً: مهندس، دكتورة، محاسب — لوجي وحازم بينادوك بلقبك في المكالمات.'**
   String get profileProfessionHint;
 
   /// No description provided for @captureSettingsButton.
@@ -11615,8 +11615,8 @@ abstract class AppLocalizations {
   /// No description provided for @callStatusSpeaking.
   ///
   /// In ar, this message translates to:
-  /// **'سمارت بيتكلم'**
-  String get callStatusSpeaking;
+  /// **'{name} بيتكلم'**
+  String callStatusSpeaking(String name);
 
   /// No description provided for @callStatusAwaiting.
   ///
@@ -11759,8 +11759,8 @@ abstract class AppLocalizations {
   /// No description provided for @callTypeHint.
   ///
   /// In ar, this message translates to:
-  /// **'اكتب لسمارت'**
-  String get callTypeHint;
+  /// **'اكتب لـ{name}'**
+  String callTypeHint(String name);
 
   /// No description provided for @callSend.
   ///
@@ -11777,13 +11777,13 @@ abstract class AppLocalizations {
   /// No description provided for @callNoticeMicDenied.
   ///
   /// In ar, this message translates to:
-  /// **'الميكروفون مش مسموح. تقدر تكتب لسمارت وهو هيرد عليك بصوته. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.'**
+  /// **'الميكروفون مش مسموح. تقدر تكتب والرد هيوصلك بالصوت. ولو عايز تتكلم، اسمح بالميكروفون من إعدادات التليفون.'**
   String get callNoticeMicDenied;
 
   /// No description provided for @callNoticeAudioUnavailable.
   ///
   /// In ar, this message translates to:
-  /// **'الصوت مش شغال دلوقتي. تقدر تكتب لسمارت وهو هيرد عليك.'**
+  /// **'الصوت مش شغال دلوقتي. تقدر تكتب والرد هيوصلك.'**
   String get callNoticeAudioUnavailable;
 
   /// No description provided for @callNoticeInterrupted.
@@ -11957,56 +11957,14 @@ abstract class AppLocalizations {
   /// No description provided for @callIntroTitle.
   ///
   /// In ar, this message translates to:
-  /// **'كلّم سمارت بصوتك'**
-  String get callIntroTitle;
+  /// **'كلّم {name} بصوتك'**
+  String callIntroTitle(String name);
 
   /// No description provided for @callIntroBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنفتح الميكروفون طول المكالمة علشان سمارت يسمعك ويرد عليك بصوته. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.'**
+  /// **'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.'**
   String get callIntroBody;
-
-  /// No description provided for @callVoiceTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'اختار صوت سمارت'**
-  String get callVoiceTitle;
-
-  /// No description provided for @callVoiceBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'سمارت هيكلمك بالصوت ده طول المكالمة. هنفتكر اختيارك المرة الجاية.'**
-  String get callVoiceBody;
-
-  /// No description provided for @callVoiceFemale.
-  ///
-  /// In ar, this message translates to:
-  /// **'صوت نسائي'**
-  String get callVoiceFemale;
-
-  /// No description provided for @callVoiceMale.
-  ///
-  /// In ar, this message translates to:
-  /// **'صوت رجالي'**
-  String get callVoiceMale;
-
-  /// No description provided for @callVoiceNeutral.
-  ///
-  /// In ar, this message translates to:
-  /// **'صوت محايد'**
-  String get callVoiceNeutral;
-
-  /// No description provided for @callVoiceOption.
-  ///
-  /// In ar, this message translates to:
-  /// **'{name}، {kind}'**
-  String callVoiceOption(String name, String kind);
-
-  /// No description provided for @callVoiceStart.
-  ///
-  /// In ar, this message translates to:
-  /// **'ابدأ المكالمة'**
-  String get callVoiceStart;
 
   /// No description provided for @callBarTitle.
   ///
@@ -12023,8 +11981,8 @@ abstract class AppLocalizations {
   /// No description provided for @callNotifTitle.
   ///
   /// In ar, this message translates to:
-  /// **'مكالمة سمارت'**
-  String get callNotifTitle;
+  /// **'مكالمة مع {name}'**
+  String callNotifTitle(String name);
 
   /// No description provided for @callNotifText.
   ///
@@ -12817,6 +12775,66 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الصيف'**
   String get seasonSummer;
+
+  /// No description provided for @callStatusSpeakingFemale.
+  ///
+  /// In ar, this message translates to:
+  /// **'{name} بتتكلم'**
+  String callStatusSpeakingFemale(String name);
+
+  /// No description provided for @assistantPickTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحب تكلّم مين؟'**
+  String get assistantPickTitle;
+
+  /// No description provided for @assistantPickBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار مرة واحدة، والاتنين فاكرين نفس الحاجات عنك. تقدر تغيّر في أي وقت من الإعدادات، أو تكتب في الشات «عايز أكلم حازم».'**
+  String get assistantPickBody;
+
+  /// No description provided for @assistantPickStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'يلا مع {name}'**
+  String assistantPickStart(String name);
+
+  /// No description provided for @assistantPickOption.
+  ///
+  /// In ar, this message translates to:
+  /// **'{name}، {tagline}'**
+  String assistantPickOption(String name, String tagline);
+
+  /// No description provided for @assistantSettingsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مساعدك'**
+  String get assistantSettingsTitle;
+
+  /// No description provided for @assistantSettingsSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بتكلّم {name}. اضغط عشان تغيّر.'**
+  String assistantSettingsSubtitle(String name);
+
+  /// No description provided for @assistantChatWith.
+  ///
+  /// In ar, this message translates to:
+  /// **'بتكلّم {name}'**
+  String assistantChatWith(String name);
+
+  /// No description provided for @assistantChatChange.
+  ///
+  /// In ar, this message translates to:
+  /// **'غيّر'**
+  String get assistantChatChange;
+
+  /// No description provided for @assistantDefaultName.
+  ///
+  /// In ar, this message translates to:
+  /// **'لوجي'**
+  String get assistantDefaultName;
 }
 
 class _AppLocalizationsDelegate

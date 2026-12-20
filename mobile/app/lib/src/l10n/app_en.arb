@@ -2059,7 +2059,7 @@
   "moneyPrefsCyclePreview": "Financial month: day {start} to day {end}",
   "@moneyPrefsCyclePreview": {"placeholders": {"start": {"type": "String"}, "end": {"type": "String"}}},
   "profileProfessionLabel": "Work or profession (optional)",
-  "profileProfessionHint": "e.g. Engineer, Doctor — Smart addresses you by title in calls.",
+  "profileProfessionHint": "e.g. Engineer, Doctor — Loji and Hazem address you by title in calls.",
   "captureSettingsButton": "Bank messages settings",
   "captureStatusActive": "Automatic capture is on",
   "captureStatusAllSet": "All transactions complete",
@@ -2091,7 +2091,12 @@
   "callStatusListeningText": "Type your question below.",
   "callStatusUserSpeaking": "Listening to you…",
   "callStatusThinking": "Thinking…",
-  "callStatusSpeaking": "Smart is speaking",
+  "callStatusSpeaking": "{name} is speaking",
+  "@callStatusSpeaking": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callStatusAwaiting": "A draft is waiting for your answer",
   "callStatusReconnecting": "The line dropped. Reconnecting…",
   "callWaitRecords": "Checking your records…",
@@ -2115,11 +2120,16 @@
   "callRouteBluetoothAllow": "Bluetooth headsets",
   "callEnd": "End",
   "callMinimize": "Minimise the call",
-  "callTypeHint": "Type to Smart",
+  "callTypeHint": "Type to {name}",
+  "@callTypeHint": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callSend": "Send",
   "callTypeToggle": "Type",
-  "callNoticeMicDenied": "The microphone is not allowed. You can type to Smart and it will answer by voice. To speak, allow the microphone in the phone's settings.",
-  "callNoticeAudioUnavailable": "Sound is not working right now. You can type to Smart and it will answer.",
+  "callNoticeMicDenied": "The microphone is not allowed. You can type and the answer comes by voice. To speak, allow the microphone in the phone's settings.",
+  "callNoticeAudioUnavailable": "Sound is not working right now. You can type and you will get an answer.",
   "callNoticeInterrupted": "Another call or app took the sound. We carry on when it is back.",
   "callFailedCouldNotStart": "We could not start the call. Check your connection and try again.",
   "callFailedCouldNotReach": "We could not reach the call. Check your connection and try again.",
@@ -2148,18 +2158,21 @@
   "callPriceSource": "Source: {source}",
   "callPriceAsOf": "As of {time}",
   "callGuideOpen": "Open the page",
-  "callIntroTitle": "Talk to Smart by voice",
-  "callIntroBody": "The microphone is on during the call so Smart can hear you and answer by voice. The audio is processed during the call only and is not saved.",
-  "callVoiceTitle": "Choose Smart's voice",
-  "callVoiceBody": "Smart will talk to you in this voice for the whole call. We will remember your choice for next time.",
-  "callVoiceFemale": "Female voice",
-  "callVoiceMale": "Male voice",
-  "callVoiceNeutral": "Neutral voice",
-  "callVoiceOption": "{name}, {kind}",
-  "callVoiceStart": "Start the call",
+  "callIntroTitle": "Talk to {name} by voice",
+  "@callIntroTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "callIntroBody": "The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only and is not saved.",
   "callBarTitle": "Call in progress",
   "callBarOpen": "Open the call",
-  "callNotifTitle": "Smart call",
+  "callNotifTitle": "Call with {name}",
+  "@callNotifTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "callNotifText": "The call is on. Tap to go back to it.",
   "callNotifChannel": "Voice call",
   "callCaptionsOf": "Captions",
@@ -2291,5 +2304,41 @@
   "seasonEidFitr": "Eid al-Fitr",
   "seasonEidAdha": "Eid al-Adha",
   "seasonSchool": "Back to school",
-  "seasonSummer": "Summer"
+  "seasonSummer": "Summer",
+  "callStatusSpeakingFemale": "{name} is speaking",
+  "@callStatusSpeakingFemale": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantPickTitle": "Who would you like to talk to?",
+  "assistantPickBody": "Choose once; both remember the same things about you. Change any time in Settings, or write «I want to talk to Hazem» in the chat.",
+  "assistantPickStart": "Go with {name}",
+  "@assistantPickStart": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantPickOption": "{name}, {tagline}",
+  "@assistantPickOption": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "tagline": { "type": "String" }
+    }
+  },
+  "assistantSettingsTitle": "Your assistant",
+  "assistantSettingsSubtitle": "You talk to {name}. Tap to change.",
+  "@assistantSettingsSubtitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantChatWith": "Talking to {name}",
+  "@assistantChatWith": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantChatChange": "Change",
+  "assistantDefaultName": "Loji"
 }

@@ -166,6 +166,14 @@
       ]
     },
     {
+      "id": "personas",
+      "title": "Assistants",
+      "description": "The two assistants, Loji and Hazem (decision 0085, api/services/personas): each one's identity, personality and speaking rules for the call and for the chat and WhatsApp, the admin's switches and voices per assistant, the user's choice kept in user_profiles.preferences.assistant, and the switch read from a short request such as «عايز أكلم حازم» before any model runs.",
+      "paths": [
+        "api/services/personas/**"
+      ]
+    },
+    {
       "id": "voice",
       "title": "Voice",
       "description": "Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month.",

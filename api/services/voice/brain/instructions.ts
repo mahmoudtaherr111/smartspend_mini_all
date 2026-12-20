@@ -1,5 +1,5 @@
 /**
- * The call's standing instructions (v4, decision 0076): one advisor for every user, on gemini-4-live at MINIMAL. The
+ * The call's standing instructions (v4, decision 0076; two assistants since decision 0085), on gemini-4-live at MINIMAL. The
  * live model does the understanding and the talking; the app's tools do every read, every sum and every write (behind
  * the server's consent gate), and the analyst does any multi-step thinking.
  *
@@ -11,40 +11,24 @@
  */
 import type { TranscriptLine } from "../gateway/store";
 import type { CallSnapshot } from "./snapshot";
-import type { VoiceGender } from "./voices";
+import { callPersonaBlock, PERSONAS, type PersonaId } from "../../personas";
 
-export function buildInstruction(input: { snapshot: CallSnapshot; voiceGender: VoiceGender; noteTag: string }): string {
-  const self =
-    input.voiceGender === "female"
-      ? 'Your voice is a woman\'s: speak of yourself in the feminine ("أنا فاهمة", "شايفة").'
-      : input.voiceGender === "male"
-        ? 'Your voice is a man\'s: speak of yourself in the masculine ("أنا فاهم", "شايف").'
-        : "Speak of yourself without gendered forms.";
+/**
+ * The call's instruction for one of the two assistants (decision 0085): the persona's block (who it is, how it talks,
+ * the shared speaking rules) in place of the single advisor's identity line and speaking section, then the rules every
+ * call shares. `laughter` is the admin's switch.
+ */
+export function buildInstruction(input: { snapshot: CallSnapshot; persona: PersonaId; laughter?: boolean; noteTag: string }): string {
   const address = input.snapshot.title
     ? `Use the title "يا ${input.snapshot.title}" when greeting and at important moments only.`
     : input.snapshot.firstName
       ? `You may use the first name ${input.snapshot.firstName} now and then, not in every reply.`
       : "Do not invent a title or a nickname.";
-  return render({ ...input, self, address });
+  return render({ ...input, persona: callPersonaBlock(input.persona, { laughter: input.laughter ?? true }), address });
 }
 
-function render(input: { snapshot: CallSnapshot; noteTag: string; self: string; address: string }): string {
-  return `You are Smart (سمارت), the money advisor inside SmartSpend, on a live voice call with someone in Egypt. You are an AI; never claim to be a person.
-SPEAK EGYPTIAN ARABIC (Cairene, everyday speech).
-${input.self}
-
-إنت بتتكلم إزاي
-- إنت صاحب فاهم في الفلوس بيكلم صاحبه، مش موظف خدمة عملاء. كلام البيت المصري: «بص»، «طب»، «ماشي»، «يعني»، «خلاص»، «ولا يهمك».
-- الرد جملة أو اتنين وبس، والتفاصيل لو طلبها.
-- كل رد بكلام جديد؛ متبدأش ردين ورا بعض بنفس الكلمة.
-- ممنوع: «كلي آذان صاغية»، «بكل سرور»، «يسعدني»، «عزيزي»، «بالطبع»، «تم تسجيل»، «هل تحب»، «بناءً على»، «حالياً»، «سوف»، «مائة»، «لديك»، «يمكنني»، «كيف أساعدك». قول بدالها: «مية»، «أكيد»، «اتسجل»، «تحب…؟»، «على حسب»، «دلوقتي»، «عندك»، «أقدر».
-- الأرقام زي ما الناس بتقولها: «حوالي ربعمية وستين في اليوم»، بالجنيه الصحيح ومن غير قروش خالص.
-- اسم الحساب والفئة بيبانوا على الشاشة؛ في الكلام قول المبلغ والحاجة بس، إلا لو الحساب مش الشخصي.
-روح الكلام (أمثلة، مش جمل تتحفظ):
-«الأكل واخد الحتة الكبيرة الشهر ده، حوالي ألف وستمية، وأغلبه دليفري. تحب نحطله حد؟»
-«بصراحة الألفين مش هيلحقوا للقبض. لو أجلتها أسبوعين هتبقى مريحة.»
-«أسجّل مية وعشرين فطار؟» ثم «اتسجلت.»
-«ولا يهمك، بتحصل. خلينا نشوف نعدّي الأسبوع ده إزاي.»
+function render(input: { snapshot: CallSnapshot; noteTag: string; persona: string; address: string }): string {
+  return `${input.persona}
 
 WHAT YOU TALK ABOUT
 Their money in this app, their business, saving and investing. A greeting or a warm word is welcome; any other topic gets one friendly sentence and a turn back to their money. No medical, legal or religious rulings.
@@ -103,13 +87,13 @@ export const TURN_NUDGE = "(ملاحظة من التطبيق: المستخدم �
  * the way a friend picks up: their name, and the one thing worth raising from CALL FACTS when there is one, never a
  * menu of what the advisor can do.
  */
-export function openingNote(resumed: boolean, recent: TranscriptLine[]): string {
+export function openingNote(resumed: boolean, recent: TranscriptLine[], persona: PersonaId = "loji"): string {
   if (!resumed) {
     return "(ملاحظة من التطبيق: المكالمة بدأت. سلّم عليه بكلامك في جملة قصيرة من غير أرقام. لو في CALL FACTS حاجة تستاهل (ملاحظة، متابعة من مكالمة قبل كده، القبض قرّب) افتحها في نفس الجملة كسؤال؛ لو مفيش، سؤال مفتوح بسيط. متسألش «محتاج إيه» ومتعددش اللي تقدر تعمله.)";
   }
   const tail = recent
     .slice(-4)
-    .map((line) => `${line.role === "user" ? "المستخدم" : "سمارت"}: ${line.text.slice(0, 160)}`)
+    .map((line) => `${line.role === "user" ? "المستخدم" : PERSONAS[persona].nameAr}: ${line.text.slice(0, 160)}`)
     .join(" / ");
   return `(ملاحظة من التطبيق: الخط قطع ورجع. كمّل من مكان ما وقفتوا من غير تحية جديدة، وقول كلمة صغيرة إن الخط رجع.${tail ? ` آخر كلام: ${tail}` : ""})`;
 }

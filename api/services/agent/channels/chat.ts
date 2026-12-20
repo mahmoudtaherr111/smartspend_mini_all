@@ -25,6 +25,26 @@ import type { ToolContext } from "../../voice/brain/tools/types";
 import { agentApp } from "../app";
 import { agentModelStep } from "../model";
 import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
+import type { PersonaId } from "../../personas";
+import { currentPersona, savePersona } from "../../personas/choice";
+import { switchReply, switchRequest } from "../../personas/switch";
+
+/** A turn answered by a fixed line (a switch of assistant, or the apology when the model failed): no model, no tools. */
+function fixedResult(text: string, state: AgentState): AgentTurnResult {
+  return {
+    text,
+    blocks: [],
+    state,
+    usage: { steps: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, toolCostUsd: 0 },
+    guard: { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0, truncatedSentences: 0 },
+    toolsUsed: [],
+    recordedExpenseIds: [],
+    ledgerChanged: false,
+    amended: [],
+    forgotten: [],
+    quality: { repaired: false, retriedEmpty: false, fallback: false },
+  };
+}
 import type { AgentChannel, AgentEventSink } from "../types";
 
 const log = createLogger("agent-chat");
@@ -58,6 +78,8 @@ export interface ChatTurnResponse {
   toolsUsed: string[];
   recordedExpenseIds: number[];
   ledgerChanged: boolean;
+  /** The assistant that answered (decision 0085). */
+  persona?: PersonaId;
 }
 
 const TURN_LOCK_SECONDS = 90;
@@ -264,14 +286,27 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       : await openConversation(user, message, request.channel);
     const historyTurns = Math.min(Math.max(Number.parseInt(settings.agent_history_turns || "8", 10) || 8, 1), 20);
     const history = await recentTurns(conversation.id, historyTurns);
+    // The assistant answering this turn (decision 0085); «عايز أكلم حازم» switches it here, without a model call.
+    const chosen = await currentPersona(user.id, user.type);
+    // Asking for the one already answering is an ordinary turn («عايز أكلم حازم في الإيجار» to Hazem).
+    const asked = switchRequest(message);
+    const switchTo = asked && asked !== chosen.persona ? asked : null;
+    let persona = chosen.persona;
 
     await db.insert(chatMessages).values({ conversationId: conversation.id, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
 
     let result: AgentTurnResult;
     let turnFailed = false;
-    try {
+    if (switchTo) {
+      const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo));
+      if (reply.persona !== persona) await savePersona(user.id, user.type, reply.persona);
+      persona = reply.persona;
+      request.sink({ type: "delta", text: reply.text });
+      result = fixedResult(reply.text, agentStateOf(conversation.metadata) ?? {});
+    } else try {
       result = await runAgentTurn({
         user,
+        persona,
         channel: request.channel,
         conversationId: conversation.id,
         message,
@@ -290,19 +325,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       log.warn({ err: error, event: "agent.turn_failed" }, "An agent turn failed");
       const apology = "حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.";
       request.sink({ type: "delta", text: apology });
-      result = {
-        text: apology,
-        blocks: [],
-        state: agentStateOf(conversation.metadata) ?? {},
-        usage: { steps: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, toolCostUsd: 0 },
-        guard: { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0, truncatedSentences: 0 },
-        toolsUsed: [],
-        recordedExpenseIds: [],
-        ledgerChanged: false,
-        amended: [],
-        forgotten: [],
-        quality: { repaired: false, retriedEmpty: false, fallback: true },
-      };
+      result = { ...fixedResult(apology, agentStateOf(conversation.metadata) ?? {}), quality: { repaired: false, retriedEmpty: false, fallback: true } };
       turnFailed = true;
     }
 
@@ -320,6 +343,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       content: result.text,
       tokensUsed: tokens,
       model,
+      persona,
       toolCalls: result.toolsUsed.length ? result.toolsUsed : null,
       // Beside the answer's blocks: how it was reached, for the console's quality figures (counts only).
       toolResults: {
@@ -375,6 +399,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
         conversationId: conversation.id,
         turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
         forgotten: result.forgotten,
+        persona,
       });
     }
 
@@ -400,6 +425,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       toolsUsed: result.toolsUsed,
       recordedExpenseIds: result.recordedExpenseIds,
       ledgerChanged: result.ledgerChanged,
+      persona,
     };
     if (request.clientTurnId) await stateSet(replayKey(user, request.clientTurnId), REPLAY_SECONDS, JSON.stringify(response));
     log.info(
@@ -595,7 +621,7 @@ async function refreshConversationSummary(
 ): Promise<void> {
   const transcript = turns
     .slice(-16)
-    .map((t) => `${t.role === "user" ? "المستخدم" : "سمارت"}: ${t.content.slice(0, 260)}`)
+    .map((t) => `${t.role === "user" ? "المستخدم" : "المساعد"}: ${t.content.slice(0, 260)}`)
     .join("\n");
   const answer = await agentModelStep({
     system:

@@ -293,7 +293,7 @@ model {
     }
     chat_messages = table 'chat_messages' {
       #classG
-      description '9 columns, 1 indexes, storage class G.'
+      description '10 columns, 1 indexes, storage class G.'
       metadata {
         export 'chatMessages'
         storageClass 'G'
@@ -693,7 +693,7 @@ model {
     }
     voice_calls = table 'voice_calls' {
       #classE #dualOwner
-      description '26 columns, 3 indexes, storage class E.'
+      description '27 columns, 3 indexes, storage class E.'
       metadata {
         export 'voiceCalls'
         storageClass 'E'

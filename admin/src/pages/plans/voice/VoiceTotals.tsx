@@ -58,6 +58,9 @@ function Quality({ days }: { days: 1 | 7 | 30 }) {
   );
 }
 
+/** The assistant on a call, or the calls before them (decision 0085). */
+const PERSONA_LABEL: Record<string, string> = { loji: "لوجي", hazem: "حازم", before: "قبل لوجي وحازم" };
+
 /** Totals of the live call over a period: calls, callers, minutes, tokens and the exact USD, split by where it went. */
 export function VoiceTotals() {
   const [days, setDays] = useState<(typeof PERIODS)[number]>(30);
@@ -102,6 +105,22 @@ export function VoiceTotals() {
                   </ul>
                 </>
               ) : <p className="text-sm text-muted-foreground">مفيش تكلفة في الفترة دي.</p>}
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">لكل مساعد</h3>
+              <p className="mb-2 text-xs text-muted-foreground">تكلفة دقيقة كل مساعد قصاد المكالمات اللي قبله (قرار 0085: الزيادة متعديش 3%).</p>
+              {data.perPersona.length === 0 ? <p className="text-sm text-muted-foreground">مفيش مكالمات في الفترة دي.</p> : (
+                <ul className="grid gap-2 text-sm sm:grid-cols-3">
+                  {data.perPersona.map((row) => (
+                    <li key={row.persona} className="rounded-lg border p-3">
+                      <div className="font-semibold">{PERSONA_LABEL[row.persona] ?? row.persona}</div>
+                      <div className="num text-muted-foreground">{count(row.calls)} مكالمة · {count(row.minutes)} دقيقة</div>
+                      <div className="num font-semibold">{row.minutes > 0 ? `${usd(row.usdPerMinute)} للدقيقة` : "—"}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div>

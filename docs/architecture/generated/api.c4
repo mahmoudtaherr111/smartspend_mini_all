@@ -987,6 +987,32 @@ model {
         }
       }
     }
+    assistant = router 'assistant' {
+      description 'api/assistant-router.ts — 2 procedures.'
+      metadata {
+        file 'api/assistant-router.ts'
+      }
+      get = procedure 'assistant.get' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/assistant-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
+      set = procedure 'assistant.set' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/assistant-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+    }
     auth = router 'auth' {
       description 'api/auth-router.ts — 5 procedures.'
       metadata {

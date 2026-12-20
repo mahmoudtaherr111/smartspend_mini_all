@@ -24,10 +24,10 @@ import 'package:smartspend_app/src/config/app_config.dart';
 import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
+import 'package:smartspend_app/src/features/ai/assistant/assistant_models.dart';
+import 'package:smartspend_app/src/features/ai/assistant/assistant_picker_sheet.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_controller.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_screen.dart';
-import 'package:smartspend_app/src/features/ai/voice/voice_models.dart';
-import 'package:smartspend_app/src/features/ai/voice/voice_picker_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
@@ -386,7 +386,7 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
   ('ai-report', true, answerSampleMoney, _aiTab(1)),
   ('ai-compare', true, answerSampleMoney, _aiTab(2)),
   ('ai-yearly', true, answerSampleMoney, _aiTab(3)),
-  ('voice-picker', true, answerSampleMoney, _openVoicePicker),
+  ('assistant-picker', true, answerSampleMoney, _openAssistantPicker),
   ('voice-call', true, answerSampleMoney, _openCall()),
   ('voice-call-draft', true, answerSampleMoney, _openCall(draft: true)),
   ('voice-call-ended', true, answerSampleMoney, _openCall(ended: true)),
@@ -567,30 +567,34 @@ Future<void> _openAi(WidgetTester tester, AppLanguage language) async {
   await tester.pumpAndSettle();
 }
 
-/// The sheet before a call, with the voices the server offers: the second one chosen.
-Future<void> _openVoicePicker(WidgetTester tester, AppLanguage language) async {
+/// The choice of assistant (decision 0085): Loji and Hazem, Hazem chosen.
+Future<void> _openAssistantPicker(
+  WidgetTester tester,
+  AppLanguage language,
+) async {
   unawaited(
-    VoicePickerSheet.show(
+    AssistantPickerSheet.show(
       tester.element(find.byType(Scaffold).first),
-      voices: const [
-        VoiceChoice(
-          id: 'ar-eg-csagent-1',
-          label: 'صوت ست رايقة',
-          gender: VoiceGender.female,
+      personas: const [
+        AssistantPersona(
+          id: 'loji',
+          nameAr: 'لوجي',
+          nameEn: 'Loji',
+          gender: AssistantGender.female,
+          taglineAr: 'دمها خفيف وبتهزر، وفاهمة في الفلوس وبتقولك الصراحة.',
+          taglineEn: 'Light-hearted and quick to laugh, knows money and tells you straight.',
         ),
-        VoiceChoice(
-          id: 'ar-eg-csagent-2',
-          label: 'صوت ست هادي',
-          gender: VoiceGender.female,
+        AssistantPersona(
+          id: 'hazem',
+          nameAr: 'حازم',
+          nameEn: 'Hazem',
+          gender: AssistantGender.male,
+          taglineAr:
+              'هادي وصريح، كلامه قليل ومحدد، وبيفكّرك باللي وعدت نفسك بيه.',
+          taglineEn: 'Calm and direct, few words, keeps you to what you promised yourself.',
         ),
-        VoiceChoice(
-          id: 'ar-eg-csagent-3',
-          label: 'صوت أستاذ كريم',
-          gender: VoiceGender.male,
-        ),
-        VoiceChoice(id: 'ar-eg-neutral', label: 'صوت سمارت'),
       ],
-      initialId: 'ar-eg-csagent-2',
+      initialId: 'hazem',
     ),
   );
   await tester.pumpAndSettle();

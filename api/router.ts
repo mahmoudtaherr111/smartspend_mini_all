@@ -27,6 +27,7 @@ import { chatRouter } from "./chat-router";
 import { businessRouter } from "./business-router";
 import { budgetRouter } from "./budget-router";
 import { voiceRouter } from "./voice-router";
+import { assistantRouter } from "./assistant-router";
 import { coachRouter } from "./coach-router";
 import { commitmentsRouter } from "./commitments-router";
 import { captureRouter } from "./capture-router";
@@ -61,6 +62,7 @@ export const appRouter = router({
   chat: chatRouter,
   business: businessRouter,
   voice: voiceRouter,
+  assistant: assistantRouter,
   coach: coachRouter,
   commitments: commitmentsRouter,
   capture: captureRouter,

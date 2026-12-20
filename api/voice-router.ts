@@ -14,6 +14,7 @@ import { getVoiceEntitlements, loadVoiceOverride, totalTokens } from "./services
 import { loadVoiceStats } from "./services/voice/admin-stats";
 import { EGYPTIAN_VOICES, resolveVoice, voiceGender, voiceLabel } from "./services/voice/brain/voices";
 import { startVoiceCall } from "./services/voice/gateway/start-call";
+import { PERSONA_IDS, PERSONAS } from "../contracts/personas";
 import { usageCostUsd, type UsageTotals } from "./services/voice/gateway/pricing";
 
 const userRef = z.object({ userId: z.number().int().positive(), userType: z.enum(["oauth", "local"]) });
@@ -43,6 +44,9 @@ export const voiceRouter = router({
       minutesLeft: Math.floor(entitlements.remainingSecondsThisMonth / 60),
       maxCallSeconds: entitlements.allowedCallSeconds,
       callsLeftToday: entitlements.callsPerDay > 0 ? Math.max(0, entitlements.callsPerDay - entitlements.callsToday) : null,
+      // The assistants on (decision 0085); the app starts the call with the user's choice.
+      personas: entitlements.personas.enabled.map((id) => PERSONAS[id]),
+      // For app builds that still choose a voice: the voices of those assistants.
       voices: entitlements.voices.map((id) => ({ id, label: voiceLabel(id), gender: voiceGender(id) })),
       defaultVoice: resolveVoice(undefined, entitlements.voices),
     };
@@ -50,6 +54,7 @@ export const voiceRouter = router({
 
   startCall: authedProcedure
     .input(z.object({
+      persona: z.enum(PERSONA_IDS).optional(),
       voice: z.string().max(40).optional(),
       client: z.enum(["web", "pwa", "android", "ios"]).default("web"),
     }))
@@ -154,12 +159,15 @@ export const voiceRouter = router({
           tokens: voiceCalls.tokens,
           metrics: voiceCalls.metrics,
           toolCalls: voiceCalls.toolCalls,
+          persona: voiceCalls.persona,
         })
         .from(voiceCalls)
         .where(gte(voiceCalls.startedAt, since))
         .limit(100_000);
       const byDay = new Map<string, { calls: number; seconds: number; usd: number; tokens: number }>();
       const callers = new Set<string>();
+      // Each assistant on its own (decision 0085): its cost a minute is held to within 3% of the call before it.
+      const byPersona = new Map<string, { calls: number; seconds: number; usd: number }>();
       const total = { calls: 0, seconds: 0, tokens: 0, usd: 0, liveUsd: 0, toolsUsd: 0, memoryUsd: 0, toolCalls: 0 };
       for (const row of rows) {
         const cost = costBreakdown(row);
@@ -180,6 +188,12 @@ export const voiceRouter = router({
         entry.usd += cost.totalUsd;
         entry.tokens += tokens;
         byDay.set(day, entry);
+        const who = row.persona ?? "before";
+        const persona = byPersona.get(who) ?? { calls: 0, seconds: 0, usd: 0 };
+        persona.calls += 1;
+        persona.seconds += row.billedSeconds ?? 0;
+        persona.usd += cost.totalUsd;
+        byPersona.set(who, persona);
       }
       const round = (n: number) => Number(n.toFixed(6));
       return {
@@ -191,13 +205,20 @@ export const voiceRouter = router({
         toolCalls: total.toolCalls,
         usd: { total: round(total.usd), live: round(total.liveUsd), tools: round(total.toolsUsd), memory: round(total.memoryUsd) },
         usdPerMinute: total.seconds ? round(total.usd / (total.seconds / 60)) : 0,
+        perPersona: [...byPersona.entries()].map(([persona, entry]) => ({
+          persona,
+          calls: entry.calls,
+          minutes: Math.round(entry.seconds / 6) / 10,
+          usd: round(entry.usd),
+          usdPerMinute: entry.seconds ? round(entry.usd / (entry.seconds / 60)) : 0,
+        })),
         perDay: [...byDay.entries()]
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([day, entry]) => ({ day, ...entry, usd: round(entry.usd) })),
       };
     }),
 
-  /** Google's Egyptian Arabic voices the admin can offer (`voice_voices`), with their gender, pitch and Arabic name. */
+  /** Google's Egyptian Arabic voices an assistant can speak with (`persona_<id>_voice`), with gender, pitch and name. */
   adminVoices: adminProcedure.query(() => ({
     voices: Object.entries(EGYPTIAN_VOICES).map(([id, voice]) => ({ id, gender: voice.gender, pitch: voice.pitch, label: voiceLabel(id) })),
   })),

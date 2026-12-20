@@ -10,6 +10,7 @@ import '../ledger/offline/outbox.dart';
 import 'agent_blocks.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
+import 'assistant/assistant_providers.dart';
 import 'voice/voice_models.dart';
 import 'voice/voice_protocol.dart';
 
@@ -220,6 +221,7 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
           ((res['recordedExpenseIds'] as List?)?.isNotEmpty ?? false)) {
         refreshLedgerViews(ref);
       }
+      _followAssistant(ref, res['persona']);
       AiActionDraft? actionDraft;
       AiClarification? clarification;
 
@@ -370,6 +372,7 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
               (payload?.recordedExpenseIds.isNotEmpty ?? false)) {
             refreshLedgerViews(ref);
           }
+          _followAssistant(ref, data['persona']);
           final finalAssistant = pending.copyWith(
             id: (data['messageId'] as num?)?.toInt() ?? tempAssistantId,
             content: responseText,
@@ -657,3 +660,11 @@ void refreshLedgerViews(Ref ref) => invalidateLedgerContainer(ref.container);
 
 /// The same as [refreshLedgerViews] from a widget.
 void refreshLedgerViewsFromWidget(WidgetRef ref) => refreshLedger(ref);
+
+/// The assistant that answered (decision 0085): «عايز أكلم حازم» switched it on the server, and the chat's header and
+/// the next call follow.
+void _followAssistant(Ref ref, Object? persona) {
+  if (persona is String) {
+    ref.read(assistantChoiceProvider.notifier).answeredBy(persona);
+  }
+}

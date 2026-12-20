@@ -20,6 +20,7 @@ flowchart LR
     job_memory_consolidation["Job · memory-consolidation"]
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
     router_adminAgent["adminAgent API · 1 procedure"]
+    router_assistant["assistant API · 2 procedures"]
     router_chat["chat API · 13 procedures"]
   end
   subgraph g_modules["Code modules"]
@@ -28,6 +29,7 @@ flowchart LR
     mod_ai_kernel["Shared AI fact & artifact types"]
     mod_ai_memory["AI memory"]
     mod_finance_semantic_layer["Finance semantic layer"]
+    mod_personas["Assistants"]
     mod_site_guide["Site guide"]
     mod_web_ai["AI Center UI"]
   end
@@ -97,6 +99,7 @@ flowchart LR
   mod_ai_agent --> ext_gemini
   mod_ai_agent --> mod_ai_memory
   mod_ai_agent --> mod_finance_semantic_layer
+  mod_ai_agent --> mod_personas
   mod_ai_agent --> sys_ai_platform
   mod_ai_agent --> sys_expense_capture
   mod_ai_agent --> sys_notifications
@@ -135,6 +138,8 @@ flowchart LR
   mod_finance_semantic_layer -.-> tbl_user_contacts
   mod_finance_semantic_layer -.-> tbl_user_profiles
   mod_finance_semantic_layer -.-> tbl_user_wallets
+  mod_personas --> sys_platform
+  mod_personas ==> tbl_user_profiles
   mod_web_ai --> sys_insights
   mod_web_ai --> sys_web_app
   page_AICenter --> router_chat
@@ -144,6 +149,8 @@ flowchart LR
   router_adminAgent -.-> tbl_whatsapp_contacts
   router_adminAgent -.-> tbl_whatsapp_inbound
   router_adminAgent -.-> tbl_whatsapp_messages
+  router_assistant --> mod_personas
+  router_assistant --> sys_platform
   router_chat --> mod_ai_actions
   router_chat --> mod_ai_agent
   router_chat --> mod_ai_memory
@@ -193,6 +200,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 11 |
+| `personas` — Assistants | The two assistants, Loji and Hazem (decision 0085, api/services/personas): each one's identity, personality and speaking rules for the call and for the chat and WhatsApp, the admin's switches and voices per assistant, the user's choice kept in user_profiles.preferences.assistant, and the switch read from a short request such as «عايز أكلم حازم» before any model runs. | 3 |
 | `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 5 |
 | `web-ai` — AI Center UI | AI Center screens: the chatbot, the AI memory manager and the monthly AI report. | 3 |
 
@@ -201,6 +209,8 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
 | `adminAgent.stats` | query | `adminProcedure` | `ai_token_ledgers`, `chat_messages`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | — | — |
+| `assistant.get` | query | `authedProcedure` | — | — | — |
+| `assistant.set` | mutation | `authedProcedure` | — | — | — |
 | `chat.agentInfo` | query | `authedProcedure` | — | — | — |
 | `chat.cancelAction` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.clearAllMemories` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
@@ -247,7 +257,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `push_subscriptions` | A | — | `ai-agent` |
 | `user_budgets` | C | `ai-actions` | — |
 | `user_contacts` | A | — | `finance-semantic-layer` |
-| `user_profiles` | A | — | `finance-semantic-layer` |
+| `user_profiles` | A | `personas` | `finance-semantic-layer`, `personas` |
 | `user_wallets` | A | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `users` | A | — | `ai-memory` |
 | `whatsapp_contacts` | A | `ai-agent` | `adminAgent.stats`, `ai-agent` |
@@ -279,9 +289,10 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>65 files and declarations</summary>
+<details><summary>69 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
+- `api/assistant-router.ts`
 - `api/boot.ts#POST /api/chat/stream`
 - `api/boot.ts#job:memory-consolidation`
 - `api/boot.ts#job:memory-embedding-backfill`
@@ -337,6 +348,9 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/finance-semantic-layer/resolvers.ts`
 - `api/services/finance-semantic-layer/row-aggregators.ts`
 - `api/services/finance-semantic-layer/types.ts`
+- `api/services/personas/choice.ts`
+- `api/services/personas/index.ts`
+- `api/services/personas/switch.ts`
 - `api/services/site-guide/embedding.ts`
 - `api/services/site-guide/index.ts`
 - `api/services/site-guide/knowledge-base.ts`

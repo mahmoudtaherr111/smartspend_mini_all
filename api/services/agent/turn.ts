@@ -27,6 +27,7 @@ import { amendReceiptTool } from "./amend-receipt";
 import { agentApp } from "./app";
 import { formatAmount, NumberGuard, noteUserNumbers, type GuardStats, type HeldText } from "./guard";
 import { agentContext, agentInstructions } from "./instructions";
+import type { PersonaId } from "../personas";
 import { AgentModelError, agentModelStep } from "./model";
 import type { AgentChannel, AgentEventSink, AgentStepAnswer, AgentTurnItem } from "./types";
 
@@ -55,6 +56,8 @@ export interface AgentState {
 
 export interface AgentTurnInput {
   user: { id: number; type: "oauth" | "local"; plan: string; role: string };
+  /** The assistant answering (decision 0085); Loji when not given. */
+  persona?: PersonaId;
   channel: AgentChannel;
   conversationId: number;
   message: string;
@@ -303,7 +306,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   drafts.beginUserRequest(false);
   drafts.heardUser(input.message);
 
-  const system = agentInstructions(input.channel);
+  const system = agentInstructions(input.channel, input.persona);
   const context = agentContext({
     userFacts: userFactsText,
     summary: input.summary,
@@ -365,7 +368,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       maxOutputTokens: input.maxOutputTokens,
       signal: input.signal,
       tier,
-      cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}`,
+      cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}`,
       pinned,
       onText: (delta) => guard.push(delta),
     }).catch(async (error: unknown) => {
@@ -384,7 +387,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
           maxOutputTokens: input.maxOutputTokens,
           signal: input.signal,
           tier,
-          cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}`,
+          cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}`,
           onText: (delta) => guard.push(delta),
         });
       }

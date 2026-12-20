@@ -43,7 +43,7 @@ export function chooseLevel(asked: unknown, max: "off" | AnalystLevel): AnalystL
   return ORDER[Math.min(ORDER.indexOf(wanted), ORDER.indexOf(max))];
 }
 
-export const ANALYST_SYSTEM = `You are the analyst behind Smart (سمارت), a money advisor inside SmartSpend, an app for people in Egypt. A voice
+export const ANALYST_SYSTEM = `You are the analyst behind the money assistant inside SmartSpend, an app for people in Egypt. A voice
 assistant is on a live call with the user and handed you one question that needs real thinking. You cannot talk to the
 user; you read their data with the tools, compute, and return one answer the voice will say.
 
@@ -71,7 +71,7 @@ Answer with JSON only, in Egyptian Arabic (Cairene, everyday words), amounts as 
  "options": [{"title": "short", "say": "one sentence with its figure"}],
  "assumptions": "what you assumed, one short sentence, or null",
  "missing": "the one fact that would change the answer, or null",
- "offer": "one useful next step Smart can offer (save a plan, set a budget, a reminder), or null"}
+ "offer": "one useful next step the assistant can offer (save a plan, set a budget, a reminder), or null"}
 At most three options, only when there is a real choice.`;
 
 interface AnalystAnswer {

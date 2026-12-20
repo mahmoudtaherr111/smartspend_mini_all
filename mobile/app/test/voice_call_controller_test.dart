@@ -25,7 +25,7 @@ class _Session extends SessionController {
 }
 
 const _notification = CallNotificationTexts(
-  title: 'مكالمة سمارت',
+  title: 'مكالمة مع لوجي',
   text: 'المكالمة شغالة',
   channelName: 'المكالمة',
   endLabel: 'إنهاء',
@@ -114,7 +114,7 @@ void main() {
         expect(call.audio.running, isTrue);
         final config = call.audio.configs.single;
         expect(config.captureMicrophone, isTrue);
-        expect(config.notificationTitle, 'مكالمة سمارت');
+        expect(config.notificationTitle, 'مكالمة مع لوجي');
         expect(config.notificationEndLabel, 'إنهاء');
         expect(
           call.sockets.uris.single.toString(),

@@ -34,7 +34,7 @@ export function MemorySettings({ formData, updateField }: Props) {
     </Field>
   );
   return (
-    <Panel title="ذاكرة المساعد" note="اللي سمارت بيفتكره عن المستخدم بين المكالمات. كل قسم له سقف عشان الذاكرة ماتكبرش وتغلّي المكالمة.">
+    <Panel title="ذاكرة المساعد" note="اللي لوجي وحازم بيفتكروه عن المستخدم بين المكالمات والشات. كل قسم له سقف عشان الذاكرة ماتكبرش وتغلّي المكالمة.">
       <div className="grid gap-4 md:grid-cols-3">{SIZES.map(box)}</div>
       <h3 className="mt-5 mb-2 text-sm font-semibold">التنظيم الليلي</h3>
       <div className="grid gap-4 md:grid-cols-3">

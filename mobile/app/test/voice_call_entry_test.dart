@@ -1,9 +1,9 @@
 // How a person gets into the live call from the AI Center, and out of it back into the app: the server decides
-// whether the call shows (voice.eligibility), one explanation with one button comes before the microphone prompt,
-// the server's own words say why a call cannot start, and a minimised call sits on a bar above the tabs.
+// whether the call shows (voice.eligibility), the assistant is chosen once (decision 0085), one explanation with one
+// button comes before the microphone prompt, the server's own words say why a call cannot start, and a minimised call
+// sits on a bar above the tabs.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_controller.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_state.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
@@ -13,33 +13,30 @@ import 'support/fake_call_audio.dart';
 import 'support/fake_voice_socket.dart';
 import 'support/test_app.dart';
 
-const _hadi = {
-  'id': 'ar-eg-csagent-2',
-  'label': 'صوت ست هادي',
+const _loji = {
+  'id': 'loji',
+  'nameAr': 'لوجي',
+  'nameEn': 'Loji',
   'gender': 'female',
+  'taglineAr': 'دمها خفيف وبتهزر.',
+  'taglineEn': 'Light-hearted.',
 };
-const _rayqa = {
-  'id': 'ar-eg-csagent-1',
-  'label': 'صوت ست رايقة',
-  'gender': 'female',
-};
-const _karim = {
-  'id': 'ar-eg-csagent-3',
-  'label': 'صوت أستاذ كريم',
+const _hazem = {
+  'id': 'hazem',
+  'nameAr': 'حازم',
+  'nameEn': 'Hazem',
   'gender': 'male',
+  'taglineAr': 'هادي وصريح.',
+  'taglineEn': 'Calm and direct.',
 };
 
-Map<String, Object?> _eligibility({
-  bool available = true,
-  List<Map<String, Object?>> voices = const [_hadi],
-}) => {
+Map<String, Object?> _eligibility({bool available = true}) => {
   'available': available,
   'enabled': available,
   'blockedReason': null,
   'minutesLeft': 12,
   'maxCallSeconds': 300,
-  'voices': voices,
-  'defaultVoice': 'ar-eg-csagent-2',
+  'personas': [_loji, _hazem],
 };
 
 Map<String, Object?> _started() => {
@@ -55,15 +52,23 @@ class _Entry {
   _Entry({
     bool available = true,
     MicrophonePermission permission = MicrophonePermission.notDetermined,
-    List<Map<String, Object?>> voices = const [_hadi],
-    String? remembered,
+    String? chosen = 'loji',
   }) {
     audio = FakeCallAudio(permission: permission);
     api = FakeApi()
       ..answer('localAuth.me', (_) => phoneUser())
+      ..answer('voice.eligibility', (_) => _eligibility(available: available))
       ..answer(
-        'voice.eligibility',
-        (_) => _eligibility(available: available, voices: voices),
+        'assistant.get',
+        (_) => {
+          'personas': [_loji, _hazem],
+          'chosen': chosen,
+          'current': chosen ?? 'loji',
+        },
+      )
+      ..answer(
+        'assistant.set',
+        (input) => {'chosen': (input! as Map)['persona']},
       )
       ..answer('voice.listCalls', (_) => {'calls': <Object?>[]});
     app = TestApp(
@@ -74,7 +79,6 @@ class _Entry {
         voiceSocketFactoryProvider.overrideWithValue(sockets.call),
       ],
     );
-    app.preferences.preferences = DevicePreferences(callVoice: remembered);
   }
 
   late final FakeCallAudio audio;
@@ -113,8 +117,8 @@ void main() {
     (tester) async {
       final entry = _Entry();
       entry.api.answer('voice.startCall', (input) {
-        // One voice offered: no choice, and it is the one asked for.
-        expect(input, {'client': 'android', 'voice': 'ar-eg-csagent-2'});
+        // The assistant chosen before: no sheet, and it is the one asked for.
+        expect(input, {'client': 'android', 'persona': 'loji'});
         return _started();
       });
       await entry.openAiCenter(tester);
@@ -122,7 +126,7 @@ void main() {
       await tester.tap(find.byTooltip('مكالمة مباشرة'));
       await tester.pumpAndSettle();
       // The explanation has one button and never says "allow".
-      expect(find.text('كلّم سمارت بصوتك'), findsOneWidget);
+      expect(find.text('كلّم لوجي بصوتك'), findsOneWidget);
       expect(find.text('متابعة'), findsOneWidget);
       expect(find.textContaining('اسمح'), findsNothing);
       expect(
@@ -162,43 +166,19 @@ void main() {
     },
   );
 
-  group('the choice of voice', () {
-    const three = [_rayqa, _hadi, _karim];
-
-    /// The label of the voice the sheet shows as chosen: the row with the filled check.
-    String chosen(WidgetTester tester) {
-      final row = find
-          .ancestor(
-            of: find.byIcon(Icons.check_circle_rounded),
-            matching: find.byType(Row),
-          )
-          .first;
-      final texts = tester
-          .widgetList<Text>(
-            find.descendant(of: row, matching: find.byType(Text)),
-          )
-          .map((text) => text.data)
-          .toList();
-      return texts.first!;
-    }
-
+  group('the choice of assistant (decision 0085)', () {
     Future<void> tapCall(WidgetTester tester) async {
       await tester.tap(find.byTooltip('مكالمة مباشرة'));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> startAfterPick(WidgetTester tester) async {
-      await tester.tap(find.text('ابدأ المكالمة'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
     }
 
     testWidgets(
-      'several voices: the server default is chosen, a change reaches startCall and is remembered',
+      'asked once on opening the AI Center: the pick is saved, and the call starts with it without asking again',
       (tester) async {
         final entry = _Entry(
           permission: MicrophonePermission.granted,
-          voices: three,
+          chosen: null,
         );
         Object? sent;
         entry.api.answer('voice.startCall', (input) {
@@ -206,118 +186,51 @@ void main() {
           return _started();
         });
         await entry.openAiCenter(tester);
-        await tapCall(tester);
 
-        expect(find.text('اختار صوت سمارت'), findsOneWidget);
-        expect(find.text('صوت نسائي'), findsNWidgets(2));
-        expect(find.text('صوت رجالي'), findsOneWidget);
-        expect(chosen(tester), 'صوت ست هادي');
-        // Nothing starts before the person says so.
-        expect(
-          entry.api.calls.where((c) => c.path == 'voice.startCall'),
-          isEmpty,
-        );
-
-        await tester.tap(find.text('صوت أستاذ كريم'));
+        expect(find.text('تحب تكلّم مين؟'), findsOneWidget);
+        expect(find.text('لوجي'), findsWidgets);
+        expect(find.text('حازم'), findsOneWidget);
+        await tester.tap(find.text('حازم'));
         await tester.pumpAndSettle();
-        expect(chosen(tester), 'صوت أستاذ كريم');
-
-        await startAfterPick(tester);
-        expect(sent, {'client': 'android', 'voice': 'ar-eg-csagent-3'});
-        expect(entry.app.preferences.preferences.callVoice, 'ar-eg-csagent-3');
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
-
-    testWidgets('the next call opens on the voice chosen last', (tester) async {
-      final entry = _Entry(
-        permission: MicrophonePermission.granted,
-        voices: three,
-        remembered: 'ar-eg-csagent-3',
-      );
-      entry.api.answer('voice.startCall', (_) => _started());
-      await entry.openAiCenter(tester);
-      await tapCall(tester);
-      expect(chosen(tester), 'صوت أستاذ كريم');
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets(
-      'a remembered voice the admin no longer offers gives way to the default',
-      (tester) async {
-        final entry = _Entry(
-          permission: MicrophonePermission.granted,
-          voices: three,
-          remembered: 'ar-eg-retired',
+        await tester.tap(find.text('يلا مع حازم'));
+        await tester.pumpAndSettle();
+        expect(
+          entry.api.calls.where((c) => c.path == 'assistant.set').single.input,
+          {'persona': 'hazem'},
         );
-        entry.api.answer('voice.startCall', (_) => _started());
-        await entry.openAiCenter(tester);
+        expect(find.text('بتكلّم حازم'), findsOneWidget);
+
         await tapCall(tester);
-        expect(chosen(tester), 'صوت ست هادي');
+        expect(find.text('تحب تكلّم مين؟'), findsNothing);
+        expect(sent, {'client': 'android', 'persona': 'hazem'});
         await tester.pumpWidget(const SizedBox());
       },
     );
 
-    testWidgets('closing the sheet starts no call and remembers nothing', (
+    testWidgets('closing the sheet starts no call and saves nothing', (
       tester,
     ) async {
       final entry = _Entry(
         permission: MicrophonePermission.granted,
-        voices: three,
+        chosen: null,
       );
       entry.api.answer('voice.startCall', (_) => _started());
       await entry.openAiCenter(tester);
-      await tapCall(tester);
       await tester.tap(find.byTooltip('اقفل'));
       await tester.pumpAndSettle();
 
-      expect(find.text('اختار صوت سمارت'), findsNothing);
+      // The call asks again, and closing it again starts nothing.
+      await tapCall(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('تحب تكلّم مين؟'), findsOneWidget);
+      await tester.tap(find.byTooltip('اقفل'));
+      await tester.pumpAndSettle();
       expect(
         entry.api.calls.where((c) => c.path == 'voice.startCall'),
         isEmpty,
       );
+      expect(entry.api.calls.where((c) => c.path == 'assistant.set'), isEmpty);
       expect(entry.sockets.sockets, isEmpty);
-      expect(entry.app.preferences.preferences.callVoice, isNull);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('one voice offered: no sheet, the call starts with it', (
-      tester,
-    ) async {
-      final entry = _Entry(permission: MicrophonePermission.granted);
-      Object? sent;
-      entry.api.answer('voice.startCall', (input) {
-        sent = input;
-        return _started();
-      });
-      await entry.openAiCenter(tester);
-      await tester.tap(find.byTooltip('مكالمة مباشرة'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('اختار صوت سمارت'), findsNothing);
-      expect(sent, {'client': 'android', 'voice': 'ar-eg-csagent-2'});
-      // No choice was made, so none is remembered.
-      expect(entry.app.preferences.preferences.callVoice, isNull);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('no voice offered: the call starts and the server picks', (
-      tester,
-    ) async {
-      final entry = _Entry(
-        permission: MicrophonePermission.granted,
-        voices: const [],
-      );
-      Object? sent;
-      entry.api.answer('voice.startCall', (input) {
-        sent = input;
-        return _started();
-      });
-      await entry.openAiCenter(tester);
-      await tester.tap(find.byTooltip('مكالمة مباشرة'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(sent, {'client': 'android'});
       await tester.pumpWidget(const SizedBox());
     });
   });
@@ -331,7 +244,7 @@ void main() {
     await tester.tap(find.byTooltip('مكالمة مباشرة'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('كلّم سمارت بصوتك'), findsNothing);
+    expect(find.text('كلّم لوجي بصوتك'), findsNothing);
     expect(entry.sockets.sockets, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
