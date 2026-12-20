@@ -12,8 +12,8 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-19 3a76f591 | 2026-12-19 3a76f591 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-20 b3a46a3e | 2026-12-20 1915ce1a | 10 | — | — | 5 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-20 b3a46a3e | 2026-12-20 d8a0641f | 10 | — | — | 2 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-20 fcfab053 | 2026-12-20 1915ce1a | 10 | — | — | 5 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-20 fcfab053 | 2026-12-20 d8a0641f | 10 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-19 c2cfcbb4 | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 c2cfcbb4 | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-19 c2cfcbb4 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
