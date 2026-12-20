@@ -20,6 +20,7 @@ import 'calendar_grid.dart';
 import 'calendar_models.dart';
 import 'calendar_providers.dart';
 import 'commitment_sheets.dart';
+import 'payday_tip.dart';
 
 /// The Calendar & Payday Planning screen (CAL-01..CAL-06, STA-12).
 /// Answers "Am I going to be OK until payday?" in one second with a number and a sentence,
@@ -39,6 +40,9 @@ class CalendarScreen extends ConsumerWidget {
     final overviewAsync = ref.watch(coachOverviewProvider);
     final statsAsync = ref.watch(calendarMonthStatsProvider);
     final words = DateWords.of(context);
+    final today = formatCairoIsoDate(ref.watch(cairoTodayProvider));
+    // Rebuilds when the line is shown, closed or retired.
+    ref.watch(paydayTipProvider);
 
     // Compute month key and current target date
     final monthKey = calendarMonthKey(
@@ -101,9 +105,13 @@ class CalendarScreen extends ConsumerWidget {
             ),
           ),
 
-          // Payday month helper banner (STA-12)
-          if (salaryDay != null && salaryDay > 1)
-            _PaydayMonthBanner(salaryDay: salaryDay, targetDate: targetDate),
+          // Payday month helper banner (STA-12): an explanation that retires (payday_tip.dart).
+          if (salaryDay != null &&
+              salaryDay > 1 &&
+              ref
+                  .watch(paydayTipProvider.notifier)
+                  .visibleFor(salaryDay, today))
+            _PaydayMonthBanner(salaryDay: salaryDay, today: today),
 
           Expanded(
             child: RefreshIndicator(
@@ -188,17 +196,47 @@ class CalendarScreen extends ConsumerWidget {
   }
 }
 
-/// Banner explaining the payday financial month shift (STA-12).
-class _PaydayMonthBanner extends StatelessWidget {
-  const _PaydayMonthBanner({required this.salaryDay, required this.targetDate});
+/// Banner explaining the payday financial month shift (STA-12). Each day it shows is counted once, and closing it
+/// or opening the payday setting from it retires it ([PaydayTipController]).
+class _PaydayMonthBanner extends ConsumerStatefulWidget {
+  const _PaydayMonthBanner({required this.salaryDay, required this.today});
 
   final int salaryDay;
-  final DateTime targetDate;
+  final String today;
+
+  @override
+  ConsumerState<_PaydayMonthBanner> createState() => _PaydayMonthBannerState();
+}
+
+class _PaydayMonthBannerState extends ConsumerState<_PaydayMonthBanner> {
+  @override
+  void initState() {
+    super.initState();
+    _countToday();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PaydayMonthBanner old) {
+    super.didUpdateWidget(old);
+    if (old.salaryDay != widget.salaryDay || old.today != widget.today) {
+      _countToday();
+    }
+  }
+
+  void _countToday() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      ref
+          .read(paydayTipProvider.notifier)
+          .shown(widget.salaryDay, widget.today);
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final salaryDay = widget.salaryDay;
+    final l10n = AppLocalizations.of(context);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -212,12 +250,17 @@ class _PaydayMonthBanner extends StatelessWidget {
           side: BorderSide(color: colors.accent.withValues(alpha: 0.2)),
         ),
         child: InkWell(
+          key: const Key('payday-month-banner'),
           borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
-          onTap: () => context.push(MoneyPreferencesScreen.path),
+          onTap: () {
+            ref.read(paydayTipProvider.notifier).retire(salaryDay);
+            context.push(MoneyPreferencesScreen.path);
+          },
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: SmartSpendSpacing.md,
-              vertical: SmartSpendSpacing.sm,
+            padding: const EdgeInsetsDirectional.only(
+              start: SmartSpendSpacing.md,
+              top: SmartSpendSpacing.xs,
+              bottom: SmartSpendSpacing.xs,
             ),
             child: Row(
               children: [
@@ -229,7 +272,7 @@ class _PaydayMonthBanner extends StatelessWidget {
                 const SizedBox(width: SmartSpendSpacing.sm),
                 Expanded(
                   child: Text(
-                    AppLocalizations.of(context).calYourFinancialMonthStartsOn(
+                    l10n.calYourFinancialMonthStartsOn(
                       '$salaryDay',
                       '${salaryDay - 1}',
                     ),
@@ -238,10 +281,16 @@ class _PaydayMonthBanner extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: colors.mutedForeground,
+                IconButton(
+                  key: const Key('payday-month-banner-close'),
+                  tooltip: l10n.calClose,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: colors.mutedForeground,
+                  ),
+                  onPressed: () =>
+                      ref.read(paydayTipProvider.notifier).retire(salaryDay),
                 ),
               ],
             ),

@@ -435,4 +435,23 @@ void main() {
       expect(overviewCallsAfter, greaterThan(overviewCallsBefore));
     },
   );
+
+  testWidgets('the payday line closes with its button and stays closed', (
+    tester,
+  ) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final app = await _openCalendar(tester, FakeApi(), salaryDay: 25);
+    const line = 'شهرك المالي بيبدأ يوم 25 وبيخلص يوم 24.';
+    expect(find.text(line), findsOneWidget);
+    expect(app.preferences.preferences.paydayTip.daysShown, 1);
+
+    await tester.tap(find.byKey(const Key('payday-month-banner-close')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(line), findsNothing);
+    expect(app.preferences.preferences.paydayTip.done, isTrue);
+  });
 }

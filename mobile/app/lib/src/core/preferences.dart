@@ -55,6 +55,7 @@ final class DevicePreferences {
     this.pushOfferCount = 0,
     this.pushOfferedAt,
     this.holdToRecord = false,
+    this.paydayTip = const PaydayTipRecord(),
   });
 
   final AppLanguage language;
@@ -85,6 +86,9 @@ final class DevicePreferences {
   /// The mic records only while held; false (the default) is one tap to start and one to send.
   final bool holdToRecord;
 
+  /// How far the Calendar's payday-month line has gone on this phone (`PaydayTipController`).
+  final PaydayTipRecord paydayTip;
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
@@ -97,6 +101,7 @@ final class DevicePreferences {
     int? pushOfferCount,
     DateTime? pushOfferedAt,
     bool? holdToRecord,
+    PaydayTipRecord? paydayTip,
   }) => DevicePreferences(
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
@@ -109,6 +114,7 @@ final class DevicePreferences {
     pushOfferCount: pushOfferCount ?? this.pushOfferCount,
     pushOfferedAt: pushOfferedAt ?? this.pushOfferedAt,
     holdToRecord: holdToRecord ?? this.holdToRecord,
+    paydayTip: paydayTip ?? this.paydayTip,
   );
 
   Map<String, Object?> toJson() => {
@@ -125,6 +131,7 @@ final class DevicePreferences {
     if (pushOfferCount > 0) 'pushOfferCount': pushOfferCount,
     'pushOfferedAt': ?pushOfferedAt?.toUtc().toIso8601String(),
     if (holdToRecord) 'holdToRecord': true,
+    if (paydayTip.salaryDay != null) 'paydayTip': paydayTip.toJson(),
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -158,7 +165,47 @@ final class DevicePreferences {
           _ => null,
         },
         holdToRecord: json['holdToRecord'] == true,
+        paydayTip: PaydayTipRecord.fromJson(json['paydayTip']),
       );
+}
+
+/// The payday-month line of the Calendar, for the payday it explained: on how many different days it was shown,
+/// the last of them (`YYYY-MM-DD`, Cairo), and whether the person closed or opened it.
+final class PaydayTipRecord {
+  const PaydayTipRecord({
+    this.salaryDay,
+    this.daysShown = 0,
+    this.lastShownDay,
+    this.done = false,
+  });
+
+  final int? salaryDay;
+  final int daysShown;
+  final String? lastShownDay;
+  final bool done;
+
+  Map<String, Object?> toJson() => {
+    'salaryDay': salaryDay,
+    'daysShown': daysShown,
+    'lastShownDay': ?lastShownDay,
+    if (done) 'done': true,
+  };
+
+  static PaydayTipRecord fromJson(Object? json) => switch (json) {
+    {'salaryDay': final int day} when day >= 1 && day <= 31 => PaydayTipRecord(
+      salaryDay: day,
+      daysShown: switch (json['daysShown']) {
+        final int n when n >= 0 => n,
+        _ => 0,
+      },
+      lastShownDay: switch (json['lastShownDay']) {
+        final String d when d.length == 10 => d,
+        _ => null,
+      },
+      done: json['done'] == true,
+    ),
+    _ => const PaydayTipRecord(),
+  };
 }
 
 abstract interface class PreferencesStore {
