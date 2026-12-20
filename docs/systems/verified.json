@@ -137,7 +137,7 @@
         "api/services/finance-semantic-layer/row-aggregators.ts": "9806fefd2b90",
         "api/services/finance-semantic-layer/types.ts": "56d311b160ac",
         "api/services/personas/choice.ts": "7d696c778aa7",
-        "api/services/personas/index.ts": "8a5837b533e6",
+        "api/services/personas/index.ts": "9303a1109002",
         "api/services/personas/switch.ts": "4870d732e4a8",
         "api/services/site-guide/embedding.ts": "0cb48707035e",
         "api/services/site-guide/index.ts": "d2416784dee1",
@@ -149,7 +149,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-20 1915ce1a",
+      "checked": "2026-12-20 b3a46a3e",
       "arabic": "ccefbbe12c90",
       "arabicChecked": "2026-12-20 d8a0641f"
     },
@@ -654,7 +654,7 @@
         "api/voice-router.ts": "617c6df660d9",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-20 1915ce1a",
+      "checked": "2026-12-20 b3a46a3e",
       "arabic": "70c6fe6e6579",
       "arabicChecked": "2026-12-20 1915ce1a"
     },
