@@ -171,6 +171,30 @@ void main() {
     },
   );
 
+  testWidgets('a long value shares a narrow row instead of overflowing it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1050, 2000);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        GroupedSection(
+          children: [
+            GroupedRow(
+              icon: Icons.people_outline,
+              title: 'People and debts',
+              subtitle: 'Who owes you and who you owe',
+              value: const Text('+ 850 EGP (owes you)'),
+              onTap: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'the value of a row sits before the chevron, and under the title at twice the text size',
     (tester) async {

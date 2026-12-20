@@ -121,8 +121,13 @@ void answerSampleMoney(FakeApi api) {
     'chat.getQuickActions',
     // The server's shapes (`api/chat-router.ts` getQuickActions, `api/ai-router.ts` compareMonths).
     (_) => [
-      {'label': '📊 ملخص الشهر', 'prompt': 'إيه ملخص مصاريفي الشهر ده؟'},
       {
+        'id': 'month_summary',
+        'label': '📊 ملخص الشهر',
+        'prompt': 'إيه ملخص مصاريفي الشهر ده؟',
+      },
+      {
+        'id': 'top_categories',
         'label': '🏷️ أعلى الفئات',
         'prompt': 'إيه أعلى 3 فئات صرف عليها الشهر ده؟',
       },

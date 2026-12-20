@@ -339,7 +339,9 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                     label: opening.question,
                     prompt: opening.question,
                   ),
-                ...?questionsAsync.value,
+                for (final question
+                    in questionsAsync.value ?? const <QuickQuestion>[])
+                  _localized(AppLocalizations.of(context), question),
               ])
                 ActionChip(
                   label: Text(question.label),
@@ -350,6 +352,52 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
         ],
       ),
     );
+  }
+
+  /// A suggested question in the interface language, by its id; one this build does not know keeps the server's
+  /// words.
+  static QuickQuestion _localized(AppLocalizations l10n, QuickQuestion q) {
+    final (String, String, String)? words = switch (q.id) {
+      'month_summary' => (
+        '📊',
+        l10n.aiQuickMonthSummary,
+        l10n.aiQuickMonthSummaryAsk,
+      ),
+      'today_spent' => (
+        '💰',
+        l10n.aiQuickTodaySpent,
+        l10n.aiQuickTodaySpentAsk,
+      ),
+      'compare_last_month' => (
+        '📈',
+        l10n.aiQuickCompareLastMonth,
+        l10n.aiQuickCompareLastMonthAsk,
+      ),
+      'top_categories' => (
+        '🏷️',
+        l10n.aiQuickTopCategories,
+        l10n.aiQuickTopCategoriesAsk,
+      ),
+      'wallet_balances' => (
+        '💳',
+        l10n.aiQuickWalletBalances,
+        l10n.aiQuickWalletBalancesAsk,
+      ),
+      'saving_goals' => (
+        '🎯',
+        l10n.aiQuickSavingGoals,
+        l10n.aiQuickSavingGoalsAsk,
+      ),
+      'month_in_out' => (
+        '💼',
+        l10n.aiQuickMonthInOut,
+        l10n.aiQuickMonthInOutAsk,
+      ),
+      _ => null,
+    };
+    if (words == null) return q;
+    final (emoji, label, prompt) = words;
+    return QuickQuestion(id: q.id, label: '$emoji $label', prompt: prompt);
   }
 
   String _agentStatusText(AppLocalizations l10n, String? status) =>

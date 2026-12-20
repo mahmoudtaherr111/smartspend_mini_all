@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/seasons/season_models.dart';
 import 'package:smartspend_app/src/features/seasons/seasons_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
@@ -68,6 +69,36 @@ void main() {
         expect(find.textContaining('مفيش حاجة متسجلة من'), findsOneWidget);
       },
     );
+
+    testWidgets('in English the seasons are named in English', (tester) async {
+      final api = FakeApi();
+      api.answer('localAuth.me', (_) => phoneUser());
+      api.answer(
+        'expense.getSeasonSpending',
+        (_) => {
+          'season': 'ramadan',
+          'label': 'رمضان',
+          'startDay': '2026-02-18',
+          'endDay': '2026-03-19',
+          'total': 0.0,
+          'count': 0,
+          'byCategory': <Map<String, Object?>>[],
+          'previous': null,
+        },
+      );
+      final app = TestApp(token: 'test-token', api: api);
+      app.preferences.preferences = const DevicePreferences(
+        language: AppLanguage.english,
+      );
+      await app.pump(tester);
+
+      app.container.read(routerProvider).go(SeasonsScreen.path);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ramadan'), findsOneWidget);
+      expect(find.text('Summer'), findsOneWidget);
+      expect(find.textContaining('رمضان'), findsNothing);
+    });
 
     testWidgets(
       'SeasonsScreen displays total, comparison to last year and categories',

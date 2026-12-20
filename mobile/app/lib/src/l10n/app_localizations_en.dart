@@ -7368,4 +7368,65 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushOfferAllow => 'Turn on notifications';
+
+  @override
+  String get aiQuickMonthSummary => 'Month summary';
+
+  @override
+  String get aiQuickMonthSummaryAsk =>
+      'What\'s the summary of my spending this month?';
+
+  @override
+  String get aiQuickTodaySpent => 'Spent today';
+
+  @override
+  String get aiQuickTodaySpentAsk => 'How much did I spend today?';
+
+  @override
+  String get aiQuickCompareLastMonth => 'Compare with last month';
+
+  @override
+  String get aiQuickCompareLastMonthAsk =>
+      'Compare my spending this month with last month';
+
+  @override
+  String get aiQuickTopCategories => 'Top categories';
+
+  @override
+  String get aiQuickTopCategoriesAsk =>
+      'What are the top 3 categories I spent on this month?';
+
+  @override
+  String get aiQuickWalletBalances => 'Wallet balances';
+
+  @override
+  String get aiQuickWalletBalancesAsk => 'How much is left in my wallets?';
+
+  @override
+  String get aiQuickSavingGoals => 'Saving goals';
+
+  @override
+  String get aiQuickSavingGoalsAsk => 'How far am I on my saving goals?';
+
+  @override
+  String get aiQuickMonthInOut => 'In and out this month';
+
+  @override
+  String get aiQuickMonthInOutAsk =>
+      'What are my income, spending and net this month? And which two items need a review?';
+
+  @override
+  String get seasonRamadan => 'Ramadan';
+
+  @override
+  String get seasonEidFitr => 'Eid al-Fitr';
+
+  @override
+  String get seasonEidAdha => 'Eid al-Adha';
+
+  @override
+  String get seasonSchool => 'Back to school';
+
+  @override
+  String get seasonSummer => 'Summer';
 }

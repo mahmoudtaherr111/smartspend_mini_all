@@ -272,15 +272,16 @@ void main() {
   });
 
   group('Chat review fixes (2026-11-30)', () {
-    Widget chat(FakeApi api) => ProviderScope(
-      overrides: _testOverrides(api),
-      child: MaterialApp(
-        locale: const Locale('ar'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(body: AiChatView()),
-      ),
-    );
+    Widget chat(FakeApi api, {Locale locale = const Locale('ar')}) =>
+        ProviderScope(
+          overrides: _testOverrides(api),
+          child: MaterialApp(
+            locale: locale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(body: AiChatView()),
+          ),
+        );
 
     testWidgets('a quick question chip asks the full prompt, not its label', (
       tester,
@@ -308,6 +309,44 @@ void main() {
         'إيه ملخص مصاريفي الشهر ده؟',
       );
     });
+
+    testWidgets(
+      'in English a known quick question shows and asks in English; an unknown one keeps the server words',
+      (tester) async {
+        final api = FakeApi();
+        api.answer(
+          'chat.getQuickActions',
+          (_) => [
+            {
+              'id': 'month_summary',
+              'label': '📊 ملخص الشهر',
+              'prompt': 'إيه ملخص مصاريفي الشهر ده؟',
+            },
+            {
+              'id': 'from_a_newer_server',
+              'label': '🆕 سؤال جديد',
+              'prompt': 'سؤال؟',
+            },
+          ],
+        );
+        api.answer(
+          'chat.sendMessage',
+          (_) => {'conversationId': 7, 'response': 'ok'},
+        );
+        await tester.pumpWidget(chat(api, locale: const Locale('en')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('📊 ملخص الشهر'), findsNothing);
+        expect(find.text('🆕 سؤال جديد'), findsOneWidget);
+        await tester.tap(find.text('📊 Month summary'));
+        await tester.pumpAndSettle();
+
+        expect(
+          (api.lastInput('chat.sendMessage')! as Map)['message'],
+          "What's the summary of my spending this month?",
+        );
+      },
+    );
 
     testWidgets('a refused message says why and goes back to the composer', (
       tester,

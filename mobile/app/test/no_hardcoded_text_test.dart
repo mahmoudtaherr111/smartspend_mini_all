@@ -16,8 +16,6 @@ const _allowed = {
   'features/commitments/brand_search.dart',
   // Prompts sent to the assistant in the language it reads.
   'features/ai/ai_api.dart',
-  // Season names as the server's calendar has them.
-  'features/seasons/season_models.dart',
   // Sent to the server as the business description.
   'features/business/business_api.dart',
   // Legal pages wait for a lawyer's reviewed text; they are not to be translated by a model.

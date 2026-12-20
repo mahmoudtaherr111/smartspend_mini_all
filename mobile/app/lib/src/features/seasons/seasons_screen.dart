@@ -41,17 +41,19 @@ class _SeasonsScreenState extends ConsumerState<SeasonsScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: kAvailableSeasons.map((season) {
-                  final isSelected = _selectedSeason == season['id'];
+                  final isSelected = _selectedSeason == season;
                   return Padding(
                     padding: const EdgeInsetsDirectional.only(
                       end: SmartSpendSpacing.sm,
                     ),
                     child: ChoiceChip(
-                      label: Text(season['label']!),
+                      label: Text(
+                        seasonName(AppLocalizations.of(context), season),
+                      ),
                       selected: isSelected,
                       onSelected: (selected) {
                         if (selected) {
-                          setState(() => _selectedSeason = season['id']!);
+                          setState(() => _selectedSeason = season);
                         }
                       },
                       labelStyle:
@@ -141,8 +143,13 @@ class _SeasonsScreenState extends ConsumerState<SeasonsScreen> {
                       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
                       children: [
                         HeroFigure(
-                          label: AppLocalizations.of(context)
-                              .appWhatP0CostYou(data.label),
+                          label: AppLocalizations.of(context).appWhatP0CostYou(
+                            seasonName(
+                              AppLocalizations.of(context),
+                              data.season,
+                              data.label,
+                            ),
+                          ),
                           amount: data.total,
                           kind: AmountKind.expense,
                           story: comparisonStory,
@@ -151,8 +158,13 @@ class _SeasonsScreenState extends ConsumerState<SeasonsScreen> {
                         const SizedBox(height: SmartSpendSpacing.xxl),
                         EmptyState(
                           icon: Icons.calendar_today_outlined,
-                          title: AppLocalizations.of(context)
-                              .appNoSpendingInP0(data.label),
+                          title: AppLocalizations.of(context).appNoSpendingInP0(
+                            seasonName(
+                              AppLocalizations.of(context),
+                              data.season,
+                              data.label,
+                            ),
+                          ),
                           message: AppLocalizations.of(context)
                               .appNothingRecordedFromP0To(startLabel, endLabel),
                         ),
@@ -165,8 +177,13 @@ class _SeasonsScreenState extends ConsumerState<SeasonsScreen> {
                     padding: const EdgeInsets.all(SmartSpendSpacing.screen),
                     children: [
                       HeroFigure(
-                        label: AppLocalizations.of(context)
-                            .appWhatP0CostYou(data.label),
+                        label: AppLocalizations.of(context).appWhatP0CostYou(
+                          seasonName(
+                            AppLocalizations.of(context),
+                            data.season,
+                            data.label,
+                          ),
+                        ),
                         amount: data.total,
                         kind: AmountKind.expense,
                         story: comparisonStory,

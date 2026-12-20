@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../l10n/app_localizations.dart';
+
 @immutable
 class SeasonCategorySpending {
   const SeasonCategorySpending({
@@ -89,10 +91,22 @@ class SeasonSpending {
   }
 }
 
-const List<Map<String, String>> kAvailableSeasons = [
-  {'id': 'ramadan', 'label': 'رمضان'},
-  {'id': 'eid_fitr', 'label': 'عيد الفطر'},
-  {'id': 'eid_adha', 'label': 'عيد الأضحى'},
-  {'id': 'school', 'label': 'دخول المدارس'},
-  {'id': 'summer', 'label': 'الصيف'},
+/// The seasons the screen offers, by the ids `ai.getSeasonSpending` takes.
+const List<String> kAvailableSeasons = [
+  'ramadan',
+  'eid_fitr',
+  'eid_adha',
+  'school',
+  'summer',
 ];
+
+/// A season's name in the interface language; an id this build does not know keeps [fallback], the server's name.
+String seasonName(AppLocalizations l10n, String id, [String fallback = '']) =>
+    switch (id) {
+      'ramadan' => l10n.seasonRamadan,
+      'eid_fitr' => l10n.seasonEidFitr,
+      'eid_adha' => l10n.seasonEidAdha,
+      'school' => l10n.seasonSchool,
+      'summer' => l10n.seasonSummer,
+      _ => fallback.isNotEmpty ? fallback : id,
+    };

@@ -7311,4 +7311,63 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pushOfferAllow => 'فعّل الإشعارات';
+
+  @override
+  String get aiQuickMonthSummary => 'ملخص الشهر';
+
+  @override
+  String get aiQuickMonthSummaryAsk => 'إيه ملخص مصاريفي الشهر ده؟';
+
+  @override
+  String get aiQuickTodaySpent => 'صرفت كام النهاردة';
+
+  @override
+  String get aiQuickTodaySpentAsk => 'صرفت كام النهاردة؟';
+
+  @override
+  String get aiQuickCompareLastMonth => 'مقارنة بالشهر اللي فات';
+
+  @override
+  String get aiQuickCompareLastMonthAsk =>
+      'قارن مصاريفي الشهر ده بالشهر اللي فات';
+
+  @override
+  String get aiQuickTopCategories => 'أعلى الفئات';
+
+  @override
+  String get aiQuickTopCategoriesAsk => 'إيه أعلى 3 فئات صرف عليها الشهر ده؟';
+
+  @override
+  String get aiQuickWalletBalances => 'أرصدة المحافظ';
+
+  @override
+  String get aiQuickWalletBalancesAsk => 'فاضل كام في محافظي؟';
+
+  @override
+  String get aiQuickSavingGoals => 'أهداف الادخار';
+
+  @override
+  String get aiQuickSavingGoalsAsk => 'وصلت كام في أهداف الادخار بتاعتي؟';
+
+  @override
+  String get aiQuickMonthInOut => 'داخل وخارج الشهر ده';
+
+  @override
+  String get aiQuickMonthInOutAsk =>
+      'إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟';
+
+  @override
+  String get seasonRamadan => 'رمضان';
+
+  @override
+  String get seasonEidFitr => 'عيد الفطر';
+
+  @override
+  String get seasonEidAdha => 'عيد الأضحى';
+
+  @override
+  String get seasonSchool => 'دخول المدارس';
+
+  @override
+  String get seasonSummer => 'الصيف';
 }

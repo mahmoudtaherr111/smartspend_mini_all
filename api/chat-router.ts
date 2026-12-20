@@ -213,7 +213,9 @@ export const chatRouter = router({
         action: z.enum(["confirm", "cancel"]),
       }),
     )
-    .mutation(async ({ ctx, input }) => actOnDraft(chatUserOf(ctx.user), input)),
+    .mutation(async ({ ctx, input }) =>
+      actOnDraft(chatUserOf(ctx.user), input),
+    ),
 
   /** A receipt's undo, within the undo window: the expenses it recorded are deleted. */
   undoReceipt: aiProcedure
@@ -223,7 +225,9 @@ export const chatRouter = router({
         expenseIds: z.array(z.number().int().positive()).min(1).max(30),
       }),
     )
-    .mutation(async ({ ctx, input }) => undoReceipt(chatUserOf(ctx.user), input)),
+    .mutation(async ({ ctx, input }) =>
+      undoReceipt(chatUserOf(ctx.user), input),
+    ),
 
   /** Get user's conversation list. */
   getConversations: authedProcedure.query(async ({ ctx }) => {
@@ -296,7 +300,8 @@ export const chatRouter = router({
           title: conv.title,
           createdAt: conv.createdAt,
           channel:
-            (conv.metadata as { channel?: string } | null)?.channel === "whatsapp"
+            (conv.metadata as { channel?: string } | null)?.channel ===
+            "whatsapp"
               ? "whatsapp"
               : "chat",
         },
@@ -443,9 +448,8 @@ export const chatRouter = router({
             code: "NOT_FOUND",
             message: "الذاكرة مش موجودة أو تم حذفها بالفعل.",
           });
-        const { forgetInPendingCalls } = await import(
-          "./services/voice/post-call"
-        );
+        const { forgetInPendingCalls } =
+          await import("./services/voice/post-call");
         await forgetInPendingCalls(owner, null, tx);
         await forgetConversationSummaries(tx, owner);
         await tx.delete(aiMemoryItems).where(scope);
@@ -475,9 +479,8 @@ export const chatRouter = router({
         .select({ id: aiMemoryItems.id })
         .from(aiMemoryItems)
         .where(scope);
-      const { forgetInPendingCalls } = await import(
-        "./services/voice/post-call"
-      );
+      const { forgetInPendingCalls } =
+        await import("./services/voice/post-call");
       await forgetInPendingCalls(owner, null, tx);
       await forgetConversationSummaries(tx, owner);
       await tx.delete(aiMemoryItems).where(scope);
@@ -495,28 +498,44 @@ export const chatRouter = router({
     return { success: true, count };
   }),
 
-  /** Get available quick action prompts. */
+  /**
+   * Suggested questions. `id` is stable: the apps show their own words for it in the interface language and fall
+   * back to `label`/`prompt` for an id they do not know.
+   */
   getQuickActions: authedProcedure.query(async () => {
     return [
-      { label: "📊 ملخص الشهر", prompt: "إيه ملخص مصاريفي الشهر ده؟" },
-      { label: "💰 صرفت كام النهاردة", prompt: "صرفت كام النهاردة؟" },
       {
+        id: "month_summary",
+        label: "📊 ملخص الشهر",
+        prompt: "إيه ملخص مصاريفي الشهر ده؟",
+      },
+      {
+        id: "today_spent",
+        label: "💰 صرفت كام النهاردة",
+        prompt: "صرفت كام النهاردة؟",
+      },
+      {
+        id: "compare_last_month",
         label: "📈 مقارنة بالشهر اللي فات",
         prompt: "قارن مصاريفي الشهر ده بالشهر اللي فات",
       },
       {
+        id: "top_categories",
         label: "🏷️ أعلى الفئات",
         prompt: "إيه أعلى 3 فئات صرف عليها الشهر ده؟",
       },
       {
+        id: "wallet_balances",
         label: "💳 أرصدة المحافظ",
         prompt: "فاضل كام في محافظي؟",
       },
       {
+        id: "saving_goals",
         label: "🎯 أهداف الادخار",
         prompt: "وصلت كام في أهداف الادخار بتاعتي؟",
       },
       {
+        id: "month_in_out",
         label: "💼 داخل وخارج الشهر ده",
         prompt:
           "إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟",

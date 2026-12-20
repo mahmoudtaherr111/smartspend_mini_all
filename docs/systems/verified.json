@@ -83,7 +83,7 @@
         "api/boot.ts#POST /api/chat/stream": "752e5f79a37a",
         "api/boot.ts#job:memory-consolidation": "a61b1a72fd4f",
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "b5cdfc9b924e",
+        "api/chat-router.ts": "f08135b23c22",
         "api/services/action-runtime/artifacts.ts": "5292dfe6dc80",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -145,9 +145,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-19 2b72b396",
-      "arabic": "de3210998b0c",
-      "arabicChecked": "2026-12-19 2b72b396"
+      "checked": "2026-12-20 b6ba40fa",
+      "arabic": "dd67468c44c3",
+      "arabicChecked": "2026-12-20 b6ba40fa"
     },
     "ai-platform": {
       "files": {

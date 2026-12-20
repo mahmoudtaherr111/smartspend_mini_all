@@ -191,7 +191,9 @@ class GroupedRow extends StatelessWidget {
                 ),
                 if (value != null && !large) ...[
                   const SizedBox(width: SmartSpendSpacing.sm),
-                  value,
+                  // A long value («+ 850 EGP (owes you)») shares the row with the title instead of pushing past
+                  // its edge; it gets at most as much room as the title.
+                  Flexible(child: value),
                 ],
                 if (end != null) ...[
                   const SizedBox(width: SmartSpendSpacing.sm),
