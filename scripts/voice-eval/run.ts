@@ -81,6 +81,10 @@ function parseArms(spec: string): Arm[] {
       // The two assistants with the voices the owner chose (contracts/personas.ts).
       if (raw === "loji") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, persona: "loji" as const, voiceName: "ar-eg-commercial-9" };
       if (raw === "hazem") return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, persona: "hazem" as const, voiceName: "ar-eg-storyteller-8" };
+      // `<persona>@<voice>`: the same assistant with another voice, to tell the voice's effect from the words'.
+      const [who, voice] = raw.split("@");
+      if ((who === "loji" || who === "hazem") && voice?.startsWith("ar-eg-"))
+        return { id: raw, model: "gemini-4-live", level: "minimal" as const, analysis: "high" as const, persona: who, voiceName: voice };
       const [kind, level] = raw.split(":");
       if (kind === "v3" && (level === "low" || level === "medium" || level === "high"))
         return { id: raw, model: "gemini-4-live", level, analysis: "high" as const, voiceName };
@@ -295,7 +299,7 @@ async function main(): Promise<void> {
     const audioChunks: Array<{ at: number; ms: number }> = [];
     const toolEnds: number[] = [];
     const incidents: string[] = [];
-    let final: { costUsd?: number; tokens?: unknown; metrics?: { context?: { responses?: number; drops?: number; maxPrompt?: number } } } = {};
+    let final: { costUsd?: number; tokens?: unknown; metrics?: { context?: { responses?: number; drops?: number; maxPrompt?: number; recent?: Array<[number, number]> } } } = {};
     let toolLog: ToolTrace[] = [];
     const inner = brainModule.createCallBrain({ app });
     const brain = {
@@ -605,6 +609,7 @@ async function main(): Promise<void> {
             responses: final.metrics.context.responses ?? 0,
             drops: final.metrics.context.drops ?? 0,
             maxPrompt: final.metrics.context.maxPrompt ?? 0,
+            recent: final.metrics.context.recent ?? [],
           }
         : null,
       providerErrors,

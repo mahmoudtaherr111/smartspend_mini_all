@@ -29,7 +29,7 @@ describe("the two assistants (decision 0085)", () => {
     expect(hazem).toContain("أنا فاهم");
     for (const block of [loji, hazem]) {
       expect(block).toContain("never claim to be a person");
-      expect(block).toContain("«أسجّل مية وعشرين فطار؟» ثم بعد الموافقة «اتسجلت.»");
+      expect(block).toContain("record_draft في نفس الرد، وبعده «أسجّل مية وعشرين فطار؟»، وبعد الموافقة «اتسجلت.»");
       expect(block).toContain("Never speak stage directions");
       // The Arabic word for a laugh was spoken back when the instruction held it.
       expect(block).not.toContain("ضحك");

@@ -178,7 +178,8 @@ savings), consent before any write. It adds:
   man), that it is an AI and says so when asked, its character, then the speaking rules both share, written in Egyptian
   Arabic itself: a reply of one or two sentences; the formal and scripted words never used («كلي آذان صاغية»، «بكل
   سرور»، «تم تسجيل»…) and no stage direction or "haha" spoken; numbers rounded the way people say them;
-  the account and category left to the card; the read-back «أسجّل مية وعشرين فطار؟» then «اتسجلت»; and that both
+  the account and category left to the card; `record_draft` in the same reply, then the read-back «أسجّل مية وعشرين
+  فطار؟» and «اتسجلت» after the yes (an evaluation call read a refund back without drafting it); and that both
   share one memory. Two example lines show the spirit. Humour is a word inside the sentence, never an extra sentence;
   there is none while the person is worried, in debt or after an error; a flirt gets one firm line and a turn back to
   money. A laugh is allowed, never asked for (asked outright, three of four voices read it out as words in the lab of
