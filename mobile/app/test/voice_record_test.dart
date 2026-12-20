@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
 import 'package:smartspend_app/src/features/limits/limits_api.dart';
@@ -325,8 +326,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.recorder.isRecording, isFalse);
       expect(find.text('دوس مطوّل على المايك علشان تسجل'), findsOneWidget);
+      // The phone keeps the choice.
+      expect(app.preferences.preferences.holdToRecord, isTrue);
     },
   );
+
+  testWidgets('a hold mode chosen before opens the app in hold mode', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    app.preferences.preferences = const DevicePreferences(holdToRecord: true);
+    await app.pump(tester);
+
+    expect(find.byIcon(Icons.gesture_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.gesture_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.touch_app_rounded), findsOneWidget);
+    expect(app.preferences.preferences.holdToRecord, isFalse);
+  });
 
   testWidgets(
     'a hold released while the microphone is asked for leaves it off',

@@ -54,6 +54,7 @@ final class DevicePreferences {
     this.callVoice,
     this.pushOfferCount = 0,
     this.pushOfferedAt,
+    this.holdToRecord = false,
   });
 
   final AppLanguage language;
@@ -81,6 +82,9 @@ final class DevicePreferences {
   final int pushOfferCount;
   final DateTime? pushOfferedAt;
 
+  /// The mic records only while held; false (the default) is one tap to start and one to send.
+  final bool holdToRecord;
+
   DevicePreferences copyWith({
     AppLanguage? language,
     ThemeChoice? themeChoice,
@@ -92,6 +96,7 @@ final class DevicePreferences {
     String? callVoice,
     int? pushOfferCount,
     DateTime? pushOfferedAt,
+    bool? holdToRecord,
   }) => DevicePreferences(
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
@@ -103,6 +108,7 @@ final class DevicePreferences {
     callVoice: callVoice ?? this.callVoice,
     pushOfferCount: pushOfferCount ?? this.pushOfferCount,
     pushOfferedAt: pushOfferedAt ?? this.pushOfferedAt,
+    holdToRecord: holdToRecord ?? this.holdToRecord,
   );
 
   Map<String, Object?> toJson() => {
@@ -118,6 +124,7 @@ final class DevicePreferences {
     'callVoice': ?callVoice,
     if (pushOfferCount > 0) 'pushOfferCount': pushOfferCount,
     'pushOfferedAt': ?pushOfferedAt?.toUtc().toIso8601String(),
+    if (holdToRecord) 'holdToRecord': true,
   };
 
   static DevicePreferences fromJson(Map<String, Object?> json) =>
@@ -150,6 +157,7 @@ final class DevicePreferences {
           final String at => DateTime.tryParse(at),
           _ => null,
         },
+        holdToRecord: json['holdToRecord'] == true,
       );
 }
 
