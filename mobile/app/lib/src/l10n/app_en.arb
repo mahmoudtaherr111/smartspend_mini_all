@@ -891,6 +891,7 @@
   "monRecordByVoiceHold": "Record by voice (hold)",
   "monHoldTheMicToRecord": "Hold the mic to record",
   "monHoldLonger": "That recording was too short. Hold the mic, speak, and let go when you finish.",
+  "monTapLonger": "That recording was too short. Tap the mic, speak, and tap it again when you finish.",
   "monRecordingStoppedAtLimit": "You reached the longest single recording, so we sent it.",
   "monReadingReceiptsNeedsInternet": "Reading receipts needs internet.",
   "monWeCanTOpenThe": "We can't open the camera. Allow it in your phone's settings, or choose a photo from the gallery.",

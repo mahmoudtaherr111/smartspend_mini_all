@@ -382,6 +382,73 @@ void main() {
     expect(app.recorder.isRecording, isFalse);
   });
 
+  testWidgets('two quick taps send nothing and explain the tap', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    await app.pump(tester);
+
+    await tester.tap(find.byKey(const Key('voice-mic-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('voice-stop-button')));
+    await tester.pumpAndSettle();
+
+    expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    expect(find.textContaining('ودوس عليه تاني لما تخلص'), findsOneWidget);
+    expect(app.recorder.isRecording, isFalse);
+  });
+
+  testWidgets('leaving the app while recording cancels without sending', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    await app.pump(tester);
+
+    await tester.tap(find.byKey(const Key('voice-mic-button')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(app.recorder.isRecording, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(app.recorder.isRecording, isFalse);
+    expect(find.byType(VoiceLevelMeter), findsNothing);
+    expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+  });
+
+  testWidgets('moving to another tab while recording cancels it', (
+    tester,
+  ) async {
+    final fakeApi = FakeApi();
+    fakeApi.answer('localAuth.me', (_) => phoneUser());
+    answerSampleMonth(fakeApi);
+    final app = TestApp(token: 'stored-token', api: fakeApi);
+    await app.pump(tester);
+
+    await tester.tap(find.byKey(const Key('voice-mic-button')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(app.recorder.isRecording, isTrue);
+
+    await tester.tap(find.text('المزيد').last);
+    await tester.pumpAndSettle();
+
+    expect(app.recorder.isRecording, isFalse);
+    expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+  });
+
   testWidgets('a used-up voice month says so before anything is recorded', (
     tester,
   ) async {

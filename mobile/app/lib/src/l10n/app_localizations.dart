@@ -4790,6 +4790,12 @@ abstract class AppLocalizations {
   /// **'التسجيل كان قصير قوي. دوس مطوّل على المايك واتكلم، وسيبه لما تخلص.'**
   String get monHoldLonger;
 
+  /// No description provided for @monTapLonger.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل كان قصير قوي. دوس على المايك واتكلم، ودوس عليه تاني لما تخلص.'**
+  String get monTapLonger;
+
   /// No description provided for @monRecordingStoppedAtLimit.
   ///
   /// In ar, this message translates to:

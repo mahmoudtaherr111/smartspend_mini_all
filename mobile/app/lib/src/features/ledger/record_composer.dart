@@ -18,6 +18,7 @@ import 'offline/offline_rules.dart';
 import 'offline/outbox.dart';
 import 'receipts/receipt_flow.dart';
 import 'record_flow.dart';
+import 'voice/audio_recorder_service.dart';
 import 'voice/voice_permission_sheet.dart';
 import 'voice/voice_providers.dart';
 
@@ -58,15 +59,36 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
   StreamSubscription<double>? _amplitudeSub;
   Timer? _recordTimer;
 
+  /// The recorder of the recording under way, kept so [dispose] can turn the microphone off without `ref`.
+  AudioRecorderService? _activeRecorder;
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     _text.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
+    // A tap-mode recording has no finger on the mic to end it: leaving the app cancels it rather than send half a
+    // sentence that auto-save could store.
+    _lifecycle = AppLifecycleListener(
+      onHide: () => unawaited(_cancelVoiceRecording()),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The tab shell keeps this screen alive behind another tab and only stops its tickers; a recording left running
+    // there would go on unseen, so moving to another tab cancels it.
+    if (_isRecording && !TickerMode.valuesOf(context).enabled) {
+      unawaited(_cancelVoiceRecording());
+    }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    if (_isRecording) unawaited(_activeRecorder?.cancelRecording());
     _debounceTimer?.cancel();
     _recordTimer?.cancel();
     unawaited(_amplitudeSub?.cancel());
@@ -152,6 +174,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         return;
       }
       _oneShotTapRecording = oneShotTap;
+      _activeRecorder = recorder;
       _recordingStartedAt = clock.now();
       await _amplitudeSub?.cancel();
       _amplitudeSub = recorder.amplitudeStream.listen((amp) {
@@ -204,15 +227,17 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final elapsed = clock.now().difference(startedAt);
     if (elapsed < const Duration(seconds: 1)) {
       // A tap held for a moment: nothing worth paying to transcribe, and the server refuses it as a bad length.
+      final tapped = _oneShotTapRecording || ref.read(tapToRecordModeProvider);
       setState(() {
         _isRecording = false;
+        _oneShotTapRecording = false;
         _recordingSeconds = 0;
         _currentAmplitude = 0.0;
       });
       unawaited(_amplitudeSub?.cancel());
       _amplitudeSub = null;
       await ref.read(audioRecorderServiceProvider).cancelRecording();
-      _tell(_l10n.monHoldLonger);
+      _tell(tapped ? _l10n.monTapLonger : _l10n.monHoldLonger);
       return;
     }
     // Whole seconds started, as the server bills them.

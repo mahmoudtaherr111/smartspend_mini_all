@@ -2743,6 +2743,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'That recording was too short. Hold the mic, speak, and let go when you finish.';
 
   @override
+  String get monTapLonger =>
+      'That recording was too short. Tap the mic, speak, and tap it again when you finish.';
+
+  @override
   String get monRecordingStoppedAtLimit =>
       'You reached the longest single recording, so we sent it.';
 

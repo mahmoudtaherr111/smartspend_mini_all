@@ -2720,6 +2720,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'التسجيل كان قصير قوي. دوس مطوّل على المايك واتكلم، وسيبه لما تخلص.';
 
   @override
+  String get monTapLonger =>
+      'التسجيل كان قصير قوي. دوس على المايك واتكلم، ودوس عليه تاني لما تخلص.';
+
+  @override
   String get monRecordingStoppedAtLimit =>
       'وصلت لأطول مدة للتسجيل الواحد، وبعتناه.';
 
