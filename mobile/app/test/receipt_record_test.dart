@@ -365,7 +365,7 @@ void main() {
       expect(find.byType(ReceiptReviewSheet), findsNothing);
       final batch = fakeApi.lastInput('expense.batchCreate')! as List;
       expect(batch, hasLength(2));
-      expect((batch[0] as Map)['receiptMeta'], isA<Map>());
+      expect((batch[0] as Map)['receiptMeta'], isA<Map<Object?, Object?>>());
     },
   );
 
@@ -379,6 +379,7 @@ void main() {
       'image.parseReceipt',
       (_) => throw const ApiException(
         code: 'UNPROCESSABLE_CONTENT',
+        httpStatus: 422,
         message: 'الفاتورة دي بعملة أجنبية (499 ريال سعودي).',
       ),
     );

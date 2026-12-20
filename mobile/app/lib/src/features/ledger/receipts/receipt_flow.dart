@@ -89,6 +89,9 @@ Future<SubmitOutcome?> startReceiptIntake({
 
   // 5. Progress past 1s, cancel past 10s dialog
   final completer = Completer<ReceiptData?>();
+  // A refusal can arrive before the scanning dialog listens (it shows the server's words itself); without this it
+  // would also be reported as an unhandled error.
+  completer.future.ignore();
 
   // Execute parsing mutation
   final api = ref.read(ledgerApiProvider);
