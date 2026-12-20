@@ -15,11 +15,7 @@ import 'receipt_models.dart';
 /// inspect the receipt photo, toggle the printed receipt date vs today, edit or exclude any row,
 /// and confirm saving atomically with exact tax/service/discount reconciliation.
 class ReceiptReviewSheet extends StatefulWidget {
-  const ReceiptReviewSheet({
-    super.key,
-    required this.receipt,
-    this.imageBytes,
-  });
+  const ReceiptReviewSheet({super.key, required this.receipt, this.imageBytes});
 
   final ReceiptData receipt;
   final Uint8List? imageBytes;
@@ -200,9 +196,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
         insetPadding: const EdgeInsets.all(SmartSpendSpacing.md),
         child: Stack(
           children: [
-            InteractiveViewer(
-              child: Image.memory(bytes, fit: BoxFit.contain),
-            ),
+            InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain)),
             PositionedDirectional(
               top: SmartSpendSpacing.xs,
               end: SmartSpendSpacing.xs,

@@ -277,7 +277,10 @@ void main() {
                 'allocatedAmount': 220,
                 'category': 'أكل وشرب',
                 'subCategory': 'بقالة',
-                'purpose': {'category': 'groceries', 'sub': 'vegetables_fruits'},
+                'purpose': {
+                  'category': 'groceries',
+                  'sub': 'vegetables_fruits',
+                },
               },
               {
                 'id': 'i2',
@@ -294,7 +297,10 @@ void main() {
                 'id': 'grp:groceries',
                 'category': 'أكل وشرب',
                 'subCategory': 'بقالة',
-                'purpose': {'category': 'groceries', 'sub': 'vegetables_fruits'},
+                'purpose': {
+                  'category': 'groceries',
+                  'sub': 'vegetables_fruits',
+                },
                 'description': 'طماطم — كارفور',
                 'rawAmount': 200,
                 'allocatedAmount': 220,
@@ -316,7 +322,12 @@ void main() {
           },
         },
       );
-      fakeApi.answer('expense.batchCreate', (_) => {'ids': [101, 102]});
+      fakeApi.answer(
+        'expense.batchCreate',
+        (_) => {
+          'ids': [101, 102],
+        },
+      );
 
       final fakePicker = FakeReceiptImagePickerService(
         mockImage: PickedReceiptImage(
@@ -343,7 +354,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ReceiptReviewSheet), findsOneWidget);
-      expect(find.byKey(const ValueKey('receipt-mode-switcher')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('receipt-mode-switcher')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('receipt-save-button')));
       await tester.pumpAndSettle();
@@ -351,7 +365,7 @@ void main() {
       expect(find.byType(ReceiptReviewSheet), findsNothing);
       final batch = fakeApi.lastInput('expense.batchCreate')! as List;
       expect(batch, hasLength(2));
-      expect((batch[0] as Map)['receiptMeta'], isA<Map>());
+      expect((batch[0] as Map)['receiptMeta'], isA<Map<Object?, Object?>>());
     },
   );
 
@@ -365,6 +379,7 @@ void main() {
       'image.parseReceipt',
       (_) => throw const ApiException(
         code: 'UNPROCESSABLE_CONTENT',
+        httpStatus: 422,
         message: 'الفاتورة دي بعملة أجنبية (499 ريال سعودي).',
       ),
     );
