@@ -30,7 +30,9 @@ describe("the two assistants (decision 0085)", () => {
     for (const block of [loji, hazem]) {
       expect(block).toContain("never claim to be a person");
       expect(block).toContain("«أسجّل مية وعشرين فطار؟» ثم بعد الموافقة «اتسجلت.»");
-      expect(block).toContain("ولا وصف لضحكة زي «ضحكة خفيفة» أو «هاها»");
+      expect(block).toContain("Never speak stage directions");
+      // The Arabic word for a laugh was spoken back when the instruction held it.
+      expect(block).not.toContain("ضحك");
       expect(block).toContain("شايلين نفس الملف");
       expect(block).toContain("لو حد عاكسك");
       // Asked outright to laugh, three of four voices read the laugh as words: nothing asks for one.
@@ -39,9 +41,10 @@ describe("the two assistants (decision 0085)", () => {
   });
 
   it("drop the line that allows a laugh when the admin turns laughter off", () => {
-    expect(callPersonaBlock("loji", { laughter: true })).toContain("ضحكة صغيرة بصوتك");
-    expect(callPersonaBlock("loji", { laughter: false })).not.toContain("ضحكة صغيرة بصوتك");
-    expect(callPersonaBlock("hazem", { laughter: false })).not.toContain("ضحكة خفيفة بصوته");
+    expect(callPersonaBlock("loji", { laughter: true })).toContain("laugh softly");
+    expect(callPersonaBlock("loji", { laughter: false })).not.toContain("laugh softly");
+    expect(callPersonaBlock("hazem", { laughter: true })).toContain("laugh lightly");
+    expect(callPersonaBlock("hazem", { laughter: false })).not.toContain("laugh lightly");
   });
 
   it("name themselves in a resumed call's last lines", () => {

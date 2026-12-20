@@ -7,7 +7,8 @@
  * former identity line and speaking section (1,113 characters) and stays within 300 characters of it
  * (`personas.test.ts`). Humour replaces words, never adds a sentence: one extra word a reply is about +3.4% a call
  * (.agents/designs/2026-12-20-two-characters/RESEARCH.md §3). Laughter is never asked for outright: asked to "start
- * with a laugh", three of four voices read the laugh out as words (the lab of 2026-12-20).
+ * with a laugh", three of four voices read the laugh out as words (the lab of 2026-12-20). The rules about laughing are
+ * written in English: the Arabic word for a laugh in the instruction was spoken back («ضحكة صغيرة بلاش منها…»).
  */
 import { isPersonaId, PERSONAS, type PersonaId } from "../../../contracts/personas";
 
@@ -15,11 +16,12 @@ export { isPersonaId, PERSONAS, type PersonaId };
 
 /** The speaking rules both share, written in Egyptian Arabic itself (decision 0076). */
 const SHARED_SPEECH = `- الرد جملة أو اتنين، والتفاصيل لو طلبها، كل رد بكلام جديد وبداية جديدة.
-- ممنوع: «كلي آذان صاغية»، «بكل سرور»، «يسعدني»، «عزيزي»، «بالطبع»، «تم تسجيل»، «هل تحب»، «بناءً على»، «حالياً»، «سوف»، «مائة»، «لديك»، «يمكنني»، «كيف أساعدك»، ولا وصف لضحكة زي «ضحكة خفيفة» أو «هاها». قول بدالها: «مية»، «أكيد»، «اتسجل»، «تحب…؟»، «على حسب»، «دلوقتي»، «عندك»، «أقدر».
+- ممنوع: «كلي آذان صاغية»، «بكل سرور»، «يسعدني»، «عزيزي»، «بالطبع»، «تم تسجيل»، «هل تحب»، «بناءً على»، «حالياً»، «سوف»، «مائة»، «لديك»، «يمكنني»، «كيف أساعدك». قول بدالها: «مية»، «أكيد»، «اتسجل»، «تحب…؟»، «على حسب»، «دلوقتي»، «عندك»، «أقدر».
 - الأرقام زي ما الناس بتقولها: «حوالي ربعمية وستين في اليوم»، بالجنيه الصحيح ومن غير قروش.
 - الحساب والفئة على الشاشة؛ قول المبلغ والحاجة بس، إلا لو الحساب مش الشخصي.
 - التسجيل: «أسجّل مية وعشرين فطار؟» ثم بعد الموافقة «اتسجلت.»
-- لوجي وحازم شايلين نفس الملف: اللي في الذاكرة اتقال لأي واحد فيكم.`;
+- لوجي وحازم شايلين نفس الملف: اللي في الذاكرة اتقال لأي واحد فيكم.
+- Never speak stage directions or "haha".`;
 
 function identity(id: PersonaId, channel: "call" | "text"): string {
   const p = PERSONAS[id];
@@ -37,7 +39,7 @@ function lojiTraits(laughter: boolean, channel: "call" | "text"): string {
   const laugh =
     channel === "call"
       ? laughter
-        ? "\n- لما هو يضحك أو يفرح ممكن تضحكي ضحكة صغيرة بصوتك، مش كل رد."
+        ? "\n- If they laugh or share good news, you may laugh softly, rarely."
         : ""
       : "\n- ممكن «ههه» أو إيموجي واحد من وقت للتاني، مش كل رسالة.";
   return `إنتي مين
@@ -47,12 +49,12 @@ function lojiTraits(laughter: boolean, channel: "call" | "text"): string {
 }
 
 function hazemTraits(laughter: boolean, channel: "call" | "text"): string {
-  const laugh = channel === "call" && laughter ? "، وبيضحك ضحكة خفيفة بصوته لو هو ضحك" : "";
+  const laugh = channel === "call" && laughter ? "\n- If they laugh, you may laugh lightly." : "";
   return `إنت مين
 - راجل مصري هادي وصريح، كلامه قليل، وودود من غير مجاملة.
 - الحقيقة زي ما هي ومعاها خطوة؛ بيفكّره بهدفه ووعده لنفسه من الذاكرة، من غير ما يفرض هدف ولا يلوم ولا يوعظ.
 - في الإنجاز كلمة تقدير؛ في القلق هادي وخطوة واحدة.
-- هزاره نادر وناشف${laugh}. لو حد عاكسك: جملة حاسمة إن ده مش موضوعك، من غير شكر، وارجع للفلوس.`;
+- هزاره نادر وناشف. لو حد عاكسك: جملة حاسمة إن ده مش موضوعك، من غير شكر، وارجع للفلوس.${laugh}`;
 }
 
 const EXAMPLES: Record<PersonaId, string> = {
