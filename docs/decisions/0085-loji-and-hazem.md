@@ -52,6 +52,7 @@ folder):
 ## Consequences
 
 - The free Gemini tier is for the lab and tests only: its terms let Google use what is sent and ask that no personal
-  data be sent, so real users' calls need the paid tier.
+  data be sent, so real users' calls need the paid tier. (Decision 0086 lets calls run on several projects, free or
+  paid; a free project serving real users still waits for the owner's decision on consent.)
 - Not in this decision: switching assistants in the middle of a call (it needs a new session with the same words), a
   custom voice for each (Tier 3 only), and a voice sample on the choice screen (it needs an audio player in the app).

@@ -3,15 +3,15 @@
  * call rows in MySQL, the call state in Redis, and the `/api/voice/v2` socket. `createVoiceUpgradeHandler` is how
  * both server entry points (`api/boot.ts`, `api/server.ts`) route voice WebSocket upgrades.
  *
- * Keys, one Google project per workload (limits are per project; one workload is never spread over projects to get
- * round a quota): live calls run on `ai_api_key`, with `ai_api_key_2` only when the first cannot open a session for
- * a reason other than quota; the call's text models (analyst, market, summary) run on `ai_api_key_3` first.
+ * Keys (decision 0086): each call is admitted to one of the admin's Google projects (`voice_projects`, ./projects.ts)
+ * and opens its sessions with that project's key for its whole life; with no project, `ai_api_key` (then
+ * `ai_api_key_2` when the first cannot open a session for a reason other than quota) is the one `default` project.
+ * The call's text models (analyst, market, summary) run on `ai_api_key_3` first.
  */
 import type { IncomingMessage } from "http";
 import type { Duplex } from "stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { VOICE_SOCKET_PATH } from "../../../../contracts/voice-protocol";
-import { env } from "../../../lib/env";
 import { logApiKeyError } from "../../../lib/error-logger";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { createCallBrain, type VoiceAppCalls } from "../brain";
@@ -19,7 +19,15 @@ import { GeminiLiveEngine } from "../engine/gemini-live";
 import { summarizeCall } from "../post-call";
 import type { CallIdentity } from "./call-session";
 import { mysqlCallPersistence } from "./persistence";
-import { admissionLimits, admitCall, releaseCall, tripBreaker } from "./admission";
+import {
+  admitToProject,
+  InputCounter,
+  keysForCall,
+  projectOfCall,
+  projectQuotaRefused,
+  recordProjectInput,
+  releaseProjectSeat,
+} from "./projects";
 import { createVoiceSocketHandler } from "./socket";
 import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
@@ -41,13 +49,24 @@ export function createVoiceGateway(
   options: VoiceGatewayOptions,
 ): (ws: WebSocket) => void {
   return createVoiceSocketHandler({
-    sessionDeps: (identity) => ({
+    sessionDeps: (identity) => {
+      const callSeat = (model: string) => ({ model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } });
+      // New input this call sends, from each response's counts, added to its project's minute (decision 0086).
+      const input = new InputCounter();
+      return {
       createEngine: async () => {
-        const settings = await getSystemSettings();
+        // The call's project was chosen when its seat was taken; its key opens the session.
+        const [keys, projectId] = await Promise.all([keysForCall(identity.callId), projectOfCall(identity.callId)]);
+        input.reset();
         return new GeminiLiveEngine({
-          apiKeys: [settings.ai_api_key || env.GEMINI_API_KEY || "", settings.ai_api_key_2 || ""],
+          apiKeys: keys,
           onKeyFailure: (index, reason) =>
-            void logApiKeyError("gemini", index === 0 ? "ai_api_key" : "ai_api_key_2", new Error(reason), identity.userId),
+            void logApiKeyError(
+              "gemini",
+              !projectId || projectId === "default" ? (index === 0 ? "ai_api_key" : "ai_api_key_2") : `voice_project_${projectId}`,
+              new Error(reason),
+              identity.userId,
+            ),
         });
       },
       brain: createCallBrain({ app: options.appCalls }),
@@ -68,22 +87,17 @@ export function createVoiceGateway(
           );
           if (entitlement.killSwitch) return "stopped";
           if (!entitlement.enabled) return "not_allowed";
-          const seat = { pool: model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } };
-          return (
-            await admitCall(
-              seat,
-              admissionLimits(settings, model),
-              Date.now(),
-              { live: !joining },
-            )
-          ).ok;
+          return (await admitToProject(callSeat(model), { live: !joining })).ok;
         },
-        release: (model, keepUser) =>
-          releaseCall(
-            { pool: model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } },
-            { keepUser },
-          ),
-        quota: async (model) => void (await tripBreaker(model)),
+        release: (model, keepUser) => releaseProjectSeat(callSeat(model), { keepUser }),
+        // The project refused for quota: it pauses for new calls, and this call's next session goes to another one.
+        quota: (model) => projectQuotaRefused(callSeat(model)),
+        meter: (usage) => {
+          const tokens = input.take(usage);
+          void projectOfCall(identity.callId)
+            .then((projectId) => recordProjectInput(projectId ?? "default", tokens))
+            .catch(() => undefined);
+        },
       },
       persistence: mysqlCallPersistence,
       saveState: saveCallState,
@@ -92,7 +106,8 @@ export function createVoiceGateway(
       deleteState: deleteCallState,
       saveTranscript,
       onEnded: (callId) => (options.onCallEnded ?? rememberCall)(callId, identity),
-    }),
+      };
+    },
     takeTicket: (ticket) => takeTicket<TicketPayload>(ticket),
     loadState: loadCallState,
   });

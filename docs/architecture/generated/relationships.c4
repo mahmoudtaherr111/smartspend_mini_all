@@ -324,6 +324,7 @@ model {
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.users
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_calls
+  smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_projects
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_usage
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.api-routers -[reads]-> smartspend.mysql.whatsapp_contacts
@@ -378,6 +379,7 @@ model {
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.user_profiles
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.users
+  smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_projects
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_usage
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.api-routers -[writes]-> smartspend.mysql.whatsapp_contacts
@@ -740,6 +742,7 @@ model {
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.users
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_call_incidents
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_calls
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_projects
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_usage
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.voice_user_overrides
   smartspend.api.modules.voice -[uses]-> anthropic
@@ -1548,10 +1551,25 @@ model {
   smartspend.api.trpc.voice.adminCalls -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminDeleteOverride -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.voice.adminDeleteOverride -[writes]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.trpc.voice.adminDeleteProject -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.voice.adminDeleteProject -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminDeleteProject -[writes]-> smartspend.mysql.voice_projects
   smartspend.api.trpc.voice.adminOverrides -[reads]-> smartspend.mysql.voice_user_overrides
+  smartspend.api.trpc.voice.adminProjects -[reads]-> smartspend.mysql.voice_projects
+  smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.ai-providers
+  smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.ai-providers
+  smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminSaveProject -[writes]-> smartspend.mysql.voice_projects
   smartspend.api.trpc.voice.adminSetOverride -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.voice.adminSetOverride -[writes]-> smartspend.mysql.voice_user_overrides
   smartspend.api.trpc.voice.adminStats -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminTestProject -[reads]-> smartspend.mysql.voice_projects
+  smartspend.api.trpc.voice.adminTestProject -[uses]-> smartspend.api.modules.ai-providers
+  smartspend.api.trpc.voice.adminTestProject -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.voice.adminTestProject -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminTotals -[reads]-> smartspend.mysql.voice_calls
   smartspend.api.trpc.voice.adminTotals -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminUserLimits -[uses]-> smartspend.api.modules.voice

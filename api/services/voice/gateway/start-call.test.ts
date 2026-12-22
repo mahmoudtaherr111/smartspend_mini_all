@@ -60,13 +60,13 @@ vi.mock("./persistence", () => ({
   closeAbandonedCalls: vi.fn(async () => 0),
 }));
 
-vi.mock("./admission", () => ({
-  admissionLimits: vi.fn(() => ({ poolMax: 10, userMax: 1 })),
-  admitCall: vi.fn(),
-  releaseCall: vi.fn(async () => undefined),
+// Which Google project takes the call is ./projects.ts (projects.test.ts); here only whether a seat was given.
+vi.mock("./projects", () => ({
+  admitToProject: vi.fn(),
+  releaseProjectSeat: vi.fn(async () => undefined),
 }));
 
-import { admitCall, releaseCall } from "./admission";
+import { admitToProject, releaseProjectSeat } from "./projects";
 import { startVoiceCall } from "./start-call";
 
 describe("startVoiceCall multi-device handling", () => {
@@ -78,7 +78,7 @@ describe("startVoiceCall multi-device handling", () => {
   });
 
   it("admits a new call when no existing call is active", async () => {
-    vi.mocked(admitCall).mockResolvedValueOnce({ ok: true, inUse: 1 });
+    vi.mocked(admitToProject).mockResolvedValueOnce({ ok: true, inUse: 1, project: { id: "p1", label: "p1", keys: ["k"], tier: "free", maxCalls: 5, inputTpm: 65000, priority: 1 } });
     const result = await startVoiceCall(user, { client: "web" });
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
@@ -89,9 +89,9 @@ describe("startVoiceCall multi-device handling", () => {
 
   it("automatically reclaims the seat if the user had a reconnecting (disconnected) call on another device", async () => {
     // First attempt fails because Redis seat is held
-    vi.mocked(admitCall)
+    vi.mocked(admitToProject)
       .mockResolvedValueOnce({ ok: false, reason: "user_busy", inUse: 1 })
-      .mockResolvedValueOnce({ ok: true, inUse: 1 });
+      .mockResolvedValueOnce({ ok: true, inUse: 1, project: { id: "p1", label: "p1", keys: ["k"], tier: "free", maxCalls: 5, inputTpm: 65000, priority: 1 } });
 
     const updateWhere = vi.fn(async () => undefined);
     const updateSet = vi.fn(() => ({ where: updateWhere }));
@@ -112,7 +112,7 @@ describe("startVoiceCall multi-device handling", () => {
         endReason: "device_switched",
       }),
     );
-    expect(releaseCall).toHaveBeenCalledWith(
+    expect(releaseProjectSeat).toHaveBeenCalledWith(
       expect.objectContaining({
         callId: "vc_old123",
       }),
@@ -122,7 +122,7 @@ describe("startVoiceCall multi-device handling", () => {
   });
 
   it("keeps a call that is live on another device: the new one is refused, the old one is not ended", async () => {
-    vi.mocked(admitCall).mockResolvedValueOnce({ ok: false, reason: "user_busy", inUse: 1 });
+    vi.mocked(admitToProject).mockResolvedValueOnce({ ok: false, reason: "user_busy", inUse: 1 });
     const selectWhere = vi.fn(async () => []);
     mockDb.select.mockReturnValue({ from: vi.fn(() => ({ where: selectWhere })) });
     const result = await startVoiceCall(user, { client: "web" });
@@ -132,7 +132,7 @@ describe("startVoiceCall multi-device handling", () => {
   });
 
   it("speaks with the voice of the assistant on the call (decision 0085)", async () => {
-    vi.mocked(admitCall).mockResolvedValue({ ok: true, inUse: 1 });
+    vi.mocked(admitToProject).mockResolvedValue({ ok: true, inUse: 1, project: { id: "p1", label: "p1", keys: ["k"], tier: "free", maxCalls: 5, inputTpm: 65000, priority: 1 } });
     // Asked for by name.
     const hazem = await startVoiceCall(user, { client: "android", persona: "hazem" });
     expect(hazem.kind === "ok" && [hazem.persona, hazem.voice]).toEqual(["hazem", "ar-eg-storyteller-8"]);

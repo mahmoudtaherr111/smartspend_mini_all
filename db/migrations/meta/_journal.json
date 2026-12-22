@@ -463,6 +463,13 @@
       "when": 1797750657294,
       "tag": "0065_assistant_personas",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "5",
+      "when": 1797755195075,
+      "tag": "0066_voice_projects",
+      "breakpoints": true
     }
   ]
 }

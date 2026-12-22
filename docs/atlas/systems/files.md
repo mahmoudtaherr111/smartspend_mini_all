@@ -377,6 +377,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/gateway/lost-call-guard.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/persistence.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/pricing.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/projects.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/socket.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/start-call.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/store.ts` | [voice-calls](voice-calls.md) |

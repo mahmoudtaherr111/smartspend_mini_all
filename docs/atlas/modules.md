@@ -23,7 +23,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `ai-agent`, `api-core`, `api-routers`, `coaching`, `jobs`, `ledger`, `platform` | `firebase`, `web-push` |
 | `whatsapp` | WhatsApp | 4 | `database`, `platform` | `ai-agent`, `api-core`, `api-routers`, `coaching`, `jobs`, `platform` | `whatsapp` |
 | `personas` | Assistants | 3 | `contracts`, `database`, `platform` | `ai-agent`, `api-routers`, `voice` | — |
-| `voice` | Voice | 44 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `personas`, `platform`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
+| `voice` | Voice | 45 | `ai-actions`, `ai-insights`, `ai-memory`, `ai-providers`, `arabic-nlp`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `market-data`, `personas`, `platform`, `site-guide` | `ai-agent`, `ai-memory`, `api-core`, `api-routers` | `anthropic`, `gemini` |
 | `market-data` | Market data | 14 | `ai-governance`, `ai-providers`, `contracts`, `platform` | `voice` | `exchange-rates`, `gemini`, `gold-api` |
 | `ai-providers` | AI provider access | 18 | `ai-governance`, `contracts`, `database`, `platform` | `ai-agent`, `ai-governance`, `ai-memory`, `api-core`, `api-routers`, `capture-ai-reader`, `classification`, `ledger`, `market-data`, `platform`, `receipt-parsing`, `understanding`, `voice` | `anthropic`, `deepseek`, `fireworks`, `gemini`, `groq`, `nvidia`, `openrouter` |
 | `ai-governance` | AI usage and cost governance | 3 | `ai-providers`, `contracts`, `database`, `platform` | `ai-actions`, `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `capture-ai-reader`, `market-data`, `understanding` | — |
@@ -132,7 +132,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/session-router.ts` | `api-core`, `auth`, `database`, `security` | — | `sessions` | `user_analytics` |
 | `api/support-router.ts` | `api-core`, `database`, `notifications`, `security` | — | `local_users`, `support_tickets`, `users` | `in_app_notifications`, `support_assignments`, `support_tickets` |
 | `api/taxonomy-router.ts` | `api-core`, `contracts` | — | — | — |
-| `api/voice-router.ts` | `api-core`, `contracts`, `database`, `security`, `voice` | — | `voice_calls`, `voice_user_overrides` | `voice_user_overrides` |
+| `api/voice-router.ts` | `ai-providers`, `api-core`, `contracts`, `database`, `platform`, `security`, `voice` | — | `voice_calls`, `voice_projects`, `voice_user_overrides` | `voice_projects`, `voice_user_overrides` |
 | `api/wallet-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `capture_events`, `capture_markers`, `expenses`, `user_wallets` | `capture_events`, `capture_markers`, `expenses`, `user_wallets` |
 | `api/webauthn-router.ts` | `api-core`, `auth`, `database`, `platform`, `security` | — | `auth_challenges`, `local_users`, `user_credentials`, `users` | `auth_challenges`, `user_credentials` |
 | `api/whatsapp-router.ts` | `ai-agent`, `api-core`, `database`, `platform`, `whatsapp` | — | `whatsapp_contacts` | `whatsapp_contacts` |
@@ -380,6 +380,7 @@ Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway
 | `api/services/voice/gateway/lost-call-guard.ts` | — | — | — | — |
 | `api/services/voice/gateway/persistence.ts` | `ai-providers`, `database`, `platform` | — | `voice_calls` | `voice_call_incidents`, `voice_calls` |
 | `api/services/voice/gateway/pricing.ts` | `ai-providers` | — | — | — |
+| `api/services/voice/gateway/projects.ts` | `ai-providers`, `database`, `platform` | — | `voice_projects` | — |
 | `api/services/voice/gateway/socket.ts` | `contracts`, `platform` | — | — | — |
 | `api/services/voice/gateway/start-call.ts` | `ai-providers`, `database`, `personas`, `platform` | — | `voice_calls` | `voice_calls` |
 | `api/services/voice/gateway/store.ts` | `platform` | — | — | — |

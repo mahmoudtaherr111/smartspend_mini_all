@@ -5,8 +5,13 @@
  * runs on the socket; see docs/systems/voice-calls.md.
  */
 import { z } from "zod";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
-import { voiceCalls, voiceUserOverrides } from "../db/schema";
+import { TRPCError } from "@trpc/server";
+import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { voiceCalls, voiceProjects, voiceUserOverrides } from "../db/schema";
+import { mapModelName } from "./lib/model-mapper";
+import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
+import { getSystemSettings } from "./lib/settings-cache";
+import { invalidateVoiceProjects, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
 import { adminProcedure, authedProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
 import { logAdminAction } from "./lib/admin-audit";
@@ -270,6 +275,99 @@ export const voiceRouter = router({
         details: { userType: input.userType, ...values, updatedAt: undefined },
       });
       return { ok: true };
+    }),
+
+  /**
+   * The Google projects calls run on (decision 0086), without their keys: each with its limits and, for the current
+   * model, the calls on it now, its new input tokens this minute and how long it is paused after a quota refusal.
+   */
+  adminProjects: adminProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    const model = mapModelName(settings.voice_model || "gemini-4-live");
+    const rows = await db.select().from(voiceProjects).orderBy(asc(voiceProjects.priority), asc(voiceProjects.id));
+    const statuses = await projectStatuses(model);
+    const byId = new Map(statuses.map((s) => [s.id, s]));
+    return {
+      model,
+      globalCap: Number.parseInt(String(settings.voice_max_concurrent_calls ?? "0"), 10) || 0,
+      projects: rows.map((row) => ({
+        id: row.id,
+        label: row.label,
+        tier: row.tier,
+        maxCalls: row.maxCalls,
+        inputTpm: row.inputTpm,
+        isActive: row.isActive,
+        priority: row.priority,
+        note: row.note,
+        keyReadable: Boolean(openProviderKey(row.apiKeyEncrypted).key),
+        status: byId.get(`p${row.id}`) ?? null,
+      })),
+      // With no active project, calls run on the admin's settings keys as one project.
+      fallback: rows.some((row) => row.isActive) ? null : (byId.get("default") ?? null),
+    };
+  }),
+
+  adminSaveProject: adminProcedure
+    .input(z.object({
+      id: z.number().int().positive().optional(),
+      label: z.string().trim().min(1).max(60),
+      /** Required for a new project; left out to keep the stored key. */
+      apiKey: z.string().trim().min(20).max(300).optional(),
+      tier: z.enum(["free", "paid"]).default("free"),
+      maxCalls: z.number().int().min(0).max(100).default(5),
+      inputTpm: z.number().int().min(0).max(100_000_000).default(65_000),
+      isActive: z.boolean().default(true),
+      priority: z.number().int().min(0).max(1000).default(10),
+      note: z.string().max(200).nullable().default(null),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!input.id && !input.apiKey) throw new TRPCError({ code: "BAD_REQUEST", message: "المفتاح مطلوب للمشروع الجديد." });
+      const values = {
+        label: input.label,
+        tier: input.tier,
+        maxCalls: input.maxCalls,
+        inputTpm: input.inputTpm,
+        isActive: input.isActive,
+        priority: input.priority,
+        note: input.note,
+        updatedAt: new Date(),
+        ...(input.apiKey ? { apiKeyEncrypted: sealProviderKey(input.apiKey) } : {}),
+      };
+      let id = input.id;
+      if (id) await db.update(voiceProjects).set(values).where(eq(voiceProjects.id, id));
+      else {
+        const [result] = await db.insert(voiceProjects).values({ ...values, apiKeyEncrypted: values.apiKeyEncrypted! });
+        id = Number(result.insertId);
+      }
+      invalidateVoiceProjects();
+      await logAdminAction(ctx, {
+        action: "SAVE_VOICE_PROJECT",
+        targetType: "voice_project",
+        targetId: id,
+        details: { ...values, apiKeyEncrypted: undefined, keyChanged: Boolean(input.apiKey), updatedAt: undefined },
+      });
+      return { ok: true, id };
+    }),
+
+  adminDeleteProject: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    await db.delete(voiceProjects).where(eq(voiceProjects.id, input.id));
+    invalidateVoiceProjects();
+    await logAdminAction(ctx, { action: "DELETE_VOICE_PROJECT", targetType: "voice_project", targetId: input.id, details: {} });
+    return { ok: true };
+  }),
+
+  /** Opens one short Live session with a project's key (stored, or one typed before saving). */
+  adminTestProject: adminProcedure
+    .input(z.object({ id: z.number().int().positive().optional(), apiKey: z.string().trim().min(20).max(300).optional() }))
+    .mutation(async ({ input }) => {
+      let key = input.apiKey ?? "";
+      if (!key && input.id) {
+        const [row] = await db.select({ apiKeyEncrypted: voiceProjects.apiKeyEncrypted }).from(voiceProjects).where(eq(voiceProjects.id, input.id));
+        key = row ? openProviderKey(row.apiKeyEncrypted).key : "";
+      }
+      if (!key) throw new TRPCError({ code: "BAD_REQUEST", message: "مفيش مفتاح نجرّبه." });
+      const settings = await getSystemSettings();
+      return testLiveKey(key, mapModelName(settings.voice_model || "gemini-4-live"));
     }),
 
   adminDeleteOverride: adminProcedure.input(userRef).mutation(async ({ ctx, input }) => {

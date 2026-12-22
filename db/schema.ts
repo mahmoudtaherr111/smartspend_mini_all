@@ -2423,6 +2423,33 @@ export const voiceUserOverrides = mysqlTable(
   (t) => [uniqueIndex("voice_user_overrides_user_uq").on(t.userId, t.userType)],
 );
 
+/**
+ * The Google projects live calls run on (decision 0086). Google's Live limits are per project (7 sessions open at
+ * once, new input tokens a minute), so each row is one project with one key, sealed like `ai_providers` keys
+ * (decision 0005). A call is admitted to the project with the most room and stays on it.
+ */
+export const voiceProjects = mysqlTable(
+  "voice_projects",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    label: varchar("label", { length: 60 }).notNull(),
+    apiKeyEncrypted: text("api_key_encrypted").notNull(),
+    /** `free`: Google's unpaid tier (its terms let Google use what is sent); `paid`: a billed project. */
+    tier: varchar("tier", { length: 10 }).notNull().default("free"),
+    /** Calls admitted at once; Google refuses the 8th session, so 5 keeps two for safety. */
+    maxCalls: int("max_calls").notNull().default(5),
+    /** The project's input tokens a minute from AI Studio; new calls stop at 80% of it. */
+    inputTpm: int("input_tpm").notNull().default(65000),
+    isActive: boolean("is_active").notNull().default(true),
+    /** Lower first when two projects have the same room. */
+    priority: int("priority").notNull().default(10),
+    note: varchar("note", { length: 200 }),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("voice_projects_active_idx").on(t.isActive, t.priority)],
+);
+
 // ─── Admin Action Audit Logs (GAP-36) ───
 export const adminAuditLogs = mysqlTable(
   "admin_audit_logs",

@@ -3068,7 +3068,7 @@ model {
       }
     }
     voice = router 'voice' {
-      description 'api/voice-router.ts — 11 procedures.'
+      description 'api/voice-router.ts — 15 procedures.'
       metadata {
         file 'api/voice-router.ts'
       }
@@ -3092,6 +3092,16 @@ model {
           procedureKind 'mutation'
         }
       }
+      adminDeleteProject = procedure 'voice.adminDeleteProject' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
       adminOverrides = procedure 'voice.adminOverrides' {
         #query #admin #uncalled
         technology 'adminProcedure'
@@ -3100,6 +3110,26 @@ model {
           file 'api/voice-router.ts'
           builder 'adminProcedure'
           procedureKind 'query'
+        }
+      }
+      adminProjects = procedure 'voice.adminProjects' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      adminSaveProject = procedure 'voice.adminSaveProject' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
         }
       }
       adminSetOverride = procedure 'voice.adminSetOverride' {
@@ -3120,6 +3150,16 @@ model {
           file 'api/voice-router.ts'
           builder 'adminProcedure'
           procedureKind 'query'
+        }
+      }
+      adminTestProject = procedure 'voice.adminTestProject' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
         }
       }
       adminTotals = procedure 'voice.adminTotals' {

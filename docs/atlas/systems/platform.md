@@ -105,6 +105,7 @@ flowchart LR
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
+    tbl_voice_projects[("voice_projects")]
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
@@ -226,6 +227,7 @@ flowchart LR
   mod_api_routers ==> tbl_user_profiles
   mod_api_routers ==> tbl_user_wallets
   mod_api_routers ==> tbl_users
+  mod_api_routers ==> tbl_voice_projects
   mod_api_routers ==> tbl_voice_usage
   mod_api_routers ==> tbl_voice_user_overrides
   mod_api_routers ==> tbl_whatsapp_contacts
@@ -413,6 +415,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `voice_call_incidents` | E | `jobs` | — |
 | `voice_calls` | E | `jobs` | `api-routers` |
+| `voice_projects` | A | `api-routers` | `api-routers` |
 | `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |

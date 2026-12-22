@@ -18,8 +18,7 @@ import {
 import { voiceGender } from "../brain/voices";
 import { pickPersona, savedPersona } from "../../personas/choice";
 import { personaForVoiceGender, type PersonaId } from "../../personas";
-import { getSystemSettings } from "../../../lib/settings-cache";
-import { admissionLimits, admitCall, releaseCall } from "./admission";
+import { admitToProject, releaseProjectSeat } from "./projects";
 import { closeAbandonedCalls } from "./persistence";
 import { callStateAvailable, deleteCallState, putTicket } from "./store";
 
@@ -94,10 +93,11 @@ export async function startVoiceCall(
   const persona = pickPersona(requested, await savedPersona(user.id, user.type), entitlements.personas);
   const voiceName = entitlements.personas.voices[persona];
   const model = mapModelName(entitlements.model);
-  // A seat in the model's shared pool before anything is written: a full pool or a quota pause is said now, not after
-  // the app has connected. The call renews the seat while it lives and gives it back when it ends.
-  const seat = { pool: model, callId, user: { id: user.id, type: user.type } };
-  let admitted = await admitCall(seat, admissionLimits(await getSystemSettings(), model));
+  // A seat on one of the Google projects before anything is written (decision 0086): a full pool or a quota pause is
+  // said now, not after the app has connected. The call keeps its project, renews the seat while it lives and gives
+  // it back when it ends.
+  const seat = { model, callId, user: { id: user.id, type: user.type } };
+  let admitted = await admitToProject(seat);
 
   // The user's other call dropped (reconnecting) or never connected (starting): it is ended here and its server told
   // through a tombstone, so it lets go at its next checkpoint instead of running on.
@@ -118,9 +118,9 @@ export async function startVoiceCall(
         .update(voiceCalls)
         .set({ status: "ended", endReason: "device_switched", endedAt: new Date() })
         .where(and(eq(voiceCalls.id, old.id), inArray(voiceCalls.status, ["starting", "reconnecting"])));
-      await releaseCall({ pool: old.model, callId: old.id, user: { id: user.id, type: user.type } });
+      await releaseProjectSeat({ model: old.model, callId: old.id, user: { id: user.id, type: user.type } });
     }
-    if (stale.length) admitted = await admitCall(seat, admissionLimits(await getSystemSettings(), model));
+    if (stale.length) admitted = await admitToProject(seat);
   }
   if (!admitted.ok) return { kind: "blocked", reason: admitted.reason, message: BLOCKED_MESSAGES[admitted.reason] };
 
@@ -139,7 +139,7 @@ export async function startVoiceCall(
       maxSeconds: entitlements.allowedCallSeconds,
     });
   } catch (error) {
-    await releaseCall(seat);
+    await releaseProjectSeat(seat);
     throw error;
   }
 
@@ -167,7 +167,7 @@ export async function startVoiceCall(
   try {
     await putTicket(ticket, payload);
   } catch (error) {
-    await releaseCall(seat);
+    await releaseProjectSeat(seat);
     await db
       .update(voiceCalls)
       .set({ status: "failed", endReason: "server", endedAt: new Date(), memoryStatus: "empty" })

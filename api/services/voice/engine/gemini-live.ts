@@ -266,8 +266,8 @@ export class GeminiLiveEngine implements VoiceEngine {
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
         this.options.onKeyFailure?.(index, lastError.message);
-        // Limits are per Google project: another key is either the same project (no help) or another project, and
-        // spreading one workload over projects to get around a quota is not ours to do. A quota refusal stops here.
+        // Limits are per Google project: another key of the same project is no help. A quota refusal stops here; the
+        // gateway pauses that project and admits the call's next session to another one (decision 0086).
         if (lastError.message === "provider_quota") throw lastError;
       }
     }

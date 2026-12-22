@@ -20,6 +20,7 @@ import {
 import { createLogger } from "../../../lib/log";
 import type {
   EngineEvent,
+  EngineUsage,
   ThinkingLevel,
   ToolCallRequest,
   ToolCallResult,
@@ -209,6 +210,8 @@ export interface CallSessionDeps {
     hold(model: string, joining?: boolean): Promise<boolean | "stopped" | "not_allowed">;
     release(model: string, keepUser?: boolean): Promise<void>;
     quota(model: string): Promise<void>;
+    /** Each model response's token counts, so the call's project can count its new input this minute (decision 0086). */
+    meter?(usage: EngineUsage): void;
   };
   checkpointMs?: number;
   graceMs?: number;
@@ -1044,6 +1047,7 @@ export class CallSession {
       case "usage": {
         this.context.add(event.usage);
         addUsage(this.usage, event.usage);
+        this.deps.seat?.meter?.(event.usage);
         addUsage(
           this.modelSegments[this.modelSegments.length - 1].usage,
           event.usage,

@@ -4,6 +4,7 @@ import { Switch } from "@admin/kit/switch";
 import type { Props } from "./PlanMatrix";
 import { VoiceCallsTable } from "./voice/VoiceCallsTable";
 import { VoiceOverrides } from "./voice/VoiceOverrides";
+import { VoiceProjects } from "./voice/VoiceProjects";
 import { VoiceSettings } from "./voice/VoiceSettings";
 import { VoiceTotals } from "./voice/VoiceTotals";
 
@@ -11,6 +12,7 @@ const VIEWS = [
   { id: "settings", label: "الإعدادات والحدود" },
   { id: "cost", label: "التكلفة والمكالمات" },
   { id: "exceptions", label: "استثناءات الناس" },
+  { id: "projects", label: "مشاريع جوجل" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
@@ -61,6 +63,7 @@ export function VoiceCall({ formData, updateField }: Props) {
         </div>
       )}
       {view === "exceptions" && <VoiceOverrides initialUser={user} />}
+      {view === "projects" && <VoiceProjects />}
     </div>
   );
 }

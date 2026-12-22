@@ -699,6 +699,14 @@ model {
         storageClass 'E'
       }
     }
+    voice_projects = table 'voice_projects' {
+      #classA
+      description '11 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'voiceProjects'
+        storageClass 'A'
+      }
+    }
     voice_usage = table 'voice_usage' {
       #classE #dualOwner
       description '7 columns, 1 indexes, storage class E.'
