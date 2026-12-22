@@ -181,7 +181,7 @@ function Live({ status, maxCalls, inputTpm }: { status: Status; maxCalls: number
 }
 
 /**
- * The Google projects live calls run on (decisions 0086 and 0088): adding one adds its calls to the total. Each project takes up to its cap of calls at once and stops
+ * The Google projects live calls run on (decisions 0086 and 0089): adding one adds its calls to the total. Each project takes up to its cap of calls at once and stops
  * taking new ones at 80% of its input tokens a minute; a call stays on its project. Keys are stored sealed and never
  * shown again.
  */

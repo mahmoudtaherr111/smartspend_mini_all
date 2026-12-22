@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import 'budget_form_sheet.dart';
 import 'budget_providers.dart';
@@ -148,7 +149,10 @@ class BudgetsScreen extends ConsumerWidget {
                           Expanded(
                             child: Text(
                               overall != null
-                                  ? overall.title
+                                  ? budgetTitle(
+                                      overall.title,
+                                      arabic: context.readsArabic,
+                                    )
                                   : AppLocalizations.of(context).monAllBudgets,
                               style: textTheme.titleMedium?.copyWith(
                                 color: colors.foreground,
@@ -267,7 +271,10 @@ class BudgetsScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      budget.title,
+                                      budgetTitle(
+                                        budget.title,
+                                        arabic: context.readsArabic,
+                                      ),
                                       style: textTheme.titleSmall?.copyWith(
                                         color: colors.foreground,
                                       ),
@@ -309,7 +316,12 @@ class BudgetsScreen extends ConsumerWidget {
                                       ),
                                       content: Text(
                                         AppLocalizations.of(context)
-                                            .monDeleteTheBudgetP0(budget.title),
+                                            .monDeleteTheBudgetP0(
+                                              budgetTitle(
+                                                budget.title,
+                                                arabic: context.readsArabic,
+                                              ),
+                                            ),
                                       ),
                                       actions: [
                                         TextButton(
@@ -348,7 +360,12 @@ class BudgetsScreen extends ConsumerWidget {
                                     showSmartSpendNotice(
                                       context,
                                       AppLocalizations.of(context)
-                                          .monBudgetP0Deleted(budget.title),
+                                          .monBudgetP0Deleted(
+                                            budgetTitle(
+                                              budget.title,
+                                              arabic: context.readsArabic,
+                                            ),
+                                          ),
                                       undoLabel: AppLocalizations.of(context)
                                           .monUndo,
                                       onUndo: () => unawaited(

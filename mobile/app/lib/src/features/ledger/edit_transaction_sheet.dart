@@ -9,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
+import 'category_names.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'purpose_picker.dart';
@@ -330,9 +331,9 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
         .firstOrNull;
     final entry = widget.entry;
     final oldName = [
-      entry.category,
+      context.categoryText(entry.category),
       if (entry.subCategory?.trim() case final String sub when sub.isNotEmpty)
-        sub,
+        context.subCategoryText(entry.category, sub),
     ].join(' › ');
 
     final walletItems = <DropdownMenuItem<int?>>[
@@ -524,7 +525,7 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                 Padding(
                   padding: const EdgeInsets.only(top: SmartSpendSpacing.xs),
                   child: Text(
-                    l10n.editRefundHint(chosen!.name),
+                    l10n.editRefundHint(context.categoryText(chosen!.name)),
                     style: textTheme.bodySmall?.copyWith(
                       color: colors.mutedForeground,
                     ),

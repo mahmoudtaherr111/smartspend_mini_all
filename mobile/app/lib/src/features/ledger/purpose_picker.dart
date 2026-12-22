@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'taxonomy_catalog.dart';
@@ -122,7 +123,8 @@ class _PurposePickerState extends State<PurposePicker> {
           children: [
             for (final purpose in purposes)
               _CategoryTile(
-                label: purpose.name,
+                category: purpose.name,
+                label: context.categoryText(purpose.name),
                 selected:
                     widget.selectedCustom == null &&
                     (widget.selected?.category ?? _open) == purpose.id,
@@ -130,6 +132,7 @@ class _PurposePickerState extends State<PurposePicker> {
               ),
             for (final name in custom)
               _CategoryTile(
+                category: name,
                 label: name,
                 selected: widget.selectedCustom == name,
                 onTap: widget.enabled && widget.onCustom != null
@@ -144,7 +147,7 @@ class _PurposePickerState extends State<PurposePicker> {
         if (open != null && widget.selectedCustom == null) ...[
           const SizedBox(height: SmartSpendSpacing.md),
           Text(
-            l10n.purposePickerSub(open.name),
+            l10n.purposePickerSub(context.categoryText(open.name)),
             style: textTheme.labelLarge?.copyWith(
               color: colors.mutedForeground,
             ),
@@ -156,7 +159,7 @@ class _PurposePickerState extends State<PurposePicker> {
             children: [
               for (final sub in open.subs)
                 ChoiceChip(
-                  label: Text(sub.name),
+                  label: Text(context.subCategoryText(open.name, sub.name)),
                   selected:
                       widget.selected?.category == open.id &&
                       widget.selected?.sub == sub.id,
@@ -177,11 +180,14 @@ class _PurposePickerState extends State<PurposePicker> {
 /// One category: its icon on its colour, its name under it.
 class _CategoryTile extends StatelessWidget {
   const _CategoryTile({
+    required this.category,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  /// The stored name, which its icon and colour go by; [label] is what the person reads.
+  final String category;
   final String label;
   final bool selected;
   final VoidCallback? onTap;
@@ -190,7 +196,7 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final tint = categoryColor(context, label);
+    final tint = categoryColor(context, category);
     return Semantics(
       button: true,
       selected: selected,
@@ -214,7 +220,7 @@ class _CategoryTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(categoryIcon(label), color: tint),
+              Icon(categoryIcon(category), color: tint),
               const SizedBox(height: SmartSpendSpacing.xs),
               Text(
                 label,

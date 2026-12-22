@@ -52,7 +52,7 @@ amount left under the day's and the month's caps.
    7 sessions open at once (the 8th is refused) and new input tokens a minute (passing it closes live calls). Each active
    row of `voice_projects` whose key Google has not refused is a project with its sealed key, its cap of calls at once (`max_calls`, 5) and its input
    tokens a minute (`input_tpm`); a new call goes to a project that did not fail lately, with the smallest share of its seats taken,
-   then the fewest new tokens this minute, the lowest priority, and chance (`rankProjects`, decision 0088), skipping a project whose last minute plus a new call's first (5,000) would
+   then the fewest new tokens this minute, the lowest priority, and chance (`rankProjects`, decision 0089), skipping a project whose last minute plus a new call's first (5,000) would
    pass 80% of its limit. Each response's new input (what it read less what the previous response read and said) is
    added to its project's minute in five-second Redis buckets. The call keeps its project for its whole life
    (`voice:project:<callId>`), resumptions included. Capacity is the sum of the open projects: a saved row
@@ -514,7 +514,7 @@ within two hours, once. The same job samples peaks and alerts the admins (`alert
 lack of a line): no project takes calls, the lines are full or 80% full, more than 5% of calls and at least 3 were refused
 in the current and previous quarter hour (each once an hour), or a key is still refused or does not open (once a day).
 
-What fails on a project is told when it happens (`api/services/voice/gateway/project-faults.ts`, decision 0088): the
+What fails on a project is told when it happens (`api/services/voice/gateway/project-faults.ts`, decision 0089): the
 project's name, the kind (`contracts/voice-faults.ts`: the key, too many open calls, tokens spent, quota spent
 elsewhere, no answer, the network, Google down, refused setup), its load then, Google's words without any key, and
 what to do; once an hour per project and kind, and one alert when three projects or more fail the same way. Counts live in `voice_line_stats` (`api/services/voice/gateway/line-stats.ts`): a quarter hour, a
@@ -537,7 +537,7 @@ The «الباقات والحدود» page's «المكالمة الصوتية»
 - **Per-user exceptions:** `voice.adminOverrides`, `voice.adminSetOverride`, `voice.adminDeleteOverride`, with the
   person's effective limits beside the form (`voice.adminUserLimits`); every change is in the admin audit log. The
   person page shows their voice limits and links here.
-- **Google projects (decisions 0086, 0087 and 0088):** how the lines are now (`poolHealth`: fine, a key in trouble, nearly
+- **Google projects (decisions 0086, 0087 and 0089):** how the lines are now (`poolHealth`: fine, a key in trouble, nearly
   full, full or down, with calls, free seats and what holds seats back), the faults of the last day by project and kind, the last day and hour of the lines (started, refused as busy, the most
   at once, moved, refusals by reason), then `voice.adminProjects` lists `voice_projects` without keys, each with its calls
   now, its new input tokens this minute, any pause after a quota refusal or a refused key, its day, and a suggested
@@ -695,7 +695,7 @@ Checked against the code; each one names where it lives.
 9. **Gap.** The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is
    said on a free project, and sign-up does not ask for agreement to them (decision 0087).
 10. **Gap.** How many live calls one server carries has not been measured, and nothing caps the pool but its projects
-   (`api/services/voice/gateway/projects.ts`, decision 0088).
+   (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

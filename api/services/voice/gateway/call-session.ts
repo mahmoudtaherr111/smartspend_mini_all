@@ -558,7 +558,7 @@ export class CallSession {
 
   /**
    * Opens the provider session. A project that fails it (quota, its key, no answer, an error) is left for another one,
-   * where the call goes on as a new session with its words so far (decisions 0087 and 0088); `quota` or `failed` when no
+   * where the call goes on as a new session with its words so far (decisions 0087 and 0089); `quota` or `failed` when no
    * project takes it. Every failure is reported, the last one too.
    */
   private async connectEngine(resumed: boolean, history?: Array<{ role: "user" | "model"; text: string }>): Promise<"ok" | "quota" | "failed"> {

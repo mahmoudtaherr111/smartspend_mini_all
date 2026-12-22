@@ -1,7 +1,7 @@
 /**
  * The minute watch over the call lines (decision 0087): samples each project's calls and new input for the admin's
  * screen, tells people who asked when a line is free, and alerts the admins when lines are short, nearly full or out.
- * The alerts are also checked when a call is refused, so they come without the background jobs too (decision 0088). What
+ * The alerts are also checked when a call is refused, so they come without the background jobs too (decision 0089). What
  * fails on one project is told at once by ./project-faults.ts.
  */
 import { asc, avg, count, desc, eq, gt, inArray, lt, and } from "drizzle-orm";

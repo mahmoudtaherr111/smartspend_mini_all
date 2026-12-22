@@ -12,7 +12,7 @@
  * A call is admitted to the active project with the smallest share of its seats taken (then the fewest tokens this
  * minute, then the admin's priority, then by chance) and stays on it for its whole life, its resumptions included: the
  * project is kept per call in shared state. Capacity is the sum of the projects, so a new row is new lines (decision
- * 0088). A quota refusal pauses its project; any other failure makes it the last choice for a while, because a project
+ * 0089). A quota refusal pauses its project; any other failure makes it the last choice for a while, because a project
  * that fails calls looks empty and would draw every new one. Either way the call continues elsewhere.
  *
  * With no project in `voice_projects`, the admin's `ai_api_key` (and `ai_api_key_2` when the first cannot open a

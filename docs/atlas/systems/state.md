@@ -12,7 +12,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-19 3a76f591 | 2026-12-19 3a76f591 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-22 1c5bd350 | 2026-12-22 1c5bd350 | 13 | — | — | 9 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-22 4f2980d6 | 2026-12-22 4f2980d6 | 13 | — | — | 9 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-20 fcfab053 | 2026-12-20 d8a0641f | 10 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-19 c2cfcbb4 | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 c2cfcbb4 | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
@@ -21,7 +21,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 4 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-19 c2cfcbb4 | 2026-12-22 1c5bd350 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-22 1c5bd350 | 2026-12-22 1c5bd350 | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-22 4f2980d6 | 2026-12-22 4f2980d6 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -79,7 +79,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The seats kept for paid plans are read before the seat is taken, so a burst can pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
 - The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's) and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
 - The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is said on a free project, and sign-up does not ask for agreement to them (decision 0087).
-- How many live calls one server carries has not been measured, and nothing caps the pool but its projects (`api/services/voice/gateway/projects.ts`, decision 0088).
+- How many live calls one server carries has not been measured, and nothing caps the pool but its projects (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - A breakdown, lookup or category total over a period with more than 10,000 entries reads only the newest 10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers of those rows do not. Only the period's totals are exact at any size.

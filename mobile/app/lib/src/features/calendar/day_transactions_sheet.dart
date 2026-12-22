@@ -4,11 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_detail_screen.dart';
 import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
+import '../ledger/category_names.dart';
 import '../ledger/ledger_models.dart';
 import 'calendar_providers.dart';
 
@@ -200,8 +200,13 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
                     return TransactionRow(
                       icon: icon,
                       iconColor: categoryStyleColor(context, item.category),
-                      title: item.category,
-                      subtitle: item.description ?? item.subCategory ?? '',
+                      title: context.categoryText(item.category),
+                      subtitle:
+                          item.description ??
+                          context.subCategoryText(
+                            item.category,
+                            item.subCategory ?? '',
+                          ),
                       amount: item.displayAmount,
                       kind: kind,
                       onTap: () {

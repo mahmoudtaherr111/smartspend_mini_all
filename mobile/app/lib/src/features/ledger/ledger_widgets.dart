@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -192,7 +193,8 @@ class _EntryRow extends StatelessWidget {
     final colors = context.smartSpendColors;
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final category =
-        entry.purposeLabels?.label(arabic: arabic) ?? entry.category;
+        entry.purposeLabels?.label(arabic: arabic) ??
+        categoryName(entry.category, arabic: arabic);
     final title = entry.titleFor(arabic: arabic);
     // A row without its own description is titled by its category: the subtitle does not repeat it.
     final filing = title == category ? '' : '${inlineName(category)} · ';

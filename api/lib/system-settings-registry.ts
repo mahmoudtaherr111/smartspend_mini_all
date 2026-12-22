@@ -120,7 +120,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_silence_ms", default: "700" },
   // Capacity of the settings key, when no Google project is added (api/services/voice/gateway/admission.ts): live calls
   // at once, from its input tokens a minute (AI Studio → Rate limits) and what one call needs a minute; 0 means no cap.
-  // With projects, capacity is the sum of theirs (decision 0088). The calls one user may hold count either way.
+  // With projects, capacity is the sum of theirs (decision 0089). The calls one user may hold count either way.
   { key: "voice_max_concurrent_calls", default: "20" },
   { key: "voice_standard_input_tpm", default: "65000" },
   { key: "voice_standard_reserved_tpm", default: "20000" },

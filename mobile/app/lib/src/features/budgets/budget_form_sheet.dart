@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/preferences.dart';
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import '../ledger/taxonomy_catalog.dart';
 import 'budget_models.dart';
@@ -46,6 +48,8 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   bool _submitting = false;
   String? _error;
 
+  bool get _arabic => ref.read(languageProvider) == AppLanguage.arabic;
+
   @override
   void initState() {
     super.initState();
@@ -55,10 +59,11 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
         ? existing?.category ?? _allCategories
         : '$_purposePrefix$purposeCategoryId';
     _initialCategory = _selectedCategory;
-    _initialTitle =
-        (existing?.title ??
-                (_selectedCategory == _allCategories ? '' : _selectedCategory))
-            .trim();
+    _initialTitle = budgetTitle(
+      existing?.title ??
+          (_selectedCategory == _allCategories ? '' : _selectedCategory),
+      arabic: _arabic,
+    ).trim();
     _initialLimit = existing != null
         ? existing.monthlyLimit.toStringAsFixed(0)
         : '';
@@ -133,11 +138,16 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
       if (_titleController.text.trim().isEmpty ||
           _titleController.text.trim() ==
               AppLocalizations.of(context).monOverallBudget ||
-          labels.containsValue(_titleController.text.trim()) ||
-          categoriesForType('expense').contains(_titleController.text.trim())) {
+          labels.values
+              .followedBy(categoriesForType('expense'))
+              .any(
+                (label) =>
+                    categoryName(label, arabic: _arabic) ==
+                    _titleController.text.trim(),
+              )) {
         _titleController.text = value == _allCategories
             ? AppLocalizations.of(context).monOverallBudget
-            : labels[value] ?? value;
+            : categoryName(labels[value] ?? value, arabic: _arabic);
       }
     });
   }
@@ -154,9 +164,12 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
 
     final title = _titleController.text.trim().isEmpty
         ? (_selectedCategory == _allCategories
-              ? AppLocalizations.of(context).monOverallBudget
+              ? storedOverallBudgetTitle
               : (labels[_selectedCategory] ?? _selectedCategory))
-        : _titleController.text.trim();
+        : storedBudgetTitle(
+            _titleController.text.trim(),
+            labels.values.followedBy(categoriesForType('expense')),
+          );
 
     final purposeId = _selectedCategory.startsWith(_purposePrefix)
         ? _selectedCategory.substring(_purposePrefix.length)
@@ -327,7 +340,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                           const SizedBox(width: SmartSpendSpacing.sm),
                           Expanded(
                             child: Text(
-                              cat.value,
+                              context.categoryText(cat.value),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

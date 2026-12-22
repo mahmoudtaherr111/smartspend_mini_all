@@ -1,4 +1,4 @@
-# 0088. The call pool grows with its keys, avoids a project that fails, and tells the admin which key failed and how
+# 0089. The call pool grows with its keys, avoids a project that fails, and tells the admin which key failed and how
 
 Date: 2026-12-22. Completes 0086 and 0087; changes how 0086 chooses a project and what caps the pool.
 

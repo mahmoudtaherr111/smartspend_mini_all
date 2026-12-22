@@ -110,7 +110,7 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
         ThemeChoice.dark => ThemeMode.dark,
         ThemeChoice.system => ThemeMode.system,
       },
-      // Arabic first, right to left; English, left to right, when the person chooses it (decision 0020). The
+      // Arabic first, right to left; English, left to right, when the person chooses it (decision 0088). The
       // direction follows the language through Flutter's localizations.
       locale: ref.watch(languageProvider).locale,
       supportedLocales: AppLocalizations.supportedLocales,

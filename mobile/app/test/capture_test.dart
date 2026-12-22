@@ -433,7 +433,7 @@ void main() {
       final (_, api) = await openReview(tester, () => left);
 
       expect(find.textContaining('CARREFOUR MAADI'), findsNWidgets(2));
-      expect(find.text('متنوعات · عام'), findsNWidgets(2));
+      expect(find.text('متنوعات'), findsNWidgets(2));
 
       left = [left.last];
       await tester.tap(find.text('سجّل').first);
