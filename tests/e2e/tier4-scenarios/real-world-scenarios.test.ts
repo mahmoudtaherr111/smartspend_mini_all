@@ -7,7 +7,7 @@ import {
   UserPair,
   UserSession,
 } from "../harness/opaque-context";
-import { isAccountDeletionConfirmed, ACCOUNT_DELETION_PHRASE } from "@contracts/account-deletion";
+import { isAccountDeletionConfirmed } from "@contracts/account-deletion";
 import { isPlanFeatureEnabled, planNumber } from "@contracts/plan-features";
 import { normalizeEgyptianPhone } from "../tier1-features/phone-challenge.test";
 

@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 
 describe("Tier 2 - Boundary & Corner Cases: Devices & Session Management", () => {
   it("Test 1: User with zero active sessions returns empty array without throwing", () => {
-    const listSessions = (sessions: any[], userId: string) => {
+    const listSessions = (sessions: { userId: string }[], userId: string) => {
       return sessions.filter((s) => s.userId === userId && !s.isRevoked);
     };
 

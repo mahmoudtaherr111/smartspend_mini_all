@@ -11,7 +11,6 @@ import {
 import { commitmentsRouter } from "../api/commitments-router";
 import { adminConsoleRouter } from "../api/admin-console-router";
 import { commitPartialReadingInTx, expenseRouter } from "../api/expense-router";
-import { chatRouter } from "../api/chat-router";
 import { settleMatchedPayment } from "../api/services/coach/cashflows";
 import { sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
 import { createLedgerEntry } from "../api/services/ledger-writer";
@@ -41,7 +40,6 @@ const user = { userId: 88_952, userType: "local" };
 const context = { user: { id: user.userId, type: "local", role: "user", plan: "free", name: "Reading Test", email: null } } as never;
 const commitments = commitmentsRouter.createCaller(context);
 const ledger = expenseRouter.createCaller(context);
-const chat = chatRouter.createCaller(context);
 const today = businessDateKey();
 
 async function seedRetiredSetting() {

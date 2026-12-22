@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // The .test.ts files next to the specs are Vitest's (tests/e2e/vitest.config.ts); Playwright must not load them.
+  testMatch: "**/*.spec.ts",
   timeout: 30_000,
   expect: {
     timeout: 5_000,

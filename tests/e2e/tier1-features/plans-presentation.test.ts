@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPlanFeatureEnabled, PLAN_FEATURE_DEFAULTS } from "@contracts/plan-features";
+import { isPlanFeatureEnabled } from "@contracts/plan-features";
 
 /**
  * Tier 1 - Feature Coverage: Plans Presentation & Subscriptions UI
@@ -25,7 +25,7 @@ describe("Tier 1 - Feature Coverage: Plans & Presentation (PLN-01, PLN-04, GAP-3
     ] as const;
 
     const processCancellation = (reason: string, feedback?: string) => {
-      if (!validCancellationReasons.includes(reason as any)) {
+      if (!validCancellationReasons.includes(reason as never)) {
         return { success: false, error: "REASON_REQUIRED" };
       }
       return {

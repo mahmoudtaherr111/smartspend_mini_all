@@ -92,7 +92,7 @@ describe("Tier 2 - Boundary & Corner Cases: Admin Console & Audit Logs", () => {
     Object.freeze(log);
     expect(Object.isFrozen(log)).toBe(true);
     expect(() => {
-      (log as any).action = "TAMPERED";
+      (log as { action: string }).action = "TAMPERED";
     }).toThrow();
   });
 

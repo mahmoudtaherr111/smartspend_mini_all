@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { EntitlementStateMachine } from "../harness/opaque-context";
 import { GOOGLE_PLAY_FIXTURES, decodePubSubData } from "../fixtures/google-play-rtdn.fixture";
-import { APPLE_ASN_FIXTURES, createMockJWS, decodeMockJWS } from "../fixtures/apple-asn-v2.fixture";
+import { APPLE_ASN_FIXTURES, decodeMockJWS } from "../fixtures/apple-asn-v2.fixture";
 
 /**
  * Tier 2 - Boundary & Corner Cases: Store Billing & Entitlements

@@ -83,7 +83,7 @@ export function createMockJWS<T extends object>(payload: T, options: { header?: 
   return `${b64Header}.${b64Payload}.${b64Sig}`;
 }
 
-export function decodeMockJWS<T>(jws: string): { header: any; payload: T; signature: string } {
+export function decodeMockJWS<T>(jws: string): { header: Record<string, unknown>; payload: T; signature: string } {
   const parts = jws.split(".");
   if (parts.length !== 3) {
     throw new Error(`Invalid JWS format: expected 3 parts, got ${parts.length}`);

@@ -577,13 +577,13 @@
         "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
         "contracts/voice-models.ts": "82bdb6a73798",
-        "contracts/voice-protocol.ts": "0db10fa91f5e",
+        "contracts/voice-protocol.ts": "c114af0f75ef",
         "db/relations.ts": "2a7db795fb52",
         "db/schema.ts": "a91475b8831d",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "1ce1a6fce076"
       },
-      "checked": "2026-12-20 b3a46a3e",
+      "checked": "2026-12-22 35e0cd28",
       "arabic": "d67f18481c02",
       "arabicChecked": "2026-12-20 b3a46a3e"
     },

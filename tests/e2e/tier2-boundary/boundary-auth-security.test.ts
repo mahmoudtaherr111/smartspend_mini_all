@@ -46,6 +46,8 @@ describe("Tier 2 - Boundary & Corner Cases: Auth & Security", () => {
 
   it("Test 4: Sanitizes null bytes and control characters from auth inputs", () => {
     const sanitizeInput = (val: string) => {
+      // The control characters are the thing under test.
+      // eslint-disable-next-line no-control-regex
       return val.replace(/\0/g, "").replace(/[\x00-\x1F\x7F]/g, "");
     };
 

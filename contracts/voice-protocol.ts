@@ -186,7 +186,7 @@ export type VoiceServerMessage =
 const PLATFORMS: readonly VoiceClientPlatform[] = ["web", "pwa", "android", "ios"];
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** A platform error code: letters, digits and a few separators, never free text. */
-const AUDIO_ISSUE = /^[A-Za-z0-9_.:\-]{1,80}$/;
+const AUDIO_ISSUE = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

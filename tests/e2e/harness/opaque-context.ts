@@ -41,7 +41,7 @@ export interface OutboxMessage {
   recipientPhone: string;
   templateName: string;
   messageType: "reports" | "reminders" | "marketing" | "otp";
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
   status: "queued" | "sent" | "delivered" | "failed" | "rejected_no_consent";
   createdAt: number;
   sentAt?: number;
@@ -64,7 +64,7 @@ export interface AdminAuditLog {
   action: string;
   targetType: string;
   targetId: string;
-  details: Record<string, any>;
+  details: Record<string, unknown>;
   ipAddress: string;
   createdAt: number;
 }
@@ -189,7 +189,7 @@ export class EntitlementStateMachine {
         nextState = "REVOKED";
         break;
       default:
-        throw new Error(`Unknown eventType: ${(event as any).eventType}`);
+        throw new Error(`Unknown eventType: ${(event as { eventType: string }).eventType}`);
     }
 
     const updatedRecord: SubscriptionRecord = {
@@ -288,7 +288,7 @@ export class WhatsAppOutboxEngine {
     recipientPhone: string;
     templateName: string;
     messageType: "reports" | "reminders" | "marketing" | "otp";
-    payload: Record<string, any>;
+    payload: Record<string, unknown>;
   }): { enqueued: boolean; error?: string; messageId?: string } {
     const consent = this.contacts.get(message.recipientPhone);
 
@@ -344,7 +344,7 @@ export class AdminAuditLogger {
     action: string;
     targetType: string;
     targetId: string;
-    details: Record<string, any>;
+    details: Record<string, unknown>;
     ipAddress: string;
   }): AdminAuditLog {
     if (!entry.adminId || !entry.action || !entry.targetType) {

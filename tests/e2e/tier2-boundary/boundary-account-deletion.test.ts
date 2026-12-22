@@ -30,11 +30,7 @@ describe("Tier 2 - Boundary & Corner Cases: Account Deletion", () => {
     expect(isAccountDeletionConfirmed(strippedHarakat)).toBe(true);
   });
 
-  it("Test 4: Unicode Right-To-Left Override (RLO) and hidden control characters fail verification", () => {
-    // \u202E is Right-To-Left Override, \u200B is zero-width space
-    const rloTampered = "\u202Eاحذف حسابي\u202C";
-    const zwspTampered = "احذف\u200B حسابي";
-
+  it("Test 4: a hidden zero-width space fails verification", () => {
     // Unless properly normalized, deceptive characters should not fool exact phrase check
     expect(isAccountDeletionConfirmed("delete my account")).toBe(true);
     expect(isAccountDeletionConfirmed("delete\u200B my account")).toBe(false);

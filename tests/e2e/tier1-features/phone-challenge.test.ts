@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach } from "vitest";
  */
 
 export function normalizeEgyptianPhone(raw: string): string | null {
-  const cleaned = raw.replace(/[\s\-\+\(\)]/g, "");
+  const cleaned = raw.replace(/[\s\-+()]/g, "");
   // Matches: 01[0125][0-9]{8} -> prefix with 2
   if (/^01[0125]\d{8}$/.test(cleaned)) {
     return `2${cleaned}`;

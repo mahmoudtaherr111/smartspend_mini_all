@@ -55,7 +55,7 @@ describe("Tier 2 - Boundary & Corner Cases: WhatsApp Cloud API & Outbox", () => 
       try {
         const parsed = JSON.parse(rawBody);
         return { valid: true, data: parsed };
-      } catch (err: any) {
+      } catch {
         return { valid: false, error: "INVALID_JSON_PAYLOAD" };
       }
     };
