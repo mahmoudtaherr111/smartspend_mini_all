@@ -7,7 +7,7 @@
     "dev": "vite --config admin/vite.config.ts",
     "dev:web": "vite",
     "admin:dev": "vite --config admin/vite.config.ts",
-    "build": "cross-env NODE_ENV=production vite build --config admin/vite.config.ts --mode production && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --external:@sentry/* --external:@sentry-internal/* --external:node-cron --banner:js=\"import { createRequire as __bannerCreateRequire } from 'module';const require = __bannerCreateRequire(import.meta.url);\"",
+    "build": "cross-env NODE_ENV=production vite build --config admin/vite.config.ts --mode production && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --external:@sentry/* --external:@sentry-internal/* --external:node-cron --external:@aws-sdk/client-s3 --banner:js=\"import { createRequire as __bannerCreateRequire } from 'module';const require = __bannerCreateRequire(import.meta.url);\"",
     "build:web": "cross-env NODE_ENV=production vite build --mode production",
     "lint": "eslint .",
     "lint:prune": "eslint . --prune-suppressions",
@@ -60,7 +60,7 @@
     "db:push": "drizzle-kit push",
     "db:report": "tsx scripts/db-report.ts",
     "backend:dev": "tsx watch api/server.ts",
-    "backend:build": "esbuild api/server.ts --platform=node --bundle --format=esm --outdir=dist/server --external:@sentry/* --external:@sentry-internal/* --external:node-cron --banner:js=\"import { createRequire as __bannerCreateRequire } from 'module';const require = __bannerCreateRequire(import.meta.url);\"",
+    "backend:build": "esbuild api/server.ts --platform=node --bundle --format=esm --outdir=dist/server --external:@sentry/* --external:@sentry-internal/* --external:node-cron --external:@aws-sdk/client-s3 --banner:js=\"import { createRequire as __bannerCreateRequire } from 'module';const require = __bannerCreateRequire(import.meta.url);\"",
     "backend:start": "NODE_ENV=production node dist/server/server.js",
     "frontend:dev": "vite --mode frontend",
     "frontend:build": "cross-env NODE_ENV=production vite build --mode frontend",
@@ -191,12 +191,13 @@
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4",
+    "vite": "^7.3.8",
     "vite-plugin-compression2": "^2.5.3",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^4.0.16"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.14.5"
+    "@grpc/grpc-js": "1.14.5",
+    "unzipper": "^0.12.5"
   }
 }
