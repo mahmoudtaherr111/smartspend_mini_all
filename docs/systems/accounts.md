@@ -210,7 +210,7 @@ Then, per procedure:
   `profile.confirmPhoneChange` takes the code typed back and moves the account in one transaction that spends the challenge.
   Without WhatsApp configured the change is refused with a plain message.
 - `purgeUserData` first locks the identity row, which delayed memory writers also lock; it deletes, inside the caller's transaction, every user-owned row (conversations and memory, the ledger,
-  goals, contacts, sessions, passkeys, the profile, logs, voice usage and live calls with their incidents, the capture
+  goals, contacts, sessions, passkeys, the profile, logs, voice usage, live calls with their incidents and a wait for a free call line, the capture
   devices, consents, signals, events, monthly use, memory and pairs, the model's queue, the redacted message samples, the cards and phrases it ignores, the
   WhatsApp messages sent to them, the messages they sent the assistant (`whatsapp_inbound`) and their WhatsApp link and consents, their commitments with their schedule items, overrides,
   learned hints, sent reminders and questions, and referrals, and the assignments of their support

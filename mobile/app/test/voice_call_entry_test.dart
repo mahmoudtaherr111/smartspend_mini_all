@@ -289,6 +289,61 @@ void main() {
     },
   );
 
+  /// Lets the taps, the sheets and the server's answers through without waiting for the call's own animations.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  testWidgets(
+    'when every line is busy: the wait, one notification if wanted, or the chat',
+    (tester) async {
+      final entry = _Entry(permission: MicrophonePermission.granted);
+      entry.api
+        ..answer(
+          'voice.startCall',
+          (_) => {
+            'kind': 'blocked',
+            'reason': 'pool_full',
+            'message': 'غالبًا هيفضى خط خلال دقيقة تقريبًا.',
+            'retryAfterSeconds': 60,
+            'canNotify': true,
+          },
+        )
+        ..answer('voice.notifyWhenFree', (_) => {'waiting': true});
+      int asked() =>
+          entry.api.calls.where((c) => c.path == 'voice.notifyWhenFree').length;
+      await entry.openAiCenter(tester);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      expect(find.textContaining('دقيقة تقريبًا'), findsOneWidget);
+      await tester.tap(find.text('كمّل بالكتابة في الشات'));
+      await settle(tester);
+      expect(find.text('تحب نبلّغك لما خط يفضى؟'), findsNothing);
+      expect(asked(), 0);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      await tester.tap(find.text('ابعتلي إشعار لما خط يفضى'));
+      await settle(tester);
+      expect(entry.app.push.requests, 1);
+      expect(asked(), 1);
+
+      // A phone that refuses notifications is told so, and the server is not asked for one that cannot arrive.
+      entry.app.push.grantOnRequest = false;
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      await tester.tap(find.text('ابعتلي إشعار لما خط يفضى'));
+      await settle(tester);
+      expect(asked(), 1);
+      expect(find.textContaining('الإشعارات مقفولة'), findsOneWidget);
+      expect(entry.sockets.sockets, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('signing out ends a call that is on', (tester) async {
     final entry = _Entry(permission: MicrophonePermission.granted);
     entry.api.answer('voice.startCall', (_) => _started());

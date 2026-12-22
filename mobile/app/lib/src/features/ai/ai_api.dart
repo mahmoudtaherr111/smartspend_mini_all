@@ -309,6 +309,14 @@ final class AiApi {
     return const VoiceStartBlocked(reason: 'unavailable', message: null);
   }
 
+  /// Every line was busy: asks for one notification when a line is free (`voice.notifyWhenFree`).
+  Future<void> notifyWhenLineFree() async {
+    await _client.mutate(
+      Procedures.voice.notifyWhenFree,
+      input: {'wanted': true},
+    );
+  }
+
   /// The assistants the admin has on and the person's choice (`assistant.get`).
   Future<AssistantChoice> getAssistant() async {
     final res = await _client.query(Procedures.assistant.get);

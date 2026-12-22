@@ -5813,7 +5813,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYourPrivacyNeitherTheAudio.
   ///
   /// In ar, this message translates to:
-  /// **'خصوصيتك: الصوت ونص المكالمة مش بيتحفظوا.'**
+  /// **'خصوصيتك: إحنا مش بنحفظ صوتك ولا نص المكالمة.'**
   String get aiYourPrivacyNeitherTheAudio;
 
   /// No description provided for @aiCallEnded.
@@ -11969,8 +11969,38 @@ abstract class AppLocalizations {
   /// No description provided for @callIntroBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.'**
+  /// **'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس، وإحنا مش بنحفظه.'**
   String get callIntroBody;
+
+  /// No description provided for @callBusyTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحب نبلّغك لما خط يفضى؟'**
+  String get callBusyTitle;
+
+  /// No description provided for @callBusyNotify.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابعتلي إشعار لما خط يفضى'**
+  String get callBusyNotify;
+
+  /// No description provided for @callBusyChat.
+  ///
+  /// In ar, this message translates to:
+  /// **'كمّل بالكتابة في الشات'**
+  String get callBusyChat;
+
+  /// No description provided for @callBusyNotifyDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام، هنبعتلك إشعار أول ما خط يفضى خلال ساعتين.'**
+  String get callBusyNotifyDone;
+
+  /// No description provided for @callBusyNotifyOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإشعارات مقفولة. افتحها من إعدادات الموبايل علشان نقدر نبلّغك.'**
+  String get callBusyNotifyOff;
 
   /// No description provided for @callBarTitle.
   ///

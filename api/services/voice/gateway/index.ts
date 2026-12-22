@@ -24,10 +24,11 @@ import {
   InputCounter,
   keysForCall,
   projectOfCall,
-  projectQuotaRefused,
+  projectRefused,
   recordProjectInput,
   releaseProjectSeat,
 } from "./projects";
+import { countLine } from "./line-stats";
 import { createVoiceSocketHandler } from "./socket";
 import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
@@ -39,6 +40,9 @@ export interface VoiceGatewayOptions {
   /** After a call ends; by default the post-call summary and facts (../post-call.ts). */
   onCallEnded?: (callId: string, identity: CallIdentity) => void;
 }
+
+/** A session opens in about a second (decision 0087); one that takes six is tried on another project. */
+const SETUP_TIMEOUT_MS = 6_000;
 
 const rememberCall = (callId: string) => {
   // Failures are recorded on the call and retried by the background sweep.
@@ -53,6 +57,8 @@ export function createVoiceGateway(
       const callSeat = (model: string) => ({ model, callId: identity.callId, user: { id: identity.userId, type: identity.userType } });
       // New input this call sends, from each response's counts, added to its project's minute (decision 0086).
       const input = new InputCounter();
+      /** The project the call last left; a retry that lands on the same one is not a move. */
+      let left: string | null = null;
       return {
       createEngine: async () => {
         // The call's project was chosen when its seat was taken; its key opens the session.
@@ -60,13 +66,12 @@ export function createVoiceGateway(
         input.reset();
         return new GeminiLiveEngine({
           apiKeys: keys,
-          onKeyFailure: (index, reason) =>
-            void logApiKeyError(
-              "gemini",
-              !projectId || projectId === "default" ? (index === 0 ? "ai_api_key" : "ai_api_key_2") : `voice_project_${projectId}`,
-              new Error(reason),
-              identity.userId,
-            ),
+          setupTimeoutMs: SETUP_TIMEOUT_MS,
+          // A project's failures are counted and alerted by projectRefused; the settings keys belong to the connectors page.
+          onKeyFailure: (index, reason) => {
+            if (projectId && projectId !== "default") return;
+            void logApiKeyError("gemini", index === 0 ? "ai_api_key" : "ai_api_key_2", new Error(reason), identity.userId);
+          },
         });
       },
       brain: createCallBrain({ app: options.appCalls }),
@@ -87,11 +92,21 @@ export function createVoiceGateway(
           );
           if (entitlement.killSwitch) return "stopped";
           if (!entitlement.enabled) return "not_allowed";
-          return (await admitToProject(callSeat(model), { live: !joining })).ok;
+          const access = { plan: entitlement.plan };
+          return (await admitToProject(callSeat(model), { live: !joining, access })).ok;
         },
         release: (model, keepUser) => releaseProjectSeat(callSeat(model), { keepUser }),
-        // The project refused for quota: it pauses for new calls, and this call's next session goes to another one.
-        quota: (model) => projectQuotaRefused(callSeat(model)),
+        // The project failed the call: it takes no calls, or is chosen last, and this call goes on, on another one.
+        refused: async (model, failure) => {
+          left = await projectOfCall(identity.callId);
+          return projectRefused(callSeat(model), failure);
+        },
+        moved: () =>
+          void projectOfCall(identity.callId)
+            .then((id) => {
+              if (id !== left) countLine("moved");
+            })
+            .catch(() => undefined),
         meter: (usage) => {
           const tokens = input.take(usage);
           void projectOfCall(identity.callId)

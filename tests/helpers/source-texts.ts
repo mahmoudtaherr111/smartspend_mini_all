@@ -11,12 +11,12 @@ const ARABIC = /[\u0600-\u06FF]/;
 
 /** Not read by the app's users: staff screens, scripts, the model's own instructions, WhatsApp, saved test data. */
 const SKIPPED =
-  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|channels\/whatsapp|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|contracts\/(ai|voice)-models/;
+  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|channels\/whatsapp|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|voice\/gateway\/(projects|line-watch|project-faults)\.ts|contracts\/(ai|voice)-models|contracts\/voice-faults/;
 
 const READ_PROPERTIES = new Set(["message", "title", "body", "label", "coverage", "cardCoverage", "detail", "receipt", "unit"]);
-/** What a draft card says once it is carried out: the sentences these files' functions answer. */
 /** The plans screen's amounts («100 في اليوم») are the rows' values. */
 const PLAN_ROWS = /plan-catalog\.ts$/;
+/** What a draft card says once it is carried out: the sentences these files' functions answer. */
 const OUTCOME_FILES = /voice\/brain\/tools\/(record|coach)\.ts$/;
 /** `error` is a sentence for the user in these files; elsewhere it is a code or a line for the model. */
 const ERROR_SENTENCES = /capture\/markers\.ts$/;
@@ -102,6 +102,12 @@ export function sourceTexts(root = "api"): SourceText[] {
       for (const text of textsOf(node)) found.push({ text, file, line });
       const name = nameOf(node);
       if (name) named.add(name);
+      // `خلال ${waitWords(wait)}`: what a function of ours puts in a sentence is read as well.
+      const called = (child: ts.Node): void => {
+        if (ts.isTemplateSpan(child) && ts.isCallExpression(child.expression) && ts.isIdentifier(child.expression.expression)) named.add(child.expression.expression.text);
+        ts.forEachChild(child, called);
+      };
+      called(node);
     };
     const declare = (name: string, node: ts.Node) =>
       declared.push({ name, node, file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1 });

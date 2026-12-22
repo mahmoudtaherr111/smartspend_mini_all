@@ -19,7 +19,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/app-config-router.ts` | [platform](platform.md) |
 | `api/assistant-router.ts` | [ai-center](ai-center.md) |
 | `api/auth-router.ts` | [accounts](accounts.md) |
-| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:daily-subscription-expiry` · [expense-capture](expense-capture.md): `job:classification-log-cleanup` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
+| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:daily-subscription-expiry` · [expense-capture](expense-capture.md): `job:classification-log-cleanup` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `job:voice-line-watch`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
 | `api/budget-router.ts` | [money](money.md) |
 | `api/business-router.ts` | [money](money.md) |
 | `api/capture-admin-router.ts` | [bank-messages](bank-messages.md) |
@@ -380,9 +380,12 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/gateway/call-session.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/context-window.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/index.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/line-stats.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/line-watch.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/lost-call-guard.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/persistence.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/pricing.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/project-faults.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/projects.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/socket.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/start-call.ts` | [voice-calls](voice-calls.md) |
@@ -419,6 +422,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/receipts.ts` | [platform](platform.md) |
 | `contracts/taxonomy.ts` | [platform](platform.md) |
 | `contracts/types.ts` | [platform](platform.md) |
+| `contracts/voice-faults.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |
 | `contracts/voice-protocol.ts` | [platform](platform.md) |
 | `db/relations.ts` | [platform](platform.md) |

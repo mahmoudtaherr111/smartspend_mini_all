@@ -301,6 +301,14 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     description: "Raw voice call duration records.",
   },
   {
+    tableName: "voice_line_stats",
+    class: "E",
+    retainDays: 60,
+    dateColumn: "slot",
+    optionalTable: true,
+    description: "Quarter-hour counts of the call lines (decision 0087); no user in them.",
+  },
+  {
     tableName: "voice_calls",
     class: "E",
     retainDays: 365,

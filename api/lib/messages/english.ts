@@ -762,4 +762,16 @@ export const ENGLISH: Record<string, string> = {
   "مفيش أرقام للشهور لسه": "no monthly figures yet",
   "- أكتر الفئات: {}.": "- Top categories: {}.",
   "مفيش فئات مصروفات متسجلة": "no expense categories recorded",
+  // api/services/voice/gateway/start-call.ts, api/voice-router.ts
+  "كل الخطوط مشغولة دلوقتي. غالبًا هيفضى خط خلال {}، وتقدر تكمل بالكتابة في الشات.": "All lines are busy right now. One should be free in {}, and you can carry on in the chat meanwhile.",
+  "أقل من دقيقة": "less than a minute",
+  "دقيقة تقريبًا": "about a minute",
+  "دقيقتين تقريبًا": "about 2 minutes",
+  "{} دقايق تقريبًا": "about {} minutes",
+  "غير مصنف": "Uncategorized",
+  "مفتاح «إعداد الذكاء»": "AI setup key",
+  "مشروع اتشال": "Removed project",
+  "المفتاح ده متضاف قبل كده في «{}». كل مشروع محتاج مفتاح من مشروع جوجل مختلف.": "This key is already in “{}”. Each project needs a key from a different Google project.",
+  "فيه مشروع اسمه «{}». اختار اسم تاني علشان التنبيهات تبقى واضحة.": "There is already a project called “{}”. Choose another name so the alerts stay clear.",
+  "عليه مكالمات شغالة. وقّفه الأول، ولما المكالمات تخلص شيله.": "It has calls running. Pause it first, then remove it when they end.",
 };

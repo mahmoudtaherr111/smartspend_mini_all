@@ -21,6 +21,7 @@ import type {
   ToolRunOutcome,
 } from "./call-session";
 import type { CallPersistence } from "./persistence";
+import type { ProjectFailure } from "./project-faults";
 import { createVoiceSocketHandler } from "./socket";
 import type { TicketPayload } from "./start-call";
 
@@ -86,6 +87,11 @@ describe("a call's turns", () => {
   let url: string;
   let tools: ToolPlan = {};
   let assistantSpeechCheck: CallBrain["onAssistantWords"] | undefined;
+  /** The projects a call may use, by key; empty means one key and no seats, as most tests need. */
+  let projectKeys: string[] = [];
+  const refusals: string[] = [];
+  const failures: ProjectFailure[] = [];
+  let moves = 0;
   const tickets = new Map<string, TicketPayload>();
   const saved = new Map<string, Array<{ role: string; text: string }>>();
   const states = new Map<string, StoredCall>();
@@ -93,10 +99,24 @@ describe("a call's turns", () => {
   beforeEach(async () => {
     incidents.length = 0;
     assistantSpeechCheck = undefined;
-    fake = await FakeGeminiLive.start();
+    projectKeys = [];
+    refusals.length = 0;
+    failures.length = 0;
+    moves = 0;
+    fake = await FakeGeminiLive.start({ quotaKeys: ["full-key"], rejectKeys: ["bad-key"], brokenKeys: ["broken-key"] });
     const sessionDeps = (): CallSessionDeps => ({
       createEngine: () =>
-        new GeminiLiveEngine({ apiKeys: ["test-key"], url: fake.url }),
+        new GeminiLiveEngine({ apiKeys: [projectKeys[0] ?? "test-key"], url: fake.url }),
+      seat: {
+        hold: async () => projectKeys.length > 0 || refusals.length === 0,
+        release: async () => undefined,
+        refused: async (_model, failure) => {
+          refusals.push(`${failure.kind}:${projectKeys.shift()}`);
+          failures.push(failure);
+          return projectKeys.length > 0;
+        },
+        moved: () => void (moves += 1),
+      },
       brain: brainFor(tools, undefined, (...args) => assistantSpeechCheck?.(...args) ?? null),
       persistence,
       saveState: async (callId, state) => {
@@ -151,6 +171,7 @@ describe("a call's turns", () => {
       client: "web",
     });
     const session = fake.nextSession();
+    session.catch(() => undefined);
     const app = await AppClient.connect(url);
     app.send({ type: "hello", v: 2, ticket, codecs: ["pcm16"], client: "web" });
     await app.waitFor("ready");
@@ -187,6 +208,87 @@ describe("a call's turns", () => {
       role: "forgotten",
       text: "مرتبه بينزل يوم 25",
     });
+  });
+
+  it("starts on another project when Google refuses the first for quota and the second for its key", async () => {
+    tools = {};
+    projectKeys = ["full-key", "bad-key", "good-key"];
+    const { app, live } = await startCall();
+    expect(live.apiKey).toBe("good-key");
+    expect(refusals).toEqual(["quota:full-key", "key:bad-key"]);
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("goes on, on another project, with its words so far when Google closes the live session for quota", async () => {
+    tools = {};
+    projectKeys = ["first-key", "second-key"];
+    const { app, live } = await startCall();
+    app.send({ type: "text", text: "صرفت مية جنيه" });
+    await live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "صرفت مية جنيه");
+    const next = fake.nextSession();
+    live.socket.close(1011, "You exceeded your current quota, please check your plan and billing details.");
+    const second = await next;
+    expect(second.apiKey).toBe("second-key");
+    // A new session (the old project's handle means nothing here) that hears the words so far, then the return note.
+    expect(second.setup.sessionResumption?.handle).toBeUndefined();
+    await second.waitFor((m) => Boolean(m.clientContent?.turns?.some((t) => t.parts[0].text === "صرفت مية جنيه")));
+    await second.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "[greet]");
+    expect(moves).toBe(1);
+    expect(app.messages.some((m) => m.type === "ended")).toBe(false);
+    // The call works on the new project.
+    app.send({ type: "text", text: "وكمان خمسين" });
+    await second.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "وكمان خمسين");
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("starts on another project when the first one's errors are not a refusal, and says what Google said", async () => {
+    tools = {};
+    projectKeys = ["broken-key", "good-key"];
+    const { app, live } = await startCall();
+    expect(live.apiKey).toBe("good-key");
+    expect(failures).toEqual([{ kind: "fault", reason: "closed_before_setup_1008", detail: "models/gemini-4-live is not found for this project" }]);
+    expect(moves).toBe(1);
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("goes on, on another project, when the live line drops and does not come back", async () => {
+    tools = {};
+    projectKeys = ["first-key", "second-key"];
+    const { app, live } = await startCall();
+    app.send({ type: "text", text: "صرفت مية جنيه" });
+    await live.waitFor((m) => m.clientContent?.turns?.[0]?.parts?.[0]?.text === "صرفت مية جنيه");
+    // No resumption handle was given yet, so the engine cannot come back by itself.
+    const next = fake.nextSession();
+    live.socket.terminate();
+    const second = await next;
+    expect(second.apiKey).toBe("second-key");
+    await second.waitFor((m) => Boolean(m.clientContent?.turns?.some((t) => t.parts[0].text === "صرفت مية جنيه")));
+    expect(refusals).toEqual(["fault:first-key"]);
+    expect(app.messages.some((m) => m.type === "ended")).toBe(false);
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
+
+  it("reports the last project's failure too, and ends when no project opens the call", async () => {
+    tools = {};
+    projectKeys = ["broken-key", "bad-key"];
+    const failed = startCall().catch((error: Error) => error);
+    await until(() => refusals.length === 2);
+    expect(refusals).toEqual(["fault:broken-key", "key:bad-key"]);
+    expect(await failed).toBeInstanceOf(Error);
+  });
+
+  it("ends the call, saying why, when Google closes it for quota and no other project is left", async () => {
+    tools = {};
+    projectKeys = ["only-key"];
+    const { app, live } = await startCall();
+    live.socket.close(1011, "You exceeded your current quota, please check your plan and billing details.");
+    const ended = await app.waitFor("ended");
+    expect(ended).toMatchObject({ reason: "provider" });
+    expect(app.messages.some((m) => m.type === "notice" && m.message.includes("حد الاستخدام"))).toBe(true);
   });
 
   it("sends a quick answer at once instead of holding it behind a slow one", async () => {

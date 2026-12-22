@@ -11,6 +11,7 @@ import { mapModelName } from "../../../lib/model-mapper";
 import { db } from "../../../queries/connection";
 import {
   getVoiceEntitlements,
+  type VoiceEntitlements,
   type AnalysisLevel,
   type ThinkingLevel,
   type VoiceEntitlementUser,
@@ -18,7 +19,10 @@ import {
 import { voiceGender } from "../brain/voices";
 import { pickPersona, savedPersona } from "../../personas/choice";
 import { personaForVoiceGender, type PersonaId } from "../../personas";
-import { admitToProject, releaseProjectSeat } from "./projects";
+import { getSystemSettings } from "../../../lib/settings-cache";
+import { admitToProject, loadVoiceProjects, releaseProjectSeat } from "./projects";
+import { countLine } from "./line-stats";
+import { alertOnRefusal, expectedWaitSeconds, leaveWaitList } from "./line-watch";
 import { closeAbandonedCalls } from "./persistence";
 import { callStateAvailable, deleteCallState, putTicket } from "./store";
 
@@ -46,7 +50,14 @@ export interface TicketPayload {
 }
 
 export type StartCallResult =
-  | { kind: "blocked"; reason: string; message: string }
+  | {
+      kind: "blocked";
+      reason: string;
+      message: string;
+      /** The lines are busy: about how long until one is free, and the user may ask to be told (`voice.notifyWhenFree`). */
+      retryAfterSeconds?: number;
+      canNotify?: boolean;
+    }
   | {
       kind: "ok";
       callId: string;
@@ -67,16 +78,49 @@ const BLOCKED_MESSAGES: Record<string, string> = {
   monthly_tokens: "وصلت لحد المكالمات بتاع الشهر ده. تقدر تكمل بالكتابة في الشات.",
   rate_limited: "بدأت مكالمات كتير ورا بعض. استنى دقيقة وجرب تاني.",
   unavailable: "المكالمة مش متاحة دلوقتي. جرب بعد شوية.",
-  pool_full: "كل الخطوط مشغولة دلوقتي. جرب كمان دقيقة، أو كمل بالكتابة في الشات.",
   user_busy: "عندك مكالمة مفتوحة بالفعل على جهاز تاني. اقفلها الأول، أو استنى دقيقة لو كانت قفلت لوحدها.",
-  provider_quota: "المكالمات وصلت لحد الاستخدام المسموح دلوقتي. جرب بعد شوية، أو كمل بالكتابة في الشات.",
 };
+
+/** The user's limits for a call; while a free project may take it, the dollar caps do not stop it (decision 0087). */
+export async function callEntitlements(user: VoiceEntitlementUser): Promise<{ entitlements: VoiceEntitlements; freeOnly: boolean }> {
+  const entitlements = await getVoiceEntitlements(user);
+  const capped = entitlements.blockedReason === "daily_cost_cap" || entitlements.blockedReason === "monthly_cost_cap";
+  if (!capped || !(await freeSkipsCostCaps())) return { entitlements, freeOnly: false };
+  if (!(await loadVoiceProjects()).some((project) => project.free)) return { entitlements, freeOnly: false };
+  return { entitlements: await getVoiceEntitlements(user, new Date(), { costCaps: false }), freeOnly: true };
+}
+
+const freeSkipsCostCaps = async () => (await getSystemSettings()).voice_free_project_cost_caps !== "true";
+
+/** "دقيقة تقريبًا": the wait in words, rounded up, for a line that is busy. */
+export function waitWords(seconds: number): string {
+  if (seconds <= 45) return "أقل من دقيقة";
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes === 1) return "دقيقة تقريبًا";
+  return minutes === 2 ? "دقيقتين تقريبًا" : `${minutes} دقايق تقريبًا`;
+}
+
+/** Refusals about the lines, not the user's own limits. */
+const LINE_REFUSALS = new Set(["pool_full", "provider_quota", "unavailable"]);
 
 export async function startVoiceCall(
   user: VoiceEntitlementUser,
   input: { persona?: PersonaId; voice?: string; client: VoiceClientPlatform },
 ): Promise<StartCallResult> {
-  const entitlements = await getVoiceEntitlements(user);
+  const result = await tryStartCall(user, input);
+  if (result.kind === "blocked") {
+    countLine(`refused:${result.reason}`);
+    if (LINE_REFUSALS.has(result.reason)) void alertOnRefusal().catch(() => undefined);
+  }
+  else void leaveWaitList(user).catch(() => undefined);
+  return result;
+}
+
+async function tryStartCall(
+  user: VoiceEntitlementUser,
+  input: { persona?: PersonaId; voice?: string; client: VoiceClientPlatform },
+): Promise<StartCallResult> {
+  const { entitlements, freeOnly } = await callEntitlements(user);
   const reason = entitlements.blockedReason;
   if (reason) return { kind: "blocked", reason, message: BLOCKED_MESSAGES[reason] };
 
@@ -97,7 +141,8 @@ export async function startVoiceCall(
   // said now, not after the app has connected. The call keeps its project, renews the seat while it lives and gives
   // it back when it ends.
   const seat = { model, callId, user: { id: user.id, type: user.type } };
-  let admitted = await admitToProject(seat);
+  const access = { plan: entitlements.plan, freeOnly };
+  let admitted = await admitToProject(seat, { access });
 
   // The user's other call dropped (reconnecting) or never connected (starting): it is ended here and its server told
   // through a tombstone, so it lets go at its next checkpoint instead of running on.
@@ -120,9 +165,24 @@ export async function startVoiceCall(
         .where(and(eq(voiceCalls.id, old.id), inArray(voiceCalls.status, ["starting", "reconnecting"])));
       await releaseProjectSeat({ model: old.model, callId: old.id, user: { id: user.id, type: user.type } });
     }
-    if (stale.length) admitted = await admitToProject(seat);
+    if (stale.length) admitted = await admitToProject(seat, { access });
   }
-  if (!admitted.ok) return { kind: "blocked", reason: admitted.reason, message: BLOCKED_MESSAGES[admitted.reason] };
+  if (!admitted.ok) {
+    if (admitted.reason !== "pool_full" && admitted.reason !== "provider_quota")
+      return { kind: "blocked", reason: admitted.reason, message: BLOCKED_MESSAGES[admitted.reason] };
+    const wait = admitted.retryAfterMs
+      ? Math.ceil(admitted.retryAfterMs / 1000)
+      : await expectedWaitSeconds(admitted.inUse).catch(() => 60);
+    return {
+      kind: "blocked",
+      reason: admitted.reason,
+      message: `كل الخطوط مشغولة دلوقتي. غالبًا هيفضى خط خلال ${waitWords(wait)}، وتقدر تكمل بالكتابة في الشات.`,
+      retryAfterSeconds: wait,
+      canNotify: true,
+    };
+  }
+  const { project } = admitted;
+  const costBudgetUsd = project.free && (await freeSkipsCostCaps()) ? null : entitlements.costBudgetUsd;
 
   try {
     await db.insert(voiceCalls).values({
@@ -132,6 +192,7 @@ export async function startVoiceCall(
       status: "starting",
       engine: "gemini_live",
       model,
+      project: project.id,
       voice: voiceName,
       persona,
       client: input.client,
@@ -161,7 +222,7 @@ export async function startVoiceCall(
     analysis: entitlements.analysis,
     searchesPerDay: entitlements.searchesPerDay,
     maxSeconds: entitlements.allowedCallSeconds,
-    costBudgetUsd: entitlements.costBudgetUsd,
+    costBudgetUsd,
     client: input.client,
   };
   try {
@@ -174,6 +235,7 @@ export async function startVoiceCall(
       .where(eq(voiceCalls.id, callId));
     throw error;
   }
+  countLine("started", project.id);
   return {
     kind: "ok",
     callId,

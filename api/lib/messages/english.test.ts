@@ -47,6 +47,12 @@ describe("translating at the edge", () => {
     expect(translateLabel("تسجيل عمليتين — مشروع كافيه", "en")).toBe("Record 2 transactions — كافيه business");
   });
 
+  it("puts a wait in words into the busy-line sentence", () => {
+    expect(translateText("كل الخطوط مشغولة دلوقتي. غالبًا هيفضى خط خلال دقيقتين تقريبًا، وتقدر تكمل بالكتابة في الشات.", "en")).toBe(
+      "All lines are busy right now. One should be free in about 2 minutes, and you can carry on in the chat meanwhile.",
+    );
+  });
+
   it("keeps a text nobody translated whole", () => {
     expect(translateText("جملة محدش ترجمها.", "en")).toBe("جملة محدش ترجمها.");
     expect(translateText("المحادثة مش موجودة. جملة محدش ترجمها.", "en")).toBe("المحادثة مش موجودة. جملة محدش ترجمها.");

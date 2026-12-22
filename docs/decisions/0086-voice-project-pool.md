@@ -4,6 +4,9 @@ Date: 2026-12-20. Changes 0018 (capacity) and the rule in the call's gateway tha
 Google projects. Builds on 0005 (sealed provider keys) and 0085 (whose note on the free tier still holds, see below).
 Measurements: the lab of 2026-12-20 (the probe script and its results are in the ignored `.agents/` folder).
 
+Corrected by 0087 (2026-12-22): as first shipped, a call refused for quota ended instead of moving; from 0087 on it
+moves, as point 5 says.
+
 ## Context
 The owner has no way to pay Google for now and wants live calls to run on several Google AI Studio projects, five calls
 each. Capacity was set by one number: 80% of the project's input tokens a minute divided by an estimate of what one call
@@ -34,7 +37,7 @@ Measured on gemini-4-live with a free key on 2026-12-20:
 2. **Admission picks a project.** A new call goes to the active project with the most free seats, then the fewest new
    tokens this minute, then the lowest priority number (`api/services/voice/gateway/projects.ts#admitToProject`). Seats are
    the existing per-pool seats in Redis, one pool per model and project (`<model>#p<id>`; `default` keeps the model's own
-   pool). `voice_max_concurrent_calls` caps all projects together when there are several; one live call per user holds
+   pool). `voice_max_concurrent_calls` caps all projects together when there are several (until 0089); one live call per user holds
    across projects.
 3. **A call stays on its project** for its whole life, its checkpoints and resumptions included: the project is kept per
    call in shared state (`voice:project:<callId>`), and the engine opens every session with that project's key.

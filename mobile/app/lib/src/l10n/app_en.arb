@@ -1061,7 +1061,7 @@
   "aiVoiceCall": "Voice call",
   "aiDurationP0": "Duration: {p0}",
   "aiNewCall": "New call",
-  "aiYourPrivacyNeitherTheAudio": "Your privacy: neither the audio nor a transcript is saved.",
+  "aiYourPrivacyNeitherTheAudio": "Your privacy: we do not save your voice or the call's words.",
   "aiCallEnded": "Call ended",
   "aiTheAudioIsNotRecorded": "The audio is not recorded or saved after the call.",
   "aiReady": "Ready",
@@ -2165,7 +2165,12 @@
       "name": { "type": "String" }
     }
   },
-  "callIntroBody": "The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only and is not saved.",
+  "callIntroBody": "The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only, and we do not save it.",
+  "callBusyTitle": "Want to know when a line is free?",
+  "callBusyNotify": "Notify me when a line is free",
+  "callBusyChat": "Continue in the chat",
+  "callBusyNotifyDone": "Done. We will notify you as soon as a line is free, within two hours.",
+  "callBusyNotifyOff": "Notifications are off. Turn them on in your phone's settings so we can tell you.",
   "callBarTitle": "Call in progress",
   "callBarOpen": "Open the call",
   "callNotifTitle": "Call with {name}",

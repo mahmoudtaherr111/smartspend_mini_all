@@ -8,7 +8,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { inAppNotifications, localUsers, users } from "../../db/schema";
 import { createLogger } from "../lib/log";
-import { stateGet, stateSet } from "../lib/redis-client";
+import { stateClaim, stateDel, stateGet, stateSet } from "../lib/redis-client";
 import { getDb } from "../queries/connection";
 import { loadJobOverview } from "./job-runs";
 import { loadServerStatus } from "./server-status";
@@ -18,13 +18,14 @@ const log = createLogger("admin-alerts");
 /** Where an admin alert points: the console reads its own alerts by this. */
 export const ADMIN_ALERT_URL = "/admin";
 
+const alertKey = (dedupeKey: string) => `capture:alert:${dedupeKey}`;
+
+/** Ends an alert's quiet period: its cause was fixed, so the next time is news. */
+export const rearmAlert = (dedupeKey: string): Promise<void> => stateDel(alertKey(dedupeKey));
+
 /** Sends `title` to every admin; with `dedupeKey`, at most once per `quietSeconds` across replicas. */
 export async function notifyAdmins(title: string, body: string, dedupeKey?: string, quietSeconds = 3600): Promise<number> {
-  if (dedupeKey) {
-    const key = `capture:alert:${dedupeKey}`;
-    if (await stateGet(key)) return 0;
-    await stateSet(key, quietSeconds, "1");
-  }
+  if (dedupeKey && !(await stateClaim(alertKey(dedupeKey), quietSeconds))) return 0;
   const db = getDb();
   const admins = [
     ...(await db.select({ userId: users.id }).from(users).where(eq(users.role, "admin"))).map((row) => ({ userId: row.userId, userType: "oauth" })),
