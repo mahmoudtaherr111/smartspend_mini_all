@@ -63,7 +63,7 @@ export function primaryInstrument(text: PreparedCaptureText, flow: "in" | "out",
 }
 
 /**
- * The person's own card or account of a message the model has read (decision 0089): the number it named, whatever the
+ * The person's own card or account of a message the model has read (decision 0090): the number it named, whatever the
  * redactor had guessed it to be. When it names none, only a card tail the message itself writes as one
  * ("****1234", "ending 1234") still counts; a bare number never does. A reply without the field is read by its words.
  */

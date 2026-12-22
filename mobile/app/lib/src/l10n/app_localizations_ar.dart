@@ -1687,6 +1687,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.';
 
   @override
+  String get deleteAccountPhrase => 'احذف حسابي';
+
+  @override
   String get deleteAccountPhraseInstruction => 'عشان تأكد، اكتب «احذف حسابي»:';
 
   @override
@@ -3318,7 +3321,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiYourPrivacyNeitherTheAudio =>
-      'خصوصيتك: الصوت ونص المكالمة مش بيتحفظوا.';
+      'خصوصيتك: إحنا مش بنحفظ صوتك ولا نص المكالمة.';
 
   @override
   String get aiCallEnded => 'المكالمة خلصت';
@@ -6860,7 +6863,24 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callIntroBody =>
-      'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
+      'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس، وإحنا مش بنحفظه.';
+
+  @override
+  String get callBusyTitle => 'تحب نبلّغك لما خط يفضى؟';
+
+  @override
+  String get callBusyNotify => 'ابعتلي إشعار لما خط يفضى';
+
+  @override
+  String get callBusyChat => 'كمّل بالكتابة في الشات';
+
+  @override
+  String get callBusyNotifyDone =>
+      'تمام، هنبعتلك إشعار أول ما خط يفضى خلال ساعتين.';
+
+  @override
+  String get callBusyNotifyOff =>
+      'الإشعارات مقفولة. افتحها من إعدادات الموبايل علشان نقدر نبلّغك.';
 
   @override
   String get callBarTitle => 'مكالمة شغالة';

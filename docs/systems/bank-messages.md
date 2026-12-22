@@ -138,7 +138,7 @@ currency written next to it, dates, times, percents, masked cards and markers le
 the labelled message. The model answers status (completed, declined, pending, not a transaction), kind, direction,
 the labels of the amount, its pound value, the fee and the balance, whether the fee is included, the other side and
 its type, the method, a category and subcategory id from the taxonomy, whether it is a subscription, and which number
-is the person's own card or account (`ownAccount`, [decision 0089](../decisions/0089-the-model-says-whose-number-it-is.md)).
+is the person's own card or account (`ownAccount`, [decision 0090](../decisions/0090-the-model-says-whose-number-it-is.md)).
 It never writes a number. A long number hidden without knowing what it is reaches it as `[NUMBER_1]`, never as an account
 or a reference (`neutralNames`), so the message's words decide; a digit inside a Latin word ("7esabak") is not an amount. The checks (`checkCaptureReply`)
 read no words, so they hold for any bank:

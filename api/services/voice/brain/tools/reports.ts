@@ -4,10 +4,11 @@
  * classification questions still waiting for the user. One indexed row or a few, cut down to what a spoken answer
  * needs, because every word handed to the live model is billed again on each later turn.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { aiSummaries, captureEvents, monthlyReports, pendingClarifications } from "../../../../../db/schema";
 import { businessDateKey } from "../../../../lib/app-time";
 import { db } from "../../../../queries/connection";
+import { monthlySummaryPeriod } from "../../../report-language";
 import type { CallIdentity } from "../../gateway/call-session";
 
 export interface StoredReport {
@@ -53,7 +54,8 @@ export async function readStoredReport(identity: CallIdentity, month: string): P
   const [analysis] = await db
     .select({ content: aiSummaries.content, createdAt: aiSummaries.createdAt })
     .from(aiSummaries)
-    .where(and(owner, eq(aiSummaries.period, "monthly"), eq(aiSummaries.periodValue, month)))
+    // The call is told the latest report, whichever language it was written in.
+    .where(and(owner, inArray(aiSummaries.period, [monthlySummaryPeriod("ar"), monthlySummaryPeriod("en")]), eq(aiSummaries.periodValue, month)))
     .orderBy(desc(aiSummaries.createdAt))
     .limit(1);
   if (analysis) {

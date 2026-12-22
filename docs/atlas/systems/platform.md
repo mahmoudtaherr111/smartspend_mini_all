@@ -105,6 +105,7 @@ flowchart LR
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
+    tbl_voice_line_stats[("voice_line_stats")]
     tbl_voice_projects[("voice_projects")]
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
@@ -282,6 +283,7 @@ flowchart LR
   mod_jobs ==> tbl_user_dictionaries
   mod_jobs ==> tbl_voice_call_incidents
   mod_jobs ==> tbl_voice_calls
+  mod_jobs ==> tbl_voice_line_stats
   mod_jobs ==> tbl_voice_usage
   mod_jobs ==> tbl_whatsapp_inbound
   mod_jobs ==> tbl_whatsapp_messages
@@ -289,7 +291,9 @@ flowchart LR
   mod_platform --> ext_sentry
   mod_platform --> mod_contracts
   mod_platform --> mod_storage
+  mod_platform --> sys_ai_center
   mod_platform --> sys_ai_platform
+  mod_platform --> sys_expense_capture
   mod_platform --> sys_notifications
   mod_platform -.-> tbl_ai_providers
   mod_platform -.-> tbl_local_users
@@ -300,6 +304,7 @@ flowchart LR
   mod_platform ==> tbl_in_app_notifications
   mod_platform ==> tbl_scheduled_job_runs
   mod_platform ==> tbl_user_analytics
+  mod_platform ==> tbl_user_profiles
   mod_storage --> ext_object_storage
   mod_storage --> mod_platform
   router_appConfig --> mod_platform
@@ -312,10 +317,10 @@ flowchart LR
 | --- | --- | --- |
 | `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 5 |
 | `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 33 |
-| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 21 |
+| `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 24 |
 | `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 5 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
-| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors. | 16 |
+| `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 19 |
 | `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
 
 ## API procedures
@@ -410,11 +415,12 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_correction_rules` | F | `jobs` | `jobs` |
 | `user_credentials` | A | `api-routers` | `api-routers` |
 | `user_dictionaries` | F | `api-routers`, `jobs` | `api-routers`, `jobs` |
-| `user_profiles` | A | `api-routers` | `api-routers`, `jobs` |
+| `user_profiles` | A | `api-routers`, `platform` | `api-routers`, `jobs`, `platform` |
 | `user_wallets` | A | `api-routers` | `api-routers` |
 | `users` | A | `api-routers` | `api-core`, `api-routers`, `jobs`, `platform` |
 | `voice_call_incidents` | E | `jobs` | — |
 | `voice_calls` | E | `jobs` | `api-routers` |
+| `voice_line_stats` | E | `jobs` | — |
 | `voice_projects` | A | `api-routers` | `api-routers` |
 | `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
@@ -464,7 +470,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `GOOGLE_REDIRECT_URI` | yes | `api/auth-router.ts` |
 | `GROQ_API_KEY` | yes | `api/ai-router.ts` |
 | `LOG_SLOW_QUERIES` | yes | `api/queries/connection.ts` |
-| `NODE_ENV` | yes | `api/boot.ts`, `api/chat-router.ts`, `api/lib/client-platform.ts`, `api/lib/log.ts`, `api/lib/redis-client.ts`, `api/middleware.ts`, `api/pro-router.ts`, `api/queries/connection.ts`, `api/services/server-status.ts` |
+| `NODE_ENV` | yes | `api/boot.ts`, `api/chat-router.ts`, `api/lib/app-language-choice.ts`, `api/lib/client-platform.ts`, `api/lib/log.ts`, `api/lib/redis-client.ts`, `api/middleware.ts`, `api/pro-router.ts`, `api/queries/connection.ts`, `api/services/server-status.ts` |
 | `NVIDIA_API_KEY` | yes | `api/ai-router.ts` |
 | `PAYMOB_HMAC_SECRET` | yes | `api/boot.ts` |
 | `PORT` | yes | `api/boot.ts`, `api/server.ts` |
@@ -493,7 +499,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>62 files and declarations</summary>
+<details><summary>68 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
@@ -507,6 +513,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#rest-of-file`
 - `api/context.ts`
 - `api/jobs/data-retention-job.ts`
+- `api/lib/app-language-choice.ts`
 - `api/lib/app-time.ts`
 - `api/lib/cache-keys.ts`
 - `api/lib/client-platform.ts`
@@ -514,6 +521,8 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/error-logger.ts`
 - `api/lib/error-reporting.ts`
 - `api/lib/log.ts`
+- `api/lib/messages/english.ts`
+- `api/lib/messages/translate.ts`
 - `api/lib/redis-client.ts`
 - `api/lib/settings-cache.ts`
 - `api/lib/shared-generation.ts`
@@ -535,9 +544,11 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `contracts/account-deletion.ts`
 - `contracts/agent-blocks.ts`
 - `contracts/ai-models.ts`
+- `contracts/app-language.ts`
 - `contracts/capture-intake.ts`
 - `contracts/capture.ts`
 - `contracts/categories.ts`
+- `contracts/category-names.ts`
 - `contracts/constants.ts`
 - `contracts/errors.ts`
 - `contracts/expense-save.ts`
@@ -551,6 +562,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `contracts/receipts.ts`
 - `contracts/taxonomy.ts`
 - `contracts/types.ts`
+- `contracts/voice-faults.ts`
 - `contracts/voice-models.ts`
 - `contracts/voice-protocol.ts`
 - `db/relations.ts`

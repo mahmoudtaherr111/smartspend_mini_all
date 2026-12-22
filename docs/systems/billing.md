@@ -33,6 +33,8 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
   `pro.myPlan`'s `voiceCall` feature and in the call's own entitlements), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render
   it instead of fixed text.
 
+The labels and values of `included` and `pro.planCatalog` follow the app's language (`x-app-language`, decision 0088).
+
 ## The pieces
 | Piece | Where | What it does |
 | --- | --- | --- |

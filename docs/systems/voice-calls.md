@@ -50,20 +50,28 @@ amount left under the day's and the month's caps.
    admin's Google projects (`api/services/voice/gateway/projects.ts#admitToProject`, decision 0086); writes the
    `voice_calls` row; and returns a ticket that opens one call within 60 seconds. Google's Live limits are per project:
    7 sessions open at once (the 8th is refused) and new input tokens a minute (passing it closes live calls). Each active
-   row of `voice_projects` is a project with its sealed key, its cap of calls at once (`max_calls`, 5) and its input
-   tokens a minute (`input_tpm`); a new call goes to the project with the most free seats, then the fewest new tokens
-   this minute, then the lowest priority, skipping a project whose last minute plus a new call's first (5,000) would
+   row of `voice_projects` whose key Google has not refused is a project with its sealed key, its cap of calls at once (`max_calls`, 5) and its input
+   tokens a minute (`input_tpm`); a new call goes to a project that did not fail lately, with the smallest share of its seats taken,
+   then the fewest new tokens this minute, the lowest priority, and chance (`rankProjects`, decision 0089), skipping a project whose last minute plus a new call's first (5,000) would
    pass 80% of its limit. Each response's new input (what it read less what the previous response read and said) is
    added to its project's minute in five-second Redis buckets. The call keeps its project for its whole life
-   (`voice:project:<callId>`), resumptions included. `voice_max_concurrent_calls` caps all projects together when there
-   are several, and `voice_max_calls_per_user` live calls per user hold across them (the id and type together); 0
-   means no cap. With no active project, the admin's `ai_api_key` is one project, `default`, whose seats are
+   (`voice:project:<callId>`), resumptions included. Capacity is the sum of the open projects: a saved row
+   takes calls within 10 seconds. `voice_max_calls_per_user` live calls per user hold across them (the id and type
+   together); 0 means no cap. Callers of the same moment first try eight projects for a seat nobody took since the
+   counts were read, so they spread instead of filling the first. With no active project, the admin's `ai_api_key` is one project, `default`, whose seats are
    `voice_standard_input_tpm` × 0.8 ÷ `voice_standard_reserved_tpm` (2 with the defaults 65,000 and 20,000), never more
    than `voice_max_concurrent_calls`. When the user's other call is still `starting` or `reconnecting` on
    another device, it is ended (`device_switched`) and its server told through a tombstone; a call that is live is not. Seats live in Redis (a Lua step each), expire after 60 seconds unless the call renews them at its
    checkpoints, and go back when the call ends. An explicit quota refusal from Google trips a breaker for that project:
-   new calls skip it for a minute, doubling with each trip in the hour up to thirty minutes, and the refused call's next
-   session is admitted to another project (a live call goes to a paused one only when every project is paused). A full pool, a second call of the same user and a paused model each get their own Egyptian message. `voice.eligibility` tells the app
+   new calls skip it for a minute, doubling with each trip in the hour up to thirty minutes. A refused key marks its
+   project (`key_error_at`) until an admin saves another or a test succeeds. Any other failure (no answer in six seconds,
+   an error, a live line that did not come back) makes the project the last choice for a minute, doubling to thirty, so a
+   project that fails calls does not look empty and draw them all. In every case the call goes on in a new
+   session on another project with its history, at the start or midway, up to three times
+   (`CallSession#moveProject`; after a failure that is not a refusal, only within eight seconds of the first try). When the
+   database does not answer, the projects known last are kept. A project may serve
+   everyone, paid plans or the free plan (`audience`), and `voice_reserved_paid_seats` keeps the last free seats for paid
+   plans. Free projects lift the dollar caps: see [free projects](#free-projects-and-busy-lines). A full pool, a second call of the same user and a paused model each get their own Egyptian message. `voice.eligibility` tells the app
    which call to show and the minutes left; `voice.listCalls` lists the user's recent calls.
 2. The app opens `/api/voice/v2` (`createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, called from
    the `upgrade` listeners of `api/boot.ts` and `api/server.ts`; allowed origins only, 64 KB frames) and sends
@@ -494,15 +502,33 @@ The Flutter app is the only client (the parked website's call was removed with v
   guide steps, a price with its source and time), typing instead of speaking, mute, speaker, hang up; Back shrinks the
   call to a bar; signing out ends it; a refused microphone keeps the call going by text.
 
+### Free projects and busy lines
+Decision 0087. On its free tier Google may use what is sent; the person is told by the privacy policy, not by a screen
+before the call. The app's terms do not say it yet (known issue 9). The dollar caps do not hold calls on a free project,
+unless `voice_free_project_cost_caps` is on.
+
+When every line is busy the answer says about how long (`expectedWaitSeconds`), and the app offers the chat or one
+notification: `voice.notifyWhenFree` puts the person in `voice_line_waiters`, and the `voice-line-watch` job (every
+minute, `api/services/voice/gateway/line-watch.ts`) tells as many people as there are free lines, paid plans first,
+within two hours, once. The same job samples peaks and alerts the admins (`alertAdmins`, also run when a call is refused for
+lack of a line): no project takes calls, the lines are full or 80% full, more than 5% of calls and at least 3 were refused
+in the current and previous quarter hour (each once an hour), or a key is still refused or does not open (once a day).
+
+What fails on a project is told when it happens (`api/services/voice/gateway/project-faults.ts`, decision 0089): the
+project's name, the kind (`contracts/voice-faults.ts`: the key, too many open calls, tokens spent, quota spent
+elsewhere, no answer, the network, Google down, refused setup), its load then, Google's words without any key, and
+what to do; once an hour per project and kind, and one alert when three projects or more fail the same way. Counts live in `voice_line_stats` (`api/services/voice/gateway/line-stats.ts`): a quarter hour, a
+project, a kind and a number, never a user, for 60 days.
+
 ### In the admin console
 The «الباقات والحدود» page's «المكالمة الصوتية» tab (`admin/src/pages/plans/VoiceCall.tsx`, sections in
-`admin/src/pages/plans/voice/`) has three views:
+`admin/src/pages/plans/voice/`) has four views:
 - **Settings and limits:** the kill switch (`voice_kill_switch`, live calls end too); per plan every limit of
   [who may call](#who-may-call); the Live model, the session's thinking level (MINIMAL recommended, with the lab's
   reason), the analyst's and the summary's models; Loji and Hazem, each on or off with the voice it speaks with,
   picked from Google's Egyptian voices of its gender (`voice.adminVoices`), and the laugh switch; the speech language,
-  vocabulary and silence; capacity with the seats it
-  gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071).
+  vocabulary and silence; capacity of the settings key and the calls one user may hold; calls on free
+  projects (dollar caps, seats kept for paid plans); the AI memory's caps and nightly pass (`memory_*`, decision 0071).
 - **Cost and calls:** totals over 1, 7, 30 or 90 days (`voice.adminTotals`: calls, callers, minutes, tokens, USD split
   into the live session, the tools' text models and the post-call summary, USD per minute, per day, and the cost a
   minute per assistant beside the calls before them), the speed and
@@ -511,15 +537,26 @@ The «الباقات والحدود» page's «المكالمة الصوتية»
 - **Per-user exceptions:** `voice.adminOverrides`, `voice.adminSetOverride`, `voice.adminDeleteOverride`, with the
   person's effective limits beside the form (`voice.adminUserLimits`); every change is in the admin audit log. The
   person page shows their voice limits and links here.
-- **Google projects (decision 0086):** `voice.adminProjects` lists `voice_projects` without keys, each with its calls
-  now, its new input tokens this minute and any pause after a quota refusal (refreshed every 5 seconds);
-  `voice.adminSaveProject` adds or edits one (a key left empty keeps the stored one), `voice.adminDeleteProject`
-  removes one (calls on it finish), `voice.adminTestProject` opens one short Live session with a stored or typed key.
+- **Google projects (decisions 0086, 0087 and 0089):** how the lines are now (`poolHealth`: fine, a key in trouble, nearly
+  full, full or down, with calls, free seats and what holds seats back), the faults of the last day by project and kind, the last day and hour of the lines (started, refused as busy, the most
+  at once, moved, refusals by reason), then `voice.adminProjects` lists `voice_projects` without keys, each with its calls
+  now, its new input tokens this minute, any pause after a quota refusal or a refused key, its day, and a suggested
+  `max_calls` from the heaviest call minute of the last 7 days (refreshed every 5 seconds);
+  `voice.adminSaveProject` adds or edits one (a key left empty keeps the stored one; a key or a name already used is
+  refused; a new key is tried at once), `voice.adminDeleteProject`
+  removes one (refused while calls are on it: turn it off first), `voice.adminTestProject` opens one short Live session
+  with a stored or typed key, and marks or clears a stored key by the answer.
   Changes reach other servers within 10 seconds (each process keeps the projects that long) and go to the audit log.
 All of it reads `voice_calls`, `voice_call_incidents` and `voice_user_overrides`: counts, times and costs, never what
 was said. Costs are Google's published rates applied to the tokens Google reported; the AI ledger keeps one row per
 model segment of a call (`<callId>:<n>`), one per analysis (`voice_analyst`) and per market lookup (`voice_market`).
 The market tab («السوق») is decision 0072's.
+
+**The app's language (decision 0088).** The voice always speaks Egyptian Arabic. The app names its language in `hello`,
+and `api/services/voice/gateway/socket.ts#inLanguage` translates what the call writes on an English screen: errors,
+notices, cards and the closing summary; captions stay what was said. An older app names none and gets Arabic. A spoken
+or typed yes, no or change is understood in English too (`api/services/voice/brain/drafts.ts`), and the call reads the
+month's latest report in whichever language it was written.
 
 ## The same tools in text channels
 The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
@@ -544,7 +581,9 @@ what a correction changed back to the turn.
 | Which Gemini models can be chosen | `contracts/voice-models.ts` | `api/lib/model-mapper.test.ts` |
 | the socket, resume, time and cost limits, checkpoints | `api/services/voice/gateway/` | `api/services/voice/gateway/gateway.test.ts` |
 | seats per model and per user, the quota breaker | `api/services/voice/gateway/admission.ts` | `api/services/voice/gateway/admission.test.ts` |
-| which Google project takes a call, its new input a minute, moving after a quota refusal | `api/services/voice/gateway/projects.ts` | `api/services/voice/gateway/projects.test.ts` |
+| which Google project takes a call, its new input a minute, moving after a refusal | `api/services/voice/gateway/projects.ts`, `CallSession#moveProject` | `api/services/voice/gateway/projects.test.ts`, `api/services/voice/gateway/gateway.flow.test.ts` |
+| what counts as which fault, and its alert | `contracts/voice-faults.ts`, `api/services/voice/gateway/project-faults.ts` | `contracts/voice-faults.test.ts`, `tests/voice-lines.test.ts` |
+| the wait list, line counts and admin alerts | `api/services/voice/gateway/line-watch.ts`, `api/services/voice/gateway/line-stats.ts` | `tests/voice-lines.test.ts`, `api/services/voice/gateway/line-stats.test.ts` |
 | the connection to Gemini Live | `api/services/voice/engine/gemini-live.ts` | `api/services/voice/engine/gemini-live.test.ts` |
 | how much context each turn re-reads | `api/services/voice/gateway/context-window.ts` | `api/services/voice/gateway/context-window.test.ts` |
 | the calculator | `api/services/voice/brain/tools/calculate.ts` | `api/services/voice/brain/tools/calculate.test.ts` |
@@ -595,7 +634,9 @@ held until the model is idle, a read that answers a replaced request marked as s
 running and then as done. `api/services/voice/gateway/admission.test.ts` holds the pool, the one
 call per user (id and type together), renewal of a held seat, expiry of a dead server's seat and the breaker;
 `api/services/voice/gateway/projects.test.ts` holds the choice of project, a call kept on its project, the stop at 80%
-of a project's minute, the move after a quota refusal, the cap over all projects and the `default` project.
+of a project's minute, the refusals by quota and by key, the audience, the cap over all projects and the
+`default` project; the same seats on real Redis are in `api/services/voice/gateway/projects.integration.test.ts` (`npm run test:redis`), and
+`tests/voice-lines.test.ts` holds the wait list, the counts and the alerts on MySQL (`npm run test:db`).
 `scripts/voice-eval/run.ts` evaluates the call against the real Gemini Live model: the cases of
 `scripts/voice-eval/corpus.ts` (a tuning set and a held-out set), or cases drawn per run from a seed by
 `scripts/voice-eval/generated.ts` (`--split generated`: the request families, varied phrasing, and figures checked
@@ -652,6 +693,15 @@ Checked against the code; each one names where it lives.
    renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against
    8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first,
    and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
+7. **Gap.** The seats kept for paid plans are read before the seat is taken, so a burst can
+   pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
+8. **Gap.** The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text
+   routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's)
+   and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
+9. **Gap.** The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is
+   said on a free project, and sign-up does not ask for agreement to them (decision 0087).
+10. **Gap.** How many live calls one server carries has not been measured, and nothing caps the pool but its projects
+   (`api/services/voice/gateway/projects.ts`, decision 0089).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

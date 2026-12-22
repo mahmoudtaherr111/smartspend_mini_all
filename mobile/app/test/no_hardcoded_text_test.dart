@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Files where Arabic is data the server or the matching rules need, not interface text, with why.
 const _allowed = {
-  // The taxonomy's own names, shared with the server and never translated (decision 0020).
+  // The taxonomy's own names, shared with the server; screens write them with category_names.dart (decision 0088).
   'features/ledger/category_style.dart',
   // Words the sentence rules match.
   'features/ledger/offline/offline_rules.dart',
@@ -33,6 +33,8 @@ const _dataWords = {
   'ج.م',
   // The phrase the server compares before deleting an account.
   'احذف حسابي',
+  // The stored title of the budget of all spending; screens show it with budgetTitle.
+  'الميزانية العامة',
   'عام',
   'الكل',
   'أكل وشرب',

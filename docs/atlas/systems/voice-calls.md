@@ -15,7 +15,8 @@ flowchart LR
   subgraph g_api["API, routes and jobs"]
     job_voice_abandoned_calls["Job · voice-abandoned-calls"]
     job_voice_call_memory["Job · voice-call-memory"]
-    router_voice["voice API · 15 procedures"]
+    job_voice_line_watch["Job · voice-line-watch"]
+    router_voice["voice API · 16 procedures"]
     ws__api_voice_v2["WebSocket /api/voice/v2"]
   end
   subgraph g_modules["Code modules"]
@@ -37,6 +38,8 @@ flowchart LR
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
+    tbl_voice_line_stats[("voice_line_stats")]
+    tbl_voice_line_waiters[("voice_line_waiters")]
     tbl_voice_projects[("voice_projects")]
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
@@ -51,9 +54,11 @@ flowchart LR
   sys_expense_capture[["Recording spending (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
+  sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   job_voice_abandoned_calls --> mod_voice
   job_voice_call_memory --> mod_voice
+  job_voice_line_watch --> mod_voice
   mod_market_data --> ext_exchange_rates
   mod_market_data --> ext_gemini
   mod_market_data --> ext_gold_api
@@ -67,6 +72,7 @@ flowchart LR
   mod_voice --> sys_expense_capture
   mod_voice --> sys_insights
   mod_voice --> sys_money
+  mod_voice --> sys_notifications
   mod_voice --> sys_platform
   mod_voice -.-> tbl_ai_summaries
   mod_voice -.-> tbl_capture_events
@@ -75,7 +81,6 @@ flowchart LR
   mod_voice -.-> tbl_monthly_reports
   mod_voice -.-> tbl_user_wallets
   mod_voice -.-> tbl_users
-  mod_voice -.-> tbl_voice_projects
   mod_voice -.-> tbl_voice_usage
   mod_voice -.-> tbl_voice_user_overrides
   mod_voice ==> tbl_ai_action_memory
@@ -85,6 +90,9 @@ flowchart LR
   mod_voice ==> tbl_user_profiles
   mod_voice ==> tbl_voice_call_incidents
   mod_voice ==> tbl_voice_calls
+  mod_voice ==> tbl_voice_line_stats
+  mod_voice ==> tbl_voice_line_waiters
+  mod_voice ==> tbl_voice_projects
   router_voice --> mod_voice
   router_voice --> sys_accounts
   router_voice --> sys_ai_platform
@@ -99,7 +107,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 45 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 48 |
 
 ## API procedures
 
@@ -110,7 +118,7 @@ flowchart LR
 | `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
 | `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | — |
 | `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminSaveProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
+| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | — |
 | `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
 | `voice.adminStats` | query | `adminProcedure` | — | — | — |
 | `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | — |
@@ -119,6 +127,7 @@ flowchart LR
 | `voice.adminVoices` | query | `adminProcedure` | — | — | — |
 | `voice.eligibility` | query | `authedProcedure` | — | — | — |
 | `voice.listCalls` | query | `authedProcedure` | `voice_calls` | — | — |
+| `voice.notifyWhenFree` | mutation | `authedProcedure` | — | — | — |
 | `voice.startCall` | mutation | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -128,6 +137,7 @@ flowchart LR
 | `/api/voice/v2` | websocket | `api/boot.ts`, `api/server.ts` |
 | `voice-abandoned-calls` | job, `*/5 * * * *` | `api/boot.ts` |
 | `voice-call-memory` | job, `*/10 * * * *` | `api/boot.ts` |
+| `voice-line-watch` | job, `* * * * *` | `api/boot.ts` |
 
 ## Data
 
@@ -149,7 +159,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `users` | A | — | `voice` |
 | `voice_call_incidents` | E | `voice` | `voice` |
 | `voice_calls` | E | `voice` | `voice`, `voice.adminCalls`, `voice.adminTotals`, `voice.listCalls` |
-| `voice_projects` | A | `voice.adminDeleteProject`, `voice.adminSaveProject` | `voice`, `voice.adminProjects`, `voice.adminTestProject` |
+| `voice_line_stats` | E | `voice` | `voice` |
+| `voice_line_waiters` | D | `voice` | `voice` |
+| `voice_projects` | A | `voice`, `voice.adminDeleteProject`, `voice.adminSaveProject` | `voice`, `voice.adminProjects`, `voice.adminSaveProject`, `voice.adminTestProject` |
 | `voice_usage` | E | — | `voice` |
 | `voice_user_overrides` | A | `voice.adminDeleteOverride`, `voice.adminSetOverride` | `voice`, `voice.adminOverrides` |
 
@@ -164,7 +176,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
 
 Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md).
 
@@ -178,10 +190,11 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>65 files and declarations</summary>
+<details><summary>69 files and declarations</summary>
 
 - `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
+- `api/boot.ts#job:voice-line-watch`
 - `api/boot.ts#ws:/api/voice/v2`
 - `api/server.ts#ws:/api/voice/v2`
 - `api/services/entitlements/voice.ts`
@@ -234,9 +247,12 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/gateway/call-session.ts`
 - `api/services/voice/gateway/context-window.ts`
 - `api/services/voice/gateway/index.ts`
+- `api/services/voice/gateway/line-stats.ts`
+- `api/services/voice/gateway/line-watch.ts`
 - `api/services/voice/gateway/lost-call-guard.ts`
 - `api/services/voice/gateway/persistence.ts`
 - `api/services/voice/gateway/pricing.ts`
+- `api/services/voice/gateway/project-faults.ts`
 - `api/services/voice/gateway/projects.ts`
 - `api/services/voice/gateway/socket.ts`
 - `api/services/voice/gateway/start-call.ts`

@@ -938,6 +938,7 @@
   "searchOfflineNotice": "البحث دلوقتي شغال على العمليات المحفوظة على جهازك بس.",
   "deleteAccountTitle": "حذف الحساب",
   "deleteAccountBody": "هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.",
+  "deleteAccountPhrase": "احذف حسابي",
   "deleteAccountPhraseInstruction": "عشان تأكد، اكتب «احذف حسابي»:",
   "deleteAccountPasswordLabel": "الباسورد",
   "deleteAccountPasswordHint": "اكتب الباسورد عشان نتأكد إنه إنت.",
@@ -1834,7 +1835,7 @@
     }
   },
   "aiNewCall": "مكالمة جديدة",
-  "aiYourPrivacyNeitherTheAudio": "خصوصيتك: الصوت ونص المكالمة مش بيتحفظوا.",
+  "aiYourPrivacyNeitherTheAudio": "خصوصيتك: إحنا مش بنحفظ صوتك ولا نص المكالمة.",
   "aiCallEnded": "المكالمة خلصت",
   "aiTheAudioIsNotRecorded": "الصوت مش بيتسجل ولا بيتحفظ بعد المكالمة.",
   "aiReady": "جاهز",
@@ -3655,7 +3656,12 @@
       "name": { "type": "String" }
     }
   },
-  "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.",
+  "callIntroBody": "هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس، وإحنا مش بنحفظه.",
+  "callBusyTitle": "تحب نبلّغك لما خط يفضى؟",
+  "callBusyNotify": "ابعتلي إشعار لما خط يفضى",
+  "callBusyChat": "كمّل بالكتابة في الشات",
+  "callBusyNotifyDone": "تمام، هنبعتلك إشعار أول ما خط يفضى خلال ساعتين.",
+  "callBusyNotifyOff": "الإشعارات مقفولة. افتحها من إعدادات الموبايل علشان نقدر نبلّغك.",
   "callBarTitle": "مكالمة شغالة",
   "callBarOpen": "افتح المكالمة",
   "callNotifTitle": "مكالمة مع {name}",

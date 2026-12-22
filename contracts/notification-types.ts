@@ -27,6 +27,7 @@ export const NOTIFICATION_TYPES = {
   dormant_reactivation: { kind: "reminder", destination: "/dashboard?tab=record" },
   coach_reminder: { kind: "plan", destination: "/plan" },
   commitment_due: { kind: "reminder", destination: "/commitments" },
+  voice_line_free: { kind: "reminder", destination: "/ai" },
   biometric_suggestion: { kind: "security", destination: "/settings/security?highlight=biometric" },
   manual_scheduled: { kind: "general", destination: NOTIFICATION_CENTER_PATH },
 } as const satisfies Record<string, NotificationTypeInfo>;

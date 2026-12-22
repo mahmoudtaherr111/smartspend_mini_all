@@ -693,15 +693,31 @@ model {
     }
     voice_calls = table 'voice_calls' {
       #classE #dualOwner
-      description '27 columns, 3 indexes, storage class E.'
+      description '28 columns, 3 indexes, storage class E.'
       metadata {
         export 'voiceCalls'
         storageClass 'E'
       }
     }
+    voice_line_stats = table 'voice_line_stats' {
+      #classE
+      description '4 columns, 0 indexes, storage class E.'
+      metadata {
+        export 'voiceLineStats'
+        storageClass 'E'
+      }
+    }
+    voice_line_waiters = table 'voice_line_waiters' {
+      #classD #dualOwner
+      description '5 columns, 2 indexes, storage class D.'
+      metadata {
+        export 'voiceLineWaiters'
+        storageClass 'D'
+      }
+    }
     voice_projects = table 'voice_projects' {
       #classA
-      description '11 columns, 1 indexes, storage class A.'
+      description '14 columns, 1 indexes, storage class A.'
       metadata {
         export 'voiceProjects'
         storageClass 'A'

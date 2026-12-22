@@ -1,4 +1,4 @@
-# 0089. The model says which number is the person's card or account
+# 0090. The model says which number is the person's card or account
 
 Status: accepted (owner, 2026-12-22: "the logic must be general, not built for our case"). Completes
 [0049](0049-one-capture-path-model-decides.md) and feeds the account choice of

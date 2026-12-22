@@ -6,14 +6,16 @@
  * back), a write waits for the user's yes except a recording the reader found clear (the owner's auto-save for text
  * channels), and a draft confirmed by a tap or a typed yes passes the same gate as the call's spoken one.
  */
+import type { AppLanguage } from "../../../contracts/app-language";
 import type { AgentBlock } from "../../../contracts/agent-blocks";
 import type { VoiceCard } from "../../../contracts/voice-protocol";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { businessDateKey } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
+import { translateText } from "../../lib/messages/translate";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { getFinanceCacheGen } from "../finance-semantic-layer/cache";
-import { claimsDone } from "../voice/brain/claims";
+import { claimsDone, claimsDoneInEnglish } from "../voice/brain/claims";
 import { DraftBook, type Draft } from "../voice/brain/drafts";
 import { FactLedger } from "../voice/brain/facts";
 import { VOICE_TOOLS } from "../voice/brain/index";
@@ -58,6 +60,8 @@ export interface AgentTurnInput {
   user: { id: number; type: "oauth" | "local"; plan: string; role: string };
   /** The assistant answering (decision 0085); Loji when not given. */
   persona?: PersonaId;
+  /** The language this answer is written in (language.ts); Arabic when not given. */
+  language?: AppLanguage;
   channel: AgentChannel;
   conversationId: number;
   message: string;
@@ -162,13 +166,19 @@ function toolResponse(response: Record<string, unknown>): Record<string, unknown
   return { ok: cleaned.ok ?? true, truncated: true, partial: text.slice(0, MAX_TOOL_CHARS) };
 }
 
+/** A receipt's title from its draft's: «تسجيل عمليتين» was the plan, «اتسجل: عمليتين» is what happened. */
+function receiptTitle(draftTitle: string): string {
+  if (draftTitle === "تسجيل مصروف" || draftTitle === "اتسجل: مصروف") return "اتسجل";
+  return draftTitle.startsWith("تسجيل ") ? `اتسجل: ${draftTitle.slice("تسجيل ".length)}` : draftTitle;
+}
+
 /** The card a tool answer shows, as an agent block (the call's cards are the same shape). */
 function blockOf(card: VoiceCard | undefined, draft: Draft | undefined, undoUntil: string): AgentBlock | null {
   if (!card) return null;
   if (card.kind === "draft" && draft && draft.kind === "expenses" && draft.status === "executed" && draft.resultIds?.length) {
     return {
       kind: "receipt",
-      title: draft.title.replace(/^تسجيل /, "اتسجل: ").replace(/^اتسجل: مصروف$/, "اتسجل"),
+      title: receiptTitle(draft.title),
       items: draft.lines
         .filter((line) => line.amount !== undefined)
         .map((line) => ({ label: line.label, amount: line.amount!, ...(line.detail ? { category: line.detail } : {}) })),
@@ -204,14 +214,30 @@ function repairNote(held: HeldText, shown: string): string {
   );
 }
 
+/** The app's own notes to the model are in Arabic; an English answer goes on in English after them. */
+const IN_ENGLISH_STILL: Record<AppLanguage, string> = { ar: "", en: " (Keep writing in English.)" };
+
+/** The guide's topic and steps in English, so the answer names the screens the reader sees. */
+function guideInEnglish(response: Record<string, unknown>): Record<string, unknown> {
+  const { topic, steps } = response;
+  return {
+    ...response,
+    ...(typeof topic === "string" ? { topic: translateText(topic, "en") } : {}),
+    ...(Array.isArray(steps) ? { steps: steps.map((step) => (typeof step === "string" ? translateText(step, "en") : step)) } : {}),
+  };
+}
+
 /** Words compared for a repeat: no punctuation, no spacing, no bullets. */
 function sentenceKey(text: string): string {
   return text.replace(/[\s*•\-.,،!?؟:«»"()]+/g, "");
 }
 
 /** "اتسجل: 120 جنيه مواصلات، و45 جنيه قهوة." from the receipts of this turn, with figures from the facts. */
-function receiptSentence(receipts: AgentBlock[]): string {
+function receiptSentence(receipts: AgentBlock[], language: AppLanguage): string {
   const items = receipts.flatMap((block) => (block.kind === "receipt" ? block.items : []));
+  if (language === "en") {
+    return items.length ? `Recorded: ${items.map((item) => `EGP ${formatAmount(item.amount)} ${item.label}`).join(", ")}.` : "Recorded.";
+  }
   const parts = items.map((item) => `${formatAmount(item.amount)} جنيه ${item.label}`);
   return parts.length ? `اتسجل: ${parts.join("، و")}.` : "اتسجل.";
 }
@@ -232,6 +258,7 @@ function tierOf(plan: string): "free" | "pro" | "ultra" {
 
 export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResult> {
   const now = input.now ?? (() => new Date());
+  const language = input.language ?? "ar";
   const identity = callIdentity(input);
   const ledger = new FactLedger();
   // A typed answer can come minutes later; the action runtime keeps its drafts for 30 minutes too.
@@ -306,7 +333,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   drafts.beginUserRequest(false);
   drafts.heardUser(input.message);
 
-  const system = agentInstructions(input.channel, input.persona);
+  const system = agentInstructions(input.channel, input.persona, language);
   const context = agentContext({
     userFacts: userFactsText,
     summary: input.summary,
@@ -336,7 +363,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       return "الجملة دي فيها كلام داخلي أو اسم أداة: المستخدم مايشوفش ده، اكتبها بكلام عادي ليه";
     }
     const waiting = drafts.latestPending();
-    return waiting && waiting.createdAt >= turnStartedAt && claimsDone(sentence)
+    return waiting && waiting.createdAt >= turnStartedAt && (claimsDone(sentence) || claimsDoneInEnglish(sentence))
       ? "الجملة دي بتقول إن حاجة اتسجلت أو اتعملت وهي لسه مسودة مستنية موافقته: اقرأها في سطر واسأله يأكد"
       : null;
   };
@@ -350,7 +377,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     const piece = written && !/\s$/.test(written) && !/^\s/.test(text) ? ` ${text}` : text;
     written += piece;
     input.sink({ type: "delta", text: piece });
-  }, claimVeto);
+  }, claimVeto, language);
   // One repair a turn: the first sentence the guard cannot back is handed back to the model instead of dropped.
   guard.allowRepair(true);
   let repaired = false;
@@ -358,6 +385,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const undoUntil = new Date(now().getTime() + Math.max(1, input.undoMinutes ?? 10) * 60_000).toISOString();
   let pinned = input.state?.route;
   const tier = tierOf(input.user.plan);
+
+  const cacheKey = `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}${language === "en" ? "-en" : ""}`;
 
   const step = async (withTools: boolean): Promise<AgentStepAnswer> => {
     const answer = await agentModelStep({
@@ -368,7 +397,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       maxOutputTokens: input.maxOutputTokens,
       signal: input.signal,
       tier,
-      cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}`,
+      cacheKey,
       pinned,
       onText: (delta) => guard.push(delta),
     }).catch(async (error: unknown) => {
@@ -387,7 +416,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
           maxOutputTokens: input.maxOutputTokens,
           signal: input.signal,
           tier,
-          cacheKey: `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}`,
+          cacheKey,
           onText: (delta) => guard.push(delta),
         });
       }
@@ -435,7 +464,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
         repaired = true;
         guard.allowRepair(false);
         items.push({ role: "model", text: answer.text, calls: [], raw: answer.raw });
-        items.push({ role: "user", text: repairNote(held, written) });
+        items.push({ role: "user", text: repairNote(held, written) + IN_ENGLISH_STILL[language] });
         index -= 1;
         continue;
       }
@@ -471,7 +500,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
         const draftId = outcome.card?.kind === "draft" ? outcome.card.draftId : undefined;
         const block = blockOf(outcome.card, draftId ? drafts.get(draftId) : undefined, undoUntil);
         return {
-          result: { id: call.id, name: call.name, response: toolResponse(outcome.response) },
+          result: { id: call.id, name: call.name, response: toolResponse(language === "en" && call.name === "app_help" ? guideInEnglish(outcome.response) : outcome.response) },
           block,
         };
       } catch (error) {
@@ -523,7 +552,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       results.every((result) => result.response.saved === true) &&
       receipts.length > 0
     ) {
-      const said = receiptSentence(receipts);
+      const said = receiptSentence(receipts, language);
       guard.push(said);
       guard.flush();
       final = true;
@@ -532,7 +561,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   }
   // Out of steps with tools still asked for: one last step answers from what was read.
   if (!final) {
-    items.push({ role: "user", text: "(ملاحظة من التطبيق: جاوب دلوقتي من اللي قريته، من غير أدوات تانية.)" });
+    items.push({ role: "user", text: "(ملاحظة من التطبيق: جاوب دلوقتي من اللي قريته، من غير أدوات تانية.)" + IN_ENGLISH_STILL[language] });
     const last = await step(false);
     if (TRUNCATED.test(last.finishReason ?? "")) guard.dropPartial();
     else guard.flush();
@@ -542,8 +571,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const usedFallback = !written.trim();
   if (!written.trim()) {
     const fallback = guard.stats.blockedSentences
-      ? "مش هقولك رقم مش متأكد منه. قولي تقصد أنهي فترة أو بند بالظبط وأنا أجيبهولك من حساباتك."
-      : "مقدرتش أوصل لإجابة دلوقتي. جرّب تاني كمان شوية.";
+      ? translateText("مش هقولك رقم مش متأكد منه. قولي تقصد أنهي فترة أو بند بالظبط وأنا أجيبهولك من حساباتك.", language)
+      : translateText("مقدرتش أوصل لإجابة دلوقتي. جرّب تاني كمان شوية.", language);
     written = fallback;
     input.sink({ type: "delta", text: fallback });
   }

@@ -149,8 +149,10 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   choice for the settings that take a few values, a masked field for a secret) and the page that explains it; the
   settings no other page edits carry Arabic words. `capture_financial_version` is shown and never edited: the cutover
   sets it. `admin/src/pages/AllSettings.test.ts` fails on a label for a key the server does not have.
-- «النهارده» also lists the admin's alerts (`adminConsole.alerts`, `adminConsole.markAlertsRead`), a red server check
-  and the late or failing jobs.
+- The bell in the header (`admin/src/shell/AlertsBell.tsx`) follows an admin through every page: the last 20 alerts
+  (`adminConsole.alerts`, every 20 seconds), how many are new, a pop-up for one that arrives while the console is open, and
+  «اتقرت كلها» (`adminConsole.markAlertsRead`). «النهارده» lists them too, with a red server check and the late or failing
+  jobs.
 - «الدعم»: an admin gives a ticket to an admin or support moderator, or takes it back (`support.assign`, by id and
   account type, refusing anyone without a staff role; the ticket keeps its status), and «اللي معايا» shows one's own
   (`adminConsole.supportTeam`). Assignments live in `support_assignments` (migration 0049) apart from the ticket, so

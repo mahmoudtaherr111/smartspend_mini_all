@@ -6,6 +6,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
@@ -108,7 +109,9 @@ class _CategoryTransactionsScreenState
 
     if (resolvedMonth == null || widget.category.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(inlineName(widget.category))),
+        appBar: AppBar(
+          title: Text(inlineName(context.categoryText(widget.category))),
+        ),
         body: const _Loading(),
       );
     }
@@ -146,7 +149,9 @@ class _CategoryTransactionsScreenState
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(inlineName(widget.category))),
+      appBar: AppBar(
+        title: Text(inlineName(context.categoryText(widget.category))),
+      ),
       body: Column(
         children: [
           if (!online) OfflineBanner(l10n.offlineBanner),
@@ -172,7 +177,7 @@ class _CategoryTransactionsScreenState
                             icon: categoryIcon(widget.category),
                             title: l10n.statsCategoryEmptyTitle,
                             message: l10n.statsCategoryEmptyBody(
-                              widget.category,
+                              context.categoryText(widget.category),
                               monthLabel,
                             ),
                           ),

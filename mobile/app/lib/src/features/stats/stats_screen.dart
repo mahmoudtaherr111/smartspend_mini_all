@@ -12,6 +12,7 @@ import '../account/money_preferences_screen.dart';
 import '../budgets/budget_providers.dart';
 import '../budgets/budgets_screen.dart';
 import '../contacts/contacts_screen.dart';
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/record_screen.dart';
@@ -154,7 +155,7 @@ class StatsScreen extends ConsumerWidget {
     final categoriesByPart = {
       for (final category in stats.categories)
         ProportionPart(
-          label: category.name,
+          label: context.categoryText(category.name),
           amount: category.amount,
           color: categoryColor(context, category.name),
         ): category,
@@ -182,7 +183,7 @@ class StatsScreen extends ConsumerWidget {
         ),
       if (stats.mostRecurring != null && (stats.mostRecurringCount ?? 0) > 1)
         l10n.statsMostRecurring(
-          stats.mostRecurring!,
+          context.looseText(stats.mostRecurring!),
           stats.mostRecurringCount!,
         ),
     ];
@@ -915,7 +916,7 @@ class _NextStepCard extends ConsumerWidget {
     final (sentence, action, IconData icon, path) = inDanger.isNotEmpty
         ? (
             l10n.statsNextBudget(
-              inDanger.first.title,
+              budgetTitle(inDanger.first.title, arabic: context.readsArabic),
               '${inDanger.first.percentage}',
             ),
             l10n.statsNextBudgetAction,
@@ -924,13 +925,13 @@ class _NextStepCard extends ConsumerWidget {
           )
         : budgets.isEmpty
         ? (
-            l10n.statsNextFirstBudget(top.name),
+            l10n.statsNextFirstBudget(context.categoryText(top.name)),
             l10n.statsNextFirstBudgetAction,
             Icons.savings_outlined,
             BudgetsScreen.path,
           )
         : (
-            l10n.statsNextAsk(top.name),
+            l10n.statsNextAsk(context.categoryText(top.name)),
             l10n.statsNextAskAction,
             Icons.auto_awesome,
             '/ai',

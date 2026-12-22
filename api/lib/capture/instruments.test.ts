@@ -61,7 +61,7 @@ describe("private instrument roles", () => {
     const reference = prepared("Sent EGP 500 from account 100012345678, transaction 987654321012");
     expect(localInstruments(reference).map((item) => item.suffix)).toEqual(["12345678"]);
   });
-  it("follows what the model said a number is, whatever the wording (decision 0089)", () => {
+  it("follows what the model said a number is, whatever the wording (decision 0090)", () => {
     const facts = (ownAccount: string | null | undefined, method: "card" | "wallet" = "wallet") => ({ ownAccount, method, flow: "out" as const, kind: "purchase" as const });
     // Words no list holds: by its words alone this number looks like the account's.
     const unknown = prepared("تم خصم 75 جنيه من حسابكم لصالح TALABAT المعرّف 778899001122");

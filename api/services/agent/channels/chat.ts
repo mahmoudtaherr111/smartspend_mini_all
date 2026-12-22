@@ -5,6 +5,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import type { AppLanguage } from "../../../../contracts/app-language";
 import type { AgentBlock, AgentMessagePayload } from "../../../../contracts/agent-blocks";
 import { AGENT_BLOCKS_VERSION } from "../../../../contracts/agent-blocks";
 import { planNumber } from "../../../../contracts/plan-features";
@@ -13,6 +14,7 @@ import { assertAiBudget, estimateTokensFromText, trackAiTokens } from "../../../
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { assertAiSwitchOn } from "../../../lib/feature-switches";
 import { createLogger } from "../../../lib/log";
+import { translateBlock, translateText } from "../../../lib/messages/translate";
 import { stateClaim, stateDel, stateGet, stateSet } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
@@ -28,6 +30,7 @@ import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
 import type { PersonaId } from "../../personas";
 import { currentPersona, savePersona } from "../../personas/choice";
 import { switchReply, switchRequest } from "../../personas/switch";
+import { replyLanguage } from "../language";
 
 /** A turn answered by a fixed line (a switch of assistant, or the apology when the model failed): no model, no tools. */
 function fixedResult(text: string, state: AgentState): AgentTurnResult {
@@ -64,6 +67,8 @@ export interface ChatTurnRequest {
   spoken?: boolean;
   conversationId?: number;
   clientTurnId?: string;
+  /** The app's language (decision 0088); WhatsApp has none and is answered in the language it is written to. */
+  language?: AppLanguage;
   signal: AbortSignal;
   sink: AgentEventSink;
 }
@@ -91,6 +96,11 @@ function turnLockKey(user: ChatUser): string {
 
 function replayKey(user: ChatUser, clientTurnId: string): string {
   return `agent:replay:${user.type}:${user.id}:${clientTurnId}`;
+}
+
+/** A message's cards in the app's language: they are stored in Arabic, the form every reader starts from. */
+export function payloadIn(payload: AgentMessagePayload, language: AppLanguage): AgentMessagePayload {
+  return language === "en" ? { ...payload, blocks: payload.blocks.map((block) => translateBlock(block, language)) } : payload;
 }
 
 /** Waits for the user's previous turn on any channel to end, briefly; two turns never run on one ledger at once. */
@@ -293,12 +303,13 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
     const switchTo = asked && asked !== chosen.persona ? asked : null;
     let persona = chosen.persona;
 
+    const language = replyLanguage(request.language ?? "ar", message);
     await db.insert(chatMessages).values({ conversationId: conversation.id, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
 
     let result: AgentTurnResult;
     let turnFailed = false;
     if (switchTo) {
-      const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo));
+      const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo), language);
       if (reply.persona !== persona) await savePersona(user.id, user.type, reply.persona);
       persona = reply.persona;
       request.sink({ type: "delta", text: reply.text });
@@ -307,6 +318,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       result = await runAgentTurn({
         user,
         persona,
+        language,
         channel: request.channel,
         conversationId: conversation.id,
         message,
@@ -323,7 +335,7 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
       });
     } catch (error) {
       log.warn({ err: error, event: "agent.turn_failed" }, "An agent turn failed");
-      const apology = "حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.";
+      const apology = translateText("حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.", language);
       request.sink({ type: "delta", text: apology });
       result = { ...fixedResult(apology, agentStateOf(conversation.metadata) ?? {}), quality: { repaired: false, retriedEmpty: false, fallback: true } };
       turnFailed = true;

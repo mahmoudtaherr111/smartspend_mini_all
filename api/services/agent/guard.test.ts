@@ -201,3 +201,52 @@ describe("NumberGuard", () => {
     expect(guarded(ledger, [`معدلك (اللي هو 303.6 جنيه في اليوم {{${rate.ref}}}).`]).text).toBe("معدلك (اللي هو 304 جنيه في اليوم).");
   });
 });
+
+describe("NumberGuard in English", () => {
+  const english = (ledger: FactLedger, text: string) => {
+    const out: string[] = [];
+    const guard = new NumberGuard(ledger, (piece) => out.push(piece), undefined, "en");
+    guard.push(text);
+    guard.flush();
+    return { text: out.join(""), blocked: guard.stats.blockedSentences };
+  };
+  const fact = (value: number, unit: "EGP" | "EGP/day" | "EGP/month" | "days" | "months" | "percent") => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const added = ledger.add({ id: "t", label: "x", value, unit, source: "ledger" } as Parameters<FactLedger["add"]>[0]);
+    return { ledger, ref: `{{${added.ref}}}` };
+  };
+
+  it("writes each figure with its English unit, once", () => {
+    const pounds = fact(2450, "EGP");
+    expect(english(pounds.ledger, `You spent ${pounds.ref} on food.`).text).toBe("You spent EGP 2,450 on food.");
+    expect(english(pounds.ledger, `You spent EGP ${pounds.ref} on food.`).text).toBe("You spent EGP 2,450 on food.");
+    expect(english(pounds.ledger, `You spent ${pounds.ref} pounds on food.`).text).toBe("You spent EGP 2,450 on food.");
+    const daily = fact(400, "EGP/day");
+    expect(english(daily.ledger, `That is ${daily.ref} a day.`).text).toBe("That is EGP 400 a day.");
+    expect(english(daily.ledger, `That is ${daily.ref}.`).text).toBe("That is EGP 400 a day.");
+    const days = fact(12, "days");
+    expect(english(days.ledger, `It lasts ${days.ref} days.`).text).toBe("It lasts 12 days.");
+    expect(english(days.ledger, `It lasts ${days.ref}.`).text).toBe("It lasts 12 days.");
+    const share = fact(35, "percent");
+    expect(english(share.ledger, `Food is ${share.ref}% of it.`).text).toBe("Food is 35% of it.");
+  });
+
+  it("says long spans the way people do", () => {
+    expect(monthsText(201, "en")).toBe("16 years and 9 months");
+    expect(monthsText(1, "en")).toBe("1 month");
+    expect(monthsText(0.2, "en")).toBe("less than a month");
+  });
+
+  it("still drops a figure nothing backs, and lets dates and honest approximations through", () => {
+    expect(english(ledgerWith(2450), "You spent EGP 3,900 on food.").text).toBe("");
+    expect(english(new FactLedger(), "Your salary comes on the 25th, on December 25.").blocked).toBe(0);
+    expect(english(ledgerWith(3456), "You spent about EGP 3,500.").blocked).toBe(0);
+  });
+
+  it("knows the amounts a person types in English", () => {
+    const ledger = new FactLedger();
+    noteUserNumbers(ledger, "I want to save 20k by June");
+    expect(english(ledger, "Saving EGP 20,000 by June is a good goal.").blocked).toBe(0);
+  });
+});

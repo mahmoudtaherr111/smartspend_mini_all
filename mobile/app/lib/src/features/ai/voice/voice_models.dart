@@ -108,6 +108,7 @@ sealed class VoiceStartResult {
     return VoiceStartBlocked(
       reason: (json['reason'] as String?) ?? 'unavailable',
       message: json['message'] as String?,
+      canNotify: json['canNotify'] == true,
     );
   }
 }
@@ -129,9 +130,16 @@ final class VoiceStartOk extends VoiceStartResult {
 }
 
 final class VoiceStartBlocked extends VoiceStartResult {
-  const VoiceStartBlocked({required this.reason, required this.message});
+  const VoiceStartBlocked({
+    required this.reason,
+    required this.message,
+    this.canNotify = false,
+  });
 
   final String reason;
+
+  /// Every line is busy: the server can tell the person once when one is free.
+  final bool canNotify;
 
   /// The server's Arabic message, shown as it is.
   final String? message;

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { translateText } from "./lib/messages/translate";
 import { Hono, type Context as HonoContext } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { compress } from "hono/compress";
@@ -244,6 +245,12 @@ scheduleProtectedJob("*/10 * * * *", "voice-call-memory", async () => {
 scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
   const { closeAbandonedCalls } = await import("./services/voice/gateway/persistence");
   await closeAbandonedCalls(null);
+});
+
+// The call lines, every minute (decision 0087): peaks for the admin, a free line for who waits, alerts when lines are short.
+scheduleProtectedJob("* * * * *", "voice-line-watch", async () => {
+  const { watchLines } = await import("./services/voice/gateway/line-watch");
+  await watchLines();
 });
 
 // The nightly pass over users' memory (api/services/ai-memory/consolidation.ts): expire, close, merge, move payday and
@@ -581,9 +588,9 @@ app.use(
 // ─── The chat's answers as they are written (server-sent events, decision 0077) ───
 app.post("/api/chat/stream", async (c) => {
   const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
-  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: "سجّل دخولك الأول." } }, 401);
+  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: translateText("سجّل دخولك الأول.", ctx.language ?? "ar") } }, 401);
   const { streamChatTurn } = await import("./services/agent/channels/chat-stream");
-  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null));
+  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null), ctx.language ?? "ar");
 });
 
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───

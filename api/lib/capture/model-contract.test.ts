@@ -46,7 +46,7 @@ describe("labelAmounts", () => {
   });
 });
 
-describe("whose number it is (decision 0089)", () => {
+describe("whose number it is (decision 0090)", () => {
   const message = "debited from [ACCOUNT_1] with [CARD_1], code [REF_1], again [ACCOUNT_1], visa 0921, EGP 85, bal EGP 600";
   const own = (ownAccount: unknown) => {
     const { check } = read(message, { amount: "N2", balance: "N3", ownAccount: ownAccount as string });

@@ -122,6 +122,26 @@ export function isQuotaRefusal(text: string): boolean {
   return /quota|resource[_ ]?exhausted|rate[ -]?limit|\b429\b/i.test(text);
 }
 
+/**
+ * Google refused the key itself: "API key not valid. Please pass a valid API key." (close 1007, seen 2026-12-22), an
+ * expired or leaked key, a suspended project. A refusal that names no key (a region, a bad request) is not one.
+ */
+export function isKeyRefusal(text: string): boolean {
+  return /api[ _]?key|permission[ _]denied|unauthenticated|consumer .*suspended/i.test(text);
+}
+
+/** Why a session did not open: a short reason as the message, and Google's own words, when it gave any, beside it. */
+export class SessionOpenError extends Error {
+  constructor(reason: string, readonly detail?: string) {
+    super(reason);
+  }
+}
+
+/** What a refused session is called: `provider_quota`, `provider_key`, or `other`. */
+function refusal(text: string, other: string): string {
+  return isQuotaRefusal(text) ? "provider_quota" : isKeyRefusal(text) ? "provider_key" : other;
+}
+
 /** "10s", "1.5s" or a number of seconds, in milliseconds. */
 function durationMs(value: unknown): number {
   if (typeof value === "number") return value * 1000;
@@ -283,22 +303,23 @@ export class GeminiLiveEngine implements VoiceEngine {
       });
       let settled = false;
       const timer = setTimeout(() => fail("setup_timeout"), this.options.setupTimeoutMs ?? 8_000);
-      const fail = (reason: string) => {
+      const fail = (reason: string, detail?: string) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         ws.removeAllListeners();
         ws.on("error", () => undefined);
         ws.terminate();
-        reject(new Error(reason));
+        reject(new SessionOpenError(reason, detail));
       };
       ws.on("open", () => ws.send(JSON.stringify(buildLiveSetup(setup, handle))));
       ws.on("error", () => fail("transport_error"));
       ws.on("unexpected-response", (_request, response) => {
         response.resume();
-        fail(response.statusCode === 429 ? "provider_quota" : `http_${response.statusCode ?? 0}`);
+        const status = response.statusCode ?? 0;
+        fail(status === 429 ? "provider_quota" : status === 401 || status === 403 ? "provider_key" : `http_${status}`);
       });
-      ws.on("close", (code, reason) => fail(isQuotaRefusal(String(reason)) ? "provider_quota" : `closed_before_setup_${code}`));
+      ws.on("close", (code, reason) => fail(refusal(String(reason), `closed_before_setup_${code}`), String(reason)));
       ws.on("message", (raw) => {
         let message: Json;
         try {
@@ -307,7 +328,10 @@ export class GeminiLiveEngine implements VoiceEngine {
           return;
         }
         if (!settled) {
-          if (message.error) return fail(isQuotaRefusal(JSON.stringify(message.error)) ? "provider_quota" : "provider_error");
+          if (message.error) {
+            const text = JSON.stringify(message.error);
+            return fail(refusal(text, "provider_error"), String(object(message.error).message ?? text));
+          }
           if (!field(message, "setupComplete", "setup_complete")) return;
           settled = true;
           clearTimeout(timer);
@@ -344,7 +368,7 @@ export class GeminiLiveEngine implements VoiceEngine {
       if (this.ws !== ws || this.closedByUs) return;
       // A quota refusal mid-call is not a dropped line: reconnecting would be refused the same way.
       if (isQuotaRefusal(String(reason))) {
-        this.emit({ type: "closed", reason: "provider_quota", resumable: false });
+        this.emit({ type: "closed", reason: "provider_quota", resumable: false, detail: String(reason) });
         return;
       }
       void this.reconnect("connection_closed");
@@ -448,6 +472,7 @@ export class GeminiLiveEngine implements VoiceEngine {
     this.reconnecting = true;
     this.emit({ type: "reconnecting" });
     const previous = this.ws;
+    let last: SessionOpenError | null = null;
     for (let attempt = 0; attempt < 3 && !this.closedByUs; attempt++) {
       try {
         const next = await this.openAnyKey();
@@ -472,11 +497,18 @@ export class GeminiLiveEngine implements VoiceEngine {
         for (const message of held) this.send(message);
         this.emit({ type: "reconnected" });
         return;
-      } catch {
+      } catch (error) {
+        if (error instanceof SessionOpenError) last = error;
+        // Asking again is refused the same way; the gateway moves the call to another project (decision 0087).
+        if (error instanceof Error && (error.message === "provider_quota" || error.message === "provider_key")) {
+          this.reconnecting = false;
+          this.emit({ type: "closed", reason: error.message, resumable: false, detail: last?.detail });
+          return;
+        }
         await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
       }
     }
     this.reconnecting = false;
-    this.emit({ type: "closed", reason: `${reason}_reconnect_failed`, resumable: Boolean(this.handle) });
+    this.emit({ type: "closed", reason: `${reason}_reconnect_failed`, resumable: Boolean(this.handle), cause: last?.message, detail: last?.detail });
   }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 // Business mode is a plan feature the admin switches per plan (feature_business_<plan>).
+import { translateLabel } from "./lib/messages/translate";
 import { router, businessProcedure, businessAiProcedure } from "./middleware";
 import { TRPCError } from "@trpc/server";
 import { db } from "./queries/connection";
@@ -99,7 +100,7 @@ export const businessRouter = router({
     }),
 
   types: businessProcedure
-    .query(() => BUSINESS_TYPES),
+    .query(({ ctx }) => BUSINESS_TYPES.map((type) => ({ ...type, label: translateLabel(type.label, ctx.language ?? "ar") }))),
 
   suggestCategories: businessAiProcedure
     .input(z.object({

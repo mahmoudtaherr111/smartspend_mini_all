@@ -23,7 +23,9 @@ spending, and the people they deal with. Classification prompts read the same pr
 | Personal context | `api/services/personal-context-builder.ts`, `summarizeProfileForAI` in `api/services/user-profile-service.ts` | What prompts are told about the user: known people, subscriptions, car, smoking, salary day |
 
 ## The monthly analysis, step by step
-1. **Open the tab.** `ai.getCachedMonthlyInsights` returns the report saved for the month in `ai_summaries`, if any.
+1. **Open the tab.** `ai.getCachedMonthlyInsights` returns the report saved for the month in `ai_summaries` in the
+   app's language, if any: each language has its own row (`monthly` or `monthly:en`,
+   `api/services/report-language.ts`, decision 0088). The wait below counts reports in both.
    "Analyze" and "Refresh" both call `ai.generateMonthlyInsights` with `forceRefresh`.
 2. **Waiting period.** When the user already has a monthly report, a new one — a refresh of a month included — needs
    `report_limit_<plan>` days since the last one was generated (`reportWaitDays` in `api/lib/report-wait.ts`: 30, 14
@@ -77,6 +79,10 @@ printable HTML file that the browser downloads.
   month distribution and the top categories, in Egyptian Arabic with month names. The app's AI Center shows it
   (`mobile/app/lib/src/features/ai/`); it calls no model.
 - The monthly report's alert on one category says what share of the month's spending it took, not of a budget.
+
+**In English.** For an app in English the report's model gets one rule after the unchanged Arabic prompt, and the texts
+the code writes itself (the basic report, its alerts, the comparison and the yearly summary) come from
+`api/lib/messages/english.ts`.
 
 ## The WhatsApp monthly and yearly reports (decision 0079)
 `monthly-report-generation` runs `api/jobs/monthly-report-job.ts#runMonthlyReportJob` every hour on replicas with

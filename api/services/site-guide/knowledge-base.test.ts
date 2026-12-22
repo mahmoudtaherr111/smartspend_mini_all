@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SITE_GUIDE_CHUNKS } from "./knowledge-base";
+import { SITE_GUIDE_ENGLISH } from "./english";
 import { searchSiteGuide } from "./retriever";
 import { appHelpTool, appHelpTopicTool, topicRoute } from "../voice/brain/tools/app-help";
 
@@ -44,9 +45,28 @@ const NOT_TOPICS = new Set([
   "calAboutSmartspend",
 ]);
 
+const english = JSON.parse(readFileSync(join(APP, "l10n/app_en.arb"), "utf8")) as Record<string, unknown>;
+
 const covered = new Set(SITE_GUIDE_CHUNKS.flatMap((chunk) => chunk.screens.map((screen) => screen.key)));
 
 describe("the app guide", () => {
+  it("has the same steps in English, with the screens' English names", () => {
+    const wrong = SITE_GUIDE_CHUNKS.flatMap((chunk) => {
+      const topic = SITE_GUIDE_ENGLISH[chunk.id];
+      if (!topic) return [`${chunk.id}: no English`];
+      const text = [topic.title, ...topic.steps].join(" ");
+      return [
+        ...(topic.steps.length === chunk.steps.length ? [] : [`${chunk.id}: ${topic.steps.length} steps of ${chunk.steps.length}`]),
+        ...(/[\u0600-\u06FF]/.test(text) ? [`${chunk.id}: Arabic left in the English`] : []),
+        ...chunk.screens
+          .filter((screen) => chunk.steps.some((step) => step.includes(`«${screen.name}»`)))
+          .filter((screen) => !text.includes(String(english[screen.key])))
+          .map((screen) => `${chunk.id}: ${screen.key} is “${String(english[screen.key])}” in English`),
+      ];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it("names every screen exactly as the app shows it", () => {
     const wrong = SITE_GUIDE_CHUNKS.flatMap((chunk) =>
       chunk.screens

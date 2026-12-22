@@ -94,6 +94,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_kill_switch", default: "false" },
   // The Live model and the session's thinking level. gemini-4-live at MINIMAL: measured 2026-12-10, it called the
   // tool in 8 of 8 tries in ~1 s, against 3 of 8 in ~15 s at LOW (lab under .agents/designs/2026-12-10-voice-v3).
+  // Measured again on a free key on 2026-12-22: at LOW no call of the evaluation used a tool (decision 0087).
   // Deep thinking belongs to the analyst, whose level is chosen per question.
   { key: "voice_model", default: "gemini-4-live" },
   { key: "voice_model_free", default: "" },
@@ -117,12 +118,18 @@ export const SETTINGS: SettingDef[] = [
   },
   // Silence (ms) after which Google ends a turn itself; the app's own speech end comes first.
   { key: "voice_silence_ms", default: "700" },
-  // Capacity (api/services/voice/gateway/admission.ts): live calls at once across all servers, from the project's
-  // input tokens a minute (AI Studio → Rate limits) and what one call needs a minute; 0 means no cap.
+  // Capacity of the settings key, when no Google project is added (api/services/voice/gateway/admission.ts): live calls
+  // at once, from its input tokens a minute (AI Studio → Rate limits) and what one call needs a minute; 0 means no cap.
+  // With projects, capacity is the sum of theirs (decision 0089). The calls one user may hold count either way.
   { key: "voice_max_concurrent_calls", default: "20" },
   { key: "voice_standard_input_tpm", default: "65000" },
   { key: "voice_standard_reserved_tpm", default: "20000" },
   { key: "voice_max_calls_per_user", default: "1" },
+  // Calls on free Google projects (decision 0087): no money is spent on them, so minutes limit them, not the dollar
+  // caps, unless the admin turns the caps back on.
+  { key: "voice_free_project_cost_caps", default: "false" },
+  // Seats kept for Pro and Ultra: a free-plan call starts only while more than this many are free (0 = none kept).
+  { key: "voice_reserved_paid_seats", default: "0" },
   // The analyst's text model (a Gemini id; an admin AI route for purpose `voice_analyst` takes precedence) and the
   // fallbacks the chain tries when it is busy.
   { key: "voice_analyst_model", default: "gemini-3.8-flash" },

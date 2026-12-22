@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-
 import '../account/account_providers.dart';
 import '../account/onboarding_questions_screen.dart';
 import '../infrastructure/remote_config.dart';
+import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
 import '../stats/stats_providers.dart';
@@ -271,8 +271,11 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     final top = stats.categories.reduce((a, b) => a.amount >= b.amount ? a : b);
     final l10n = AppLocalizations.of(context);
     return (
-      text: l10n.aiOpeningMonth(moneyText(context, stats.expense), top.name),
-      question: l10n.aiOpeningQuestion(top.name),
+      text: l10n.aiOpeningMonth(
+        moneyText(context, stats.expense),
+        context.categoryText(top.name),
+      ),
+      question: l10n.aiOpeningQuestion(context.categoryText(top.name)),
     );
   }
 

@@ -16,6 +16,11 @@ the same way, so the app sounds like one app. The admin console is for the owner
 - **A question is a question.** Don't put «سؤال سريع:» above a statement.
 - **An error from a provider or the server is never shown raw**; map it to a message in this voice and log the original.
 
+## English
+A server message is written in Arabic in the code, and its English goes in `api/lib/messages/english.ts`, keyed by the
+same Arabic with `{}` for each value (decision 0088). `api/lib/messages/english.test.ts` names a message that has none.
+Text the app writes itself has both languages in `mobile/app/lib/src/l10n/`. The same voice: plain, warm, short.
+
 ## Never (checked)
 | Instead of | Write |
 | --- | --- |

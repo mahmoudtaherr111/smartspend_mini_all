@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import 'agent_blocks.dart';
 import 'ai_providers.dart';
 import 'voice/voice_call_cards.dart';
@@ -199,7 +200,7 @@ class _ReceiptCardState extends State<_ReceiptCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            inlineName(item.label),
+                            inlineName(context.looseText(item.label)),
                             style: textTheme.bodyMedium?.copyWith(
                               color: colors.foreground,
                             ),
@@ -207,7 +208,7 @@ class _ReceiptCardState extends State<_ReceiptCard> {
                           if (item.category != null &&
                               item.category!.isNotEmpty)
                             Text(
-                              item.category!,
+                              context.categoryText(item.category!),
                               style: textTheme.bodySmall?.copyWith(
                                 color: colors.mutedForeground,
                               ),
@@ -353,7 +354,7 @@ class _ChartCard extends StatelessWidget {
     final summary = [
       if (chart.title.isNotEmpty) chart.title,
       for (final p in chart.points)
-        '${p.label}: ${_formatValue(context, p.value, chart.unit)}',
+        '${context.looseText(p.label)}: ${_formatValue(context, p.value, chart.unit)}',
     ].join(', ');
 
     return Semantics(
@@ -387,7 +388,7 @@ class _ChartCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            inlineName(point.label),
+                            inlineName(context.looseText(point.label)),
                             style: textTheme.bodyMedium?.copyWith(
                               color: colors.foreground,
                             ),

@@ -30,11 +30,13 @@ void main() {
     http.Response Function(http.Request request) answer, {
     String? token,
     Uri? baseUri,
+    String Function()? readLanguage,
   }) {
     sent = [];
     return TrpcClient(
       baseUri: baseUri ?? Uri.parse('https://api.example.test'),
       readSessionToken: () => token,
+      readLanguage: readLanguage,
       userAgent: 'SmartSpend/0.1.0 (test)',
       httpClient: MockClient((request) async {
         sent.add(request);
@@ -42,6 +44,56 @@ void main() {
       }),
     );
   }
+
+  group('the interface language', () {
+    test('goes with every call as it is at that moment', () async {
+      var language = 'ar';
+      final client = clientAnswering(
+        (_) => _json({
+          'result': {'data': null},
+        }, 200),
+        readLanguage: () => language,
+      );
+      await client.query(_me);
+      language = 'en';
+      await client.mutate(_create);
+      expect(
+        [for (final request in sent) request.headers['x-app-language']],
+        ['ar', 'en'],
+      );
+    });
+
+    test('is the language of the messages the app writes itself', () async {
+      final refused = clientAnswering(
+        (_) => http.Response('<html></html>', 502),
+        readLanguage: () => 'en',
+      );
+      await expectLater(
+        refused.query(_me),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            friendlyHttpMessage(502, language: 'en'),
+          ),
+        ),
+      );
+      final offline = clientAnswering(
+        (_) => throw http.ClientException('down'),
+        readLanguage: () => 'en',
+      );
+      await expectLater(
+        offline.query(_me),
+        throwsA(
+          isA<ApiNetworkException>().having(
+            (e) => e.message,
+            'message',
+            startsWith("We can't reach the server"),
+          ),
+        ),
+      );
+    });
+  });
 
   group('queries', () {
     test('are a GET with the input as JSON in the query string', () async {

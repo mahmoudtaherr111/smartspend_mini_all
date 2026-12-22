@@ -16,6 +16,7 @@ import '../infrastructure/remote_config.dart';
 import '../seasons/seasons_api.dart';
 import '../stats/stats_providers.dart';
 import '../wallets/wallet_providers.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_api.dart';
 import 'ledger_models.dart';
@@ -510,16 +511,11 @@ Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
 
   final normalizedQ = normalizeArabic(query);
   final matches = unique.where((entry) {
-    final cat = normalizeArabic(entry.category);
-    final sub = entry.subCategory != null
-        ? normalizeArabic(entry.subCategory!)
-        : '';
     final desc = entry.description != null
         ? normalizeArabic(entry.description!)
         : '';
     final raw = entry.rawText != null ? normalizeArabic(entry.rawText!) : '';
-    return cat.contains(normalizedQ) ||
-        sub.contains(normalizedQ) ||
+    return filingMatches(entry.category, entry.subCategory, query) ||
         desc.contains(normalizedQ) ||
         raw.contains(normalizedQ);
   }).toList();

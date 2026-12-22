@@ -2,7 +2,8 @@ import { HonoRequest } from "hono";
 import { db } from "./queries/connection";
 import { localUsers, users } from "../db/schema";
 import { eq } from "drizzle-orm";
-import { getClientIp } from "./lib/get-client-ip";
+import { APP_LANGUAGE_HEADER, appLanguageOf, type AppLanguage } from "../contracts/app-language";
+import { getClientIp, getIncomingHeader } from "./lib/get-client-ip";
 import {
   validateActiveSessionToken,
   getCachedResolvedSession,
@@ -28,6 +29,11 @@ export type Context = {
   req: HonoRequest | Request;
   /** Client IP (from proxy headers when present) — used for public endpoint rate limits */
   ip: string;
+  /**
+   * The app's language (decision 0088), when the request named one. Missing on older builds, the console and calls made
+   * inside the server, which read Arabic.
+   */
+  language?: AppLanguage;
   resHeaders?: Headers;
   /**
    * Set on a staff mutation (api/middleware.ts): `logAdminAction` marks it written, and the middleware records the
@@ -224,5 +230,6 @@ export async function createContext(
     }
   }
 
-  return { user, req, ip: getClientIp(req, directIp), resHeaders };
+  const language = getIncomingHeader(req, APP_LANGUAGE_HEADER);
+  return { user, req, ip: getClientIp(req, directIp), ...(language ? { language: appLanguageOf(language) } : {}), resHeaders };
 }

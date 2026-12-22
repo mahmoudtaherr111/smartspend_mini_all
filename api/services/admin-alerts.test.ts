@@ -4,6 +4,8 @@ const state = new Map<string, string>();
 vi.mock("../lib/redis-client", () => ({
   stateGet: async (key: string) => state.get(key) ?? null,
   stateSet: async (key: string, _ttl: number, value: string) => { state.set(key, value); },
+  stateClaim: async (key: string) => !state.has(key) && Boolean(state.set(key, "1")),
+  stateDel: async (key: string) => { state.delete(key); },
 }));
 vi.mock("../queries/connection", () => ({ getDb: () => ({}), db: {}, mysqlPool: {} }));
 const jobs = { recorded: true, jobs: [] as Array<Record<string, unknown>> };

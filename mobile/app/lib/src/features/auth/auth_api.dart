@@ -235,7 +235,7 @@ final class AuthApi {
     await _client.mutate(Procedures.localAuth.logout);
   }
 
-  static SignedInAnswer _signedIn(Object? data, AccountKind kind) {
+  SignedInAnswer _signedIn(Object? data, AccountKind kind) {
     if (data
         case {
           'token': final String token,
@@ -251,10 +251,10 @@ final class AuthApi {
     );
   }
 
-  static ApiException _malformed(ApiProcedure procedure) => ApiException(
+  ApiException _malformed(ApiProcedure procedure) => ApiException(
     code: 'MALFORMED_RESPONSE',
     httpStatus: 200,
-    message: friendlyHttpMessage(500),
+    message: friendlyHttpMessage(500, language: _client.language),
     path: procedure.path,
   );
 }

@@ -5,6 +5,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../config/app_config.dart';
 import '../features/auth/session_controller.dart';
+import 'preferences.dart';
 import 'session_store.dart';
 
 /// This build's configuration. `bootstrap()` provides it; tests override it.
@@ -21,8 +22,8 @@ final httpClientProvider = Provider<http.Client>((ref) {
   return client;
 });
 
-/// The one API client of the app. It reads the session token on every call, so signing in or out needs no new
-/// client. When the server refuses the token a call carried, the session ends and the router shows sign-in.
+/// The one API client of the app. It reads the session token and the language on every call, so signing in or
+/// changing the language needs no new client. When the server refuses the token a call carried, the session ends and the router shows sign-in.
 final trpcClientProvider = Provider<TrpcClient>((ref) {
   final config = ref.watch(appConfigProvider);
   final sessions = ref.watch(sessionStoreProvider);
@@ -30,6 +31,7 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     baseUri: config.apiBaseUri,
     httpClient: ref.watch(httpClientProvider),
     readSessionToken: sessions.readToken,
+    readLanguage: () => ref.read(languageProvider).code,
     userAgent: config.userAgent,
     onSessionRejected: (_) => ref.read(sessionProvider.notifier).expire(),
   );

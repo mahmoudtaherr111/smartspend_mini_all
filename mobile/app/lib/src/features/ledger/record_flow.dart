@@ -10,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -47,7 +48,8 @@ void announceSaved(
   // moneyText: «•••• ج.م» while amounts are hidden.
   String savedItem(ParsedItem item) {
     final label =
-        item.purposeLabels?.label(arabic: arabic) ?? item.categoryLabel;
+        item.purposeLabels?.label(arabic: arabic) ??
+        item.categoryLabel(arabic: arabic);
     return '${moneyText(context, item.amount)} · ${inlineName(label)}';
   }
 
@@ -708,9 +710,8 @@ class _ReviewRow extends StatelessWidget {
       _ => l10n.reviewDirectionUnknown,
     };
     final date = reviewDay(item);
-    final purpose = item.purposeLabels?.label(
-      arabic: Localizations.localeOf(context).languageCode == 'ar',
-    );
+    final categoryLabel = item.categoryLabel(arabic: context.readsArabic);
+    final purpose = item.purposeLabels?.label(arabic: context.readsArabic);
     final arabicPurpose = item.purposeLabels?.label(arabic: true);
     final personName = item.personName?.trim();
     final needsPerson =
@@ -734,8 +735,8 @@ class _ReviewRow extends StatelessWidget {
                 iconColor: categoryColor(context, item.category),
                 title: item.description?.trim().isNotEmpty == true
                     ? item.description!
-                    : purpose ?? item.categoryLabel,
-                subtitle: purpose ?? item.categoryLabel,
+                    : purpose ?? categoryLabel,
+                subtitle: purpose ?? categoryLabel,
                 amount: item.amount,
                 kind: itemKind(item),
                 onTap: onTap,
@@ -756,8 +757,8 @@ class _ReviewRow extends StatelessWidget {
           ),
           child: Text(
             [
-              if (purpose != null && arabicPurpose != item.categoryLabel)
-                l10n.reviewFilesAs(item.categoryLabel),
+              if (purpose != null && arabicPurpose != item.categoryLabel())
+                l10n.reviewFilesAs(categoryLabel),
               [
                 direction,
                 ?personLabel,
@@ -975,7 +976,7 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
                 children: [
                   for (final option in options)
                     ChoiceChip(
-                      label: Text(option.name),
+                      label: Text(context.categoryText(option.name)),
                       selected: option.id == purpose?.id,
                       onSelected: (_) => setState(() {
                         _purpose = option;
@@ -996,7 +997,9 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
                   children: [
                     for (final option in purpose.subs)
                       ChoiceChip(
-                        label: Text(option.name),
+                        label: Text(
+                          context.subCategoryText(purpose.name, option.name),
+                        ),
                         selected: option.id == sub?.id,
                         onSelected: (_) => setState(() {
                           _purpose = purpose;

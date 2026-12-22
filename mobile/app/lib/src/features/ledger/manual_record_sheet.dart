@@ -8,6 +8,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../wallets/wallet_providers.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -264,7 +265,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
               for (final sub in subs)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(sub),
+                  title: Text(sheetContext.subCategoryText(_category, sub)),
                   trailing: sub == _subCategory
                       ? Icon(Icons.check_rounded, color: colors.accent)
                       : null,
@@ -594,7 +595,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
                           size: 18,
                           color: categoryColor(context, _category),
                         ),
-                        label: Text(_category),
+                        label: Text(context.categoryText(_category)),
                         onPressed: _pickCategory,
                         backgroundColor: colors.surface,
                         side: BorderSide(color: colors.border),
@@ -606,7 +607,12 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
                             Icons.subdirectory_arrow_left_rounded,
                             size: 16,
                           ),
-                          label: Text(_subCategory ?? subcategories.first),
+                          label: Text(
+                            context.subCategoryText(
+                              _category,
+                              _subCategory ?? subcategories.first,
+                            ),
+                          ),
                           onPressed: _pickSubCategory,
                           backgroundColor: colors.surface,
                           side: BorderSide(color: colors.border),
@@ -1126,8 +1132,10 @@ class _CategoryPickerSheetState extends ConsumerState<_CategoryPickerSheet> {
     final filtered = widget.categories
         .where(
           (cat) =>
-              cat.name.contains(_filter) ||
-              cat.subcategories.any((sub) => sub.contains(_filter)),
+              filingMatches(cat.name, null, _filter) ||
+              cat.subcategories.any(
+                (sub) => filingMatches(cat.name, sub, _filter),
+              ),
         )
         .toList();
 
@@ -1183,7 +1191,7 @@ class _CategoryPickerSheetState extends ConsumerState<_CategoryPickerSheet> {
                 return ListTile(
                   leading: CategoryTile(category: cat.name, size: 38),
                   title: Text(
-                    cat.name,
+                    context.categoryText(cat.name),
                     style: (isSelected
                         ? Theme.of(context).textTheme.titleMedium
                         : Theme.of(context).textTheme.bodyLarge)!,

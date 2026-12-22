@@ -1,14 +1,16 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import { Context } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
+import { noteAppLanguage } from "./lib/app-language-choice";
 import { noteAppSeen } from "./lib/client-platform";
 import { getIncomingHeader } from "./lib/get-client-ip";
+import { translateMessage, translateText } from "./lib/messages/translate";
 import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
 import { isPlanFeatureEnabled, type PlanFeature } from "../contracts/plan-features";
 
 const t = initTRPC.context<Context>().create({
-  errorFormatter({ shape, error }) {
+  errorFormatter({ shape, error, ctx }) {
     const isProduction = process.env.NODE_ENV === "production";
     const retryAfterSeconds =
       error.cause && typeof (error.cause as any).retryAfterSeconds === "number"
@@ -22,15 +24,24 @@ const t = initTRPC.context<Context>().create({
         retryAfterSeconds,
         stack: isProduction ? undefined : shape.data.stack,
       },
-      message:
+      // Written in Arabic where it happens, read in the app's language (decision 0088).
+      message: translateText(
         isProduction && shape.data.code === "INTERNAL_SERVER_ERROR"
           ? "حصلت مشكلة عندنا. جرّب تاني."
           : shape.message,
+        ctx?.language ?? "ar",
+      ),
     };
   },
 });
 
 export const router = t.router;
+
+/** Every procedure's base: an answer's own `message` reaches the app in its language, like an error's (decision 0088). */
+const procedure = t.procedure.use(async ({ ctx, next }) => {
+  const result = await next();
+  return result.ok && ctx.language === "en" ? { ...result, data: translateMessage(result.data, ctx.language) } : result;
+});
 
 /** All anonymous tRPC traffic — generous per-IP cap (SEO, ads list, etc.). */
 // Mobile carriers put many customers behind one address, so a per-IP cap only stops a flood; accounts have their own
@@ -44,13 +55,13 @@ const userRateLimiter = createRateLimiter(300, 60_000);
 /** AI requests per user per minute; also guards the chat's streamed route (api/services/agent/channels/chat-stream.ts). */
 export const aiRateLimiter = createRateLimiter(100, 60_000);
 
-export const publicProcedure = t.procedure.use(async ({ ctx, next }) => {
+export const publicProcedure = procedure.use(async ({ ctx, next }) => {
   await publicIpLimiter.hit(`pub:${ctx.ip}`, "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.");
   return next();
 });
 
 /** Use for register / login / OAuth token exchange — anti brute-force per IP. */
-export const strictPublicProcedure = t.procedure.use(async ({ ctx, next }) => {
+export const strictPublicProcedure = procedure.use(async ({ ctx, next }) => {
   await strictPublicIpLimiter.hit(
     `strict:${ctx.ip}`,
     "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني."
@@ -59,7 +70,7 @@ export const strictPublicProcedure = t.procedure.use(async ({ ctx, next }) => {
 });
 
 // Authed: any logged in user
-export const authedProcedure = t.procedure.use(async ({ ctx, next }) => {
+export const authedProcedure = procedure.use(async ({ ctx, next }) => {
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "يجب تسجيل الدخول أولاً" });
   }
@@ -72,6 +83,7 @@ export const authedProcedure = t.procedure.use(async ({ ctx, next }) => {
   // Only a request that was allowed and answered counts as using the app.
   // Calls made inside the server (voice tools, jobs) have no request.
   if (result.ok && ctx.req) noteAppSeen(ctx.user, getIncomingHeader(ctx.req, "user-agent"));
+  if (result.ok && ctx.language) noteAppLanguage(ctx.user, ctx.language);
   return result;
 });
 

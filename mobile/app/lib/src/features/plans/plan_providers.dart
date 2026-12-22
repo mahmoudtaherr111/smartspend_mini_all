@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import 'plan_models.dart';
 
 /// The user's active plan, subscription, and feature gates: `pro.myPlan`.
 final userPlanProvider = FutureProvider<UserPlanInfo>((ref) async {
+  // The server writes these in the interface language, so a change of language asks again.
+  ref.watch(languageProvider);
   final client = ref.watch(trpcClientProvider);
   try {
     final data = await client.query(Procedures.pro.myPlan);
@@ -27,6 +30,7 @@ final isProUserProvider = Provider<bool>((ref) {
 final planCatalogProvider = FutureProvider<Map<String, List<PlanCatalogItem>>>((
   ref,
 ) async {
+  ref.watch(languageProvider);
   final client = ref.watch(trpcClientProvider);
   try {
     final data = await client.query(Procedures.pro.planCatalog);

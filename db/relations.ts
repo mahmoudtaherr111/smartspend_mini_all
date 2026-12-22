@@ -48,6 +48,7 @@ import {
   voiceCalls,
   voiceCallIncidents,
   voiceUserOverrides,
+  voiceLineWaiters,
   userBudgets,
   installmentPlans,
   scheduledCashflows,
@@ -379,6 +380,11 @@ export const voiceCallsRelations = relations(voiceCalls, ({ one, many }) => ({
   localUser: one(localUsers, { fields: [voiceCalls.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [voiceCalls.userId], references: [users.id] }),
   incidents: many(voiceCallIncidents),
+}));
+
+export const voiceLineWaitersRelations = relations(voiceLineWaiters, ({ one }) => ({
+  localUser: one(localUsers, { fields: [voiceLineWaiters.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [voiceLineWaiters.userId], references: [users.id] }),
 }));
 
 export const voiceUserOverridesRelations = relations(voiceUserOverrides, ({ one }) => ({

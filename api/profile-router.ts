@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { translateNotice } from "./lib/messages/translate";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -721,6 +722,9 @@ export const profileRouter = router({
 
   // ─── Get In-App Notifications (The Bell) ───
   getInAppNotifications: authedProcedure.query(async ({ ctx }) => {
+    // Stored in the words they were written in; the app reads them in its own language (decision 0088).
+    const inLanguage = <T extends { title: string; body: string }>(rows: T[]) =>
+      rows.map((row) => translateNotice(row, ctx.language ?? "ar"));
     const ownerScope = and(
       eq(inAppNotifications.userId, ctx.user.id as number),
       eq(inAppNotifications.userType, ctx.user.type),
@@ -731,12 +735,12 @@ export const profileRouter = router({
     );
 
     if (ctx.user.role !== "admin") {
-      return await db
+      return inLanguage(await db
         .select()
         .from(inAppNotifications)
         .where(and(ownerScope, nonAdminFilter))
         .orderBy(desc(inAppNotifications.createdAt))
-        .limit(50);
+        .limit(50));
     }
 
     // Admins see both their own user notifications and admin alerts, without a burst of
@@ -756,7 +760,7 @@ export const profileRouter = router({
         .limit(30),
     ]);
 
-    return [...personal, ...adminAlerts].sort((a, b) => {
+    return [...inLanguage(personal), ...adminAlerts].sort((a, b) => {
       const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return timeB - timeA;

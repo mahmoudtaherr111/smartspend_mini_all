@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { translateLabel, translateText } from "./lib/messages/translate";
+import { monthlySummaryPeriod, REPORT_IN_ENGLISH, reportSystemPrompt } from "./services/report-language";
 import {
   router,
   authedProcedure,
@@ -19,7 +21,7 @@ import {
 } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
-import { eq, sql, desc, count, and, gte, lt, sum } from "drizzle-orm";
+import { eq, sql, desc, count, and, gte, inArray, lt, sum } from "drizzle-orm";
 import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
@@ -948,6 +950,8 @@ export const aiRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // The report is written, and kept, in the app's language (decision 0088): each language has its own row.
+      const language = ctx.language ?? "ar";
       // Check if we already have a cached summary for this specific month (Fast Fallback & Token Conservation)
       const existingSummary = await db
         .select()
@@ -956,7 +960,7 @@ export const aiRouter = router({
           and(
             eq(aiSummaries.userId, ctx.user.id),
             eq(aiSummaries.userType, ctx.user.type),
-            eq(aiSummaries.period, "monthly"),
+            eq(aiSummaries.period, monthlySummaryPeriod(language)),
             eq(aiSummaries.periodValue, input.month),
           ),
         )
@@ -986,7 +990,8 @@ export const aiRouter = router({
           and(
             eq(aiSummaries.userId, ctx.user.id),
             eq(aiSummaries.userType, ctx.user.type),
-            eq(aiSummaries.period, "monthly"),
+            // A report in either language is one paid report.
+            inArray(aiSummaries.period, [monthlySummaryPeriod("ar"), monthlySummaryPeriod("en")]),
           ),
         )
         .orderBy(desc(aiSummaries.createdAt))
@@ -1055,8 +1060,10 @@ export const aiRouter = router({
       if (userExpenses.length === 0) {
         return {
           insights: JSON.stringify({
-            response_text:
+            response_text: translateText(
               "مفيش مصاريف مسجلة الشهر ده لسه. ابدأ سجل وهنحللك كل حاجة! 💰",
+              language,
+            ),
             alerts: [],
             personality_flag: "new_user",
             data_table: null,
@@ -1201,16 +1208,12 @@ export const aiRouter = router({
       // ── 4. Smart Alerts (Backend) ──
       const alerts: string[] = [];
       if (topCategory && topCategoryPercent > 60) {
-        alerts.push(
-          `⚠️ ${topCategory[0]} واخد ${topCategoryPercent}% من مصاريفك الشهر ده: بند واحد شايل أغلب الصرف`,
-        );
+        alerts.push(translateText(`⚠️ ${topCategory[0]} واخد ${topCategoryPercent}% من مصاريفك الشهر ده: بند واحد شايل أغلب الصرف`, language));
       }
       if (monthlyChange > 20 && prevTotal > 0)
-        alerts.push(`📈 مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات`);
+        alerts.push(translateText(`📈 مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات`, language));
       if (monthlyChange < -15 && prevTotal > 0)
-        alerts.push(
-          `✅ أحسنت! مصاريفك قلت ${Math.abs(monthlyChange)}% عن الشهر اللي فات`,
-        );
+        alerts.push(translateText(`✅ أحسنت! مصاريفك قلت ${Math.abs(monthlyChange)}% عن الشهر اللي فات`, language));
 
       const comparisonIncome =
         totalIncome > 0
@@ -1226,9 +1229,9 @@ export const aiRouter = router({
           : null;
 
       if (incomeRatio && incomeRatio > 90)
-        alerts.push(`🚨 صرفت ${incomeRatio}% من دخلك - خطر على الميزانية!`);
+        alerts.push(translateText(`🚨 صرفت ${incomeRatio}% من دخلك - خطر على الميزانية!`, language));
       if (incomeRatio && incomeRatio < 50 && totalExpense > 0)
-        alerts.push(`💰 مذهل! أنت بتوفر أكتر من نص دخلك.`);
+        alerts.push(translateText(`💰 مذهل! أنت بتوفر أكتر من نص دخلك.`, language));
 
       // ── 4.5. Perfect AI Mimicry & Memory (Recurring, Pattern, Forecast) ──
       // Recurring Detection (Bills & Subscriptions)
@@ -1600,7 +1603,7 @@ ${personalizedSummaryForAI}
   "alerts": ["تنبيه 1", "تنبيه 2"],
   "personality_flag": "${personality}",
   "data_table": []
-}`;
+}${language === "en" ? REPORT_IN_ENGLISH : ""}`;
 
             const estimatedInputTokens = estimateTokensFromText(prompt);
             await assertAiBudget(
@@ -1617,7 +1620,7 @@ ${personalizedSummaryForAI}
             let reportSlug = "gemini";
             if (adminReportRoutes.length) {
               const answer = await executeLlmChain(adminReportRoutes, {
-                systemPrompt: aiSystemPrompt,
+                systemPrompt: reportSystemPrompt(aiSystemPrompt, language),
                 userPrompt: prompt,
                 maxOutputTokens: capRequestOutputTokens(
                   ctx.user.plan,
@@ -1637,7 +1640,7 @@ ${personalizedSummaryForAI}
               const res = await callNvidiaAPI(
                 nvidiaApiKey || reportApiKey,
                 modelName,
-                aiSystemPrompt,
+                reportSystemPrompt(aiSystemPrompt, language),
                 prompt,
                 capRequestOutputTokens(
                   ctx.user.plan,
@@ -1653,7 +1656,7 @@ ${personalizedSummaryForAI}
               const res = await callFireworksAPI(
                 fireworksApiKey || reportApiKey,
                 modelName,
-                aiSystemPrompt,
+                reportSystemPrompt(aiSystemPrompt, language),
                 prompt,
                 capRequestOutputTokens(
                   ctx.user.plan,
@@ -1669,7 +1672,7 @@ ${personalizedSummaryForAI}
               const res = await callGroqAPI(
                 groqApiKey || reportApiKey,
                 modelName,
-                aiSystemPrompt,
+                reportSystemPrompt(aiSystemPrompt, language),
                 prompt,
                 capRequestOutputTokens(
                   ctx.user.plan,
@@ -1776,35 +1779,32 @@ ${personalizedSummaryForAI}
         const fallbackDailyAvg = semanticNumber("daily_average_expense") ?? dailyAvg;
         const fallbackTotalExpense = semanticNumber("total_expense") ?? totalExpense;
 
-        if (!aiModel && basicReportReason === "tokens") {
-          text +=
-            "💡 (ملاحظة: ده التحليل الأساسي، لأن رصيد الذكاء الاصطناعي بتاعك للشهر ده خلص. تقدر ترقّي باقتك لو عايز حدود أعلى.)\n\n";
-        } else {
-          text +=
-            "💡 (ملاحظة: الذكاء الاصطناعي مش متاح دلوقتي، فده التحليل الأساسي من أرقامك. جرّب تاني بعد شوية.)\n\n";
-        }
+        const basicNote =
+          !aiModel && basicReportReason === "tokens"
+            ? translateText("💡 (ملاحظة: ده التحليل الأساسي، لأن رصيد الذكاء الاصطناعي بتاعك للشهر ده خلص. تقدر ترقّي باقتك لو عايز حدود أعلى.)", language)
+            : translateText("💡 (ملاحظة: الذكاء الاصطناعي مش متاح دلوقتي، فده التحليل الأساسي من أرقامك. جرّب تاني بعد شوية.)", language);
+        text += `${basicNote}\n\n`;
 
         if (topCategoryPercent > 50) {
-          text += `عندك اعتماد عالي جداً على بند "${topCategory![0]}" (${topCategoryPercent}% من صرفك). أي زيادة بسيطة في البند ده ممكن تضغط ميزانيتك بشكل واضح.\n\n`;
+          text += `${translateText(`عندك اعتماد عالي جداً على بند "${topCategory![0]}" (${topCategoryPercent}% من صرفك). أي زيادة بسيطة في البند ده ممكن تضغط ميزانيتك بشكل واضح.`, language)}\n\n`;
         }
         if (monthlyChange > 0 && prevTotal > 0) {
-          text += `مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات. `;
+          text += translateText(`مصاريفك زادت ${monthlyChange}% عن الشهر اللي فات.`, language);
           const biggestIncrease = catChanges.find(
             (c) => c.changePercent > 20 && c.prev > 0,
           );
           if (biggestIncrease)
-            text += `أكبر زيادة كانت في "${biggestIncrease.cat}" (${biggestIncrease.changePercent}%).`;
+            text += ` ${translateText(`أكبر زيادة كانت في "${biggestIncrease.cat}" (${biggestIncrease.changePercent}%).`, language)}`;
           text += "\n\n";
         } else if (monthlyChange < 0 && prevTotal > 0) {
-          text += `أحسنت! وفرت ${Math.abs(monthlyChange)}% عن الشهر اللي فات. كمل على كده! 💪\n\n`;
+          text += `${translateText(`أحسنت! وفرت ${Math.abs(monthlyChange)}% عن الشهر اللي فات. كمل على كده! 💪`, language)}\n\n`;
         }
         if (incomeRatio && incomeRatio > 80) {
-          text += `⚠️ صرفت ${incomeRatio}% من دخلك. لازم تسيب هامش أمان 20% على الأقل.\n\n`;
+          text += `${translateText(`⚠️ صرفت ${incomeRatio}% من دخلك. لازم تسيب هامش أمان 20% على الأقل.`, language)}\n\n`;
         }
-        text += `متوسط صرفك اليومي ${fallbackDailyAvg} ج.م (${fallbackTotalExpense} ج.م إجمالي الشهر).`;
+        text += translateText(`متوسط صرفك اليومي ${fallbackDailyAvg} ج.م (${fallbackTotalExpense} ج.م إجمالي الشهر).`, language);
         if (personality === "impulsive")
-          text +=
-            "\n\nلاحظ إن نسبة كبيرة من صرفك على حاجات مرنة (ترفيه/تسوق). حاول تحط ليها حد شهري.";
+          text += `\n\n${translateText("لاحظ إن نسبة كبيرة من صرفك على حاجات مرنة (ترفيه/تسوق). حاول تحط ليها حد شهري.", language)}`;
 
         responseJson = {
           response_text: text,
@@ -1820,7 +1820,7 @@ ${personalizedSummaryForAI}
             percent: Math.round((amt / totalExpense) * 100),
             change: prevByCategory[cat]
               ? `${Math.round(((amt - prevByCategory[cat]) / prevByCategory[cat]) * 100)}%`
-              : "جديد",
+              : translateText("جديد", language),
           })),
         };
       }
@@ -1857,16 +1857,20 @@ ${personalizedSummaryForAI}
           // BUG-02: Enforce accuracy. Do NOT show model-written report with unsupported numbers as is.
           const fallbackDailyAvg = semanticNumber("daily_average_expense") ?? dailyAvg;
           const fallbackTotalExpense = semanticNumber("total_expense") ?? totalExpense;
-          let safeText = "💡 (ملاحظة: تم استخدام الأرقام المؤكدة فقط لحماية دقة التقرير المالي)\n\n";
-          safeText += `إجمالي المصاريف المؤكدة لشهر ${input.month}: ${fallbackTotalExpense} ج.م بمتوسط يومي ${fallbackDailyAvg} ج.م.\n\n`;
+          const safe = [
+            translateText("💡 (ملاحظة: تم استخدام الأرقام المؤكدة فقط لحماية دقة التقرير المالي)", language),
+            translateText(`إجمالي المصاريف المؤكدة لشهر ${input.month}: ${fallbackTotalExpense} ج.م بمتوسط يومي ${fallbackDailyAvg} ج.م.`, language),
+          ];
           if (topCategory) {
-            safeText += `أعلى بند إنفاق: ${topCategory[0]} بنسبة ${topCategoryPercent}% (${topCategory[1]} ج.م).\n\n`;
+            safe.push(translateText(`أعلى بند إنفاق: ${topCategory[0]} بنسبة ${topCategoryPercent}% (${topCategory[1]} ج.م).`, language));
           }
-          if (monthlyChange !== 0 && prevTotal > 0) {
-            safeText += `مقارنة بالشهر السابق: المصاريف ${monthlyChange > 0 ? "زادت" : "قلت"} بنسبة ${Math.abs(monthlyChange)}%.\n\n`;
+          if (monthlyChange > 0 && prevTotal > 0) {
+            safe.push(translateText(`مقارنة بالشهر السابق: المصاريف زادت بنسبة ${monthlyChange}%.`, language));
+          } else if (monthlyChange < 0 && prevTotal > 0) {
+            safe.push(translateText(`مقارنة بالشهر السابق: المصاريف قلت بنسبة ${Math.abs(monthlyChange)}%.`, language));
           }
-          safeText += "التوصية: تم إخفاء الأرقام غير المؤكدة حفاظاً على دقة تحليلاتك المالية. راجع تفاصيل العمليات من تبويب الإحصائيات.";
-          responseJson.response_text = safeText;
+          safe.push(translateText("التوصية: تم إخفاء الأرقام غير المؤكدة حفاظاً على دقة تحليلاتك المالية. راجع تفاصيل العمليات من تبويب الإحصائيات.", language));
+          responseJson.response_text = safe.join("\n\n");
           responseJson.hallucination_blocked = true;
         }
         responseJson.semantic_facts = {
@@ -1965,7 +1969,7 @@ ${personalizedSummaryForAI}
           .values({
             userId: ctx.user.id,
             userType: ctx.user.type,
-            period: "monthly",
+            period: monthlySummaryPeriod(language),
             periodValue: input.month,
             model: modelName,
             content: insightsStr,
@@ -2005,6 +2009,7 @@ ${personalizedSummaryForAI}
         salaryDay,
       };
 
+      const language = ctx.language ?? "ar";
       const [month1, month2] = await Promise.all([
         getFinanceSummary(financeCtx, { period: "current_month", month: input.month1 }),
         getFinanceSummary(financeCtx, { period: "current_month", month: input.month2 }),
@@ -2014,7 +2019,7 @@ ${personalizedSummaryForAI}
       const formatMoney = (value: number) => `${roundMoney(value).toLocaleString("en-US")} جنيه`;
       const formatPercent = (value: number | null) =>
         value === null || !Number.isFinite(value)
-          ? "غير محسوبة"
+          ? translateText("غير محسوبة", language)
           : `${roundMoney(value)}%`;
       const periodDateLabel = (value: Date | string | number) => {
         // The business day the boundary falls on (golden rule 6), not the UTC date before Cairo's midnight.
@@ -2037,17 +2042,17 @@ ${personalizedSummaryForAI}
           : (expenseDifference / month2.totalExpense) * 100;
       const direction =
         expenseDifference > 0
-          ? "أعلى"
+          ? translateText("أعلى", language)
           : expenseDifference < 0
-            ? "أقل"
-            : "نفس المستوى";
+            ? translateText("أقل", language)
+            : translateText("نفس المستوى", language);
 
       const comparison = [
-        `مقارنة ${input.month1} مع ${input.month2}:`,
-        `- المصروفات: ${formatMoney(month1.totalExpense)} مقابل ${formatMoney(month2.totalExpense)}. شهر ${input.month1} ${direction} بفارق ${formatMoney(Math.abs(expenseDifference))} (${formatPercent(expenseChangePercent)}).`,
-        `- الدخل: ${formatMoney(month1.totalIncome)} مقابل ${formatMoney(month2.totalIncome)}. الفرق ${formatMoney(incomeDifference)}.`,
-        `- الصافي: ${formatMoney(month1.netFlow)} مقابل ${formatMoney(month2.netFlow)}. الفرق ${formatMoney(netFlowDifference)}.`,
-        `- عدد العمليات: ${month1.transactionCount} مقابل ${month2.transactionCount}.`,
+        translateText(`مقارنة ${input.month1} مع ${input.month2}:`, language),
+        translateText(`- المصروفات: ${formatMoney(month1.totalExpense)} مقابل ${formatMoney(month2.totalExpense)}. شهر ${input.month1} ${direction} بفارق ${formatMoney(Math.abs(expenseDifference))} (${formatPercent(expenseChangePercent)}).`, language),
+        translateText(`- الدخل: ${formatMoney(month1.totalIncome)} مقابل ${formatMoney(month2.totalIncome)}. الفرق ${formatMoney(incomeDifference)}.`, language),
+        translateText(`- الصافي: ${formatMoney(month1.netFlow)} مقابل ${formatMoney(month2.netFlow)}. الفرق ${formatMoney(netFlowDifference)}.`, language),
+        translateText(`- عدد العمليات: ${month1.transactionCount} مقابل ${month2.transactionCount}.`, language),
       ].join("\n");
 
       const numericAccuracy = validateNumbersAgainstFacts(comparison, {
@@ -2183,6 +2188,7 @@ ${personalizedSummaryForAI}
       const startDate = `${year}-01-01`;
       const endDate = `${year}-12-31`;
 
+      const language = ctx.language ?? "ar";
       const [summary, monthlyChart, categoryBreakdown] = await Promise.all([
         getFinanceSummary(financeCtx, { period: "custom", startDate, endDate }),
         getChartData(financeCtx, {
@@ -2217,27 +2223,27 @@ ${personalizedSummaryForAI}
       const activeMonths = monthlyPoints.filter((point) => Number(point.value) > 0).length;
       const topCategory = categoryBreakdown.items[0];
       const monthlyLine = monthlyPoints
-        .map((point) => `${monthName(point.label)}: ${roundMoney(Number(point.value) || 0)}`)
+        .map((point) => `${translateLabel(monthName(point.label), language)}: ${roundMoney(Number(point.value) || 0)}`)
         .join(" | ");
       const categoryLine =
         categoryBreakdown.items.length > 0
           ? categoryBreakdown.items
-              .map((item) => `${item.name}: ${roundMoney(item.amount)} (${item.percent}%)`)
+              .map((item) => `${translateLabel(item.name, language)}: ${roundMoney(item.amount)} (${item.percent}%)`)
               .join(" | ")
-          : "مفيش فئات مصروفات متسجلة";
+          : translateText("مفيش فئات مصروفات متسجلة", language);
 
       const insights = [
-        `ملخص سنة ${year}:`,
-        `- صرفت ${formatMoney(summary.totalExpense)} في ${summary.expenseCount} عملية.`,
-        `- دخلك ${formatMoney(summary.totalIncome)}، والصافي ${formatMoney(summary.netFlow)}.`,
-        `- في المتوسط صرفت ${formatMoney(summary.dailyAverageExpense)} في اليوم.`,
-        `- أكتر شهر صرفت فيه: ${monthName(peakMonth.label)}، ${formatMoney(Number(peakMonth.value) || 0)}.`,
-        `- صرفت في ${activeMonths} شهور من 12.`,
+        translateText(`ملخص سنة ${year}:`, language),
+        translateText(`- صرفت ${formatMoney(summary.totalExpense)} في ${summary.expenseCount} عملية.`, language),
+        translateText(`- دخلك ${formatMoney(summary.totalIncome)}، والصافي ${formatMoney(summary.netFlow)}.`, language),
+        translateText(`- في المتوسط صرفت ${formatMoney(summary.dailyAverageExpense)} في اليوم.`, language),
+        translateText(`- أكتر شهر صرفت فيه: ${monthName(peakMonth.label)}، ${formatMoney(Number(peakMonth.value) || 0)}.`, language),
+        translateText(`- صرفت في ${activeMonths} شهور من 12.`, language),
         topCategory
-          ? `- أكتر فئة: ${topCategory.name}، ${formatMoney(topCategory.amount)} (${topCategory.percent}%).`
-          : "- لسه مفيش فئات كفاية نعرف منها أكتر فئة.",
-        `- الصرف كل شهر: ${monthlyLine || "مفيش أرقام للشهور لسه"}.`,
-        `- أكتر الفئات: ${categoryLine}.`,
+          ? translateText(`- أكتر فئة: ${topCategory.name}، ${formatMoney(topCategory.amount)} (${topCategory.percent}%).`, language)
+          : translateText("- لسه مفيش فئات كفاية نعرف منها أكتر فئة.", language),
+        translateText(`- الصرف كل شهر: ${monthlyLine || translateText("مفيش أرقام للشهور لسه", language)}.`, language),
+        translateText(`- أكتر الفئات: ${categoryLine}.`, language),
       ].join("\n");
 
       const numericAccuracy = validateNumbersAgainstFacts(insights, {
@@ -2350,7 +2356,7 @@ ${personalizedSummaryForAI}
           and(
             eq(aiSummaries.userId, ctx.user.id),
             eq(aiSummaries.userType, ctx.user.type),
-            eq(aiSummaries.period, "monthly"),
+            eq(aiSummaries.period, monthlySummaryPeriod(ctx.language ?? "ar")),
             eq(aiSummaries.periodValue, input.month),
           ),
         )

@@ -26,7 +26,7 @@ final class StatsRepository {
       throw ApiException(
         code: 'MALFORMED_RESPONSE',
         httpStatus: 200,
-        message: friendlyHttpMessage(500),
+        message: friendlyHttpMessage(500, language: _client.language),
         path: Procedures.expense.getMonthlyStats.path,
       );
     }

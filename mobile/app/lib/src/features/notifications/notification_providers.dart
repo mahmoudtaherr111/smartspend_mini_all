@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/cairo_time.dart';
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
 
 final class InAppNotificationItem {
@@ -85,6 +86,8 @@ final notificationsRepositoryProvider = Provider<NotificationsRepository>((
 
 final inAppNotificationsProvider =
     FutureProvider.autoDispose<List<InAppNotificationItem>>((ref) async {
+      // The server writes these in the interface language, so a change of language asks again.
+      ref.watch(languageProvider);
       return ref.watch(notificationsRepositoryProvider).list();
     });
 

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_call_audio/smartspend_call_audio.dart';
 
+import '../../../core/preferences.dart';
 import '../../../core/providers.dart';
 import '../../auth/session_controller.dart';
 import '../../ledger/offline/outbox.dart';
@@ -133,6 +134,7 @@ class VoiceCallController extends Notifier<VoiceCallState>
     _connection = VoiceConnection(
       uri: uri,
       client: _clientName(),
+      language: ref.read(languageProvider).code,
       socketFactory: ref.read(voiceSocketFactoryProvider),
       events: VoiceConnectionEvents(
         onReady: _onReady,

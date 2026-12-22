@@ -110,6 +110,7 @@ flowchart LR
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
+    tbl_voice_line_waiters[("voice_line_waiters")]
     tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
     tbl_whatsapp_contacts[("whatsapp_contacts")]
@@ -200,6 +201,7 @@ flowchart LR
   mod_accounts ==> tbl_users
   mod_accounts ==> tbl_voice_call_incidents
   mod_accounts ==> tbl_voice_calls
+  mod_accounts ==> tbl_voice_line_waiters
   mod_accounts ==> tbl_voice_usage
   mod_accounts ==> tbl_voice_user_overrides
   mod_accounts ==> tbl_whatsapp_contacts
@@ -410,6 +412,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
 | `voice_calls` | E | `accounts` | — |
+| `voice_line_waiters` | D | `accounts` | — |
 | `voice_usage` | E | `accounts` | — |
 | `voice_user_overrides` | A | `accounts` | — |
 | `whatsapp_contacts` | A | `accounts` | — |

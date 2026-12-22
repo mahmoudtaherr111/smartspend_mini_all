@@ -1,6 +1,6 @@
 /// The server answered, but with an error instead of data.
 ///
-/// [message] is written for the user in Egyptian Arabic, by the server or, when the answer carried none, by
+/// [message] is written for the user in the interface language, by the server or, when the answer carried none, by
 /// [friendlyHttpMessage]; it is safe to show as it is.
 final class ApiException implements Exception {
   const ApiException({
@@ -34,20 +34,34 @@ final class ApiException implements Exception {
 
 /// The request never got an answer: no network, a timeout, or a connection the server closed.
 final class ApiNetworkException implements Exception {
-  const ApiNetworkException(this.cause);
+  const ApiNetworkException(this.cause, {this.language = 'ar'});
 
   final Object cause;
 
+  /// The interface language the call was made in: `ar` or `en`.
+  final String language;
+
   /// What the user reads (docs/guides/writing-app-messages.md).
-  String get message => 'مش قادرين نوصل للسيرفر. اتأكد من النت وجرّب تاني.';
+  String get message => language == 'en'
+      ? "We can't reach the server. Check your internet connection and try again."
+      : 'مش قادرين نوصل للسيرفر. اتأكد من النت وجرّب تاني.';
 
   @override
   String toString() => 'ApiNetworkException($cause)';
 }
 
 /// What the user reads for an HTTP status whose answer carried no message of its own, in the voice of
-/// docs/guides/writing-app-messages.md.
-String friendlyHttpMessage(int status) {
+/// docs/guides/writing-app-messages.md and in the interface [language] (`ar` or `en`).
+String friendlyHttpMessage(int status, {String language = 'ar'}) {
+  if (language == 'en') {
+    if (status == 401) return 'Your session has ended. Sign in again.';
+    if (status == 403) return "You're not allowed to do this.";
+    if (status == 429) {
+      return 'Too many requests in a short time. Wait a moment and try again.';
+    }
+    if (status >= 500) return 'Something went wrong on our side. Try again.';
+    return "We couldn't complete the request. Try again.";
+  }
   if (status == 401) return 'الجلسة خلصت. سجّل دخولك تاني.';
   if (status == 403) return 'مش مسموحلك تعمل العملية دي.';
   if (status == 429) return 'طلبات كتير في وقت قصير. استنى لحظة وجرّب تاني.';

@@ -1,6 +1,7 @@
 # Optional English interface mode
 
-Status: implemented, 2026-10-04.
+Status: implemented, 2026-10-04. Points 2 and 5 are replaced for the mobile app by
+[0088](0088-the-interface-language-is-the-whole-language.md).
 
 SmartSpend AI is an Arabic-first personal finance platform tailored for Egypt. However, users who prefer navigating apps in English require an interface language option without undermining the core Egyptian financial taxonomy and Egyptian Arabic voice/text input.
 

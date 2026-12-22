@@ -1695,6 +1695,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'All your personal transactions, ledger entries, and records will be deleted immediately and permanently. In accordance with Egyptian Personal Data Protection Law 151/2020, certain statutory compliance logs may be retained only for the legally mandated period.';
 
   @override
+  String get deleteAccountPhrase => 'delete my account';
+
+  @override
   String get deleteAccountPhraseInstruction =>
       'To confirm deletion, type \'delete my account\' below:';
 
@@ -3352,7 +3355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYourPrivacyNeitherTheAudio =>
-      'Your privacy: neither the audio nor a transcript is saved.';
+      'Your privacy: we do not save your voice or the call\'s words.';
 
   @override
   String get aiCallEnded => 'Call ended';
@@ -6919,7 +6922,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get callIntroBody =>
-      'The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only and is not saved.';
+      'The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only, and we do not save it.';
+
+  @override
+  String get callBusyTitle => 'Want to know when a line is free?';
+
+  @override
+  String get callBusyNotify => 'Notify me when a line is free';
+
+  @override
+  String get callBusyChat => 'Continue in the chat';
+
+  @override
+  String get callBusyNotifyDone =>
+      'Done. We will notify you as soon as a line is free, within two hours.';
+
+  @override
+  String get callBusyNotifyOff =>
+      'Notifications are off. Turn them on in your phone\'s settings so we can tell you.';
 
   @override
   String get callBarTitle => 'Call in progress';

@@ -1,5 +1,5 @@
 /**
- * sms-v6 (decisions 0049 and 0089): the model decides what a bank or wallet message means; the code only keeps it honest.
+ * sms-v6 (decisions 0049 and 0090): the model decides what a bank or wallet message means; the code only keeps it honest.
  *
  * Every number of the redacted message is labelled by code (`{N1:85}`) before the model sees it, and the model names
  * labels, never values: the amount it picks is always a number the message wrote. The checks after it hold for any

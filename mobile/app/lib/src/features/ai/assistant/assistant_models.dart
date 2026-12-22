@@ -41,7 +41,7 @@ final class AssistantPersona {
 
   bool get isFemale => gender == AssistantGender.female;
 
-  /// The name in the interface language; the assistant's own words stay Arabic (decision 0020).
+  /// The name in the interface language; the assistant answers in it too (decision 0088).
   String name({required bool arabic}) => arabic ? nameAr : nameEn;
   String tagline({required bool arabic}) => arabic ? taglineAr : taglineEn;
 }

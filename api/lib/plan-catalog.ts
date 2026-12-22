@@ -7,6 +7,8 @@
  * limits (Pro is 100 entries a day and a token budget), the export screen or any model
  * switch. Every row here comes from a setting the admin edits in the console.
  */
+import type { AppLanguage } from "../../contracts/app-language";
+import { translateLabel } from "./messages/translate";
 import { settingDefaults } from "./system-settings-registry";
 import { voiceEnabledSetting } from "./voice-settings";
 import {
@@ -41,6 +43,7 @@ function intSetting(settings: Record<string, string>, key: string): number {
 export function buildPlanCatalogEntry(
   stored: Record<string, string>,
   plan: PlanId,
+  language: AppLanguage = "ar",
 ): PlanCatalogRow[] {
   // The stored values over the registry defaults: the same numbers the server applies.
   const settings: Record<string, string> = { ...settingDefaults(), ...stored };
@@ -120,11 +123,15 @@ export function buildPlanCatalogEntry(
       value: isPlanFeatureEnabled(settings, plan, feature),
     });
   }
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    label: translateLabel(row.label, language),
+    value: typeof row.value === "string" ? translateLabel(row.value, language) : row.value,
+  }));
 }
 
-export function buildPlanCatalog(stored: Record<string, string>): Record<PlanId, PlanCatalogRow[]> {
+export function buildPlanCatalog(stored: Record<string, string>, language: AppLanguage = "ar"): Record<PlanId, PlanCatalogRow[]> {
   return Object.fromEntries(
-    PLAN_IDS.map((plan) => [plan, buildPlanCatalogEntry(stored, plan)]),
+    PLAN_IDS.map((plan) => [plan, buildPlanCatalogEntry(stored, plan, language)]),
   ) as Record<PlanId, PlanCatalogRow[]>;
 }

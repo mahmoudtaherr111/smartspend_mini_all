@@ -425,6 +425,8 @@ plan changed meanwhile) locks it too, and an answer without `features` (an older
 `business.get`. The home screen (`src/pages/Home.tsx`) also asks for the business only when the plan includes it, so a
 free account sends no request the server refuses; without `features` it asks for none.
 
+The business types of `business.types` come in the app's language (decision 0088).
+
 ## People
 - `profile.listContacts` counts each person's items from `expenses` and filters personal, business or silenced people.
 - `profile.addContact` refuses a duplicate name; `profile.updateContact` changes the name, relation, type, business

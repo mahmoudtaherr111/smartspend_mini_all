@@ -10,6 +10,7 @@
  * dropped and counted. Nothing held is ever logged as text. Sentences stream one by one: a sentence is the unit that can
  * be held back whole.
  */
+import type { AppLanguage } from "../../../contracts/app-language";
 import type { CallFact, FactLedger } from "../voice/brain/facts";
 import { extractSpokenNumbers } from "../voice/brain/validator";
 
@@ -27,19 +28,23 @@ function countWord(n: number, one: string, two: string, few: string, many: strin
   return `${formatAmount(n)} ${many}`;
 }
 
+const plural = (n: number, word: string) => `${formatAmount(n)} ${word}${n === 1 ? "" : "s"}`;
+
 /** Days as a count: «يومين», «5 أيام», «19 يوم». */
-export function daysText(value: number): string {
+export function daysText(value: number, language: AppLanguage = "ar"): string {
   const days = Math.round(Math.abs(value));
+  if (language === "en") return plural(days, "day");
   if (days === 0) return "0 يوم";
   return countWord(days, "يوم", "يومين", "أيام", "يوم");
 }
 
 /** Months as people say them: «4 شهور», «حوالي 16 سنة و9 شهور» (200.89 months), never «200.89 شهر». */
-export function monthsText(value: number): string {
+export function monthsText(value: number, language: AppLanguage = "ar"): string {
   const months = Math.abs(value);
   const whole = Math.abs(months - Math.round(months)) < 0.05;
-  const about = whole ? "" : "حوالي ";
-  if (months < 0.5) return "أقل من شهر";
+  const english = language === "en";
+  const about = whole ? "" : english ? "about " : "حوالي ";
+  if (months < 0.5) return english ? "less than a month" : "أقل من شهر";
   if (months >= 12) {
     let years = Math.floor(months / 12);
     let rest = Math.round(months - years * 12);
@@ -47,9 +52,11 @@ export function monthsText(value: number): string {
       years += 1;
       rest = 0;
     }
+    if (english) return `${about}${plural(years, "year")}${rest ? ` and ${plural(rest, "month")}` : ""}`;
     const yearsText = countWord(years, "سنة", "سنتين", "سنين", "سنة");
     return `${about}${rest ? `${yearsText} و${countWord(rest, "شهر", "شهرين", "شهور", "شهر")}` : yearsText}`;
   }
+  if (english) return `${about}${plural(Math.round(months), "month")}`;
   return `${about}${countWord(Math.round(months), "شهر", "شهرين", "شهور", "شهر")}`;
 }
 
@@ -58,22 +65,24 @@ export function monthsText(value: number): string {
  * out (a monthly installment, a daily allowance, a share) is said the way a person says it: whole pounds above a
  * hundred, a rate in whole pounds, a percent without decimals from ten up.
  */
-export function formatFact(value: number, unit: string, source?: CallFact["source"]): string {
+export function formatFact(value: number, unit: string, source?: CallFact["source"], language: AppLanguage = "ar"): string {
+  const pounds = (figure: number, arabic = "", english = "") =>
+    language === "en" ? `EGP ${formatAmount(figure)}${english}` : `${formatAmount(figure)} جنيه${arabic}`;
   switch (unit) {
     case "EGP": {
       const shown = source === "computed" && Math.abs(value) >= 100 ? Math.round(value) : value;
-      return `${formatAmount(shown)} جنيه`;
+      return pounds(shown);
     }
     case "EGP/day":
-      return `${formatAmount(Math.abs(value) >= 10 ? Math.round(value) : value)} جنيه في اليوم`;
+      return pounds(Math.abs(value) >= 10 ? Math.round(value) : value, " في اليوم", " a day");
     case "EGP/month":
-      return `${formatAmount(Math.abs(value) >= 100 ? Math.round(value) : value)} جنيه في الشهر`;
+      return pounds(Math.abs(value) >= 100 ? Math.round(value) : value, " في الشهر", " a month");
     case "percent":
       return `${formatAmount(Math.abs(value) >= 10 ? Math.round(value) : Math.round(value * 10) / 10)}%`;
     case "days":
-      return daysText(value);
+      return daysText(value, language);
     case "months":
-      return monthsText(value);
+      return monthsText(value, language);
     default:
       return formatAmount(value);
   }
@@ -104,7 +113,33 @@ const REF_ANY = /\{\{\s*([^{}]{0,24}?)\s*\}\}|\{\s*(f\d+)\s*\}|\[\[?\s*(f\d+)\s*
 /** A unit the model wrote after a ref whose figure already carries one («{{f3}} جنيه»). */
 const UNIT_AFTER =
   /^\s*(جنيهاً|جنيها|جنيه|جنية|ج\.م\.?|EGP|%|في المية|بالمية|أيام|ايام|يوم|شهور|شهر|سنين|سنة|سنه)(?:\s+(في اليوم|يومياً|يوميا|في الشهر|شهرياً|شهريا))?/i;
+/** The same in English: «{{f3}} EGP», «{{f3}} a day», «{{f3}} per month». */
+const ENGLISH_UNIT_AFTER = /^\s*(EGP|(?:Egyptian\s+)?pounds?|%|percent|days?|months?)?(?:\s*\/\s*|\s+)?((?:a|per|each|every)\s+(?:day|month)|day\b|month\b|daily|monthly)?/i;
 const SENTENCE_END = /[.!?؟\n]/;
+
+/** `withUnit` for an English answer. */
+function withEnglishUnit(fact: CallFact, after: string): { text: string; consumed: number } {
+  const base = formatFact(fact.value, fact.unit, fact.source, "en");
+  const unit = ENGLISH_UNIT_AFTER.exec(after);
+  const word = unit?.[1]?.toLowerCase();
+  const per = unit?.[2]?.toLowerCase();
+  if (!unit || (!word && !per)) return { text: base, consumed: 0 };
+  const wordEnd = word ? unit[0].toLowerCase().indexOf(word) + word.length : 0;
+  if (fact.unit === "EGP") return word && /^(?:egp|(?:egyptian\s+)?pounds?)$/.test(word) ? { text: base, consumed: wordEnd } : { text: base, consumed: 0 };
+  if (fact.unit === "EGP/day" || fact.unit === "EGP/month") {
+    const same = per && per.includes(fact.unit === "EGP/day" ? "da" : "month");
+    return { text: base, consumed: same ? unit[0].length : word && !/^(?:day|month|%|percent)/.test(word) ? wordEnd : 0 };
+  }
+  if (fact.unit === "percent" && word && /^(?:%|percent)$/.test(word)) return { text: base, consumed: wordEnd };
+  const days = word?.startsWith("day");
+  const months = word?.startsWith("month");
+  if ((fact.unit === "days" && days) || (fact.unit === "months" && months)) return { text: base, consumed: wordEnd };
+  if (fact.unit === "ratio" || fact.unit === "count") {
+    if (months) return { text: monthsText(fact.value, "en"), consumed: wordEnd };
+    if (days) return { text: daysText(fact.value, "en"), consumed: wordEnd };
+  }
+  return { text: base, consumed: 0 };
+}
 
 /** The figure a ref stands for, with the unit word the model added after it taken in, never said twice. */
 function withUnit(fact: CallFact, unit: RegExpExecArray | null): { text: string; consumed: number } {
@@ -130,6 +165,9 @@ function withUnit(fact: CallFact, unit: RegExpExecArray | null): { text: string;
   return { text: base, consumed: 0 };
 }
 
+/** A figure the model typed right before its own ref. */
+const TYPED_BEFORE = /(?:EGP\s*)?(\d[\d,.]*)\s*(?:جنيه|EGP|pounds?)?(?:\s*(?:في اليوم|في الشهر|(?:a|per)\s+(?:day|month)))?\s*$/i;
+
 /** Words the filling can leave twice: «حوالي حوالي 16 سنة», «جنيه جنيه». */
 function tidy(text: string): string {
   return text
@@ -138,6 +176,8 @@ function tidy(text: string): string {
     // «900 جنيه 900 جنيه»: a figure the model typed next to its ref.
     .replace(/(?<![\d,.])(\d[\d,.]*\s*جنيه)([)\]»]?)(?:\s+\1)+/g, "$1$2")
     .replace(/(?<![\d,.])(\d[\d,.]*)\s+(\1\s*جنيه)/g, "$2")
+    .replace(/\bEGP(?:\s+EGP)+\b/g, "EGP")
+    .replace(/\b(about|around)\s+(?:about|around)\s+/gi, "$1 ")
     .replace(/في اليوم(?:\s+(?:في اليوم|يومياً|يوميا))+/g, "في اليوم")
     .replace(/في اليوم(\s+بس)\s+في اليوم/g, "في اليوم$1")
     .replace(/في الشهر(?:\s+(?:في الشهر|شهرياً|شهريا))+/g, "في الشهر")
@@ -160,6 +200,9 @@ function isBenign(text: string, number: { value: number; index: number; raw: str
   // A stretch of time, «في 10 شهور», «على 12 شهر», «19 يوم»: a count of days or months, not money.
   if (/^\s*(?:يوم|أيام|ايام|شهر|شهور|سنة|سنه|سنين|أسبوع|اسبوع|أسابيع|اسابيع|ساعة|ساعات)(?![\p{L}])/u.test(after) && Number.isInteger(number.value) && number.value <= 120)
     return true;
+  if (/^(?:st|nd|rd|th)\b/i.test(after) && number.value <= 31) return true; // the 25th
+  if (/(?:\bday|\bon|\bat|\bhour|\bmonth|\byear|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?\s*$/i.test(before) && number.value <= 31) return true; // December 25
+  if (/^\s*(?:days?|weeks?|months?|years?|hours?|am|pm|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i.test(after) && Number.isInteger(number.value) && number.value <= 120) return true;
   return number.value < 10;
 }
 
@@ -193,6 +236,8 @@ export class NumberGuard {
     private readonly emit: (text: string) => void,
     /** A check beyond figures: a reason to hold the sentence back, or null to let it through. */
     private readonly veto?: (sentence: string) => string | null,
+    /** The language the answer is written in: the units of its figures. */
+    private readonly language: AppLanguage = "ar",
   ) {}
 
   /** While true, a failing sentence and the rest of its step are held for one repair instead of dropped. */
@@ -267,15 +312,15 @@ export class NumberGuard {
         if (!fact) unknownRefs.push(inner);
         else {
           // «حوالي 377.48 جنيه {{f13}}»: the model typed the figure and then its ref; the ref says it once.
-          const typedBefore = /(\d[\d,.]*)\s*(?:جنيه)?(?:\s*(?:في اليوم|في الشهر))?\s*$/.exec(filled);
+          const typedBefore = TYPED_BEFORE.exec(filled);
           if (typedBefore) {
             const value = Number(typedBefore[1].replace(/,/g, ""));
             if (Number.isFinite(value) && Math.abs(value - fact.value) <= Math.max(1, Math.abs(fact.value) * 0.01)) {
               filled = filled.slice(0, typedBefore.index);
-              typed = typed.replace(/(\d[\d,.]*)\s*(?:جنيه)?(?:\s*(?:في اليوم|في الشهر))?\s*$/, "");
+              typed = typed.replace(TYPED_BEFORE, "");
             }
           }
-          const filling = withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));
+          const filling = this.language === "en" ? withEnglishUnit(fact, sentence.slice(end)) : withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));
           filled += filling.text;
           typed += " ";
           end += filling.consumed;
@@ -296,7 +341,7 @@ export class NumberGuard {
     const unbacked: number[] = [];
     if (!unknownRefs.length) {
       // Only the numbers the model typed itself are checked; the refs it used are the ledger's own.
-      const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من/.test(typed);
+      const approximate = /حوالي|تقريب|يعني حوالي|أكتر من|اكتر من|أقل من|اقل من|\b(?:about|around|roughly|nearly|almost|more than|less than|over|under)\b/i.test(typed);
       for (const number of writtenNumbers(typed)) {
         if (isBenign(typed, number)) continue;
         this.stats.checkedNumbers += 1;
@@ -317,5 +362,8 @@ export class NumberGuard {
 /** Notes the user's own numbers (digits, Arabic words, and multipliers like «33 ألف» or «خمسمية») so the answer may repeat them. */
 export function noteUserNumbers(ledger: FactLedger, text: string): void {
   for (const number of writtenNumbers(text)) ledger.noteUserValue(number.value);
+  for (const match of westernDigits(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|million)\b/gi)) {
+    ledger.noteUserValue(Number(match[1].replace(/,/g, "")) * (/^(?:k|t)/i.test(match[2]) ? 1_000 : 1_000_000));
+  }
   for (const number of extractSpokenNumbers(text)) ledger.noteUserValue(number.value);
 }

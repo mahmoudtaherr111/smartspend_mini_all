@@ -310,4 +310,21 @@ describe("an agent turn", () => {
     const toolTurn = seen[1].items.find((item) => item.role === "tool");
     expect(toolTurn && toolTurn.role === "tool" ? toolTurn.results : []).toHaveLength(2);
   });
+
+  it("answers in English for an app in English: its rules, its figures, its receipt and its own cache", async () => {
+    steps.push(() => ({ calls: [{ id: "c1", name: "money_query", args: {} }] }));
+    steps.push(() => ({ text: "You spent {{f1}} on food this month." }));
+    const result = await turn("how much did I spend on food?", { language: "en" }).promise;
+    expect(result.text).toBe("You spent EGP 2,450 on food this month.");
+    expect(seen[0].system).toContain("LANGUAGE: ENGLISH");
+    expect(seen[0].cacheKey).toMatch(/-en$/);
+  });
+
+  it("holds an English claim that a waiting draft is done, as it does an Arabic one", async () => {
+    steps.push(() => ({ calls: [{ id: "c1", name: "draft_fake", args: {} }] }));
+    steps.push(() => ({ text: "All set, I've saved your monthly goal." }));
+    steps.push(() => ({ text: "Shall I set up a monthly saving goal?" }));
+    const result = await turn("make me a goal", { language: "en" }).promise;
+    expect(result.text).toBe("Shall I set up a monthly saving goal?");
+  });
 });

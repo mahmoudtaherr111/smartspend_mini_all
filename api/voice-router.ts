@@ -4,6 +4,7 @@
  * dashboard, every call with its exact cost, totals, and per-user exceptions to the plan's limits. The call itself
  * runs on the socket; see docs/systems/voice-calls.md.
  */
+import { translateText } from "./lib/messages/translate";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
@@ -11,14 +12,16 @@ import { voiceCalls, voiceProjects, voiceUserOverrides } from "../db/schema";
 import { mapModelName } from "./lib/model-mapper";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
 import { getSystemSettings } from "./lib/settings-cache";
-import { invalidateVoiceProjects, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
+import { clearProjectTrouble, invalidateVoiceProjects, markProjectKey, poolHealth, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
+import { faultsIn, lineStatsSince, suggestedCalls, summarizeLines } from "./services/voice/gateway/line-stats";
+import { joinWaitList, leaveWaitList } from "./services/voice/gateway/line-watch";
 import { adminProcedure, authedProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
 import { logAdminAction } from "./lib/admin-audit";
 import { getVoiceEntitlements, loadVoiceOverride, totalTokens } from "./services/entitlements/voice";
 import { loadVoiceStats } from "./services/voice/admin-stats";
 import { EGYPTIAN_VOICES, resolveVoice, voiceGender, voiceLabel } from "./services/voice/brain/voices";
-import { startVoiceCall } from "./services/voice/gateway/start-call";
+import { callEntitlements, startVoiceCall } from "./services/voice/gateway/start-call";
 import { PERSONA_IDS, PERSONAS } from "../contracts/personas";
 import { usageCostUsd, type UsageTotals } from "./services/voice/gateway/pricing";
 
@@ -40,7 +43,7 @@ function costBreakdown(row: { costUsd: string | null; tokens: unknown; metrics: 
 
 export const voiceRouter = router({
   eligibility: authedProcedure.query(async ({ ctx }) => {
-    const entitlements = await getVoiceEntitlements({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role });
+    const { entitlements } = await callEntitlements({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role });
     return {
       // The ways into the call show unless the plan has no calls or the admin stopped them for everyone.
       available: entitlements.enabled && !entitlements.killSwitch,
@@ -52,7 +55,7 @@ export const voiceRouter = router({
       // The assistants on (decision 0085); the app starts the call with the user's choice.
       personas: entitlements.personas.enabled.map((id) => PERSONAS[id]),
       // For app builds that still choose a voice: the voices of those assistants.
-      voices: entitlements.voices.map((id) => ({ id, label: voiceLabel(id), gender: voiceGender(id) })),
+      voices: entitlements.voices.map((id) => ({ id, label: translateText(voiceLabel(id), ctx.language ?? "ar"), gender: voiceGender(id) })),
       defaultVoice: resolveVoice(undefined, entitlements.voices),
     };
   }),
@@ -65,6 +68,14 @@ export const voiceRouter = router({
     }))
     .mutation(({ ctx, input }) =>
       startVoiceCall({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role }, input)),
+
+  /** Every line was busy: tell this user once when one is free, within two hours; `false` takes the wish back. */
+  notifyWhenFree: authedProcedure.input(z.object({ wanted: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+    const user = { id: ctx.user.id, type: ctx.user.type };
+    if (input.wanted) await joinWaitList({ ...user, plan: ctx.user.plan });
+    else await leaveWaitList(user);
+    return { waiting: input.wanted };
+  }),
 
   listCalls: authedProcedure.query(async ({ ctx }) => {
     const rows = await db
@@ -287,9 +298,23 @@ export const voiceRouter = router({
     const rows = await db.select().from(voiceProjects).orderBy(asc(voiceProjects.priority), asc(voiceProjects.id));
     const statuses = await projectStatuses(model);
     const byId = new Map(statuses.map((s) => [s.id, s]));
+    const now = Date.now();
+    const week = await lineStatsSince(new Date(now - 7 * 86_400_000));
+    const day = week.filter((s) => s.slot.getTime() >= now - 86_400_000);
     return {
+      lines: {
+        day: summarizeLines(day),
+        hour: summarizeLines(week.filter((s) => s.slot.getTime() >= now - 3_600_000)),
+      },
       model,
-      globalCap: Number.parseInt(String(settings.voice_max_concurrent_calls ?? "0"), 10) || 0,
+      health: await poolHealth(model),
+      // What failed in the last day, by quarter hour, project and kind (contracts/voice-faults.ts), newest first.
+      faults: faultsIn(day)
+        .slice(0, 60)
+        .map((fault) => ({
+          ...fault,
+          label: fault.project === "default" ? "مفتاح «إعداد الذكاء»" : (rows.find((row) => `p${row.id}` === fault.project)?.label ?? "مشروع اتشال"),
+        })),
       projects: rows.map((row) => ({
         id: row.id,
         label: row.label,
@@ -298,9 +323,13 @@ export const voiceRouter = router({
         inputTpm: row.inputTpm,
         isActive: row.isActive,
         priority: row.priority,
+        audience: row.audience,
         note: row.note,
         keyReadable: Boolean(openProviderKey(row.apiKeyEncrypted).key),
+        keyRefusedAt: row.keyErrorAt,
         status: byId.get(`p${row.id}`) ?? null,
+        day: summarizeLines(day.filter((s) => s.project === `p${row.id}`)),
+        suggestion: suggestedCalls(week, `p${row.id}`, row.inputTpm),
       })),
       // With no active project, calls run on the admin's settings keys as one project.
       fallback: rows.some((row) => row.isActive) ? null : (byId.get("default") ?? null),
@@ -317,21 +346,29 @@ export const voiceRouter = router({
       maxCalls: z.number().int().min(0).max(100).default(5),
       inputTpm: z.number().int().min(0).max(100_000_000).default(65_000),
       isActive: z.boolean().default(true),
+      audience: z.enum(["all", "paid_plans", "free_plan"]).default("all"),
       priority: z.number().int().min(0).max(1000).default(10),
       note: z.string().max(200).nullable().default(null),
     }))
     .mutation(async ({ ctx, input }) => {
       if (!input.id && !input.apiKey) throw new TRPCError({ code: "BAD_REQUEST", message: "المفتاح مطلوب للمشروع الجديد." });
+      // Google's limits are per project: the same key twice looks like ten calls and carries five. An alert names its
+      // project, so two may not share a name either.
+      const others = (await db.select().from(voiceProjects)).filter((row) => row.id !== input.id);
+      const twin = input.apiKey ? others.find((row) => openProviderKey(row.apiKeyEncrypted).key === input.apiKey) : undefined;
+      if (twin) throw new TRPCError({ code: "CONFLICT", message: `المفتاح ده متضاف قبل كده في «${twin.label}». كل مشروع محتاج مفتاح من مشروع جوجل مختلف.` });
+      if (others.some((row) => row.label === input.label)) throw new TRPCError({ code: "CONFLICT", message: `فيه مشروع اسمه «${input.label}». اختار اسم تاني علشان التنبيهات تبقى واضحة.` });
       const values = {
         label: input.label,
         tier: input.tier,
         maxCalls: input.maxCalls,
         inputTpm: input.inputTpm,
         isActive: input.isActive,
+        audience: input.audience,
         priority: input.priority,
         note: input.note,
         updatedAt: new Date(),
-        ...(input.apiKey ? { apiKeyEncrypted: sealProviderKey(input.apiKey) } : {}),
+        ...(input.apiKey ? { apiKeyEncrypted: sealProviderKey(input.apiKey), keyError: null, keyErrorAt: null } : {}),
       };
       let id = input.id;
       if (id) await db.update(voiceProjects).set(values).where(eq(voiceProjects.id, id));
@@ -340,6 +377,7 @@ export const voiceRouter = router({
         id = Number(result.insertId);
       }
       invalidateVoiceProjects();
+      if (input.id && input.apiKey) await clearProjectTrouble(input.id, mapModelName((await getSystemSettings()).voice_model || "gemini-4-live"));
       await logAdminAction(ctx, {
         action: "SAVE_VOICE_PROJECT",
         targetType: "voice_project",
@@ -350,6 +388,11 @@ export const voiceRouter = router({
     }),
 
   adminDeleteProject: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    // The key goes with the row, and a call on it needs the key to reconnect.
+    const settings = await getSystemSettings();
+    const status = (await projectStatuses(mapModelName(settings.voice_model || "gemini-4-live"))).find((s) => s.id === `p${input.id}`);
+    if (status?.inUse)
+      throw new TRPCError({ code: "CONFLICT", message: "عليه مكالمات شغالة. وقّفه الأول، ولما المكالمات تخلص شيله." });
     await db.delete(voiceProjects).where(eq(voiceProjects.id, input.id));
     invalidateVoiceProjects();
     await logAdminAction(ctx, { action: "DELETE_VOICE_PROJECT", targetType: "voice_project", targetId: input.id, details: {} });
@@ -367,7 +410,13 @@ export const voiceRouter = router({
       }
       if (!key) throw new TRPCError({ code: "BAD_REQUEST", message: "مفيش مفتاح نجرّبه." });
       const settings = await getSystemSettings();
-      return testLiveKey(key, mapModelName(settings.voice_model || "gemini-4-live"));
+      const model = mapModelName(settings.voice_model || "gemini-4-live");
+      const result = await testLiveKey(key, model);
+      // A stored key that works opens its project again; one Google refuses closes it.
+      if (input.id && !input.apiKey && (result.ok || result.reason === "provider_key"))
+        await markProjectKey(input.id, result.ok ? null : "refused");
+      if (input.id && !input.apiKey && result.ok) await clearProjectTrouble(input.id, model);
+      return result;
     }),
 
   adminDeleteOverride: adminProcedure.input(userRef).mutation(async ({ ctx, input }) => {

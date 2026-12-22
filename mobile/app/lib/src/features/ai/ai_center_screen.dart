@@ -72,6 +72,12 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
     }
   }
 
+  void _startCall() => startVoiceCallFlow(
+    context,
+    ref,
+    onChat: () => _tabController.animateTo(0),
+  );
+
   void _applyInitialConversation(int? convId) {
     if (convId == null || convId <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -122,7 +128,7 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
             IconButton(
               icon: const Icon(Icons.phone_in_talk_outlined),
               tooltip: AppLocalizations.of(context).aiLiveCall2,
-              onPressed: () => startVoiceCallFlow(context, ref),
+              onPressed: _startCall,
             ),
           // Long-term Memories list (AI-05)
           IconButton(
@@ -163,10 +169,7 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
           const AiCompareView(),
 
           // 4. Past Voice Calls History (AI-10)
-          if (_showCalls)
-            PastCallsView(
-              onStartNewCall: () => startVoiceCallFlow(context, ref),
-            ),
+          if (_showCalls) PastCallsView(onStartNewCall: _startCall),
 
           // 5. Yearly Insights (AI-11)
           const AiYearlyInsightsView(),

@@ -6,8 +6,8 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../commitments/commitment_api.dart';
+import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
-
 import 'calendar_models.dart';
 import 'calendar_providers.dart';
 
@@ -296,7 +296,7 @@ class _SettleCommitmentSheetState extends ConsumerState<SettleCommitmentSheet> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${s.category}: ${moneyText(context, s.amount)}',
+                                        '${context.categoryText(s.category)}: ${moneyText(context, s.amount)}',
                                         style: textTheme.titleSmall,
                                       ),
                                       if (s.description != null &&

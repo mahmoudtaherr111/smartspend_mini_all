@@ -8,8 +8,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-
 import '../infrastructure/remote_config.dart';
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import '../plans/plan_providers.dart';
 import '../stats/stats_providers.dart';
@@ -223,7 +223,7 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
     return GroupedRow(
       icon: categoryIcon(category),
       tint: categoryColor(context, category),
-      title: category,
+      title: context.categoryText(category),
       subtitle: percent,
       value: AmountText(amount),
     );

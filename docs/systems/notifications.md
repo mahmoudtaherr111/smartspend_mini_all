@@ -46,7 +46,9 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 - The budget and activity alerts are skipped for a user who switched them off (`preferences.alertsEnabled === false`,
   Settings › Notifications), read in the query that already reads the language; scheduled admin messages still arrive.
 - A template has an Arabic and an English title and body with `{{variables}}`; the text follows `preferences.language`
-  in the user's profile and falls back to Arabic.
+  in the user's profile, which the app keeps up to date (`api/lib/app-language-choice.ts`), and falls back to Arabic.
+- `sendPushToUser` given no language uses the saved one and translates a notice written in Arabic. A row of the bell is
+  stored as it was written and `profile.getInAppNotifications` translates it for an app in English (decision 0088).
 - A templated notification is also stored in `in_app_notifications` for the bell and logged in `notification_logs`,
   one row per person: `push` when they have a device, `in_app` when they have none, and `failed` with the refusal codes
   when no device of theirs took it. A scheduled or activity run writes its log before sending, so a run that stops

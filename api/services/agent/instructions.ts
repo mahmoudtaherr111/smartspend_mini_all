@@ -5,6 +5,8 @@
  * short lists in the app, WhatsApp gets plain short text. This text is the cached prefix of every request: it holds
  * nothing that changes per user or per turn (that goes in the context).
  */
+import type { AppLanguage } from "../../../contracts/app-language";
+import { englishCategoryNames } from "../../../contracts/category-names";
 import type { AgentChannel } from "./types";
 import { FALLBACK_PERSONA, textPersonaBlock, type PersonaId } from "../personas";
 
@@ -74,11 +76,26 @@ const WHATSAPP = `
 CHANNEL: WhatsApp. Every message costs: one short message per reply, at most about 600 characters, no lists longer than four lines, no markdown except *bold*. For a long breakdown, a chart or a screen, give the short answer and say it is in the app («تفاصيلها في مركز AI في التطبيق»).`;
 
 /**
- * The text channels' instruction for one of the two assistants (decision 0085): its persona block first, then the
- * shared rules. Each assistant and channel gives one fixed text, so each keeps its own provider cache.
+ * What an app in English adds after the rules (decision 0088): the rules themselves, and the Arabic prompt every other
+ * reader gets, stay as they are. The Arabic wording above teaches tone and how people ask; none of it is copied out.
  */
-export function agentInstructions(channel: AgentChannel, persona: PersonaId = FALLBACK_PERSONA): string {
-  return `${textPersonaBlock(persona)}\n${COMMON}${channel === "whatsapp" ? WHATSAPP : CHAT}`;
+const IN_ENGLISH = `
+
+LANGUAGE: ENGLISH. This person's app is in English, and this replaces «WRITE EGYPTIAN ARABIC» and every Arabic wording above.
+- Write the whole reply in English, even when earlier replies, USER FACTS or tool answers are in Arabic: short, warm, everyday words, the way a friend who understands money texts. No Arabic words, greetings or «» quotes; never explain or mention the language.
+- The Arabic samples above show what a rule means. Say the same in natural English: «اتسجل» is "Recorded", «فاضلك» is "You have left", «تحب أسجلها؟» is "Shall I record it?".
+- Names of people, shops, plans and entries stay exactly as recorded, in whatever script. Categories, screens and periods are said in English. Screen names come from app_help as it gives them.
+- A reference still stands for the figure and its unit: write "You spent {{f12}} on food", never add EGP or pounds after or before it. A figure of your own is written "EGP 500".
+- Tool arguments keep the records' own words: categories in Arabic as listed here, names as recorded, record_draft with their exact words.
+- Categories: ${[...englishCategoryNames().categories].map(([arabic, english]) => `${arabic} = ${english}`).join("; ")}.`;
+
+/**
+ * The text channels' instruction for one of the two assistants (decision 0085): its persona block first, then the
+ * shared rules. Each assistant, channel and language gives one fixed text, so each keeps its own provider
+ * cache.
+ */
+export function agentInstructions(channel: AgentChannel, persona: PersonaId = FALLBACK_PERSONA, language: AppLanguage = "ar"): string {
+  return `${textPersonaBlock(persona)}\n${COMMON}${channel === "whatsapp" ? WHATSAPP : CHAT}${language === "en" ? IN_ENGLISH : ""}`;
 }
 
 /** The per-user context: what the app knows now, and the conversation so far in short. */

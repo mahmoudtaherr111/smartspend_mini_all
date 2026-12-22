@@ -4,6 +4,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
 import '../more/bank_capture_card.dart';
 import 'capture_activity_providers.dart';
@@ -386,7 +387,11 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
             if (item.party != null)
               Text(inlineName(item.party!), style: textTheme.bodyLarge),
             Text(
-              '${item.category} · ${item.subCategory}',
+              context.filingText(
+                item.category,
+                item.subCategory,
+                separator: ' · ',
+              ),
               style: textTheme.bodyMedium?.copyWith(
                 color: colors.mutedForeground,
               ),
