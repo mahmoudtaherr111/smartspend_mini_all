@@ -14,14 +14,28 @@ vi.mock("../../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async (
 
 // Rows of voice_projects, as the query returns them.
 let rows: Array<Record<string, unknown>> = [];
+let loadFails = false;
+let reads = 0;
 vi.mock("../../../queries/connection", () => ({
   db: {
-    select: () => ({ from: () => ({ orderBy: async () => rows }) }),
+    select: () => ({
+      from: () => ({
+        orderBy: async () => {
+          reads += 1;
+          if (loadFails) throw new Error("db down");
+          return rows;
+        },
+      }),
+    }),
     update: () => ({ set: (values: Record<string, unknown>) => ({ where: async () => void Object.assign(rows[0], values) }) }),
   },
 }));
-const counted: string[] = [];
-vi.mock("./line-stats", () => ({ countLine: (kind: string, project = "all") => void counted.push(`${kind}:${project}`) }));
+const reported: string[] = [];
+vi.mock("./project-faults", () => ({
+  keyAlert: (id: string) => `voice-fault:${id}:key`,
+  reportFault: vi.fn(async (load: { id: string; inUse: number }, failure: { reason: string }) => void reported.push(`${load.id}:${failure.reason}:${load.inUse}`)),
+}));
+vi.mock("../../admin-alerts", () => ({ rearmAlert: vi.fn(async () => undefined) }));
 vi.mock("../../../lib/provider-key-crypto", () => ({
   openProviderKey: (stored: string) => ({ key: stored.startsWith("sealed:") ? stored.slice(7) : "", state: "current" }),
 }));
@@ -30,10 +44,12 @@ import { resetAdmissionMemory } from "./admission";
 import {
   admitToProject,
   FIRST_MINUTE_TOKENS,
-  freeSeats,
+  clearProjectTrouble,
   InputCounter,
   invalidateVoiceProjects,
   keysForCall,
+  loadVoiceProjects,
+  poolHealth,
   projectOfCall,
   projectRefused,
   projectStatuses,
@@ -62,6 +78,9 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 const seat = (callId: string, userId = Number(callId.replace(/\D/g, "")) || 1) => ({ model: MODEL, callId, user: { id: userId, type: "local" } });
+const quota = { kind: "quota", reason: "provider_quota" } as const;
+const keyRefused = { kind: "key", reason: "provider_key" } as const;
+const fault = (reason: string) => ({ kind: "fault", reason }) as const;
 const project = (id: string, extra: Partial<VoiceProject> = {}): VoiceProject => ({
   id,
   label: id,
@@ -78,7 +97,8 @@ const project = (id: string, extra: Partial<VoiceProject> = {}): VoiceProject =>
 
 beforeEach(() => {
   state.clear();
-  counted.length = 0;
+  reported.length = 0;
+  loadFails = false;
   rows = [];
   settings = { ai_api_key: "settings-key", ai_api_key_2: "settings-key-2", voice_max_calls_per_user: "1", voice_max_concurrent_calls: "0" };
   resetAdmissionMemory();
@@ -154,7 +174,7 @@ describe("admission across projects", () => {
     rows = [row(1, { priority: 1 }), row(2, { priority: 2 })];
     const admitted = await admitToProject(seat("vc_1"));
     expect(admitted.ok && admitted.project.id).toBe("p1");
-    await projectRefused(seat("vc_1"), "quota");
+    await projectRefused(seat("vc_1"), quota);
     expect(await projectOfCall("vc_1")).toBeNull();
     const moved = await admitToProject(seat("vc_1"), { live: true });
     expect(moved.ok && moved.project.id).toBe("p2");
@@ -167,16 +187,72 @@ describe("admission across projects", () => {
   it("says quota when every project is paused", async () => {
     rows = [row(1)];
     await admitToProject(seat("vc_1"));
-    await projectRefused(seat("vc_1"), "quota");
+    await projectRefused(seat("vc_1"), quota);
     expect(await admitToProject(seat("vc_2"))).toMatchObject({ ok: false, reason: "provider_quota" });
   });
 
-  it("caps every project together with the admin's concurrent calls", async () => {
-    rows = [row(1), row(2)];
-    settings.voice_max_concurrent_calls = "2";
+  it("grows with the projects: the settings key's cap does not hold them, and a new row is new lines at once", async () => {
+    rows = [row(1, { maxCalls: 1 }), row(2, { maxCalls: 1 })];
+    settings.voice_max_concurrent_calls = "1";
     expect((await admitToProject(seat("vc_1"))).ok).toBe(true);
     expect((await admitToProject(seat("vc_2"))).ok).toBe(true);
     expect(await admitToProject(seat("vc_3"))).toMatchObject({ ok: false, reason: "pool_full" });
+    rows.push(row(3));
+    invalidateVoiceProjects();
+    const third = await admitToProject(seat("vc_3"));
+    expect(third.ok && third.project.id).toBe("p3");
+  });
+
+  it("gives callers of the same moment a project each", async () => {
+    rows = Array.from({ length: 10 }, (_, i) => row(i + 1));
+    const seen = await Promise.all(Array.from({ length: 8 }, (_, i) => admitToProject(seat(`vc_${i + 1}`))));
+    expect(new Set(seen.map((a) => a.ok && a.project.id)).size).toBe(8);
+  });
+
+  it("fills a project of five and one of a hundred together, by their share", () => {
+    const ranked = rankProjects([
+      { project: project("big", { maxCalls: 100 }), inUse: 50, input: 0 },
+      { project: project("small"), inUse: 1, input: 0 },
+    ]);
+    expect(ranked.map((c) => c.project.id)).toEqual(["small", "big"]);
+  });
+
+  it("does not let a project that fails calls draw every new one, and still uses it when nothing else has room", async () => {
+    rows = [row(1, { priority: 1 }), row(2, { priority: 2, maxCalls: 1 })];
+    await admitToProject(seat("vc_1"));
+    expect(await projectRefused(seat("vc_1"), fault("setup_timeout"))).toBe(true);
+    // The failed call goes on elsewhere, and so does the next one while there is a seat.
+    const moved = await admitToProject(seat("vc_1"));
+    expect(moved.ok && moved.project.id).toBe("p2");
+    expect(await poolHealth(MODEL)).toMatchObject({ state: "faulty", troubled: 1, free: 5 });
+    const last = await admitToProject(seat("vc_2"));
+    expect(last.ok && last.project.id).toBe("p1");
+    // The admin tested the key and it works: it is an equal again.
+    await clearProjectTrouble(1, MODEL);
+    expect(await poolHealth(MODEL)).toMatchObject({ troubled: 0 });
+  });
+
+  it("keeps the projects it knew when the database does not answer, and reads them once for a burst", async () => {
+    rows = [row(1)];
+    reads = 0;
+    await Promise.all(Array.from({ length: 20 }, () => loadVoiceProjects()));
+    expect(reads).toBe(1);
+    loadFails = true;
+    const later = await loadVoiceProjects(Date.now() + 60_000);
+    expect(later.map((p) => p.id)).toEqual(["p1"]);
+  });
+
+  it("says how the lines are: fine, nearly full, full, or with no project left", async () => {
+    rows = [row(1)];
+    for (const n of [1, 2, 3]) await admitToProject(seat(`vc_${n}`));
+    expect((await poolHealth(MODEL)).state).toBe("ok");
+    await admitToProject(seat("vc_4"));
+    expect((await poolHealth(MODEL)).state).toBe("tight");
+    await admitToProject(seat("vc_5"));
+    expect((await poolHealth(MODEL)).state).toBe("full");
+    rows[0].keyErrorAt = new Date();
+    invalidateVoiceProjects();
+    expect(await poolHealth(MODEL)).toMatchObject({ state: "down", open: 0, active: 1, broken: 1, inUse: 5 });
   });
 
   it("keeps one live call per user across projects", async () => {
@@ -203,16 +279,16 @@ describe("admission across projects", () => {
   it("closes a project whose key Google refused and sends the call elsewhere", async () => {
     rows = [row(1, { priority: 1 }), row(2, { priority: 2 })];
     await admitToProject(seat("vc_1"));
-    expect(await projectRefused(seat("vc_1"), "key")).toBe(true);
+    expect(await projectRefused(seat("vc_1"), keyRefused)).toBe(true);
     expect(rows[0].keyError).toBe("refused");
-    expect(counted).toContain("key:p1");
+    expect(reported).toEqual(["p1:provider_key:1"]);
     const moved = await admitToProject(seat("vc_1"));
     expect(moved.ok && moved.project.id).toBe("p2");
   });
 
   it("says a call on the settings keys has no other project to go to", async () => {
     await admitToProject(seat("vc_1"));
-    expect(await projectRefused(seat("vc_1"), "quota")).toBe(false);
+    expect(await projectRefused(seat("vc_1"), quota)).toBe(false);
   });
 
   it("keeps a live call on a project the admin turned off, with its key, and sends new calls elsewhere", async () => {
@@ -261,8 +337,8 @@ describe("who may use which project (decision 0087)", () => {
   it("counts free seats without paused, full or token-short projects", async () => {
     rows = [row(1), row(2), row(3, { maxCalls: 2 })];
     await admitToProject(seat("vc_1"));
-    await projectRefused(seat("vc_1"), "quota");
+    await projectRefused(seat("vc_1"), quota);
     await recordProjectInput("p2", 60_000);
-    expect(await freeSeats(MODEL)).toEqual({ free: 2, inUse: 0 });
+    expect(await poolHealth(MODEL)).toEqual({ state: "faulty", open: 3, active: 3, seats: 12, inUse: 0, free: 2, paused: 1, tokenFull: 1, troubled: 0, broken: 0 });
   });
 });

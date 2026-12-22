@@ -233,20 +233,20 @@ export async function seatsInUse(
   pools: string[],
   now = Date.now(),
 ): Promise<Record<string, number>> {
-  const out: Record<string, number> = {};
   const client = await getRedisClient();
-  for (const pool of pools) {
-    if (client) {
-      try {
-        out[pool] = Number(await client.zCount(poolKey(pool), now, "+inf"));
-        continue;
-      } catch {
-        // Fall through to this process's view.
+  const counts = await Promise.all(
+    pools.map(async (pool) => {
+      if (client) {
+        try {
+          return Number(await client.zCount(poolKey(pool), now, "+inf"));
+        } catch {
+          // Fall through to this process's view.
+        }
       }
-    }
-    out[pool] = memorySet(poolKey(pool), now).size;
-  }
-  return out;
+      return memorySet(poolKey(pool), now).size;
+    }),
+  );
+  return Object.fromEntries(pools.map((pool, i) => [pool, counts[i]]));
 }
 
 // ─── The breaker ──────────────────────────────────────────────────────
@@ -303,7 +303,7 @@ export async function tripBreaker(
       const holdMs = Number(result[1]);
       log.warn(
         { event: "voice.breaker_tripped", pool, trips, holdMs },
-        "Provider quota refusal: new calls held back",
+        "The provider failed a session: its pool is held back",
       );
       return holdMs;
     } catch (err) {
@@ -323,6 +323,13 @@ export async function tripBreaker(
   local.until = now + holdMs;
   memoryBreakers.set(pool, local);
   return holdMs;
+}
+
+/** Forgets a pool's pause and its trips: its key was changed, or tested and works. */
+export async function clearBreaker(pool: string): Promise<void> {
+  memoryBreakers.delete(pool);
+  const client = await getRedisClient();
+  await client?.del([breakerKey(pool), tripsKey(pool)]).catch(() => undefined);
 }
 
 /** For tests: forget every seat and breaker kept in this process. */

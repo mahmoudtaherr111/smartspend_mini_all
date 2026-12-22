@@ -37,7 +37,7 @@ Measured on gemini-4-live with a free key on 2026-12-20:
 2. **Admission picks a project.** A new call goes to the active project with the most free seats, then the fewest new
    tokens this minute, then the lowest priority number (`api/services/voice/gateway/projects.ts#admitToProject`). Seats are
    the existing per-pool seats in Redis, one pool per model and project (`<model>#p<id>`; `default` keeps the model's own
-   pool). `voice_max_concurrent_calls` caps all projects together when there are several; one live call per user holds
+   pool). `voice_max_concurrent_calls` caps all projects together when there are several (until 0088); one live call per user holds
    across projects.
 3. **A call stays on its project** for its whole life, its checkpoints and resumptions included: the project is kept per
    call in shared state (`voice:project:<callId>`), and the engine opens every session with that project's key.

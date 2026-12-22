@@ -43,7 +43,7 @@ moment on one project were ready within 1.04 seconds, 25 of 25.
 ## Consequences
 - As of this change the app's terms (`termsSection*` in `mobile/app/lib/src/l10n/app_ar.arb`) do not mention Google or
   the call, and sign-up does not ask for agreement to them. Both have to change before real users call on a free project.
-- `voice_max_concurrent_calls` (20) still caps all projects together: ten projects of five calls need 50.
+- `voice_max_concurrent_calls` (20) still caps all projects together: ten projects of five calls need 50 (removed by 0088).
 - The cap over all projects and the reserved seats are read before the seat is taken, not in one step with it, so a burst
   can pass them by a call or two. Each project's own `max_calls` is atomic and holds.
 - `voice_calls.project` names the project a call started on, not one it moved to.

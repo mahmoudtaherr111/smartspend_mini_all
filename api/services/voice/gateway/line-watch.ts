@@ -1,18 +1,24 @@
 /**
  * The minute watch over the call lines (decision 0087): samples each project's calls and new input for the admin's
- * screen, tells people who asked when a line is free, and alerts the admins when lines are short or a project is out.
+ * screen, tells people who asked when a line is free, and alerts the admins when lines are short, nearly full or out.
+ * The alerts are also checked when a call is refused, so they come without the background jobs too (decision 0088). What
+ * fails on one project is told at once by ./project-faults.ts.
  */
 import { asc, avg, count, desc, eq, gt, inArray, lt, and } from "drizzle-orm";
 import { voiceCalls, voiceLineWaiters, voiceProjects } from "../../../../db/schema";
+import { VOICE_FAULTS } from "../../../../contracts/voice-faults";
 import { createLogger } from "../../../lib/log";
 import { mapModelName } from "../../../lib/model-mapper";
+import { openProviderKey } from "../../../lib/provider-key-crypto";
+import { stateClaim } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
 import { getUserNotificationPrefs, sendPushToUser } from "../../../notification-engine";
 import { notificationType } from "../../../../contracts/notification-types";
 import { notifyAdmins } from "../../admin-alerts";
 import { lineStatsSince, peakLine, slotOf, SLOT_MS, summarizeLines } from "./line-stats";
-import { freeSeats, projectStatuses } from "./projects";
+import { keyAlert } from "./project-faults";
+import { poolHealth, projectStatuses, type PoolHealth } from "./projects";
 
 const log = createLogger("voice-lines");
 
@@ -87,22 +93,51 @@ export async function tellWaiters(free: number, now = new Date()): Promise<numbe
   return chosen.length;
 }
 
-/** Alerts, each at most once in its quiet period: lines too short, and projects out of work. */
+const num = (n: number) => n.toLocaleString("en-US");
+
+/** The lines in one sentence: what runs, on how many projects, and what holds seats back. */
+export function healthWords(health: PoolHealth): string {
+  const held = [
+    health.paused && `${num(health.paused)} واقف مؤقتًا بعد رفض من جوجل`,
+    health.tokenFull && `${num(health.tokenFull)} توكنز الدقيقة عليه خلصت`,
+    health.troubled && `${num(health.troubled)} فيه عطل وبيتساب للآخر`,
+    health.broken && `${num(health.broken)} مفتاحه مش شغال`,
+  ].filter(Boolean);
+  return `دلوقتي ${num(health.inUse)} من ${num(health.seats)} مكالمة شغالة على ${num(health.open)} مشروع${held.length ? ` (${held.join("، ")})` : ""}.`;
+}
+
+/** Alerts, each at most once in its quiet period: no line at all, lines too short or nearly full, and keys out of work. */
 export async function alertAdmins(now = Date.now(), notify: typeof notifyAdmins = notifyAdmins): Promise<string[]> {
   const sent: string[] = [];
+  const health = await poolHealth(await voiceModel(), now);
+  if (health.state === "down" && health.active > 0) {
+    if (await notify("المكالمات واقفة: مفيش مشروع بياخد مكالمات", `${healthWords(health)} أي حد بيبدأ مكالمة بيترفض. افتح «مشاريع جوجل» وشوف الأعطال.`, "voice-lines:down", 3600)) sent.push("down");
+  } else if (health.active > 0 && (health.state === "full" || health.state === "tight")) {
+    const title = health.state === "full" ? "خطوط المكالمات اتملت" : "خطوط المكالمات قربت تتملي";
+    if (await notify(title, `${healthWords(health)} لو الضغط ده هيفضل، ضيف مشروع جديد من «مشاريع جوجل».`, `voice-lines:${health.state}`, 3600)) sent.push(health.state);
+  }
   const lines = summarizeLines(await lineStatsSince(new Date(slotOf(now).getTime() - SLOT_MS)));
   const asked = lines.started + lines.refusedBusy;
-  if (lines.refusedBusy >= REFUSED_MIN && lines.refusedBusy / asked > REFUSED_SHARE) {
+  // With no line at all, the alert above says it.
+  if (health.state !== "down" && lines.refusedBusy >= REFUSED_MIN && lines.refusedBusy / asked > REFUSED_SHARE) {
     const share = Math.round((lines.refusedBusy / asked) * 100);
-    if (await notify("خطوط المكالمات مش مكفية", `${lines.refusedBusy} من ${asked} مكالمة (${share}%) اترفضت في آخر ربع ساعة علشان الخطوط مشغولة. زوّد مشروع أو زوّد السعة من «مشاريع جوجل».`, "voice-lines:busy", 3600))
+    if (await notify("خطوط المكالمات مش مكفية", `${lines.refusedBusy} من ${asked} مكالمة (${share}%) اترفضت في آخر نص ساعة علشان الخطوط مشغولة. ${healthWords(health)} ضيف مشروع جديد من «مشاريع جوجل».`, "voice-lines:busy", 3600))
       sent.push("busy");
   }
-  const broken = await db.select({ id: voiceProjects.id, label: voiceProjects.label }).from(voiceProjects).where(and(eq(voiceProjects.isActive, true), gt(voiceProjects.keyErrorAt, new Date(0))));
-  for (const project of broken) {
-    if (await notify("مشروع مكالمات وقف", `جوجل رفضت مفتاح «${project.label}»، فمابقاش ياخد مكالمات. غيّر المفتاح أو جرّبه من «مشاريع جوجل».`, `voice-key:${project.id}`, 24 * 3600))
-      sent.push(`key:${project.id}`);
+  // A reminder, once a day, for as long as a key is out: the refusal itself was told when it happened.
+  const active = await db.select().from(voiceProjects).where(eq(voiceProjects.isActive, true));
+  for (const project of active) {
+    const code = !openProviderKey(project.apiKeyEncrypted).key ? "key_unreadable" : project.keyErrorAt ? "key" : null;
+    if (!code) continue;
+    const words = VOICE_FAULTS[code];
+    if (await notify(`«${project.label}»: ${words.title}`, `${words.meaning} ${words.action}`, keyAlert(`p${project.id}`), 24 * 3600)) sent.push(`key:${project.id}`);
   }
   return sent;
+}
+
+/** A call was refused for lack of a line: checks the alerts now, at most twice a minute across servers. */
+export async function alertOnRefusal(): Promise<void> {
+  if (await stateClaim("voice:lines:alert-check", 30)) await alertAdmins();
 }
 
 /** One pass, every minute. */
@@ -119,6 +154,6 @@ export async function watchLines(now = Date.now()): Promise<{ told: number; aler
       s.inUse > 0 ? peakLine("peak_input_per_call", s.id, s.inputLastMinute / s.inUse, now) : Promise.resolve(),
     ]),
   ]);
-  const told = waiting > 0 ? await tellWaiters((await freeSeats(model, now)).free, new Date(now)) : 0;
+  const told = waiting > 0 ? await tellWaiters((await poolHealth(model, now)).free, new Date(now)) : 0;
   return { told, alerts: await alertAdmins(now) };
 }

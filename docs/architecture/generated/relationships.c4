@@ -1570,7 +1570,9 @@ model {
   smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.voice.adminProjects -[uses]-> smartspend.api.modules.voice
+  smartspend.api.trpc.voice.adminSaveProject -[reads]-> smartspend.mysql.voice_projects
   smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.ai-providers
+  smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.voice.adminSaveProject -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminSaveProject -[writes]-> smartspend.mysql.voice_projects

@@ -379,6 +379,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/gateway/lost-call-guard.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/persistence.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/pricing.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/gateway/project-faults.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/projects.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/socket.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/gateway/start-call.ts` | [voice-calls](voice-calls.md) |
@@ -413,6 +414,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/receipts.ts` | [platform](platform.md) |
 | `contracts/taxonomy.ts` | [platform](platform.md) |
 | `contracts/types.ts` | [platform](platform.md) |
+| `contracts/voice-faults.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |
 | `contracts/voice-protocol.ts` | [platform](platform.md) |
 | `db/relations.ts` | [platform](platform.md) |

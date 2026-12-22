@@ -128,10 +128,10 @@ function Capacity({ formData, updateField }: Props) {
   const seats = seatsFromTpm(value("voice_standard_input_tpm"), value("voice_standard_reserved_tpm"));
   const real = effectiveSeats(value("voice_max_concurrent_calls"), seats);
   return (
-    <Panel title="السعة" note="أول رقم سقف كل المشاريع مع بعض: لو عندك 10 مشاريع × 5 خليه 50. التوكنز والمقاعد تحت لمفتاح «إعداد الذكاء» بس، لما مفيش مشاريع متضافة في «مشاريع جوجل».">
+    <Panel title="السعة" note="لو ضايف مشاريع في «مشاريع جوجل»، السعة هي مجموع أماكنها ومش محتاجة تتظبط من هنا. الأرقام هنا لمفتاح «إعداد الذكاء» بس، لما مفيش مشاريع متضافة.">
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label="مكالمات في نفس الوقت (كل السيرفرات)" hint="0 = من غير حد من هنا، والحد هو أماكن المشاريع."><NumberInput label="مكالمات في نفس الوقت" value={value("voice_max_concurrent_calls")} onChange={(v) => updateField("voice_max_concurrent_calls", v)} /></Field>
-        <Field label="مكالمات للمستخدم الواحد في نفس الوقت"><NumberInput label="مكالمات للمستخدم الواحد" value={value("voice_max_calls_per_user")} onChange={(v) => updateField("voice_max_calls_per_user", v)} /></Field>
+        <Field label="مكالمات في نفس الوقت على مفتاح «إعداد الذكاء»" hint="0 = من غير حد من هنا."><NumberInput label="مكالمات في نفس الوقت" value={value("voice_max_concurrent_calls")} onChange={(v) => updateField("voice_max_concurrent_calls", v)} /></Field>
+        <Field label="مكالمات للمستخدم الواحد في نفس الوقت" hint="بيسري على المشاريع كمان."><NumberInput label="مكالمات للمستخدم الواحد" value={value("voice_max_calls_per_user")} onChange={(v) => updateField("voice_max_calls_per_user", v)} /></Field>
         <div />
         <Field label="توكنز الدخول في الدقيقة للمشروع" hint="من Google AI Studio ← Rate limits، للموديل Live. 0 = من غير حد."><NumberInput label="توكنز الدقيقة" value={value("voice_standard_input_tpm")} onChange={(v) => updateField("voice_standard_input_tpm", v)} unit="توكن/دقيقة" className="w-36" /></Field>
         <Field label="محجوز لكل مكالمة في الدقيقة" hint="تقدير اللي مكالمة واحدة بتاخده من التوكنز في الدقيقة."><NumberInput label="محجوز لكل مكالمة" value={value("voice_standard_reserved_tpm")} onChange={(v) => updateField("voice_standard_reserved_tpm", v)} unit="توكن/دقيقة" className="w-36" /></Field>

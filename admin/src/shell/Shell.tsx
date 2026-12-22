@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "@admin/kit/button";
 import { trpc } from "@admin/lib/trpc";
+import { AlertsBell } from "./AlertsBell";
 
 interface Area {
   to: string;
@@ -161,6 +162,7 @@ export function Shell({
         <span className="hidden text-sm text-muted-foreground sm:inline">
           {name}
         </span>
+        {isAdmin && <AlertsBell />}
         <Button
           variant="ghost"
           size="sm"

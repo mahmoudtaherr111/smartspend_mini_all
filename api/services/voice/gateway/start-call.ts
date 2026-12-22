@@ -22,7 +22,7 @@ import { personaForVoiceGender, type PersonaId } from "../../personas";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { admitToProject, loadVoiceProjects, releaseProjectSeat } from "./projects";
 import { countLine } from "./line-stats";
-import { expectedWaitSeconds, leaveWaitList } from "./line-watch";
+import { alertOnRefusal, expectedWaitSeconds, leaveWaitList } from "./line-watch";
 import { closeAbandonedCalls } from "./persistence";
 import { callStateAvailable, deleteCallState, putTicket } from "./store";
 
@@ -100,12 +100,18 @@ export function waitWords(seconds: number): string {
   return minutes === 2 ? "دقيقتين تقريبًا" : `${minutes} دقايق تقريبًا`;
 }
 
+/** Refusals about the lines, not the user's own limits. */
+const LINE_REFUSALS = new Set(["pool_full", "provider_quota", "unavailable"]);
+
 export async function startVoiceCall(
   user: VoiceEntitlementUser,
   input: { persona?: PersonaId; voice?: string; client: VoiceClientPlatform },
 ): Promise<StartCallResult> {
   const result = await tryStartCall(user, input);
-  if (result.kind === "blocked") countLine(`refused:${result.reason}`);
+  if (result.kind === "blocked") {
+    countLine(`refused:${result.reason}`);
+    if (LINE_REFUSALS.has(result.reason)) void alertOnRefusal().catch(() => undefined);
+  }
   else void leaveWaitList(user).catch(() => undefined);
   return result;
 }

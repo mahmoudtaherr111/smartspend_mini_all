@@ -1,10 +1,11 @@
 /**
  * Counts of what happens on the call lines (decision 0087), in quarter hours, in `voice_line_stats`: calls started,
- * refusals by reason, Google's quota and key refusals, and the peaks the watch samples. Counts only, never a user.
+ * refusals by reason, what failed on each project (`fault:<code>`, contracts/voice-faults.ts), and the peaks the watch samples. Counts only, never a user.
  * Counting never delays or fails a call: a write that fails is dropped with a warning.
  */
 import { gte, sql } from "drizzle-orm";
 import { voiceLineStats } from "../../../../db/schema";
+import { isVoiceFaultCode, type VoiceFaultCode } from "../../../../contracts/voice-faults";
 import { createLogger } from "../../../lib/log";
 import { db } from "../../../queries/connection";
 
@@ -31,6 +32,9 @@ export function countLine(kind: string, project = "all", now = Date.now()): void
   void write(kind, project, 1, "add", now);
 }
 
+/** Counts one fault of a project, written before it returns, so the alert about it can read the counts. */
+export const countFault = (code: VoiceFaultCode, project: string, now = Date.now()) => write(`fault:${code}`, project, 1, "add", now);
+
 /** Raises a quarter hour's peak. */
 export const peakLine = (kind: string, project: string, value: number, now = Date.now()) =>
   value > 0 ? write(kind, project, Math.round(value), "max", now) : Promise.resolve();
@@ -52,9 +56,27 @@ export interface LineSummary {
   /** Refusals for a full line or Google's quota: calls that more projects would have carried. */
   refusedBusy: number;
   refusals: Array<{ reason: string; count: number }>;
-  quota: number;
+  /** What failed on Google's side of the calls, any kind. */
+  faults: number;
   moved: number;
   peakCalls: number;
+}
+
+export interface LineFault {
+  slot: Date;
+  project: string;
+  code: VoiceFaultCode;
+  count: number;
+}
+
+/** The faults among the counts, newest quarter hour first. */
+export function faultsIn(stats: LineStat[]): LineFault[] {
+  return stats
+    .flatMap(({ slot, project, kind, value }) => {
+      const code = kind.startsWith("fault:") ? kind.slice(6) : "";
+      return isVoiceFaultCode(code) ? [{ slot, project, code, count: value }] : [];
+    })
+    .sort((a, b) => b.slot.getTime() - a.slot.getTime() || b.count - a.count);
 }
 
 /** Refusals that say the lines are short, not that the user's own limits are used up. */
@@ -73,7 +95,7 @@ export function summarizeLines(stats: LineStat[]): LineSummary {
     refused: [...refusals.values()].reduce((a, b) => a + b, 0),
     refusedBusy: [...refusals].reduce((n, [reason, count]) => n + (BUSY.has(reason) ? count : 0), 0),
     refusals: [...refusals].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
-    quota: sum("quota"),
+    faults: faultsIn(stats).reduce((n, f) => n + f.count, 0),
     moved: sum("moved"),
     peakCalls: stats.filter((s) => s.kind === "peak_calls" && s.project === "all").reduce((n, s) => Math.max(n, s.value), 0),
   };

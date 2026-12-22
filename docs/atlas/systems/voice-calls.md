@@ -107,7 +107,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 47 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 48 |
 
 ## API procedures
 
@@ -118,7 +118,7 @@ flowchart LR
 | `voice.adminDeleteProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
 | `voice.adminOverrides` | query | `adminProcedure` | `voice_user_overrides` | — | — |
 | `voice.adminProjects` | query | `adminProcedure` | `voice_projects` | — | — |
-| `voice.adminSaveProject` | mutation | `adminProcedure` | — | `voice_projects` | — |
+| `voice.adminSaveProject` | mutation | `adminProcedure` | `voice_projects` | `voice_projects` | — |
 | `voice.adminSetOverride` | mutation | `adminProcedure` | — | `voice_user_overrides` | — |
 | `voice.adminStats` | query | `adminProcedure` | — | — | — |
 | `voice.adminTestProject` | mutation | `adminProcedure` | `voice_projects` | — | — |
@@ -161,7 +161,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `voice` | `voice`, `voice.adminCalls`, `voice.adminTotals`, `voice.listCalls` |
 | `voice_line_stats` | E | `voice` | `voice` |
 | `voice_line_waiters` | D | `voice` | `voice` |
-| `voice_projects` | A | `voice`, `voice.adminDeleteProject`, `voice.adminSaveProject` | `voice`, `voice.adminProjects`, `voice.adminTestProject` |
+| `voice_projects` | A | `voice`, `voice.adminDeleteProject`, `voice.adminSaveProject` | `voice`, `voice.adminProjects`, `voice.adminSaveProject`, `voice.adminTestProject` |
 | `voice_usage` | E | — | `voice` |
 | `voice_user_overrides` | A | `voice.adminDeleteOverride`, `voice.adminSetOverride` | `voice`, `voice.adminOverrides` |
 
@@ -190,7 +190,7 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>68 files and declarations</summary>
+<details><summary>69 files and declarations</summary>
 
 - `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
@@ -252,6 +252,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/gateway/lost-call-guard.ts`
 - `api/services/voice/gateway/persistence.ts`
 - `api/services/voice/gateway/pricing.ts`
+- `api/services/voice/gateway/project-faults.ts`
 - `api/services/voice/gateway/projects.ts`
 - `api/services/voice/gateway/socket.ts`
 - `api/services/voice/gateway/start-call.ts`

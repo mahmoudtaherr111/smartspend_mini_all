@@ -68,7 +68,7 @@ vi.mock("./projects", () => ({
 }));
 
 vi.mock("./line-stats", () => ({ countLine: vi.fn() }));
-vi.mock("./line-watch", () => ({ expectedWaitSeconds: vi.fn(async () => 90), leaveWaitList: vi.fn(async () => undefined) }));
+vi.mock("./line-watch", () => ({ alertOnRefusal: vi.fn(async () => undefined), expectedWaitSeconds: vi.fn(async () => 90), leaveWaitList: vi.fn(async () => undefined) }));
 
 import { getVoiceEntitlements } from "../../entitlements/voice";
 import { getSystemSettings } from "../../../lib/settings-cache";

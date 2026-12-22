@@ -17,11 +17,13 @@ describe("the call lines' counts", () => {
       stat("started", 18),
       stat("refused:pool_full", 2, "all"),
       stat("refused:month_used", 5, "all"),
-      stat("quota", 1),
+      stat("fault:quota_tokens", 1),
+      stat("fault:timeout", 2, "p2"),
+      stat("fault:unknown-kind", 9),
       stat("peak_calls", 4),
       stat("peak_calls", 9, "all"),
     ]);
-    expect(summary).toMatchObject({ started: 18, refused: 7, refusedBusy: 2, quota: 1, peakCalls: 9 });
+    expect(summary).toMatchObject({ started: 18, refused: 7, refusedBusy: 2, faults: 3, peakCalls: 9 });
     expect(summary.refusals[0]).toEqual({ reason: "month_used", count: 5 });
   });
 

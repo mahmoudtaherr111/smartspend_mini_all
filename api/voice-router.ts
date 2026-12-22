@@ -11,8 +11,8 @@ import { voiceCalls, voiceProjects, voiceUserOverrides } from "../db/schema";
 import { mapModelName } from "./lib/model-mapper";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
 import { getSystemSettings } from "./lib/settings-cache";
-import { invalidateVoiceProjects, markProjectKey, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
-import { lineStatsSince, suggestedCalls, summarizeLines } from "./services/voice/gateway/line-stats";
+import { clearProjectTrouble, invalidateVoiceProjects, markProjectKey, poolHealth, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
+import { faultsIn, lineStatsSince, suggestedCalls, summarizeLines } from "./services/voice/gateway/line-stats";
 import { joinWaitList, leaveWaitList } from "./services/voice/gateway/line-watch";
 import { adminProcedure, authedProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
@@ -306,7 +306,14 @@ export const voiceRouter = router({
         hour: summarizeLines(week.filter((s) => s.slot.getTime() >= now - 3_600_000)),
       },
       model,
-      globalCap: Number.parseInt(String(settings.voice_max_concurrent_calls ?? "0"), 10) || 0,
+      health: await poolHealth(model),
+      // What failed in the last day, by quarter hour, project and kind (contracts/voice-faults.ts), newest first.
+      faults: faultsIn(day)
+        .slice(0, 60)
+        .map((fault) => ({
+          ...fault,
+          label: fault.project === "default" ? "مفتاح «إعداد الذكاء»" : (rows.find((row) => `p${row.id}` === fault.project)?.label ?? "مشروع اتشال"),
+        })),
       projects: rows.map((row) => ({
         id: row.id,
         label: row.label,
@@ -344,6 +351,12 @@ export const voiceRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if (!input.id && !input.apiKey) throw new TRPCError({ code: "BAD_REQUEST", message: "المفتاح مطلوب للمشروع الجديد." });
+      // Google's limits are per project: the same key twice looks like ten calls and carries five. An alert names its
+      // project, so two may not share a name either.
+      const others = (await db.select().from(voiceProjects)).filter((row) => row.id !== input.id);
+      const twin = input.apiKey ? others.find((row) => openProviderKey(row.apiKeyEncrypted).key === input.apiKey) : undefined;
+      if (twin) throw new TRPCError({ code: "CONFLICT", message: `المفتاح ده متضاف قبل كده في «${twin.label}». كل مشروع محتاج مفتاح من مشروع جوجل مختلف.` });
+      if (others.some((row) => row.label === input.label)) throw new TRPCError({ code: "CONFLICT", message: `فيه مشروع اسمه «${input.label}». اختار اسم تاني علشان التنبيهات تبقى واضحة.` });
       const values = {
         label: input.label,
         tier: input.tier,
@@ -363,6 +376,7 @@ export const voiceRouter = router({
         id = Number(result.insertId);
       }
       invalidateVoiceProjects();
+      if (input.id && input.apiKey) await clearProjectTrouble(input.id, mapModelName((await getSystemSettings()).voice_model || "gemini-4-live"));
       await logAdminAction(ctx, {
         action: "SAVE_VOICE_PROJECT",
         targetType: "voice_project",
@@ -395,10 +409,12 @@ export const voiceRouter = router({
       }
       if (!key) throw new TRPCError({ code: "BAD_REQUEST", message: "مفيش مفتاح نجرّبه." });
       const settings = await getSystemSettings();
-      const result = await testLiveKey(key, mapModelName(settings.voice_model || "gemini-4-live"));
+      const model = mapModelName(settings.voice_model || "gemini-4-live");
+      const result = await testLiveKey(key, model);
       // A stored key that works opens its project again; one Google refuses closes it.
       if (input.id && !input.apiKey && (result.ok || result.reason === "provider_key"))
         await markProjectKey(input.id, result.ok ? null : "refused");
+      if (input.id && !input.apiKey && result.ok) await clearProjectTrouble(input.id, model);
       return result;
     }),
 

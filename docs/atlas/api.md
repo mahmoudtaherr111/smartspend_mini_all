@@ -507,7 +507,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `voice.adminDeleteProject` | mutation | `adminProcedure` | yes | — | `voice_projects` | `api/lib/admin-audit.ts`, `api/lib/model-mapper.ts`, `api/lib/settings-cache.ts`, `api/services/voice/gateway/projects.ts` | — |
 | `voice.adminOverrides` | query | `adminProcedure` | no | `voice_user_overrides` | — | — | — |
 | `voice.adminProjects` | query | `adminProcedure` | no | `voice_projects` | — | `api/lib/model-mapper.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/settings-cache.ts`, `api/services/voice/gateway/line-stats.ts`, `api/services/voice/gateway/projects.ts` | — |
-| `voice.adminSaveProject` | mutation | `adminProcedure` | yes | — | `voice_projects` | `api/lib/admin-audit.ts`, `api/lib/provider-key-crypto.ts`, `api/services/voice/gateway/projects.ts` | — |
+| `voice.adminSaveProject` | mutation | `adminProcedure` | yes | `voice_projects` | `voice_projects` | `api/lib/admin-audit.ts`, `api/lib/model-mapper.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/settings-cache.ts`, `api/services/voice/gateway/projects.ts` | — |
 | `voice.adminSetOverride` | mutation | `adminProcedure` | yes | — | `voice_user_overrides` | `api/lib/admin-audit.ts` | — |
 | `voice.adminStats` | query | `adminProcedure` | yes | — | — | `api/services/voice/admin-stats.ts` | — |
 | `voice.adminTestProject` | mutation | `adminProcedure` | yes | `voice_projects` | — | `api/lib/model-mapper.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/settings-cache.ts`, `api/services/voice/gateway/projects.ts` | — |

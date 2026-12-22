@@ -28,8 +28,9 @@ import type {
   ToolScheduling,
   VoiceEngine,
 } from "../engine/types";
-import { sessionThinks } from "../engine/gemini-live";
+import { SessionOpenError, sessionThinks } from "../engine/gemini-live";
 import type { CallPersistence } from "./persistence";
+import type { ProjectFailure } from "./project-faults";
 import { LostToolCallGuard } from "./lost-call-guard";
 import {
   addUsage,
@@ -200,8 +201,8 @@ export interface CallSessionDeps {
   onReleased?(callId: string): void;
   /**
    * The call's seat in its model's shared pool (gateway/admission.ts): taken or renewed on connecting and at every
-   * checkpoint, given back when the call ends. `refused` tells the pool Google refused the call's project, for quota or
-   * for its key, and answers whether the call may take a seat on another one.
+   * checkpoint, given back when the call ends. `refused` tells the pool Google refused the call's project, for quota,
+   * for its key or for anything else, and answers whether the call may take a seat on another one.
    */
   seat?: {
     /**
@@ -210,7 +211,7 @@ export interface CallSessionDeps {
      */
     hold(model: string, joining?: boolean): Promise<boolean | "stopped" | "not_allowed">;
     release(model: string, keepUser?: boolean): Promise<void>;
-    refused(model: string, reason: "quota" | "key"): Promise<boolean>;
+    refused(model: string, failure: ProjectFailure): Promise<boolean>;
     /** The call goes on, on another project. */
     moved?(): void;
     /** Each model response's token counts, so the call's project can count its new input this minute (decision 0086). */
@@ -272,6 +273,11 @@ export interface ModelSegment {
 const WARNING_BEFORE_MS = 60_000;
 /** Projects a refused session is tried on before the call gives up; each try takes a second or two. */
 const MAX_PROJECT_MOVES = 3;
+/**
+ * After a failure that is not a refusal (Google did not answer), another project is tried only this soon after the first
+ * try: the app gives a connection 15 seconds, and one try may take six.
+ */
+const FAULT_MOVE_WINDOW_MS = 8_000;
 /**
  * Added to a read's answer when the user spoke again while it ran: both Live models otherwise take an answer to the
  * old request as the answer to the new one ("مفيش التزامات" from a balance read; .agents evidence F4).
@@ -551,25 +557,28 @@ export class CallSession {
   }
 
   /**
-   * Opens the provider session. A project Google refuses (quota, or its key) is left for another one, where the call
-   * goes on as a new session with its words so far (decision 0087); `quota` or `failed` when no project takes it.
+   * Opens the provider session. A project that fails it (quota, its key, no answer, an error) is left for another one,
+   * where the call goes on as a new session with its words so far (decisions 0087 and 0088); `quota` or `failed` when no
+   * project takes it. Every failure is reported, the last one too.
    */
   private async connectEngine(resumed: boolean, history?: Array<{ role: "user" | "model"; text: string }>): Promise<"ok" | "quota" | "failed"> {
+    const startedAt = Date.now();
     let result = await this.openSession(resumed, history);
-    for (let moves = 0; moves < MAX_PROJECT_MOVES && (result === "quota" || result === "key"); moves++) {
-      if (!(await this.takeAnotherProject(result))) break;
+    for (let moves = 0; typeof result !== "string"; moves++) {
+      const late = result.kind === "fault" && Date.now() - startedAt > FAULT_MOVE_WINDOW_MS;
+      if (!(await this.takeAnotherProject(result, moves < MAX_PROJECT_MOVES && !late))) return result.kind === "quota" ? "quota" : "failed";
       result = await this.openSession(false, this.historyForNewSession());
       if (result === "ok") this.deps.seat?.moved?.();
     }
-    return result === "key" ? "failed" : result;
+    return result;
   }
 
-  /** Leaves the project Google refused and takes a seat on another; false when there is none. */
-  private async takeAnotherProject(reason: "quota" | "key"): Promise<boolean> {
+  /** Leaves the project that failed the call, and takes a seat on another when `move`; false when there is none. */
+  private async takeAnotherProject(failure: ProjectFailure, move = true): Promise<boolean> {
     const seat = this.deps.seat;
     if (!seat) return false;
     const generation = this.connectionGeneration;
-    if (!(await seat.refused(this.options.model, reason).catch(() => false))) return false;
+    if (!(await seat.refused(this.options.model, failure).catch(() => false)) || !move) return false;
     if (this.ended || generation !== this.connectionGeneration) return false;
     if ((await seat.hold(this.options.model, true).catch(() => false)) !== true) return false;
     // The handle belongs to the project left behind.
@@ -578,17 +587,17 @@ export class CallSession {
   }
 
   /**
-   * Google closed the live session for quota or its key: the call goes on, on another project, as a new session that
-   * has its words so far. With no other project it ends, saying why.
+   * The live session closed for good (quota, the key, or a line that did not come back): the call goes on, on another
+   * project, as a new session that has its words so far. With no other project it ends, saying why.
    */
-  private async moveProject(reason: "quota" | "key"): Promise<void> {
+  private async moveProject(failure: ProjectFailure): Promise<void> {
     if (this.status !== "live") return;
     this.closeEngine();
     const generation = this.connectionGeneration;
     this.send({ type: "notice", kind: "degraded", message: "الخط بيتظبط، ثانية واحدة." });
     this.setState("reconnecting");
-    let result: "ok" | "quota" | "failed" = reason === "quota" ? "quota" : "failed";
-    if (await this.takeAnotherProject(reason)) {
+    let result: "ok" | "quota" | "failed" = failure.kind === "quota" ? "quota" : "failed";
+    if (await this.takeAnotherProject(failure)) {
       result = await this.connectEngine(false, this.historyForNewSession());
       if (result === "ok") this.deps.seat?.moved?.();
     }
@@ -615,7 +624,7 @@ export class CallSession {
   private async openSession(
     resumed: boolean,
     history?: Array<{ role: "user" | "model"; text: string }>,
-  ): Promise<"ok" | "quota" | "key" | "failed"> {
+  ): Promise<"ok" | "failed" | ProjectFailure> {
     const generation = this.connectionGeneration;
     let prepared: Awaited<ReturnType<CallBrain["prepare"]>>;
     try {
@@ -660,8 +669,10 @@ export class CallSession {
         this.pendingEngines.delete(engine);
       }
     };
-    const failed = (error: unknown): "quota" | "key" | "failed" => {
-      if (error instanceof Error && error.message === "provider_quota") {
+    const failed = (error: unknown): "failed" | ProjectFailure => {
+      const reason = error instanceof Error ? error.message : "";
+      const detail = error instanceof SessionOpenError ? error.detail : undefined;
+      if (reason === "provider_quota") {
         log.warn(
           {
             event: "voice.provider_quota",
@@ -670,9 +681,11 @@ export class CallSession {
           },
           "Provider refused the session for quota",
         );
-        return "quota";
+        return { kind: "quota", reason, detail };
       }
-      if (error instanceof Error && error.message === "provider_key") return "key";
+      if (reason === "provider_key") return { kind: "key", reason, detail };
+      // The call ended or was taken over while it opened: nothing is wrong with the project.
+      if (this.ended || generation !== this.connectionGeneration) return "failed";
       log.warn(
         {
           event: "voice.engine_connect_failed",
@@ -681,7 +694,7 @@ export class CallSession {
         },
         "Engine unavailable",
       );
-      return "failed";
+      return { kind: "fault", reason: reason || "unknown", detail };
     };
     try {
       this.engine = await attempt(resumed ? this.handle : null);
@@ -1136,7 +1149,13 @@ export class CallSession {
         return;
       case "closed":
         if (event.reason === "provider_quota" || event.reason === "provider_key") {
-          void this.moveProject(event.reason === "provider_quota" ? "quota" : "key").catch(() => this.end("provider"));
+          const kind = event.reason === "provider_quota" ? "quota" : "key";
+          void this.moveProject({ kind, reason: event.reason, detail: event.detail }).catch(() => this.end("provider"));
+          return;
+        }
+        // The line did not come back on this project; the call goes on, on another one if there is one.
+        if (this.status === "live" && this.deps.seat) {
+          void this.moveProject({ kind: "fault", reason: event.cause ?? event.reason, detail: event.detail }).catch(() => this.end("provider"));
           return;
         }
         void this.end("provider");
