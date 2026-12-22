@@ -683,8 +683,8 @@ Checked against the code; each one names where it lives.
 7. **Gap.** The cap over all projects and the seats kept for paid plans are read before the seat is taken, so a burst can
    pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
 8. **Gap.** The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text
-   routes, where a free key allowed 20 `gemini-3.8-flash` requests a day (2026-12-22): on such a key recording inside a
-   call fails once they are used up (`api/services/recording/read-sentence.ts`, decision 0087).
+   routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's)
+   and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.

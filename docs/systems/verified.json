@@ -659,9 +659,9 @@
         "api/voice-router.ts": "301e6f7598dc",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-22 e0efef35",
-      "arabic": "66636f772fc3",
-      "arabicChecked": "2026-12-22 e0efef35"
+      "checked": "2026-12-22 5d982f18",
+      "arabic": "e0c42e496cba",
+      "arabicChecked": "2026-12-22 5d982f18"
     },
     "web-app": {
       "files": {
