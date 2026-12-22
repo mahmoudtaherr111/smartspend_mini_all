@@ -6957,7 +6957,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'We could not turn your agreement off. Check your connection and try again.';
 
   @override
-  String get callBusyTitle => 'Every line is busy';
+  String get callBusyTitle => 'Want to know when a line is free?';
 
   @override
   String get callBusyNotify => 'Notify me when a line is free';

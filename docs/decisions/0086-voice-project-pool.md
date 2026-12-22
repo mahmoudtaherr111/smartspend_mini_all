@@ -4,6 +4,9 @@ Date: 2026-12-20. Changes 0018 (capacity) and the rule in the call's gateway tha
 Google projects. Builds on 0005 (sealed provider keys) and 0085 (whose note on the free tier still holds, see below).
 Measurements: the lab of 2026-12-20 (the probe script and its results are in the ignored `.agents/` folder).
 
+Corrected by 0087 (2026-12-22): as first shipped, a call refused for quota ended instead of moving; from 0087 on it
+moves, as point 5 says.
+
 ## Context
 The owner has no way to pay Google for now and wants live calls to run on several Google AI Studio projects, five calls
 each. Capacity was set by one number: 80% of the project's input tokens a minute divided by an estimate of what one call

@@ -6898,7 +6898,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'ماقدرناش نوقف موافقتك. اتأكد من النت وجرّب تاني.';
 
   @override
-  String get callBusyTitle => 'كل الخطوط مشغولة';
+  String get callBusyTitle => 'تحب نبلّغك لما خط يفضى؟';
 
   @override
   String get callBusyNotify => 'ابعتلي إشعار لما خط يفضى';

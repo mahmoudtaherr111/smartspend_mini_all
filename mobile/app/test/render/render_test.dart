@@ -27,6 +27,7 @@ import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/ai/assistant/assistant_models.dart';
 import 'package:smartspend_app/src/features/ai/assistant/assistant_picker_sheet.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_controller.dart';
+import 'package:smartspend_app/src/features/ai/voice/voice_call_launcher.dart';
 import 'package:smartspend_app/src/features/ai/voice/voice_call_screen.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
@@ -387,6 +388,8 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
   ('ai-compare', true, answerSampleMoney, _aiTab(2)),
   ('ai-yearly', true, answerSampleMoney, _aiTab(3)),
   ('assistant-picker', true, answerSampleMoney, _openAssistantPicker),
+  ('voice-trial', true, answerSampleMoney, _openTrial),
+  ('voice-busy', true, answerSampleMoney, _openBusy),
   ('voice-call', true, answerSampleMoney, _openCall()),
   ('voice-call-draft', true, answerSampleMoney, _openCall(draft: true)),
   ('voice-call-ended', true, answerSampleMoney, _openCall(ended: true)),
@@ -563,6 +566,23 @@ Reach _push(String path) => (tester, _) async {
 Future<void> _openAi(WidgetTester tester, AppLanguage language) async {
   await tester.tap(
     find.text(language == AppLanguage.english ? 'AI Center' : 'مركز AI').last,
+  );
+  await tester.pumpAndSettle();
+}
+
+/// What a trial call means, before the first one (decision 0087).
+Future<void> _openTrial(WidgetTester tester, AppLanguage language) async {
+  unawaited(showVoiceTrialSheet(tester.element(find.byType(Scaffold).first)));
+  await tester.pumpAndSettle();
+}
+
+/// Every call line is busy (decision 0087).
+Future<void> _openBusy(WidgetTester tester, AppLanguage language) async {
+  unawaited(
+    showVoiceBusySheet(
+      tester.element(find.byType(Scaffold).first),
+      message: 'كل الخطوط مشغولة دلوقتي. غالبًا هيفضى خط خلال دقيقة تقريبًا، وتقدر تكمل بالكتابة في الشات.',
+    ),
   );
   await tester.pumpAndSettle();
 }

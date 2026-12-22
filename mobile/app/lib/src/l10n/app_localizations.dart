@@ -12029,7 +12029,7 @@ abstract class AppLocalizations {
   /// No description provided for @callBusyTitle.
   ///
   /// In ar, this message translates to:
-  /// **'كل الخطوط مشغولة'**
+  /// **'تحب نبلّغك لما خط يفضى؟'**
   String get callBusyTitle;
 
   /// No description provided for @callBusyNotify.

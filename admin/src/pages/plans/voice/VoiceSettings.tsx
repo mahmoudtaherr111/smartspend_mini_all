@@ -173,7 +173,7 @@ export function VoiceSettings({ formData, updateField }: Props) {
           <p className={`rounded-lg p-3 text-sm md:col-span-2 ${thinking === "minimal" ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}>
             {thinking === "minimal"
               ? "ده المستوى الموصى بيه. في تجربة 10 ديسمبر على Gemini 4 Live، الأدوات اتنادت صح في 8 من 8 محاولات في حوالي ثانية. التفكير العميق بيحصل في المحلل، وبيتحدد حسب السؤال."
-              : "المستوى ده أبطأ وأقل ثباتًا في الأدوات: في نفس التجربة على «قليل» الأدوات اتنادت في 3 من 8 محاولات بس، وفي حوالي 15 ثانية. الموصى بيه «أدنى»، والتفكير العميق بيروح للمحلل."}
+              : "ما تستخدمش المستوى ده دلوقتي: في تجربة 22 ديسمبر على «قليل» المكالمة ما قرتش الحسابات ولا سجلت ولا مرة، وكانت بتقول للمستخدم إن فيه مشكلة فنية. الموصى بيه «أدنى»، والتفكير العميق بيروح للمحلل."}
           </p>
           <Field label="موديل المحلل" hint="اللي بيفكر في الأسئلة الصعبة. لو في مسار ذكاء للمحلل في «إعداد الذكاء» (غرض voice_analyst) فهو اللي بيتغلب على الاختيار ده.">
             <Select label="موديل المحلل" value={value("voice_analyst_model")} onChange={(v) => updateField("voice_analyst_model", v)} options={withCurrent(ANALYST, value("voice_analyst_model"))} />

@@ -366,7 +366,7 @@ void main() {
       expect(find.textContaining('دقيقة تقريبًا'), findsOneWidget);
       await tester.tap(find.text('كمّل بالكتابة في الشات'));
       await settle(tester);
-      expect(find.text('كل الخطوط مشغولة'), findsNothing);
+      expect(find.text('تحب نبلّغك لما خط يفضى؟'), findsNothing);
       expect(asked(), 0);
 
       await tester.tap(find.byTooltip('مكالمة مباشرة'));

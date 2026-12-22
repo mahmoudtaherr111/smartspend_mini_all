@@ -94,6 +94,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_kill_switch", default: "false" },
   // The Live model and the session's thinking level. gemini-4-live at MINIMAL: measured 2026-12-10, it called the
   // tool in 8 of 8 tries in ~1 s, against 3 of 8 in ~15 s at LOW (lab under .agents/designs/2026-12-10-voice-v3).
+  // Measured again on a free key on 2026-12-22: at LOW no call of the evaluation used a tool (decision 0087).
   // Deep thinking belongs to the analyst, whose level is chosen per question.
   { key: "voice_model", default: "gemini-4-live" },
   { key: "voice_model_free", default: "" },

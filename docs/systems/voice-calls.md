@@ -50,7 +50,7 @@ amount left under the day's and the month's caps.
    admin's Google projects (`api/services/voice/gateway/projects.ts#admitToProject`, decision 0086); writes the
    `voice_calls` row; and returns a ticket that opens one call within 60 seconds. Google's Live limits are per project:
    7 sessions open at once (the 8th is refused) and new input tokens a minute (passing it closes live calls). Each active
-   row of `voice_projects` is a project with its sealed key, its cap of calls at once (`max_calls`, 5) and its input
+   row of `voice_projects` whose key Google has not refused is a project with its sealed key, its cap of calls at once (`max_calls`, 5) and its input
    tokens a minute (`input_tpm`); a new call goes to the project with the most free seats, then the fewest new tokens
    this minute, then the lowest priority, skipping a project whose last minute plus a new call's first (5,000) would
    pass 80% of its limit. Each response's new input (what it read less what the previous response read and said) is
@@ -62,8 +62,12 @@ amount left under the day's and the month's caps.
    than `voice_max_concurrent_calls`. When the user's other call is still `starting` or `reconnecting` on
    another device, it is ended (`device_switched`) and its server told through a tombstone; a call that is live is not. Seats live in Redis (a Lua step each), expire after 60 seconds unless the call renews them at its
    checkpoints, and go back when the call ends. An explicit quota refusal from Google trips a breaker for that project:
-   new calls skip it for a minute, doubling with each trip in the hour up to thirty minutes, and the refused call's next
-   session is admitted to another project (a live call goes to a paused one only when every project is paused). A full pool, a second call of the same user and a paused model each get their own Egyptian message. `voice.eligibility` tells the app
+   new calls skip it for a minute, doubling with each trip in the hour up to thirty minutes. A refused key marks its
+   project (`key_error_at`) until an admin saves another or a test succeeds. Either way the refused call goes on in a new
+   session on another project with its history, at the start or midway, up to three times
+   (`CallSession#moveProject`; a live call goes to a paused one only when every project is paused). A project may serve
+   everyone, paid plans or the free plan (`audience`), and `voice_reserved_paid_seats` keeps the last free seats for paid
+   plans. Free projects need the person's agreement first and lift the dollar caps: see [trial calls](#trial-calls-and-busy-lines). A full pool, a second call of the same user and a paused model each get their own Egyptian message. `voice.eligibility` tells the app
    which call to show and the minutes left; `voice.listCalls` lists the user's recent calls.
 2. The app opens `/api/voice/v2` (`createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, called from
    the `upgrade` listeners of `api/boot.ts` and `api/server.ts`; allowed origins only, 64 KB frames) and sends
@@ -494,15 +498,32 @@ The Flutter app is the only client (the parked website's call was removed with v
   guide steps, a price with its source and time), typing instead of speaking, mute, speaker, hang up; Back shrinks the
   call to a bar; signing out ends it; a refused microphone keeps the call going by text.
 
+### Trial calls and busy lines
+Decision 0087. On its free tier Google may use what is sent, so with `voice_trial_consent_required` on (the default)
+`voice.startCall` answers `trial_consent` when only free projects have room and the person has not agreed. The app
+(`voice_call_launcher.dart`) explains it in a sheet, saves the answer with `voice.answerTrial` and starts again; the
+call screen then shows «مكالمة تجريبية», and the calls tab takes the agreement back. It is kept as a text version and a
+time in `user_profiles.preferences.voiceTrial` (`api/services/voice/trial-consent.ts`); raising
+`VOICE_TRIAL_CONSENT_VERSION` asks everybody again. `voice.eligibility` says whether trials are on and agreed to. The
+settings key and paid projects never ask.
+
+When every line is busy the answer says about how long (`expectedWaitSeconds`), and the app offers the chat or one
+notification: `voice.notifyWhenFree` puts the person in `voice_line_waiters`, and the `voice-line-watch` job (every
+minute, `api/services/voice/gateway/line-watch.ts`) tells as many people as there are free lines, paid plans first,
+within two hours, once. The same job samples peaks and alerts the admins in the app: more than 5% of calls and at least
+3 refused for lack of a line in the current and previous quarter hour (once an hour), or a project whose key Google
+refused (once a day). Counts live in `voice_line_stats` (`api/services/voice/gateway/line-stats.ts`): a quarter hour, a
+project, a kind and a number, never a user, for 60 days.
+
 ### In the admin console
 The «الباقات والحدود» page's «المكالمة الصوتية» tab (`admin/src/pages/plans/VoiceCall.tsx`, sections in
-`admin/src/pages/plans/voice/`) has three views:
+`admin/src/pages/plans/voice/`) has four views:
 - **Settings and limits:** the kill switch (`voice_kill_switch`, live calls end too); per plan every limit of
   [who may call](#who-may-call); the Live model, the session's thinking level (MINIMAL recommended, with the lab's
   reason), the analyst's and the summary's models; Loji and Hazem, each on or off with the voice it speaks with,
   picked from Google's Egyptian voices of its gender (`voice.adminVoices`), and the laugh switch; the speech language,
-  vocabulary and silence; capacity with the seats it
-  gives; the AI memory's caps and nightly pass (`memory_*`, decision 0071).
+  vocabulary and silence; capacity (the cap over all projects, and the seats of the settings key); calls on free
+  projects (agreement, dollar caps, seats kept for paid plans); the AI memory's caps and nightly pass (`memory_*`, decision 0071).
 - **Cost and calls:** totals over 1, 7, 30 or 90 days (`voice.adminTotals`: calls, callers, minutes, tokens, USD split
   into the live session, the tools' text models and the post-call summary, USD per minute, per day, and the cost a
   minute per assistant beside the calls before them), the speed and
@@ -511,10 +532,13 @@ The «الباقات والحدود» page's «المكالمة الصوتية»
 - **Per-user exceptions:** `voice.adminOverrides`, `voice.adminSetOverride`, `voice.adminDeleteOverride`, with the
   person's effective limits beside the form (`voice.adminUserLimits`); every change is in the admin audit log. The
   person page shows their voice limits and links here.
-- **Google projects (decision 0086):** `voice.adminProjects` lists `voice_projects` without keys, each with its calls
-  now, its new input tokens this minute and any pause after a quota refusal (refreshed every 5 seconds);
+- **Google projects (decisions 0086 and 0087):** the last day and hour of the lines (started, refused as busy, the most
+  at once, moved, refusals by reason), then `voice.adminProjects` lists `voice_projects` without keys, each with its calls
+  now, its new input tokens this minute, any pause after a quota refusal or a refused key, its day, and a suggested
+  `max_calls` from the heaviest call minute of the last 7 days (refreshed every 5 seconds);
   `voice.adminSaveProject` adds or edits one (a key left empty keeps the stored one), `voice.adminDeleteProject`
-  removes one (calls on it finish), `voice.adminTestProject` opens one short Live session with a stored or typed key.
+  removes one (refused while calls are on it: turn it off first), `voice.adminTestProject` opens one short Live session
+  with a stored or typed key, and marks or clears a stored key by the answer.
   Changes reach other servers within 10 seconds (each process keeps the projects that long) and go to the audit log.
 All of it reads `voice_calls`, `voice_call_incidents` and `voice_user_overrides`: counts, times and costs, never what
 was said. Costs are Google's published rates applied to the tokens Google reported; the AI ledger keeps one row per
@@ -544,7 +568,9 @@ what a correction changed back to the turn.
 | Which Gemini models can be chosen | `contracts/voice-models.ts` | `api/lib/model-mapper.test.ts` |
 | the socket, resume, time and cost limits, checkpoints | `api/services/voice/gateway/` | `api/services/voice/gateway/gateway.test.ts` |
 | seats per model and per user, the quota breaker | `api/services/voice/gateway/admission.ts` | `api/services/voice/gateway/admission.test.ts` |
-| which Google project takes a call, its new input a minute, moving after a quota refusal | `api/services/voice/gateway/projects.ts` | `api/services/voice/gateway/projects.test.ts` |
+| which Google project takes a call, its new input a minute, moving after a refusal | `api/services/voice/gateway/projects.ts`, `CallSession#moveProject` | `api/services/voice/gateway/projects.test.ts`, `api/services/voice/gateway/gateway.flow.test.ts` |
+| the agreement to trial calls | `api/services/voice/trial-consent.ts`, `voice_call_launcher.dart`, `VOICE_TRIAL_CONSENT_VERSION` | `tests/voice-lines.test.ts`, `mobile/app/test/voice_call_entry_test.dart` |
+| the wait list, line counts and admin alerts | `api/services/voice/gateway/line-watch.ts`, `api/services/voice/gateway/line-stats.ts` | `tests/voice-lines.test.ts`, `api/services/voice/gateway/line-stats.test.ts` |
 | the connection to Gemini Live | `api/services/voice/engine/gemini-live.ts` | `api/services/voice/engine/gemini-live.test.ts` |
 | how much context each turn re-reads | `api/services/voice/gateway/context-window.ts` | `api/services/voice/gateway/context-window.test.ts` |
 | the calculator | `api/services/voice/brain/tools/calculate.ts` | `api/services/voice/brain/tools/calculate.test.ts` |
@@ -595,7 +621,9 @@ held until the model is idle, a read that answers a replaced request marked as s
 running and then as done. `api/services/voice/gateway/admission.test.ts` holds the pool, the one
 call per user (id and type together), renewal of a held seat, expiry of a dead server's seat and the breaker;
 `api/services/voice/gateway/projects.test.ts` holds the choice of project, a call kept on its project, the stop at 80%
-of a project's minute, the move after a quota refusal, the cap over all projects and the `default` project.
+of a project's minute, the refusals by quota and by key, agreement and audience, the cap over all projects and the
+`default` project; the same seats on real Redis are in `api/services/voice/gateway/projects.integration.test.ts` (`npm run test:redis`), and
+`tests/voice-lines.test.ts` holds the agreement, the wait list, the counts and the alerts on MySQL (`npm run test:db`).
 `scripts/voice-eval/run.ts` evaluates the call against the real Gemini Live model: the cases of
 `scripts/voice-eval/corpus.ts` (a tuning set and a held-out set), or cases drawn per run from a seed by
 `scripts/voice-eval/generated.ts` (`--split generated`: the request families, varied phrasing, and figures checked
@@ -652,6 +680,10 @@ Checked against the code; each one names where it lives.
    renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against
    8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first,
    and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
+7. **Gap.** The cap over all projects and the seats kept for paid plans are read before the seat is taken, so a burst can
+   pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
+8. **Gap.** The free tier's daily limits on the text models a call uses (the analyst, the market lookup, the summary) were
+   not measured at thousands of calls a day (decision 0087).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.
