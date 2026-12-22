@@ -89,6 +89,22 @@
         "dist/boot.js"
       ],
       "port": 3006
+    },
+    {
+      "name": "smartspend-admin-lan-3010",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "ENABLE_CRONS=true",
+        "vite",
+        "--config",
+        "admin/vite.config.ts",
+        "--host",
+        "--port",
+        "3010",
+        "--strictPort"
+      ],
+      "port": 3010
     }
   ]
 }
