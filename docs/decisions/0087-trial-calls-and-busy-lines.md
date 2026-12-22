@@ -51,5 +51,9 @@ moment on one project were ready within 1.04 seconds, 25 of 25.
 - `voice_calls.project` names the project a call started on, not one it moved to.
 - 0086's note on Google's terms about spreading calls over projects still stands, and a sentence of agreement is not a
   legal review under Egypt's data protection law (151 of 2020): that is the owner's to arrange before opening widely.
-- The daily limits Google puts on the text models of a free project (the analyst, the market lookup, the call summary)
-  were not measured at thousands of calls a day.
+- **Only the voice is free at this scale, not what the call asks of text models.** Reading a sentence to record it, the
+  analyst, the market lookup and the summary use the text routes and keys of the admin's AI setup, not the pool. On a free
+  key on 2026-12-22 `gemini-3.8-flash` allowed 20 requests a day for the whole project, `gemini-3.5-flash` answered 503 or
+  timed out, and `gemini-3.1-flash-lite` answered in 0.6 to 4 seconds (its daily limit was not reached). In the
+  evaluation 7 of 19 recordings failed, by timeout or because no model answered. Calls opened widely need a text route that is
+  paid or has a known daily limit.

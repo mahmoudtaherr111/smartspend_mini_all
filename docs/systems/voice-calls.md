@@ -682,8 +682,9 @@ Checked against the code; each one names where it lives.
    and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 7. **Gap.** The cap over all projects and the seats kept for paid plans are read before the seat is taken, so a burst can
    pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
-8. **Gap.** The free tier's daily limits on the text models a call uses (the analyst, the market lookup, the summary) were
-   not measured at thousands of calls a day (decision 0087).
+8. **Gap.** The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text
+   routes, where a free key allowed 20 `gemini-3.8-flash` requests a day (2026-12-22): on such a key recording inside a
+   call fails once they are used up (`api/services/recording/read-sentence.ts`, decision 0087).
 
 ## Production boundaries
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.
