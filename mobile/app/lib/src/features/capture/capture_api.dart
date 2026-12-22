@@ -86,7 +86,7 @@ final class PendingCapture {
   /// The bank or wallet, in Arabic as the catalog names it.
   final String? source;
 
-  /// Where it would be filed, in the taxonomy's own words (never translated, decision 0020).
+  /// Where it would be filed, in the taxonomy's own words (drawn through category_names.dart, decision 0088).
   final String category;
   final String subCategory;
 

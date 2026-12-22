@@ -11,6 +11,7 @@ import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
 import '../notifications/push_permission_offer.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
@@ -534,10 +535,11 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
                         const SizedBox(width: SmartSpendSpacing.xs),
                         Flexible(
                           child: Text(
-                            preview.subCategory.isNotEmpty &&
-                                    preview.subCategory != 'عام'
-                                ? '${preview.category} / ${preview.subCategory}'
-                                : preview.category,
+                            context.filingText(
+                              preview.category,
+                              preview.subCategory,
+                              separator: ' / ',
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.labelMedium!

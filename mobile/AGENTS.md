@@ -47,5 +47,6 @@ Why it exists and what is decided: `docs/decisions/0022-flutter-mobile-app.md`. 
     (`app/test/lock_test.dart`; the `formatMoney` ban in screens: `app/test/design_tokens_test.dart`)
 15. The interface language is a choice of the phone, not of the account: `languageProvider` in
     `app/lib/src/core/preferences.dart`, read by `bootstrap()` before the first frame and kept through signing out.
-    English changes the interface only; categories, the person's sentences and the AI's answers are never translated
-    (decision 0020). (`app/test/language_test.dart`)
+    Everything the app itself writes follows it (decision 0088). Stored data keeps one form: a category is stored and
+    sent by its Arabic name and drawn through `mobile/app/lib/src/features/ledger/category_names.dart`; what the person typed or named is
+    never translated. (`app/test/language_test.dart`, `app/test/category_names_test.dart`)

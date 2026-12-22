@@ -8,9 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 import 'providers.dart';
 
-/// The interface language. Arabic is the source and the default; English translates the interface only. What people
-/// type and say, the categories and the AI's answers stay Egyptian Arabic, as on the web
-/// (docs/decisions/0020-optional-english-interface.md).
+/// The interface language. Arabic is the source and the default; everything the app itself writes follows the choice,
+/// while what people type, say and name stays as they wrote it
+/// (docs/decisions/0088-the-interface-language-is-the-whole-language.md).
 enum AppLanguage {
   arabic('ar'),
   english('en');

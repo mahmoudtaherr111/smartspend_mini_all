@@ -3,6 +3,8 @@
 /// decimals and optional columns send: amounts as strings, missing or null fields.
 library;
 
+import 'category_names.dart';
+
 /// What `ai.parseExpense` decided about a sentence (`api/lib/smart-pipeline.ts#PipelineResult`).
 enum ParseDecision {
   /// Sure enough to save without asking.
@@ -234,13 +236,9 @@ final class ParsedItem {
     };
   }
 
-  /// «أكل وشرب» or «مواصلات/أوبر» when the subcategory says more than «عام».
-  String get categoryLabel {
-    final sub = subCategory?.trim();
-    return sub == null || sub.isEmpty || sub == 'عام'
-        ? category
-        : '$category/$sub';
-  }
+  /// «أكل وشرب» or «مواصلات/أوبر» when the subcategory says more than «عام», in the language asked for.
+  String categoryLabel({bool arabic = true}) =>
+      filingName(category, subCategory, arabic: arabic);
 }
 
 /// `ai.parseExpense`'s answer.
@@ -610,8 +608,9 @@ final class LedgerEntry {
     for (final candidate in [
       description,
       purposeLabels?.label(arabic: arabic),
-      subCategory,
-      category,
+      if (subCategory case final sub? when !isGeneralSub(sub))
+        subCategoryName(category, sub, arabic: arabic),
+      categoryName(category, arabic: arabic),
     ]) {
       final value = candidate?.trim();
       if (value != null && value.isNotEmpty && value != 'عام') return value;

@@ -9,7 +9,7 @@ TextDirection _directionOf(WidgetTester tester, Finder finder) =>
 
 void main() {
   testWidgets(
-    'English turns the interface left to right, while what people recorded stays Arabic',
+    'English turns the interface left to right, and writes the categories in English',
     (tester) async {
       final api = FakeApi()
         ..answer('localAuth.me', (_) => phoneUser())
@@ -60,8 +60,9 @@ void main() {
       await tester.tap(find.text('Record').last);
       await tester.pumpAndSettle();
       expect(find.text('Latest transactions'), findsOneWidget);
-      // The category is the person's own Arabic, never translated.
-      expect(find.text('أكل وشرب'), findsWidgets);
+      // Stored in Arabic, written in English.
+      expect(find.text('أكل وشرب'), findsNothing);
+      expect(find.textContaining('Food & Drinks'), findsWidgets);
       expect(find.textContaining('EGP'), findsWidgets);
     },
   );

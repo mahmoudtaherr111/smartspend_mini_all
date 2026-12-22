@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-
+import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
 import 'season_models.dart';
 import 'seasons_api.dart';
@@ -202,7 +202,7 @@ class _SeasonsScreenState extends ConsumerState<SeasonsScreen> {
                             GroupedRow(
                               icon: categoryIcon(cat.category),
                               tint: categoryColor(context, cat.category),
-                              title: cat.category,
+                              title: context.categoryText(cat.category),
                               subtitle: AppLocalizations.of(context)
                                   .appP0Transactions('${cat.count}'),
                               value: AmountText(cat.amount),

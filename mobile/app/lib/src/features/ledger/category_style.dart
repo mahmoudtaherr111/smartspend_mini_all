@@ -28,8 +28,8 @@ final class CategoryTaxonomy {
   final List<String> subcategories;
 }
 
-/// The 28 canonical categories of `contracts/categories.ts`. Categories and subcategories stay in Arabic even when the
-/// phone's interface is in English (decision 0020).
+/// The 28 canonical categories of `contracts/categories.ts`. These Arabic names are what is stored and
+/// sent in either language; screens write them through `category_names.dart` (decision 0088).
 const categoryTaxonomy = <CategoryTaxonomy>[
   CategoryTaxonomy(
     name: 'أكل وشرب',

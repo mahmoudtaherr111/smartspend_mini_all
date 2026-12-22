@@ -19,6 +19,7 @@ import '../wallets/wallet_form.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
 import '../wallets/wallet_style.dart';
+import 'category_names.dart';
 import 'category_style.dart';
 import 'edit_transaction_sheet.dart';
 import 'ledger_models.dart';
@@ -391,10 +392,12 @@ class _Filled extends ConsumerWidget {
         : contacts.where((c) => c.id == entry.contactId).firstOrNull;
 
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final sub = entry.subCategory?.trim();
-    final storedCategory = sub != null && sub.isNotEmpty && sub != 'عام'
-        ? '${entry.category} · $sub'
-        : entry.category;
+    final storedCategory = filingName(
+      entry.category,
+      entry.subCategory,
+      arabic: arabic,
+      separator: ' · ',
+    );
     final categorySubtitle =
         entry.purposeLabels?.label(arabic: arabic, separator: ' · ') ??
         storedCategory;

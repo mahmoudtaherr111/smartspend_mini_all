@@ -359,10 +359,10 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
                     title: item.description?.trim().isNotEmpty == true
                         ? inlineName(item.description!.trim())
                         : item.purposeLabels?.label(arabic: arabic) ??
-                              item.categoryLabel,
+                              item.categoryLabel(arabic: arabic),
                     subtitle:
                         item.purposeLabels?.label(arabic: arabic) ??
-                        item.categoryLabel,
+                        item.categoryLabel(arabic: arabic),
                     amount: item.amount,
                     kind: itemKind(item),
                     onTap: () => _fixItem(index),
