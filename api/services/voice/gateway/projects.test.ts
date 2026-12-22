@@ -335,7 +335,8 @@ describe("who may use which project (decision 0087)", () => {
   });
 
   it("counts free seats without paused, full or token-short projects", async () => {
-    rows = [row(1), row(2), row(3, { maxCalls: 2 })];
+    // Equal projects are picked at random; the priority makes the first one take the call that is then refused.
+    rows = [row(1, { priority: 1 }), row(2), row(3, { maxCalls: 2 })];
     await admitToProject(seat("vc_1"));
     await projectRefused(seat("vc_1"), quota);
     await recordProjectInput("p2", 60_000);
