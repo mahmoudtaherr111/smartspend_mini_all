@@ -1,5 +1,5 @@
 /**
- * sms-v5 transport (decision 0049): the admin's "sms" routes (or the server's Gemini key when none is set), prepared
+ * sms-v6 transport (decision 0049): the admin's "sms" routes (or the server's Gemini key when none is set), prepared
  * text only, durable capture reservations. A reply that fails its checks is asked of the next route.
  */
 import { z } from "zod";

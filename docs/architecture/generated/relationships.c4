@@ -605,6 +605,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.whatsapp_messages
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.ai-providers
+  smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-ai-reader
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.ledger -[imports]-> smartspend.api.modules.coaching

@@ -1,0 +1,19 @@
+{
+  "note": "Invented messages only. Written 2026-12-22 after the sms-v6 prompt was final and run once: the unseen half of capture-own-account-v1.json. Frozen: never edit a case, or the prompt, to fit it.",
+  "cases": [
+    {"id": "B01", "sender": "Bank ABC", "text": "عميلنا العزيز، سحبنا من رصيدكم 95 جنيه نظير SPOTIFY EGYPT. بصمة القيد 246813579024", "expect": {"post": true, "egp": "95.00", "fee": "0.00", "flow": "out", "account": null}},
+    {"id": "B02", "sender": "KHALES", "text": "Paid! EGP 260.00 to WATER COMPANY from your wallet. Keep this for your records: 135791357913", "expect": {"post": true, "egp": "260.00", "fee": "0.00", "flow": "out", "account": null}},
+    {"id": "B03", "sender": "EGBANK", "text": "A/C 900012340077 DR EGP 1,300.00 HYPERONE 22-DEC BAL EGP 8,020.00 TXN 565656565656", "expect": {"post": true, "egp": "1300.00", "fee": "0.00", "flow": "out", "account": "0077"}},
+    {"id": "B04", "sender": "MIDBANK", "text": "تم قيد 5,400 جنيه لصالحكم في الحساب 700055551212 من شركة النور للتوريدات. مستند 989898989898", "expect": {"post": true, "egp": "5400.00", "fee": "0.00", "flow": "in", "account": "1212"}},
+    {"id": "B05", "sender": "CIB", "text": "عملية شراء 219.99 جنيه من AMAZON.EG على الكارت بتاعك اللي آخره 0405، كود الموافقة 303132333435", "expect": {"post": true, "egp": "219.99", "fee": "0.00", "flow": "out", "account": "0405"}},
+    {"id": "B06", "sender": "Bm Wallet", "text": "وصلك 330 جنيه من Hossam Zaki على محفظتك. للاستفسار اذكر 717273747576", "expect": {"post": true, "egp": "330.00", "fee": "0.00", "flow": "in", "account": null}},
+    {"id": "B07", "sender": "NBE", "text": "تم تحويل 610 جنيه من Rania Fouad صاحبة الحساب 800011119999 إلى حسابك", "expect": {"post": true, "egp": "610.00", "fee": "0.00", "flow": "in", "account": null}},
+    {"id": "B08", "sender": "ENBD", "text": "AED? No. EGP 77.00 charged on Visa x4040 @ GOURMET, MCC5411 TID 60708090 RRN 525354555657", "expect": {"post": true, "egp": "77.00", "fee": "0.00", "flow": "out", "account": "4040"}},
+    {"id": "B09", "sender": "FAB", "text": "Your current account no. 1234500006789 was charged EGP 25.00 monthly service fee", "expect": {"post": true, "egp": "25.00", "fee": "0.00", "flow": "out", "account": "6789"}},
+    {"id": "B10", "sender": "Meeza", "text": "تم الدفع بكارت ميزة ****3030 مبلغ 48 جنيه - هايبر وان - رقم الماكينة 112233445566", "expect": {"post": true, "egp": "48.00", "fee": "0.00", "flow": "out", "account": "3030"}},
+    {"id": "B11", "sender": "VF-Cash", "text": "تم سحب 400 جنيه من محفظتك من وكيل رقم 141516171819. الرسوم 4 جنيه", "expect": {"post": true, "egp": "400.00", "fee": "4.00", "own": true, "account": null}},
+    {"id": "B12", "sender": "InstaPay", "text": "Sent EGP 1,000.00 from 100200301111 to 500600702222 (Tamer Adel). Done 22/12 16:04", "expect": {"post": true, "egp": "1000.00", "fee": "0.00", "flow": "out", "account": "1111"}},
+    {"id": "B13", "sender": "CIB", "text": "Itkhasam 180 geneh men el visa ****6161 fe Zara. Kod 232425262728", "expect": {"post": true, "egp": "180.00", "fee": "0.00", "flow": "out", "account": "6161"}},
+    {"id": "B14", "sender": "ADCB", "text": "Loan 454647484950: installment of EGP 2,750.00 was deducted from your salary account", "expect": {"post": true, "egp": "2750.00", "fee": "0.00", "flow": "out", "account": null}}
+  ]
+}

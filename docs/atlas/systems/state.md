@@ -11,16 +11,16 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-19 3a76f591 | 2026-12-19 3a76f591 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-22 7cb7ed7c | 2026-12-22 7cb7ed7c | 10 | — | — | 10 | 3 |
 | [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-20 b3a46a3e | 2026-12-20 b3a46a3e | 11 | — | — | 5 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-20 fcfab053 | 2026-12-20 d8a0641f | 10 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-19 c2cfcbb4 | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 c2cfcbb4 | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-19 c2cfcbb4 | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-22 7cb7ed7c | 2026-12-22 7cb7ed7c | 11 | — | 1 | 10 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-22 7cb7ed7c | 2026-12-16 664b19d8 | 16 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-14 57cf5a69 | 2026-12-14 57cf5a69 | 2 | — | — | 2 | 2 |
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 4 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 11 | — | 2 | 7 | 5 |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-22 7cb7ed7c | 11 | — | 2 | 7 | 5 |
 | [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-22 35e0cd28 | 2026-12-20 b3a46a3e | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
@@ -65,7 +65,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - No export of `capture_samples` exists yet (`api/lib/capture/samples.ts`).
 - Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key and prices in the console.
 - Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check step asks the person to turn it off when it is on (decision 0069).
-- An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an account under that name (`looksLikeSenderId`). To check on a device.
+- An iPhone, or an Android messaging app's notification, may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an account under that name (`looksLikeSenderId`). To check on a device.
 - The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
 - A move the person once paired with a card as their own (`own_transfer`) stays an own move after that card is ignored with its past: `deleteWalletInTx` removes only the link, so the money is still left out of the totals.
 - A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the account removes that account's rows instead.

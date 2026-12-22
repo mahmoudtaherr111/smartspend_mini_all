@@ -91,9 +91,9 @@ const ENDING_AR = new RegExp(
 );
 /** The letters Arabic writes attached to a word: و، ف، ب، ل، لل ("بالبطاقة" is ب + البطاقة). */
 const AR_PREFIX = "(?:[وفبل]|لل)?";
-/** "card 1234", "بطاقة رقم 1234", "كارت ١٢٣٤", unless the four digits are an amount. */
+/** "card 1234", "Visa x1234", "بطاقة رقم 1234", "كارت ١٢٣٤", unless the four digits are an amount. */
 const CARD_WORD = new RegExp(
-  `${START}(?:(?:credit\\s+|debit\\s+|prepaid\\s+)?card|visa|mastercard|meeza|${AR_PREFIX}(?:بطاق[ةه]|بطاقتك|البطاق[ةه]|كارت|الكارت|كارتك|فيزا|ميزة))\\s*(?:no\\.?|number|رقم|برقم|#)?\\s*[:#-]?\\s*(${D}{3,4})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
+  `${START}(?:(?:credit\\s+|debit\\s+|prepaid\\s+)?card|visa|mastercard|meeza|${AR_PREFIX}(?:بطاق[ةه]|بطاقتك|البطاق[ةه]|كارت|الكارت|كارتك|فيزا|ميزة))\\s*(?:no\\.?|number|رقم|برقم|#)?\\s*[:#-]?\\s*[*xX•]?(${D}{3,4})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
   "giu",
 );
 /** "account no. 123456", "حساب رقم 1234", "محفظة رقم 5678". */
@@ -105,14 +105,22 @@ const ACCOUNT_WORD = new RegExp(
 /** A reference token holds at least one digit, and is taken whole (never the first digits of an amount). */
 const TOKEN_CHAR = "[A-Za-z0-9\\u0660-\\u0669\\u06F0-\\u06F9-]";
 const TOKEN = `((?=${TOKEN_CHAR}*${D})${TOKEN_CHAR}{4,})(?!${TOKEN_CHAR})${NOT_AN_AMOUNT}`;
-const REFERENCE_EN = new RegExp(
-  `${START}(?:(?:ref(?:erence)?|rrn|txn|trx|utr|stan)\\.?\\s*(?:id|no\\.?|number|code|#)?|(?:transaction|trans|auth(?:ori[sz]ation)?|approval|receipt|confirmation|trace|order|operation)\\s*(?:id|no\\.?|number|code|ref(?:erence)?|#))\\s*[:#.]?\\s*${TOKEN}`,
-  "giu",
+const REFERENCE_LABEL_EN =
+  "(?:(?:ref(?:erence)?|rrn|txn|trx|utr|stan)\\.?\\s*(?:id|no\\.?|number|code|#)?|(?:transaction|trans|auth(?:ori[sz]ation)?|approval|receipt|confirmation|trace|order|operation)\\s*(?:id|no\\.?|number|code|ref(?:erence)?|#))";
+const REFERENCE_LABEL_AR =
+  "(?:(?:ال)?رقم\\s*(?:ال)?مرجع(?:ي|ى)?|(?:ال)?مرجع(?:ي|ى)?|رقم\\s*(?:ال)?(?:عملي[ةه]|معامل[ةه]|حرك[ةه]|إيصال|ايصال|تحويل[ةه]?|طلب)|كود\\s*(?:ال)?(?:عملي[ةه]|تحويل))";
+const REFERENCE_EN = new RegExp(`${START}${REFERENCE_LABEL_EN}\\s*[:#.]?\\s*${TOKEN}`, "giu");
+const REFERENCE_AR = new RegExp(`${START}${REFERENCE_LABEL_AR}\\s*[:#.]?\\s*${TOKEN}`, "gu");
+/** The same labels, or the bare word for a transaction, right before a number too long to be an amount. */
+const REFERENCE_LABEL_BEFORE = new RegExp(
+  `${START}(?:${REFERENCE_LABEL_EN}|${REFERENCE_LABEL_AR}|transaction|(?:ال)?(?:عملي[ةه]|معامل[ةه]))(?:\\s+(?:is|هو|هي))?\\s*[:#.]?\\s*$`,
+  "iu",
 );
-const REFERENCE_AR = new RegExp(
-  `${START}(?:(?:ال)?رقم\\s*(?:ال)?مرجع(?:ي|ى)?|(?:ال)?مرجع(?:ي|ى)?|رقم\\s*(?:ال)?(?:عملي[ةه]|معامل[ةه]|حرك[ةه]|إيصال|ايصال|تحويل[ةه]?|طلب)|كود\\s*(?:ال)?(?:عملي[ةه]|تحويل))\\s*[:#.]?\\s*${TOKEN}`,
-  "gu",
-);
+
+/** Whether the words right before a long number name it as an operation's reference, not a card or an account. */
+export function endsWithReferenceLabel(before: string): boolean {
+  return REFERENCE_LABEL_BEFORE.test(before);
+}
 
 /** Ten or more digits (spaces or dashes between them) that no pattern above named. */
 const LEFTOVER_IDENTIFIER = new RegExp(`${NO_DIGIT_BEFORE}${D}(?:[\\s-]?${D}){9,}${NO_DIGIT_AFTER}`, "gu");

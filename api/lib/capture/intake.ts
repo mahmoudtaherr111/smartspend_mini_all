@@ -41,6 +41,7 @@ import {
   type Filing,
 } from "./memory";
 import { looksLikeOneTimeCode, prepareCaptureText, type PreparedCaptureText } from "./privacy";
+import { asciiDigits, endsWithReferenceLabel } from "../anonymizer";
 import { localInstruments } from "./instruments";
 import type { SmsMessageKind } from "../sms-ai-contract";
 import { sealCaptureText } from "./vault";
@@ -90,17 +91,25 @@ export function holdsCaptureKeyword(title: string | null, text: string): boolean
 
 // ─── The server's filter ───
 
+/**
+ * A sender as a person reads it. A messaging app on an Arabic phone wraps it in invisible direction marks
+ * (U+200F, U+2068…U+2069), which would hide a phone number from `isPersonalSender` and a bank from the catalog.
+ */
+export function cleanSender(sender: string): string {
+  return asciiDigits(sender).replace(/\p{Cf}/gu, "").trim();
+}
+
 /** A sender that is a person's phone number, not a bank's name or short code. */
 export function isPersonalSender(sender: string | null | undefined): boolean {
   if (!sender) return false;
+  const shown = cleanSender(sender);
   // A sender id is Latin letters and digits (an SMS network carries no other); Arabic letters are a contact's name,
   // which an iPhone's shortcut hands over for a saved contact.
-  if (/[\u0600-\u06FF]/u.test(sender)) return true;
+  if (/(?=\p{L})[\u0600-\u06FF]/u.test(shown)) return true;
   // An iMessage may come from an e-mail address: a person, never a bank.
-  if (sender.includes("@")) return true;
-  const digits = sender.replace(/[\s\-()+]/g, "");
-  if (!/^\d+$/.test(digits)) return false;
-  return digits.length >= 8;
+  if (shown.includes("@")) return true;
+  // However it is written ("+20 100 123 4567", "٠١٠…"): eight digits or more and no letter is somebody's number.
+  return !/\p{L}/u.test(shown) && shown.replace(/\D/g, "").length >= 8;
 }
 
 export type GateOutcome =
@@ -173,10 +182,9 @@ export interface SignalReading {
  * payment (a fee sent apart, the two legs of an own transfer) share it. A long reference may have been masked as an
  * account number, so a marker right after a reference word counts too.
  */
-const REFERENCE_WORD = /(?:\bref(?:erence)?\b|\brrn\b|\btxn\b|transaction (?:id|no|number)|مرجع|رقم العملي[ةه]|رقم المعامل[ةه])\s*(?:no\.?|number|#|id)?\s*[:#.]?\s*$/iu;
 function referenceOf(text: PreparedCaptureText): string | null {
   const ref = text.markers.find((marker) => marker.kind === "REF")
-    ?? text.markers.find((marker) => marker.kind === "ACCOUNT" && REFERENCE_WORD.test(text.text.slice(Math.max(0, text.text.indexOf(marker.marker) - 30), text.text.indexOf(marker.marker))));
+    ?? text.markers.find((marker) => marker.kind === "ACCOUNT" && endsWithReferenceLabel(text.text.slice(0, text.text.indexOf(marker.marker))));
   const value = ref ? text.localValue(ref.marker) : null;
   return value ? value.replace(/\s+/g, "").toLowerCase() : null;
 }
@@ -1102,7 +1110,8 @@ export async function ingestSignals(device: CaptureDevice, request: CaptureSigna
   // An upgrade (or an admin lifting the limit) releases what was held; this is the first request after it.
   if (run.limit === 0) await releaseHeldEvents(device, now);
 
-  for (const signal of request.signals) {
+  for (const sent of request.signals) {
+    const signal: CaptureSignal = sent.sender ? { ...sent, sender: cleanSender(sent.sender) || null } : sent;
     const result = await (async (): Promise<CaptureSignalResult> => {
       const receivedAt = new Date(signal.postedAt);
       const age = now.getTime() - receivedAt.getTime();

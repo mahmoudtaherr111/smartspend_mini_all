@@ -27,7 +27,7 @@ beforeEach(() => {
   state.settings = {};
   state.replies = []; state.requests = []; state.reservation = true; state.adminRoutes = true; vi.clearAllMocks();
 });
-describe("sms-v5 transport", () => {
+describe("sms-v6 transport", () => {
   it("sends the labelled message and the sender, never a number the model could copy wrong", async () => {
     state.replies.push(reply());
     const result = await readCaptureWithModel(prepared(), user);
@@ -38,7 +38,7 @@ describe("sms-v5 transport", () => {
     state.replies.push(reply());
     await readCaptureWithModel(prepared(), user);
     expect(vi.mocked(reserveCaptureCall).mock.calls[0][0]).toMatchObject({ userId: 1, userType: "local", monthlyTokens: 2_000_000, concurrency: 64 });
-    expect(recordAiLedger).toHaveBeenCalledWith(expect.objectContaining({ channel: "capture", promptTokens: 1000, completionTokens: 200, metadata: { promptVersion: "sms-v5" } }));
+    expect(recordAiLedger).toHaveBeenCalledWith(expect.objectContaining({ channel: "capture", promptTokens: 1000, completionTokens: 200, metadata: { promptVersion: "sms-v6" } }));
     expect(settleCaptureCall).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tokens: 1200 }));
   });
   it("asks the next route when a reply fails its checks or the provider is down", async () => {

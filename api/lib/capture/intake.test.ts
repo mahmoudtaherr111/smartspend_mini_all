@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CaptureSignal } from "../../../contracts/capture-intake";
 import type { CaptureCatalog, CaptureSource } from "./catalog";
 import {
-  admitSignal, autoPolicyOf, buildNotice, holdsCaptureKeyword, isPersonalSender, mayRecordAlone, newSignalReading, recordedNotice, suggestLedgerEntry, taxonomyNames,
+  admitSignal, autoPolicyOf, buildNotice, cleanSender, holdsCaptureKeyword, isPersonalSender, mayRecordAlone, newSignalReading, recordedNotice, suggestLedgerEntry, taxonomyNames,
   type SignalReading,
 } from "./intake";
 import { readingFromModel } from "./ai-queue";
@@ -65,6 +65,15 @@ describe("which signals go on to the model", () => {
     expect(isPersonalSender("01001234567")).toBe(true);
     expect(isPersonalSender("19019")).toBe(false);
     expect(isPersonalSender("VF-Cash")).toBe(false);
+    // However the messaging app writes it: spaces, Arabic digits, invisible direction marks.
+    const isolated = (value: string) => String.fromCharCode(0x200f, 0x2068) + value + String.fromCharCode(0x2069);
+    for (const number of ["+20 100 123 4567", "0100.123.4567", "٠١٠٠١٢٣٤٥٦٧"]) {
+      expect(isPersonalSender(number)).toBe(true);
+      expect(isPersonalSender(isolated(number))).toBe(true);
+    }
+    expect(isPersonalSender(isolated("VF-Cash"))).toBe(false);
+    expect(isPersonalSender(isolated("19019"))).toBe(false);
+    expect(cleanSender(isolated("VF-Cash"))).toBe("VF-Cash");
     // A contact's name an iPhone passes, and an iMessage from an e-mail address, are people (decision 0069).
     expect(isPersonalSender("أحمد علي")).toBe(true);
     expect(isPersonalSender("friend@example.com")).toBe(true);

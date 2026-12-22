@@ -2,13 +2,14 @@
 import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { captureEvents, expenses } from "../../../db/schema";
 import { financialBucket } from "../../../contracts/ledger-movement";
+import { isModelPromptVersion } from "./model-contract";
 import type { LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 import type { SignalReading } from "./intake";
 
 type Event = typeof captureEvents.$inferSelect;
 /** A row the model path wrote (sms-v4 or later), whose fee and principal it split itself. */
-const modelWritten = (details: Record<string, unknown>) => details.promptVersion === "sms-v4" || details.promptVersion === "sms-v5";
+const modelWritten = (details: Record<string, unknown>) => isModelPromptVersion(details.promptVersion);
 const WINDOW = 24 * 3600_000;
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
