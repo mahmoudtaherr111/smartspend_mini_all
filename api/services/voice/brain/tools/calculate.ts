@@ -259,7 +259,8 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
       id: `calc_${results[results.length - 1].ref}`,
       title: str(args.title, 80) ?? "الحسبة",
       items: results
-        .filter((result) => isMoney(result.unit))
+        // A step the model did not name for people keeps its own name («inst_6»): never shown on the card.
+        .filter((result) => isMoney(result.unit) && !(result.label === result.name && /^[\x20-\x7e]+$/.test(result.name)))
         .slice(-6)
         .map((result) => ({ label: result.label, value: result.value, unit: result.unit })),
       ...(stale ? { coverage: "فيها رقم اتقرا قبل ما السجل يتغير." } : {}),

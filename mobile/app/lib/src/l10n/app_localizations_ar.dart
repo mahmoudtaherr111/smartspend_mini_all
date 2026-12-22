@@ -3085,14 +3085,55 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiSendingNeedsInternet => 'الإرسال محتاج نت...';
 
   @override
-  String get aiHiIMYourAssistant => 'أهلًا، أنا مساعدك';
+  String aiHiName(String name) {
+    return 'أهلًا يا $name';
+  }
+
+  @override
+  String get aiHiThere => 'أهلًا بيك';
+
+  @override
+  String aiFigurePerDay(String amount) {
+    return '$amount في اليوم';
+  }
+
+  @override
+  String aiFigurePerMonth(String amount) {
+    return '$amount في الشهر';
+  }
+
+  @override
+  String aiFigureMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count شهر',
+      few: '$count شهور',
+      two: 'شهرين',
+      one: 'شهر واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String aiFigureTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مرة',
+      few: '$count مرات',
+      two: 'مرتين',
+      one: 'مرة واحدة',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get aiAskAboutYourSpendingOr =>
       'اسألني عن مصاريفك أو ميزانيتك، أو قولّي أسجل حاجة.';
 
   @override
-  String get aiTryAsking => 'جرّب تسأل:';
+  String get aiTryAsking => 'جرّب تسأل';
 
   @override
   String get aiThinking => 'بيفكر...';
@@ -4204,11 +4245,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String aiOpeningMonth(String p0, String p1) {
     return 'صرفت $p0 الشهر ده، وأكبر بند عندك $p1.';
-  }
-
-  @override
-  String aiOpeningQuestion(String p0) {
-    return 'إزاي أقلل صرفي على $p0؟';
   }
 
   @override
@@ -7315,50 +7351,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pushOfferAllow => 'فعّل الإشعارات';
-
-  @override
-  String get aiQuickMonthSummary => 'ملخص الشهر';
-
-  @override
-  String get aiQuickMonthSummaryAsk => 'إيه ملخص مصاريفي الشهر ده؟';
-
-  @override
-  String get aiQuickTodaySpent => 'صرفت كام النهاردة';
-
-  @override
-  String get aiQuickTodaySpentAsk => 'صرفت كام النهاردة؟';
-
-  @override
-  String get aiQuickCompareLastMonth => 'مقارنة بالشهر اللي فات';
-
-  @override
-  String get aiQuickCompareLastMonthAsk =>
-      'قارن مصاريفي الشهر ده بالشهر اللي فات';
-
-  @override
-  String get aiQuickTopCategories => 'أعلى الفئات';
-
-  @override
-  String get aiQuickTopCategoriesAsk => 'إيه أعلى 3 فئات صرف عليها الشهر ده؟';
-
-  @override
-  String get aiQuickWalletBalances => 'أرصدة المحافظ';
-
-  @override
-  String get aiQuickWalletBalancesAsk => 'فاضل كام في محافظي؟';
-
-  @override
-  String get aiQuickSavingGoals => 'أهداف الادخار';
-
-  @override
-  String get aiQuickSavingGoalsAsk => 'وصلت كام في أهداف الادخار بتاعتي؟';
-
-  @override
-  String get aiQuickMonthInOut => 'داخل وخارج الشهر ده';
-
-  @override
-  String get aiQuickMonthInOutAsk =>
-      'إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟';
 
   @override
   String get seasonRamadan => 'رمضان';

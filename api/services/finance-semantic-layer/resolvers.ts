@@ -65,7 +65,7 @@ const ROW_COLUMNS = {
   contactId: expenses.contactId,
   date: expenses.date,
 };
-type ExpenseRow = Pick<InferSelectModel<typeof expenses>, keyof typeof ROW_COLUMNS>;
+export type ExpenseRow = Pick<InferSelectModel<typeof expenses>, keyof typeof ROW_COLUMNS>;
 
 /** The personal ledger, as Home counts it: the expenses of a business (the B2B module) are that business's own. */
 const personalLedger = () => or(isNull(expenses.businessId), eq(expenses.businessId, 0));
@@ -123,9 +123,9 @@ function makeFact(
 }
 
 /** Rows a breakdown may read; totals never load rows (getFinanceSummary aggregates in MySQL). */
-const ROW_LIMIT = 10_000;
+export const ROW_LIMIT = 10_000;
 
-async function loadRowsForPeriod(
+export async function loadRowsForPeriod(
   ctx: FinanceContext,
   period: ResolvedFinancePeriod,
 ): Promise<ExpenseRow[]> {
@@ -446,7 +446,7 @@ export async function getFinanceBreakdown(
 }
 
 /** The words a row is found by: what the user typed, its description, shop and category. */
-function rowText(row: ExpenseRow): string {
+export function rowText(row: ExpenseRow): string {
   return normalizeLookupText([row.description, row.rawText, row.placeHint, row.category, row.subCategory,
     financeRowCategoryName(row), financeRowSubCategory(row)].filter(Boolean).join(" "))
     .replace(/\s+/g, "");
@@ -458,7 +458,7 @@ function rowText(row: ExpenseRow): string {
  * `version` goes into the cache key, since the answer depends on the catalog's names. A catalog that cannot be read
  * adds nothing.
  */
-async function brandLookup(text: string): Promise<{ version: string; slug: string | null; names: (row: ExpenseRow) => boolean }> {
+export async function brandLookup(text: string): Promise<{ version: string; slug: string | null; names: (row: ExpenseRow) => boolean }> {
   const catalog = text.trim() ? await getCaptureCatalog().catch(() => null) : null;
   // The person asks about it by name, so a name that is also a word («شاهد») counts in the question.
   const brand = catalog ? catalogBrandIn(catalog, text, { cued: true }) : null;
@@ -884,7 +884,7 @@ export function closestRecordWord(needle: string, rows: ExpenseRow[]): string | 
   return best && !tie ? best : undefined;
 }
 
-function normalizeLookupText(text: string): string {
+export function normalizeLookupText(text: string): string {
   return text.toLowerCase().replace(/[\u0600-\u06FF]/g, (c) => c === "أ" || c === "إ" || c === "آ" ? "ا" : c === "ة" ? "ه" : c);
 }
 

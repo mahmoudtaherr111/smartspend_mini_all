@@ -119,19 +119,8 @@ void answerSampleMoney(FakeApi api) {
   );
   api.answer(
     'chat.getQuickActions',
-    // The server's shapes (`api/chat-router.ts` getQuickActions, `api/ai-router.ts` compareMonths).
-    (_) => [
-      {
-        'id': 'month_summary',
-        'label': '📊 ملخص الشهر',
-        'prompt': 'إيه ملخص مصاريفي الشهر ده؟',
-      },
-      {
-        'id': 'top_categories',
-        'label': '🏷️ أعلى الفئات',
-        'prompt': 'إيه أعلى 3 فئات صرف عليها الشهر ده؟',
-      },
-    ],
+    // The server's shapes (`contracts/chat-starters.ts`, `api/ai-router.ts` compareMonths).
+    (_) => sampleStarters(),
   );
   api.answer(
     'ai.compareMonths',
@@ -191,3 +180,29 @@ void answerSampleMoney(FakeApi api) {
   api.answer('chat.getConversations', (_) => <Object?>[]);
   api.answer('chat.listMemories', (_) => <Object?>[]);
 }
+
+/// Four suggested questions as `chat.getQuickActions` answers them.
+List<Map<String, Object?>> sampleStarters({bool arabic = true}) => [
+  for (final (id, icon, ar, en) in const [
+    ('till_payday', 'pulse', 'هكمّل لحد القبض؟', 'Will I make it to payday?'),
+    ('where_money', 'pie', 'فلوسي بتروح فين؟', 'Where does my money go?'),
+    (
+      'cut_category',
+      'trim',
+      'إزاي أقلل صرفي على الأكل والشرب؟',
+      'How can I spend less on food and drink?',
+    ),
+    (
+      'save_amount',
+      'save',
+      'عايز أوفر 1500 في الشهر، أبدأ منين؟',
+      'I want to save 1500 a month. Where do I start?',
+    ),
+  ])
+    {
+      'id': id,
+      'icon': icon,
+      'label': arabic ? ar : en,
+      'prompt': arabic ? ar : en,
+    },
+];

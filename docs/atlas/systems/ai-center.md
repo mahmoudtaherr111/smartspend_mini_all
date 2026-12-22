@@ -100,13 +100,19 @@ flowchart LR
   mod_ai_agent --> mod_ai_memory
   mod_ai_agent --> mod_finance_semantic_layer
   mod_ai_agent --> mod_personas
+  mod_ai_agent --> mod_site_guide
   mod_ai_agent --> sys_ai_platform
   mod_ai_agent --> sys_expense_capture
+  mod_ai_agent --> sys_money
   mod_ai_agent --> sys_notifications
   mod_ai_agent --> sys_platform
   mod_ai_agent --> sys_voice_calls
   mod_ai_agent -.-> tbl_ai_token_ledgers
+  mod_ai_agent -.-> tbl_expenses
+  mod_ai_agent -.-> tbl_local_users
   mod_ai_agent -.-> tbl_push_subscriptions
+  mod_ai_agent -.-> tbl_user_budgets
+  mod_ai_agent -.-> tbl_users
   mod_ai_agent ==> tbl_ai_memory_items
   mod_ai_agent ==> tbl_chat_conversations
   mod_ai_agent ==> tbl_chat_messages
@@ -196,10 +202,10 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
-| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 12 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 30 |
 | `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
-| `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 11 |
+| `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 12 |
 | `personas` — Assistants | The two assistants, Loji and Hazem (decision 0085, api/services/personas): each one's identity, personality and speaking rules for the call and for the chat and WhatsApp, the admin's switches and voices per assistant, the user's choice kept in user_profiles.preferences.assistant, and the switch read from a short request such as «عايز أكلم حازم» before any model runs. | 3 |
 | `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 6 |
 | `web-ai` — AI Center UI | AI Center screens: the chatbot, the AI memory manager and the monthly AI report. | 3 |
@@ -249,17 +255,17 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations` |
 | `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation` | `adminAgent.stats`, `ai-agent`, `ai-memory`, `chat.getConversation` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
-| `expenses` | B | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
+| `expenses` | B | `ai-actions` | `ai-actions`, `ai-agent`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
-| `local_users` | A | — | `ai-memory` |
+| `local_users` | A | — | `ai-agent`, `ai-memory` |
 | `monthly_behavior_snapshots` | C | — | `finance-semantic-layer` |
 | `pending_clarifications` | D | `ai-actions`, `chat.clearConversation` | `ai-actions` |
 | `push_subscriptions` | A | — | `ai-agent` |
-| `user_budgets` | C | `ai-actions` | — |
+| `user_budgets` | C | `ai-actions` | `ai-agent` |
 | `user_contacts` | A | — | `finance-semantic-layer` |
 | `user_profiles` | A | `personas` | `finance-semantic-layer`, `personas` |
 | `user_wallets` | A | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
-| `users` | A | — | `ai-memory` |
+| `users` | A | — | `ai-agent`, `ai-memory` |
 | `whatsapp_contacts` | A | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 | `whatsapp_inbound` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
 | `whatsapp_messages` | E | `ai-agent` | `adminAgent.stats`, `ai-agent` |
@@ -289,7 +295,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>71 files and declarations</summary>
+<details><summary>90 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
 - `api/assistant-router.ts`
@@ -304,16 +310,34 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/action-runtime/goal-create.ts`
 - `api/services/action-runtime/index.ts`
 - `api/services/action-runtime/types.ts`
+- `api/services/agent/alerts.ts`
 - `api/services/agent/amend-receipt.ts`
 - `api/services/agent/app.ts`
 - `api/services/agent/channels/chat-stream.ts`
 - `api/services/agent/channels/chat.ts`
+- `api/services/agent/channels/whatsapp-buttons.ts`
 - `api/services/agent/channels/whatsapp.ts`
 - `api/services/agent/chat-memory.ts`
+- `api/services/agent/explore-entries.ts`
 - `api/services/agent/guard.ts`
 - `api/services/agent/instructions.ts`
 - `api/services/agent/language.ts`
 - `api/services/agent/model.ts`
+- `api/services/agent/starters/answers/basics.ts`
+- `api/services/agent/starters/answers/index.ts`
+- `api/services/agent/starters/answers/insight.ts`
+- `api/services/agent/starters/answers/plan.ts`
+- `api/services/agent/starters/answers/shared.ts`
+- `api/services/agent/starters/answers/status.ts`
+- `api/services/agent/starters/catalog.ts`
+- `api/services/agent/starters/context.ts`
+- `api/services/agent/starters/figures.ts`
+- `api/services/agent/starters/next.ts`
+- `api/services/agent/starters/pick.ts`
+- `api/services/agent/starters/prepare.ts`
+- `api/services/agent/starters/test-kit.ts`
+- `api/services/agent/starters/ways.ts`
+- `api/services/agent/starters/words.ts`
 - `api/services/agent/turn.ts`
 - `api/services/agent/types.ts`
 - `api/services/ai-kernel/types.ts`
@@ -342,6 +366,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/finance-semantic-layer/category-matcher.ts`
 - `api/services/finance-semantic-layer/chart-artifacts.ts`
 - `api/services/finance-semantic-layer/index.ts`
+- `api/services/finance-semantic-layer/ledger-explore.ts`
 - `api/services/finance-semantic-layer/money-picture.ts`
 - `api/services/finance-semantic-layer/monthly-report-facts.ts`
 - `api/services/finance-semantic-layer/period-resolver.ts`

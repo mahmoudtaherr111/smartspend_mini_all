@@ -308,7 +308,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `chat.forgetMemory` | mutation | `authedProcedure` | yes | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `api/services/ai-memory/index.ts`, `api/services/ai-memory/slot-store.ts`, `api/services/voice/post-call.ts` | `src/components/ai/AIMemoryManager.tsx` |
 | `chat.getConversation` | query | `authedProcedure` | yes | `chat_conversations`, `chat_messages` | — | `api/services/agent/channels/chat.ts`, `contracts/agent-blocks.ts` | `src/components/ai/AIChatbot.tsx` |
 | `chat.getConversations` | query | `authedProcedure` | no | `chat_conversations` | — | — | `src/components/ai/AIChatbot.tsx` |
-| `chat.getQuickActions` | query | `authedProcedure` | no | — | — | — | `src/components/ai/AIChatbot.tsx` |
+| `chat.getQuickActions` | query | `authedProcedure` | no | — | — | `api/services/agent/starters/context.ts`, `api/services/agent/starters/pick.ts` | `src/components/ai/AIChatbot.tsx` |
 | `chat.listMemories` | query | `authedProcedure` | no | `ai_memory_items` | — | `api/services/ai-memory/slots.ts` | `src/components/ai/AIMemoryManager.tsx` |
 | `chat.sendMessage` | mutation | `aiProcedure` | yes | — | — | `api/services/agent/channels/chat.ts` | `src/components/ai/AIChatbot.tsx` |
 | `chat.undoReceipt` | mutation | `aiProcedure` | yes | — | — | `api/services/agent/channels/chat.ts` | — |

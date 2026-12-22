@@ -155,7 +155,7 @@ final class AiApi {
     return true;
   }
 
-  /// Fetches quick action suggestion chips (AI-04).
+  /// The questions suggested on an empty chat (AI-04).
   Future<List<QuickQuestion>> getQuickActions() async {
     final res = await _client.query(Procedures.chat.getQuickActions);
     if (res is! List<Object?>) return const [];

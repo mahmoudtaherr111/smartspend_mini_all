@@ -27,7 +27,7 @@ import {
   listPersonNames,
 } from "../../../finance-semantic-layer/resolvers";
 import { resolveFinancePeriod } from "../../../finance-semantic-layer/period-resolver";
-import { arabicDay, firstRecordedDay, getMoneyPicture } from "../../../finance-semantic-layer/money-picture";
+import { arabicDay, firstRecordedDay, getMoneyPicture, repeatedChargeSay } from "../../../finance-semantic-layer/money-picture";
 import { getFinanceCacheGen } from "../../../finance-semantic-layer/cache";
 import type {
   FinanceContext,
@@ -354,6 +354,10 @@ function outcome(
 ): ToolRunOutcome {
   ctx.ledger.nextBatch();
   const mode = renderModeOf(ctx);
+  // Given a 0, the chat said «صرفت 0 جنيه» for days nobody recorded. With no figure it says that nothing is recorded.
+  if (mode === "text" && built.coverage === EMPTY_NOTE && built.facts.every((fact) => fact.value === 0)) {
+    return { response: { ok: true, period: periodLabel, empty: true, facts: [], coverage: EMPTY_NOTE } };
+  }
   const facts = built.facts.map((fact, index) => {
     const entry = ctx.ledger.add({
       id: `mq_${index}`,
@@ -749,7 +753,7 @@ async function answer(
     ];
     const alerts = [
       ...picture.negativeWallets.map((wallet) => `رصيد ${wallet.name} بالسالب؛ غالباً عملية ناقصة أو الرصيد محتاج يتحدّث.`),
-      ...picture.repeatedCharges.map((charge) => `${charge.label} اتخصم ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ.`),
+      ...picture.repeatedCharges.map((charge) => `${repeatedChargeSay(charge)}.`),
       ...(picture.previousPartial && picture.firstRecordedDay ? [`التسجيل بدأ ${picture.firstRecordedDay}؛ الشهر اللي فات مش كامل.`] : []),
     ];
     return outcome(

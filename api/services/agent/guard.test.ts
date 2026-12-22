@@ -200,6 +200,29 @@ describe("NumberGuard", () => {
     const rate = ledger.add({ id: "r", label: "معدل الأكل", value: 303.6, unit: "EGP/day", source: "computed" });
     expect(guarded(ledger, [`معدلك (اللي هو 303.6 جنيه في اليوم {{${rate.ref}}}).`]).text).toBe("معدلك (اللي هو 304 جنيه في اليوم).");
   });
+
+  it("shows a figure in single braces without them, once, and says a shortfall without a second minus", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const gap = ledger.add({ id: "g", label: "المتوقع يفضل", value: -5837.64, source: "computed", recordBacked: true });
+    const day = ledger.add({ id: "d", label: "المتاح في اليوم", value: 207.84, unit: "EGP/day", source: "computed", recordBacked: true });
+    expect(guarded(ledger, [`الشهر هيقفل بـ {-5,837.64} جنيه {{${gap.ref}}}.`]).text).toBe("الشهر هيقفل بـ -5,838 جنيه.");
+    expect(guarded(ledger, [`ما تعدّيش {207.84} جنيه {{${day.ref}}} في اليوم.`]).text).toBe("ما تعدّيش 208 جنيه في اليوم.");
+    expect(guarded(ledger, [`هتقفل الشهر بسالب حوالي {{${gap.ref}}}.`]).text).toBe("هتقفل الشهر بسالب حوالي 5,838 جنيه.");
+  });
+
+  it("leaves out a second figure that no words introduce, when the answer already said it", () => {
+    const ledger = new FactLedger();
+    ledger.nextBatch();
+    const target = ledger.add({ id: "g", label: "هدف عربية", value: 2_000_000, source: "snapshot" });
+    const months = ledger.add({ id: "m", label: "شهور الهدف", value: 40, unit: "months", source: "computed", recordBacked: true });
+    const said = guarded(ledger, [`هدفك {{${target.ref}}}، ومحتاج {{${months.ref}}} {{${target.ref}}}.`]).text;
+    expect(said).toBe("هدفك 2,000,000 جنيه، ومحتاج 3 سنين و4 شهور.");
+  });
+
+  it("writes a line break the model escaped twice as a line break", () => {
+    expect(guarded(ledgerWith(10), ["أول سطر.\\nتاني سطر."]).text).toBe("أول سطر.\nتاني سطر.");
+  });
 });
 
 describe("NumberGuard in English", () => {
@@ -248,5 +271,63 @@ describe("NumberGuard in English", () => {
     const ledger = new FactLedger();
     noteUserNumbers(ledger, "I want to save 20k by June");
     expect(english(ledger, "Saving EGP 20,000 by June is a good goal.").blocked).toBe(0);
+  });
+});
+
+describe("a reference written wrong", () => {
+  it("is still filled, whatever brackets the model closed it with", () => {
+    for (const ref of ["{{f1]]", "[[f1}}", "{f1}", "[f1]", "{{ f1 }}", "{{f1]"]) {
+      const ledger = new FactLedger();
+      ledger.add({ id: "a", label: "مصروف النهارده", value: 3771, source: "ledger" });
+      const out: string[] = [];
+      const guard = new NumberGuard(ledger, (piece) => out.push(piece));
+      guard.push(`صرفت النهارده ${ref}.`);
+      guard.flush();
+      expect(out.join(""), ref).toBe("صرفت النهارده 3,771 جنيه.");
+    }
+  });
+});
+
+describe("a split of a sum the person named", () => {
+  const answer = (message: string, text: string) => {
+    const ledger = new FactLedger();
+    const theirs = noteUserNumbers(ledger, message);
+    const out: string[] = [];
+    const guard = new NumberGuard(ledger, (piece) => out.push(piece), undefined, "ar", theirs);
+    guard.push(text);
+    guard.flush();
+    return out.join("");
+  };
+
+  it("lets round shares of it through as a proposal", () => {
+    const split = "4,000 جنيه للأساسيات، و2,400 جنيه للمعيشة، و1,600 جنيه تحوّشهم.";
+    expect(answer("لو مرتبي 8000 أنظمه إزاي؟", split)).toBe(split);
+  });
+
+  it("never lets one through as something recorded, or a figure that is no round share", () => {
+    expect(answer("مرتبي 8000", "صرفت 4,000 جنيه الشهر ده.")).toBe("");
+    expect(answer("مرتبي 8000", "حوّش 3,137 جنيه.")).toBe("");
+    expect(answer("أنظم مرتبي إزاي؟", "حوّش 1,600 جنيه.")).toBe("");
+  });
+});
+
+describe("the small model's slips in Arabic", () => {
+  const answer = (text: string) => {
+    const ledger = new FactLedger();
+    ledger.add({ id: "a", label: "فواتير", value: 7426, source: "ledger" });
+    ledger.add({ id: "b", label: "عدد العمليات", value: 8, unit: "count", say: "8", source: "ledger" });
+    const out: string[] = [];
+    const guard = new NumberGuard(ledger, (piece) => out.push(piece));
+    guard.push(text);
+    guard.flush();
+    return out.join("");
+  };
+
+  it("puts the name back where a figure was written twice", () => {
+    expect(answer("أكبر بند {{f1}} بـ {{f1}}.")).toBe("أكبر بند فواتير بـ 7,426 جنيه.");
+  });
+
+  it("counts three to ten in the plural, and separates with the Arabic comma", () => {
+    expect(answer("عندك {{f2}} عملية, أكبرهم فواتير.")).toBe("عندك 8 عمليات، أكبرهم فواتير.");
   });
 });

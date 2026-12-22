@@ -144,10 +144,13 @@ model {
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.classification
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.personas
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.platform
+  smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.voice
   smartspend.api.modules.ai-agent -[imports]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.ai-agent -[imports]-> smartspend.shared.contracts
@@ -155,7 +158,11 @@ model {
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.chat_messages
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.expenses
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.user_budgets
+  smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.users
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_inbound
   smartspend.api.modules.ai-agent -[reads]-> smartspend.mysql.whatsapp_messages
@@ -1249,6 +1256,7 @@ model {
   smartspend.api.trpc.chat.getConversation -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.chat.getConversation -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.chat.getConversations -[reads]-> smartspend.mysql.chat_conversations
+  smartspend.api.trpc.chat.getQuickActions -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.chat.listMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.listMemories -[uses]-> smartspend.api.modules.ai-memory
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-agent

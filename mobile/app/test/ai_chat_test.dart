@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/src/internals.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/core/install_marker.dart';
+import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/ai/ai_action_card.dart';
 import 'package:smartspend_app/src/features/ai/ai_api.dart';
@@ -12,9 +13,11 @@ import 'package:smartspend_app/src/features/ai/ai_conversations_sheet.dart';
 import 'package:smartspend_app/src/features/ai/ai_memories_sheet.dart';
 import 'package:smartspend_app/src/features/ai/ai_models.dart';
 import 'package:smartspend_app/src/features/ai/ai_providers.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/l10n/app_localizations.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import 'support/sample_money.dart';
 import 'support/test_app.dart';
 
 class _TestChatMessagesNotifier extends ChatMessagesNotifier {
@@ -49,6 +52,8 @@ List<Override> _testOverrides(
     trpcClientProvider.overrideWithValue(trpc),
     aiApiProvider.overrideWithValue(AiApi(trpc)),
     installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
+    preferencesStoreProvider.overrideWithValue(MemoryPreferencesStore()),
+    bankCaptureProvider.overrideWithValue(FakeBankCapture()),
     sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
     ...extra,
   ];
@@ -283,71 +288,6 @@ void main() {
           ),
         );
 
-    testWidgets('a quick question chip asks the full prompt, not its label', (
-      tester,
-    ) async {
-      final api = FakeApi();
-      // The server's real shape (`chat.getQuickActions`): a short label with an emoji, and the question to ask.
-      api.answer(
-        'chat.getQuickActions',
-        (_) => [
-          {'label': '📊 ملخص الشهر', 'prompt': 'إيه ملخص مصاريفي الشهر ده؟'},
-        ],
-      );
-      api.answer(
-        'chat.sendMessage',
-        (_) => {'conversationId': 7, 'response': 'صرفت 1,170 ج.م.'},
-      );
-      await tester.pumpWidget(chat(api));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('📊 ملخص الشهر'));
-      await tester.pumpAndSettle();
-
-      expect(
-        (api.lastInput('chat.sendMessage')! as Map)['message'],
-        'إيه ملخص مصاريفي الشهر ده؟',
-      );
-    });
-
-    testWidgets(
-      'in English a known quick question shows and asks in English; an unknown one keeps the server words',
-      (tester) async {
-        final api = FakeApi();
-        api.answer(
-          'chat.getQuickActions',
-          (_) => [
-            {
-              'id': 'month_summary',
-              'label': '📊 ملخص الشهر',
-              'prompt': 'إيه ملخص مصاريفي الشهر ده؟',
-            },
-            {
-              'id': 'from_a_newer_server',
-              'label': '🆕 سؤال جديد',
-              'prompt': 'سؤال؟',
-            },
-          ],
-        );
-        api.answer(
-          'chat.sendMessage',
-          (_) => {'conversationId': 7, 'response': 'ok'},
-        );
-        await tester.pumpWidget(chat(api, locale: const Locale('en')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('📊 ملخص الشهر'), findsNothing);
-        expect(find.text('🆕 سؤال جديد'), findsOneWidget);
-        await tester.tap(find.text('📊 Month summary'));
-        await tester.pumpAndSettle();
-
-        expect(
-          (api.lastInput('chat.sendMessage')! as Map)['message'],
-          "What's the summary of my spending this month?",
-        );
-      },
-    );
-
     testWidgets('a refused message says why and goes back to the composer', (
       tester,
     ) async {
@@ -421,6 +361,355 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('الإجراء ده مش موجود.'), findsOneWidget);
+    });
+  });
+
+  group('The chat opening', () {
+    Widget chat(
+      FakeApi api, {
+      Locale locale = const Locale('ar'),
+      List<Override> extra = const [],
+    }) => ProviderScope(
+      overrides: _testOverrides(api, extra),
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: const Scaffold(body: AiChatView()),
+      ),
+    );
+
+    FakeApi starters({bool arabic = true}) => FakeApi()
+      ..answer('chat.getQuickActions', (_) => sampleStarters(arabic: arabic));
+
+    int asked(FakeApi api) =>
+        api.paths.where((path) => path == 'chat.getQuickActions').length;
+
+    ProviderContainer containerOf(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(AiChatView)));
+
+    for (final (language, arabic, heading) in const [
+      ('ar', true, 'جرّب تسأل'),
+      ('en', false, 'Try asking'),
+    ]) {
+      testWidgets('shows the four questions with their marks in $language', (
+        tester,
+      ) async {
+        final api = starters(arabic: arabic);
+        await tester.pumpWidget(chat(api, locale: Locale(language)));
+        await tester.pumpAndSettle();
+
+        expect(find.text(heading), findsOneWidget);
+        final rows = tester.widgetList<GroupedRow>(find.byType(GroupedRow));
+        expect(
+          [for (final row in rows) row.title],
+          [for (final s in sampleStarters(arabic: arabic)) s['label']],
+        );
+        expect(
+          [for (final row in rows) row.icon],
+          [
+            Icons.monitor_heart_outlined,
+            Icons.pie_chart_outline_rounded,
+            Icons.content_cut_rounded,
+            Icons.savings_outlined,
+          ],
+        );
+        for (final row in find.byType(GroupedRow).evaluate()) {
+          expect(row.size!.height, greaterThanOrEqualTo(48));
+        }
+      });
+    }
+
+    testWidgets('a tap asks the question itself', (tester) async {
+      final api = starters()
+        ..answer(
+          'chat.sendMessage',
+          (_) => {'conversationId': 7, 'response': 'صرفت 1,170 ج.م.'},
+        );
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('فلوسي بتروح فين؟'));
+      await tester.pumpAndSettle();
+
+      expect(
+        (api.lastInput('chat.sendMessage')! as Map)['message'],
+        'فلوسي بتروح فين؟',
+      );
+    });
+
+    testWidgets('a mark this build does not know is drawn with the default', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer(
+          'chat.getQuickActions',
+          (_) => [
+            {'id': 'x', 'label': 'سؤال', 'prompt': 'سؤال', 'icon': 'new_mark'},
+          ],
+        );
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<GroupedRow>(find.byType(GroupedRow)).icon,
+        Icons.auto_awesome,
+      );
+    });
+
+    testWidgets('keeps the rows\' place while they load', (tester) async {
+      final api = starters();
+      final held = api.hold('chat.getQuickActions');
+      await tester.pumpWidget(chat(api));
+      // The placeholders pulse for as long as they show, so there is nothing to settle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(Skeleton), findsNWidgets(8));
+      final loading = tester.getSize(find.byType(GroupedSection));
+
+      held.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Skeleton), findsNothing);
+      expect(tester.getSize(find.byType(GroupedSection)), loading);
+    });
+
+    testWidgets('a failure leaves the greeting and the line alone', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer('chat.getQuickActions', (_) {
+          throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'حصلت مشكلة.');
+        });
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      expect(find.text('أهلًا بيك'), findsOneWidget);
+      expect(find.textContaining('اسألني عن مصاريفك'), findsOneWidget);
+      expect(find.text('جرّب تسأل'), findsNothing);
+      expect(find.byType(GroupedRow), findsNothing);
+      expect(asked(api), 1);
+    });
+
+    for (final (language, name, greeting) in [
+      ('ar', ' منى  أحمد ', 'أهلًا يا منى'),
+      ('en', 'Sara Ali', 'Hi ${inlineName('Sara')}'),
+    ]) {
+      testWidgets('greets the person by their first name in $language', (
+        tester,
+      ) async {
+        final api = starters()
+          ..answer('localAuth.me', (_) => phoneUser(name: name));
+        await tester.pumpWidget(chat(api, locale: Locale(language)));
+        await tester.pumpAndSettle();
+
+        expect(find.text(greeting), findsOneWidget);
+      });
+    }
+
+    for (final (language, text) in const [('ar', 'تمام؟'), ('en', 'ok?')]) {
+      testWidgets('a short message makes a short bubble in $language', (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = const Size(390, 800)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final long = '$text ' * 30;
+        final api = starters()
+          ..answer(
+            'chat.sendMessage',
+            (_) => {'conversationId': 7, 'response': long},
+          );
+        await tester.pumpWidget(chat(api, locale: Locale(language)));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+        await tester.pumpAndSettle();
+
+        final mine = tester.getRect(find.byType(SelectionArea).first);
+        expect(mine.width, lessThan(100));
+        // On the person's side: the end of the line.
+        expect(language == 'ar' ? mine.left : 390 - mine.right, lessThan(40));
+        // A long answer still wraps inside the screen.
+        final answer = tester.getRect(find.byType(SelectionArea).at(1));
+        expect(answer.left, greaterThanOrEqualTo(0));
+        expect(answer.right, lessThanOrEqualTo(390));
+        expect(answer.height, greaterThan(mine.height * 2));
+      });
+    }
+
+    for (final (language, figures) in const [
+      (
+        'ar',
+        ['250 ج.م في اليوم', '1,500 ج.م في الشهر', '5 شهور', 'مرتين', '14 مرة'],
+      ),
+      (
+        'en',
+        ['250 EGP a day', '1,500 EGP a month', '5 months', 'twice', '14 times'],
+      ),
+    ]) {
+      testWidgets('a card says what each figure counts in $language', (
+        tester,
+      ) async {
+        final api = starters()
+          ..answer(
+            'chat.sendMessage',
+            (_) => {
+              'conversationId': 7,
+              'response': 'ok',
+              'agent': {
+                'version': 1,
+                'blocks': [
+                  {
+                    'kind': 'fact',
+                    'id': 'f',
+                    'title': 't',
+                    'items': [
+                      {'label': 'a', 'value': 250, 'unit': 'EGP/day'},
+                      {'label': 'b', 'value': 1500, 'unit': 'EGP/month'},
+                      {'label': 'c', 'value': 5, 'unit': 'months'},
+                      {'label': 'd', 'value': 2, 'unit': 'times'},
+                      {'label': 'e', 'value': 14, 'unit': 'times'},
+                    ],
+                  },
+                ],
+              },
+            },
+          );
+        await tester.pumpWidget(chat(api, locale: Locale(language)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(GroupedRow).first);
+        await tester.pumpAndSettle();
+
+        for (final figure in figures) {
+          expect(find.text(figure), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('reply chips are readable in both themes', (tester) async {
+      for (final theme in [SmartSpendTheme.light(), SmartSpendTheme.dark()]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Center(child: AiReplyChip('آه، يلا', onPressed: () {})),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
+    });
+
+    testWidgets('asks again for a new conversation and after a change', (
+      tester,
+    ) async {
+      final api = starters();
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+      final container = containerOf(tester);
+      expect(asked(api), 1);
+
+      // The «new conversation» button, on an opening that already shows.
+      container.read(chatMessagesProvider.notifier).clearLocal();
+      await tester.pumpAndSettle();
+      expect(asked(api), 2);
+
+      // Back from a thread to a new conversation.
+      api.answer(
+        'chat.getConversation',
+        (_) => {
+          'messages': [
+            {'id': 1, 'role': 'user', 'content': 'سؤال قديم'},
+          ],
+        },
+      );
+      api.answer('chat.getQuickActions', (_) => <Object?>[]);
+      container.read(activeConversationIdProvider.notifier).select(7);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      final before = asked(api);
+      container.read(activeConversationIdProvider.notifier).select(null);
+      await tester.pumpAndSettle();
+      expect(asked(api), before + 1);
+
+      invalidateLedgerContainer(container);
+      await tester.pumpAndSettle();
+      expect(asked(api), before + 2);
+    });
+
+    testWidgets('asks again in the other language, without the old words', (
+      tester,
+    ) async {
+      final api = starters();
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+
+      api.answer('chat.getQuickActions', (_) => sampleStarters(arabic: false));
+      final held = api.hold('chat.getQuickActions');
+      await containerOf(tester)
+          .read(languageProvider.notifier)
+          .choose(AppLanguage.english);
+      await tester.pump();
+
+      expect(find.text('فلوسي بتروح فين؟'), findsNothing);
+
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Where does my money go?'), findsOneWidget);
+    });
+
+    testWidgets('a long reply wraps, and goes with the next message', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(360, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const long =
+          'آه، اعملّي ميزانية للأكل والشرب بالمبلغ اللي قلت عليه من أول الشهر الجاي';
+      final api = starters()
+        ..answer(
+          'chat.sendMessage',
+          (_) => {
+            'conversationId': 7,
+            'response': 'تمام.',
+            'agent': {
+              'version': 1,
+              'blocks': [
+                {
+                  'kind': 'quick_replies',
+                  'replies': [long],
+                },
+              ],
+            },
+          },
+        );
+      await tester.pumpWidget(chat(api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('فلوسي بتروح فين؟'));
+      await tester.pumpAndSettle();
+
+      final chip = tester.getRect(find.byType(AiReplyChip));
+      expect(chip.height, greaterThan(48));
+      expect(chip.left, greaterThanOrEqualTo(0));
+      expect(chip.right, lessThanOrEqualTo(360));
+      expect(
+        chip.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(TextField)).top),
+      );
+
+      api.answer(
+        'chat.sendMessage',
+        (_) => {'conversationId': 7, 'response': 'حاضر.'},
+      );
+      await tester.tap(find.byType(AiReplyChip));
+      await tester.pumpAndSettle();
+      expect(find.byType(AiReplyChip), findsNothing);
     });
   });
 

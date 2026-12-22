@@ -16,7 +16,7 @@ import type {
 
 export function goalSummary(payload: GoalCreatePayload): string {
   const parts = [payload.title];
-  if (payload.targetAmount) parts.push(`${payload.targetAmount.toLocaleString("ar-EG")} جنيه`);
+  if (payload.targetAmount) parts.push(`${payload.targetAmount.toLocaleString("en-US")} جنيه`);
   if (payload.targetDate) parts.push(`حتى ${payload.targetDate}`);
   return parts.join(" - ");
 }
@@ -32,7 +32,7 @@ export function actionSummary(actionName: RuntimeActionName, payload: RuntimeAct
   if (actionName === "goal.create") return goalSummary(payload as GoalCreatePayload);
   if (actionName === "goal.update") {
     const goal = payload as GoalUpdatePayload;
-    return `تعديل هدف #${goal.goalId}${goal.title ? ` - ${goal.title}` : ""}${goal.targetAmount ? ` - ${goal.targetAmount.toLocaleString("ar-EG")} جنيه` : ""}`;
+    return `تعديل هدف #${goal.goalId}${goal.title ? ` - ${goal.title}` : ""}${goal.targetAmount ? ` - ${goal.targetAmount.toLocaleString("en-US")} جنيه` : ""}`;
   }
   if (actionName === "goal.stop") {
     const goal = payload as GoalStopPayload;
@@ -40,7 +40,7 @@ export function actionSummary(actionName: RuntimeActionName, payload: RuntimeAct
   }
   if (actionName === "expense.create") {
     const expense = payload as ExpenseCreatePayload;
-    return `تسجيل ${expense.amount.toLocaleString("ar-EG")} جنيه - ${displayCategoryAr(expense.category)}${expense.placeHint ? ` - ${expense.placeHint}` : ""}`;
+    return `تسجيل ${expense.amount.toLocaleString("en-US")} جنيه - ${displayCategoryAr(expense.category)}${expense.placeHint ? ` - ${expense.placeHint}` : ""}`;
   }
   if (actionName === "expense.recategorize") {
     const expense = payload as ExpenseRecategorizePayload;
@@ -48,7 +48,8 @@ export function actionSummary(actionName: RuntimeActionName, payload: RuntimeAct
   }
   if (actionName === "budget.create") {
     const budget = payload as BudgetCreatePayload;
-    return `اقتراح ميزانية: ${budget.title} - ${budget.monthlyLimit.toLocaleString("ar-EG")} جنيه${budget.category ? ` - ${displayCategoryAr(budget.category)}` : ""}`;
+    const name = budget.category ? displayCategoryAr(budget.category) : budget.title.replace(/^ميزانية\s+/, "");
+    return `ميزانية ${name}: ${budget.monthlyLimit.toLocaleString("en-US")} جنيه في الشهر`;
   }
   if (actionName === "profile.update") {
     const profile = payload as ProfileUpdatePayload;

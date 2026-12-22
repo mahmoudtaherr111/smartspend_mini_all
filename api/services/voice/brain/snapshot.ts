@@ -128,7 +128,7 @@ export async function loadCallSnapshot(
   const todayKey = businessDateKey(now);
   const cycleInput = { period: "salary_cycle" as const };
   const before = comparableBefore(cycleInput, ctx);
-  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture, todayLines] = await Promise.all([
+  const [firstName, profile, today, cycle, memory, lastDay, insights, askedAt, cashflows, dueSettlements, top, earlier, picture, todayLines, yesterday] = await Promise.all([
     capture(() => firstNameOf(identity)),
     capture(() => getSmartProfile(identity.userId, identity.userType)),
     capture(() => getFinanceSummary(ctx, { period: "today" })),
@@ -157,6 +157,8 @@ export async function loadCallSnapshot(
     textMode
       ? capture(() => getFinanceTransactions(ctx, { period: "today", limit: TODAY_LINES, transactionTypes: ["expense"] }))
       : Promise.resolve(null),
+    // «وامبارح؟» comes right after today; without the figure the chat said nothing was recorded.
+    textMode ? capture(() => getFinanceSummary(ctx, { period: "yesterday" })) : Promise.resolve(null),
   ]);
   const dueSoon =
     cashflows && dueSettlements
@@ -170,7 +172,8 @@ export async function loadCallSnapshot(
 
   const batch = options.preserveBatch ? Math.max(0, ledger.currentBatch() - 1) : ledger.nextBatch();
   const addSnap = (fact: Parameters<FactLedger["add"]>[0]) => ledger.add({ ...fact, batch });
-  if (today) {
+  if (today && textMode && !today.expenseCount) lines.push("النهارده مفيش مصروف متسجل لسه.");
+  else if (today) {
     const fact = addSnap({ id: "snapshot_today", label: "مصروف النهارده", value: today.totalExpense, source: "snapshot", exact: true });
     lines.push(`مصروف النهارده المسجّل: ${showMoney(fact)} (${today.expenseCount} عملية).`);
     const listed = namedLines(todayLines?.transactions ?? []);
@@ -182,6 +185,11 @@ export async function loadCallSnapshot(
       const more = today.expenseCount - listed.length;
       lines.push(`عمليات النهارده (الاسم، المبلغ، التصنيف المتسجل): ${named.join("، ")}${more > 0 ? `، و${more} غيرهم` : ""}.`);
     }
+  }
+  if (yesterday && !yesterday.expenseCount) lines.push("امبارح مفيش مصروف متسجل.");
+  else if (yesterday) {
+    const fact = addSnap({ id: "snapshot_yesterday", label: "مصروف امبارح", value: yesterday.totalExpense, source: "snapshot", exact: true });
+    lines.push(`مصروف امبارح المسجّل: ${showMoney(fact)} (${yesterday.expenseCount} عملية).`);
   }
   if (cycle) {
     const fact = addSnap({ id: "snapshot_cycle", label: "مصروف الدورة", value: cycle.totalExpense, source: "snapshot", exact: true });

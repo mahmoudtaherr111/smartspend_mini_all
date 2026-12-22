@@ -9,6 +9,21 @@ import 'voice_protocol.dart';
 /// Whether [route] is a screen of the Flutter router; a guide card shows its button only then.
 typedef RouteExists = bool Function(String route);
 
+/// A figure of a card or a chart, by the unit the server gave it: money, money a day or a month, a number of months
+/// or of times. A count is the number alone, and a unit this build does not know (a percentage, grams) follows it.
+String cardFigure(BuildContext context, double value, String? unit) {
+  final l10n = AppLocalizations.of(context);
+  return switch (unit) {
+    null || 'EGP' || 'ج.م' || 'جنيه' => moneyText(context, value),
+    'EGP/day' => l10n.aiFigurePerDay(moneyText(context, value)),
+    'EGP/month' => l10n.aiFigurePerMonth(moneyText(context, value)),
+    'months' => l10n.aiFigureMonths(value.round()),
+    'times' => l10n.aiFigureTimes(value.round()),
+    'count' => moneyDigits(value),
+    _ => '${moneyDigits(value)} $unit',
+  };
+}
+
 /// One card of the call: a figure from the user's records (fact), a draft waiting for «تأكيد» or «إلغاء», the steps
 /// of a guide, or a market price with its source and time. A kind this build does not know never reaches here
 /// (`parseVoiceCard` drops it).
@@ -56,17 +71,6 @@ class CallCardView extends StatelessWidget {
     );
   }
 
-  /// Money when the unit says so (or there is none); any other unit (a percentage, grams) is a plain number.
-  static String _figure(BuildContext context, double value, String? unit) {
-    final isMoney =
-        unit == null ||
-        unit.contains('ج.م') ||
-        unit.contains('جنيه') ||
-        unit.toUpperCase().contains('EGP');
-    if (isMoney) return moneyText(context, value);
-    return '${moneyDigits(value)} $unit';
-  }
-
   Widget _row(
     BuildContext context,
     String label,
@@ -101,9 +105,16 @@ class CallCardView extends StatelessWidget {
             ),
           ),
           const SizedBox(width: SmartSpendSpacing.md),
-          Text(
-            value,
-            style: textTheme.titleSmall?.copyWith(color: colors.foreground),
+          // As wide as it needs, and at large text wrapped rather than pushed past the card.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+            ),
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: textTheme.titleSmall?.copyWith(color: colors.foreground),
+            ),
           ),
         ],
       ),
@@ -132,7 +143,7 @@ class CallCardView extends StatelessWidget {
           ),
         const SizedBox(height: SmartSpendSpacing.xs),
         for (final item in card.items)
-          _row(context, item.label, _figure(context, item.value, item.unit)),
+          _row(context, item.label, cardFigure(context, item.value, item.unit)),
         if (card.coverage != null)
           for (final note
               in card.coverage!

@@ -184,15 +184,16 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   to `api/services/agent/channels/whatsapp.ts#acceptWhatsAppMessages`, which writes each message to `whatsapp_inbound`
   (one row per Meta id; a stop word alone stays the outbox's) and drains the sender's messages after
   `whatsapp_debounce_ms`. `drain` claims the sender in Redis, marks the batch `processing`, handles it, and marks it
-  `done` or `ignored` with its words and number cleared; a failure puts it back for the `whatsapp-inbound` job (every
+  `done` or `ignored` with its words, number and button payload cleared; a failure puts it back for the `whatsapp-inbound` job (every
   minute, `sweepWhatsAppInbound`), and the third failure gives up. Retention removes rows after 30 days.
 - **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): Meta's user id in `whatsapp_contacts`, then a linked
   number (`wa_number`), then a phone account's own number. Linking: `whatsapp.linkCode` stores a six-character code for
   ten minutes and returns a `wa.me` link to `whatsapp_business_number` with «اربط حسابي: CODE» typed in; the WhatsApp that
-  sends it is linked (and unlinked from any other account) and welcomed once. «إلغاء الربط» or `whatsapp.unlink`
+  sends it is linked (and unlinked from any other account) and welcomed once, with up to three questions to tap. «إلغاء الربط» or `whatsapp.unlink`
   unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
-  `undo:<conversation>:<ids>`) through `actOnDraft` and `undoReceipt` with no model; the day's
+  `undo:<conversation>:<ids>`) through `actOnDraft` and `undoReceipt` with no model, while a question button
+  (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's
   `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
   `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
   (the plan's `receipts`; a clear one is saved by the reader, an unsure one goes to the agent as words). The words go
@@ -200,7 +201,10 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **The answer.** Read at once with the typing indicator (renewed every 20 seconds). A batch that only recorded gets
   ✅ on the person's last message and a push (`expense_receipt`, opens the conversation) when the account has a push
   subscription and `whatsapp_ack_mode` is not `text`; otherwise one message, after `whatsapp_typing_*` by its length,
-  with confirm and cancel buttons for a waiting draft or an undo button for a recording. Each reply and reaction is a
+  with confirm and cancel buttons for a waiting draft, an undo button for a recording, else up to three next questions
+  ([suggested questions](ai-center.md#suggested-questions-decision-0091); a title holds 20 characters, so a button shows
+  the short form). Our own words (welcome, limits, buttons) are in the language last used in the app
+  (`savedAppLanguage`, decision 0091). Each reply and reaction is a
   `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`. A receipt
   push (`expense_receipt`) carries an Android tag and an iOS collapse id, so each one replaces the one before it.
 - **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether

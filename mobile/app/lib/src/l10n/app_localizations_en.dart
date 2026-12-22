@@ -3118,14 +3118,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiSendingNeedsInternet => 'Sending needs internet...';
 
   @override
-  String get aiHiIMYourAssistant => 'Hi, I\'m your assistant';
+  String aiHiName(String name) {
+    return 'Hi $name';
+  }
+
+  @override
+  String get aiHiThere => 'Hi there';
+
+  @override
+  String aiFigurePerDay(String amount) {
+    return '$amount a day';
+  }
+
+  @override
+  String aiFigurePerMonth(String amount) {
+    return '$amount a month';
+  }
+
+  @override
+  String aiFigureMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count months',
+      one: '1 month',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String aiFigureTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      two: 'twice',
+      one: 'once',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get aiAskAboutYourSpendingOr =>
       'Ask about your spending or budget, or tell me to record something.';
 
   @override
-  String get aiTryAsking => 'Try asking:';
+  String get aiTryAsking => 'Try asking';
 
   @override
   String get aiThinking => 'Thinking...';
@@ -4251,11 +4289,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String aiOpeningMonth(String p0, String p1) {
     return 'You spent $p0 this month. Your biggest item is $p1.';
-  }
-
-  @override
-  String aiOpeningQuestion(String p0) {
-    return 'How can I spend less on $p0?';
   }
 
   @override
@@ -7372,52 +7405,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushOfferAllow => 'Turn on notifications';
-
-  @override
-  String get aiQuickMonthSummary => 'Month summary';
-
-  @override
-  String get aiQuickMonthSummaryAsk =>
-      'What\'s the summary of my spending this month?';
-
-  @override
-  String get aiQuickTodaySpent => 'Spent today';
-
-  @override
-  String get aiQuickTodaySpentAsk => 'How much did I spend today?';
-
-  @override
-  String get aiQuickCompareLastMonth => 'Compare with last month';
-
-  @override
-  String get aiQuickCompareLastMonthAsk =>
-      'Compare my spending this month with last month';
-
-  @override
-  String get aiQuickTopCategories => 'Top categories';
-
-  @override
-  String get aiQuickTopCategoriesAsk =>
-      'What are the top 3 categories I spent on this month?';
-
-  @override
-  String get aiQuickWalletBalances => 'Wallet balances';
-
-  @override
-  String get aiQuickWalletBalancesAsk => 'How much is left in my wallets?';
-
-  @override
-  String get aiQuickSavingGoals => 'Saving goals';
-
-  @override
-  String get aiQuickSavingGoalsAsk => 'How far am I on my saving goals?';
-
-  @override
-  String get aiQuickMonthInOut => 'In and out this month';
-
-  @override
-  String get aiQuickMonthInOutAsk =>
-      'What are my income, spending and net this month? And which two items need a review?';
 
   @override
   String get seasonRamadan => 'Ramadan';

@@ -4,7 +4,7 @@
  * split into fixed (subscriptions, bills, instalments, home, education, fees) and variable, because a month's bills are
  * paid once: projecting them over every remaining day (the analyst's 21,874 for a 13,000 cycle, 2026-12-17) is wrong.
  * From the split come the projection to payday, what can still be spent a day, what a typical month leaves, how long a
- * goal takes at that pace, and what deserves a word unasked: a negative balance, a subscription charged twice, a cycle
+ * goal takes at that pace, and what deserves a word unasked: a negative balance, a subscription recorded twice, a cycle
  * the records only partly cover.
  *
  * `buildMoneyPicture` is pure (tested without a database); `getMoneyPicture` reads its inputs, cached like every other
@@ -56,8 +56,8 @@ export interface MoneyPictureInput {
   dueNextCycle: number;
   wallets: Array<{ name: string; balance: number; owedCredit: boolean; observedDay: string | null }>;
   goals: Array<{ title: string; target: number }>;
-  /** Charges in fixed categories with the same amount and the same words in this cycle. */
-  repeatedCharges: Array<{ label: string; amount: number; count: number }>;
+  /** Subscriptions recorded more than once with the same amount in this cycle, with the days they were recorded on. */
+  repeatedCharges: Array<{ label: string; amount: number; count: number; days: string[] }>;
   previous: { start: string; totalExpense: number };
   firstRecordedDay: string | null;
 }
@@ -195,21 +195,34 @@ export async function firstRecordedDay(ctx: FinanceContext): Promise<string | nu
 }
 
 /**
- * Subscriptions charged twice with the same amount in the period: the same service often reaches the ledger in two
- * wordings («اشتراك كلاود» typed, «ANTHROPIC* CLAUDE SUB» from the bank message), so the amount alone groups them.
+ * Subscriptions recorded more than once with the same amount in the period: the same service often reaches the ledger
+ * in two wordings («اشتراك كلاود» typed, «ANTHROPIC* CLAUDE SUB» from the bank message), so the amount alone groups them.
  */
-export function repeatedFixedCharges(rows: Array<{ amount: number; category: string; description?: string | null }>): MoneyPictureInput["repeatedCharges"] {
-  const groups = new Map<string, { label: string; amount: number; count: number }>();
+export function repeatedFixedCharges(
+  rows: Array<{ amount: number; category: string; description?: string | null; date?: string }>,
+): MoneyPictureInput["repeatedCharges"] {
+  const groups = new Map<string, { label: string; amount: number; count: number; days: string[] }>();
   for (const row of rows) {
     if (row.amount < 50 || canonicalCategoryId(row.category) !== "subscriptions") continue;
     const typed = String(row.description ?? "").trim();
     const label = (typed && !/^شراء\s*·/.test(typed) ? typed : typed.replace(/^شراء\s*·\s*/, "")) || arabicDisplayName("subscriptions");
     const key = String(row.amount);
-    const group = groups.get(key) ?? { label, amount: row.amount, count: 0 };
+    const group = groups.get(key) ?? { label, amount: row.amount, count: 0, days: [] };
     group.count += 1;
+    if (row.date) group.days.push(businessDateKey(new Date(row.date)));
     groups.set(key, group);
   }
-  return [...groups.values()].filter((group) => group.count >= 2);
+  return [...groups.values()].filter((group) => group.count >= 2).map((group) => ({ ...group, days: group.days.sort() }));
+}
+
+/**
+ * What the records say about a repeated subscription, never that it was charged twice: one payment typed by hand and
+ * read again from its bank message looks exactly the same (the chat told a user «اتخصم مرتين» for one payment).
+ */
+export function repeatedChargeSay(charge: MoneyPictureInput["repeatedCharges"][number]): string {
+  const days = [...new Set(charge.days)];
+  const when = days.length === 1 ? ` يوم ${arabicDay(days[0])}` : days.length ? ` (${days.map(arabicDay).join(" و")})` : "";
+  return `«${charge.label}» متسجل ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ${when}: ممكن تكون دفعة واحدة اتسجلت مرتين`;
 }
 
 /** The picture of the user's month today, from the finance layer (each read cached as it always is). */
@@ -327,13 +340,12 @@ export function addMoneyPictureFacts(
     );
   }
   if (picture.projectedLeft !== null) {
-    lines.push(
-      `- لو كمّلت بنفس المعدل، هتصرف لآخر الشهر حوالي ${add("projected", "المصروف المتوقع لآخر الشهر", picture.projectedSpend)}، ويفضل ${add(
-        "projected_left",
-        "المتوقع يفضل يوم القبض",
-        picture.projectedLeft,
-      )}.`,
-    );
+    // A shortfall is said as one, never as «يفضل -5,838».
+    const end =
+      picture.projectedLeft < 0
+        ? `والشهر يقفل ناقص ${add("projected_short", "العجز المتوقع يوم القبض", -picture.projectedLeft)}`
+        : `ويفضل ${add("projected_left", "المتوقع يفضل يوم القبض", picture.projectedLeft)}`;
+    lines.push(`- لو كمّلت بنفس المعدل، هتصرف لآخر الشهر حوالي ${add("projected", "المصروف المتوقع لآخر الشهر", picture.projectedSpend)}، ${end}.`);
   }
   if (picture.spendablePerDay !== null) {
     lines.push(`- تقدر تصرف لحد القبض حوالي ${add("spendable_day", "المتاح تصرفه في اليوم لحد القبض", picture.spendablePerDay, "EGP/day")} بعد الالتزامات.`);
@@ -357,11 +369,11 @@ export function addMoneyPictureFacts(
     );
   }
   for (const [index, charge] of picture.repeatedCharges.entries()) {
-    alerts.push(`«${charge.label}» اتخصم ${charge.count === 2 ? "مرتين" : `${charge.count} مرات`} بنفس المبلغ ${read(`repeat_${index}`, `خصم مكرر ${charge.label}`, charge.amount)}: يستاهل تتأكد`);
+    alerts.push(`${repeatedChargeSay(charge)} (${read(`repeat_${index}`, `تسجيل مكرر ${charge.label}`, charge.amount)})`);
   }
   if (picture.previousPartial && picture.firstRecordedDay) {
     alerts.push(`التسجيل بدأ يوم ${arabicDay(picture.firstRecordedDay)}، فالشهر اللي فات مش متسجّل كله: متقارنش بيه كأنه شهر كامل`);
   }
-  if (alerts.length) lines.push(`- يستاهل يتقال لو جه في سياقه: ${alerts.join("؛ ")}.`);
+  if (alerts.length) lines.push(`- تنبيهات (تتقال بس لما السؤال يخصها): ${alerts.join("؛ ")}.`);
   return lines;
 }

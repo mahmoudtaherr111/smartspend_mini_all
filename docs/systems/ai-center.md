@@ -15,7 +15,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 | --- | --- | --- |
 | Page | `src/pages/AICenter.tsx#AICenter` | Parked website tabs: chat and monthly analysis of [insights](insights.md). The Flutter phone app (`mobile/app/lib/src/features/ai/`) streams chat replies over SSE and renders agent blocks, receipts, charts and WhatsApp threads |
 | Chat API | `api/chat-router.ts` (`chat.sendMessage`, `chat.agentInfo`, `chat.draftAction`, `chat.undoReceipt`, conversations and memory) | Routes all chat turns to `runChatTurn`; keeps legacy `confirmAction`/`cancelAction` for older pending actions and historical message decoding |
-| Suggested questions | `chat.getQuickActions` in `api/chat-router.ts`; `_localized` in `mobile/app/lib/src/features/ai/ai_chat_view.dart` | Seven questions, each with a stable `id`, an Arabic `label` and the full `prompt`. The phone app shows its own words for a known id in the interface language and sends that wording; an id it does not know keeps the server's words |
+| Suggested questions | `chat.getQuickActions` in `api/chat-router.ts`; `api/services/agent/starters/`; the opening in `mobile/app/lib/src/features/ai/ai_chat_view.dart` | Four questions chosen from the person's own records, in the app's language, each `{id, label, prompt, icon}`; code answers them ([below](#suggested-questions-decision-0091)) |
 | Agent | `api/services/agent/` | The sole assistant for chat and WhatsApp (decision 0077, model selection in decisions 0080 and 0081): the call's tools in a streamed model loop, `NumberGuard`, cards and receipts, per-plan limits and monthly budget |
 | Shared fact types | `api/services/ai-kernel/types.ts` | Shared TypeScript interfaces (`Artifact`, `DataNeed`, `ResolvedFact`, `AIResponse`) imported by the semantic layer, memory, site guide and action runtime; the legacy keyword kernel was retired after cutover |
 | Finance semantic layer | `api/services/finance-semantic-layer/` | Exact facts from the ledger, with period resolution and a per-user cache |
@@ -53,7 +53,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   the same limit and a reply that thought ended empty or cut) over `AGENT_TOOLS` (the call's tools without voice-only
   `memory:answer` and `analyze:audio_context`, with the guide by topic, plus `amend_receipt`). Read-only tool batches in
   one step execute in parallel (`Promise.all`). A reply cut at its output limit (`MAX_TOKENS`, `length`, `max_tokens`)
-  leaves its unfinished sentence out; an empty reply is asked again once. A conversation stays on the route that
+  leaves its unfinished sentence out; an empty reply is asked again once. A suggested question is answered before the
+  loop, by code. A conversation stays on the route that
   answered it (`metadata.agentState.route`), but a turn whose first step finds that route busy (`overloaded`, `quota`,
   `network`) takes the next one: earlier turns reach the model as plain text, and only within a turn do the model's own
   parts (thought signatures) tie it to one route. Each step is written to the AI ledger with the channel and the
@@ -88,6 +89,12 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   same way (`claimsDone` from the call), so the repair reads the draft back instead, and so is a sentence carrying the
   model's own notes or tool names («NB: `change_draft` is available…»), which the repair writes plainly. After that one repair a failing sentence is dropped;
   a turn left with no words says it will not give a figure it cannot confirm and asks which period or line is meant.
+  What the small model gets wrong is put right on the way out: a ref closed with the wrong brackets is still filled, a
+  ref written where the name belongs («7,426 جنيه بـ 7,426 جنيه») becomes the fact's name, a second minus after «ناقص»
+  goes, three to ten take the plural («8 عمليات»), and a closing offer of nothing («تحب نراجع حاجة؟») is dropped. A
+  sentence with letters of another script, or one that reports a change of its own («شلت الخطة القديمة»,
+  `claimsActed` in `api/services/voice/brain/claims.ts`) in a turn where no writing tool ran, is held for the repair. Round
+  shares of a sum the person named in this message («مرتبي 8,000») pass as a proposal, never as something recorded.
 - **Writes.** A clear recording (`auto_save` from the reader) is saved at once and shown as a receipt whose undo
   (`chat.undoReceipt`) works for `agent_undo_minutes`; other changes are drafts confirmed by a tap
   (`chat.draftAction`) or a typed yes after the read-back, through the call's gate and the app's procedures. A
@@ -122,9 +129,38 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   memory is written as below. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
   channel.
 
-**Language (decision 0088).** An answer is in the app's language, except that a message with more Arabic letters than
-Latin ones is answered in Arabic (`api/services/agent/language.ts#replyLanguage`); WhatsApp names no language and works
-as before. English is one fixed block after the unchanged Arabic instructions, with its own provider cache key (`-en`).
+- **Any question about the entries** (`api/services/agent/explore-entries.ts`, over
+  `api/services/finance-semantic-layer/ledger-explore.ts`): `explore_entries` lists, counts, averages, sorts or groups
+  the period's entries (or all of them, `period: all`) by category, shop, day, weekday, week or month, filtered by
+  category, words, weekday and amount. `money_query` keeps totals, comparisons, balances, budgets and people.
+- **Nothing recorded is not zero.** In text channels a read of a period with no entries returns no figure and no card
+  (`outcome` in `api/services/voice/brain/tools/money-query.ts`), and the opening facts say that today or yesterday has
+  nothing recorded, so the answer says that instead of «صرفت 0 جنيه».
+- **Alerts** (`api/services/agent/alerts.ts`): the month picture's alerts (a charge recorded twice, a wallet below zero)
+  belong in an answer only when the question is about them. One told is remembered in Redis for three days
+  (`agent:alerts-told:<type>:<id>`) and the model is told not to bring it up again.
+
+## Suggested questions (decision 0091)
+- **Which ones** (`api/services/agent/starters/pick.ts#pickStarters`): `loadStarterContext` reads the month picture, the
+  cycle's entries and the same days before, budgets over a whole category, and the first name. Of the eighteen in
+  `api/services/agent/starters/catalog.ts`, each with its condition and score, the opening shows four: one status, one
+  insight, one plan and the next best, with the basics filling a new account. One used today
+  (`chat:starters:used:<type>:<id>:<day>` in Redis) goes behind the others.
+- **The answer** (`api/services/agent/starters/prepare.ts#prepareStarter`, `api/services/agent/starters/answers/`): code writes it in
+  the answer's language, with no model step. Its figures go into the turn's fact ledger. When an answer cannot be
+  given (a price is missing, a draft is refused) it returns null and the turn goes on with the model.
+- **In other words** (`api/services/agent/starters/ways.ts#wayOf`): the whole message has to be a known way of asking,
+  so «فلوسي راحت فين؟» is answered here and «فلوسي راحت فين امبارح؟» by the model. A salary or a saving named in the
+  message is used («لو مرتبي 8,000 أنظمه إزاي؟»).
+- **Next questions** (`api/services/agent/starters/next.ts#nextQuestions`): a `quick_replies` block with a yes when the
+  answer offered something, then at most two suggestions near what was read. None is offered twice in a conversation
+  (`offered` in `metadata.agentState`), and an answer that read nothing gets none, except a greeting.
+- `toolResults.quality.starter` names the suggested question a stored answer came from.
+
+**Language (decisions 0088 and 0091).** An answer is in the app's language, except that a message with more Arabic
+letters than Latin ones is answered in Arabic, and an English sentence (two everyday English words or more, half of
+the message or more) in English from an Arabic app too; Franco stays Arabic (`api/services/agent/language.ts#replyLanguage`).
+WhatsApp takes the language last used in the app (`savedAppLanguage`). English is one fixed block after the unchanged Arabic instructions, with its own provider cache key (`-en`).
 `NumberGuard` then writes units in English ("EGP 1,200", "2 days"), claims of something done are checked in English
 too, and `app_help` gives its steps in English (`api/services/site-guide/english.ts`). Cards are stored in Arabic and
 translated when sent or read (`payloadIn` in `api/services/agent/channels/chat.ts`): titles, labels, categories and
@@ -253,8 +289,8 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   into fixed (subscriptions, bills, instalments, home, education, fees: paid once a month) and variable, and works out
   the variable pace a day and per category, the projection to payday (spent + variable pace × days left + what is due
   before payday), what is left on payday, what can still be spent a day, what a whole month at this pace leaves, the
-  months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription charged twice
-  with the same amount, and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
+  months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
+  once with the same amount and on which days (possibly one payment recorded twice, never called a double charge), and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
   (read figures `snapshot`, worked-out ones `computed` and record-backed, so the guard says them rounded) and lines.
   The chat and WhatsApp open with it (`loadCallSnapshot` in text mode, in place of the average of all spending a day),
   `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», and `analyze` hands it to the analyst. Before
@@ -310,6 +346,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
+| A suggested question: its words, when it fits, its answer, the ways of asking it | `api/services/agent/starters/catalog.ts`, `api/services/agent/starters/answers/`, `api/services/agent/starters/ways.ts` | `api/services/agent/starters/` tests |
 | The agent's words, scope and rules (chat, WhatsApp) | `api/services/agent/instructions.ts` | `api/services/agent/turn.test.ts` |
 | Which models answer, streaming and caching | the console's `chat` routes; `api/services/agent/model.ts` (`AGENT_DEFAULT_GEMINI_MODEL`, `gemini-3.5-flash-lite`, decision 0081) | `api/services/agent/model.test.ts`, `api/qa/agent-eval/conversations.ts` (whole conversations, `npm run qa:agent-conversations`), `api/qa/agent-eval/run.ts` |
 | What the chat remembers | `api/services/agent/chat-memory.ts` | `api/services/agent/chat-memory.test.ts` |
@@ -336,7 +373,8 @@ database.
 
 ## Tests
 The agent & golden sets: `api/services/agent/turn.test.ts`, `api/services/agent/model.test.ts`,
-`api/services/agent/guard.test.ts`, `api/services/agent/amend-receipt.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` (220 chat + 65 WhatsApp golden cases),
+`api/services/agent/guard.test.ts`, `api/services/agent/amend-receipt.test.ts`, `api/services/agent/starters/`,
+`api/services/agent/explore-entries.test.ts`, `api/services/agent/alerts.test.ts`, `api/qa/agent-eval/golden-integrity.test.ts` (220 chat + 65 WhatsApp golden cases),
 `tests/security/agent-whatsapp-security.test.ts`, `api/chat-router.phase6.test.ts` (memory controls & privacy),
 `api/services/ai-memory/`, `api/services/finance-semantic-layer/`, `api/services/action-runtime/`,
 `api/services/site-guide/`, and `tests/ai-chatbot-resilience.test.ts`. With MySQL (`npm run test:db`):

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimsDone, DoneClaimCheck, FailureClaimCheck, WrittenAmountCheck } from "./claims";
+import { claimsActed, claimsDone, DoneClaimCheck, FailureClaimCheck, WrittenAmountCheck } from "./claims";
 import { extractSpokenNumbers } from "./validator";
 
 describe("DoneClaimCheck", () => {
@@ -122,5 +122,20 @@ describe("WrittenAmountCheck", () => {
     const recent = { written: [50], replaced: [15] };
     const said = () => { check.endTurn(); return check.add("اتسجلت خمستاشر", recent, amounts)?.correct; };
     expect([said(), said(), said()]).toEqual([true, true, false]);
+  });
+});
+
+describe("a change the assistant says it made", () => {
+  it("is its own report, at the head of the sentence", () => {
+    for (const text of ["شلت الخطة القديمة، ونشوف هدف العربية بطريقة تانية.", "تمام، مسحتها.", "حاضر، عدّلت الميزانية لـ 2,500.", "أنا لغيت التذكير."]) {
+      expect(claimsActed(text), text).toBe(true);
+    }
+  });
+
+  it("is not what the person did, would do, or is asked", () => {
+    for (const text of [
+      "لو لغيت اشتراك شاهد توفر 110 جنيه.", "إنت غيرت الميزانية يوم 3 ديسمبر.", "مسحت العملية دي قبل كده؟", "بعد ما نقلت الفلوس للمحفظة، رصيدك زاد.",
+      "القهوة الصبح خط أحمر.",
+    ]) expect(claimsActed(text), text).toBe(false);
   });
 });

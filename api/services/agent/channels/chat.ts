@@ -369,6 +369,8 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
           retriedEmpty: result.quality.retriedEmpty,
           fallback: result.quality.fallback,
           failed: turnFailed,
+          // The suggested question this answered, which one people really ask.
+          ...(result.quality.starter ? { starter: result.quality.starter } : {}),
         },
       },
       createdAt: new Date(),

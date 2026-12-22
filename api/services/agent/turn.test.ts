@@ -219,7 +219,7 @@ describe("an agent turn", () => {
 
   it("leaves out the unfinished sentence of a reply cut at its limit", async () => {
     steps.push(() => ({ text: "أقدر أتابع معاك مصاريفك. وأحلل وضعك عشان تعرف", finishReason: "MAX_TOKENS" }));
-    const result = await turn("تقدر تساعدني في ايه؟").promise;
+    const result = await turn("إنت بتشتغل إزاي؟").promise;
     expect(result.text).toBe("أقدر أتابع معاك مصاريفك.");
     expect(result.guard.truncatedSentences).toBe(1);
   });

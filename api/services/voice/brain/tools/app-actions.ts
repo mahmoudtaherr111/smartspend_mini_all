@@ -33,6 +33,8 @@ export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
     async run(payload, ctx) {
       const limit = Number(payload.monthlyLimit);
       const title = text(payload.title) ?? "ميزانية";
+      // The title already starts with the word («ميزانية تسوق ولبس»).
+      const named = title.replace(/^ميزانية\s+/, "");
       const { budgetId } = await ctx.app.createBudget(ctx.identity, {
         title,
         category: text(payload.category),
@@ -44,7 +46,7 @@ export const APP_ACTIONS: Partial<Record<RuntimeActionName, AppAction>> = {
           ? `${limit.toLocaleString("en-US")} جنيه`
           : spellAmount(limit, { exact: true }).text;
       return {
-        receipt: `اتعملت ميزانية ${title} بحد ${limitLabel} في الشهر`.replace(/\s+/g, " "),
+        receipt: `اتعملت ميزانية ${named} بحد ${limitLabel} في الشهر`.replace(/\s+/g, " "),
         memory: { budgetId },
       };
     },

@@ -39,6 +39,8 @@ import {
   type ChatUser,
 } from "./services/agent/channels/chat";
 import { translateBlock } from "./lib/messages/translate";
+import { loadStarterContext } from "./services/agent/starters/context";
+import { pickStarters, startersUsedToday } from "./services/agent/starters/pick";
 import type { AppLanguage } from "../contracts/app-language";
 import {
   AGENT_BLOCKS_VERSION,
@@ -509,47 +511,12 @@ export const chatRouter = router({
   }),
 
   /**
-   * Suggested questions. `id` is stable: the apps show their own words for it in the interface language and fall
-   * back to `label`/`prompt` for an id they do not know.
+   * The questions the chat opens with: up to four, chosen from this person's own records and written in the app's
+   * language (api/services/agent/starters/). What is shown is what is sent when it is tapped.
    */
-  getQuickActions: authedProcedure.query(async () => {
-    return [
-      {
-        id: "month_summary",
-        label: "📊 ملخص الشهر",
-        prompt: "إيه ملخص مصاريفي الشهر ده؟",
-      },
-      {
-        id: "today_spent",
-        label: "💰 صرفت كام النهاردة",
-        prompt: "صرفت كام النهاردة؟",
-      },
-      {
-        id: "compare_last_month",
-        label: "📈 مقارنة بالشهر اللي فات",
-        prompt: "قارن مصاريفي الشهر ده بالشهر اللي فات",
-      },
-      {
-        id: "top_categories",
-        label: "🏷️ أعلى الفئات",
-        prompt: "إيه أعلى 3 فئات صرف عليها الشهر ده؟",
-      },
-      {
-        id: "wallet_balances",
-        label: "💳 أرصدة المحافظ",
-        prompt: "فاضل كام في محافظي؟",
-      },
-      {
-        id: "saving_goals",
-        label: "🎯 أهداف الادخار",
-        prompt: "وصلت كام في أهداف الادخار بتاعتي؟",
-      },
-      {
-        id: "month_in_out",
-        label: "💼 داخل وخارج الشهر ده",
-        prompt:
-          "إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟",
-      },
-    ];
+  getQuickActions: authedProcedure.query(async ({ ctx }) => {
+    const user = { userId: ctx.user.id, userType: ctx.user.type };
+    const [opening, usedToday] = await Promise.all([loadStarterContext(user), startersUsedToday(user)]);
+    return pickStarters(opening, ctx.language ?? "ar", { usedToday });
   }),
 });

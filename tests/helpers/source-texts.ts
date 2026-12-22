@@ -17,10 +17,11 @@ const READ_PROPERTIES = new Set(["message", "title", "body", "label", "coverage"
 /** The plans screen's amounts («100 في اليوم») are the rows' values. */
 const PLAN_ROWS = /plan-catalog\.ts$/;
 /** What a draft card says once it is carried out: the sentences these files' functions answer. */
-const OUTCOME_FILES = /voice\/brain\/tools\/(record|coach)\.ts$/;
+const OUTCOME_FILES = /voice\/brain\/tools\/(record|coach)\.ts$|action-runtime\/artifacts\.ts$/;
 /** `error` is a sentence for the user in these files; elsewhere it is a code or a line for the model. */
 const ERROR_SENTENCES = /capture\/markers\.ts$/;
-const READ_CALLS = /(^|\.)(hit|refuse|bad|translateText)$/;
+/** `factCard` and `barCard` build the cards of the suggested questions; `coverage.push` gathers a card's note. */
+const READ_CALLS = /(^|\.)(hit|refuse|bad|translateText|factCard|barCard|coverage\.push)$/;
 
 export interface SourceText {
   text: string;

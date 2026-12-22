@@ -572,6 +572,11 @@ the order of the items, so a receipt's line N is its entry N, and `updateExpense
 through `expense.update` for the agent's `amend_receipt` ([AI Center](ai-center.md)); `ToolContext#amended` carries
 what a correction changed back to the turn.
 
+A text channel's snapshot also gives yesterday's spending, and says that a day has nothing recorded instead of giving
+its 0. There `money_query` answers a period with no entries with `empty` and no figure or card (the call still hears the
+coverage note), and the agent has `explore_entries` besides these tools. In every channel a step `calculate` was not
+given an Arabic label for stays off the card, instead of showing the step's own name («inst_6»).
+
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |

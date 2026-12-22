@@ -14,10 +14,10 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `security` | Request security | 13 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake` | `turnstile` |
 | `platform` | Platform services | 19 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
 | `database` | Database schema and access | 5 | `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
-| `contracts` | Shared contracts | 24 | — | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
+| `contracts` | Shared contracts | 25 | — | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 8 | `auth`, `contracts`, `database`, `platform` | `api-core`, `api-routers` | `google-oauth`, `paymob` |
-| `ledger` | Ledger writer and aggregates | 12 | `ai-providers`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
-| `coaching` | Commitments and coaching plans | 8 | `ai-insights`, `arabic-nlp`, `capture-catalog`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `ai-actions`, `api-core`, `api-routers`, `capture-intake`, `finance-semantic-layer`, `ledger`, `understanding`, `voice` | — |
+| `ledger` | Ledger writer and aggregates | 12 | `ai-providers`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
+| `coaching` | Commitments and coaching plans | 8 | `ai-insights`, `arabic-nlp`, `capture-catalog`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `capture-intake`, `finance-semantic-layer`, `ledger`, `understanding`, `voice` | — |
 | `accounts` | Account lifecycle | 1 | `capture-intake`, `database` | `api-routers` | — |
 | `jobs` | Scheduled job bodies | 8 | `ai-insights`, `api-routers`, `auth`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `platform`, `understanding`, `whatsapp` | `api-core` | — |
 | `notifications` | Notifications | 2 | `contracts`, `database`, `ledger`, `platform` | `ai-agent`, `api-core`, `api-routers`, `coaching`, `jobs`, `ledger`, `platform`, `voice` | `firebase`, `web-push` |
@@ -36,11 +36,11 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `understanding` | Sentence understanding engine | 18 | `ai-governance`, `ai-providers`, `arabic-nlp`, `coaching`, `contracts`, `database`, `platform` | `ai-actions`, `api-routers`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `receipt-parsing` | — |
 | `classification` | Expense classification pipeline | 40 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `ai-insights`, `api-routers`, `arabic-nlp`, `capture-ai-reader`, `classification-qa`, `finance-semantic-layer`, `voice` | `gemini` |
 | `ai-kernel` | Shared AI fact & artifact types | 1 | — | — | — |
-| `ai-agent` | AI assistant agent (chat and WhatsApp) | 12 | `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `personas`, `platform`, `voice`, `whatsapp` | `api-core`, `api-routers` | `anthropic`, `fireworks`, `gemini` |
+| `ai-agent` | AI assistant agent (chat and WhatsApp) | 30 | `ai-governance`, `ai-memory`, `ai-providers`, `api-core`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `site-guide`, `voice`, `whatsapp` | `api-core`, `api-routers` | `anthropic`, `fireworks`, `gemini` |
 | `ai-actions` | AI action runtime | 7 | `ai-governance`, `ai-insights`, `ai-memory`, `api-routers`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | `api-routers`, `voice` | — |
 | `ai-memory` | AI memory | 21 | `ai-governance`, `ai-insights`, `ai-providers`, `arabic-nlp`, `contracts`, `database`, `platform`, `voice` | `ai-actions`, `ai-agent`, `api-core`, `api-routers`, `voice` | `qdrant` |
-| `finance-semantic-layer` | Finance semantic layer | 11 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
-| `site-guide` | Site guide | 6 | — | `platform`, `voice` | — |
+| `finance-semantic-layer` | Finance semantic layer | 12 | `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `jobs`, `ledger`, `voice` | — |
+| `site-guide` | Site guide | 6 | — | `ai-agent`, `platform`, `voice` | — |
 | `storage` | File storage | 5 | `platform` | `api-core`, `capture-catalog`, `platform` | `object-storage` |
 | `ai-insights` | AI insights and reports | 9 | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | `ai-actions`, `ai-memory`, `api-routers`, `coaching`, `jobs`, `voice` | — |
 | `web-shell` | Web app shell | 23 | `web-account`, `web-growth`, `web-hooks`, `web-lib`, `web-pages`, `web-shared`, `web-ui-kit` | `web-account`, `web-ai`, `web-bank-capture`, `web-capture`, `web-finance`, `web-growth`, `web-hooks`, `web-insights`, `web-pages`, `web-shared` | `capacitor`, `firebase` |
@@ -222,6 +222,7 @@ Types, limits and billing plans shared by the web app and the API.
 | `contracts/capture.ts` | — | — | — | — |
 | `contracts/categories.ts` | — | — | — | — |
 | `contracts/category-names.ts` | — | — | — | — |
+| `contracts/chat-starters.ts` | — | — | — | — |
 | `contracts/constants.ts` | — | — | — | — |
 | `contracts/errors.ts` | — | — | — | — |
 | `contracts/expense-save.ts` | — | — | — | — |
@@ -637,16 +638,34 @@ Answers a chat or WhatsApp message with the voice call's tools: one streamed mod
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
+| `api/services/agent/alerts.ts` | `platform` | — | — | — |
 | `api/services/agent/amend-receipt.ts` | `classification`, `voice` | — | — | — |
 | `api/services/agent/app.ts` | — | — | — | — |
 | `api/services/agent/channels/chat-stream.ts` | `api-core`, `platform` | — | — | — |
 | `api/services/agent/channels/chat.ts` | `ai-governance`, `ai-memory`, `contracts`, `database`, `personas`, `platform`, `voice` | — | `ai_token_ledgers`, `chat_conversations`, `chat_messages` | `chat_conversations`, `chat_messages` |
+| `api/services/agent/channels/whatsapp-buttons.ts` | — | — | — | — |
 | `api/services/agent/channels/whatsapp.ts` | `contracts`, `database`, `notifications`, `platform`, `voice`, `whatsapp` | — | `push_subscriptions`, `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` | `whatsapp_contacts`, `whatsapp_inbound`, `whatsapp_messages` |
 | `api/services/agent/chat-memory.ts` | `ai-memory`, `ai-providers`, `database`, `platform`, `voice` | — | `ai_memory_items` | `ai_memory_items` |
+| `api/services/agent/explore-entries.ts` | `finance-semantic-layer`, `platform`, `voice` | — | — | — |
 | `api/services/agent/guard.ts` | `voice` | — | — | — |
 | `api/services/agent/instructions.ts` | `contracts`, `personas` | — | — | — |
 | `api/services/agent/language.ts` | — | — | — | — |
 | `api/services/agent/model.ts` | `ai-providers`, `platform`, `voice` | `anthropic`, `fireworks`, `gemini` | — | — |
+| `api/services/agent/starters/answers/basics.ts` | `site-guide` | — | — | — |
+| `api/services/agent/starters/answers/index.ts` | — | — | — | — |
+| `api/services/agent/starters/answers/insight.ts` | `classification`, `coaching`, `finance-semantic-layer` | — | — | — |
+| `api/services/agent/starters/answers/plan.ts` | `classification` | — | — | — |
+| `api/services/agent/starters/answers/shared.ts` | `classification` | — | — | — |
+| `api/services/agent/starters/answers/status.ts` | `classification`, `coaching` | — | — | — |
+| `api/services/agent/starters/catalog.ts` | `coaching` | — | — | — |
+| `api/services/agent/starters/context.ts` | `classification`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `voice` | — | `expenses`, `local_users`, `user_budgets`, `users` | — |
+| `api/services/agent/starters/figures.ts` | `finance-semantic-layer` | — | — | — |
+| `api/services/agent/starters/next.ts` | — | — | — | — |
+| `api/services/agent/starters/pick.ts` | `contracts`, `platform` | — | — | — |
+| `api/services/agent/starters/prepare.ts` | `platform` | — | — | — |
+| `api/services/agent/starters/test-kit.ts` | `finance-semantic-layer` | — | — | — |
+| `api/services/agent/starters/ways.ts` | — | — | — | — |
+| `api/services/agent/starters/words.ts` | `classification`, `finance-semantic-layer` | — | — | — |
 | `api/services/agent/turn.ts` | `ai-providers`, `finance-semantic-layer`, `platform`, `voice` | — | — | — |
 | `api/services/agent/types.ts` | — | — | — | — |
 
@@ -702,6 +721,7 @@ Answers factual finance questions from the ledger: period resolution, category m
 | `api/services/finance-semantic-layer/category-matcher.ts` | `classification`, `contracts`, `understanding` | — | — | — |
 | `api/services/finance-semantic-layer/chart-artifacts.ts` | — | — | — | — |
 | `api/services/finance-semantic-layer/index.ts` | — | — | — | — |
+| `api/services/finance-semantic-layer/ledger-explore.ts` | `classification`, `contracts`, `platform` | — | — | — |
 | `api/services/finance-semantic-layer/money-picture.ts` | `classification`, `coaching`, `database`, `platform` | — | `expenses` | — |
 | `api/services/finance-semantic-layer/monthly-report-facts.ts` | `database` | — | `monthly_behavior_snapshots` | — |
 | `api/services/finance-semantic-layer/period-resolver.ts` | `platform` | — | — | — |

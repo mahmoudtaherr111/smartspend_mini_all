@@ -5420,11 +5420,41 @@ abstract class AppLocalizations {
   /// **'الإرسال محتاج نت...'**
   String get aiSendingNeedsInternet;
 
-  /// No description provided for @aiHiIMYourAssistant.
+  /// No description provided for @aiHiName.
   ///
   /// In ar, this message translates to:
-  /// **'أهلًا، أنا مساعدك'**
-  String get aiHiIMYourAssistant;
+  /// **'أهلًا يا {name}'**
+  String aiHiName(String name);
+
+  /// No description provided for @aiHiThere.
+  ///
+  /// In ar, this message translates to:
+  /// **'أهلًا بيك'**
+  String get aiHiThere;
+
+  /// No description provided for @aiFigurePerDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'{amount} في اليوم'**
+  String aiFigurePerDay(String amount);
+
+  /// No description provided for @aiFigurePerMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'{amount} في الشهر'**
+  String aiFigurePerMonth(String amount);
+
+  /// No description provided for @aiFigureMonths.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{شهر واحد} =2{شهرين} few{{count} شهور} other{{count} شهر}}'**
+  String aiFigureMonths(int count);
+
+  /// No description provided for @aiFigureTimes.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{مرة واحدة} =2{مرتين} few{{count} مرات} other{{count} مرة}}'**
+  String aiFigureTimes(int count);
 
   /// No description provided for @aiAskAboutYourSpendingOr.
   ///
@@ -5435,7 +5465,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiTryAsking.
   ///
   /// In ar, this message translates to:
-  /// **'جرّب تسأل:'**
+  /// **'جرّب تسأل'**
   String get aiTryAsking;
 
   /// No description provided for @aiThinking.
@@ -7363,12 +7393,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'صرفت {p0} الشهر ده، وأكبر بند عندك {p1}.'**
   String aiOpeningMonth(String p0, String p1);
-
-  /// No description provided for @aiOpeningQuestion.
-  ///
-  /// In ar, this message translates to:
-  /// **'إزاي أقلل صرفي على {p0}؟'**
-  String aiOpeningQuestion(String p0);
 
   /// No description provided for @walletsStale.
   ///
@@ -12697,90 +12721,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'فعّل الإشعارات'**
   String get pushOfferAllow;
-
-  /// No description provided for @aiQuickMonthSummary.
-  ///
-  /// In ar, this message translates to:
-  /// **'ملخص الشهر'**
-  String get aiQuickMonthSummary;
-
-  /// No description provided for @aiQuickMonthSummaryAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'إيه ملخص مصاريفي الشهر ده؟'**
-  String get aiQuickMonthSummaryAsk;
-
-  /// No description provided for @aiQuickTodaySpent.
-  ///
-  /// In ar, this message translates to:
-  /// **'صرفت كام النهاردة'**
-  String get aiQuickTodaySpent;
-
-  /// No description provided for @aiQuickTodaySpentAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'صرفت كام النهاردة؟'**
-  String get aiQuickTodaySpentAsk;
-
-  /// No description provided for @aiQuickCompareLastMonth.
-  ///
-  /// In ar, this message translates to:
-  /// **'مقارنة بالشهر اللي فات'**
-  String get aiQuickCompareLastMonth;
-
-  /// No description provided for @aiQuickCompareLastMonthAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'قارن مصاريفي الشهر ده بالشهر اللي فات'**
-  String get aiQuickCompareLastMonthAsk;
-
-  /// No description provided for @aiQuickTopCategories.
-  ///
-  /// In ar, this message translates to:
-  /// **'أعلى الفئات'**
-  String get aiQuickTopCategories;
-
-  /// No description provided for @aiQuickTopCategoriesAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'إيه أعلى 3 فئات صرف عليها الشهر ده؟'**
-  String get aiQuickTopCategoriesAsk;
-
-  /// No description provided for @aiQuickWalletBalances.
-  ///
-  /// In ar, this message translates to:
-  /// **'أرصدة المحافظ'**
-  String get aiQuickWalletBalances;
-
-  /// No description provided for @aiQuickWalletBalancesAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'فاضل كام في محافظي؟'**
-  String get aiQuickWalletBalancesAsk;
-
-  /// No description provided for @aiQuickSavingGoals.
-  ///
-  /// In ar, this message translates to:
-  /// **'أهداف الادخار'**
-  String get aiQuickSavingGoals;
-
-  /// No description provided for @aiQuickSavingGoalsAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'وصلت كام في أهداف الادخار بتاعتي؟'**
-  String get aiQuickSavingGoalsAsk;
-
-  /// No description provided for @aiQuickMonthInOut.
-  ///
-  /// In ar, this message translates to:
-  /// **'داخل وخارج الشهر ده'**
-  String get aiQuickMonthInOut;
-
-  /// No description provided for @aiQuickMonthInOutAsk.
-  ///
-  /// In ar, this message translates to:
-  /// **'إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟'**
-  String get aiQuickMonthInOutAsk;
 
   /// No description provided for @seasonRamadan.
   ///

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
+import '../ai/ai_providers.dart' show quickQuestionsProvider;
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
 import '../calendar/calendar_providers.dart';
@@ -402,6 +403,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 /// Reloads everything that shows the ledger after a save, an edit, a deletion or an undo.
 void refreshLedger(WidgetRef ref) {
   ref
+    ..invalidate(quickQuestionsProvider)
     ..invalidate(coachOverviewProvider)
     ..invalidate(calendarMonthStatsProvider)
     ..invalidate(debtsSummaryProvider)
@@ -431,6 +433,7 @@ void refreshLedger(WidgetRef ref) {
 /// popping a detail route).
 void invalidateLedgerContainer(ProviderContainer container) {
   container
+    ..invalidate(quickQuestionsProvider)
     ..invalidate(coachOverviewProvider)
     ..invalidate(calendarMonthStatsProvider)
     ..invalidate(debtsSummaryProvider)

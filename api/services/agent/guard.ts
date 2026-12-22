@@ -90,7 +90,7 @@ export function formatFact(value: number, unit: string, source?: CallFact["sourc
 
 const ARABIC_DIGITS: Record<string, string> = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9", "٫": ".", "٬": "," };
 
-function westernDigits(text: string): string {
+export function westernDigits(text: string): string {
   return text.replace(/[٠-٩٫٬]/g, (char) => ARABIC_DIGITS[char] ?? char);
 }
 
@@ -105,11 +105,14 @@ export function writtenNumbers(text: string): Array<{ value: number; index: numb
   return found;
 }
 
+/** A figure where a ref goes, with its sign: «500», «-5,837.64». */
+const FIGURE = "[-−]?[\\d٠-٩][\\d٠-٩,٬.٫]*";
+const FIGURE_ONLY = new RegExp(`^${FIGURE}$`);
 /**
  * A fact reference however the model spelled it: `{{f12}}` as asked, `{f12}` or `[f12]` (the context shows refs in
- * brackets), and `{{…}}` holding something else, such as a figure (`{{500}}`), which is checked as typed.
+ * brackets), and `{{…}}` or `{…}` holding something else, such as a figure (`{{500}}`), which is checked as typed.
  */
-const REF_ANY = /\{\{\s*([^{}]{0,24}?)\s*\}\}|\{\s*(f\d+)\s*\}|\[\[?\s*(f\d+)\s*\]?\]/gi;
+const REF_ANY = new RegExp(`[{[]{1,2}\\s*(f\\d+)\\s*[}\\]]{1,2}|\\{\\{\\s*([^{}]{0,24}?)\\s*\\}\\}|\\{\\s*(${FIGURE})\\s*\\}`, "gi");
 /** A unit the model wrote after a ref whose figure already carries one («{{f3}} جنيه»). */
 const UNIT_AFTER =
   /^\s*(جنيهاً|جنيها|جنيه|جنية|ج\.م\.?|EGP|%|في المية|بالمية|أيام|ايام|يوم|شهور|شهر|سنين|سنة|سنه)(?:\s+(في اليوم|يومياً|يوميا|في الشهر|شهرياً|شهريا))?/i;
@@ -166,11 +169,20 @@ function withUnit(fact: CallFact, unit: RegExpExecArray | null): { text: string;
 }
 
 /** A figure the model typed right before its own ref. */
-const TYPED_BEFORE = /(?:EGP\s*)?(\d[\d,.]*)\s*(?:جنيه|EGP|pounds?)?(?:\s*(?:في اليوم|في الشهر|(?:a|per)\s+(?:day|month)))?\s*$/i;
+const TYPED_BEFORE = /(?:EGP\s*)?[-−]?(\d[\d,.]*)\s*(?:جنيه|EGP|pounds?)?(?:\s*(?:في اليوم|في الشهر|(?:a|per)\s+(?:day|month)))?\s*$/i;
+/** A figure with its unit and nothing after it: a second figure here belongs to no words. */
+const FIGURE_BEFORE = /\d[\d,.]*\s*(?:جنيه|شهر|شهور|سنة|سنين|يوم|أيام|%|EGP|pounds?|months?|years?|days?)(?:\s*(?:في اليوم|في الشهر|(?:a|per)\s+(?:day|month)))?\s+$/i;
+/** Words that already say a figure is below zero: «هتقفل بسالب {{f3}}», "short by {{f3}}". */
+const BELOW_ZERO = /(?:سالب|عجز|ناقص|نقص|محتاج|هتزوّ?د|deficit|short|negative|minus|over(?:spend|spent)?)[^.!?؟\d\n]{0,28}$/i;
 
 /** Words the filling can leave twice: «حوالي حوالي 16 سنة», «جنيه جنيه». */
+const PLURALS: Record<string, string> = { عملية: "عمليات", مرة: "مرات", يوم: "أيام", شهر: "شهور", سنة: "سنين", أسبوع: "أسابيع" };
+
 function tidy(text: string): string {
   return text
+    // «8 عملية» → «8 عمليات»: three to ten take the plural, and the model copies the unit it was shown.
+    .replace(/(?<![\d,.٫/:-])([3-9]|10) (عملية|مرة|يوم|شهر|سنة|أسبوع)(?![\p{L}\p{N}])/gu, (_match, count: string, one: string) => `${count} ${PLURALS[one]}`)
+    .replace(/(?<=[\u0600-\u06FF]), (?=[\u0600-\u06FF\d])/g, "، ")
     .replace(/(حوالي|تقريباً|تقريبا)\s+(?:حوالي|تقريباً|تقريبا)\s+/g, "$1 ")
     .replace(/جنيه(?:\s+جنيه)+/g, "جنيه")
     // «900 جنيه 900 جنيه»: a figure the model typed next to its ref.
@@ -187,6 +199,18 @@ function tidy(text: string): string {
       if (!decimals && value >= 1990 && value <= 2100) return match;
       return formatAmount(Number(`${whole}${decimals ?? ""}`));
     });
+}
+
+/** A sentence about what the records hold, where only a recorded figure will do. */
+const ABOUT_RECORDS = /صرف(?:ت|ك)|مصروفك|دفعت|قبضت|رصيد|اتسجل|متسجل|\b(?:spent|paid|earned|balance|recorded)\b/i;
+
+/**
+ * «مرتبي 8,000 أنظمه إزاي؟» → «4,000 للأساسيات، و1,600 تحوّشهم»: a round share of a sum the person just named is a
+ * proposal anyone can check, not a claim about their records. Without this the split was cut out of its own answer.
+ */
+function shareOfTheirs(value: number, theirs: readonly number[], sentence: string): boolean {
+  if (ABOUT_RECORDS.test(sentence)) return false;
+  return theirs.some((sum) => sum >= 500 && value < sum && Number.isInteger(Math.round((value / sum) * 20 * 1e6) / 1e6));
 }
 
 /** A number that is a date, a year, a time or a small count, not a figure to check. */
@@ -229,6 +253,8 @@ export class NumberGuard {
   private pending = "";
   private repairable = false;
   private held: HeldText | null = null;
+  /** The figures the answer already wrote from refs. */
+  private readonly said = new Set<number>();
   readonly stats: GuardStats = { blockedSentences: 0, unknownRefs: 0, checkedNumbers: 0, truncatedSentences: 0 };
 
   constructor(
@@ -238,6 +264,8 @@ export class NumberGuard {
     private readonly veto?: (sentence: string) => string | null,
     /** The language the answer is written in: the units of its figures. */
     private readonly language: AppLanguage = "ar",
+    /** The sums the person named in this message: an answer may propose round shares of them. */
+    private readonly theirs: readonly number[] = [],
   ) {}
 
   /** While true, a failing sentence and the rest of its step are held for one repair instead of dropped. */
@@ -291,7 +319,9 @@ export class NumberGuard {
   }
 
   /** Writes a sentence out, its refs filled, or holds or drops it when a figure in it is not backed. */
-  private release(sentence: string): void {
+  private release(raw: string): void {
+    // A line break the model escaped twice reached a reader as a backslash and an n.
+    const sentence = raw.replace(/\\n/g, "\n");
     if (this.held) {
       this.held.text += sentence;
       return;
@@ -300,6 +330,7 @@ export class NumberGuard {
     let typed = "";
     let last = 0;
     const unknownRefs: string[] = [];
+    const shown: number[] = [];
     const pattern = new RegExp(REF_ANY.source, "gi");
     for (let match = pattern.exec(sentence); match; match = pattern.exec(sentence)) {
       const between = sentence.slice(last, match.index);
@@ -315,17 +346,26 @@ export class NumberGuard {
           const typedBefore = TYPED_BEFORE.exec(filled);
           if (typedBefore) {
             const value = Number(typedBefore[1].replace(/,/g, ""));
-            if (Number.isFinite(value) && Math.abs(value - fact.value) <= Math.max(1, Math.abs(fact.value) * 0.01)) {
+            if (Number.isFinite(value) && Math.abs(value - Math.abs(fact.value)) <= Math.max(1, Math.abs(fact.value) * 0.01)) {
               filled = filled.slice(0, typedBefore.index);
               typed = typed.replace(TYPED_BEFORE, "");
             }
           }
+          // «أكبر بند 7,426 جنيه بـ 7,426 جنيه»: the ref stood where the name belongs.
+          const twice = new RegExp(`(?<![\\d,.])${formatAmount(fact.value).replace(/\./g, "\\.")}\\s*(?:جنيه)?(\\s+بـ?\\s*)$`).exec(filled);
+          if (twice && fact.label && shown.at(-1) === fact.value) filled = `${filled.slice(0, twice.index)}${fact.label}${twice[1]}`;
           const filling = this.language === "en" ? withEnglishUnit(fact, sentence.slice(end)) : withUnit(fact, UNIT_AFTER.exec(sentence.slice(end)));
-          filled += filling.text;
+          // «محتاج 569 شهر 2,000,000 جنيه»: a second ref with no words of its own, for a figure the answer already said.
+          const stray = !typedBefore && !twice && (this.said.has(fact.value) || shown.includes(fact.value)) && FIGURE_BEFORE.test(filled);
+          if (stray) filled = filled.trimEnd();
+          else {
+            filled += fact.value < 0 && BELOW_ZERO.test(filled) ? filling.text.replace(/[-−](?=\d)/, "") : filling.text;
+            shown.push(fact.value);
+          }
           typed += " ";
           end += filling.consumed;
         }
-      } else if (/^[\d٠-٩][\d٠-٩,٬.٫]*$/.test(inner)) {
+      } else if (FIGURE_ONLY.test(inner)) {
         // «{{500}}»: a figure where a ref goes. It is shown without the braces and checked as typed.
         filled += inner;
         typed += inner;
@@ -345,7 +385,8 @@ export class NumberGuard {
       for (const number of writtenNumbers(typed)) {
         if (isBenign(typed, number)) continue;
         this.stats.checkedNumbers += 1;
-        if (!this.ledger.allows(number.value, approximate)) unbacked.push(number.value);
+        if (this.ledger.allows(number.value, approximate) || shareOfTheirs(number.value, this.theirs, typed)) continue;
+        unbacked.push(number.value);
       }
     }
     const vetoed = !unknownRefs.length && !unbacked.length && this.veto ? this.veto(filled) : null;
@@ -355,15 +396,23 @@ export class NumberGuard {
       if (this.repairable) this.held = { text: sentence, numbers: unbacked, unknownRefs, reasons: vetoed ? [vetoed] : [] };
       return;
     }
+    for (const value of shown) this.said.add(value);
     if (filled) this.emit(tidy(filled));
   }
 }
 
-/** Notes the user's own numbers (digits, Arabic words, and multipliers like «33 ألف» or «خمسمية») so the answer may repeat them. */
-export function noteUserNumbers(ledger: FactLedger, text: string): void {
-  for (const number of writtenNumbers(text)) ledger.noteUserValue(number.value);
-  for (const match of westernDigits(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|million)\b/gi)) {
-    ledger.noteUserValue(Number(match[1].replace(/,/g, "")) * (/^(?:k|t)/i.test(match[2]) ? 1_000 : 1_000_000));
-  }
-  for (const number of extractSpokenNumbers(text)) ledger.noteUserValue(number.value);
+/**
+ * Notes the user's own numbers (digits, Arabic words, and multipliers like «33 ألف» or «خمسمية») so the answer may
+ * repeat them, and returns them.
+ */
+export function noteUserNumbers(ledger: FactLedger, text: string): number[] {
+  const values = [
+    ...writtenNumbers(text).map((number) => number.value),
+    ...[...westernDigits(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|million)\b/gi)].map(
+      (match) => Number(match[1].replace(/,/g, "")) * (/^(?:k|t)/i.test(match[2]) ? 1_000 : 1_000_000),
+    ),
+    ...extractSpokenNumbers(text).map((number) => number.value),
+  ];
+  for (const value of values) ledger.noteUserValue(value);
+  return values;
 }

@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../ledger/category_names.dart';
 import 'agent_blocks.dart';
+import 'ai_chat_view.dart';
 import 'ai_providers.dart';
 import 'voice/voice_call_cards.dart';
 import 'voice/voice_call_screen.dart';
@@ -69,10 +70,7 @@ class AgentBlocksView extends ConsumerWidget {
             runSpacing: SmartSpendSpacing.sm,
             children: [
               for (final reply in payload.quickReplies)
-                ActionChip(
-                  label: Text(reply),
-                  onPressed: () => onQuickReply(reply),
-                ),
+                AiReplyChip(reply, onPressed: () => onQuickReply(reply)),
             ],
           ),
         ],
@@ -333,16 +331,6 @@ class _ChartCard extends StatelessWidget {
 
   final AgentChart chart;
 
-  static String _formatValue(BuildContext context, double value, String? unit) {
-    final isMoney =
-        unit == null ||
-        unit.contains('ج.م') ||
-        unit.contains('جنيه') ||
-        unit.toUpperCase().contains('EGP');
-    if (isMoney) return moneyText(context, value);
-    return '${moneyDigits(value)} $unit';
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
@@ -354,7 +342,7 @@ class _ChartCard extends StatelessWidget {
     final summary = [
       if (chart.title.isNotEmpty) chart.title,
       for (final p in chart.points)
-        '${context.looseText(p.label)}: ${_formatValue(context, p.value, chart.unit)}',
+        '${context.looseText(p.label)}: ${cardFigure(context, p.value, chart.unit)}',
     ].join(', ');
 
     return Semantics(
@@ -396,7 +384,7 @@ class _ChartCard extends StatelessWidget {
                         ),
                         const SizedBox(width: SmartSpendSpacing.sm),
                         Text(
-                          _formatValue(context, point.value, chart.unit),
+                          cardFigure(context, point.value, chart.unit),
                           style: textTheme.titleSmall?.copyWith(
                             color: colors.foreground,
                           ),

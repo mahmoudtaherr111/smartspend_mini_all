@@ -1674,9 +1674,49 @@
   "aiWeCanTLoadYour": "مش قادرين نجيب رسايلك.",
   "aiAskAboutYourSpending": "اسأل عن مصاريفك...",
   "aiSendingNeedsInternet": "الإرسال محتاج نت...",
-  "aiHiIMYourAssistant": "أهلًا، أنا مساعدك",
+  "aiHiName": "أهلًا يا {name}",
+  "@aiHiName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aiHiThere": "أهلًا بيك",
+  "aiFigurePerDay": "{amount} في اليوم",
+  "@aiFigurePerDay": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFigurePerMonth": "{amount} في الشهر",
+  "@aiFigurePerMonth": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFigureMonths": "{count, plural, =1{شهر واحد} =2{شهرين} few{{count} شهور} other{{count} شهر}}",
+  "@aiFigureMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiFigureTimes": "{count, plural, =1{مرة واحدة} =2{مرتين} few{{count} مرات} other{{count} مرة}}",
+  "@aiFigureTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aiAskAboutYourSpendingOr": "اسألني عن مصاريفك أو ميزانيتك، أو قولّي أسجل حاجة.",
-  "aiTryAsking": "جرّب تسأل:",
+  "aiTryAsking": "جرّب تسأل",
   "aiThinking": "بيفكر...",
   "aiCompareTwoMonths": "قارن شهرين",
   "aiPickTwoDifferentMonthsTo": "اختار شهرين مختلفين تشوف إيه اللي اتغير وليه.",
@@ -2385,14 +2425,6 @@
         "type": "String"
       },
       "p1": {
-        "type": "String"
-      }
-    }
-  },
-  "aiOpeningQuestion": "إزاي أقلل صرفي على {p0}؟",
-  "@aiOpeningQuestion": {
-    "placeholders": {
-      "p0": {
         "type": "String"
       }
     }
@@ -3844,20 +3876,6 @@
   "@pushOfferBody": {"description": "What notifications bring: only what the server sends (budget alerts, the logging reminder)."},
   "pushOfferAllow": "فعّل الإشعارات",
   "@pushOfferAllow": {"description": "Button that goes on to the phone's own notification question."},
-  "aiQuickMonthSummary": "ملخص الشهر",
-  "aiQuickMonthSummaryAsk": "إيه ملخص مصاريفي الشهر ده؟",
-  "aiQuickTodaySpent": "صرفت كام النهاردة",
-  "aiQuickTodaySpentAsk": "صرفت كام النهاردة؟",
-  "aiQuickCompareLastMonth": "مقارنة بالشهر اللي فات",
-  "aiQuickCompareLastMonthAsk": "قارن مصاريفي الشهر ده بالشهر اللي فات",
-  "aiQuickTopCategories": "أعلى الفئات",
-  "aiQuickTopCategoriesAsk": "إيه أعلى 3 فئات صرف عليها الشهر ده؟",
-  "aiQuickWalletBalances": "أرصدة المحافظ",
-  "aiQuickWalletBalancesAsk": "فاضل كام في محافظي؟",
-  "aiQuickSavingGoals": "أهداف الادخار",
-  "aiQuickSavingGoalsAsk": "وصلت كام في أهداف الادخار بتاعتي؟",
-  "aiQuickMonthInOut": "داخل وخارج الشهر ده",
-  "aiQuickMonthInOutAsk": "إيه الدخل والمصروف والصافي الشهر ده؟ وإيه أكتر بندين عايزين مراجعة؟",
   "seasonRamadan": "رمضان",
   "seasonEidFitr": "عيد الفطر",
   "seasonEidAdha": "عيد الأضحى",

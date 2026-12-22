@@ -115,8 +115,10 @@ describe("the assistant on WhatsApp", () => {
     const { code } = await createLinkCode(user);
     await acceptWhatsAppMessages([inbound("wamid.L1", `اربط حسابي: ${code}`)]);
     await settle(`s:${number}`);
-    expect(sent).toMatchObject([{ kind: "text", to: number }]);
+    // The welcome shows how to record and gives questions to tap.
+    expect(sent).toMatchObject([{ kind: "buttons", to: number }]);
     expect(sent[0].text).toContain("اتربط");
+    expect(sent[0].buttons).toHaveLength(3);
     const [contact] = await db.select().from(whatsappContacts).where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, "local")));
     expect(contact).toMatchObject({ waNumber: number });
 
@@ -190,6 +192,25 @@ describe("the assistant on WhatsApp", () => {
     await settle(`u:local:${user.userId}`);
     expect(turns).toEqual([]);
     expect(sent).toMatchObject([{ kind: "text", text: "اتلغى التسجيل." }]);
+  });
+
+  itWithDatabase("suggests the next questions as buttons, and a tapped one is asked as the person's words", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    nextTurn = () => ({
+      response: "أيوه، وهيفضل معاك حوالي 900 جنيه.",
+      toolsUsed: [],
+      blocks: [{ kind: "quick_replies", replies: ["تقدر تساعدني في إيه؟", "آه، يلا"] }],
+    });
+    await acceptWhatsAppMessages([inbound("wamid.N1", "هكمّل لحد القبض؟")]);
+    await settle(`u:local:${user.userId}`);
+    expect(sent).toMatchObject([{ kind: "buttons", buttons: [{ id: "say:تقدر تساعدني في إيه؟", title: "بتعمل إيه؟" }, { id: "say:آه، يلا", title: "آه، يلا" }] }]);
+
+    turns.length = 0;
+    await acceptWhatsAppMessages([inbound("wamid.N2", "بتعمل إيه؟", number, { messageType: "button", payload: "say:تقدر تساعدني في إيه؟" })]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([{ message: "تقدر تساعدني في إيه؟", channel: "whatsapp" }]);
+    const [row] = await db.select().from(whatsappInbound).where(eq(whatsappInbound.metaMessageId, "wamid.N2"));
+    expect(row).toMatchObject({ status: "done", payload: null, body: null });
   });
 
   itWithDatabase("rejects an invalid link code and rate-limits repeated brute-force guesses", async () => {

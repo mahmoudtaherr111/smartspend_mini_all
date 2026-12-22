@@ -6,6 +6,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../account/account_providers.dart';
 import '../account/onboarding_questions_screen.dart';
+import '../auth/session_controller.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
@@ -109,9 +110,14 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     final isTyping = ref.watch(isAssistantTypingProvider);
     final dailyLimitError = ref.watch(dailyLimitErrorProvider);
     final isOnline = ref.watch(connectivityProvider).asData?.value ?? true;
-    final quickQuestionsAsync = ref.watch(quickQuestionsProvider);
     final chatStopped =
         ref.watch(remoteConfigProvider).value?.aiOff.contains('chat') ?? false;
+    // Watched only while the opening shows, so it is asked afresh each time the opening comes back.
+    final showOpening =
+        (messagesAsync.value?.isEmpty ?? false) && isOnline && !chatStopped;
+    final suggestions = showOpening
+        ? _suggestions(ref.watch(quickQuestionsProvider))
+        : null;
 
     return Column(
       children: [
@@ -177,8 +183,6 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
               ),
             ),
             data: (messages) {
-              final showQuickQuestions =
-                  messages.isEmpty && isOnline && !chatStopped;
               final hasPendingAssistant =
                   messages.isNotEmpty &&
                   messages.last.role == 'assistant' &&
@@ -196,13 +200,13 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                 itemCount:
                     messages.length +
                     (showTypingBubble ? 1 : 0) +
-                    (showQuickQuestions ? 1 : 0),
+                    (showOpening ? 1 : 0),
                 itemBuilder: (context, index) {
-                  if (showQuickQuestions && index == 0) {
-                    return _buildQuickQuestionsHeader(quickQuestionsAsync);
+                  if (showOpening && index == 0) {
+                    return _buildOpening(suggestions);
                   }
 
-                  final msgIndex = showQuickQuestions ? index - 1 : index;
+                  final msgIndex = showOpening ? index - 1 : index;
                   if (msgIndex < messages.length) {
                     return _buildMessageBubble(
                       messages[msgIndex],
@@ -229,7 +233,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                   focusNode: _focusNode,
                   enabled: !chatStopped,
                   minLines: 1,
-                  maxLines: 4,
+                  maxLines: 6,
                   textInputAction: TextInputAction.send,
                   onChanged: (value) =>
                       ref.read(chatDraftProvider.notifier).set(value),
@@ -258,9 +262,9 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     );
   }
 
-  /// The chat opens on the person's own month and the question it raises, read from the statistics the app already
-  /// has, so it costs no model call. Null until something was recorded this month.
-  ({String text, String question})? _opening() {
+  /// The line about the person's own month, read from the statistics the app already has, so it costs no model
+  /// call. Null until something was recorded this month.
+  String? _monthLine() {
     final month = ref.watch(currentMonthProvider).value;
     final stats = month == null
         ? null
@@ -269,26 +273,39 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       return null;
     }
     final top = stats.categories.reduce((a, b) => a.amount >= b.amount ? a : b);
-    final l10n = AppLocalizations.of(context);
-    return (
-      text: l10n.aiOpeningMonth(
-        moneyText(context, stats.expense),
-        context.categoryText(top.name),
-      ),
-      question: l10n.aiOpeningQuestion(context.categoryText(top.name)),
+    return AppLocalizations.of(context).aiOpeningMonth(
+      moneyText(context, stats.expense),
+      context.categoryText(top.name),
     );
   }
 
-  Widget _buildQuickQuestionsHeader(
-    AsyncValue<List<QuickQuestion>> questionsAsync,
+  /// The suggestions to draw: null while they load, empty when there is none to show. After another account or
+  /// language the earlier ones are not shown while the new ones are on their way.
+  static List<QuickQuestion>? _suggestions(
+    AsyncValue<List<QuickQuestion>> async,
   ) {
+    if (async.isReloading) return null;
+    if (async.hasError) return const [];
+    return async.value?.take(_suggestionsShown).toList();
+  }
+
+  /// The person's first name, as much of it as a greeting holds; null until the session knows it.
+  static String? _firstName(SessionState session) {
+    if (session is! SignedIn) return null;
+    final word = session.user?.name.trim().split(RegExp(r'\s+')).first ?? '';
+    return word.isEmpty ? null : String.fromCharCodes(word.runes.take(20));
+  }
+
+  Widget _buildOpening(List<QuickQuestion>? suggestions) {
+    final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
-    final opening = _opening();
+    final monthLine = _monthLine();
+    final name = _firstName(ref.watch(sessionProvider));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.lg),
+      padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.sm),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -296,7 +313,9 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
               const SizedBox(width: SmartSpendSpacing.sm),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context).aiHiIMYourAssistant,
+                  name == null
+                      ? l10n.aiHiThere
+                      : l10n.aiHiName(inlineName(name)),
                   style: textTheme.titleMedium,
                 ),
               ),
@@ -304,107 +323,50 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
           ),
           const SizedBox(height: SmartSpendSpacing.sm),
           Text(
-            opening?.text ??
-                AppLocalizations.of(context).aiAskAboutYourSpendingOr,
-            style: opening == null
+            monthLine ?? l10n.aiAskAboutYourSpendingOr,
+            style: monthLine == null
                 ? textTheme.bodyMedium?.copyWith(color: colors.mutedForeground)
                 : textTheme.bodyLarge,
           ),
+          if (suggestions == null)
+            GroupedSection(
+              title: l10n.aiTryAsking,
+              children: [
+                for (var i = 0; i < _suggestionsShown; i++)
+                  const _SuggestionPlaceholder(),
+              ],
+            )
+          else if (suggestions.isNotEmpty)
+            GroupedSection(
+              title: l10n.aiTryAsking,
+              children: [
+                for (final question in suggestions)
+                  GroupedRow(
+                    icon: _starterIcons[question.icon] ?? Icons.auto_awesome,
+                    tint: colors.ai,
+                    title: _shown(context, question.label),
+                    onTap: () => _handleSend(question.prompt),
+                  ),
+              ],
+            ),
           // A question that makes the answers better is asked here, where its use is plain.
           if (ref.watch(nextPersonalQuestionProvider).value != null) ...[
-            const SizedBox(height: SmartSpendSpacing.md),
+            const SizedBox(height: SmartSpendSpacing.lg),
             GroupedSection(
               children: [
                 GroupedRow(
                   icon: Icons.psychology_outlined,
                   tint: colors.ai,
-                  title: AppLocalizations.of(context).aiOneQuestion,
-                  subtitle: AppLocalizations.of(context).aiOneQuestionBody,
+                  title: l10n.aiOneQuestion,
+                  subtitle: l10n.aiOneQuestionBody,
                   onTap: () => context.push(OnboardingQuestionsScreen.path),
                 ),
               ],
             ),
           ],
-          // «جرّب تسأل:» sits right above the questions it introduces.
-          if (opening != null ||
-              (questionsAsync.value?.isNotEmpty ?? false)) ...[
-            const SizedBox(height: SmartSpendSpacing.lg),
-            Text(
-              AppLocalizations.of(context).aiTryAsking,
-              style: textTheme.labelLarge,
-            ),
-            const SizedBox(height: SmartSpendSpacing.sm),
-          ],
-          Wrap(
-            spacing: SmartSpendSpacing.sm,
-            runSpacing: SmartSpendSpacing.sm,
-            children: [
-              // The chip shows the short label; the assistant is asked the full question behind it.
-              for (final question in [
-                if (opening != null)
-                  QuickQuestion(
-                    label: opening.question,
-                    prompt: opening.question,
-                  ),
-                for (final question
-                    in questionsAsync.value ?? const <QuickQuestion>[])
-                  _localized(AppLocalizations.of(context), question),
-              ])
-                ActionChip(
-                  label: Text(question.label),
-                  onPressed: () => _handleSend(question.prompt),
-                ),
-            ],
-          ),
         ],
       ),
     );
-  }
-
-  /// A suggested question in the interface language, by its id; one this build does not know keeps the server's
-  /// words.
-  static QuickQuestion _localized(AppLocalizations l10n, QuickQuestion q) {
-    final (String, String, String)? words = switch (q.id) {
-      'month_summary' => (
-        '📊',
-        l10n.aiQuickMonthSummary,
-        l10n.aiQuickMonthSummaryAsk,
-      ),
-      'today_spent' => (
-        '💰',
-        l10n.aiQuickTodaySpent,
-        l10n.aiQuickTodaySpentAsk,
-      ),
-      'compare_last_month' => (
-        '📈',
-        l10n.aiQuickCompareLastMonth,
-        l10n.aiQuickCompareLastMonthAsk,
-      ),
-      'top_categories' => (
-        '🏷️',
-        l10n.aiQuickTopCategories,
-        l10n.aiQuickTopCategoriesAsk,
-      ),
-      'wallet_balances' => (
-        '💳',
-        l10n.aiQuickWalletBalances,
-        l10n.aiQuickWalletBalancesAsk,
-      ),
-      'saving_goals' => (
-        '🎯',
-        l10n.aiQuickSavingGoals,
-        l10n.aiQuickSavingGoalsAsk,
-      ),
-      'month_in_out' => (
-        '💼',
-        l10n.aiQuickMonthInOut,
-        l10n.aiQuickMonthInOutAsk,
-      ),
-      _ => null,
-    };
-    if (words == null) return q;
-    final (emoji, label, prompt) = words;
-    return QuickQuestion(id: q.id, label: '$emoji $label', prompt: prompt);
   }
 
   String _agentStatusText(AppLocalizations l10n, String? status) =>
@@ -506,10 +468,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                 runSpacing: SmartSpendSpacing.sm,
                 children: [
                   for (final reply in msg.clarification!.replies)
-                    ActionChip(
-                      label: Text(reply),
-                      onPressed: () => _handleSend(reply),
-                    ),
+                    AiReplyChip(reply, onPressed: () => _handleSend(reply)),
                 ],
               ),
             ),
@@ -549,15 +508,18 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   /// Formats message text ensuring Latin text isolation, amount styling, lists, bolding and copying (AI-01).
   Widget _renderFormattedText(String text, bool isUser) {
     final lines = text.split('\n');
+    // As wide as its longest line, up to the bubble's most, so a short message makes a short bubble.
     return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (int i = 0; i < lines.length; i++) ...[
-            if (i > 0) const SizedBox(height: SmartSpendSpacing.xs),
-            _buildFormattedLine(lines[i], isUser),
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < lines.length; i++) ...[
+              if (i > 0) const SizedBox(height: SmartSpendSpacing.xs),
+              _buildFormattedLine(lines[i], isUser),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -723,6 +685,89 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       ),
     );
   }
+}
+
+/// How many suggestions the opening shows (`STARTERS_SHOWN` in `contracts/chat-starters.ts`).
+const _suggestionsShown = 4;
+
+/// The marks named by `STARTER_ICONS` in `contracts/chat-starters.ts`.
+const _starterIcons = <String, IconData>{
+  'pulse': Icons.monitor_heart_outlined,
+  'calendar': Icons.calendar_month_outlined,
+  'wallet': Icons.account_balance_wallet_outlined,
+  'pie': Icons.pie_chart_outline_rounded,
+  'trim': Icons.content_cut_rounded,
+  'repeat': Icons.repeat_rounded,
+  'compare': Icons.compare_arrows_rounded,
+  'due': Icons.event_outlined,
+  'subscription': Icons.autorenew_rounded,
+  'target': Icons.flag_outlined,
+  'split': Icons.call_split_rounded,
+  'save': Icons.savings_outlined,
+  'budget': Icons.tune_rounded,
+  'spark': Icons.auto_awesome,
+  'record': Icons.edit_note_rounded,
+  'market': Icons.trending_up_rounded,
+  'bank': Icons.account_balance_outlined,
+};
+
+/// [text] as drawn in a line of its own direction: a Latin name inside Arabic stays in one piece.
+String _shown(BuildContext context, String text) =>
+    AiMarkdownBody.lineDirection(text, Directionality.of(context)) ==
+        TextDirection.rtl
+    ? AiMarkdownBody.isolateLatin(text)
+    : text;
+
+/// A reply offered under an answer. It wraps when it is longer than the line, where a plain chip would fade it out,
+/// and reads in its own language's direction.
+class AiReplyChip extends StatelessWidget {
+  const AiReplyChip(this.reply, {super.key, required this.onPressed});
+
+  final String reply;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.smartSpendColors;
+    // The way on after an answer, so it reads as a button: the theme's quiet chip is lost on the light background.
+    return ActionChip(
+      backgroundColor: colors.surface,
+      side: BorderSide(color: colors.border),
+      labelStyle: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: colors.ai),
+      label: Text(
+        _shown(context, reply),
+        textDirection: AiMarkdownBody.lineDirection(
+          reply,
+          Directionality.of(context),
+        ),
+        softWrap: true,
+        maxLines: 6,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// The place of a suggestion while it loads, as tall as its row so nothing moves when it arrives.
+class _SuggestionPlaceholder extends StatelessWidget {
+  const _SuggestionPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 60,
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: SmartSpendSpacing.lg),
+      child: Row(
+        children: [
+          Skeleton(width: 36, height: 36),
+          SizedBox(width: SmartSpendSpacing.md),
+          Expanded(child: Skeleton()),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The assistant's mark beside what it says, in the AI Center's colour.

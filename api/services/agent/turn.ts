@@ -15,7 +15,7 @@ import { createLogger } from "../../lib/log";
 import { translateText } from "../../lib/messages/translate";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { getFinanceCacheGen } from "../finance-semantic-layer/cache";
-import { claimsDone, claimsDoneInEnglish } from "../voice/brain/claims";
+import { claimsActed, claimsDone, claimsDoneInEnglish } from "../voice/brain/claims";
 import { DraftBook, type Draft } from "../voice/brain/drafts";
 import { FactLedger } from "../voice/brain/facts";
 import { VOICE_TOOLS } from "../voice/brain/index";
@@ -25,12 +25,18 @@ import { analyzeTextTool } from "../voice/brain/tools/analyze";
 import { memoryToolNoAnswer } from "../voice/brain/tools/memory";
 import type { PendingVoiceClarification, ToolContext, VoiceTool } from "../voice/brain/tools/types";
 import type { CallIdentity } from "../voice/gateway/call-session";
+import { alertsTold, noteAlertsTold, toldNote } from "./alerts";
 import { amendReceiptTool } from "./amend-receipt";
 import { agentApp } from "./app";
+import { exploreEntriesTool, type ExploreOutcome } from "./explore-entries";
 import { formatAmount, NumberGuard, noteUserNumbers, type GuardStats, type HeldText } from "./guard";
 import { agentContext, agentInstructions } from "./instructions";
 import type { PersonaId } from "../personas";
 import { AgentModelError, agentModelStep } from "./model";
+import { loadStarterContext } from "./starters/context";
+import { nextQuestions } from "./starters/next";
+import { markStarterUsed, matchStarter } from "./starters/pick";
+import { prepareStarter } from "./starters/prepare";
 import type { AgentChannel, AgentEventSink, AgentStepAnswer, AgentTurnItem } from "./types";
 
 const log = createLogger("agent");
@@ -52,6 +58,8 @@ export interface AgentState {
     text: string;
     firstName: string | null;
   } | null;
+  /** The questions already suggested in this conversation: none is suggested twice. */
+  offered?: string[];
   /** The route the conversation's last answer came from. */
   route?: { provider: string; model: string };
 }
@@ -104,8 +112,8 @@ export interface AgentTurnResult {
   amended: Array<{ expenseId: number; amount?: number; deleted?: boolean }>;
   /** What the user asked to forget in this turn: the memory written after it leaves it out. */
   forgotten: string[];
-  /** How the answer was reached, for the console's quality figures: never words. */
-  quality: { repaired: boolean; retriedEmpty: boolean; fallback: boolean };
+  /** How the answer was reached, for the console's quality figures: never words, only a suggested question's id. */
+  quality: { repaired: boolean; retriedEmpty: boolean; fallback: boolean; starter?: string };
 }
 
 /**
@@ -121,10 +129,13 @@ export const AGENT_TOOLS: VoiceTool[] = [
   }),
   // Text channels save a clear recording at once, so a correction is an edit of what was saved.
   amendReceiptTool,
+  // «أكبر عملية»، «كام مرة»، «من أول ما بدأت»: what money_query's fixed metrics do not answer.
+  exploreEntriesTool,
 ];
 
 const STATUS_BY_TOOL: Record<string, "looking_up" | "analyzing" | "saving" | "guide" | "market" | "memory" | "thinking"> = {
   money_query: "looking_up",
+  explore_entries: "looking_up",
   calculate: "thinking",
   analyze: "analyzing",
   record_draft: "saving",
@@ -188,6 +199,16 @@ function blockOf(card: VoiceCard | undefined, draft: Draft | undefined, undoUnti
   }
   return card;
 }
+
+/**
+ * «تحب نراجع حاجة معينة؟»، «محتاج حاجة تانية؟»: a closing question that offers nothing. The instructions forbid it and
+ * the small model still ends with one; the next questions are under the answer already.
+ */
+const EMPTY_OFFER =
+  /^\s*(?:(?:و?لو |هل )?(?:تحب|تحبي|عايز|عايزة|حابب)\s+(?:ن(?:راجع|بص|شوف|تكلم|كمل|عرف)|(?:أ|ا)(?:قولك|وضحلك|شرحلك)\s+(?:أكتر|اكتر|تفاصيل|أي|اي))[^.!?؟]*|(?:في|فيه|محتاج|محتاجة|عايز|عايزة)\s+(?:أي |اي )?حاج[ةه] تاني[ةه][^.!?؟]*|(?:is there )?anything else[^.!?]*|let me know if[^.!?]*|would you like (?:me )?to (?:review|look at|know more|see more)[^.!?]*|do you want (?:me )?to (?:review|look at|know more|see more)[^.!?]*)[.!?؟]?\s*$/i;
+
+/** Tools that change something, so an answer after one of them may say it did. */
+const WRITING_TOOLS = new Set(["record_draft", "change_draft", "confirm", "cancel", "amend_receipt", "memory"]);
 
 /** A provider's word for a reply cut at its output limit (Gemini, OpenAI-shaped, Anthropic). */
 const TRUNCATED = /^(?:MAX_TOKENS|length|max_tokens)$/i;
@@ -297,6 +318,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     },
   };
 
+  // The facts behind the suggested questions: which one this message is, and what to suggest under the answer.
+  const openingRead = loadStarterContext({ userId: input.user.id, userType: input.user.type }, now());
   const todayKey = businessDateKey(now());
   const currentGen = await getFinanceCacheGen(input.user.id, input.user.type).catch(() => null);
   const priorSnap = input.state?.cachedSnapshot ?? null;
@@ -329,7 +352,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     }
     if (currentGen !== null) records.seen = currentGen;
   }
-  noteUserNumbers(ledger, input.message);
+  const theirs = noteUserNumbers(ledger, input.message);
   drafts.beginUserRequest(false);
   drafts.heardUser(input.message);
 
@@ -340,11 +363,12 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     firstName,
     today: todayKey,
   });
+  const question: AgentTurnItem = { role: "user", text: input.message };
   const items: AgentTurnItem[] = [
     ...input.history.map((turn): AgentTurnItem =>
       turn.role === "user" ? { role: "user", text: turn.content } : { role: "model", text: turn.content, calls: [] },
     ),
-    { role: "user", text: input.message },
+    question,
   ];
   // Providers want the conversation to start with the user.
   while (items.length && items[0].role !== "user") items.shift();
@@ -353,14 +377,28 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const declarations = AGENT_TOOLS.map((tool) => tool.declaration);
   const usage: AgentTurnUsage = { steps: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0, toolCostUsd: 0 };
   const toolsUsed: string[] = [];
+  /** The same calls with what each one read («money_query:compare»), for the questions suggested after the answer. */
+  const reads: string[] = [];
   const blocks: AgentBlock[] = [];
+  const show = (block: AgentBlock) => {
+    blocks.push(block);
+    input.sink({ type: "block", block });
+  };
   let written = "";
   const turnStartedAt = now().getTime();
   // «تمام، كده اتسجل هدف توفير شهري… أأكد؟»: a draft made in this turn and still waiting is never said to be done.
   const claimVeto = (sentence: string): string | null => {
     // «NB: `change_draft` is available…»: the model's own notes and tool names never reach the user.
-    if (/`|(?:^|\s)NB:|\b(?:change_draft|record_draft|money_query|amend_receipt|app_help|draft_id|amount_ref|repeats_saved)\b/i.test(sentence)) {
+    if (/`|(?:^|\s)NB:|\b(?:change_draft|record_draft|money_query|explore_entries|amend_receipt|app_help|draft_id|amount_ref|repeats_saved|app note)\b/i.test(sentence)) {
       return "الجملة دي فيها كلام داخلي أو اسم أداة: المستخدم مايشوفش ده، اكتبها بكلام عادي ليه";
+    }
+    // «ولंच بـ 120»: a word half in another script.
+    if (/[\p{Script=Devanagari}\p{Script=Han}\p{Script=Cyrillic}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hebrew}\p{Script=Thai}]/u.test(sentence)) {
+      return "الجملة دي فيها حروف من لغة تانية: اكتبها تاني بالعربي العادي";
+    }
+    // «شلت الخطة القديمة» in a turn that changed nothing (measured 2026-12-22).
+    if (claimsActed(sentence) && !toolsUsed.some((name) => WRITING_TOOLS.has(name))) {
+      return "الجملة دي بتقول إنك غيّرت أو مسحت حاجة، ومفيش حاجة اتغيرت في الرد ده: قول اللي حصل فعلاً، أو اعرض تعملها";
     }
     const waiting = drafts.latestPending();
     return waiting && waiting.createdAt >= turnStartedAt && (claimsDone(sentence) || claimsDoneInEnglish(sentence))
@@ -368,6 +406,9 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       : null;
   };
   const guard = new NumberGuard(ledger, (text) => {
+    // What a held sentence leaves behind («. .»), and an offer of nothing at the end of an answer, are not shown.
+    if (text.trim() && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text) && /[.!?؟\s]$/.test(written)) return;
+    if (written.trim() && EMPTY_OFFER.test(text)) return;
     // A sentence the reader already has (a repaired answer starting over, a step repeating the last one) is not shown twice.
     const key = sentenceKey(text);
     if (key.length >= 12 && sentenceKey(written).includes(key)) return;
@@ -377,7 +418,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     const piece = written && !/\s$/.test(written) && !/^\s/.test(text) ? ` ${text}` : text;
     written += piece;
     input.sink({ type: "delta", text: piece });
-  }, claimVeto, language);
+  }, claimVeto, language, theirs);
   // One repair a turn: the first sentence the guard cannot back is handed back to the model instead of dropped.
   guard.allowRepair(true);
   let repaired = false;
@@ -449,7 +490,70 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     return answer;
   };
 
-  let final = false;
+  const noteUse = (call: { name: string; args: Record<string, unknown> }) => {
+    toolsUsed.push(call.name);
+    const what = call.args.metric ?? call.args.group_by ?? call.args.measure;
+    reads.push(typeof what === "string" ? `${call.name}:${what}` : call.name);
+  };
+  const isReadOnlyCall = (call: { name: string; args: Record<string, unknown> }) =>
+    call.name === "money_query" ||
+    call.name === "explore_entries" ||
+    call.name === "app_help" ||
+    call.name === "market" ||
+    call.name === "analyze" ||
+    (call.name === "memory" && (call.args.op === "search" || call.args.op === "list" || call.args.op === undefined));
+
+  const runOne = async (call: { id: string; name: string; args: Record<string, unknown> }) => {
+    const tool = tools.get(call.name);
+    if (!tool) {
+      return {
+        result: { id: call.id, name: call.name, response: { ok: false, error: "unknown_tool" } as Record<string, unknown> },
+        block: null as AgentBlock | null,
+      };
+    }
+    try {
+      const outcome: ExploreOutcome = await tool.run(call.args, ctx);
+      if (outcome.costUsd) usage.toolCostUsd += outcome.costUsd;
+      const draftId = outcome.card?.kind === "draft" ? outcome.card.draftId : undefined;
+      const block = outcome.block ?? blockOf(outcome.card, draftId ? drafts.get(draftId) : undefined, undoUntil);
+      return {
+        result: { id: call.id, name: call.name, response: toolResponse(language === "en" && call.name === "app_help" ? guideInEnglish(outcome.response) : outcome.response) },
+        block,
+      };
+    } catch (error) {
+      if (input.signal.aborted) throw error;
+      log.warn({ err: error, event: "agent.tool_failed", tool: call.name }, "An agent tool failed");
+      return {
+        result: {
+          id: call.id,
+          name: call.name,
+          response: { ok: false, error: "tool_failed", say: "الجزء ده مش متاح دلوقتي. قول كده بوضوح." } as Record<string, unknown>,
+        },
+        block: null as AgentBlock | null,
+      };
+    }
+  };
+
+  // A suggested question is answered by code from the person's own figures: at once, in checked words, with no model.
+  const opening = await openingRead;
+  const starter = matchStarter(input.message, opening);
+  const prepared = starter
+    ? await prepareStarter(starter, opening, language, ctx, async (name, args) => {
+        const { result, block } = await runOne({ id: `starter_${name}`, name, args });
+        return { response: result.response, block };
+      })
+    : null;
+  if (prepared) {
+    written = prepared.text;
+    input.sink({ type: "delta", text: written });
+    prepared.blocks.forEach(show);
+  }
+  const told = await alertsTold(input.user, opening.picture);
+  const note = toldNote(told, opening.picture);
+  // At the end of the request, after the person's words: the instructions and the facts before it stay cached.
+  if (note) question.text = `${input.message}\n\n(APP NOTE, not from the person and never mentioned to them: ${note})`;
+
+  let final = prepared !== null;
   for (let index = 0; index < input.maxSteps && !final; index += 1) {
     input.signal.throwIfAborted();
     const writtenBefore = written.length;
@@ -479,67 +583,23 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       break;
     }
     items.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
-    const isReadOnlyCall = (call: { name: string; args: Record<string, unknown> }) =>
-      call.name === "money_query" ||
-      call.name === "app_help" ||
-      call.name === "market" ||
-      call.name === "analyze" ||
-      (call.name === "memory" && (call.args.op === "search" || call.args.op === "list" || call.args.op === undefined));
-
-    const runOne = async (call: { id: string; name: string; args: Record<string, unknown> }) => {
-      const tool = tools.get(call.name);
-      if (!tool) {
-        return {
-          result: { id: call.id, name: call.name, response: { ok: false, error: "unknown_tool" } as Record<string, unknown> },
-          block: null as AgentBlock | null,
-        };
-      }
-      try {
-        const outcome = await tool.run(call.args, ctx);
-        if (outcome.costUsd) usage.toolCostUsd += outcome.costUsd;
-        const draftId = outcome.card?.kind === "draft" ? outcome.card.draftId : undefined;
-        const block = blockOf(outcome.card, draftId ? drafts.get(draftId) : undefined, undoUntil);
-        return {
-          result: { id: call.id, name: call.name, response: toolResponse(language === "en" && call.name === "app_help" ? guideInEnglish(outcome.response) : outcome.response) },
-          block,
-        };
-      } catch (error) {
-        if (input.signal.aborted) throw error;
-        log.warn({ err: error, event: "agent.tool_failed", tool: call.name }, "An agent tool failed");
-        return {
-          result: {
-            id: call.id,
-            name: call.name,
-            response: { ok: false, error: "tool_failed", say: "الجزء ده مش متاح دلوقتي. قول كده بوضوح." } as Record<string, unknown>,
-          },
-          block: null as AgentBlock | null,
-        };
-      }
-    };
-
     const results: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
     if (answer.calls.length > 1 && answer.calls.every(isReadOnlyCall)) {
       for (const call of answer.calls) {
         input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
-        toolsUsed.push(call.name);
+        noteUse(call);
       }
       const settled = await Promise.all(answer.calls.map(runOne));
       for (const entry of settled) {
-        if (entry.block) {
-          blocks.push(entry.block);
-          input.sink({ type: "block", block: entry.block });
-        }
+        if (entry.block) show(entry.block);
         results.push(entry.result);
       }
     } else {
       for (const call of answer.calls) {
         input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
-        toolsUsed.push(call.name);
+        noteUse(call);
         const entry = await runOne(call);
-        if (entry.block) {
-          blocks.push(entry.block);
-          input.sink({ type: "block", block: entry.block });
-        }
+        if (entry.block) show(entry.block);
         results.push(entry.result);
       }
     }
@@ -578,6 +638,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   }
   // The answer is the read-back of a draft made in it: a typed yes after it counts.
   drafts.heardAssistant(written);
+  if (starter) void markStarterUsed(opening.user, starter.id);
+  void noteAlertsTold(input.user, opening.picture, told, written);
 
   const executed = drafts
     .snapshot()
@@ -585,6 +647,19 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const recordedExpenseIds = executed.filter((draft) => draft.kind === "expenses").flatMap((draft) => draft.resultIds ?? []);
   const amended = ctx.amended ?? [];
   const ledgerChanged = executed.length > 0 || amended.length > 0;
+
+  const replies = nextQuestions({
+    ctx: opening,
+    lang: language,
+    starterId: starter?.id,
+    asked: [...input.history.filter((turn) => turn.role === "user").map((turn) => turn.content), input.message],
+    text: written,
+    blocks,
+    toolsUsed: reads,
+    offered: input.state?.offered ?? [],
+    failed: usedFallback,
+  });
+  if (replies.length) show({ kind: "quick_replies", replies });
 
   const ledgerState = ledger.snapshot();
   // If this turn mutated the ledger, invalidate cachedSnapshot so the next turn loads fresh facts.
@@ -599,6 +674,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       openClarifications: openClarifications.slice(-10),
       recordsSeen: records.seen,
       cachedSnapshot: nextCachedSnapshot,
+      offered: [...(input.state?.offered ?? []), ...replies].slice(-24),
       ...(pinned ? { route: pinned } : {}),
     },
     usage,
@@ -608,6 +684,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     ledgerChanged,
     amended,
     forgotten: ctx.forgotten ?? [],
-    quality: { repaired, retriedEmpty, fallback: usedFallback },
+    quality: { repaired, retriedEmpty, fallback: usedFallback, ...(starter ? { starter: starter.id } : {}) },
   };
 }

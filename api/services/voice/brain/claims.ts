@@ -22,6 +22,16 @@ export function claimsDone(text: string): boolean {
   });
 }
 
+/**
+ * «تمام، شلت الخطة القديمة»: a change the assistant says it made itself. The same word is also "you did" («لو لغيت
+ * الاشتراك»), so it counts only where the assistant's own report starts: the head of the sentence, after a yes or «أنا».
+ */
+const ACTED = /^\s*(?:(?:تمام|حاضر|خلاص|اوك|ماشي|اكيد|انا|كده|من عنيا|من عيني)[\s،,:]+)*و?(?:شلت|شيلت|لغيت|مسحت|عدلت|غيرت|وقفت|ضفت|نقلت|ظبطت)(?:لك|هالك|ها|ه|هم)?(?=$|[\s،,.])/;
+
+export function claimsActed(text: string): boolean {
+  return !/[?؟]\s*$/.test(text) && ACTED.test(text.replace(DIACRITICS, "").replace(/[أإآ]/g, "ا"));
+}
+
 /** The same claim in an English answer (decision 0088): "Recorded", "I've saved it", never "nothing is recorded yet". */
 export function claimsDoneInEnglish(text: string): boolean {
   if (/\?\s*$/.test(text) || /\b(?:not|nothing|yet|once|before|until|after|when|if|will|to be|would|can be|already)\b|n['’]t\b/i.test(text)) return false;

@@ -259,35 +259,31 @@ final class AiClarification {
   final List<String> missing;
 }
 
-/// A suggested question (AI-04): the chip shows [label], the assistant is asked [prompt]. The server's labels carry
-/// an emoji and are too short to answer («📊 ملخص الشهر»); its prompts are the full questions. [id] names the
-/// question, so the chip can speak the interface language (`localizedQuickQuestion`).
+/// A question the server suggests before the first word (AI-04, `contracts/chat-starters.ts`). [label] is what the
+/// person reads and [prompt] what the assistant is asked, both in the app's language.
 final class QuickQuestion {
-  const QuickQuestion({required this.label, required this.prompt, this.id});
+  const QuickQuestion({required this.label, required this.prompt, this.icon});
 
-  /// Reads `chat.getQuickActions`: `{id, label, prompt}` objects, or plain strings used as both.
   static QuickQuestion? fromJson(Object? json) => switch (json) {
-    final String text when text.trim().isNotEmpty => QuickQuestion(
-      label: text,
-      prompt: text,
-    ),
     {'label': final String label} when label.trim().isNotEmpty => QuickQuestion(
-      id: switch (json['id']) {
-        final String id when id.isNotEmpty => id,
-        _ => null,
-      },
       label: label,
       prompt: switch (json['prompt']) {
         final String prompt when prompt.trim().isNotEmpty => prompt,
         _ => label,
       },
+      icon: switch (json['icon']) {
+        final String icon => icon,
+        _ => null,
+      },
     ),
     _ => null,
   };
 
-  final String? id;
   final String label;
   final String prompt;
+
+  /// The server's name for the mark beside the question.
+  final String? icon;
 }
 
 /// A conversation thread (AI-03).

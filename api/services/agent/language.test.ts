@@ -11,7 +11,15 @@ describe("the language of an answer (decision 0088)", () => {
     expect(replyLanguage("en", "120")).toBe("en");
     expect(replyLanguage("en", "how much did I spend at كارفور?")).toBe("en");
     expect(replyLanguage("en", "صرفت كام في Carrefour الشهر ده؟")).toBe("ar");
-    expect(replyLanguage("ar", "how much did I spend?")).toBe("ar");
+  });
+
+  it("answers an English sentence in English from an Arabic app, and keeps Franco in Arabic", () => {
+    for (const text of ["how much did I spend?", "What is my biggest expense this month?", "I want to save 2000 a month. Where do I start?"]) {
+      expect(replyLanguage("ar", text), text).toBe("en");
+    }
+    for (const text of ["3ayz a3raf sraft kam el shahr da", "ana sraft kam fe uber", "Netflix", "uber 120", "hi", "صرفت كام في Carrefour؟", "ok"]) {
+      expect(replyLanguage("ar", text), text).toBe("ar");
+    }
   });
 
   it("adds English after the Arabic instructions and changes nothing in them", () => {

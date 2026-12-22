@@ -575,6 +575,8 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
 
   void clearLocal() {
     state = const AsyncValue.data([]);
+    // A new conversation gets its own suggestions, also when the opening was already showing.
+    ref.invalidate(quickQuestionsProvider);
     ref.read(chatDraftProvider.notifier).clear();
     ref.read(dailyLimitErrorProvider.notifier).clear();
   }
@@ -592,12 +594,24 @@ final chatConversationsProvider = FutureProvider<List<ChatConversation>>((
   return ref.watch(aiApiProvider).getConversations();
 });
 
-/// Quick questions suggestion chips (AI-04).
-final quickQuestionsProvider = FutureProvider<List<QuickQuestion>>((ref) async {
-  // The server writes these in the interface language, so a change of language asks again.
+/// The questions suggested on an empty chat (AI-04). The server picks them from the person's records, so they are
+/// asked again for another account or language, each time the opening comes back, and after the ledger changes. A
+/// failure is not retried: the chat opens without them.
+final quickQuestionsProvider = FutureProvider.autoDispose<List<QuickQuestion>>((
+  ref,
+) {
+  // The account, not every step of restoring its session.
+  ref.watch(
+    sessionProvider.select(
+      (session) => switch (session) {
+        SignedIn(:final user?) => '${user.kind.name}:${user.id}',
+        _ => null,
+      },
+    ),
+  );
   ref.watch(languageProvider);
   return ref.watch(aiApiProvider).getQuickActions();
-});
+}, retry: (_, _) => null);
 
 /// Long-term memories list (AI-05).
 final aiMemoriesProvider = FutureProvider<List<AiMemory>>((ref) async {

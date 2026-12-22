@@ -7,16 +7,20 @@
  * One person's messages are handled one batch at a time, in order, on any replica.
  *
  * What a batch does, cheapest first: a link code links the WhatsApp to the account that showed it; a button runs what
- * it says (confirm, cancel, undo) with no model; a voice note becomes words through the app's speech procedure; a
+ * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words through
+ * the app's speech procedure; a
  * receipt photo goes through the app's receipt reader; words go to the agent on the account's WhatsApp conversation.
  * A recording is acknowledged with ✅ on the person's message and the details in a push notification
- * (`whatsapp_ack_mode`); anything else is one reply. Every message we send is recorded with what Meta billed for it.
+ * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
+ * the language of the person's app. Every message we send is recorded with what Meta billed for it.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
+import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
+import { translateText } from "../../../lib/messages/translate";
 import { executeSlidingWindowRateLimit, stateClaim, stateDel, stateSet, stateTake } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
@@ -35,6 +39,10 @@ import { db } from "../../../queries/connection";
 import { unifiedUser } from "../../voice/app-calls";
 import { agentCaller } from "../app";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
+import type { AppLanguage } from "../../../../contracts/app-language";
+import { loadStarterContext } from "../starters/context";
+import { pickStarters } from "../starters/pick";
+import { questionButtons, suggestedIn, wordsOfButton, type ReplyButton } from "./whatsapp-buttons";
 import { actOnDraft, openConversation, runChatTurn, undoReceipt, type ChatTurnResponse, type ChatUser } from "./chat";
 
 const log = createLogger("agent-whatsapp");
@@ -132,14 +140,14 @@ export async function drain(key: string): Promise<void> {
       const outcome = await handleBatch(rows);
       await db
         .update(whatsappInbound)
-        .set({ status: outcome, body: null, sender: null, processedAt: new Date() })
+        .set({ status: outcome, body: null, sender: null, payload: null, processedAt: new Date() })
         .where(inArray(whatsappInbound.id, ids));
     } catch (error) {
       log.warn({ err: error, event: "whatsapp.batch_failed", count: rows.length }, "A WhatsApp batch failed");
       // Tried three times: given up, its words cleared; before that, it waits for the sweep.
       await db
         .update(whatsappInbound)
-        .set({ status: sql`IF(attempts >= 3, 'failed', 'pending')`, body: sql`IF(attempts >= 3, NULL, body)` })
+        .set({ status: sql`IF(attempts >= 3, 'failed', 'pending')`, body: sql`IF(attempts >= 3, NULL, body)`, payload: sql`IF(attempts >= 3, NULL, payload)` })
         .where(inArray(whatsappInbound.id, ids));
     }
   } finally {
@@ -289,6 +297,7 @@ async function messagesToday(owner: Owner): Promise<number> {
       and(
         eq(whatsappInbound.userId, owner.userId),
         eq(whatsappInbound.userType, owner.userType),
+        // A tapped question is a message too: its row became one when it was read.
         inArray(whatsappInbound.kind, ["text", "audio", "image"]),
         gte(whatsappInbound.receivedAt, today.start),
         lt(whatsappInbound.receivedAt, today.endExclusive),
@@ -437,7 +446,10 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
       }
       owner = await linkWith(code, row);
       if (owner) {
-        await reply(config, owner, row.sender ?? row.bsuid ?? "", WELCOME);
+        const language = await savedAppLanguage(owner.userId, owner.userType);
+        const opening = await loadStarterContext(owner);
+        const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
+        await reply(config, owner, row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
         return "done";
       }
     }
@@ -465,27 +477,36 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   const account = await unifiedUser({ callId: "whatsapp", userId: owner.userId, userType: owner.userType, plan: "free", role: "user" }).catch(() => null);
   if (!account) return "ignored";
   const user: ChatUser = { id: owner.userId, type: owner.userType, plan: account.plan || "free", role: account.role || "user" };
+  // WhatsApp names no language, so what we write ourselves follows the person's app (decision 0088).
+  const language = await savedAppLanguage(owner.userId, owner.userType);
+  const say = (text: string) => translateText(text, language);
 
   if (!isPlanFeatureEnabled(settings, user.plan, "whatsapp_chat")) {
     if (await stateClaim(`wa:noplan:${owner.userType}:${owner.userId}`, 7 * 86_400)) {
-      await reply(config, owner, to, "المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق.");
+      await reply(config, owner, to, say("المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق."));
     }
     return "ignored";
   }
 
   const conversationId = await conversationFor(user, contact);
 
-  // Buttons and reactions first, each on its own and with no model.
+  // Buttons and reactions first, each on its own and with no model; a tapped question goes on as the person's words.
   const content: Row[] = [];
   for (const row of rows) {
     if (row.kind === "reaction" || row.kind === "other") continue;
+    const question = row.kind === "button" ? wordsOfButton(row.payload) : null;
+    if (question) {
+      await db.update(whatsappInbound).set({ kind: "text" }).where(eq(whatsappInbound.id, row.id));
+      content.push({ ...row, kind: "text", body: question });
+      continue;
+    }
     if (row.kind === "button" && row.payload) {
-      await handleButton(config, owner, user, to, conversationId, row.payload);
+      await handleButton(config, owner, user, to, conversationId, row.payload, say);
       continue;
     }
     if (row.kind === "text" && row.body && UNLINK_WORDS.has(row.body.trim())) {
       await unlinkWhatsApp(owner);
-      await reply(config, null, to, "تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت.");
+      await reply(config, null, to, say("تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت."));
       return "done";
     }
     content.push(row);
@@ -502,7 +523,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");
   if (daily > 0 && (await messagesToday(owner)) > daily) {
     if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
-      await reply(config, owner, to, `وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`);
+      await reply(config, owner, to, say(`وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`));
     }
     return "done";
   }
@@ -527,6 +548,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
         user,
         channel: "whatsapp",
         message: words.join("\n"),
+        language,
         ...(spoken ? { spoken: true } : {}),
         conversationId,
         clientTurnId: `wa_${lastContent.metaMessageId.replace(/[^A-Za-z0-9_-]/g, "").slice(-60)}`,
@@ -556,42 +578,54 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
     return "done";
   }
 
-  const text = [turn?.response, ...notes].filter(Boolean).join("\n");
-  const answer = text || (receiptBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
+  const text = [turn?.response, ...notes.map(say)].filter(Boolean).join("\n");
+  const answer = text || say(receiptBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
   // The reply appears after the time it takes to type it (zero artificial wait for pure recordings).
   const wait = onlyRecorded ? 0 : typingTime(settings, answer) - (Date.now() - started);
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   const undoIds = receiptBlocks.flatMap((block) => (block.kind === "receipt" ? block.expenseIds : [])).slice(0, 20);
   const buttons = pending
     ? [
-        { id: `draft:confirm:${conversationId}:${pending.draftId}`, title: "أكّد" },
-        { id: `draft:cancel:${conversationId}:${pending.draftId}`, title: "الغي" },
+        { id: `draft:confirm:${conversationId}:${pending.draftId}`, title: say("أكّد") },
+        { id: `draft:cancel:${conversationId}:${pending.draftId}`, title: say("الغي") },
       ]
     : undoIds.length && turn
-      ? [{ id: `undo:${conversationId}:${undoIds.join(",")}`, title: "تراجع" }]
-      : undefined;
+      ? [{ id: `undo:${conversationId}:${undoIds.join(",")}`, title: say("تراجع") }]
+      : await nextButtons(owner, suggestedIn(blocks), language);
   await reply(config, owner, to, answer, buttons);
   return "done";
 }
 
+async function nextButtons(owner: Owner, questions: string[], language: AppLanguage): Promise<ReplyButton[]> {
+  return questions.length ? questionButtons(questions, await loadStarterContext(owner), language) : [];
+}
+
 /** A reply button: confirm or cancel a draft, or undo a receipt, with no model. */
-async function handleButton(config: WhatsAppCloudConfig, owner: Owner, user: ChatUser, to: string, conversationId: number, payload: string): Promise<void> {
+async function handleButton(
+  config: WhatsAppCloudConfig,
+  owner: Owner,
+  user: ChatUser,
+  to: string,
+  conversationId: number,
+  payload: string,
+  say: (text: string) => string,
+): Promise<void> {
   const parts = payload.split(":");
   try {
     if (parts[0] === "draft" && (parts[1] === "confirm" || parts[1] === "cancel") && Number(parts[2]) === conversationId) {
       const result = await actOnDraft(user, { conversationId, draftId: parts[3], action: parts[1], channel: "whatsapp" });
-      await reply(config, owner, to, result.ok ? (parts[1] === "confirm" ? "تمام، اتعملت ✅" : "اتلغت.") : result.message);
+      await reply(config, owner, to, say(result.ok ? (parts[1] === "confirm" ? "تمام، اتعملت ✅" : "اتلغت.") : result.message));
       return;
     }
     if (parts[0] === "undo" && Number(parts[1]) === conversationId) {
       const ids = parts[2].split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0);
       const result = await undoReceipt(user, { conversationId, expenseIds: ids });
-      await reply(config, owner, to, result.message);
+      await reply(config, owner, to, say(result.message));
       return;
     }
   } catch (error) {
-    await reply(config, owner, to, error instanceof Error && error.message.length < 200 ? error.message : "الزرار ده مابقاش شغال.");
+    await reply(config, owner, to, say(error instanceof Error && error.message.length < 200 ? error.message : "الزرار ده مابقاش شغال."));
     return;
   }
-  await reply(config, owner, to, "الزرار ده مابقاش شغال.");
+  await reply(config, owner, to, say("الزرار ده مابقاش شغال."));
 }

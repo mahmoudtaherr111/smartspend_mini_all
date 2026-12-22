@@ -77,16 +77,16 @@ function parseReading(json: Record<string, unknown>, asset: FxAsset, bankIds: st
 function factsOf(reading: FxReading, asset: FxAsset, source: MarketSource, asOf: Date): MarketFact[] {
   const title = FX_TITLES[asset];
   const facts: MarketFact[] = [];
-  const add = (ref: string, label: string, value: number | null, meta?: Record<string, string | number>) => {
+  const add = (ref: string, { label }: { label: string }, value: number | null, meta?: Record<string, string | number>) => {
     if (value === null) return;
     facts.push(makeFact({ ref, label, value: round(value), unit: "جنيه", currency: "EGP", source, asOf, basis: "grounded", ...(reading.pageTime ? { reportedTime: reading.pageTime } : {}), ...(meta ? { meta } : {}) }));
   };
-  add(`${asset}_cbe_sell`, `${title}: سعر البنك المركزي (بيع)`, reading.cbe?.sell ?? null, { side: "sell", who: "cbe" });
-  add(`${asset}_cbe_buy`, `${title}: سعر البنك المركزي (شراء)`, reading.cbe?.buy ?? null, { side: "buy", who: "cbe" });
+  add(`${asset}_cbe_sell`, { label: `${title}: سعر البنك المركزي (بيع)` }, reading.cbe?.sell ?? null, { side: "sell", who: "cbe" });
+  add(`${asset}_cbe_buy`, { label: `${title}: سعر البنك المركزي (شراء)` }, reading.cbe?.buy ?? null, { side: "buy", who: "cbe" });
   for (const row of reading.banks) {
     const bank = MARKET_BANKS.find((entry) => entry.id === row.bank)!;
-    add(`${asset}_${row.bank}_sell`, `${title}: ${bank.ar} (بيع)`, row.sell, { side: "sell", who: bank.id });
-    add(`${asset}_${row.bank}_buy`, `${title}: ${bank.ar} (شراء)`, row.buy, { side: "buy", who: bank.id });
+    add(`${asset}_${row.bank}_sell`, { label: `${title}: ${bank.ar} (بيع)` }, row.sell, { side: "sell", who: bank.id });
+    add(`${asset}_${row.bank}_buy`, { label: `${title}: ${bank.ar} (شراء)` }, row.buy, { side: "buy", who: bank.id });
   }
   return facts;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FactLedger } from "../voice/brain/facts";
-import { addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
+import { addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedChargeSay, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
 
 /** The test account on 2026-12-17: payday the 6th, recording since 22 November. */
 function input(overrides: Partial<MoneyPictureInput> = {}): MoneyPictureInput {
@@ -65,24 +65,32 @@ describe("the month picture", () => {
     expect(none.goals[0].months).toBeNull();
   });
 
-  it("finds a subscription charged twice under two wordings", () => {
+  it("finds a subscription recorded twice under two wordings, with its days", () => {
     expect(
       repeatedFixedCharges([
-        { amount: 700, category: "subscriptions", description: "اشتراك كلاود" },
-        { amount: 700, category: "subscriptions", description: "شراء · ANTHROPIC* CLAUDE SUB" },
+        { amount: 700, category: "subscriptions", description: "اشتراك كلاود", date: "2026-12-16T12:00:00Z" },
+        { amount: 700, category: "subscriptions", description: "شراء · ANTHROPIC* CLAUDE SUB", date: "2026-12-16T09:00:00Z" },
         { amount: 1_000, category: "subscriptions", description: "شراء · OPENAI" },
         { amount: 700, category: "bills", description: "دفع فاتورة" },
       ]),
-    ).toEqual([{ label: "اشتراك كلاود", amount: 700, count: 2 }]);
+    ).toEqual([{ label: "اشتراك كلاود", amount: 700, count: 2, days: ["2026-12-16", "2026-12-16"] }]);
+  });
+
+  it("says a repeated subscription is recorded twice, never that it was charged twice", () => {
+    const same = repeatedChargeSay({ label: "اشتراك كلاود", amount: 700, count: 2, days: ["2026-12-16", "2026-12-16"] });
+    expect(same).toBe("«اشتراك كلاود» متسجل مرتين بنفس المبلغ يوم 16 ديسمبر: ممكن تكون دفعة واحدة اتسجلت مرتين");
+    expect(repeatedChargeSay({ label: "نتفليكس", amount: 200, count: 3, days: ["2026-12-01", "2026-12-08", "2026-12-15"] })).toContain(
+      "متسجل 3 مرات بنفس المبلغ (1 ديسمبر و8 ديسمبر و15 ديسمبر)",
+    );
   });
 
   it("writes facts the guard backs, worked-out ones said rounded, with the alerts in words", () => {
     const ledger = new FactLedger();
     ledger.nextBatch();
-    const picture = buildMoneyPicture(input({ repeatedCharges: [{ label: "اشتراك كلاود", amount: 700, count: 2 }] }));
+    const picture = buildMoneyPicture(input({ repeatedCharges: [{ label: "اشتراك كلاود", amount: 700, count: 2, days: ["2026-12-16", "2026-12-16"] }] }));
     const lines = addMoneyPictureFacts(picture, ledger, (fact) => `[${fact.ref}]`).join("\n");
     expect(lines).toContain("صورة الشهر");
-    expect(lines).toContain("اتخصم مرتين");
+    expect(lines).toContain("متسجل مرتين");
     expect(lines).toContain("رصيد «qnb» بالسالب");
     expect(lines).toContain("التسجيل بدأ يوم 22 نوفمبر");
     const projected = ledger.all().find((fact) => fact.id === "picture_projected");
