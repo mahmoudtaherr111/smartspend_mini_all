@@ -12,11 +12,16 @@ vi.mock("../../../lib/redis-client", () => ({
 let settings: Record<string, string> = {};
 vi.mock("../../../lib/settings-cache", () => ({ getSystemSettings: vi.fn(async () => settings) }));
 
-// Rows of voice_projects, as the query returns them (only active ones are asked for).
+// Rows of voice_projects, as the query returns them.
 let rows: Array<Record<string, unknown>> = [];
 vi.mock("../../../queries/connection", () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ orderBy: async () => rows }) }) }) },
+  db: {
+    select: () => ({ from: () => ({ orderBy: async () => rows }) }),
+    update: () => ({ set: (values: Record<string, unknown>) => ({ where: async () => void Object.assign(rows[0], values) }) }),
+  },
 }));
+const counted: string[] = [];
+vi.mock("./line-stats", () => ({ countLine: (kind: string, project = "all") => void counted.push(`${kind}:${project}`) }));
 vi.mock("../../../lib/provider-key-crypto", () => ({
   openProviderKey: (stored: string) => ({ key: stored.startsWith("sealed:") ? stored.slice(7) : "", state: "current" }),
 }));
@@ -25,15 +30,18 @@ import { resetAdmissionMemory } from "./admission";
 import {
   admitToProject,
   FIRST_MINUTE_TOKENS,
+  freeSeats,
   InputCounter,
+  invalidateVoiceProjects,
   keysForCall,
   projectOfCall,
-  projectQuotaRefused,
+  projectRefused,
   projectStatuses,
   rankProjects,
   recordProjectInput,
   releaseProjectSeat,
   resetProjectMemory,
+  type ProjectAccess,
   type VoiceProject,
 } from "./projects";
 
@@ -47,6 +55,9 @@ const row = (id: number, extra: Record<string, unknown> = {}) => ({
   inputTpm: 65_000,
   isActive: true,
   priority: 10,
+  audience: "all",
+  keyError: null,
+  keyErrorAt: null,
   note: null,
   ...extra,
 });
@@ -56,6 +67,9 @@ const project = (id: string, extra: Partial<VoiceProject> = {}): VoiceProject =>
   label: id,
   keys: [`key-${id}`],
   tier: "free",
+  trial: true,
+  audience: "all",
+  open: true,
   maxCalls: 5,
   inputTpm: 65_000,
   priority: 10,
@@ -64,6 +78,7 @@ const project = (id: string, extra: Partial<VoiceProject> = {}): VoiceProject =>
 
 beforeEach(() => {
   state.clear();
+  counted.length = 0;
   rows = [];
   settings = { ai_api_key: "settings-key", ai_api_key_2: "settings-key-2", voice_max_calls_per_user: "1", voice_max_concurrent_calls: "0" };
   resetAdmissionMemory();
@@ -139,7 +154,7 @@ describe("admission across projects", () => {
     rows = [row(1, { priority: 1 }), row(2, { priority: 2 })];
     const admitted = await admitToProject(seat("vc_1"));
     expect(admitted.ok && admitted.project.id).toBe("p1");
-    await projectQuotaRefused(seat("vc_1"));
+    await projectRefused(seat("vc_1"), "quota");
     expect(await projectOfCall("vc_1")).toBeNull();
     const moved = await admitToProject(seat("vc_1"), { live: true });
     expect(moved.ok && moved.project.id).toBe("p2");
@@ -152,7 +167,7 @@ describe("admission across projects", () => {
   it("says quota when every project is paused", async () => {
     rows = [row(1)];
     await admitToProject(seat("vc_1"));
-    await projectQuotaRefused(seat("vc_1"));
+    await projectRefused(seat("vc_1"), "quota");
     expect(await admitToProject(seat("vc_2"))).toMatchObject({ ok: false, reason: "provider_quota" });
   });
 
@@ -180,9 +195,105 @@ describe("admission across projects", () => {
     expect(await projectOfCall("vc_1")).toBe("default");
   });
 
+  it("does not fall back to the settings key when every project's key is refused", async () => {
+    rows = [row(1, { keyErrorAt: new Date() })];
+    expect(await admitToProject(seat("vc_1"))).toMatchObject({ ok: false, reason: "unavailable" });
+  });
+
+  it("closes a project whose key Google refused and sends the call elsewhere", async () => {
+    rows = [row(1, { priority: 1 }), row(2, { priority: 2 })];
+    await admitToProject(seat("vc_1"));
+    expect(await projectRefused(seat("vc_1"), "key")).toBe(true);
+    expect(rows[0].keyError).toBe("refused");
+    expect(counted).toContain("key:p1");
+    const moved = await admitToProject(seat("vc_1"));
+    expect(moved.ok && moved.project.id).toBe("p2");
+  });
+
+  it("says a call on the settings keys has no other project to go to", async () => {
+    await admitToProject(seat("vc_1"));
+    expect(await projectRefused(seat("vc_1"), "quota")).toBe(false);
+  });
+
+  it("keeps a live call on a project the admin turned off, with its key, and sends new calls elsewhere", async () => {
+    rows = [row(1, { priority: 1 }), row(2, { priority: 2 })];
+    await admitToProject(seat("vc_1"));
+    rows[0].isActive = false;
+    invalidateVoiceProjects();
+    const kept = await admitToProject(seat("vc_1"), { live: true });
+    expect(kept.ok && kept.project.id).toBe("p1");
+    expect(await keysForCall("vc_1")).toEqual(["key-1"]);
+    const fresh = await admitToProject(seat("vc_2"));
+    expect(fresh.ok && fresh.project.id).toBe("p2");
+  });
+
   it("skips a project whose key no longer opens", async () => {
     rows = [row(1, { apiKeyEncrypted: "unreadable", priority: 1 }), row(2, { priority: 2 })];
     const admitted = await admitToProject(seat("vc_1"));
     expect(admitted.ok && admitted.project.id).toBe("p2");
+  });
+});
+
+describe("who may use which project (decision 0087)", () => {
+  const access = (plan: string, agreed: boolean, extra: Partial<ProjectAccess> = {}): ProjectAccess => ({
+    plan,
+    trialConsent: async () => agreed,
+    ...extra,
+  });
+
+  it("asks for agreement before a free project, never before a paid one", async () => {
+    rows = [row(1)];
+    expect(await admitToProject(seat("vc_1"), { access: access("free", false) })).toMatchObject({ ok: false, reason: "trial_consent" });
+    expect((await admitToProject(seat("vc_1"), { access: access("free", true) })).ok).toBe(true);
+    rows = [row(1), row(2, { tier: "paid", priority: 99 })];
+    invalidateVoiceProjects();
+    const paid = await admitToProject(seat("vc_2"), { access: access("free", false) });
+    expect(paid.ok && paid.project.id).toBe("p2");
+  });
+
+  it("does not ask on the settings keys, nor when the admin turned the question off", async () => {
+    const asked = vi.fn(async () => false);
+    expect((await admitToProject(seat("vc_1"), { access: { plan: "free", trialConsent: asked } })).ok).toBe(true);
+    rows = [row(1)];
+    invalidateVoiceProjects();
+    settings.voice_trial_consent_required = "false";
+    expect((await admitToProject(seat("vc_2"), { access: { plan: "free", trialConsent: asked } })).ok).toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("never moves a live call to a free project its user did not agree to", async () => {
+    rows = [row(1, { tier: "paid" }), row(2)];
+    await admitToProject(seat("vc_1"), { access: access("pro", false) });
+    await projectRefused(seat("vc_1"), "quota");
+    expect(await admitToProject(seat("vc_1"), { live: false, access: access("pro", false) })).toMatchObject({ ok: false, reason: "trial_consent" });
+  });
+
+  it("keeps a project to the plans the admin chose", async () => {
+    rows = [row(1, { audience: "paid_plans", priority: 1 }), row(2, { audience: "free_plan", priority: 2 })];
+    const free = await admitToProject(seat("vc_1"), { access: access("free", true) });
+    const pro = await admitToProject(seat("vc_2"), { access: access("pro", true) });
+    expect([free.ok && free.project.id, pro.ok && pro.project.id]).toEqual(["p2", "p1"]);
+  });
+
+  it("holds the reserved seats for paid plans", async () => {
+    rows = [row(1, { maxCalls: 2 })];
+    settings.voice_reserved_paid_seats = "1";
+    expect((await admitToProject(seat("vc_1"), { access: access("free", true) })).ok).toBe(true);
+    expect(await admitToProject(seat("vc_2"), { access: access("free", true) })).toMatchObject({ ok: false, reason: "pool_full" });
+    expect((await admitToProject(seat("vc_3"), { access: access("pro", true) })).ok).toBe(true);
+  });
+
+  it("sends a user past their dollar cap to free projects only", async () => {
+    rows = [row(1, { tier: "paid", priority: 1 }), row(2, { priority: 2 })];
+    const admitted = await admitToProject(seat("vc_1"), { access: access("pro", true, { trialOnly: true }) });
+    expect(admitted.ok && admitted.project.id).toBe("p2");
+  });
+
+  it("counts free seats without paused, full or token-short projects", async () => {
+    rows = [row(1), row(2), row(3, { maxCalls: 2 })];
+    await admitToProject(seat("vc_1"));
+    await projectRefused(seat("vc_1"), "quota");
+    await recordProjectInput("p2", 60_000);
+    expect(await freeSeats(MODEL)).toEqual({ free: 2, inUse: 0 });
   });
 });

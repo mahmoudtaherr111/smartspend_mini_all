@@ -93,7 +93,7 @@ export type EngineEvent =
   | { type: "reconnected" }
   /**
    * The engine stopped for good; `resumable` says whether a new engine can continue with the last handle. The reason
-   * `provider_quota` is an explicit quota refusal from the provider.
+   * `provider_quota` is an explicit quota refusal from the provider, `provider_key` a refusal of the key itself.
    */
   | { type: "closed"; reason: string; resumable: boolean };
 

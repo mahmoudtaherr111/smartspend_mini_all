@@ -24,10 +24,12 @@ import {
   InputCounter,
   keysForCall,
   projectOfCall,
-  projectQuotaRefused,
+  projectRefused,
   recordProjectInput,
   releaseProjectSeat,
 } from "./projects";
+import { countLine } from "./line-stats";
+import { hasTrialConsent } from "../trial-consent";
 import { createVoiceSocketHandler } from "./socket";
 import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
@@ -87,11 +89,13 @@ export function createVoiceGateway(
           );
           if (entitlement.killSwitch) return "stopped";
           if (!entitlement.enabled) return "not_allowed";
-          return (await admitToProject(callSeat(model), { live: !joining })).ok;
+          const access = { plan: entitlement.plan, trialConsent: () => hasTrialConsent(currentUser) };
+          return (await admitToProject(callSeat(model), { live: !joining, access })).ok;
         },
         release: (model, keepUser) => releaseProjectSeat(callSeat(model), { keepUser }),
-        // The project refused for quota: it pauses for new calls, and this call's next session goes to another one.
-        quota: (model) => projectQuotaRefused(callSeat(model)),
+        // Google refused the project (quota or key): it stops taking calls, and this call goes on, on another one.
+        refused: (model, reason) => projectRefused(callSeat(model), reason),
+        moved: () => countLine("moved"),
         meter: (usage) => {
           const tokens = input.take(usage);
           void projectOfCall(identity.callId)

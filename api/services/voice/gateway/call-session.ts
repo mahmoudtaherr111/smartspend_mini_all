@@ -200,7 +200,8 @@ export interface CallSessionDeps {
   onReleased?(callId: string): void;
   /**
    * The call's seat in its model's shared pool (gateway/admission.ts): taken or renewed on connecting and at every
-   * checkpoint, given back when the call ends. `quota` tells the pool the provider refused this model for quota.
+   * checkpoint, given back when the call ends. `refused` tells the pool Google refused the call's project, for quota or
+   * for its key, and answers whether the call may take a seat on another one.
    */
   seat?: {
     /**
@@ -209,7 +210,9 @@ export interface CallSessionDeps {
      */
     hold(model: string, joining?: boolean): Promise<boolean | "stopped" | "not_allowed">;
     release(model: string, keepUser?: boolean): Promise<void>;
-    quota(model: string): Promise<void>;
+    refused(model: string, reason: "quota" | "key"): Promise<boolean>;
+    /** The call goes on, on another project. */
+    moved?(): void;
     /** Each model response's token counts, so the call's project can count its new input this minute (decision 0086). */
     meter?(usage: EngineUsage): void;
   };
@@ -267,6 +270,8 @@ export interface ModelSegment {
 }
 
 const WARNING_BEFORE_MS = 60_000;
+/** Projects a refused session is tried on before the call gives up; each try takes a second or two. */
+const MAX_PROJECT_MOVES = 3;
 /**
  * Added to a read's answer when the user spoke again while it ran: both Live models otherwise take an answer to the
  * old request as the answer to the new one ("مفيش التزامات" from a balance read; .agents evidence F4).
@@ -545,10 +550,72 @@ export class CallSession {
     if (!channel.open) this.detach(channel);
   }
 
-  private async connectEngine(
+  /**
+   * Opens the provider session. A project Google refuses (quota, or its key) is left for another one, where the call
+   * goes on as a new session with its words so far (decision 0087); `quota` or `failed` when no project takes it.
+   */
+  private async connectEngine(resumed: boolean, history?: Array<{ role: "user" | "model"; text: string }>): Promise<"ok" | "quota" | "failed"> {
+    let result = await this.openSession(resumed, history);
+    for (let moves = 0; moves < MAX_PROJECT_MOVES && (result === "quota" || result === "key"); moves++) {
+      if (!(await this.takeAnotherProject(result))) break;
+      result = await this.openSession(false, this.historyForNewSession());
+      if (result === "ok") this.deps.seat?.moved?.();
+    }
+    return result === "key" ? "failed" : result;
+  }
+
+  /** Leaves the project Google refused and takes a seat on another; false when there is none. */
+  private async takeAnotherProject(reason: "quota" | "key"): Promise<boolean> {
+    const seat = this.deps.seat;
+    if (!seat) return false;
+    const generation = this.connectionGeneration;
+    if (!(await seat.refused(this.options.model, reason).catch(() => false))) return false;
+    if (this.ended || generation !== this.connectionGeneration) return false;
+    if ((await seat.hold(this.options.model, true).catch(() => false)) !== true) return false;
+    // The handle belongs to the project left behind.
+    this.handle = null;
+    return !this.ended && generation === this.connectionGeneration;
+  }
+
+  /**
+   * Google closed the live session for quota or its key: the call goes on, on another project, as a new session that
+   * has its words so far. With no other project it ends, saying why.
+   */
+  private async moveProject(reason: "quota" | "key"): Promise<void> {
+    if (this.status !== "live") return;
+    this.closeEngine();
+    const generation = this.connectionGeneration;
+    this.send({ type: "notice", kind: "degraded", message: "الخط بيتظبط، ثانية واحدة." });
+    this.setState("reconnecting");
+    let result: "ok" | "quota" | "failed" = reason === "quota" ? "quota" : "failed";
+    if (await this.takeAnotherProject(reason)) {
+      result = await this.connectEngine(false, this.historyForNewSession());
+      if (result === "ok") this.deps.seat?.moved?.();
+    }
+    // The app reconnected or the call ended meanwhile: that path owns the engine now.
+    if (this.ended || generation !== this.connectionGeneration) return;
+    if (result !== "ok") {
+      this.send({
+        type: "notice",
+        kind: "degraded",
+        message:
+          result === "quota"
+            ? "المكالمات وصلت لحد الاستخدام المسموح دلوقتي. كمل بالكتابة في الشات، أو جرب بعد شوية."
+            : "محرك الصوت مش متاح دلوقتي. تقدر تكمل بالكتابة في الشات.",
+      });
+      await this.end("provider");
+      return;
+    }
+    this.setState("listening");
+    this.modelBusy = true;
+    this.engine?.sendText(this.tagged(this.deps.brain.openingNote(true, this.transcript.slice(-6))));
+    await this.persistState();
+  }
+
+  private async openSession(
     resumed: boolean,
     history?: Array<{ role: "user" | "model"; text: string }>,
-  ): Promise<"ok" | "quota" | "failed"> {
+  ): Promise<"ok" | "quota" | "key" | "failed"> {
     const generation = this.connectionGeneration;
     let prepared: Awaited<ReturnType<CallBrain["prepare"]>>;
     try {
@@ -593,7 +660,7 @@ export class CallSession {
         this.pendingEngines.delete(engine);
       }
     };
-    const failed = async (error: unknown): Promise<"quota" | "failed"> => {
+    const failed = (error: unknown): "quota" | "key" | "failed" => {
       if (error instanceof Error && error.message === "provider_quota") {
         log.warn(
           {
@@ -603,9 +670,9 @@ export class CallSession {
           },
           "Provider refused the session for quota",
         );
-        await this.deps.seat?.quota(this.options.model).catch(() => undefined);
         return "quota";
       }
+      if (error instanceof Error && error.message === "provider_key") return "key";
       log.warn(
         {
           event: "voice.engine_connect_failed",
@@ -620,7 +687,7 @@ export class CallSession {
       this.engine = await attempt(resumed ? this.handle : null);
       return "ok";
     } catch (error) {
-      if (error instanceof Error && error.message === "provider_quota")
+      if (error instanceof Error && (error.message === "provider_quota" || error.message === "provider_key"))
         return failed(error);
       if (resumed && this.handle) {
         // The provider no longer knows the session: start a fresh one; the opening note carries the recent turns.
@@ -1068,14 +1135,9 @@ export class CallSession {
       case "reconnected":
         return;
       case "closed":
-        if (event.reason === "provider_quota") {
-          void this.deps.seat?.quota(this.options.model).catch(() => undefined);
-          this.send({
-            type: "notice",
-            kind: "degraded",
-            message:
-              "المكالمات وصلت لحد الاستخدام المسموح دلوقتي. كمل بالكتابة في الشات، أو جرب بعد شوية.",
-          });
+        if (event.reason === "provider_quota" || event.reason === "provider_key") {
+          void this.moveProject(event.reason === "provider_quota" ? "quota" : "key").catch(() => this.end("provider"));
+          return;
         }
         void this.end("provider");
         return;

@@ -246,6 +246,12 @@ scheduleProtectedJob("*/5 * * * *", "voice-abandoned-calls", async () => {
   await closeAbandonedCalls(null);
 });
 
+// The call lines, every minute (decision 0087): peaks for the admin, a free line for who waits, alerts when lines are short.
+scheduleProtectedJob("* * * * *", "voice-line-watch", async () => {
+  const { watchLines } = await import("./services/voice/gateway/line-watch");
+  await watchLines();
+});
+
 // The nightly pass over users' memory (api/services/ai-memory/consolidation.ts): expire, close, merge, move payday and
 // income to the profile, fold old calls into monthly digests, hold the caps, delete what is long gone. It ticks every
 // hour and runs in the Cairo hour the admin sets (memory_consolidation_hour, 3 by default), so the time needs no deploy.

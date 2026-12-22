@@ -1,5 +1,6 @@
 import {
   mysqlTable,
+  primaryKey,
   int,
   varchar,
   text,
@@ -2343,6 +2344,8 @@ export const voiceCalls = mysqlTable(
     status: varchar("status", { length: 20 }).notNull().default("starting"),
     engine: varchar("engine", { length: 40 }).notNull(),
     model: varchar("model", { length: 100 }).notNull(),
+    /** The Google project the call started on (`p<id>` or `default`, decision 0086); null on calls before projects. */
+    project: varchar("project", { length: 20 }),
     voice: varchar("voice", { length: 40 }),
     /** The assistant on the call, `loji` or `hazem` (decision 0085); null on calls before it. */
     persona: varchar("persona", { length: 16 }),
@@ -2443,11 +2446,47 @@ export const voiceProjects = mysqlTable(
     isActive: boolean("is_active").notNull().default(true),
     /** Lower first when two projects have the same room. */
     priority: int("priority").notNull().default(10),
+    /** Whose calls it takes: `all`, `paid_plans` (Pro and Ultra) or `free_plan`. */
+    audience: varchar("audience", { length: 12 }).notNull().default("all"),
+    /** Google refused the key itself (not quota): the project takes no call until its key is changed or tests well. */
+    keyError: varchar("key_error", { length: 40 }),
+    keyErrorAt: datetime("key_error_at"),
     note: varchar("note", { length: 200 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("voice_projects_active_idx").on(t.isActive, t.priority)],
+);
+
+/**
+ * What happened on the call lines, in quarter hours (decision 0087): calls started, refused by reason, quota and key
+ * refusals from Google, and the peaks the watch job samples. Counts only, no user.
+ */
+export const voiceLineStats = mysqlTable(
+  "voice_line_stats",
+  {
+    /** The quarter hour's start (UTC). */
+    slot: datetime("slot").notNull(),
+    /** `p<id>`, `default`, or `all` for what belongs to no project. */
+    project: varchar("project", { length: 20 }).notNull(),
+    /** `started`, `refused:<reason>`, `quota`, `key`, `moved`, `peak_calls`, `peak_input`, `peak_input_per_call`. */
+    kind: varchar("kind", { length: 40 }).notNull(),
+    value: int("value").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.slot, t.project, t.kind] })],
+);
+
+/** Users who asked to be told when a call line is free (decision 0087): one row a user, gone once told or after two hours. */
+export const voiceLineWaiters = mysqlTable(
+  "voice_line_waiters",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    plan: varchar("plan", { length: 20 }).notNull().default("free"),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [uniqueIndex("voice_line_waiters_user_uq").on(t.userId, t.userType), index("voice_line_waiters_created_idx").on(t.createdAt)],
 );
 
 // ─── Admin Action Audit Logs (GAP-36) ───

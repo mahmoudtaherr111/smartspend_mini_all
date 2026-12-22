@@ -53,7 +53,7 @@ class PastCallsView extends ConsumerWidget {
                   actionLabel: l10n.aiStartANewCall,
                   onAction: onStartNewCall,
                 ),
-                _PrivacyNote(text: l10n.aiYourPrivacyNeitherTheAudio),
+                const _PrivacyNote(),
               ],
             )
           : ListView.separated(
@@ -71,7 +71,7 @@ class PastCallsView extends ConsumerWidget {
                   );
                 }
                 if (index == cached.length + 1) {
-                  return _PrivacyNote(text: l10n.aiYourPrivacyNeitherTheAudio);
+                  return const _PrivacyNote();
                 }
                 return _CallRow(call: cached[index - 1]);
               },
@@ -155,15 +155,33 @@ class _CallRow extends StatelessWidget {
   }
 }
 
-class _PrivacyNote extends StatelessWidget {
-  const _PrivacyNote({required this.text});
-
-  final String text;
+/// What happens to a call's words. Who agreed to trial calls reads that Google may use them, and can take it back.
+class _PrivacyNote extends ConsumerWidget {
+  const _PrivacyNote();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.smartSpendColors;
-    return Padding(
+    final l10n = AppLocalizations.of(context);
+    final trial =
+        ref.watch(voiceEligibilityProvider).value?.trialAgreed ?? false;
+    final text = trial ? l10n.callTrialNote : l10n.aiYourPrivacyNeitherTheAudio;
+
+    Future<void> takeBack() async {
+      try {
+        await ref.read(aiApiProvider).answerVoiceTrial(agreed: false);
+        ref.invalidate(voiceEligibilityProvider);
+        if (context.mounted) {
+          showSmartSpendNotice(context, l10n.callTrialStopped);
+        }
+      } on Object {
+        if (context.mounted) {
+          showSmartSpendNotice(context, l10n.callTrialStopFailed);
+        }
+      }
+    }
+
+    final note = Padding(
       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
       child: Row(
         children: [
@@ -182,6 +200,18 @@ class _PrivacyNote extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (!trial) return note;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        note,
+        SmartSpendButton(
+          label: l10n.callTrialStop,
+          variant: ButtonVariant.quiet,
+          onPressed: takeBack,
+        ),
+      ],
     );
   }
 }

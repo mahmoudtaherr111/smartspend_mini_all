@@ -6860,7 +6860,59 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get callIntroBody =>
-      'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس ومش بيتحفظ.';
+      'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس، وإحنا مش بنحفظه.';
+
+  @override
+  String get callTrialLabel => 'مكالمة تجريبية';
+
+  @override
+  String get callTrialTitle => 'المكالمات لسه في مرحلة تجريبية';
+
+  @override
+  String get callTrialBody =>
+      'المكالمة دلوقتي شغالة على خدمة Google المجانية. يعني Google تقدر تستخدم اللي بيتقال في المكالمة، والأرقام اللي المساعد بيقراها من حسابك، علشان تطوّر خدماتها، وممكن حد من فريقها يراجعه.';
+
+  @override
+  String get callTrialAdvice =>
+      'بلاش تقول رقم كارت أو باسورد أو رقم قومي. وتقدر توقف موافقتك في أي وقت من صفحة «المكالمات».';
+
+  @override
+  String get callTrialAgree => 'موافق، ابدأ المكالمة';
+
+  @override
+  String get callTrialDecline => 'مش دلوقتي';
+
+  @override
+  String get callTrialNote =>
+      'وافقت على المكالمات التجريبية: إحنا مش بنحفظ صوتك ولا نص المكالمة، بس Google تقدر تستخدم اللي بيتقال فيها علشان تطوّر خدماتها.';
+
+  @override
+  String get callTrialStop => 'وقّف موافقتي على المكالمات التجريبية';
+
+  @override
+  String get callTrialStopped =>
+      'موافقتك وقفت. هنسألك تاني قبل أي مكالمة تجريبية.';
+
+  @override
+  String get callTrialStopFailed =>
+      'ماقدرناش نوقف موافقتك. اتأكد من النت وجرّب تاني.';
+
+  @override
+  String get callBusyTitle => 'كل الخطوط مشغولة';
+
+  @override
+  String get callBusyNotify => 'ابعتلي إشعار لما خط يفضى';
+
+  @override
+  String get callBusyChat => 'كمّل بالكتابة في الشات';
+
+  @override
+  String get callBusyNotifyDone =>
+      'تمام، هنبعتلك إشعار أول ما خط يفضى خلال ساعتين.';
+
+  @override
+  String get callBusyNotifyOff =>
+      'الإشعارات مقفولة. افتحها من إعدادات الموبايل علشان نقدر نبلّغك.';
 
   @override
   String get callBarTitle => 'مكالمة شغالة';

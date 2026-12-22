@@ -105,21 +105,41 @@ function PersonaSettings({ formData, updateField }: Props) {
   );
 }
 
+/** Calls on free Google projects (decision 0087): the agreement, the dollar caps and the seats kept for paid plans. */
+function TrialCalls({ formData, updateField }: Props) {
+  const value = (key: string) => formData[key] ?? "";
+  return (
+    <Panel title="المكالمات على المشاريع المجانية" note="بتسري على المشاريع اللي نوعها «مجاني» في «مشاريع جوجل» بس، مش على مفتاح «إعداد الذكاء» ولا المشاريع المدفوعة.">
+      <div className="grid gap-4 md:grid-cols-3">
+        <Field label="موافقة المستخدم" hint="شروط جوجل المجانية بتسمح لها تستخدم كلام المكالمة. نسخ الموبايل القديمة مفيهاش شاشة الموافقة، فاللي عليها بيتقال له يحدّث.">
+          <Select label="موافقة المستخدم" value={value("voice_trial_consent_required") === "false" ? "false" : "true"} onChange={(v) => updateField("voice_trial_consent_required", v)} options={[["true", "لازم يوافق مرة الأول"], ["false", "من غير سؤال"]]} />
+        </Field>
+        <Field label="حدود التكلفة بالدولار" hint="المشروع المجاني مش بيكلف، فالدقايق وعدد المكالمات هم الحد. التكلفة بالسعر المدفوع بتفضل متسجلة.">
+          <Select label="حدود التكلفة" value={value("voice_trial_cost_caps") === "true" ? "true" : "false"} onChange={(v) => updateField("voice_trial_cost_caps", v)} options={[["false", "مش بتتطبق (الدقايق بس)"], ["true", "بتتطبق زي المدفوع"]]} />
+        </Field>
+        <Field label="أماكن محجوزة لـ Pro وUltra" hint="المجاني مش بياخد آخر أماكن فاضية بالعدد ده. 0 = من غير حجز.">
+          <NumberInput label="أماكن محجوزة" value={value("voice_reserved_paid_seats")} onChange={(v) => updateField("voice_reserved_paid_seats", v)} unit="مكان" />
+        </Field>
+      </div>
+    </Panel>
+  );
+}
+
 /** Capacity: how many calls at once the project's Google quota carries, worked out from the two token numbers. */
 function Capacity({ formData, updateField }: Props) {
   const value = (key: string) => formData[key] ?? "";
   const seats = seatsFromTpm(value("voice_standard_input_tpm"), value("voice_standard_reserved_tpm"));
   const real = effectiveSeats(value("voice_max_concurrent_calls"), seats);
   return (
-    <Panel title="السعة" note="كام مكالمة تشتغل مع بعض قبل ما الجديدة تتقال لها «مشغول».">
+    <Panel title="السعة" note="أول رقم سقف كل المشاريع مع بعض: لو عندك 10 مشاريع × 5 خليه 50. التوكنز والمقاعد تحت لمفتاح «إعداد الذكاء» بس، لما مفيش مشاريع متضافة في «مشاريع جوجل».">
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label="مكالمات في نفس الوقت (كل السيرفرات)" hint="0 = من غير حد من هنا، والحد الوحيد هو توكنز جوجل."><NumberInput label="مكالمات في نفس الوقت" value={value("voice_max_concurrent_calls")} onChange={(v) => updateField("voice_max_concurrent_calls", v)} /></Field>
+        <Field label="مكالمات في نفس الوقت (كل السيرفرات)" hint="0 = من غير حد من هنا، والحد هو أماكن المشاريع."><NumberInput label="مكالمات في نفس الوقت" value={value("voice_max_concurrent_calls")} onChange={(v) => updateField("voice_max_concurrent_calls", v)} /></Field>
         <Field label="مكالمات للمستخدم الواحد في نفس الوقت"><NumberInput label="مكالمات للمستخدم الواحد" value={value("voice_max_calls_per_user")} onChange={(v) => updateField("voice_max_calls_per_user", v)} /></Field>
         <div />
         <Field label="توكنز الدخول في الدقيقة للمشروع" hint="من Google AI Studio ← Rate limits، للموديل Live. 0 = من غير حد."><NumberInput label="توكنز الدقيقة" value={value("voice_standard_input_tpm")} onChange={(v) => updateField("voice_standard_input_tpm", v)} unit="توكن/دقيقة" className="w-36" /></Field>
         <Field label="محجوز لكل مكالمة في الدقيقة" hint="تقدير اللي مكالمة واحدة بتاخده من التوكنز في الدقيقة."><NumberInput label="محجوز لكل مكالمة" value={value("voice_standard_reserved_tpm")} onChange={(v) => updateField("voice_standard_reserved_tpm", v)} unit="توكن/دقيقة" className="w-36" /></Field>
         <div className="rounded-lg bg-muted/40 p-3 text-sm" aria-live="polite">
-          <div className="text-xs text-muted-foreground">المقاعد (حسب جوجل)</div>
+          <div className="text-xs text-muted-foreground">مقاعد مفتاح «إعداد الذكاء»</div>
           <div className="num text-lg font-bold">{seats === null ? "من غير حد" : seats.toLocaleString("en-US")}</div>
           <div className="text-xs text-muted-foreground">السيرفر هيقبل فعليًا: <span className="num font-semibold">{real === null ? "من غير حد" : real.toLocaleString("en-US")}</span></div>
         </div>
@@ -185,6 +205,7 @@ export function VoiceSettings({ formData, updateField }: Props) {
       </Panel>
 
       <Capacity formData={formData} updateField={updateField} />
+      <TrialCalls formData={formData} updateField={updateField} />
 
       <MemorySettings formData={formData} updateField={updateField} />
     </div>

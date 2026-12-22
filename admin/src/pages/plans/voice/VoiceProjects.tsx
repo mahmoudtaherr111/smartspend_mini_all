@@ -8,10 +8,12 @@ import { trpc, type RouterOutputs } from "@admin/lib/trpc";
 import { Confirm } from "../../../ui/Confirm";
 import { LoadError, Loading } from "../../../ui/states";
 import { count } from "../../../ui/words";
-import { Field, NumberInput, Panel, Select } from "./fields";
+import { Field, NumberInput, Panel, Select, Stat } from "./fields";
 
 type Project = RouterOutputs["voice"]["adminProjects"]["projects"][number];
 type Status = Project["status"];
+type Lines = RouterOutputs["voice"]["adminProjects"]["lines"]["day"];
+type Audience = "all" | "paid_plans" | "free_plan";
 
 interface Form {
   id?: number;
@@ -22,10 +24,30 @@ interface Form {
   inputTpm: string;
   priority: string;
   isActive: boolean;
+  audience: Audience;
   note: string;
 }
 
-const EMPTY: Form = { label: "", apiKey: "", tier: "free", maxCalls: "5", inputTpm: "65000", priority: "10", isActive: true, note: "" };
+const EMPTY: Form = { label: "", apiKey: "", tier: "free", maxCalls: "5", inputTpm: "65000", priority: "10", isActive: true, audience: "all", note: "" };
+
+const AUDIENCES: [Audience, string][] = [["all", "كل الباقات"], ["paid_plans", "Pro وUltra بس"], ["free_plan", "المجاني بس"]];
+
+/** Why a call was refused, in the owner's words; the reasons are `voice.startCall`'s. */
+const REFUSALS: Record<string, string> = {
+  pool_full: "الخطوط مشغولة",
+  provider_quota: "حصة جوجل خلصت",
+  unavailable: "مفيش مشروع شغال",
+  user_busy: "عنده مكالمة تانية",
+  trial_consent: "لسه ما وافقش على التجريبي",
+  month_used: "دقايق الشهر خلصت",
+  daily_calls: "مكالمات اليوم خلصت",
+  daily_cost_cap: "حد التكلفة اليومي",
+  monthly_cost_cap: "حد التكلفة الشهري",
+  monthly_tokens: "حد التوكنز الشهري",
+  rate_limited: "محاولات كتير ورا بعض",
+  disabled: "الباقة مفيهاش مكالمات",
+  kill_switch: "المكالمات موقوفة",
+};
 
 const formFrom = (p: Project): Form => ({
   id: p.id,
@@ -36,6 +58,7 @@ const formFrom = (p: Project): Form => ({
   inputTpm: String(p.inputTpm),
   priority: String(p.priority),
   isActive: p.isActive,
+  audience: p.audience === "paid_plans" || p.audience === "free_plan" ? p.audience : "all",
   note: p.note ?? "",
 });
 
@@ -45,9 +68,29 @@ const TEST_WORDS: Record<string, string> = {
   timeout: "جوجل ما ردتش في 10 ثواني",
   transport_error: "مش قادرين نوصل لجوجل",
   http_400: "المفتاح أو الموديل مش مقبول",
-  http_401: "المفتاح غلط",
-  http_403: "المفتاح مش مسموح له بالموديل ده",
+  provider_key: "جوجل رفضت المفتاح: غلط أو متوقف",
 };
+
+/** What happened on the lines in the last 24 hours, with the last hour beside it; busy refusals say more seats are needed. */
+function LinesToday({ day, hour }: { day: Lines; hour: Lines }) {
+  const asked = day.started + day.refusedBusy;
+  const share = asked ? (day.refusedBusy / asked) * 100 : 0;
+  return (
+    <Panel title="الخطوط في آخر 24 ساعة" note="«اترفضت للزحمة» يعني الناس طلبت ومفيش مكان. لو عدّت 5% زوّد مشروع. بيوصلك تنبيه لوحده لو ده حصل في ربع ساعة.">
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="مكالمات بدأت" value={count(day.started)} hint={`آخر ساعة: ${count(hour.started)}`} />
+        <Stat label="اترفضت للزحمة" value={<span className={share > 5 ? "text-red-600" : undefined}>{count(day.refusedBusy)}{asked > 0 && ` (${share.toFixed(1)}%)`}</span>} hint={`آخر ساعة: ${count(hour.refusedBusy)}`} />
+        <Stat label="أعلى عدد مكالمات مع بعض" value={count(day.peakCalls)} />
+        <Stat label="كمّلت على مشروع تاني" value={count(day.moved)} hint={`رفض من جوجل: ${count(day.quota)}`} />
+      </dl>
+      {day.refusals.length > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          أسباب الرفض: {day.refusals.map((r) => `${REFUSALS[r.reason] ?? r.reason} ${count(r.count)}`).join(" · ")}
+        </p>
+      )}
+    </Panel>
+  );
+}
 
 /** One project's live state: calls now against its cap, new input tokens this minute against 80% of its limit. */
 function Live({ status, maxCalls, inputTpm }: { status: Status; maxCalls: number; inputTpm: number }) {
@@ -93,23 +136,24 @@ export function VoiceProjects() {
   });
   const remove = trpc.voice.adminDeleteProject.useMutation({
     onSuccess: () => {
-      toast.success("المشروع اتشال. المكالمات اللي عليه بتكمّل لحد ما تخلص.");
+      toast.success("المشروع اتشال.");
       setRemoving(null);
       void utils.voice.adminProjects.invalidate();
     },
     onError: (error) => toast.error(error.message),
   });
   const test = trpc.voice.adminTestProject.useMutation({
-    onSuccess: (result) =>
-      result.ok
-        ? toast.success(`المفتاح شغال (${count(result.ms)} مللي ثانية)`)
-        : toast.error(`المفتاح ما فتحش جلسة: ${TEST_WORDS[result.reason ?? ""] ?? result.reason}`),
+    onSuccess: (result) => {
+      if (result.ok) toast.success(`المفتاح شغال (${count(result.ms)} مللي ثانية)`);
+      else toast.error(`المفتاح ما فتحش جلسة: ${TEST_WORDS[result.reason ?? ""] ?? result.reason}`);
+      void utils.voice.adminProjects.invalidate();
+    },
     onError: (error) => toast.error(error.message),
   });
 
   if (list.isLoading) return <Loading />;
   if (list.isError || !list.data) return <LoadError message="مش قادرين نجيب المشاريع." onRetry={() => list.refetch()} />;
-  const { projects, fallback, globalCap, model } = list.data;
+  const { projects, fallback, globalCap, model, lines } = list.data;
   const active = projects.filter((p) => p.isActive);
   const seats = active.reduce((n, p) => n + p.maxCalls, 0);
   const inUse = active.reduce((n, p) => n + (p.status?.inUse ?? 0), 0);
@@ -124,6 +168,7 @@ export function VoiceProjects() {
       maxCalls: Number(form.maxCalls || 0),
       inputTpm: Number(form.inputTpm || 0),
       priority: Number(form.priority || 0),
+      audience: form.audience,
       isActive: form.isActive,
       note: form.note.trim() || null,
     });
@@ -131,6 +176,7 @@ export function VoiceProjects() {
 
   return (
     <div className="space-y-4">
+      <LinesToday day={lines.day} hour={lines.hour} />
       <Panel
         title="مشاريع جوجل للمكالمات"
         note={
@@ -175,12 +221,23 @@ export function VoiceProjects() {
                   {p.label}
                   <Badge variant={p.tier === "paid" ? "default" : "secondary"}>{p.tier === "paid" ? "مدفوع" : "مجاني"}</Badge>
                   {!p.isActive && <Badge variant="outline">متوقف</Badge>}
+                  {p.audience !== "all" && <Badge variant="outline">{AUDIENCES.find(([id]) => id === p.audience)?.[1]}</Badge>}
+                  {p.keyRefusedAt && <Badge variant="destructive">جوجل رفضت المفتاح: غيّره أو جرّبه</Badge>}
                   {!p.keyReadable && <Badge variant="destructive">المفتاح مش بيتفتح: دخّله تاني</Badge>}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {count(p.maxCalls)} مكالمة · {count(p.inputTpm)} توكن/دقيقة · أولوية {count(p.priority)}
                   {p.note ? ` · ${p.note}` : ""}
                 </div>
+                <div className="text-xs text-muted-foreground">
+                  آخر 24 ساعة: {count(p.day.started)} مكالمة بدأت · {count(p.day.quota)} رفض حصة
+                </div>
+                {p.suggestion && p.suggestion.calls !== p.maxCalls && (
+                  <div className="text-xs text-amber-700 dark:text-amber-400">
+                    المقترح من أرقام آخر 7 أيام: {count(p.suggestion.calls)} مكالمة (أتقل مكالمة أخدت {count(p.suggestion.perCall)} توكن في دقيقة).{" "}
+                    <button type="button" className="font-semibold underline" onClick={() => setForm({ ...formFrom(p), maxCalls: String(p.suggestion!.calls) })}>راجع وطبّق</button>
+                  </div>
+                )}
               </div>
               <Live status={p.isActive ? p.status : null} maxCalls={p.maxCalls} inputTpm={p.inputTpm} />
               <div className="flex gap-2">
@@ -211,6 +268,9 @@ export function VoiceProjects() {
             <Field label="توكنز الدخول في الدقيقة" hint="من AI Studio ← Rate limits للموديل Live. المكالمات الجديدة بتقف عند 80% منه. 0 = من غير حد.">
               <NumberInput label="توكنز الدقيقة" value={form.inputTpm} onChange={(v) => setForm({ ...form, inputTpm: v })} unit="توكن/دقيقة" className="w-36" />
             </Field>
+            <Field label="مين يستخدمه" hint="مثلاً مشروع مدفوع لـ Pro وUltra بس، والمجاني على المشاريع المجانية.">
+              <Select label="مين يستخدمه" value={form.audience} onChange={(v) => setForm({ ...form, audience: v as Audience })} options={AUDIENCES} />
+            </Field>
             <Field label="الأولوية" hint="الأقل الأول لما مشروعين يبقى فيهم نفس الأماكن الفاضية.">
               <NumberInput label="الأولوية" value={form.priority} onChange={(v) => setForm({ ...form, priority: v })} />
             </Field>
@@ -238,7 +298,7 @@ export function VoiceProjects() {
         busy={remove.isPending}
         onConfirm={() => removing && remove.mutate({ id: removing.id })}
       >
-        المفتاح بيتمسح من السيرفر. المكالمات اللي شغالة عليه دلوقتي بتكمّل، والجديدة بتروح للمشاريع التانية.
+        المفتاح بيتمسح من السيرفر. لو عليه مكالمات شغالة، وقّفه الأول من «عدّل»: المكالمات بتكمّل، والجديدة بتروح للمشاريع التانية.
       </Confirm>
     </div>
   );

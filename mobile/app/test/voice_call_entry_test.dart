@@ -289,6 +289,137 @@ void main() {
     },
   );
 
+  /// Lets the taps, the sheets and the server's answers through without waiting for the call's own animations.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  int started(_Entry entry) =>
+      entry.api.calls.where((c) => c.path == 'voice.startCall').length;
+
+  testWidgets(
+    'a trial call says what Google may do, asks once, and then starts and is marked',
+    (tester) async {
+      final entry = _Entry(permission: MicrophonePermission.granted);
+      var agreed = false;
+      entry.api
+        ..answer(
+          'voice.startCall',
+          (_) => agreed
+              ? {..._started(), 'trial': true}
+              : {'kind': 'blocked', 'reason': 'trial_consent', 'message': 'x'},
+        )
+        ..answer('voice.answerTrial', (input) {
+          agreed = (input! as Map)['agreed'] == true;
+          return {'agreed': agreed};
+        });
+      await entry.openAiCenter(tester);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      expect(find.text('المكالمات لسه في مرحلة تجريبية'), findsOneWidget);
+      expect(find.textContaining('Google تقدر تستخدم'), findsOneWidget);
+      // "Not now" is a no: nothing is recorded and nothing starts.
+      await tester.tap(find.text('مش دلوقتي'));
+      await settle(tester);
+      expect(agreed, isFalse);
+      expect(started(entry), 1);
+      expect(entry.sockets.sockets, isEmpty);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      await tester.tap(find.text('موافق، ابدأ المكالمة'));
+      await settle(tester);
+      expect(agreed, isTrue);
+      expect(started(entry), 3);
+      entry.sockets.last.receive(readyMessage());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('مكالمة تجريبية'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'when every line is busy: the wait, one notification if wanted, or the chat',
+    (tester) async {
+      final entry = _Entry(permission: MicrophonePermission.granted);
+      entry.api
+        ..answer(
+          'voice.startCall',
+          (_) => {
+            'kind': 'blocked',
+            'reason': 'pool_full',
+            'message': 'غالبًا هيفضى خط خلال دقيقة تقريبًا.',
+            'retryAfterSeconds': 60,
+            'canNotify': true,
+          },
+        )
+        ..answer('voice.notifyWhenFree', (_) => {'waiting': true});
+      int asked() =>
+          entry.api.calls.where((c) => c.path == 'voice.notifyWhenFree').length;
+      await entry.openAiCenter(tester);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      expect(find.textContaining('دقيقة تقريبًا'), findsOneWidget);
+      await tester.tap(find.text('كمّل بالكتابة في الشات'));
+      await settle(tester);
+      expect(find.text('كل الخطوط مشغولة'), findsNothing);
+      expect(asked(), 0);
+
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      await tester.tap(find.text('ابعتلي إشعار لما خط يفضى'));
+      await settle(tester);
+      expect(entry.app.push.requests, 1);
+      expect(asked(), 1);
+
+      // A phone that refuses notifications is told so, and the server is not asked for one that cannot arrive.
+      entry.app.push.grantOnRequest = false;
+      await tester.tap(find.byTooltip('مكالمة مباشرة'));
+      await settle(tester);
+      await tester.tap(find.text('ابعتلي إشعار لما خط يفضى'));
+      await settle(tester);
+      expect(asked(), 1);
+      expect(find.textContaining('الإشعارات مقفولة'), findsOneWidget);
+      expect(entry.sockets.sockets, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('who agreed to trial calls can take it back from the calls tab', (
+    tester,
+  ) async {
+    final entry = _Entry();
+    var agreed = true;
+    entry.api
+      ..answer(
+        'voice.eligibility',
+        (_) => {
+          ..._eligibility(),
+          'trial': {'on': true, 'agreed': agreed},
+        },
+      )
+      ..answer('voice.answerTrial', (input) {
+        agreed = (input! as Map)['agreed'] == true;
+        return {'agreed': agreed};
+      });
+    await entry.openAiCenter(tester);
+    await tester.tap(find.text('المكالمات'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('وافقت على المكالمات التجريبية'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('وقّف موافقتي على المكالمات التجريبية'));
+    await tester.pumpAndSettle();
+    expect(agreed, isFalse);
+    expect(find.text('وقّف موافقتي على المكالمات التجريبية'), findsNothing);
+    expect(find.textContaining('مش بيتحفظوا'), findsOneWidget);
+  });
+
   testWidgets('signing out ends a call that is on', (tester) async {
     final entry = _Entry(permission: MicrophonePermission.granted);
     entry.api.answer('voice.startCall', (_) => _started());

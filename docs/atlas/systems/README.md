@@ -89,6 +89,7 @@ flowchart LR
   sys_voice_calls --> sys_expense_capture
   sys_voice_calls --> sys_insights
   sys_voice_calls --> sys_money
+  sys_voice_calls --> sys_notifications
 ```
 
 ## The systems

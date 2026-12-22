@@ -3068,7 +3068,7 @@ model {
       }
     }
     voice = router 'voice' {
-      description 'api/voice-router.ts — 15 procedures.'
+      description 'api/voice-router.ts — 17 procedures.'
       metadata {
         file 'api/voice-router.ts'
       }
@@ -3192,6 +3192,16 @@ model {
           procedureKind 'query'
         }
       }
+      answerTrial = procedure 'voice.answerTrial' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
       eligibility = procedure 'voice.eligibility' {
         #query #authed #uncalled
         technology 'authedProcedure'
@@ -3210,6 +3220,16 @@ model {
           file 'api/voice-router.ts'
           builder 'authedProcedure'
           procedureKind 'query'
+        }
+      }
+      notifyWhenFree = procedure 'voice.notifyWhenFree' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/voice-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
         }
       }
       startCall = procedure 'voice.startCall' {
@@ -3796,6 +3816,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '*/10 * * * *'
+        file 'api/boot.ts'
+      }
+    }
+    voice-line-watch = job 'voice-line-watch' {
+      technology 'cron * * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '* * * * *'
         file 'api/boot.ts'
       }
     }

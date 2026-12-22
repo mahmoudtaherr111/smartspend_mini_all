@@ -470,6 +470,13 @@
       "when": 1797755195075,
       "tag": "0066_voice_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "5",
+      "when": 1797900488226,
+      "tag": "0067_voice_lines",
+      "breakpoints": true
     }
   ]
 }

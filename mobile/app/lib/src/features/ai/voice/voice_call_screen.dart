@@ -405,6 +405,13 @@ class _LiveView extends ConsumerWidget {
             ),
           ),
         ),
+        if (call.trial)
+          Text(
+            l10n.callTrialLabel,
+            style: textTheme.labelMedium?.copyWith(
+              color: colors.mutedForeground,
+            ),
+          ),
         if (call.notice != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(

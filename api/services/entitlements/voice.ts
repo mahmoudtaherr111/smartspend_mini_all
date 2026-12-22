@@ -136,7 +136,10 @@ export function resolveVoiceEntitlements(
   usage: VoiceUsage,
   month: string,
   override: VoiceOverride | null = null,
+  // Calls on free Google projects cost nothing: minutes limit them, not the dollar caps (decision 0087).
+  options: { costCaps?: boolean } = {},
 ): VoiceEntitlements {
+  const costCaps = options.costCaps !== false;
   const merged = { ...settingDefaults(), ...settings };
   const p = plan(user.plan);
   const enabled = override?.enabled ?? voiceEnabledSetting(merged[`voice_call_enabled_${p}`]);
@@ -159,15 +162,15 @@ export function resolveVoiceEntitlements(
     dailyCostCapUsd > 0 ? dailyCostCapUsd - usage.spentTodayUsd : null,
     monthlyCostCapUsd > 0 ? monthlyCostCapUsd - usage.spentMonthUsd : null,
   ].filter((value): value is number => value !== null);
-  const costBudgetUsd = budgets.length ? Math.max(0, Math.min(...budgets)) : null;
+  const costBudgetUsd = costCaps && budgets.length ? Math.max(0, Math.min(...budgets)) : null;
 
   let blockedReason: VoiceBlockedReason | null = null;
   if (!enabled) blockedReason = "disabled";
   else if (killSwitch) blockedReason = "kill_switch";
   else if (remaining <= 0 || maxCallSeconds <= 0) blockedReason = "month_used";
   else if (callsPerDay > 0 && usage.callsToday >= callsPerDay) blockedReason = "daily_calls";
-  else if (dailyCostCapUsd > 0 && usage.spentTodayUsd >= dailyCostCapUsd) blockedReason = "daily_cost_cap";
-  else if (monthlyCostCapUsd > 0 && usage.spentMonthUsd >= monthlyCostCapUsd) blockedReason = "monthly_cost_cap";
+  else if (costCaps && dailyCostCapUsd > 0 && usage.spentTodayUsd >= dailyCostCapUsd) blockedReason = "daily_cost_cap";
+  else if (costCaps && monthlyCostCapUsd > 0 && usage.spentMonthUsd >= monthlyCostCapUsd) blockedReason = "monthly_cost_cap";
   else if (monthlyTokenCap > 0 && usage.tokensThisMonth >= monthlyTokenCap) blockedReason = "monthly_tokens";
 
   return {
@@ -280,12 +283,16 @@ export async function loadVoiceOverride(user: Pick<VoiceEntitlementUser, "id" | 
   };
 }
 
-export async function getVoiceEntitlements(user: VoiceEntitlementUser, now = new Date()): Promise<VoiceEntitlements> {
+export async function getVoiceEntitlements(
+  user: VoiceEntitlementUser,
+  now = new Date(),
+  options: { costCaps?: boolean } = {},
+): Promise<VoiceEntitlements> {
   const month = voiceMonth(now);
   const [settings, usage, override] = await Promise.all([
     getSystemSettings(),
     loadVoiceUsage(user, month, now),
     loadVoiceOverride(user),
   ]);
-  return resolveVoiceEntitlements(user, settings, usage, month, override);
+  return resolveVoiceEntitlements(user, settings, usage, month, override, options);
 }
