@@ -110,7 +110,6 @@ final class VoiceCallState {
     this.ending,
     this.minimized = false,
     this.bluetoothNeedsPermission = false,
-    this.trial = false,
   });
 
   final VoiceCallStatus status;
@@ -146,9 +145,6 @@ final class VoiceCallState {
 
   /// Set when a live call ended.
   final CallEnding? ending;
-
-  /// A trial call (decision 0087): the screen says so for as long as it lasts.
-  final bool trial;
 
   /// The person went back in the app: the call goes on behind a bar.
   final bool minimized;
@@ -211,7 +207,6 @@ final class VoiceCallState {
       failure: failure ?? this.failure,
       ending: ending ?? this.ending,
       minimized: minimized ?? this.minimized,
-      trial: trial,
     );
   }
 }

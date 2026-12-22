@@ -5807,7 +5807,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiYourPrivacyNeitherTheAudio.
   ///
   /// In ar, this message translates to:
-  /// **'خصوصيتك: الصوت ونص المكالمة مش بيتحفظوا.'**
+  /// **'خصوصيتك: إحنا مش بنحفظ صوتك ولا نص المكالمة.'**
   String get aiYourPrivacyNeitherTheAudio;
 
   /// No description provided for @aiCallEnded.
@@ -11965,66 +11965,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'هنفتح الميكروفون طول المكالمة علشان نسمعك ونرد عليك بالصوت. الصوت بيتعالج وقت المكالمة بس، وإحنا مش بنحفظه.'**
   String get callIntroBody;
-
-  /// No description provided for @callTrialLabel.
-  ///
-  /// In ar, this message translates to:
-  /// **'مكالمة تجريبية'**
-  String get callTrialLabel;
-
-  /// No description provided for @callTrialTitle.
-  ///
-  /// In ar, this message translates to:
-  /// **'المكالمات لسه في مرحلة تجريبية'**
-  String get callTrialTitle;
-
-  /// No description provided for @callTrialBody.
-  ///
-  /// In ar, this message translates to:
-  /// **'المكالمة دلوقتي شغالة على خدمة Google المجانية. يعني Google تقدر تستخدم اللي بيتقال في المكالمة، والأرقام اللي المساعد بيقراها من حسابك، علشان تطوّر خدماتها، وممكن حد من فريقها يراجعه.'**
-  String get callTrialBody;
-
-  /// No description provided for @callTrialAdvice.
-  ///
-  /// In ar, this message translates to:
-  /// **'بلاش تقول رقم كارت أو باسورد أو رقم قومي. وتقدر توقف موافقتك في أي وقت من صفحة «المكالمات».'**
-  String get callTrialAdvice;
-
-  /// No description provided for @callTrialAgree.
-  ///
-  /// In ar, this message translates to:
-  /// **'موافق، ابدأ المكالمة'**
-  String get callTrialAgree;
-
-  /// No description provided for @callTrialDecline.
-  ///
-  /// In ar, this message translates to:
-  /// **'مش دلوقتي'**
-  String get callTrialDecline;
-
-  /// No description provided for @callTrialNote.
-  ///
-  /// In ar, this message translates to:
-  /// **'وافقت على المكالمات التجريبية: إحنا مش بنحفظ صوتك ولا نص المكالمة، بس Google تقدر تستخدم اللي بيتقال فيها علشان تطوّر خدماتها.'**
-  String get callTrialNote;
-
-  /// No description provided for @callTrialStop.
-  ///
-  /// In ar, this message translates to:
-  /// **'وقّف موافقتي على المكالمات التجريبية'**
-  String get callTrialStop;
-
-  /// No description provided for @callTrialStopped.
-  ///
-  /// In ar, this message translates to:
-  /// **'موافقتك وقفت. هنسألك تاني قبل أي مكالمة تجريبية.'**
-  String get callTrialStopped;
-
-  /// No description provided for @callTrialStopFailed.
-  ///
-  /// In ar, this message translates to:
-  /// **'ماقدرناش نوقف موافقتك. اتأكد من النت وجرّب تاني.'**
-  String get callTrialStopFailed;
 
   /// No description provided for @callBusyTitle.
   ///

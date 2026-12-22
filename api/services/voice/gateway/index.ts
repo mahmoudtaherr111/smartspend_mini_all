@@ -29,7 +29,6 @@ import {
   releaseProjectSeat,
 } from "./projects";
 import { countLine } from "./line-stats";
-import { hasTrialConsent } from "../trial-consent";
 import { createVoiceSocketHandler } from "./socket";
 import { deleteCallState, loadCallState, readCallState, saveCallState, saveTranscript, takeTicket } from "./store";
 import type { TicketPayload } from "./start-call";
@@ -89,7 +88,7 @@ export function createVoiceGateway(
           );
           if (entitlement.killSwitch) return "stopped";
           if (!entitlement.enabled) return "not_allowed";
-          const access = { plan: entitlement.plan, trialConsent: () => hasTrialConsent(currentUser) };
+          const access = { plan: entitlement.plan };
           return (await admitToProject(callSeat(model), { live: !joining, access })).ok;
         },
         release: (model, keepUser) => releaseProjectSeat(callSeat(model), { keepUser }),

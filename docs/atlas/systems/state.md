@@ -4,7 +4,7 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 98 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 99 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
@@ -12,7 +12,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-19 3a76f591 | 2026-12-19 3a76f591 | **none** | — | — | 3 | — |
 | [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-19 9445b78c | 2026-12-19 9445b78c | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-22 5d982f18 | 2026-12-22 5d982f18 | 13 | — | — | 7 | 1 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-22 e993dd96 | 2026-12-22 e993dd96 | 13 | — | — | 8 | 1 |
 | [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-20 fcfab053 | 2026-12-20 d8a0641f | 10 | — | — | 2 | 1 |
 | [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-19 c2cfcbb4 | 2026-12-17 88bedeef | 9 | — | 2 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-19 c2cfcbb4 | 2026-12-19 9445b78c | 11 | — | 1 | 10 | 1 |
@@ -21,7 +21,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 | [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 4 | — | — | 8 | 1 |
 | [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-19 c2cfcbb4 | 2026-12-19 c2cfcbb4 | 7 | — | — | 5 | — |
 | [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-17 fed8e84c | 2026-12-17 fed8e84c | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-22 6a2b814d | 2026-12-22 6a2b814d | 5 | — | — | 1 | 7 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-22 e993dd96 | 2026-12-22 e993dd96 | 5 | — | — | 1 | 7 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (98 issue(s))
+## What is waiting (99 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -51,7 +51,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (67)
+### Gaps (68)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -78,6 +78,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A spoken minute on plain `v3` costs about 6 to 7.4 US cents at the evaluation's pace (~1.47 cents a user turn after the fixed-text trim, decision 0076), above the owner's target of 3. Both cheaper context modes — session renewal (2/5 long calls passed) and a smaller sliding window (2/10 long calls passed, 0/6 after the trim, against 8/10 for plain `v3`) — lost accuracy and were removed on 2026-12-15 by the owner's decision; accuracy comes first, and cost is controlled through per-plan minute and cost caps (`api/services/voice/gateway/context-window.ts`).
 - The cap over all projects and the seats kept for paid plans are read before the seat is taken, so a burst can pass them by a call or two; each project's own cap is atomic (`admitToProject` in `api/services/voice/gateway/projects.ts`).
 - The project pool carries the voice only. Recording, the analyst, the market lookup and the summary use the text routes, where a free project allowed 20 `gemini-3.8-flash` requests a day (Ultra's default model, and the analyst's) and 15 `gemini-3.1-flash-lite` a minute (the default of Free and Pro), measured 2026-12-22: past them recording fails (`api/services/recording/read-sentence.ts`, decision 0087).
+- The app's terms (`mobile/app/lib/src/l10n/app_ar.arb`, `termsSection*`) do not say that Google may use what is said on a free project, and sign-up does not ask for agreement to them (decision 0087).
 
 **AI Center** — [docs/systems/ai-center.md](../../systems/ai-center.md)
 - A breakdown, lookup or category total over a period with more than 10,000 entries reads only the newest 10,000 (`ROW_LIMIT` in `api/services/finance-semantic-layer/resolvers.ts`). Breakdowns and category totals mark it (`partial`, a `partial_read` fact for the chat), and the call and the chat say so; lookups and the other readers of those rows do not. Only the period's totals are exact at any size.

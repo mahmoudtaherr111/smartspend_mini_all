@@ -1585,7 +1585,6 @@ model {
   smartspend.api.trpc.voice.adminTotals -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminUserLimits -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.adminVoices -[uses]-> smartspend.api.modules.voice
-  smartspend.api.trpc.voice.answerTrial -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.eligibility -[uses]-> smartspend.api.modules.voice
   smartspend.api.trpc.voice.eligibility -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.voice.listCalls -[reads]-> smartspend.mysql.voice_calls

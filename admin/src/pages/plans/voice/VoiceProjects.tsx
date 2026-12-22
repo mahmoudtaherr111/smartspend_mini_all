@@ -38,7 +38,6 @@ const REFUSALS: Record<string, string> = {
   provider_quota: "حصة جوجل خلصت",
   unavailable: "مفيش مشروع شغال",
   user_busy: "عنده مكالمة تانية",
-  trial_consent: "لسه ما وافقش على التجريبي",
   month_used: "دقايق الشهر خلصت",
   daily_calls: "مكالمات اليوم خلصت",
   daily_cost_cap: "حد التكلفة اليومي",

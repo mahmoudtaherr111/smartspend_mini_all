@@ -105,17 +105,14 @@ function PersonaSettings({ formData, updateField }: Props) {
   );
 }
 
-/** Calls on free Google projects (decision 0087): the agreement, the dollar caps and the seats kept for paid plans. */
-function TrialCalls({ formData, updateField }: Props) {
+/** Calls on free Google projects (decision 0087): the dollar caps and the seats kept for paid plans. */
+function FreeProjectCalls({ formData, updateField }: Props) {
   const value = (key: string) => formData[key] ?? "";
   return (
     <Panel title="المكالمات على المشاريع المجانية" note="بتسري على المشاريع اللي نوعها «مجاني» في «مشاريع جوجل» بس، مش على مفتاح «إعداد الذكاء» ولا المشاريع المدفوعة.">
-      <div className="grid gap-4 md:grid-cols-3">
-        <Field label="موافقة المستخدم" hint="شروط جوجل المجانية بتسمح لها تستخدم كلام المكالمة. نسخ الموبايل القديمة مفيهاش شاشة الموافقة، فاللي عليها بيتقال له يحدّث.">
-          <Select label="موافقة المستخدم" value={value("voice_trial_consent_required") === "false" ? "false" : "true"} onChange={(v) => updateField("voice_trial_consent_required", v)} options={[["true", "لازم يوافق مرة الأول"], ["false", "من غير سؤال"]]} />
-        </Field>
+      <div className="grid gap-4 md:grid-cols-2">
         <Field label="حدود التكلفة بالدولار" hint="المشروع المجاني مش بيكلف، فالدقايق وعدد المكالمات هم الحد. التكلفة بالسعر المدفوع بتفضل متسجلة.">
-          <Select label="حدود التكلفة" value={value("voice_trial_cost_caps") === "true" ? "true" : "false"} onChange={(v) => updateField("voice_trial_cost_caps", v)} options={[["false", "مش بتتطبق (الدقايق بس)"], ["true", "بتتطبق زي المدفوع"]]} />
+          <Select label="حدود التكلفة" value={value("voice_free_project_cost_caps") === "true" ? "true" : "false"} onChange={(v) => updateField("voice_free_project_cost_caps", v)} options={[["false", "مش بتتطبق (الدقايق بس)"], ["true", "بتتطبق زي المدفوع"]]} />
         </Field>
         <Field label="أماكن محجوزة لـ Pro وUltra" hint="المجاني مش بياخد آخر أماكن فاضية بالعدد ده. 0 = من غير حجز.">
           <NumberInput label="أماكن محجوزة" value={value("voice_reserved_paid_seats")} onChange={(v) => updateField("voice_reserved_paid_seats", v)} unit="مكان" />
@@ -205,7 +202,7 @@ export function VoiceSettings({ formData, updateField }: Props) {
       </Panel>
 
       <Capacity formData={formData} updateField={updateField} />
-      <TrialCalls formData={formData} updateField={updateField} />
+      <FreeProjectCalls formData={formData} updateField={updateField} />
 
       <MemorySettings formData={formData} updateField={updateField} />
     </div>

@@ -67,7 +67,7 @@ const project = (id: string, extra: Partial<VoiceProject> = {}): VoiceProject =>
   label: id,
   keys: [`key-${id}`],
   tier: "free",
-  trial: true,
+  free: true,
   audience: "all",
   open: true,
   maxCalls: 5,
@@ -235,57 +235,26 @@ describe("admission across projects", () => {
 });
 
 describe("who may use which project (decision 0087)", () => {
-  const access = (plan: string, agreed: boolean, extra: Partial<ProjectAccess> = {}): ProjectAccess => ({
-    plan,
-    trialConsent: async () => agreed,
-    ...extra,
-  });
-
-  it("asks for agreement before a free project, never before a paid one", async () => {
-    rows = [row(1)];
-    expect(await admitToProject(seat("vc_1"), { access: access("free", false) })).toMatchObject({ ok: false, reason: "trial_consent" });
-    expect((await admitToProject(seat("vc_1"), { access: access("free", true) })).ok).toBe(true);
-    rows = [row(1), row(2, { tier: "paid", priority: 99 })];
-    invalidateVoiceProjects();
-    const paid = await admitToProject(seat("vc_2"), { access: access("free", false) });
-    expect(paid.ok && paid.project.id).toBe("p2");
-  });
-
-  it("does not ask on the settings keys, nor when the admin turned the question off", async () => {
-    const asked = vi.fn(async () => false);
-    expect((await admitToProject(seat("vc_1"), { access: { plan: "free", trialConsent: asked } })).ok).toBe(true);
-    rows = [row(1)];
-    invalidateVoiceProjects();
-    settings.voice_trial_consent_required = "false";
-    expect((await admitToProject(seat("vc_2"), { access: { plan: "free", trialConsent: asked } })).ok).toBe(true);
-    expect(asked).not.toHaveBeenCalled();
-  });
-
-  it("never moves a live call to a free project its user did not agree to", async () => {
-    rows = [row(1, { tier: "paid" }), row(2)];
-    await admitToProject(seat("vc_1"), { access: access("pro", false) });
-    await projectRefused(seat("vc_1"), "quota");
-    expect(await admitToProject(seat("vc_1"), { live: false, access: access("pro", false) })).toMatchObject({ ok: false, reason: "trial_consent" });
-  });
+  const access = (plan: string, extra: Partial<ProjectAccess> = {}): ProjectAccess => ({ plan, ...extra });
 
   it("keeps a project to the plans the admin chose", async () => {
     rows = [row(1, { audience: "paid_plans", priority: 1 }), row(2, { audience: "free_plan", priority: 2 })];
-    const free = await admitToProject(seat("vc_1"), { access: access("free", true) });
-    const pro = await admitToProject(seat("vc_2"), { access: access("pro", true) });
+    const free = await admitToProject(seat("vc_1"), { access: access("free") });
+    const pro = await admitToProject(seat("vc_2"), { access: access("pro") });
     expect([free.ok && free.project.id, pro.ok && pro.project.id]).toEqual(["p2", "p1"]);
   });
 
   it("holds the reserved seats for paid plans", async () => {
     rows = [row(1, { maxCalls: 2 })];
     settings.voice_reserved_paid_seats = "1";
-    expect((await admitToProject(seat("vc_1"), { access: access("free", true) })).ok).toBe(true);
-    expect(await admitToProject(seat("vc_2"), { access: access("free", true) })).toMatchObject({ ok: false, reason: "pool_full" });
-    expect((await admitToProject(seat("vc_3"), { access: access("pro", true) })).ok).toBe(true);
+    expect((await admitToProject(seat("vc_1"), { access: access("free") })).ok).toBe(true);
+    expect(await admitToProject(seat("vc_2"), { access: access("free") })).toMatchObject({ ok: false, reason: "pool_full" });
+    expect((await admitToProject(seat("vc_3"), { access: access("pro") })).ok).toBe(true);
   });
 
   it("sends a user past their dollar cap to free projects only", async () => {
     rows = [row(1, { tier: "paid", priority: 1 }), row(2, { priority: 2 })];
-    const admitted = await admitToProject(seat("vc_1"), { access: access("pro", true, { trialOnly: true }) });
+    const admitted = await admitToProject(seat("vc_1"), { access: access("pro", { freeOnly: true }) });
     expect(admitted.ok && admitted.project.id).toBe("p2");
   });
 

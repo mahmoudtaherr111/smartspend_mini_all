@@ -365,7 +365,6 @@ final class TaxonomyProcedures {
 final class VoiceProcedures {
   const VoiceProcedures._();
 
-  ApiMutation get answerTrial => const ApiMutation('voice.answerTrial', builder: 'authedProcedure', hasInput: true);
   ApiQuery get eligibility => const ApiQuery('voice.eligibility', builder: 'authedProcedure');
   ApiQuery get listCalls => const ApiQuery('voice.listCalls', builder: 'authedProcedure');
   ApiMutation get notifyWhenFree => const ApiMutation('voice.notifyWhenFree', builder: 'authedProcedure', hasInput: true);

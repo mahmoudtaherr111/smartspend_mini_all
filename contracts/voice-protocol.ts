@@ -11,8 +11,6 @@ export const VOICE_PROTOCOL_VERSION = 2;
 export const VOICE_INPUT_SAMPLE_RATE = 16_000;
 export const VOICE_OUTPUT_SAMPLE_RATE = 24_000;
 export const VOICE_SOCKET_PATH = "/api/voice/v2";
-/** The version of the trial-call text the user agrees to (decision 0087); a higher one asks everyone again. */
-export const VOICE_TRIAL_CONSENT_VERSION = 1;
 /** How long the server keeps a dropped call waiting for the app to come back. */
 export const VOICE_RESUME_GRACE_MS = 45_000;
 /** Longest typed message accepted in a call. */

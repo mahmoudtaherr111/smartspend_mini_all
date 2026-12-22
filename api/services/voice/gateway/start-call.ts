@@ -20,7 +20,6 @@ import { voiceGender } from "../brain/voices";
 import { pickPersona, savedPersona } from "../../personas/choice";
 import { personaForVoiceGender, type PersonaId } from "../../personas";
 import { getSystemSettings } from "../../../lib/settings-cache";
-import { hasTrialConsent } from "../trial-consent";
 import { admitToProject, loadVoiceProjects, releaseProjectSeat } from "./projects";
 import { countLine } from "./line-stats";
 import { expectedWaitSeconds, leaveWaitList } from "./line-watch";
@@ -67,8 +66,6 @@ export type StartCallResult =
       remainingSeconds: number;
       voice: string;
       persona: PersonaId;
-      /** The call runs on a free Google project; the app marks it as a trial. */
-      trial: boolean;
     };
 
 const BLOCKED_MESSAGES: Record<string, string> = {
@@ -82,20 +79,18 @@ const BLOCKED_MESSAGES: Record<string, string> = {
   rate_limited: "بدأت مكالمات كتير ورا بعض. استنى دقيقة وجرب تاني.",
   unavailable: "المكالمة مش متاحة دلوقتي. جرب بعد شوية.",
   user_busy: "عندك مكالمة مفتوحة بالفعل على جهاز تاني. اقفلها الأول، أو استنى دقيقة لو كانت قفلت لوحدها.",
-  trial_consent:
-    "المكالمات دلوقتي في مرحلة تجريبية ومحتاجة موافقتك الأول. حدّث التطبيق علشان توافق وتبدأ، أو كمل بالكتابة في الشات.",
 };
 
 /** The user's limits for a call; while a free project may take it, the dollar caps do not stop it (decision 0087). */
-export async function callEntitlements(user: VoiceEntitlementUser): Promise<{ entitlements: VoiceEntitlements; trialOnly: boolean }> {
+export async function callEntitlements(user: VoiceEntitlementUser): Promise<{ entitlements: VoiceEntitlements; freeOnly: boolean }> {
   const entitlements = await getVoiceEntitlements(user);
   const capped = entitlements.blockedReason === "daily_cost_cap" || entitlements.blockedReason === "monthly_cost_cap";
-  if (!capped || !(await trialSkipsCostCaps())) return { entitlements, trialOnly: false };
-  if (!(await loadVoiceProjects()).some((project) => project.trial)) return { entitlements, trialOnly: false };
-  return { entitlements: await getVoiceEntitlements(user, new Date(), { costCaps: false }), trialOnly: true };
+  if (!capped || !(await freeSkipsCostCaps())) return { entitlements, freeOnly: false };
+  if (!(await loadVoiceProjects()).some((project) => project.free)) return { entitlements, freeOnly: false };
+  return { entitlements: await getVoiceEntitlements(user, new Date(), { costCaps: false }), freeOnly: true };
 }
 
-const trialSkipsCostCaps = async () => (await getSystemSettings()).voice_trial_cost_caps !== "true";
+const freeSkipsCostCaps = async () => (await getSystemSettings()).voice_free_project_cost_caps !== "true";
 
 /** "دقيقة تقريبًا": the wait in words, rounded up, for a line that is busy. */
 export function waitWords(seconds: number): string {
@@ -119,7 +114,7 @@ async function tryStartCall(
   user: VoiceEntitlementUser,
   input: { persona?: PersonaId; voice?: string; client: VoiceClientPlatform },
 ): Promise<StartCallResult> {
-  const { entitlements, trialOnly } = await callEntitlements(user);
+  const { entitlements, freeOnly } = await callEntitlements(user);
   const reason = entitlements.blockedReason;
   if (reason) return { kind: "blocked", reason, message: BLOCKED_MESSAGES[reason] };
 
@@ -140,7 +135,7 @@ async function tryStartCall(
   // said now, not after the app has connected. The call keeps its project, renews the seat while it lives and gives
   // it back when it ends.
   const seat = { model, callId, user: { id: user.id, type: user.type } };
-  const access = { plan: entitlements.plan, trialConsent: () => hasTrialConsent(user), trialOnly };
+  const access = { plan: entitlements.plan, freeOnly };
   let admitted = await admitToProject(seat, { access });
 
   // The user's other call dropped (reconnecting) or never connected (starting): it is ended here and its server told
@@ -181,7 +176,7 @@ async function tryStartCall(
     };
   }
   const { project } = admitted;
-  const costBudgetUsd = project.trial && (await trialSkipsCostCaps()) ? null : entitlements.costBudgetUsd;
+  const costBudgetUsd = project.free && (await freeSkipsCostCaps()) ? null : entitlements.costBudgetUsd;
 
   try {
     await db.insert(voiceCalls).values({
@@ -237,7 +232,6 @@ async function tryStartCall(
   countLine("started", project.id);
   return {
     kind: "ok",
-    trial: project.trial,
     callId,
     ticket,
     maxSeconds: entitlements.allowedCallSeconds,

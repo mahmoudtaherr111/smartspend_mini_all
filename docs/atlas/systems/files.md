@@ -385,7 +385,6 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/gateway/store.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/post-call.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/text-model.ts` | [voice-calls](voice-calls.md) |
-| `api/services/voice/trial-consent.ts` | [voice-calls](voice-calls.md) |
 | `api/services/wallet-balance-now.ts` | [money](money.md) |
 | `api/services/wallet-balance-policy.ts` | [money](money.md) |
 | `api/session-router.ts` | [accounts](accounts.md) |

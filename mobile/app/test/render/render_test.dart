@@ -388,7 +388,6 @@ final _screens = <(String, bool, PrepareApi?, Reach)>[
   ('ai-compare', true, answerSampleMoney, _aiTab(2)),
   ('ai-yearly', true, answerSampleMoney, _aiTab(3)),
   ('assistant-picker', true, answerSampleMoney, _openAssistantPicker),
-  ('voice-trial', true, answerSampleMoney, _openTrial),
   ('voice-busy', true, answerSampleMoney, _openBusy),
   ('voice-call', true, answerSampleMoney, _openCall()),
   ('voice-call-draft', true, answerSampleMoney, _openCall(draft: true)),
@@ -567,12 +566,6 @@ Future<void> _openAi(WidgetTester tester, AppLanguage language) async {
   await tester.tap(
     find.text(language == AppLanguage.english ? 'AI Center' : 'مركز AI').last,
   );
-  await tester.pumpAndSettle();
-}
-
-/// What a trial call means, before the first one (decision 0087).
-Future<void> _openTrial(WidgetTester tester, AppLanguage language) async {
-  unawaited(showVoiceTrialSheet(tester.element(find.byType(Scaffold).first)));
   await tester.pumpAndSettle();
 }
 

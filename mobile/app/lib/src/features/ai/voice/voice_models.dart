@@ -54,12 +54,10 @@ final class VoiceEligibility {
     this.maxCallSeconds = 0,
     this.voices = const [],
     this.defaultVoice,
-    this.trialAgreed = false,
   });
 
   factory VoiceEligibility.fromJson(Map<String, Object?> json) {
     final voices = json['voices'];
-    final trial = json['trial'];
     return VoiceEligibility(
       available: json['available'] == true,
       enabled: json['enabled'] == true,
@@ -77,7 +75,6 @@ final class VoiceEligibility {
               ),
       ],
       defaultVoice: json['defaultVoice'] as String?,
-      trialAgreed: trial is Map<String, Object?> && trial['agreed'] == true,
     );
   }
 
@@ -90,9 +87,6 @@ final class VoiceEligibility {
   final int maxCallSeconds;
   final List<VoiceChoice> voices;
   final String? defaultVoice;
-
-  /// Calls are in their trial and this person agreed to it (decision 0087); they may take it back.
-  final bool trialAgreed;
 }
 
 /// `voice.startCall`: a ticket, or the server's reason with its Arabic message.
@@ -109,7 +103,6 @@ sealed class VoiceStartResult {
         maxSeconds: (json['maxSeconds'] as num?)?.toInt() ?? 0,
         remainingSeconds: (json['remainingSeconds'] as num?)?.toInt() ?? 0,
         voice: json['voice'] as String?,
-        trial: json['trial'] == true,
       );
     }
     return VoiceStartBlocked(
@@ -127,7 +120,6 @@ final class VoiceStartOk extends VoiceStartResult {
     required this.maxSeconds,
     required this.remainingSeconds,
     this.voice,
-    this.trial = false,
   });
 
   final String callId;
@@ -135,9 +127,6 @@ final class VoiceStartOk extends VoiceStartResult {
   final int maxSeconds;
   final int remainingSeconds;
   final String? voice;
-
-  /// The call is a trial call (decision 0087); its screen says so.
-  final bool trial;
 }
 
 final class VoiceStartBlocked extends VoiceStartResult {
@@ -151,9 +140,6 @@ final class VoiceStartBlocked extends VoiceStartResult {
 
   /// Every line is busy: the server can tell the person once when one is free.
   final bool canNotify;
-
-  /// The person has not agreed to trial calls yet (decision 0087).
-  bool get needsTrialConsent => reason == 'trial_consent';
 
   /// The server's Arabic message, shown as it is.
   final String? message;

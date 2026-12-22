@@ -16,9 +16,8 @@ import 'voice_models.dart';
 /// What happens when the person taps «مكالمة»: back to the call that is already on, or a new one. The order is the
 /// one the design guide asks for: the server's answer first, then the choice of assistant (only the first time, decision
 /// 0085), then one explanation with one button before the system's microphone prompt, then the call. A refused
-/// microphone does not stop the call: it goes on by text. When the server says calls are in their trial, the person
-/// is told what that means and agrees once (decision 0087); when every line is busy, they may ask to be told, or go on
-/// in the chat ([onChat]).
+/// microphone does not stop the call: it goes on by text. When every line is busy, the person may ask to be
+/// told, or go on in the chat ([onChat]).
 Future<void> startVoiceCallFlow(
   BuildContext context,
   WidgetRef ref, {
@@ -61,16 +60,8 @@ Future<void> startVoiceCallFlow(
       permission = await audio.requestMicrophonePermission();
     }
 
-    var result = await api.startVoiceCall(persona: persona);
+    final result = await api.startVoiceCall(persona: persona);
     if (!context.mounted) return;
-    if (result is VoiceStartBlocked && result.needsTrialConsent) {
-      final agreed = await showVoiceTrialSheet(context);
-      if (!agreed || !context.mounted) return;
-      await api.answerVoiceTrial(agreed: true);
-      ref.invalidate(voiceEligibilityProvider);
-      result = await api.startVoiceCall(persona: persona);
-      if (!context.mounted) return;
-    }
     switch (result) {
       case VoiceStartBlocked(canNotify: true, :final message):
         final choice = await showVoiceBusySheet(
@@ -104,7 +95,6 @@ Future<void> startVoiceCallFlow(
             callId: result.callId,
             ticket: result.ticket,
             maxSeconds: result.maxSeconds,
-            trial: result.trial,
             notification: CallNotificationTexts(
               title: l10n.callNotifTitle(name),
               text: l10n.callNotifText,
@@ -122,22 +112,6 @@ Future<void> startVoiceCallFlow(
       showSmartSpendNotice(context, l10n.callFailedCouldNotStart);
     }
   }
-}
-
-/// What a trial call means, in plain words, before the first one: agreeing is a tap on the button, closing is a no.
-Future<bool> showVoiceTrialSheet(BuildContext context) async {
-  final l10n = AppLocalizations.of(context);
-  final agreed = await _showCallSheet<bool>(
-    context,
-    icon: Icons.science_outlined,
-    title: l10n.callTrialTitle,
-    paragraphs: [l10n.callTrialBody, l10n.callTrialAdvice],
-    actions: [
-      (l10n.callTrialAgree, ButtonVariant.primary, true),
-      (l10n.callTrialDecline, ButtonVariant.quiet, false),
-    ],
-  );
-  return agreed ?? false;
 }
 
 enum VoiceBusyChoice { notify, chat }

@@ -11,10 +11,9 @@ import { voiceCalls, voiceProjects, voiceUserOverrides } from "../db/schema";
 import { mapModelName } from "./lib/model-mapper";
 import { openProviderKey, sealProviderKey } from "./lib/provider-key-crypto";
 import { getSystemSettings } from "./lib/settings-cache";
-import { invalidateVoiceProjects, loadVoiceProjects, markProjectKey, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
+import { invalidateVoiceProjects, markProjectKey, projectStatuses, testLiveKey } from "./services/voice/gateway/projects";
 import { lineStatsSince, suggestedCalls, summarizeLines } from "./services/voice/gateway/line-stats";
 import { joinWaitList, leaveWaitList } from "./services/voice/gateway/line-watch";
-import { hasTrialConsent, saveTrialConsent } from "./services/voice/trial-consent";
 import { adminProcedure, authedProcedure, router } from "./middleware";
 import { db } from "./queries/connection";
 import { logAdminAction } from "./lib/admin-audit";
@@ -43,7 +42,6 @@ function costBreakdown(row: { costUsd: string | null; tokens: unknown; metrics: 
 
 export const voiceRouter = router({
   eligibility: authedProcedure.query(async ({ ctx }) => {
-    const trialOn = (await loadVoiceProjects()).some((project) => project.trial);
     const { entitlements } = await callEntitlements({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role });
     return {
       // The ways into the call show unless the plan has no calls or the admin stopped them for everyone.
@@ -52,8 +50,6 @@ export const voiceRouter = router({
       blockedReason: entitlements.blockedReason,
       minutesLeft: Math.floor(entitlements.remainingSecondsThisMonth / 60),
       maxCallSeconds: entitlements.allowedCallSeconds,
-      // Calls may run on free Google projects now, and whether this user agreed to it (decision 0087).
-      trial: { on: trialOn, agreed: trialOn && (await hasTrialConsent({ id: ctx.user.id, type: ctx.user.type })) },
       callsLeftToday: entitlements.callsPerDay > 0 ? Math.max(0, entitlements.callsPerDay - entitlements.callsToday) : null,
       // The assistants on (decision 0085); the app starts the call with the user's choice.
       personas: entitlements.personas.enabled.map((id) => PERSONAS[id]),
@@ -71,15 +67,6 @@ export const voiceRouter = router({
     }))
     .mutation(({ ctx, input }) =>
       startVoiceCall({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role }, input)),
-
-  /**
-   * The user's answer to calls on free Google projects (decision 0087): agreeing lets `startCall` use them; taking it
-   * back stops that from the next call.
-   */
-  answerTrial: authedProcedure.input(z.object({ agreed: z.boolean() })).mutation(async ({ ctx, input }) => {
-    await saveTrialConsent({ id: ctx.user.id, type: ctx.user.type }, input.agreed);
-    return { agreed: input.agreed };
-  }),
 
   /** Every line was busy: tell this user once when one is free, within two hours; `false` takes the wish back. */
   notifyWhenFree: authedProcedure.input(z.object({ wanted: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {

@@ -309,14 +309,6 @@ final class AiApi {
     return const VoiceStartBlocked(reason: 'unavailable', message: null);
   }
 
-  /// The person's answer to trial calls (`voice.answerTrial`, decision 0087); false takes the agreement back.
-  Future<void> answerVoiceTrial({required bool agreed}) async {
-    await _client.mutate(
-      Procedures.voice.answerTrial,
-      input: {'agreed': agreed},
-    );
-  }
-
   /// Every line was busy: asks for one notification when a line is free (`voice.notifyWhenFree`).
   Future<void> notifyWhenLineFree() async {
     await _client.mutate(

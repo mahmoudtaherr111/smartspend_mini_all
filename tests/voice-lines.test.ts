@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { userProfiles, voiceLineStats, voiceLineWaiters, voiceProjects } from "../db/schema";
+import { voiceLineStats, voiceLineWaiters, voiceProjects } from "../db/schema";
 import { db } from "../api/queries/connection";
 
 const { sendPushToUser } = vi.hoisted(() => ({ sendPushToUser: vi.fn<(id: number, type: string, item: object) => Promise<object>>(async () => ({})) }));
@@ -9,11 +8,9 @@ vi.mock("../api/notification-engine", () => ({
   getUserNotificationPrefs: vi.fn(async () => ({ lang: "ar", alertsEnabled: true })),
 }));
 
-import { hasTrialConsent, saveTrialConsent } from "../api/services/voice/trial-consent";
 import { peakLine, lineStatsSince } from "../api/services/voice/gateway/line-stats";
 import { alertAdmins, joinWaitList, leaveWaitList, tellWaiters, WAIT_LIST_MS, waitFrom } from "../api/services/voice/gateway/line-watch";
 import { markProjectKey } from "../api/services/voice/gateway/projects";
-import { savePersona, savedPersona } from "../api/services/personas/choice";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const suite = describe.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -25,7 +22,6 @@ async function clean() {
   await db.delete(voiceLineWaiters);
   await db.delete(voiceLineStats);
   await db.delete(voiceProjects);
-  await db.delete(userProfiles).where(and(eq(userProfiles.userId, base), eq(userProfiles.userType, TYPE)));
 }
 
 it("estimates a wait from a call's usual length and the calls on, between 30 seconds and 5 minutes", () => {
@@ -38,19 +34,6 @@ suite("the call lines in MySQL", () => {
     await clean();
   });
   afterAll(clean);
-
-  it("keeps the trial agreement beside the other preferences, and takes it back", async () => {
-    expect(await hasTrialConsent(user(0))).toBe(false);
-    await saveTrialConsent(user(0), true);
-    expect(await hasTrialConsent(user(0))).toBe(true);
-    // The same number as a Google account is another person.
-    expect(await hasTrialConsent({ id: base, type: "oauth" })).toBe(false);
-    await savePersona(base, TYPE, "hazem");
-    expect(await hasTrialConsent(user(0))).toBe(true);
-    await saveTrialConsent(user(0), false);
-    expect(await hasTrialConsent(user(0))).toBe(false);
-    expect(await savedPersona(base, TYPE)).toBe("hazem");
-  });
 
   it("tells as many as there are free lines, paid plans first, each once", async () => {
     await joinWaitList({ ...user(1), plan: "free" });

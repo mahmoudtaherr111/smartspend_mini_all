@@ -47,7 +47,6 @@ final class VoiceCallLaunch {
     required this.maxSeconds,
     required this.notification,
     this.startOnSpeaker = true,
-    this.trial = false,
   });
 
   final String callId;
@@ -55,7 +54,6 @@ final class VoiceCallLaunch {
   final int maxSeconds;
   final CallNotificationTexts notification;
   final bool startOnSpeaker;
-  final bool trial;
 }
 
 /// The one call of the app, as a state machine. It is reset for every call and ended when the person signs out.
@@ -116,7 +114,6 @@ class VoiceCallController extends Notifier<VoiceCallState>
       callId: launch.callId,
       maxSeconds: launch.maxSeconds,
       micAvailable: microphoneAllowed,
-      trial: launch.trial,
       notice: microphoneAllowed
           ? null
           : const CallNotice.local(CallLocalNotice.microphoneDenied),

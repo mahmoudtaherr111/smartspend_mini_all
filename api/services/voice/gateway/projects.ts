@@ -48,8 +48,8 @@ export interface VoiceProject {
   /** Keys to try in order; a project row has one, `default` has the admin's first and second. */
   keys: string[];
   tier: "free" | "paid";
-  /** A free row of `voice_projects`: its calls need the user's agreement and are not held to the dollar caps. */
-  trial: boolean;
+  /** A free row of `voice_projects`: it costs nothing, so its calls are not held to the dollar caps. */
+  free: boolean;
   audience: ProjectAudience;
   /** Takes new calls: on, and Google has not refused its key. A call already on it stays either way. */
   open: boolean;
@@ -63,10 +63,8 @@ export type ProjectAudience = "all" | "paid_plans" | "free_plan";
 /** What decides which projects a user's call may use. */
 export interface ProjectAccess {
   plan: string;
-  /** Asked only when a free project could take the call. */
-  trialConsent: () => Promise<boolean>;
   /** Only free projects: the user's dollar cap is used up, and those cost nothing. */
-  trialOnly?: boolean;
+  freeOnly?: boolean;
 }
 
 /** New input tokens a call is expected to send in its first minute (the session's instruction and opening). */
@@ -97,7 +95,7 @@ export function defaultProject(settings: Record<string, string | undefined>): Vo
     keys: [settings.ai_api_key || env.GEMINI_API_KEY || "", settings.ai_api_key_2 || ""].filter(Boolean),
     tier: "free",
     // The admin's own keys, as before projects: which tier they are on is not recorded, so no agreement is asked.
-    trial: false,
+    free: false,
     audience: "all",
     open: true,
     maxCalls: limits.unavailable ? 0 : limits.poolMax,
@@ -133,7 +131,7 @@ async function loadProjects(now = Date.now()): Promise<{ projects: VoiceProject[
         label: row.label,
         keys: [opened.key],
         tier: row.tier === "paid" ? "paid" : "free",
-        trial: row.tier !== "paid",
+        free: row.tier !== "paid",
         audience: row.audience === "paid_plans" || row.audience === "free_plan" ? row.audience : "all",
         open: row.isActive && !row.keyErrorAt,
         maxCalls: Math.max(0, row.maxCalls),
@@ -244,7 +242,7 @@ export interface CallSeat {
 
 export type ProjectAdmission =
   | { ok: true; project: VoiceProject; inUse: number }
-  | { ok: false; reason: AdmissionRefusal | "trial_consent"; inUse: number; retryAfterMs?: number };
+  | { ok: false; reason: AdmissionRefusal; inUse: number; retryAfterMs?: number };
 
 interface Candidate {
   project: VoiceProject;
@@ -267,25 +265,18 @@ export function rankProjects(candidates: Candidate[]): Candidate[] {
 
 const onPaidPlan = (plan: string) => plan === "pro" || plan === "ultra";
 
-/** The projects a user's call may use now, and whether agreeing to the trial would add some. */
-async function allowedProjects(
-  projects: VoiceProject[],
-  settings: Record<string, string | undefined>,
-  access: ProjectAccess | undefined,
-): Promise<{ allowed: VoiceProject[]; needsConsent: boolean }> {
-  if (!access) return { allowed: projects, needsConsent: false };
-  let allowed = projects.filter((p) => p.audience === "all" || (p.audience === "paid_plans") === onPaidPlan(access.plan));
-  if (access.trialOnly) allowed = allowed.filter((p) => p.trial);
-  if (settings.voice_trial_consent_required === "false" || !allowed.some((p) => p.trial)) return { allowed, needsConsent: false };
-  if (await access.trialConsent()) return { allowed, needsConsent: false };
-  return { allowed: allowed.filter((p) => !p.trial), needsConsent: true };
+/** The projects a user's call may use now. */
+function allowedProjects(projects: VoiceProject[], access: ProjectAccess | undefined): VoiceProject[] {
+  if (!access) return projects;
+  return projects.filter(
+    (p) => (p.audience === "all" || (p.audience === "paid_plans") === onPaidPlan(access.plan)) && (p.free || !access.freeOnly),
+  );
 }
 
 /**
  * Takes (or renews) the call's seat. A call already on a project renews its seat there (`live` calls pass a tripped
  * breaker, as before); a new call goes to the best project with room. The admin's `voice_max_concurrent_calls` still
- * caps every project together. `access` keeps the call to the projects its user may use: a refusal of `trial_consent`
- * means a free project could take it once the user agrees.
+ * caps every project together. `access` keeps the call to the projects its user may use.
  */
 export async function admitToProject(
   seat: CallSeat,
@@ -307,12 +298,10 @@ export async function admitToProject(
     // A call not yet live whose project filled up or paused may take another one.
   }
 
-  const access = await allowedProjects(loaded.projects, settings, options.access);
-  const { needsConsent } = access;
-  let projects = access.allowed;
+  let projects = allowedProjects(loaded.projects, options.access);
   const refuse = (reason: AdmissionRefusal, inUse: number, retryAfterMs?: number): ProjectAdmission => ({
     ok: false,
-    reason: needsConsent ? "trial_consent" : reason,
+    reason,
     inUse,
     ...(retryAfterMs ? { retryAfterMs } : {}),
   });

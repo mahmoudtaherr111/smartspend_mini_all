@@ -3352,7 +3352,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiYourPrivacyNeitherTheAudio =>
-      'Your privacy: neither the audio nor a transcript is saved.';
+      'Your privacy: we do not save your voice or the call\'s words.';
 
   @override
   String get aiCallEnded => 'Call ended';
@@ -6920,41 +6920,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get callIntroBody =>
       'The microphone is on during the call so we can hear you and answer by voice. The audio is processed during the call only, and we do not save it.';
-
-  @override
-  String get callTrialLabel => 'Trial call';
-
-  @override
-  String get callTrialTitle => 'Calls are still in trial';
-
-  @override
-  String get callTrialBody =>
-      'Calls currently run on Google\'s free service. That means Google may use what is said in the call, and the figures the assistant reads from your account, to improve its services, and someone on its team may review it.';
-
-  @override
-  String get callTrialAdvice =>
-      'Please do not say a card number, a password or your national ID. You can take your agreement back at any time from the Calls page.';
-
-  @override
-  String get callTrialAgree => 'I agree, start the call';
-
-  @override
-  String get callTrialDecline => 'Not now';
-
-  @override
-  String get callTrialNote =>
-      'You agreed to trial calls: we do not save your voice or the call\'s words, but Google may use what is said to improve its services.';
-
-  @override
-  String get callTrialStop => 'Take back my agreement to trial calls';
-
-  @override
-  String get callTrialStopped =>
-      'Your agreement is off. We will ask again before any trial call.';
-
-  @override
-  String get callTrialStopFailed =>
-      'We could not turn your agreement off. Check your connection and try again.';
 
   @override
   String get callBusyTitle => 'Want to know when a line is free?';

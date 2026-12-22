@@ -124,10 +124,9 @@ export const SETTINGS: SettingDef[] = [
   { key: "voice_standard_input_tpm", default: "65000" },
   { key: "voice_standard_reserved_tpm", default: "20000" },
   { key: "voice_max_calls_per_user", default: "1" },
-  // Calls on free Google projects (decision 0087): Google may use what is sent on them, so the user agrees once; no
-  // money is spent on them, so minutes limit them, not the dollar caps, unless the admin turns the caps back on.
-  { key: "voice_trial_consent_required", default: "true" },
-  { key: "voice_trial_cost_caps", default: "false" },
+  // Calls on free Google projects (decision 0087): no money is spent on them, so minutes limit them, not the dollar
+  // caps, unless the admin turns the caps back on.
+  { key: "voice_free_project_cost_caps", default: "false" },
   // Seats kept for Pro and Ultra: a free-plan call starts only while more than this many are free (0 = none kept).
   { key: "voice_reserved_paid_seats", default: "0" },
   // The analyst's text model (a Gemini id; an admin AI route for purpose `voice_analyst` takes precedence) and the

@@ -542,7 +542,7 @@
         "api/lib/redis-client.ts": "b5bd5c4ff3ad",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
-        "api/lib/system-settings-registry.ts": "74eee4067d32",
+        "api/lib/system-settings-registry.ts": "d01e4cd98f99",
         "api/lib/voice-settings.ts": "db868263971b",
         "api/middleware.ts": "d02484284da5",
         "api/queries/connection.ts": "58a85b81ca53",
@@ -577,15 +577,15 @@
         "contracts/taxonomy.ts": "301a5e45b5e9",
         "contracts/types.ts": "191164b8f041",
         "contracts/voice-models.ts": "82bdb6a73798",
-        "contracts/voice-protocol.ts": "64220b8afc59",
+        "contracts/voice-protocol.ts": "c114af0f75ef",
         "db/relations.ts": "a2951c95c0d0",
         "db/schema.ts": "e280f7ce3868",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "f5bf7d6ac4e4"
       },
-      "checked": "2026-12-22 6a2b814d",
-      "arabic": "b3bf8e0b76ab",
-      "arabicChecked": "2026-12-22 6a2b814d"
+      "checked": "2026-12-22 e993dd96",
+      "arabic": "62e7f4d42078",
+      "arabicChecked": "2026-12-22 e993dd96"
     },
     "voice-calls": {
       "files": {
@@ -643,25 +643,24 @@
         "api/services/voice/gateway/admission.ts": "97b3e2812a17",
         "api/services/voice/gateway/call-session.ts": "9b1cbea9ee9f",
         "api/services/voice/gateway/context-window.ts": "0541bc45feb8",
-        "api/services/voice/gateway/index.ts": "1f6ceed17750",
+        "api/services/voice/gateway/index.ts": "4a8df31693e1",
         "api/services/voice/gateway/line-stats.ts": "2323d5fafaa9",
         "api/services/voice/gateway/line-watch.ts": "75e7f825dd44",
         "api/services/voice/gateway/lost-call-guard.ts": "dd8703b81580",
         "api/services/voice/gateway/persistence.ts": "2e117ae166ad",
         "api/services/voice/gateway/pricing.ts": "6807919d7e4d",
-        "api/services/voice/gateway/projects.ts": "7f89de28ca6c",
+        "api/services/voice/gateway/projects.ts": "c27ef8aac641",
         "api/services/voice/gateway/socket.ts": "41f505c6eea9",
-        "api/services/voice/gateway/start-call.ts": "cb6ab09a81be",
+        "api/services/voice/gateway/start-call.ts": "a2e1d4590e65",
         "api/services/voice/gateway/store.ts": "3975cbe57ad5",
         "api/services/voice/post-call.ts": "614070aab32c",
         "api/services/voice/text-model.ts": "2135b367f650",
-        "api/services/voice/trial-consent.ts": "3238213b77c7",
-        "api/voice-router.ts": "301e6f7598dc",
+        "api/voice-router.ts": "0214a312351e",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-22 5d982f18",
-      "arabic": "e0c42e496cba",
-      "arabicChecked": "2026-12-22 5d982f18"
+      "checked": "2026-12-22 e993dd96",
+      "arabic": "fc8e2a4e555b",
+      "arabicChecked": "2026-12-22 e993dd96"
     },
     "web-app": {
       "files": {
