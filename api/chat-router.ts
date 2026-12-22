@@ -33,10 +33,13 @@ import {
 } from "./services/action-runtime";
 import {
   actOnDraft,
+  payloadIn,
   runChatTurn,
   undoReceipt,
   type ChatUser,
 } from "./services/agent/channels/chat";
+import { translateBlock } from "./lib/messages/translate";
+import type { AppLanguage } from "../contracts/app-language";
 import {
   AGENT_BLOCKS_VERSION,
   type AgentMessagePayload,
@@ -95,12 +98,15 @@ function chatUserOf(user: {
 }
 
 /** The agent's structured part of a stored message (`toolResults.agent`), when it has one of a version the app reads. */
-function agentPayloadOf(toolResults: unknown): AgentMessagePayload | undefined {
+function agentPayloadOf(
+  toolResults: unknown,
+  language: AppLanguage,
+): AgentMessagePayload | undefined {
   const agent = (toolResults as { agent?: AgentMessagePayload } | null)?.agent;
   return agent &&
     agent.version === AGENT_BLOCKS_VERSION &&
     Array.isArray(agent.blocks)
-    ? agent
+    ? payloadIn(agent, language)
     : undefined;
 }
 
@@ -134,6 +140,7 @@ export const chatRouter = router({
         message: input.message,
         conversationId: input.conversationId,
         clientTurnId: input.clientTurnId,
+        language: ctx.language,
         signal: AbortSignal.timeout(100_000),
         sink: () => undefined,
       });
@@ -145,7 +152,7 @@ export const chatRouter = router({
         tokensUsed: turn.tokensUsed,
         model: turn.model,
         toolsUsed: turn.toolsUsed,
-        agent: turn.payload,
+        agent: payloadIn(turn.payload, ctx.language ?? "ar"),
         ledgerChanged: turn.ledgerChanged,
         recordedExpenseIds: turn.recordedExpenseIds,
         // Kept null for backward compatibility with older clients expecting the legacy field.
@@ -213,9 +220,12 @@ export const chatRouter = router({
         action: z.enum(["confirm", "cancel"]),
       }),
     )
-    .mutation(async ({ ctx, input }) =>
-      actOnDraft(chatUserOf(ctx.user), input),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const result = await actOnDraft(chatUserOf(ctx.user), input);
+      return result.block
+        ? { ...result, block: translateBlock(result.block, ctx.language ?? "ar") }
+        : result;
+    }),
 
   /** A receipt's undo, within the undo window: the expenses it recorded are deleted. */
   undoReceipt: aiProcedure
@@ -313,7 +323,7 @@ export const chatRouter = router({
             content: m.content,
             createdAt: m.createdAt,
             structured: structuredFromToolResults(m.toolResults),
-            agent: agentPayloadOf(m.toolResults),
+            agent: agentPayloadOf(m.toolResults, ctx.language ?? "ar"),
           })),
       };
     }),

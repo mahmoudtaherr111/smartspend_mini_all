@@ -196,12 +196,12 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
-| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 11 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 12 |
 | `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 11 |
 | `personas` — Assistants | The two assistants, Loji and Hazem (decision 0085, api/services/personas): each one's identity, personality and speaking rules for the call and for the chat and WhatsApp, the admin's switches and voices per assistant, the user's choice kept in user_profiles.preferences.assistant, and the switch read from a short request such as «عايز أكلم حازم» before any model runs. | 3 |
-| `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 5 |
+| `site-guide` — Site guide | How-to answers about using SmartSpend (linking SMS, cards and wallets, goals, reports) from a built-in knowledge base, found by words and a small local hashed-token vector (no model call). | 6 |
 | `web-ai` — AI Center UI | AI Center screens: the chatbot, the AI memory manager and the monthly AI report. | 3 |
 
 ## API procedures
@@ -289,7 +289,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>69 files and declarations</summary>
+<details><summary>71 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
 - `api/assistant-router.ts`
@@ -312,6 +312,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/agent/chat-memory.ts`
 - `api/services/agent/guard.ts`
 - `api/services/agent/instructions.ts`
+- `api/services/agent/language.ts`
 - `api/services/agent/model.ts`
 - `api/services/agent/turn.ts`
 - `api/services/agent/types.ts`
@@ -352,6 +353,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/personas/index.ts`
 - `api/services/personas/switch.ts`
 - `api/services/site-guide/embedding.ts`
+- `api/services/site-guide/english.ts`
 - `api/services/site-guide/index.ts`
 - `api/services/site-guide/knowledge-base.ts`
 - `api/services/site-guide/retriever.ts`

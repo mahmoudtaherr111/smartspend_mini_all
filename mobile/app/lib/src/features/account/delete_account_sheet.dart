@@ -207,7 +207,7 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
                   controller: _confirmationController,
                   enabled: !_deleting,
                   decoration: InputDecoration(
-                    hintText: 'احذف حسابي',
+                    hintText: l10n.deleteAccountPhrase,
                     prefixIcon: const Icon(Icons.edit_outlined),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(SmartSpendRadii.md),

@@ -279,14 +279,14 @@ export const proRouter = router({
       subscription: effectiveSubscription,
       features: planFeatures(settings, plan, role),
       limits: planLimits(settings, plan),
-      included: buildPlanCatalogEntry(settings, asPlanId(plan)),
+      included: buildPlanCatalogEntry(settings, asPlanId(plan), ctx.language),
     };
   }),
 
   /** What every plan includes, from the settings the server enforces (the plans screen). */
-  planCatalog: authedProcedure.query(async () => {
+  planCatalog: authedProcedure.query(async ({ ctx }) => {
     const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
-    return buildPlanCatalog(settings);
+    return buildPlanCatalog(settings, ctx.language);
   }),
 
   /** Starts hosted checkout when Paymob is configured; otherwise signals client to use simulate upgrade. */

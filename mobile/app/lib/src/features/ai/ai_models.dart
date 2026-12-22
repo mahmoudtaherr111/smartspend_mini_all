@@ -308,7 +308,7 @@ final class ChatConversation {
     }
     return ChatConversation(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      title: (json['title'] as String?) ?? 'محادثة',
+      title: (json['title'] as String?) ?? '',
       messageCount: (json['messageCount'] as num?)?.toInt() ?? 0,
       lastMessageAt: lastMsg,
       isWhatsApp: json['channel'] == 'whatsapp',

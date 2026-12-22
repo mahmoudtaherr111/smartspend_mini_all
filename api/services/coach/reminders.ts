@@ -82,22 +82,24 @@ export function reminderText(items: DueReminder[]): { title: string; body: strin
   }
   const [{ occurrence, row, stage }] = items;
   const amount = money(occurrence.remaining);
+  const lead = amount ? `${amount} ` : "";
   const income = row.direction === "in";
+  const day = occurrence.effectiveDay ?? occurrence.dueDay;
   // Taken from a card or account on its own (a subscription, a loan by standing order): the person only needs money there.
   const automatic = !income && ["card", "auto_debit", "app"].includes(row.paymentMethod ?? "");
   if (automatic && stage === "before") {
-    return { title: `${row.title} هيتخصم قريب`, body: `${amount ? `${amount} ` : ""}هيتخصم يوم ${occurrence.effectiveDay ?? occurrence.dueDay}. اتأكد إن في رصيد كفاية، ولو عايز تلغيه ده وقته.` };
+    return { title: `${row.title} هيتخصم قريب`, body: `${lead}هيتخصم يوم ${day}. اتأكد إن في رصيد كفاية، ولو عايز تلغيه ده وقته.` };
   }
   if (automatic && stage === "due") {
     return { title: `${row.title} بيتخصم النهارده`, body: `${amount ? `${amount} · ` : ""}لو رسالة البنك وصلت هنحسبه لوحده.` };
   }
   switch (stage) {
     case "before":
-      return { title: `${row.title} قرّب`, body: `${amount ? `${amount} ` : ""}${income ? "المفروض توصل" : "ميعادها"} يوم ${occurrence.effectiveDay ?? occurrence.dueDay}.` };
+      return { title: `${row.title} قرّب`, body: income ? `${lead}المفروض توصل يوم ${day}.` : `${lead}ميعادها يوم ${day}.` };
     case "due":
       return { title: income ? `${row.title} النهارده` : `ميعاد ${row.title} النهارده`, body: income ? `${amount} المفروض توصل النهارده.` : `${amount} · لو دفعته دوس «دفعته».` };
     default:
-      return { title: `${row.title} لسه مفتوح`, body: `${amount ? `${amount} ` : ""}من يوم ${occurrence.effectiveDay ?? occurrence.dueDay}. لو اتدفع سجّله، ولو اتأجل غيّر ميعاده.` };
+      return { title: `${row.title} لسه مفتوح`, body: `${lead}من يوم ${day}. لو اتدفع سجّله، ولو اتأجل غيّر ميعاده.` };
   }
 }
 

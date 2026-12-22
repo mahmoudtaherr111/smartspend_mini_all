@@ -1687,6 +1687,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.';
 
   @override
+  String get deleteAccountPhrase => 'احذف حسابي';
+
+  @override
   String get deleteAccountPhraseInstruction => 'عشان تأكد، اكتب «احذف حسابي»:';
 
   @override

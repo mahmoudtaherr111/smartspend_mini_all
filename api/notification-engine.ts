@@ -1,4 +1,7 @@
 import { db } from "./queries/connection";
+import { appLanguageOf } from "../contracts/app-language";
+import { savedAppLanguage } from "./lib/app-language-choice";
+import { translateNotice } from "./lib/messages/translate";
 import { notificationTemplates, inAppNotifications, notificationLogs, pushSubscriptions, users, localUsers, userProfiles, expenses, expenseDailyRollups } from "../db/schema";
 import { eq, and, or, lte, gte, lt, gt, asc, sql, isNull, inArray } from "drizzle-orm";
 import webpush from "web-push";
@@ -364,7 +367,7 @@ export async function pushDeviceStats() {
   };
 }
 
-/** Sends one push to every device of one user. */
+/** Sends one push to every device of one user, in the language of their app unless one is given. */
 export async function sendPushToUser(
   userId: number,
   userType: string,
@@ -379,7 +382,10 @@ export async function sendPushToUser(
         eq(pushSubscriptions.userType, userType),
       ),
     );
-  return sendPushBatch(subs.map((sub) => ({ ...item, lang: item.lang || "ar", sub })));
+  if (!subs.length) return emptyDeliveryReport();
+  const lang = item.lang ?? (await savedAppLanguage(userId, userType).catch(() => "ar" as const));
+  const words = translateNotice(item, appLanguageOf(lang));
+  return sendPushBatch(subs.map((sub) => ({ ...words, lang, sub })));
 }
 
 async function triggerTemplateNotificationsBatch(

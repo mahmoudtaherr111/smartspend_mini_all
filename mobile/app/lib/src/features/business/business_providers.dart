@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
@@ -26,6 +27,8 @@ final businessDashboardProvider = FutureProvider<BusinessState>((ref) async {
 final businessTypesProvider = FutureProvider<List<BusinessTypeOption>>((
   ref,
 ) async {
+  // The server writes these in the interface language, so a change of language asks again.
+  ref.watch(languageProvider);
   return ref.watch(businessApiProvider).types();
 });
 

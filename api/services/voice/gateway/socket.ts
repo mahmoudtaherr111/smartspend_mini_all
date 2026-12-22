@@ -4,6 +4,7 @@
  * running. Audio frames are accepted only once the call is live, and only at speech rate.
  */
 import WebSocket from "ws";
+import type { AppLanguage } from "../../../../contracts/app-language";
 import {
   VOICE_RESUME_GRACE_MS,
   parseVoiceClientMessage,
@@ -11,6 +12,7 @@ import {
   type VoiceServerMessage,
 } from "../../../../contracts/voice-protocol";
 import { createLogger } from "../../../lib/log";
+import { translateBlock, translateLabel, translateText } from "../../../lib/messages/translate";
 import { CallSession, type CallIdentity, type CallSessionDeps, type ClientChannel, type StoredCall } from "./call-session";
 import type { TicketPayload } from "./start-call";
 
@@ -39,13 +41,33 @@ const MAX_AUDIO_BYTES_PER_SECOND = 64 * 1024;
 /** Beyond this much unsent audio to a slow phone, frames are dropped rather than queued without end. */
 const MAX_BUFFERED_OUT = 512 * 1024;
 
-function channelFor(ws: WebSocket): ClientChannel {
+/** What the call writes on the screen, in the app's language; what was said stays as it was said. */
+function inLanguage(message: VoiceServerMessage, language: AppLanguage): VoiceServerMessage {
+  if (language !== "en") return message;
+  switch (message.type) {
+    case "error":
+    case "notice":
+      return { ...message, message: translateText(message.message, language) };
+    case "card":
+      return { ...message, card: translateBlock(message.card, language) };
+    case "ended": {
+      if (!message.summary) return message;
+      const label = (text: string) => translateLabel(text, language);
+      return { ...message, summary: { ...message.summary, done: message.summary.done.map(label), notDone: message.summary.notDone.map(label) } };
+    }
+    default:
+      return message;
+  }
+}
+
+/** `app.language` is known once the app has said hello. */
+function channelFor(ws: WebSocket, app: { language: AppLanguage }): ClientChannel {
   return {
     get open() {
       return ws.readyState === WebSocket.OPEN;
     },
     sendJson(message: VoiceServerMessage) {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(inLanguage(message, app.language)));
     },
     sendAudio(pcm: Buffer) {
       if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < MAX_BUFFERED_OUT) ws.send(pcm, { binary: true });
@@ -173,7 +195,8 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
 
   return function handleVoiceSocket(ws: WebSocket): void {
     ws.binaryType = "nodebuffer";
-    const channel = channelFor(ws);
+    const app: { language: AppLanguage } = { language: "ar" };
+    const channel = channelFor(ws, app);
     let session: CallSession | null = null;
     let opening = false;
     let windowStart = Date.now();
@@ -211,6 +234,7 @@ export function createVoiceSocketHandler(deps: VoiceSocketDeps) {
           return;
         }
         opening = true;
+        app.language = message.language ?? "ar";
         clearTimeout(helloTimer);
         void open(message, channel, (bound) => {
           session = bound;

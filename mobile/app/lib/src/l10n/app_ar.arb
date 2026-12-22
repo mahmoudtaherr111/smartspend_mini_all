@@ -938,6 +938,7 @@
   "searchOfflineNotice": "البحث دلوقتي شغال على العمليات المحفوظة على جهازك بس.",
   "deleteAccountTitle": "حذف الحساب",
   "deleteAccountBody": "هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.",
+  "deleteAccountPhrase": "احذف حسابي",
   "deleteAccountPhraseInstruction": "عشان تأكد، اكتب «احذف حسابي»:",
   "deleteAccountPasswordLabel": "الباسورد",
   "deleteAccountPasswordHint": "اكتب الباسورد عشان نتأكد إنه إنت.",

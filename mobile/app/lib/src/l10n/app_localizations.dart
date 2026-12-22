@@ -2882,6 +2882,12 @@ abstract class AppLocalizations {
   /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.'**
   String get deleteAccountBody;
 
+  /// No description provided for @deleteAccountPhrase.
+  ///
+  /// In ar, this message translates to:
+  /// **'احذف حسابي'**
+  String get deleteAccountPhrase;
+
   /// No description provided for @deleteAccountPhraseInstruction.
   ///
   /// In ar, this message translates to:

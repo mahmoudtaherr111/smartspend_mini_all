@@ -55,6 +55,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/amount-roles.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/anonymizer.ts` | [accounts](accounts.md) |
 | `api/lib/anthropic-client.ts` | [ai-platform](ai-platform.md) |
+| `api/lib/app-language-choice.ts` | [platform](platform.md) |
 | `api/lib/app-time.ts` | [platform](platform.md) |
 | `api/lib/arabic-number-parser.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/arabic-token-match.ts` | [expense-capture](expense-capture.md) |
@@ -139,6 +140,8 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/llm-router.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/log.ts` | [platform](platform.md) |
 | `api/lib/login-protection.ts` | [accounts](accounts.md) |
+| `api/lib/messages/english.ts` | [platform](platform.md) |
+| `api/lib/messages/translate.ts` | [platform](platform.md) |
 | `api/lib/model-mapper.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/muscle-memory.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/names/brand-names.ts` | [expense-capture](expense-capture.md) |
@@ -237,6 +240,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/agent/chat-memory.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/guard.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/instructions.ts` | [ai-center](ai-center.md) |
+| `api/services/agent/language.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/model.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/turn.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/types.ts` | [ai-center](ai-center.md) |
@@ -323,10 +327,12 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/reading-log.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/saved-reading.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/types.ts` | [expense-capture](expense-capture.md) |
+| `api/services/report-language.ts` | [insights](insights.md) |
 | `api/services/report-personalization-engine.ts` | [insights](insights.md) |
 | `api/services/scheduler-lock.ts` | [platform](platform.md) |
 | `api/services/server-status.ts` | [platform](platform.md) |
 | `api/services/site-guide/embedding.ts` | [ai-center](ai-center.md) |
+| `api/services/site-guide/english.ts` | [ai-center](ai-center.md) |
 | `api/services/site-guide/index.ts` | [ai-center](ai-center.md) |
 | `api/services/site-guide/knowledge-base.ts` | [ai-center](ai-center.md) |
 | `api/services/site-guide/retriever.ts` | [ai-center](ai-center.md) |
@@ -395,9 +401,11 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/account-deletion.ts` | [platform](platform.md) |
 | `contracts/agent-blocks.ts` | [platform](platform.md) |
 | `contracts/ai-models.ts` | [platform](platform.md) |
+| `contracts/app-language.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
 | `contracts/capture.ts` | [platform](platform.md) |
 | `contracts/categories.ts` | [platform](platform.md) |
+| `contracts/category-names.ts` | [platform](platform.md) |
 | `contracts/constants.ts` | [platform](platform.md) |
 | `contracts/errors.ts` | [platform](platform.md) |
 | `contracts/expense-save.ts` | [platform](platform.md) |

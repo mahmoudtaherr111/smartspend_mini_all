@@ -4,6 +4,7 @@
  * dashboard, every call with its exact cost, totals, and per-user exceptions to the plan's limits. The call itself
  * runs on the socket; see docs/systems/voice-calls.md.
  */
+import { translateText } from "./lib/messages/translate";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
@@ -52,7 +53,7 @@ export const voiceRouter = router({
       // The assistants on (decision 0085); the app starts the call with the user's choice.
       personas: entitlements.personas.enabled.map((id) => PERSONAS[id]),
       // For app builds that still choose a voice: the voices of those assistants.
-      voices: entitlements.voices.map((id) => ({ id, label: voiceLabel(id), gender: voiceGender(id) })),
+      voices: entitlements.voices.map((id) => ({ id, label: translateText(voiceLabel(id), ctx.language ?? "ar"), gender: voiceGender(id) })),
       defaultVoice: resolveVoice(undefined, entitlements.voices),
     };
   }),

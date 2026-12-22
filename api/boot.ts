@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { translateText } from "./lib/messages/translate";
 import { Hono, type Context as HonoContext } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { compress } from "hono/compress";
@@ -581,9 +582,9 @@ app.use(
 // ─── The chat's answers as they are written (server-sent events, decision 0077) ───
 app.post("/api/chat/stream", async (c) => {
   const ctx = await createContext({ req: c.req.raw, directIp: directPeerAddress(c) });
-  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: "سجّل دخولك الأول." } }, 401);
+  if (!ctx.user) return c.json({ error: { code: "UNAUTHORIZED", message: translateText("سجّل دخولك الأول.", ctx.language ?? "ar") } }, 401);
   const { streamChatTurn } = await import("./services/agent/channels/chat-stream");
-  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null));
+  return streamChatTurn(c, ctx.user, await c.req.json().catch(() => null), ctx.language ?? "ar");
 });
 
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───

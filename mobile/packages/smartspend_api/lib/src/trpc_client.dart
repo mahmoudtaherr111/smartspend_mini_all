@@ -10,6 +10,9 @@ import 'server_events.dart';
 /// Reads the session token to send, or null when nobody is signed in.
 typedef SessionTokenReader = FutureOr<String?> Function();
 
+/// Reads the interface language: `ar` or `en`.
+typedef LanguageReader = String Function();
+
 /// Told when the server refused the session token a call carried: it expired, was revoked, or its account is gone.
 typedef SessionRejectedListener = void Function(ApiException error);
 
@@ -26,6 +29,7 @@ final class TrpcClient {
     required this._baseUri,
     http.Client? httpClient,
     this._readSessionToken,
+    this._readLanguage,
     this._userAgent,
     this._onSessionRejected,
     this.timeout = const Duration(seconds: 30),
@@ -34,7 +38,12 @@ final class TrpcClient {
   final Uri _baseUri;
   final http.Client _http;
   final SessionTokenReader? _readSessionToken;
+  final LanguageReader? _readLanguage;
   final String? _userAgent;
+
+  /// The interface language now, sent with every call as `x-app-language` so the server's messages, cards and answers
+  /// come back in it (`contracts/app-language.ts`, decision 0088).
+  String get language => _readLanguage?.call() ?? 'ar';
 
   /// Called before the error is thrown, only for a call that sent a token: a sign-in that fails with
   /// `UNAUTHORIZED` (a wrong password) sends none and ends no session.
@@ -80,6 +89,8 @@ final class TrpcClient {
     request.headers['accept'] = 'text/event-stream';
     final userAgent = _userAgent;
     if (userAgent != null) request.headers['user-agent'] = userAgent;
+    final language = this.language;
+    if (_readLanguage != null) request.headers['x-app-language'] = language;
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
@@ -90,13 +101,13 @@ final class TrpcClient {
     try {
       response = await _http.send(request).timeout(firstByteTimeout);
     } on TimeoutException catch (error) {
-      throw ApiNetworkException(error);
+      throw ApiNetworkException(error, language: language);
     } on http.ClientException catch (error) {
-      throw ApiNetworkException(error);
+      throw ApiNetworkException(error, language: language);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final body = _decode(await http.Response.fromStream(response));
-      final error = _streamError(path, response.statusCode, body);
+      final error = _streamError(path, response.statusCode, body, language);
       if (error.isUnauthorized && token != null && token.isNotEmpty) {
         _onSessionRejected?.call(error);
       }
@@ -105,23 +116,30 @@ final class TrpcClient {
     try {
       yield* parseServerEvents(response.stream);
     } on http.ClientException catch (error) {
-      throw ApiNetworkException(error);
+      throw ApiNetworkException(error, language: language);
     }
   }
 
-  static ApiException _streamError(String path, int status, Object? body) {
+  static ApiException _streamError(
+    String path,
+    int status,
+    Object? body,
+    String language,
+  ) {
     if (body case {'error': final Map<String, Object?> error}) {
       return ApiException(
         code: error['code'] as String? ?? 'HTTP_$status',
         httpStatus: status,
-        message: _readable(error['message']) ?? friendlyHttpMessage(status),
+        message:
+            _readable(error['message']) ??
+            friendlyHttpMessage(status, language: language),
         path: path,
       );
     }
     return ApiException(
       code: 'HTTP_$status',
       httpStatus: status,
-      message: friendlyHttpMessage(status),
+      message: friendlyHttpMessage(status, language: language),
       path: path,
     );
   }
@@ -143,6 +161,8 @@ final class TrpcClient {
     request.headers['accept'] = 'application/json';
     final userAgent = _userAgent;
     if (userAgent != null) request.headers['user-agent'] = userAgent;
+    final language = this.language;
+    if (_readLanguage != null) request.headers['x-app-language'] = language;
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
@@ -153,9 +173,9 @@ final class TrpcClient {
       final streamed = await _http.send(request).timeout(timeout);
       response = await http.Response.fromStream(streamed).timeout(timeout);
     } on TimeoutException catch (error) {
-      throw ApiNetworkException(error);
+      throw ApiNetworkException(error, language: language);
     } on http.ClientException catch (error) {
-      throw ApiNetworkException(error);
+      throw ApiNetworkException(error, language: language);
     }
 
     final body = _decode(response);
@@ -166,11 +186,11 @@ final class TrpcClient {
       throw ApiException(
         code: 'MALFORMED_RESPONSE',
         httpStatus: response.statusCode,
-        message: friendlyHttpMessage(500),
+        message: friendlyHttpMessage(500, language: language),
         path: procedure.path,
       );
     }
-    final error = _errorFrom(procedure, response.statusCode, body);
+    final error = _errorFrom(procedure, response.statusCode, body, language);
     if (error.isUnauthorized && token != null && token.isNotEmpty) {
       _onSessionRejected?.call(error);
     }
@@ -201,6 +221,7 @@ final class TrpcClient {
     ApiProcedure procedure,
     int status,
     Object? body,
+    String language,
   ) {
     if (body case {'error': final Map<String, Object?> error}) {
       final data = error['data'];
@@ -212,7 +233,9 @@ final class TrpcClient {
       return ApiException(
         code: details['code'] as String? ?? 'HTTP_$status',
         httpStatus: details['httpStatus'] as int? ?? status,
-        message: _readable(message) ?? friendlyHttpMessage(status),
+        message:
+            _readable(message) ??
+            friendlyHttpMessage(status, language: language),
         path: details['path'] as String? ?? procedure.path,
         retryAfter: retryAfterSeconds is num
             ? Duration(milliseconds: (retryAfterSeconds * 1000).round())
@@ -222,7 +245,7 @@ final class TrpcClient {
     return ApiException(
       code: 'HTTP_$status',
       httpStatus: status,
-      message: friendlyHttpMessage(status),
+      message: friendlyHttpMessage(status, language: language),
       path: procedure.path,
     );
   }

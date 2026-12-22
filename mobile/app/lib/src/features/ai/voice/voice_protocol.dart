@@ -530,6 +530,7 @@ abstract final class VoiceClientMessages {
     required String client,
     String? ticket,
     ({String callId, String token})? resume,
+    String? language,
   }) {
     return jsonEncode({
       'type': 'hello',
@@ -540,6 +541,7 @@ abstract final class VoiceClientMessages {
         'ticket': ticket,
       'codecs': const ['pcm16'],
       'client': client,
+      'language': ?language,
     });
   }
 

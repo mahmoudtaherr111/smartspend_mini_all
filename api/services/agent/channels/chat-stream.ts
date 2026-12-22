@@ -9,10 +9,12 @@ import type { Context as HonoContext } from "hono";
 import { streamSSE } from "hono/streaming";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import type { AppLanguage } from "../../../../contracts/app-language";
 import { aiRateLimiter } from "../../../middleware";
 import { createLogger } from "../../../lib/log";
+import { translateBlock, translateText } from "../../../lib/messages/translate";
 import type { AgentEvent } from "../types";
-import { runChatTurn, type ChatUser } from "./chat";
+import { payloadIn, runChatTurn, type ChatUser } from "./chat";
 
 const log = createLogger("agent-stream");
 
@@ -29,13 +31,14 @@ export async function streamChatTurn(
   c: HonoContext,
   user: { id: number; type: string; plan?: string | null; role?: string | null },
   body: unknown,
+  language: AppLanguage = "ar",
 ): Promise<Response> {
   const parsed = input.safeParse(body);
-  if (!parsed.success) return c.json({ error: { code: "BAD_REQUEST", message: "الرسالة مش مفهومة." } }, 400);
+  if (!parsed.success) return c.json({ error: { code: "BAD_REQUEST", message: translateText("الرسالة مش مفهومة.", language) } }, 400);
   try {
     await aiRateLimiter.hit(`ai:${user.type}:${user.id}`, "طلبات الذكاء الاصطناعي كتير جداً! استنى شوية وحاول تاني.");
   } catch (error) {
-    return c.json({ error: { code: "TOO_MANY_REQUESTS", message: error instanceof Error ? error.message : "استنى شوية." } }, 429);
+    return c.json({ error: { code: "TOO_MANY_REQUESTS", message: translateText(error instanceof Error ? error.message : "استنى شوية.", language) } }, 429);
   }
   const chatUser: ChatUser = {
     id: user.id,
@@ -70,15 +73,17 @@ export async function streamChatTurn(
         message: parsed.data.message,
         conversationId: parsed.data.conversationId,
         clientTurnId: parsed.data.clientTurnId,
+        language,
         signal: AbortSignal.timeout(TURN_MS),
-        sink: (event: AgentEvent) => send(event.type, event),
+        sink: (event: AgentEvent) => send(event.type, event.type === "block" ? { ...event, block: translateBlock(event.block, language) } : event),
       });
-      send("done", { ...result, agent: result.payload });
+      const payload = payloadIn(result.payload, language);
+      send("done", { ...result, payload, agent: payload });
     } catch (error) {
       const code = error instanceof TRPCError ? error.code : "INTERNAL_SERVER_ERROR";
       const message = error instanceof TRPCError ? error.message : "حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.";
       if (!(error instanceof TRPCError)) log.warn({ err: error, event: "agent.stream_failed" }, "A streamed chat turn failed");
-      send("error", { code, message, ...(error instanceof TRPCError && error.cause ? { cause: error.cause } : {}) });
+      send("error", { code, message: translateText(message, language), ...(error instanceof TRPCError && error.cause ? { cause: error.cause } : {}) });
     } finally {
       clearInterval(heartbeat);
       await queue;

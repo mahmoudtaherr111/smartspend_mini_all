@@ -573,6 +573,7 @@
   "searchOfflineNotice": "Searching only transactions saved on this device.",
   "deleteAccountTitle": "Delete Account",
   "deleteAccountBody": "All your personal transactions, ledger entries, and records will be deleted immediately and permanently. In accordance with Egyptian Personal Data Protection Law 151/2020, certain statutory compliance logs may be retained only for the legally mandated period.",
+  "deleteAccountPhrase": "delete my account",
   "deleteAccountPhraseInstruction": "To confirm deletion, type 'delete my account' below:",
   "deleteAccountPasswordLabel": "Current Password",
   "deleteAccountPasswordHint": "Enter your password to verify your identity",

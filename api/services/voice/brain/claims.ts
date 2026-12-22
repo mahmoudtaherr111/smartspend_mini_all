@@ -22,6 +22,12 @@ export function claimsDone(text: string): boolean {
   });
 }
 
+/** The same claim in an English answer (decision 0088): "Recorded", "I've saved it", never "nothing is recorded yet". */
+export function claimsDoneInEnglish(text: string): boolean {
+  if (/\?\s*$/.test(text) || /\b(?:not|nothing|yet|once|before|until|after|when|if|will|to be|would|can be|already)\b|n['’]t\b/i.test(text)) return false;
+  return /(?:^|[,;:.!]\s*)(?:done|recorded|saved|added|created)\b|\b(?:i['’]ve|i have|i|it['’]s|it is|is now|was|has been|been)\s+(?:just\s+|now\s+)?(?:recorded|saved|added|created|logged|done|updated)\b/i.test(text.trim());
+}
+
 export const DONE_CLAIM_NOTE =
   "(ملاحظة من التطبيق، مش من المستخدم: لسه ماتسجلش ولا اتعمل حاجة. دي مسودة مستنية موافقته. " +
   "قول كده في جملة قصيرة واسأله سؤال واحد زي «أسجلها؟».)";

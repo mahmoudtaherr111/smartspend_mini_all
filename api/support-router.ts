@@ -200,7 +200,6 @@ export const supportRouter = router({
           body: `تم الرد على تذكرتك (${ticket[0].subject}): ${input.response.slice(0, 150)}`,
           actionUrl: "/support",
           type: "support_reply",
-          lang: "ar",
         });
       } catch {
         // non-blocking if push fails

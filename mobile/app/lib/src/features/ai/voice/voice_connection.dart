@@ -65,6 +65,7 @@ class VoiceConnection {
     required this.uri,
     required this.client,
     required this.events,
+    this.language,
     this.socketFactory = IoVoiceSocket.connect,
     this.grace = const Duration(milliseconds: 42000),
     this.pingEvery = const Duration(seconds: 10),
@@ -77,6 +78,9 @@ class VoiceConnection {
 
   /// `android` or `ios`.
   final String client;
+
+  /// The interface language the call's messages and cards are written in (`ar` or `en`); the voice stays Egyptian.
+  final String? language;
   final VoiceConnectionEvents events;
   final VoiceSocketFactory socketFactory;
 
@@ -134,10 +138,15 @@ class VoiceConnection {
     if (callId != null && token != null) {
       return VoiceClientMessages.hello(
         client: client,
+        language: language,
         resume: (callId: callId, token: token),
       );
     }
-    return VoiceClientMessages.hello(client: client, ticket: _ticket);
+    return VoiceClientMessages.hello(
+      client: client,
+      language: language,
+      ticket: _ticket,
+    );
   }
 
   void _connect() {

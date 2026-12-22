@@ -1695,6 +1695,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'All your personal transactions, ledger entries, and records will be deleted immediately and permanently. In accordance with Egyptian Personal Data Protection Law 151/2020, certain statutory compliance logs may be retained only for the legally mandated period.';
 
   @override
+  String get deleteAccountPhrase => 'delete my account';
+
+  @override
   String get deleteAccountPhraseInstruction =>
       'To confirm deletion, type \'delete my account\' below:';
 

@@ -29,7 +29,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/router.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
-| POST | `/api/chat/stream` | http | `api/boot.ts` | `api/context.ts`, `api/services/agent/channels/chat-stream.ts` | — | — |
+| POST | `/api/chat/stream` | http | `api/boot.ts` | `api/context.ts`, `api/lib/messages/translate.ts`, `api/services/agent/channels/chat-stream.ts` | — | — |
 | ALL | `/api/trpc/*` | trpc | `api/boot.ts` | `api/router.ts` | — | — |
 | POST | `/api/webhooks/apple-asn` | webhook | `api/boot.ts` | `api/lib/store-billing/index.ts` | — | — |
 | POST | `/api/webhooks/google-play` | webhook | `api/boot.ts` | `api/lib/store-billing/index.ts` | — | — |

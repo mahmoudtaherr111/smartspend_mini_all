@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../ledger/ledger_providers.dart';
@@ -114,7 +115,7 @@ final class ChatSendFailure {
     : kind = ChatSendFailureKind.dailyLimit,
       message = null;
 
-  /// The server refused or failed; [message] is its Egyptian Arabic text, safe to show, when it gave one.
+  /// The server refused or failed; [message] is its text in the interface language, safe to show, when it gave one.
   const ChatSendFailure.server(this.message)
     : kind = ChatSendFailureKind.server;
 
@@ -130,6 +131,12 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
 
   @override
   AsyncValue<List<ChatMessage>> build() {
+    // The open thread's cards are the server's words: read again in the new language, never in the middle of an answer.
+    ref.listen(languageProvider, (_, _) {
+      final open = ref.read(activeConversationIdProvider);
+      if (open == null || ref.read(isAssistantTypingProvider)) return;
+      unawaited(loadConversation(open));
+    });
     final convId = ref.watch(activeConversationIdProvider);
     if (convId == null) {
       return const AsyncValue.data([]);
@@ -397,7 +404,10 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
 
     if (!finished) {
       // Connection ended without `done`: keep `_retryTurn` with the same `turnId` so retry replays cleanly.
-      throw const ApiNetworkException('Stream ended before done');
+      throw ApiNetworkException(
+        'Stream ended before done',
+        language: ref.read(languageProvider).code,
+      );
     }
 
     _retryTurn = null;
@@ -584,6 +594,8 @@ final chatConversationsProvider = FutureProvider<List<ChatConversation>>((
 
 /// Quick questions suggestion chips (AI-04).
 final quickQuestionsProvider = FutureProvider<List<QuickQuestion>>((ref) async {
+  // The server writes these in the interface language, so a change of language asks again.
+  ref.watch(languageProvider);
   return ref.watch(aiApiProvider).getQuickActions();
 });
 
@@ -617,12 +629,15 @@ final monthlyReportFamily = FutureProvider.family<MonthlyInsights?, String>((
   ref,
   month,
 ) async {
+  // The server writes these in the interface language, so a change of language asks again.
+  ref.watch(languageProvider);
   return ref.watch(aiApiProvider).getCachedMonthlyInsights(month);
 });
 
 /// Month-over-month comparison provider (AI-07).
 final monthComparisonFamily =
     FutureProvider.family<MonthComparison, (String, String)>((ref, pair) async {
+      ref.watch(languageProvider);
       return ref
           .watch(aiApiProvider)
           .compareMonths(firstMonth: pair.$1, secondMonth: pair.$2);
@@ -634,6 +649,7 @@ final yearlyInsightsFamily = FutureProvider.family<String?, String>((
   ref,
   year,
 ) async {
+  ref.watch(languageProvider);
   final res = await ref.watch(aiApiProvider).generateYearlyInsights(year);
   return (res['insights'] as String?) ??
       (res['response_text'] as String?) ??
@@ -643,6 +659,7 @@ final yearlyInsightsFamily = FutureProvider.family<String?, String>((
 /// Whether the live call shows at all (`voice.eligibility`). It follows the session: another account on the phone
 /// never sees the previous one's answer.
 final voiceEligibilityProvider = FutureProvider<VoiceEligibility>((ref) async {
+  ref.watch(languageProvider);
   ref.watch(sessionProvider);
   return ref.watch(aiApiProvider).getVoiceEligibility();
 });

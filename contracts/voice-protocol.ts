@@ -6,6 +6,7 @@
  * to the app. The first message on a socket must be `hello` with a ticket from `voice.startCall`; the session
  * token never travels in the URL.
  */
+import { appLanguageOf, type AppLanguage } from "./app-language";
 
 export const VOICE_PROTOCOL_VERSION = 2;
 export const VOICE_INPUT_SAMPLE_RATE = 16_000;
@@ -33,6 +34,8 @@ export type VoiceClientMessage =
       resume?: { callId: string; token: string };
       codecs: VoiceCodec[];
       client: VoiceClientPlatform;
+      /** The app's language (decision 0088): the call's messages and cards follow it, its voice stays Egyptian. */
+      language?: AppLanguage;
     }
   /** The app's voice detection heard the user stop; the server tells the model to answer now. */
   | { type: "speech_end" }
@@ -213,6 +216,7 @@ export function parseVoiceClientMessage(raw: string): VoiceClientMessage | null 
         v: VOICE_PROTOCOL_VERSION,
         codecs: codecs.length ? codecs : ["pcm16"],
         client,
+        ...(value.language === undefined ? {} : { language: appLanguageOf(value.language) }),
       };
       if (value.resume !== undefined) {
         if (!isRecord(value.resume)) return null;

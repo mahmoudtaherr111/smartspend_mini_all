@@ -521,6 +521,12 @@ was said. Costs are Google's published rates applied to the tokens Google report
 model segment of a call (`<callId>:<n>`), one per analysis (`voice_analyst`) and per market lookup (`voice_market`).
 The market tab («السوق») is decision 0072's.
 
+**The app's language (decision 0088).** The voice always speaks Egyptian Arabic. The app names its language in `hello`,
+and `api/services/voice/gateway/socket.ts#inLanguage` translates what the call writes on an English screen: errors,
+notices, cards and the closing summary; captions stay what was said. An older app names none and gets Arabic. A spoken
+or typed yes, no or change is understood in English too (`api/services/voice/brain/drafts.ts`), and the call reads the
+month's latest report in whichever language it was written.
+
 ## The same tools in text channels
 The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
 set to `chat` or `whatsapp`. There, `record_draft` saves at once when the reader decides `auto_save` and answers

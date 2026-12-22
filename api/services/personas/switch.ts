@@ -3,6 +3,7 @@
  * costs nothing and never misfires on a question about the other one («حازم قال إيه؟»). A short message that names
  * one assistant and asks for it (a verb of wanting, bringing or handing over) is a switch; anything else is a turn.
  */
+import type { AppLanguage } from "../../../contracts/app-language";
 import { PERSONAS, type PersonaId } from "./index";
 
 const NAMES: Record<PersonaId, RegExp> = {
@@ -26,7 +27,13 @@ export function switchRequest(message: string): PersonaId | null {
 }
 
 /** What the assistant says when the switch is done, already there, or not possible: fixed lines, no model. */
-export function switchReply(target: PersonaId, current: PersonaId, available: boolean): { persona: PersonaId; text: string } {
+export function switchReply(target: PersonaId, current: PersonaId, available: boolean, language: AppLanguage = "ar"): { persona: PersonaId; text: string } {
+  if (language === "en") {
+    const name = PERSONAS[target].nameEn;
+    if (!available) return { persona: current, text: `${name} isn't available right now, but I'm here. What do you need?` };
+    if (target === current) return { persona: current, text: "I'm already with you. Go ahead." };
+    return { persona: target, text: `${name} here. Carry on, I know everything you've said so far.` };
+  }
   if (!available) {
     const who = PERSONAS[target];
     return {

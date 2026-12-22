@@ -122,6 +122,14 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   memory is written as below. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
   channel.
 
+**Language (decision 0088).** An answer is in the app's language, except that a message with more Arabic letters than
+Latin ones is answered in Arabic (`api/services/agent/language.ts#replyLanguage`); WhatsApp names no language and works
+as before. English is one fixed block after the unchanged Arabic instructions, with its own provider cache key (`-en`).
+`NumberGuard` then writes units in English ("EGP 1,200", "2 days"), claims of something done are checked in English
+too, and `app_help` gives its steps in English (`api/services/site-guide/english.ts`). Cards are stored in Arabic and
+translated when sent or read (`payloadIn` in `api/services/agent/channels/chat.ts`): titles, labels, categories and
+notes, never the words a person gave an entry.
+
 ## Actions (legacy & shared action runtime)
 Actions are `goal.create`, `goal.update`, `goal.stop`, `expense.create`, `expense.recategorize`, `budget.create`,
 `profile.update`, `wallet.create`, `wallet.update` and `action.undo`. A draft is validated

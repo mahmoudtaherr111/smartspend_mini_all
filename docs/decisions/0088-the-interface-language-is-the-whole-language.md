@@ -18,15 +18,26 @@ everything the app itself writes is English.
    stored name. Search finds a category by its name in either language.
 2. **A person's own words are never translated:** their sentences, notes, people, and the categories and budgets they
    named themselves.
-3. **The app says its language on every request** in `Accept-Language` (`ar` or `en`). The server answers in it; a
-   request without the header, from an older build, gets Arabic.
+3. **The app says its language on every request** in `x-app-language` (`ar` or `en`, `contracts/app-language.ts`), and
+   in the first frame of a live call. The server answers in it; a request without the header, from an older build, the
+   admin console or the website, gets Arabic. `Accept-Language` is not used: browsers and phones fill it on their own,
+   which would turn the Arabic console English. The last language is kept in `user_profiles.preferences.language`, for
+   what is sent without a request, such as a push.
 4. **Server messages are written in Arabic where they happen and translated at the edge**, from one catalog keyed by
-   the Arabic text. A message missing from the catalog fails the test, and at run time is sent in Arabic.
+   the Arabic text (`api/lib/messages/english.ts`). `api/lib/messages/english.test.ts` reads the code and fails on a
+   message with no English; at run time such a message is sent in Arabic, whole. Rows such as notifications and the
+   assistant's cards are stored in Arabic and translated when they are read.
 5. **The assistant answers in the app's language.** The language is part of the fixed instructions, so each language
-   keeps its own provider cache. Someone who writes to it in the other language is answered in theirs.
+   keeps its own provider cache. Someone who writes to it in Arabic in an English app is answered in Arabic
+   (`api/services/agent/language.ts`).
+6. **Reports are written and kept per language**: `ai_summaries.period` is `monthly` or `monthly:en`, and the wait
+   between two reports counts both.
+7. **The live call keeps its Egyptian voice.** Only what it writes on the screen (errors, notices, cards, the closing
+   summary) follows the app.
 
 ## Consequences
 
 - The Arabic prompts, and so what they were measured on, do not change; the English ones add a rule after them.
 - What the person says and types to record money is still read as Egyptian Arabic or English, whatever the interface.
-- WhatsApp has no interface language: it keeps answering in the language it is written to.
+- WhatsApp has no interface language: it keeps answering in the language it is written to, and its
+  approved report templates stay Arabic.

@@ -166,10 +166,10 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ai.compareMonths` | mutation | `aiProcedure` | yes | — | — | `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | `src/components/insights/AIInsights.tsx` |
-| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | yes | `ai_summaries`, `expenses` | `ai_summaries`, `monthly_behavior_snapshots` | `api/lib/ai-gateway.ts`, `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/anonymizer.ts`, `api/lib/app-time.ts`, `api/lib/env.ts`, `api/lib/fireworks-client.ts`, `api/lib/llm-router.ts`, `api/lib/model-mapper.ts`, `api/lib/nvidia-client.ts`, `api/lib/report-wait.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/financial-month.ts`, `api/services/lifestyle-inference-engine.ts`, `api/services/personal-context-builder.ts`, `api/services/report-personalization-engine.ts`, `api/services/user-profile-service.ts`, `contracts/categories.ts` | `src/components/insights/AIInsights.tsx` |
-| `ai.generateYearlyInsights` | mutation | `aiProcedure` | yes | — | — | `api/lib/ai-usage-policy.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | — |
-| `ai.getCachedMonthlyInsights` | query | `authedProcedure` | yes | `ai_summaries` | — | — | `src/components/insights/AIInsights.tsx` |
+| `ai.compareMonths` | mutation | `aiProcedure` | yes | — | — | `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/messages/translate.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | `src/components/insights/AIInsights.tsx` |
+| `ai.generateMonthlyInsights` | mutation | `aiProcedure` | yes | `ai_summaries`, `expenses` | `ai_summaries`, `monthly_behavior_snapshots` | `api/lib/ai-gateway.ts`, `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/anonymizer.ts`, `api/lib/app-time.ts`, `api/lib/env.ts`, `api/lib/fireworks-client.ts`, `api/lib/llm-router.ts`, `api/lib/messages/translate.ts`, `api/lib/model-mapper.ts`, `api/lib/nvidia-client.ts`, `api/lib/report-wait.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/financial-month.ts`, `api/services/lifestyle-inference-engine.ts`, `api/services/personal-context-builder.ts`, `api/services/report-language.ts`, `api/services/report-personalization-engine.ts`, `api/services/user-profile-service.ts`, `contracts/categories.ts` | `src/components/insights/AIInsights.tsx` |
+| `ai.generateYearlyInsights` | mutation | `aiProcedure` | yes | — | — | `api/lib/ai-usage-policy.ts`, `api/lib/messages/translate.ts`, `api/lib/settings-cache.ts`, `api/services/ai-cost-policy.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | — |
+| `ai.getCachedMonthlyInsights` | query | `authedProcedure` | yes | `ai_summaries` | — | `api/services/report-language.ts` | `src/components/insights/AIInsights.tsx` |
 | `ai.getUserLimits` | query | `authedProcedure` | no | `voice_usage` | — | `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/settings-cache.ts`, `api/services/entitlements/voice.ts`, `api/services/recording/admission.ts`, `contracts/plan-features.ts` | `src/components/expenses/ExpenseForm.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `ai.learnWord` | mutation | `authedProcedure` | yes | — | `user_dictionaries` | — | — |
 | `ai.parseExpense` | mutation | `aiProcedure` | yes | — | — | `api/services/recording/admission.ts`, `api/services/recording/read-sentence.ts` | `src/components/expenses/ExpenseForm.tsx` |
@@ -239,7 +239,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `business.linkContact` | mutation | `businessProcedure` | yes | `user_businesses`, `user_contacts` | `user_contacts` | — | — |
 | `business.removeCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.suggestCategories` | mutation | `businessAiProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/feature-routes.ts`, `api/lib/llm-router.ts`, `api/lib/settings-cache.ts` | `src/components/settings/BusinessSettingsView.tsx` |
-| `business.types` | query | `businessProcedure` | no | — | — | — | — |
+| `business.types` | query | `businessProcedure` | no | — | — | `api/lib/messages/translate.ts` | — |
 | `business.update` | mutation | `businessProcedure` | yes | `user_businesses` | `user_businesses` | — | `src/components/settings/BusinessSettingsView.tsx` |
 | `business.updateCategory` | mutation | `businessProcedure` | yes | `business_categories`, `user_businesses` | `business_categories` | — | — |
 
@@ -304,9 +304,9 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `chat.clearAllMemories` | mutation | `authedProcedure` | no | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `api/services/ai-memory/index.ts`, `api/services/ai-memory/slot-store.ts`, `api/services/voice/post-call.ts` | `src/components/ai/AIMemoryManager.tsx` |
 | `chat.clearConversation` | mutation | `authedProcedure` | yes | `chat_conversations` | `ai_conversation_summaries`, `ai_pending_actions`, `chat_conversations`, `chat_messages`, `pending_clarifications` | `api/services/ai-memory/slot-store.ts` | `src/components/ai/AIChatbot.tsx` |
 | `chat.confirmAction` | mutation | `aiProcedure` | yes | — | — | `api/services/action-runtime/index.ts` | `src/components/ai/AIChatbot.tsx` |
-| `chat.draftAction` | mutation | `aiProcedure` | yes | — | — | `api/services/agent/channels/chat.ts` | — |
+| `chat.draftAction` | mutation | `aiProcedure` | yes | — | — | `api/lib/messages/translate.ts`, `api/services/agent/channels/chat.ts` | — |
 | `chat.forgetMemory` | mutation | `authedProcedure` | yes | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `api/services/ai-memory/index.ts`, `api/services/ai-memory/slot-store.ts`, `api/services/voice/post-call.ts` | `src/components/ai/AIMemoryManager.tsx` |
-| `chat.getConversation` | query | `authedProcedure` | yes | `chat_conversations`, `chat_messages` | — | `contracts/agent-blocks.ts` | `src/components/ai/AIChatbot.tsx` |
+| `chat.getConversation` | query | `authedProcedure` | yes | `chat_conversations`, `chat_messages` | — | `api/services/agent/channels/chat.ts`, `contracts/agent-blocks.ts` | `src/components/ai/AIChatbot.tsx` |
 | `chat.getConversations` | query | `authedProcedure` | no | `chat_conversations` | — | — | `src/components/ai/AIChatbot.tsx` |
 | `chat.getQuickActions` | query | `authedProcedure` | no | — | — | — | `src/components/ai/AIChatbot.tsx` |
 | `chat.listMemories` | query | `authedProcedure` | no | `ai_memory_items` | — | `api/services/ai-memory/slots.ts` | `src/components/ai/AIMemoryManager.tsx` |
@@ -442,7 +442,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `profile.deleteContact` | mutation | `authedProcedure` | yes | `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/access-control.ts`, `api/lib/redis-client.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts`, `contracts/account-deletion.ts` | `src/components/profile/ProfileScreen.tsx` |
 | `profile.dismissOnboarding` | mutation | `authedProcedure` | no | — | `user_profiles` | — | `src/components/OnboardingCard.tsx` |
-| `profile.getInAppNotifications` | query | `authedProcedure` | no | `in_app_notifications` | — | `api/services/admin-alerts.ts` | `src/components/NotificationBell.tsx`, `src/components/notifications/NotificationList.tsx` |
+| `profile.getInAppNotifications` | query | `authedProcedure` | no | `in_app_notifications` | — | `api/lib/messages/translate.ts`, `api/services/admin-alerts.ts` | `src/components/NotificationBell.tsx`, `src/components/notifications/NotificationList.tsx` |
 | `profile.getMyProfile` | query | `authedProcedure` | no | `user_profiles` | — | — | — |
 | `profile.getNextOnboardingQuestion` | query | `authedProcedure` | no | `user_profiles` | — | `api/services/adaptive-question-engine.ts`, `api/services/user-profile-service.ts` | `src/components/OnboardingCard.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `profile.getQuestions` | query | `authedProcedure` | no | `onboarding_questions` | — | `api/services/adaptive-question-engine.ts` | — |
@@ -514,7 +514,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `voice.adminTotals` | query | `adminProcedure` | yes | `voice_calls` | — | `api/services/entitlements/voice.ts`, `api/services/voice/gateway/pricing.ts` | — |
 | `voice.adminUserLimits` | query | `adminProcedure` | yes | — | — | `api/services/entitlements/voice.ts` | — |
 | `voice.adminVoices` | query | `adminProcedure` | no | — | — | `api/services/voice/brain/voices.ts` | — |
-| `voice.eligibility` | query | `authedProcedure` | no | — | — | `api/services/entitlements/voice.ts`, `api/services/voice/brain/voices.ts`, `contracts/personas.ts` | — |
+| `voice.eligibility` | query | `authedProcedure` | no | — | — | `api/lib/messages/translate.ts`, `api/services/entitlements/voice.ts`, `api/services/voice/brain/voices.ts`, `contracts/personas.ts` | — |
 | `voice.listCalls` | query | `authedProcedure` | no | `voice_calls` | — | — | — |
 | `voice.startCall` | mutation | `authedProcedure` | yes | — | — | `api/services/voice/gateway/start-call.ts`, `contracts/personas.ts` | — |
 
