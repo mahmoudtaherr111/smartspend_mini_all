@@ -30,6 +30,7 @@ import { normalizeFinancialMovement, financialMovement, movementOf, type Movemen
 import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
 import { sameDigits } from "../lib/capture/wallet-choice";
 import { getCaptureCatalog } from "../lib/capture/catalog";
+import { isModelPromptVersion } from "../lib/capture/model-contract";
 import { getSystemSettings } from "../lib/settings-cache";
 import { rememberIdentityContact } from "../lib/capture/identity-links";
 import { CATEGORIES } from "../../contracts/categories";
@@ -518,7 +519,7 @@ async function teachWalletSource(tx: LedgerTx, owner: LedgerOwner, walletId: num
 
 /** A row the capture model wrote (sms-v4 and later): its fee is a linked row and its kind is canonical. */
 function isModelCapture(version: string | undefined): boolean {
-  return version === "sms-v4" || version === "sms-v5";
+  return isModelPromptVersion(version);
 }
 
 /** Bundle edits stay atomic. Bank-declared fee metadata remains immutable evidence for late-signal deduplication. */

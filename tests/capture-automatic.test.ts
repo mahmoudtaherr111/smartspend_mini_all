@@ -1,4 +1,4 @@
-/** Synthetic sms-v5 replies (number labels); exercises HTTP, durable jobs and real MySQL, never a paid provider. */
+/** Synthetic sms-v6 replies (number labels); exercises HTTP, durable jobs and real MySQL, never a paid provider. */
 import {
   afterAll,
   beforeAll,
@@ -700,7 +700,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")(
       await send("synthetic-sample-03");
       const samples = await db.select().from(captureSamples).where(own(captureSamples));
       expect(samples).toHaveLength(1);
-      expect(samples[0]).toMatchObject({ promptVersion: "sms-v5", provider: "synthetic-a", model: "synthetic-model", channel: "notification" });
+      expect(samples[0]).toMatchObject({ promptVersion: "sms-v6", provider: "synthetic-a", model: "synthetic-model", channel: "notification" });
       expect(samples[0].textRedacted).toContain("ZED MARKET");
       expect(samples[0].posting).toMatchObject({ status: "ready", principalEgp: "95.00", feeEgp: "5.00" });
       expect(samples[0].receivedMonth).toMatch(/^\d{4}-\d{2}$/);

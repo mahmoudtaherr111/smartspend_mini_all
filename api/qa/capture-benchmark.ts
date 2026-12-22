@@ -6,7 +6,7 @@
  *
  *   npm run bench:capture -- --cases api/qa/fixtures/capture-heldout-v9.json [--model gemini-3.5-flash-lite] [--parallel 2]
  *
- * A case: { id, sender, text, expect: { post, flow?, egp?, fee?, own?, review? } }. Models: gemini-* on GEMINI_API_KEY,
+ * A case: { id, sender, text, expect: { post, flow?, egp?, fee?, own?, review?, account? } }. Models: gemini-* on GEMINI_API_KEY,
  * or groq:<model> on GROQ_API_KEY.
  */
 import "dotenv/config";
@@ -19,6 +19,7 @@ import {
   CAPTURE_MODEL_REPLY_SCHEMA, CAPTURE_PROMPT_VERSION, CAPTURE_SYSTEM_PROMPT, captureUserPrompt, checkCaptureReply, labelAmounts,
   parseCaptureReply, proposeCapturePosting, type CapturePostingProposal,
 } from "../lib/capture/model-contract";
+import { ownInstrument } from "../lib/capture/instruments";
 import { looksLikeOneTimeCode, prepareCaptureText, preparedCaptureMessage } from "../lib/capture/privacy";
 
 const pounds = z.string().regex(/^\d+\.\d{2}$/);
@@ -26,13 +27,16 @@ const caseSchema = z.object({
   id: z.string().regex(/^[A-Z0-9_-]{1,24}$/),
   sender: z.string().max(40).nullable().optional(),
   text: z.string().min(1).max(2000),
-  expect: z.object({ post: z.boolean(), flow: z.enum(["in", "out"]).optional(), egp: pounds.optional(), fee: pounds.optional(), own: z.boolean().optional(), review: z.boolean().optional() }),
+  expect: z.object({ post: z.boolean(), flow: z.enum(["in", "out"]).optional(), egp: pounds.optional(), fee: pounds.optional(), own: z.boolean().optional(), review: z.boolean().optional(),
+    /** Last digits of the person's own card or account, or null when the message writes none. Absent: not scored. */
+    account: z.string().regex(/^\d{3,4}$/).nullable().optional() }),
 });
 export type CaptureCase = z.infer<typeof caseSchema>;
 const corpusSchema = z.object({ cases: z.array(caseSchema).min(1).max(10_000) });
 
 /** Whether a proposal is what the case expects. Own moves are scored on the posting being marked own, not its flow. */
-export function scoreCase(expect: CaptureCase["expect"], got: CapturePostingProposal | { status: "dropped"; reason: string }): boolean {
+export function scoreCase(expect: CaptureCase["expect"], got: CapturePostingProposal | { status: "dropped"; reason: string }, account?: string | null): boolean {
+  if (expect.account !== undefined && (account ?? null) !== expect.account) return false;
   if (expect.review) return got.status === "waiting";
   if (!expect.post) return got.status === "no_posting" || got.status === "dropped";
   if (got.status !== "ready") return false;
@@ -48,7 +52,7 @@ export function routeFor(model: string, env: NodeJS.ProcessEnv = process.env): L
 }
 
 /** One case through the production path. */
-export async function readCase(route: LlmRoute, item: CaptureCase): Promise<{ got: CapturePostingProposal | { status: "dropped"; reason: string }; latencyMs: number }> {
+export async function readCase(route: LlmRoute, item: CaptureCase): Promise<{ got: CapturePostingProposal | { status: "dropped"; reason: string }; latencyMs: number; account?: string | null }> {
   const prepared = prepareCaptureText(item.text);
   if (!prepared.ok) return { got: { status: "dropped", reason: prepared.codes.includes("otp") ? "otp" : "redaction_failed" }, latencyMs: 0 };
   if (looksLikeOneTimeCode(prepared.value.text)) return { got: { status: "dropped", reason: "otp" }, latencyMs: 0 };
@@ -60,7 +64,9 @@ export async function readCase(route: LlmRoute, item: CaptureCase): Promise<{ go
         systemPrompt: CAPTURE_SYSTEM_PROMPT, userPrompt: captureUserPrompt(labelled, item.sender ?? null), schema: CAPTURE_MODEL_REPLY_SCHEMA as StructuredSchema,
         maxOutputTokens: 600, temperature: 0, lowThinking: true, timeoutMs: 30000, deadlineMs: 40000,
       });
-      return { got: proposeCapturePosting(checkCaptureReply(parseCaptureReply(reply.text), labelled)), latencyMs: reply.latencyMs };
+      const check = checkCaptureReply(parseCaptureReply(reply.text), labelled);
+      const account = check.ok ? ownInstrument(prepared.value, check.facts)?.suffix.slice(-4) ?? null : null;
+      return { got: proposeCapturePosting(check), latencyMs: reply.latencyMs, account };
     } catch (error) {
       lastError = error;
       // Free tiers answer 429 in bursts: wait and ask again rather than score an outage as a reading.
@@ -92,12 +98,12 @@ async function main(args: string[]): Promise<number> {
   const results: Array<{ id: string; ok: boolean; status: string; detail: string; latencyMs: number }> = [];
   await Promise.all(Array.from({ length: Math.max(1, Math.min(8, Number(option("--parallel") ?? 2))) }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
-      const { got, latencyMs } = await readCase(route, item);
-      const ok = scoreCase(item.expect, got);
+      const { got, latencyMs, account } = await readCase(route, item);
+      const ok = scoreCase(item.expect, got, account);
       const detail = got.status === "ready" ? `${got.flow} ${got.ownership} ${got.principalEgp}+${got.feeEgp}`
         : got.status === "no_posting" ? got.state : got.status === "waiting" ? got.reason : got.status === "rejected" ? got.codes.join(",") : got.reason;
       results.push({ id: item.id, ok, status: got.status, detail, latencyMs });
-      process.stdout.write(`${item.id} ${ok ? "PASS" : "FAIL"} ${got.status} ${detail}\n`);
+      process.stdout.write(`${item.id} ${ok ? "PASS" : "FAIL"} ${got.status} ${detail}${item.expect.account === undefined ? "" : account === item.expect.account ? " account:ok" : " account:wrong"}\n`);
     }
   }));
   const latencies = results.map((row) => row.latencyMs).filter(Boolean).sort((a, b) => a - b);

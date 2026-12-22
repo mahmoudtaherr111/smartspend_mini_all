@@ -46,6 +46,34 @@ describe("labelAmounts", () => {
   });
 });
 
+describe("whose number it is (decision 0090)", () => {
+  const message = "debited from [ACCOUNT_1] with [CARD_1], code [REF_1], again [ACCOUNT_1], visa 0921, EGP 85, bal EGP 600";
+  const own = (ownAccount: unknown) => {
+    const { check } = read(message, { amount: "N2", balance: "N3", ownAccount: ownAccount as string });
+    return check.ok ? check.facts.ownAccount : "refused";
+  };
+
+  it("shows the model a hidden number under a neutral name, never as an account or a reference", () => {
+    const sent = captureUserPrompt(labelAmounts(message), "CIB");
+    expect(sent).toContain("from [NUMBER_1] with [CARD_1], code [NUMBER_2], again [NUMBER_1]");
+    expect(sent).not.toMatch(/ACCOUNT|REF/);
+  });
+
+  it("reads its answer back, and takes only a number the message holds that is not money", () => {
+    expect(own("[NUMBER_1]")).toBe("[ACCOUNT_1]");
+    expect(own("[NUMBER_2]")).toBe("[REF_1]");
+    expect(own("[CARD_1]")).toBe("[CARD_1]");
+    expect(own("N1")).toBe("N1");
+    expect(own(null)).toBeNull();
+    for (const invented of ["[NUMBER_9]", "[CARD_4]", "N2", "N3", "N8", "[PHONE_1]", "0921", undefined]) expect(own(invented)).toBeUndefined();
+  });
+
+  it("does not take a digit inside a Franco word for money", () => {
+    expect(labelAmounts("Et7awel 150 geneh men 7esabak, raqam el 3amaleya").amounts.map((item) => item.value)).toEqual([150]);
+    expect(labelAmounts("paid 100EGP and LE50").amounts.map((item) => item.value)).toEqual([100, 50]);
+  });
+});
+
 describe("checkCaptureReply", () => {
   it("takes every value from the message, never from the model", () => {
     const { check, posting } = read("Purchase EGP 85 at ZED. Bal EGP 675.6", { balance: "N2", party: "ZED", partyType: "merchant", category: "food", subcategory: "groceries" });

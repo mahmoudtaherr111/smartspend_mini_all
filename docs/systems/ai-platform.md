@@ -52,7 +52,7 @@ the per-plan token budget every paid call is measured against, and the two place
    ever sent to a provider the admin chose for it; with none, the server's Gemini key answers with gemini-3.5-flash-lite
    then gemini-3.1-flash-lite. That call also passes the admin's switch `sms_ai_enabled`, a durable reservation per
    call and a daily cap in USD across all users, `capture_ai_daily_cost_cap_usd` (`api/lib/capture/admission.ts`), at
-   the routes' prices; an unpriced route is left out ([bank messages](bank-messages.md#the-reading-sms-v5)).
+   the routes' prices; an unpriced route is left out ([bank messages](bank-messages.md#the-reading-sms-v6)).
 3. `executeLlmChain` tries the routes in order under one deadline for the whole chain. A request with `lowThinking`
    (classification) asks a Gemini 3 model for `thinkingLevel: LOW`, since thinking tokens come out of a small output
    cap, and asks once more without it if the model refuses the setting. Gemini goes through the

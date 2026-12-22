@@ -24,7 +24,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Privacy | `api/lib/capture/privacy.ts` (`prepareCaptureText`, `looksLikeOneTimeCode`), `api/lib/anonymizer.ts`, `api/lib/capture/vault.ts` | Hides phones, cards, accounts, references, codes, e-mails and IBANs before anything is stored or sent; drops one-time codes; seals the private values to the signal |
 | Model worker | `api/lib/capture/ai-queue.ts` (`drainCaptureModel`, `readSignalNow`, `nudgeCaptureJobs`, `readingFromModel`, `takeCaptureNotices`) | Claims each job with a lease, asks the model outside a transaction, places the reading under the user's lock, leaves the notice; reads a lone signal before its answer; brings a person's waiting jobs forward when they look |
 | Where a message stands | `api/lib/capture/activity.ts` (`captureJobOutcome`, `captureActivity`), `CaptureOutcome` in `contracts/capture-intake.ts` | One vocabulary for the phone's answer and the app's list: recorded, review, held, reading, delayed (with why), failed, nothing |
-| Model contract | `api/lib/capture/model-contract.ts` (`labelAmounts`, `checkCaptureReply`, `proposeCapturePosting`, `CAPTURE_SYSTEM_PROMPT`), prompt `sms-v5` | What the model is asked, what is accepted back, and the posting in pounds ([below](#the-reading-sms-v5)) |
+| Model contract | `api/lib/capture/model-contract.ts` (`labelAmounts`, `checkCaptureReply`, `proposeCapturePosting`, `CAPTURE_SYSTEM_PROMPT`), prompt `sms-v6` | What the model is asked, what is accepted back, and the posting in pounds ([below](#the-reading-sms-v6)) |
 | Model transport | `api/lib/capture/model-reader.ts` (`readCaptureWithModel`, `captureRoutes`), `api/lib/capture/admission.ts` | The admin's routes for the `sms` purpose or the server's Gemini key, durable reservations and cost caps, the cost ledger |
 | Matching | `api/lib/capture/events.ts#matchSignal`, `api/lib/capture/fees.ts` | One payment, one event: the SMS and the app's notification, a fee sent apart, the two legs of an own transfer |
 | Questions | `api/lib/capture/questions.ts`, `capture.nextQuestion`, `capture.answerQuestion` | "What was this for?" after saving, for a user who turned it on: a notification only; the app no longer asks it on screen and keeps the procedures for earlier builds |
@@ -34,7 +34,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | The app's screens | `mobile/app/lib/src/features/capture/`, `mobile/app/lib/src/features/more/bank_capture_card.dart`, the purpose section of `mobile/app/lib/src/features/ledger/transaction_detail_screen.dart` | Turning capture on, SMS permission and import, the switches (AI reading, questions, samples), what waits for the user; the latest bank payments (`capture_overview_card.dart`), each opening its transaction, a payment saved without a known purpose marked «حدد التصنيف» and filed from the transaction with the purpose picker. Nothing opens on its own |
 | Admin alerts | `notifyAdmins`, kept under its name in `api/lib/capture/operations.ts` and now in `api/services/admin-alerts.ts` | The breaker and the stalled model queue tell the admins in the app, once an hour |
 | Simulator | `api/lib/capture/simulator.ts#simulateCaptureMessage`, `captureAdmin.simulate`, the console tab «جرّب رسالة» (`admin/src/pages/bank/MessageTest.tsx`) | Sends a message's text (the sender is optional: it only names the bank) through the production path into the signed-in admin's own ledger, with a simulator device and that admin's consents, and shows what the user meets: the phone's notice, then the row as the app lists it, or why nothing was recorded; the steps behind it fold away |
-| Benchmark | `api/qa/capture-benchmark.ts` (`npm run bench:capture`), the frozen set `api/qa/fixtures/capture-heldout-v9.json` | Scores the production reading path with a real model on a case file, printing no message text |
+| Benchmark | `api/qa/capture-benchmark.ts` (`npm run bench:capture`), the frozen sets `api/qa/fixtures/capture-heldout-v9.json` and `api/qa/fixtures/capture-own-account-v1.json` (whose number is it) | Scores the production reading path with a real model on a case file, printing no message text |
 
 ## The path, step by step
 1. **The phone.** A notification of an app the catalog lists, or (SMS build) an SMS, is sent when its folded text holds
@@ -60,10 +60,15 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    kept with the reading only when the catalog knows it or it is shaped like a sender id (`looksLikeSenderId`); the server
    checks the keyword again (`holdsCaptureKeyword`). Which bank sent it is looked up (`sourceForPackage`,
    `sourceForSender`, which matches registered sender ids and else the source's own names: "CIB", "VF-Cash",
-   "BanqueMisr") for display and the admin's pause; it is never required.
+   "BanqueMisr") for display and the admin's pause; it is never required. The sender is read without the invisible
+   direction marks an Arabic phone's messaging app wraps it in, and with ASCII digits (`cleanSender`).
 3. **Privacy** (`prepareCaptureText`). Phones, cards, accounts, references, codes, e-mails, IBANs and any leftover
    run of ten digits become numbered markers (`[PHONE_1]`); the values stay on the server, sealed to the signal
    (`sealCaptureText`). Names of shops and people are not masked: the model needs them to tell a shop from a person.
+   Before the model reads it, the ignore rules need the card or account digits by the words alone (`localInstruments`):
+   a masked tail ("****1234", "ending 1234", "المنتهية بـ 1234") says so itself; a bare long number counts only when its
+   own words name it, on its line with no other number between, and never after a reference label
+   (`endsWithReferenceLabel`). Which one is the person's is then the model's answer (step 5).
    A one-time code (`looksLikeOneTimeCode`) is ignored and nothing of it is stored. Then the person's ignore rules
    (`ignoredAtIntake`, decision 0084): every message of an ignored sender, a message carrying an ignored phrase of its
    sender or of any bank, or one whose card and account numbers are all ignored cards of its sender is answered
@@ -76,7 +81,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    answer (`readSignalNow`), for up to eight seconds (`CAPTURE_INLINE_READ_MS`): the answer then carries the result,
    its notice and where the message stands (`outcome`), and that notice is marked delivered. A slower reading goes on
    and the answer says `reading`; other batches are answered `queued`. The request wakes the worker.
-5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v5)) through
+5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v6)) through
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the
@@ -127,18 +132,25 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    opens its card (or the transaction, while it needs an answer or has no card), and one line only while the newest
    message is `failed` or `delayed`. Once capture runs in automatic mode, More shows one row to that page.
 
-## The reading (sms-v5)
+## The reading (sms-v6)
 The code labels every amount-shaped number of the redacted message (`labelAmounts`: `{N1:1,250.00}`, with the
 currency written next to it, dates, times, percents, masked cards and markers left alone) and sends the sender id and
 the labelled message. The model answers status (completed, declined, pending, not a transaction), kind, direction,
 the labels of the amount, its pound value, the fee and the balance, whether the fee is included, the other side and
-its type, the method, a category and subcategory id from the taxonomy, and whether it is a subscription. It never
-writes a number. The checks (`checkCaptureReply`) read no words, so they hold for any bank:
+its type, the method, a category and subcategory id from the taxonomy, whether it is a subscription, and which number
+is the person's own card or account (`ownAccount`, [decision 0090](../decisions/0090-the-model-says-whose-number-it-is.md)).
+It never writes a number. A long number hidden without knowing what it is reaches it as `[NUMBER_1]`, never as an account
+or a reference (`neutralNames`), so the message's words decide; a digit inside a Latin word ("7esabak") is not an amount. The checks (`checkCaptureReply`)
+read no words, so they hold for any bank:
 - the reply's shape; a provider that does not enforce the schema may misspell a side field, which then counts as
   absent; only the status and the amount must be exact;
 - a completed movement names an amount label that exists and is above zero, and not the same label as the balance;
 - a fee equal to the amount, a label that does not exist, a party that is a label or an account marker, and a
   category that does not fit the direction are dropped, not the reading;
+- the person's own number must be one the message holds, with no currency and not the amount, fee or balance. Its digits
+  choose the account (`ownInstrument`), which refuses the number after "to" in a transfer sent: it is the receiver's.
+  Null means none is written: then only a card tail the message writes as one, on the paying side, still counts, and a
+  reply without the field is read by its words;
 - the direction comes from the kind when the kind has one (purchase, bill, top-up, withdrawal, fee, card payment,
   installment are out; salary, refund, cashback, deposit are in); the model gives it for a transfer, interest or a
   loan; a move between the user's own accounts with no direction is filed as leaving the first one.
@@ -150,6 +162,13 @@ Measured on the frozen set of 60 invented messages written before the prompt (`a
 2026-11-05): gemini-3.5-flash-lite 60/60 (p50 1.1 s), qwen3.8-27b on Groq 60/60 (p50 0.6 s), gemini-3.1-flash-lite
 57/60 (two provider errors and one own-account move without a direction, since filed). These are invented messages:
 real messages are the measure (`npm run bench:capture -- --cases <private file>`).
+
+Measured again with sms-v6 on 2026-12-22: the same 60 on gemini-3.5-flash-lite 60/60 and gemini-3.1-flash-lite 59/60
+(one reply of the wrong shape, which goes to the next model); qwen was cut short by its rate limit. Whose number it is,
+on 33 messages used while writing the prompt (`api/qa/fixtures/capture-own-account-v1.json`): 3.5 32/33, qwen 32/33 (one
+provider error), 3.1 33/33. On 14 written after it (`api/qa/fixtures/capture-own-account-v2.json`): 3.5 12/14 on its
+first run, 13/14 after the redactor learned "Visa x1234"; qwen and 3.1 14/14. The 3.1 figures are after `ownInstrument` began refusing a receiver's card as the sender's. The two misses left on
+3.5 name no account where one is written, so the message goes by its sender.
 
 ## The ledger row
 `recordEventInTx` writes through the ledger writer (decision 0027): source `sms`, `clientRequestId` `cap:e<event>`,
@@ -315,7 +334,7 @@ Checked against the code; each one names where it lives.
    and prices in the console.
 7. **Gap.** Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check
    step asks the person to turn it off when it is on (decision 0069).
-8. **Gap.** An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
+8. **Gap.** An iPhone, or an Android messaging app's notification, may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal
    (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an
    account under that name (`looksLikeSenderId`). To check on a device.
 9. **Gap.** The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them

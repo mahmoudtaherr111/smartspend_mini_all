@@ -10,7 +10,7 @@
         "api/lib/access-control.ts": "4b630d3b31f0",
         "api/lib/admin-audit.ts": "6e3a0d07448e",
         "api/lib/admin-safe-fields.ts": "cfb73d6bbe66",
-        "api/lib/anonymizer.ts": "b0e765ca9d68",
+        "api/lib/anonymizer.ts": "0d3e75dd9dd8",
         "api/lib/get-client-ip.ts": "72af77e654a4",
         "api/lib/google-id-token.ts": "219f290d6998",
         "api/lib/http-origin-security.ts": "066096844fe2",
@@ -55,7 +55,7 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-22 020cee9e",
+      "checked": "2026-12-22 7cb7ed7c",
       "arabic": "e9695b432dfe",
       "arabicChecked": "2026-12-22 020cee9e"
     },
@@ -201,8 +201,8 @@
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
       "checked": "2026-12-22 020cee9e",
-      "arabic": "bb1fb6f3dcbf",
-      "arabicChecked": "2026-12-22 020cee9e"
+      "arabic": "5383c3310f90",
+      "arabicChecked": "2026-12-22 7cb7ed7c"
     },
     "bank-messages": {
       "files": {
@@ -223,7 +223,7 @@
         "api/lib/capture/accounts-from-messages.ts": "672fc2f9b8ac",
         "api/lib/capture/activity.ts": "fb52ab557457",
         "api/lib/capture/admission.ts": "743a668dd677",
-        "api/lib/capture/ai-queue.ts": "0d8b8325a31f",
+        "api/lib/capture/ai-queue.ts": "b981b3416850",
         "api/lib/capture/atm-cash.ts": "82133c927e5a",
         "api/lib/capture/brand-logos.ts": "51ecaf1a8d96",
         "api/lib/capture/care.ts": "32bb10fbced7",
@@ -231,21 +231,21 @@
         "api/lib/capture/consent.ts": "208ada0119ba",
         "api/lib/capture/devices.ts": "c9f61d8bb373",
         "api/lib/capture/events.ts": "8936d6b8d3b9",
-        "api/lib/capture/fees.ts": "95c528f3cb4f",
+        "api/lib/capture/fees.ts": "591d8be336e8",
         "api/lib/capture/identity-links.ts": "098288d84314",
-        "api/lib/capture/instruments.ts": "548f489f588a",
-        "api/lib/capture/intake.ts": "d1ed1a4e3fc0",
+        "api/lib/capture/instruments.ts": "249badfdb480",
+        "api/lib/capture/intake.ts": "2d6d02fe27f9",
         "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
-        "api/lib/capture/model-contract.ts": "278f827d0973",
-        "api/lib/capture/model-reader.ts": "1180d7f8bfc9",
+        "api/lib/capture/model-contract.ts": "938da7a934c8",
+        "api/lib/capture/model-reader.ts": "b235156ed069",
         "api/lib/capture/operations.ts": "c583d41ccfc2",
         "api/lib/capture/own-pairs.ts": "72ea795038a1",
         "api/lib/capture/privacy.ts": "b7b6abc9101c",
         "api/lib/capture/questions.ts": "0e10e3bd8cda",
         "api/lib/capture/same-payment.ts": "66366209daa9",
-        "api/lib/capture/samples.ts": "b7a0442c87a9",
+        "api/lib/capture/samples.ts": "81b7408d5ac8",
         "api/lib/capture/schema-state.ts": "f35686735395",
         "api/lib/capture/seed-sources.ts": "693b8813dd6c",
         "api/lib/capture/seed-subscriptions.ts": "9d02d53d9ac8",
@@ -256,9 +256,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-19 9445b78c",
-      "arabic": "a04a1f433fea",
-      "arabicChecked": "2026-12-19 9445b78c"
+      "checked": "2026-12-22 950656e2",
+      "arabic": "28eca2892507",
+      "arabicChecked": "2026-12-22 950656e2"
     },
     "billing": {
       "files": {
@@ -480,7 +480,7 @@
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "8cd52af73dc3",
         "api/services/ledger-semantics.ts": "285af0b3e4f8",
-        "api/services/ledger-writer.ts": "3b664bcbb7fd",
+        "api/services/ledger-writer.ts": "cf92b766b8e3",
         "api/services/wallet-balance-now.ts": "02028c84c347",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
         "api/wallet-router.ts": "c2fd71cd8ec6",
@@ -508,9 +508,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-22 020cee9e",
-      "arabic": "1578c49d9068",
-      "arabicChecked": "2026-12-22 020cee9e"
+      "checked": "2026-12-22 7cb7ed7c",
+      "arabic": "f7b5d82b83e7",
+      "arabicChecked": "2026-12-22 950656e2"
     },
     "notifications": {
       "files": {

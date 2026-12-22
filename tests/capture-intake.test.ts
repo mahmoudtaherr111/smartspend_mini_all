@@ -44,7 +44,8 @@ function stubReply(text: string): CaptureModelReply {
   if (/استرداد|refund/i.test(text)) return { ...base, kind: "refund", direction: "in", party, balance };
   if (/إلغاء|reversal|reversed/i.test(text)) return { ...base, kind: "reversal", direction: "in", party, balance };
   if (/تحويل/.test(text) && /إلى/.test(text) && !/استلام/.test(text)) {
-    return { ...base, kind: "transfer", direction: "out", partyType: "person", method: "transfer", party: /إلى ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
+    return { ...base, kind: "transfer", direction: "out", partyType: "person", method: "transfer", party: /إلى ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null,
+      ...(/المعرّف/.test(text) ? { ownAccount: null } : {}) };
   }
   if (/استلام/.test(text)) {
     return { ...base, kind: "transfer", direction: "in", partyType: "person", method: "transfer", party: /من ([A-Z][A-Za-z ]+?)(?:\.|$)/u.exec(text)?.[1] ?? null };
@@ -406,6 +407,32 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const rows = await ledger();
     expect(rows.find((item) => Number(item.amount) === 99)?.walletId).toBe(cib.id);
     expect(rows.some((item) => item.walletId === other.insertId)).toBe(false);
+  });
+
+  it("lands a wallet's every message on its one account, though each carries its own operation number", async () => {
+    const wallets = walletRouter.createCaller({ user: { id: owner.userId, type: "local", role: "user", plan: "free", name: "Capture Test" } } as never);
+    const made = await wallets.createWallet({ name: "فودافون كاش", provider: "Vodafone Cash", captureSourceSlug: "vodafone_cash" });
+    // An Arabic phone's messaging app wraps the sender in invisible direction marks.
+    const isolated = (value: string) => String.fromCharCode(0x200f, 0x2068) + value + String.fromCharCode(0x2069);
+    const receipt = (id: string, amount: string, operation: string, sender = "VF-Cash") => sms(id,
+      `تم تحويل ${amount} جنيه إلى Mona Adel. رصيد حسابك فى فودافون كاش الحالي 90.54.\nتاريخ العملية 04:08 26-12-22 :\nرقم العملية ${operation} :`, isolated(sender));
+    await send(receipt("signal-vf-op-01", "5.00", "012345678901"));
+    await send(receipt("signal-vf-op-02", "7.00", "019876543210"));
+    // A name for the operation's number that no list holds, beside "حسابك": the model says it is not the account's.
+    await send(sms("signal-vf-op-04", "تم تحويل 8.00 جنيه إلى Mona Adel. من حسابك المعرّف 778899001122", isolated("VF-Cash")));
+    const rows = await ledger();
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.walletId).toBe(Number(made.insertId));
+      expect((row.parsedMetadata as { capture: { details: { walletPending?: boolean } } }).capture.details.walletPending).not.toBe(true);
+    }
+    const [wallet, ...others] = await db.select().from(userWallets).where(mine(userWallets));
+    expect(others).toEqual([]);
+    expect(wallet.lastFourDigits).toBeNull();
+
+    // The same words from a person's number record nothing, marks or not.
+    await send(receipt("signal-vf-op-03", "9.00", "011111111111", "+20 100 123 4567"));
+    expect(await ledger()).toHaveLength(3);
   });
 
   it("lands a message on the wallet whose own word it carries, even when another card ends alike", async () => {

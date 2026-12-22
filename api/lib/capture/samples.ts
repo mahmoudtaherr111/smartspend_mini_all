@@ -22,7 +22,7 @@ export interface CaptureSampleInput {
   promptVersion: string;
   provider: string | null;
   model: string | null;
-  /** The model's checked facts (sms-v5): kinds, labels resolved to the message's own numbers. */
+  /** The model's checked facts (sms-v6): kinds, labels resolved to the message's own numbers. */
   facts: unknown;
   posting: unknown;
   receivedAt: Date;

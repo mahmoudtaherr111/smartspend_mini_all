@@ -32,7 +32,7 @@ import { readCaptureWithModel } from "./model-reader";
 import { captureHmac, merchantKey } from "./memory";
 import type { PreparedCaptureText } from "./privacy";
 import { CAPTURE_PROMPT_VERSION, ledgerKindOf, type CaptureFacts, type CapturePostingProposal } from "./model-contract";
-import { primaryInstrument } from "./instruments";
+import { ownInstrument } from "./instruments";
 import { matchCapturedNow } from "../../services/coach/reminders";
 import { captureJobOutcome } from "./activity";
 
@@ -48,6 +48,16 @@ const PER_WAKE = 25;
 const INVALID_ATTEMPTS = 3;
 
 type Job = typeof captureAiJobs.$inferSelect;
+
+/** The card or account digits the reading goes on with: the model's answer, or intake's when the model gave none. */
+function ownSuffixes(stored: SignalReading, facts: CaptureFacts, text: PreparedCaptureText): Pick<SignalReading, "cardSuffix" | "accountSuffix"> {
+  const own = ownInstrument(text, facts);
+  const answered = facts.ownAccount !== undefined;
+  return {
+    cardSuffix: own?.kind === "card" ? own.suffix : answered ? null : stored.cardSuffix,
+    accountSuffix: own?.kind === "account" ? own.suffix : answered ? null : stored.accountSuffix,
+  };
+}
 
 /**
  * The model's facts as the reading the intake places. Kind, direction, amounts, party and category come from the
@@ -65,7 +75,6 @@ export function readingFromModel(stored: SignalReading, facts: CaptureFacts, pos
   const name = isPhone ? null : isMarker ? identity : facts.party;
   const identityKey = isPhone ? (phone?.length === 11 && !/[*xX•]/u.test(identity ?? "") ? phone : null) : name;
   const partyType = facts.partyType === "own_account" ? "own_account" : facts.partyType;
-  const instrument = facts.flow ? primaryInstrument(text, facts.flow, facts.kind) : null;
   const ready = posting.status === "ready";
   return {
     ...stored,
@@ -74,8 +83,7 @@ export function readingFromModel(stored: SignalReading, facts: CaptureFacts, pos
     kind,
     direction: facts.flow,
     confidence: ready ? "likely" : "unsure",
-    cardSuffix: instrument?.kind === "card" ? instrument.suffix : stored.cardSuffix,
-    accountSuffix: instrument?.kind === "account" ? instrument.suffix : stored.accountSuffix,
+    ...ownSuffixes(stored, facts, text),
     amount: { value: facts.amount.value, currency: facts.amount.currency },
     amountEgp: facts.egp ? { value: facts.egp.value, currency: "EGP" } : null,
     fee: facts.fee ? { value: facts.fee.value, currency: "EGP" } : null,
@@ -271,8 +279,8 @@ async function readJob(job: Job): Promise<void> {
       if (!lease || lease.status !== "running" || lease.attempts !== job.attempts) return;
       const fresh = await captureConsentsOf(owner, tx, CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION);
       if (!fresh.capture || !fresh.aiReading) return forget(tx, job, signal.id);
-      const kept: SignalReading = { ...stored, modelRead: { envelope: "", facts, posting: result.proposal, model: result.model, provider: result.provider } };
-      if (facts.status === "not_transaction" && facts.balance && (stored.cardSuffix || stored.accountSuffix || stored.markedWalletId)) {
+      const kept: SignalReading = { ...stored, ...ownSuffixes(stored, facts, text), modelRead: { envelope: "", facts, posting: result.proposal, model: result.model, provider: result.provider } };
+      if (facts.status === "not_transaction" && facts.balance && (kept.cardSuffix || kept.accountSuffix || kept.markedWalletId)) {
         await noteWalletBalance(run, { ...kept, balanceAfter: { value: facts.balance.value, currency: facts.balance.currency } }, tx);
       }
       await tx.update(captureSignals).set({ reading: kept })
