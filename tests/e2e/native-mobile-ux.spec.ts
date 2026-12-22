@@ -103,7 +103,7 @@ test.describe("Native Mobile Transformation: Comprehensive 4-Tier UX & Physics S
       await expect(firstBtn).toHaveCSS("touch-action", /manipulation|pan-y|none/);
     });
 
-    test("T1.3: Viewport keeps native safe-area support without disabling accessibility zoom", async ({
+    test("T1.3: Viewport keeps native safe-area support and never zooms (decision 0021)", async ({
       page,
     }) => {
       await page.goto("/dashboard");
@@ -116,10 +116,10 @@ test.describe("Native Mobile Transformation: Comprehensive 4-Tier UX & Physics S
       expect(viewportMeta).toContain("width=device-width");
       expect(viewportMeta).toContain("initial-scale=1.0");
       expect(viewportMeta).toContain("viewport-fit=cover");
-      expect(viewportMeta).not.toContain("maximum-scale=1.0");
-      expect(viewportMeta).not.toContain("user-scalable=no");
+      expect(viewportMeta).toContain("maximum-scale=1.0");
+      expect(viewportMeta).toContain("user-scalable=no");
 
-      // Safari's pinch gesture must remain available to users who need zoom.
+      // The viewport alone locks zoom: no script handles gestures.
       const gestureListenersActive = await page.evaluate(() => {
         let defaultPrevented = false;
         const event = new Event("gesturestart", {
