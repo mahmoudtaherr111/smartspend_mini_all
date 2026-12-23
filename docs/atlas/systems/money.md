@@ -28,7 +28,7 @@ flowchart LR
     router_budget["budget API · 4 procedures"]
     router_business["business API · 10 procedures"]
     router_coach["coach API · 10 procedures"]
-    router_commitments["commitments API · 17 procedures"]
+    router_commitments["commitments API · 19 procedures"]
     router_expense["expense API · 14 procedures"]
     router_export["export API · 1 procedure"]
     router_goals["goals API · 5 procedures"]
@@ -120,6 +120,8 @@ flowchart LR
   mod_ledger --> sys_notifications
   mod_ledger --> sys_platform
   mod_ledger -.-> tbl_capture_markers
+  mod_ledger -.-> tbl_cashflow_settlements
+  mod_ledger -.-> tbl_scheduled_cashflows
   mod_ledger ==> tbl_capture_ai_jobs
   mod_ledger ==> tbl_capture_events
   mod_ledger ==> tbl_expense_daily_rollups
@@ -237,16 +239,16 @@ flowchart LR
 | `business.types` | query | `businessProcedure` | — | — | — |
 | `business.update` | mutation | `businessProcedure` | `user_businesses` | `user_businesses` | `More`, `Settings` |
 | `business.updateCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | — |
-| `coach.addCashflow` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
+| `coach.addCashflow` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
 | `coach.cancelReminder` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
 | `coach.endPlan` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
 | `coach.overview` | query | `authedProcedure` | — | — | `More`, `PlanPage`, `WalletsPage` |
-| `coach.paymentSuggestions` | query | `authedProcedure` | — | — | `More`, `PlanPage` |
+| `coach.paymentSuggestions` | query | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
 | `coach.setReminder` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
 | `coach.setStepStatus` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.settle` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.unsettle` | mutation | `authedProcedure` | — | — | `More`, `PlanPage` |
-| `coach.updateCashflow` | mutation | `authedProcedure` | — | — | — |
+| `coach.settle` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
+| `coach.unsettle` | mutation | `commitmentsProcedure` | — | — | `More`, `PlanPage` |
+| `coach.updateCashflow` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.answer` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.create` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.defaults` | query | `commitmentsProcedure` | — | — | — |
@@ -257,10 +259,12 @@ flowchart LR
 | `commitments.month` | query | `commitmentsProcedure` | — | — | — |
 | `commitments.overview` | query | `commitmentsProcedure` | — | — | — |
 | `commitments.pay` | mutation | `commitmentsProcedure` | — | — | — |
+| `commitments.paymentsFor` | query | `commitmentsProcedure` | — | — | — |
 | `commitments.questions` | query | `commitmentsProcedure` | — | — | — |
 | `commitments.replaceItems` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.setOverride` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.setStatus` | mutation | `commitmentsProcedure` | — | — | — |
+| `commitments.settlePast` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.subscriptions` | query | `commitmentsProcedure` | — | — | — |
 | `commitments.unlink` | mutation | `commitmentsProcedure` | — | — | — |
 | `commitments.update` | mutation | `commitmentsProcedure` | — | — | — |
@@ -285,7 +289,7 @@ flowchart LR
 | `goals.list` | query | `authedProcedure` | `financial_goals` | — | `Home` |
 | `goals.setStatus` | mutation | `authedProcedure` | — | `financial_goals` | — |
 | `profile.addContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
-| `profile.deleteContact` | mutation | `authedProcedure` | `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
+| `profile.deleteContact` | mutation | `authedProcedure` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `Home`, `More`, `PlanPage`, `Settings` |
 | `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
@@ -319,7 +323,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_ai_jobs` | D | `ledger` | — |
 | `capture_events` | E | `ledger`, `wallet.mergeWallet` | `ledger`, `wallet.seenDigits` |
 | `capture_markers` | A | `wallet.createWallet`, `wallet.updateWallet` | `ledger`, `wallet.createWallet`, `wallet.updateWallet` |
-| `cashflow_settlements` | C | `coaching` | `coaching`, `expense.listInstallmentPlans` |
+| `cashflow_settlements` | C | `coaching` | `coaching`, `expense.listInstallmentPlans`, `ledger` |
 | `classification_logs` | E | `expense.update` | `expense.update` |
 | `coaching_plans` | C | `coaching` | `coaching` |
 | `coaching_steps` | C | `coaching` | `coaching` |
@@ -329,14 +333,14 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`, `ledger` |
-| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.mergeWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
+| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.mergeWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus` | `goals.analyze`, `goals.create`, `goals.list` |
 | `in_app_notifications` | D | `coaching` | — |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
 | `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
 | `pending_clarifications` | D | — | `coaching` |
-| `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans` |
+| `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans`, `ledger`, `profile.deleteContact` |
 | `subscription_catalog` | A | — | `coaching` |
 | `system_settings` | A | `ledger` | `ledger` |
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |

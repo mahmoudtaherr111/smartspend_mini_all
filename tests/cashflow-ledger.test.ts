@@ -2,10 +2,11 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import { expenses, expenseDailyRollups, localUsers, userWallets, userContacts, systemSettings, captureMarkers } from "../db/schema";
+import { expenses, expenseDailyRollups, localUsers, userWallets, userContacts, systemSettings, captureMarkers, cashflowSettlements, scheduledCashflows } from "../db/schema";
 import { createLedgerEntry, updateLedgerEntry, type NewLedgerEntry } from "../api/services/ledger-writer";
 import { getFinanceSummary, getWalletSummary } from "../api/services/finance-semantic-layer/resolvers";
 import { position } from "../api/services/coach/cashflows";
+import { createCommitment, payDue } from "../api/services/coach/commitments";
 import { listDebtBalances, getGam3eyaStanding } from "../api/services/debt-ledger";
 import { reconcileRollupsForRange } from "../api/services/expense-rollups";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
@@ -24,7 +25,7 @@ const wallets = walletRouter.createCaller({ user: { id: owner.userId, type: owne
 const entry = (patch: Partial<NewLedgerEntry>): NewLedgerEntry => ({ type: "expense", amount: 1, category: "متنوعات", subCategory: "عام", description: "Synthetic", source: "manual", date, ...patch });
 async function add(patch: Partial<NewLedgerEntry>) { const result = await createLedgerEntry(owner, entry(patch), { countsForStreak: false }); return result.id!; }
 async function clean() {
-  for (const table of [expenses, expenseDailyRollups, userWallets, userContacts, captureMarkers]) await db.delete(table).where(own(table));
+  for (const table of [expenses, expenseDailyRollups, userWallets, userContacts, captureMarkers, cashflowSettlements, scheduledCashflows]) await db.delete(table).where(own(table));
   await db.delete(userWallets).where(and(eq(userWallets.userId, stranger.userId), eq(userWallets.userType, stranger.userType)));
   await db.delete(localUsers).where(inArray(localUsers.id, [owner.userId, stranger.userId]));
   await db.delete(systemSettings).where(eq(systemSettings.key, "capture_financial_version")); invalidateSettingsCache();
@@ -77,6 +78,17 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("cashflow-v1 ledger", () 
     await add({ type: "transfer", amount: 500, direction: "incoming", category: "تحويل", subCategory: "جمعية" });
     expect(await getGam3eyaStanding(owner.userId, owner.userType)).toMatchObject({ paid: 1000, received: 500, held: 500 });
     expect(await getFinanceSummary(owner, period)).toMatchObject({ totalIncome: 500, totalExpense: 1000 });
+  });
+  it("counts a debt kept as a commitment for the person and never as income, and its repayment as the loan it is", async () => {
+    const { id } = await createCommitment(owner, { shape: "balance", kind: "debt", direction: "out", contactId: person, totalAmount: 6000, repayment: "once", startDay: "2026-10-20" });
+    expect(await getFinanceSummary(owner, period)).toMatchObject({ totalIncome: 0, totalExpense: 0 });
+    await payDue(owner, { cashflowId: id, dueDay: "2026-10-20", amount: 2000, date: "2026-10-20", walletId: bank });
+    expect(await listDebtBalances(owner.userId, owner.userType)).toEqual([expect.objectContaining({ contactId: person, balance: -4000 })]);
+    expect(await getFinanceSummary(owner, period)).toMatchObject({ totalIncome: 0, totalExpense: 2000 });
+    // A loan and its repayment beside the debt leave it as it was.
+    await add({ type: "transfer", direction: "outgoing", amount: 900, category: "تحويل", subCategory: "دين/سلفة", contactId: person });
+    await add({ type: "transfer", direction: "incoming", amount: 900, category: "تحويل", subCategory: "دين/سلفة", contactId: person });
+    expect(await listDebtBalances(owner.userId, owner.userType)).toEqual([expect.objectContaining({ balance: -4000 })]);
   });
   it("preserves loan and gam3eya nature through a category-only edit and honors an explicit nature correction", async () => {
     const loan = await add({ type: "transfer", direction: "outgoing", amount: 100, category: "تحويل", subCategory: "دين/سلفة", contactId: person });

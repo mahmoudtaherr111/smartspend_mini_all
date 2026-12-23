@@ -2,10 +2,10 @@
  * The plan and commitments screen (`src/pages/PlanPage.tsx`) and anything else that shows or changes them: the
  * active coaching plan and its steps and reminders, the schedule of commitments and expected income, which payments
  * settled which due date, and what is free until payday. Every procedure is the signed-in user's own
- * (api/services/coach).
+ * (api/services/coach); the ones that change commitments need the plan's `commitments` feature, like the hub's.
  */
 import { z } from "zod";
-import { router, authedProcedure } from "./middleware";
+import { router, authedProcedure, commitmentsProcedure } from "./middleware";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
 import {
@@ -56,11 +56,11 @@ export const coachRouter = router({
     return { today, plan, due, position: cash, schedules, settlements };
   }),
 
-  addCashflow: authedProcedure
+  addCashflow: commitmentsProcedure
     .input(cashflowFields.extend({ installmentPlanId: z.number().int().positive().nullable().optional() }))
     .mutation(({ ctx, input }) => createCashflow(me(ctx), { ...input, endDay: input.endDay ?? null, source: "user" })),
 
-  updateCashflow: authedProcedure
+  updateCashflow: commitmentsProcedure
     .input(cashflowFields.partial().extend({ id: z.number().int().positive(), status: z.enum(["active", "paused", "ended"]).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...patch } = input;
@@ -68,11 +68,11 @@ export const coachRouter = router({
       return { success: true };
     }),
 
-  settle: authedProcedure
+  settle: commitmentsProcedure
     .input(z.object({ cashflowId: z.number().int().positive(), dueDay: day, expenseId: z.number().int().positive().nullable().optional(), amount: amount.nullable().optional() }))
     .mutation(({ ctx, input }) => settle(me(ctx), input)),
 
-  unsettle: authedProcedure
+  unsettle: commitmentsProcedure
     .input(z.object({ settlementId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       await unsettle(me(ctx), input.settlementId);
@@ -80,7 +80,7 @@ export const coachRouter = router({
     }),
 
   /** Recorded payments that may have paid a due date, for the user to confirm; nothing is linked here. */
-  paymentSuggestions: authedProcedure
+  paymentSuggestions: commitmentsProcedure
     .input(z.object({ cashflowId: z.number().int().positive(), dueDay: day }))
     .query(async ({ ctx, input }) => {
       const user = me(ctx);

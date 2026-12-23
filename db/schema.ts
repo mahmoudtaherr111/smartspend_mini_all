@@ -217,6 +217,11 @@ export const userContacts = mysqlTable(
     businessId: int("business_id"),
     isSilenced: boolean("is_silenced").default(false),
     transactionCount: int("transaction_count").default(0),
+    /**
+     * When the person was deleted while loans or debts with them exist: they leave every list, and the row stays so
+     * what was lent and what was repaid still meet under their name (`api/services/debt-ledger.ts`). Null: listed.
+     */
+    archivedAt: datetime("archived_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").default(
       sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`,
@@ -941,6 +946,11 @@ export const scheduledCashflows = mysqlTable(
     paidBeforeCount: int("paid_before_count").notNull().default(0),
     /** Balance: what the debt is in all; null for the other shapes. */
     totalAmount: decimal("total_amount", { precision: 12, scale: 2 }),
+    /**
+     * Debt with a person: how much of it the ledger's loans already held when it was added. The rest is the debt's
+     * opening, which no ledger row carries (`debtOpening` in `api/services/debt-ledger.ts`).
+     */
+    openingRecorded: decimal("opening_recorded", { precision: 12, scale: 2 }).notNull().default("0.00"),
     /** The amount changes from time to time (bills): a due date's amount is an estimate. */
     amountVaries: boolean("amount_varies").notNull().default(false),
     /** cash | app | auto_debit | salary | card: how it is usually paid. */
@@ -1115,12 +1125,15 @@ export const cashflowSettlements = mysqlTable(
     source: varchar("source", { length: 20 }).notNull(),
     /** user: a tap; auto: matched with certainty when saved; question: the user picked it when asked; voice | chat. */
     matchedBy: varchar("matched_by", { length: 12 }).notNull().default("user"),
+    /** The app's key for a payment said to be off the records, so a retried tap is one payment. Null for ledger rows. */
+    clientRequestId: varchar("client_request_id", { length: 64 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("cashflow_settlements_user_idx").on(t.userId, t.userType, t.cashflowId, t.dueDay),
     index("cashflow_settlements_expense_idx").on(t.expenseId),
     uniqueIndex("cashflow_settlements_once").on(t.cashflowId, t.dueDay, t.expenseId),
+    uniqueIndex("cashflow_settlements_request_unique").on(t.userId, t.userType, t.clientRequestId),
   ],
 );
 

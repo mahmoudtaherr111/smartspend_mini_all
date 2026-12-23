@@ -10,7 +10,7 @@ import {
   userContacts,
   expenses,
 } from "../db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import { getSystemSettings } from "./lib/settings-cache";
 import { recordModelCalls } from "./lib/ai-ledger";
 import { resolveFeatureRoutes } from "./lib/feature-routes";
@@ -72,6 +72,7 @@ export const businessRouter = router({
           eq(userContacts.userId, ctx.user.id),
           eq(userContacts.userType, ctx.user.type),
           eq(userContacts.contactType, "business_supplier"),
+          isNull(userContacts.archivedAt),
         ));
 
       return {

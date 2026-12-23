@@ -5,6 +5,8 @@ import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { lockLedgerOwner } from "./services/ledger-writer";
+import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
+import { economicKindSql } from "./services/ledger-semantics";
 import { mergeIdentityContact, removeIdentityContact } from "./lib/capture/identity-links";
 import { getSystemSettings } from "./lib/settings-cache";
 import {
@@ -817,6 +819,7 @@ export const profileRouter = router({
         .where(and(
           eq(userContacts.userId, ctx.user.id as number),
           eq(userContacts.userType, ctx.user.type),
+          isNull(userContacts.archivedAt),
         ));
 
       const rows = await query;
@@ -872,16 +875,17 @@ export const profileRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const existing = await db
-        .select({ id: userContacts.id })
+        .select({ id: userContacts.id, archivedAt: userContacts.archivedAt })
         .from(userContacts)
         .where(and(
           eq(userContacts.userId, ctx.user.id as number),
           eq(userContacts.userType, ctx.user.type),
           eq(userContacts.name, input.name),
         ))
+        .orderBy(sql`${userContacts.archivedAt} IS NOT NULL`)
         .limit(1);
 
-      if (existing.length > 0) {
+      if (existing.length > 0 && !existing[0].archivedAt) {
         throw new TRPCError({ code: "CONFLICT", message: "شخص بنفس الاسم موجود بالفعل" });
       }
 
@@ -897,6 +901,14 @@ export const profileRouter = router({
             message: "المشروع المحدد غير موجود أو لا تملك صلاحية الوصول إليه",
           });
         }
+      }
+
+      // Someone deleted while they had loans comes back as themselves, with what was between you.
+      if (existing.length > 0) {
+        await db.update(userContacts).set({
+          relation: input.relation || null, contactType: input.contactType, businessId: input.businessId || null, isSilenced: false, archivedAt: null,
+        }).where(and(eq(userContacts.id, existing[0].id), eq(userContacts.userId, ctx.user.id as number), eq(userContacts.userType, ctx.user.type)));
+        return { id: existing[0].id, success: true };
       }
 
       const [result] = await db.insert(userContacts).values({
@@ -1040,26 +1052,21 @@ export const profileRouter = router({
         const owner = { userId: ctx.user.id as number, userType: ctx.user.type };
         await lockLedgerOwner(tx, owner, "NOT_FOUND");
         if ((await getSystemSettings(tx, { keys: ["capture_financial_version"] })).capture_financial_version === "cashflow-v1") await removeIdentityContact(tx, owner, input.id);
-        await tx
-          .update(expenses)
-          .set({ contactId: null })
-          .where(and(
-            eq(expenses.contactId, input.id),
-            eq(expenses.userId, ctx.user.id as number),
-            eq(expenses.userType, ctx.user.type),
-          ));
+        const loan = economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY);
+        const theirs = and(eq(expenses.contactId, input.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
+        const schedules = and(eq(scheduledCashflows.userId, owner.userId), eq(scheduledCashflows.userType, owner.userType));
+        const [lent] = await tx.select({ id: expenses.id }).from(expenses).where(and(theirs, loan)).limit(1);
+        const [debt] = await tx.select({ id: scheduledCashflows.id }).from(scheduledCashflows)
+          .where(and(schedules, eq(scheduledCashflows.contactId, input.id), eq(scheduledCashflows.kind, "debt"))).limit(1);
+        await tx.update(expenses).set({ contactId: null }).where(and(theirs, sql`NOT ${loan}`));
+        await tx.update(scheduledCashflows).set({ contactId: null }).where(and(schedules, eq(scheduledCashflows.contactId, input.id), ne(scheduledCashflows.kind, "debt")));
+        await tx.update(scheduledCashflows).set({ beneficiaryContactId: null }).where(and(schedules, eq(scheduledCashflows.beneficiaryContactId, input.id)));
 
-        await tx.update(scheduledCashflows).set({ contactId: null }).where(and(
-          eq(scheduledCashflows.contactId, input.id), eq(scheduledCashflows.userId, ctx.user.id as number), eq(scheduledCashflows.userType, ctx.user.type),
-        ));
-
-        await tx
-          .delete(userContacts)
-          .where(and(
-            eq(userContacts.id, input.id),
-            eq(userContacts.userId, ctx.user.id as number),
-            eq(userContacts.userType, ctx.user.type),
-          ));
+        // With loans or debts between you, the person leaves every list and the row stays: what was lent and what was
+        // repaid only meet under one person (`api/services/debt-ledger.ts`).
+        const person = and(eq(userContacts.id, input.id), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType));
+        if (lent || debt) await tx.update(userContacts).set({ archivedAt: new Date() }).where(person);
+        else await tx.delete(userContacts).where(person);
       });
 
       // The person's rows changed hands: the loan balances and the AI Center's per-person
@@ -1160,6 +1167,10 @@ export const profileRouter = router({
 
         await tx.update(scheduledCashflows).set({ contactId: primary.id }).where(and(
           eq(scheduledCashflows.contactId, secondary.id), eq(scheduledCashflows.userId, ctx.user.id as number), eq(scheduledCashflows.userType, ctx.user.type),
+        ));
+
+        await tx.update(scheduledCashflows).set({ beneficiaryContactId: primary.id }).where(and(
+          eq(scheduledCashflows.beneficiaryContactId, secondary.id), eq(scheduledCashflows.userId, ctx.user.id as number), eq(scheduledCashflows.userType, ctx.user.type),
         ));
 
         const [canonicalCount] = await tx

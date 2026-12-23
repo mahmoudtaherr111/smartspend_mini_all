@@ -259,71 +259,48 @@ export function isRelationshipTerm(word: string): boolean {
   return false;
 }
 
+/** "My sister", "your friend": words that can only say how the named person is related, never be part of a name. */
+const RELATION_BESIDE_NAME = new Set([
+  "اخويا", "اخوي", "اختي", "امي", "ابويا", "ابويه", "والدي", "والدتي", "ماما", "بابا", "مراتي", "زوجتي", "جوزي", "زوجي",
+  "ابني", "بنتي", "ولدي", "صاحبي", "صاحبتي", "صحبتي", "صديقي", "صديقتي", "زميلي", "زميلتي", "قريبي", "قريبتي", "قريبتك",
+  "قريبك", "خطيبي", "خطيبتي", "عمي", "عمتي", "خالي", "خالتي", "جدي", "جدتي", "جاري", "جارتي", "مديري",
+  ...Object.values(SUFFIX_MAP),
+].map(comparableArabic));
+/** The same words in front of a name that are how people call that person («عمي حسن», «ماما سعاد»): part of the name. */
+const CALLED_BY = new Set(["ماما", "بابا", "عمي", "عمتي", "خالي", "خالتي", "جدي", "جدتي"].map(comparableArabic));
+
 /**
- * Intelligently parses subCategory string into separate contact name and relationship.
- * Supports multi-word names (e.g. "عبد الرحمن صاحبي") and reverse order (e.g. "صاحبي جلال").
+ * A person's name and, only when it is said beside the name as "my" or "your" someone («سلمى أختي», «صاحبي جلال»), how
+ * they are related. Everything else stays the name exactly as given: «أبو علي», «أم محمد», «الحاج علي», «مرات أحمد» and
+ * «أحمد سمير» are whole names, and taking one word of them would make one person out of several.
+ */
+export function splitNameAndRelation(text: string): { name: string; relation: string | null } {
+  const name = text.trim().replace(/\s+/g, " ");
+  const words = name.split(" ");
+  if (words.length < 2) return { name, relation: null };
+  if (/^(موظف|شغال|عامل)[هة]?$/.test(words.at(-2)!) && words.at(-1) === "عندي" && words.length > 2) {
+    return { name: words.slice(0, -2).join(" "), relation: words.slice(-2).join(" ") };
+  }
+  const last = words.at(-1)!;
+  if (RELATION_BESIDE_NAME.has(comparableArabic(last))) return { name: words.slice(0, -1).join(" "), relation: last };
+  const first = comparableArabic(words[0]);
+  if (RELATION_BESIDE_NAME.has(first)) {
+    return CALLED_BY.has(first) ? { name, relation: words[0] } : { name: words.slice(1).join(" "), relation: words[0] };
+  }
+  return { name, relation: null };
+}
+
+/**
+ * The person a family, friends or staff subcategory names ("سلمى أختك"), and how they are related: said beside the name,
+ * or what the category says. A subcategory that is only a relation ("أخويا") names nobody.
  */
 export function parseNameAndRelationship(
   subCategory: string,
   category: string,
 ): { name: string; relationship: string } {
-  const nameRaw = subCategory.trim();
-  let name = nameRaw;
-  let relationship = "شخص معروف";
-  const relationWords = [
-    "اخويا",
-    "صاحبي",
-    "اختي",
-    "صاحبتي",
-    "صحبتي",
-    "صديقي",
-    "زميلي",
-    "زميلتي",
-    "امي",
-    "ابويا",
-    "بابا",
-    "ماما",
-    "مراتي",
-    "جوزي",
-    "بنتي",
-    "ابني",
-    "أخويا",
-    "أختي",
-    "أمي",
-    "أبويا",
-    "قريب",
-    "قريبي",
-    "قريبتك",
-    "صاحبك",
-    "موظف عندي",
-    "موظف",
-  ];
-
-  if (nameRaw.includes(" ")) {
-    const parts = nameRaw.split(/\s+/);
-    const firstWord = parts[0];
-    const lastWord = parts[parts.length - 1];
-
-    if (relationWords.includes(lastWord) || isRelationshipTerm(lastWord)) {
-      relationship = lastWord;
-      name = parts.slice(0, -1).join(" ");
-    } else if (relationWords.includes(firstWord) || isRelationshipTerm(firstWord)) {
-      relationship = firstWord;
-      name = parts.slice(1).join(" ");
-    } else {
-      // Fallback: split by first space as name, rest as relationship
-      name = parts[0];
-      relationship = parts.slice(1).join(" ");
-    }
-  } else if (relationWords.includes(nameRaw) || isRelationshipTerm(nameRaw)) {
-    relationship = nameRaw;
-    name = "شخص";
-  } else {
-    if (category === "أصدقاء") relationship = "صديق";
-    else if (category === "موظفين") relationship = "موظف";
-    else if (category === "العائلة") relationship = "قريب";
-    else relationship = "شخص معروف";
-  }
-
-  return { name: name.trim(), relationship: relationship.trim() };
+  const { name, relation } = splitNameAndRelation(subCategory);
+  if (relation) return { name, relationship: relation };
+  if (name === "موظف عندي" || (!name.includes(" ") && isRelationshipTerm(name))) return { name: "شخص", relationship: name };
+  const known: Record<string, string> = { أصدقاء: "صديق", موظفين: "موظف", العائلة: "قريب" };
+  return { name, relationship: known[category] ?? "شخص معروف" };
 }

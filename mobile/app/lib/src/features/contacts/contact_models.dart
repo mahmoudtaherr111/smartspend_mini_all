@@ -12,6 +12,7 @@ final class DebtBalance {
     this.count = 0,
     this.note,
     this.expenseId,
+    this.fromCommitments = 0,
   });
 
   factory DebtBalance.fromJson(Map<String, Object?> json) => DebtBalance(
@@ -23,6 +24,7 @@ final class DebtBalance {
     count: (json['count'] as num?)?.toInt() ?? 0,
     note: (json['note'] as String?)?.trim(),
     expenseId: (json['expenseId'] as num?)?.toInt(),
+    fromCommitments: readAmount(json['fromCommitments']) ?? 0,
     lastDate: switch (json['lastDate']) {
       final String value => DateTime.tryParse(value)?.toLocal(),
       _ => null,
@@ -39,6 +41,9 @@ final class DebtBalance {
   final String? note;
   final int? expenseId;
 
+  /// The part of [balance] that comes from debts kept as commitments and not from recorded transactions.
+  final num fromCommitments;
+
   Map<String, Object?> toJson() => {
     'contactId': contactId,
     'name': name,
@@ -48,6 +53,7 @@ final class DebtBalance {
     'count': count,
     if (note != null && note!.isNotEmpty) 'note': note,
     if (expenseId != null) 'expenseId': expenseId,
+    if (fromCommitments != 0) 'fromCommitments': fromCommitments,
     if (lastDate != null) 'lastDate': lastDate!.toIso8601String(),
   };
 }
@@ -93,6 +99,7 @@ final class ContactDebtItem {
     this.balance = 0,
     this.transactionCount = 0,
     this.isSilenced = false,
+    this.fromCommitments = 0,
   });
 
   final int? contactId;
@@ -103,6 +110,9 @@ final class ContactDebtItem {
   final num balance;
   final int transactionCount;
   final bool isSilenced;
+
+  /// The part of [balance] that comes from debts kept as commitments and not from recorded transactions.
+  final num fromCommitments;
 
   bool get isSettled => balance == 0;
 }

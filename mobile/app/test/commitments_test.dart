@@ -37,6 +37,20 @@ Future<FakeApi> _open(
   return api;
 }
 
+Finder _pageScroll() => find
+    .descendant(
+      of: find.byType(CommitmentDetailScreen),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+Future<void> _payNetflix(WidgetTester tester) async {
+  final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
+  await tester.ensureVisible(row);
+  await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('the overview reads every shape the server sends', () {
     final overview = CommitmentsOverview.fromJson(sampleCommitmentsOverview());
@@ -140,6 +154,7 @@ void main() {
       'dueDay': '2026-11-12',
       'amount': 240,
       'record': true,
+      'date': input['date'],
       'clientRequestId': input['clientRequestId'],
     });
     expect(input['clientRequestId'], startsWith('pay-'));
@@ -191,21 +206,82 @@ void main() {
     final api = await _open(tester);
     api.answer(
       'commitments.pay',
-      (_) => throw const TrpcFailure(
-        'BAD_REQUEST',
-        400,
-        'المبلغ أكبر من المطلوب في الموعد ده.',
-      ),
+      (_) =>
+          throw const TrpcFailure('CONFLICT', 409, 'الموعد ده متسدد بالفعل.'),
     );
-    final row = find.byKey(const ValueKey('upcoming-2-2026-11-12'));
-    await tester.ensureVisible(row);
-    await tester.tap(find.descendant(of: row, matching: find.text('دفعته')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('pay-amount')), '300240');
-    await tester.tap(find.widgetWithText(SmartSpendButton, 'دفعته'));
+    await _payNetflix(tester);
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('المبلغ أكبر من المطلوب في الموعد ده.'), findsOneWidget);
+    expect(find.text('الموعد ده متسدد بالفعل.'), findsOneWidget);
+  });
+
+  testWidgets('more than what is due is asked about once, then accepted', (
+    tester,
+  ) async {
+    final api = await _open(tester);
+    await _payNetflix(tester);
+    await tester.enterText(find.byKey(const ValueKey('pay-amount')), '270');
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('المطلوب 240 ج.م، وانت كاتب 270 ج.م.'), findsOneWidget);
+    expect(api.paths, isNot(contains('commitments.pay')));
+
+    await tester.tap(find.text('أيوه، صح'));
+    await tester.pumpAndSettle();
+    expect(
+      api.lastInput('commitments.pay'),
+      allOf(containsPair('amount', 270), containsPair('acceptMore', true)),
+    );
+  });
+
+  testWidgets('a payment already recorded is offered first and linked, not '
+      'recorded again', (tester) async {
+    final api = await _open(
+      tester,
+      configure: (api) => api.answer(
+        'commitments.paymentsFor',
+        (_) => [
+          {
+            'id': 501,
+            'amount': 240,
+            'available': 240,
+            'category': 'ترفيه',
+            'description': 'اشتراك أفلام',
+            'date': '2026-11-10T10:00:00Z',
+          },
+        ],
+      ),
+    );
+    await _payNetflix(tester);
+    expect(api.lastInput('commitments.paymentsFor'), {
+      'cashflowId': 2,
+      'dueDay': '2026-11-12',
+    });
+    expect(find.text('مسجلة عندك قبل كده؟'), findsOneWidget);
+    // Nothing is recorded before the person says which it is.
+    expect(find.byKey(const ValueKey('pay-amount')), findsNothing);
+    expect(
+      tester
+          .widget<SmartSpendButton>(find.byKey(const ValueKey('pay-save')))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('pay-as-new')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pay-amount')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('pay-recorded-501')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SmartSpendButton, 'هي دي'));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('commitments.link'), {
+      'expenseId': 501,
+      'cashflowId': 2,
+      'dueDay': '2026-11-12',
+    });
+    expect(api.paths, isNot(contains('commitments.pay')));
   });
 
   testWidgets(
@@ -761,10 +837,14 @@ void main() {
     },
   );
 
-  testWidgets('«دفعته» on the question records and links that date', (
-    tester,
-  ) async {
-    final api = await _open(tester, withQuestions: true);
+  testWidgets('«دفعته» on the question shows what will be recorded: the '
+      'amount, its own day and the account', (tester) async {
+    final api = await _open(
+      tester,
+      withQuestions: true,
+      configure: (api) =>
+          api.answer('appConfig.get', (_) => {'today': '2026-11-09'}),
+    );
 
     await tester.tap(
       find.descendant(
@@ -774,11 +854,322 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(api.lastInput('commitments.answer'), {
-      'key': 'due:6:2026-11-01',
-      'answer': 'paid',
+    expect(api.paths, isNot(contains('commitments.pay')));
+    await tester.tap(find.byKey(const ValueKey('pay-wallet')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كارت CIB').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
+    await tester.pumpAndSettle();
+
+    final input = api.lastInput('commitments.pay')! as Map<String, Object?>;
+    expect(input, {
+      'cashflowId': 6,
+      'dueDay': '2026-11-01',
+      'amount': 30000,
+      'record': true,
+      'date': '2026-11-01',
+      'walletId': 1,
+      'clientRequestId': input['clientRequestId'],
     });
     expect(find.byType(DueChecksSheet), findsNothing);
+  });
+
+  testWidgets('a bill that varies is shown as a guess and never recorded as '
+      'one', (tester) async {
+    final api = await _open(
+      tester,
+      withQuestions: true,
+      configure: (api) => api.answer(
+        'commitments.questions',
+        (_) => {
+          'today': '2026-11-09',
+          'dueChecks': [
+            {
+              'cashflowId': 12,
+              'dueDay': '2026-11-05',
+              'title': 'الكهربا',
+              'kind': 'bill',
+              'direction': 'out',
+              'status': 'overdue',
+              'amount': 437.67,
+              'paid': 0,
+              'remaining': 437.67,
+              'estimated': true,
+              'key': 'due:12:2026-11-05',
+            },
+          ],
+          'links': <Object?>[],
+        },
+      ),
+    );
+    expect(find.text('حوالي 437.67 ج.م'), findsOneWidget);
+
+    // Paid by someone else: the app still needs what it came to.
+    await tester.tap(find.text('اتدفع بره التسجيل'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('pay-amount'));
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
+    await tester.pumpAndSettle();
+    expect(api.paths, isNot(contains('commitments.pay')));
+
+    await tester.enterText(field, '512');
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
+    await tester.pumpAndSettle();
+    expect(
+      api.lastInput('commitments.pay'),
+      allOf(
+        containsPair('amount', 512),
+        containsPair('record', false),
+        isNot(contains('acceptMore')),
+      ),
+    );
+  });
+
+  testWidgets('a gam3eya whose months had begun asks once which were paid', (
+    tester,
+  ) async {
+    final api = await _open(
+      tester,
+      path: '/commitments/add',
+      configure: (api) => api.answer('commitments.create', (input) {
+        commitmentsInput(
+          input,
+          required: {'shape', 'kind'},
+          optional: createKeys,
+        );
+        return {
+          'id': 10,
+          'payoutId': 11,
+          'past': [
+            for (final day in ['2026-09-05', '2026-10-05'])
+              {
+                'cashflowId': 10,
+                'dueDay': day,
+                'title': 'جمعية',
+                'kind': 'gam3eya',
+                'direction': 'out',
+                'status': 'overdue',
+                'amount': 1000,
+              },
+          ],
+        };
+      }),
+    );
+    final tile = find.byKey(const ValueKey('type-gam3eya'));
+    await reveal(tester, tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('field-amount')), '1000');
+    await tester.enterText(find.byKey(const ValueKey('field-count')), '10');
+    await tester.enterText(find.byKey(const ValueKey('field-turn')), '6');
+    await pickDay(tester, 'field-day', '5');
+    await save(tester);
+
+    expect(find.text('أنهي دول اتدفع؟'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('past-10-2026-09-05')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('past-save')));
+    await tester.pumpAndSettle();
+    expect(api.lastInput('commitments.settlePast'), {
+      'id': 10,
+      'paid': [
+        {'cashflowId': 10, 'dueDay': '2026-09-05'},
+      ],
+    });
+    expect(find.byType(PastDatesSheet), findsNothing);
+    expect(find.byType(CommitmentDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('a long plan shows a year of its dates at a time', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      path: CommitmentDetailScreen.pathOf(1),
+      configure: (api) => api.answer('commitments.detail', (_) {
+        final detail = sampleFridgeDetail();
+        return {
+          ...detail,
+          'dates': [
+            for (var index = 0; index < 96; index++)
+              {
+                'cashflowId': 1,
+                'dueDay':
+                    '${2027 + index ~/ 12}-${(index % 12 + 1).toString().padLeft(2, '0')}-10',
+                'title': 'شقة',
+                'kind': 'property',
+                'status': 'due',
+                'amount': 10000,
+                'remaining': 10000,
+              },
+          ],
+        };
+      }),
+    );
+    expect(find.byType(DueRow, skipOffstage: false), findsNWidgets(12));
+    final more = find.byKey(const ValueKey('more-dates'));
+    await tester.scrollUntilVisible(more, 300, scrollable: _pageScroll());
+    expect(find.text('كمان 84 ميعاد'), findsOneWidget);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.byType(DueRow, skipOffstage: false), findsNWidgets(36));
+  });
+
+  group('editing sends a commitment as it is stored', () {
+    Map<String, Object?> detail(
+      String kind,
+      String shape,
+      Map<String, Object?> extra, [
+      List<Object?> dates = const [],
+    ]) => {
+      'today': '2026-11-09',
+      'commitment': {
+        'id': 5,
+        'kind': kind,
+        'shape': shape,
+        'direction': 'out',
+        'title': 'جمعية الشغل',
+        'amount': 1000,
+        'amountVaries': false,
+        'recurrence': 'monthly',
+        'intervalCount': 1,
+        'startDay': '2026-08-05',
+        'occurrenceCount': 10,
+        'gam3eyaTurn': 8,
+        'status': 'active',
+        'remindersEnabled': true,
+        'progress': {'paidCount': 4, 'totalCount': 10, 'remainingAmount': 6000},
+        'filing': {'category': 'تحويل', 'subCategory': 'جمعية'},
+        ...extra,
+      },
+      'dates': dates,
+    };
+
+    Future<Map<String, Object?>> save(
+      WidgetTester tester,
+      FakeApi api, {
+      String? title,
+    }) async {
+      await tester.tap(find.byKey(const ValueKey('commitment-edit')));
+      await tester.pumpAndSettle();
+      if (title != null) {
+        await tester.enterText(
+          find.byKey(const ValueKey('field-title')),
+          title,
+        );
+      }
+      final button = find.byKey(const ValueKey('commitment-save'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      return api.lastInput('commitments.update')! as Map<String, Object?>;
+    }
+
+    testWidgets('a renamed gam3eya keeps its ten months', (tester) async {
+      final api = await _open(
+        tester,
+        path: CommitmentDetailScreen.pathOf(5),
+        configure: (api) => api.answer(
+          'commitments.detail',
+          (_) => detail('gam3eya', 'gam3eya', {}),
+        ),
+      );
+      expect(await save(tester, api, title: 'جمعية المكتب'), {
+        'id': 5,
+        'title': 'جمعية المكتب',
+        'amount': 1000,
+        'occurrenceCount': 10,
+        'startDay': '2026-08-05',
+      });
+    });
+
+    testWidgets('a debt keeps its installments, and an installment plan its '
+        'total', (tester) async {
+      var shown = detail('debt', 'balance', {
+        'title': 'سلفة من أحمد',
+        'totalAmount': 10000,
+      });
+      final api = await _open(
+        tester,
+        path: CommitmentDetailScreen.pathOf(5),
+        configure: (api) => api.answer('commitments.detail', (_) => shown),
+      );
+      expect(
+        await save(tester, api),
+        allOf(
+          containsPair('title', 'سلفة من أحمد'),
+          containsPair('occurrenceCount', 10),
+          containsPair('totalAmount', 10000),
+          containsPair('amount', 1000),
+        ),
+      );
+
+      shown = detail('installment', 'fixed', {'title': 'التلاجة'});
+      await tester.fling(
+        find.byType(ListView).last,
+        const Offset(0, 600),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        await save(tester, api),
+        allOf(
+          containsPair('title', 'التلاجة'),
+          containsPair('occurrenceCount', 10),
+        ),
+      );
+    });
+
+    testWidgets('a school keeps its name and every date, the late one too', (
+      tester,
+    ) async {
+      final api = await _open(
+        tester,
+        path: CommitmentDetailScreen.pathOf(5),
+        configure: (api) => api.answer(
+          'commitments.detail',
+          (_) => detail(
+            'school',
+            'schedule',
+            {
+              'title': 'مصاريف محمد · مدرسة النيل',
+              'amount': null,
+              'startDay': null,
+              'occurrenceCount': null,
+              'provider': 'مدرسة النيل',
+              'beneficiaryName': 'محمد',
+            },
+            [
+              for (final (day, status) in [
+                ('2026-09-15', 'overdue'),
+                ('2027-01-15', 'due'),
+              ])
+                {
+                  'cashflowId': 5,
+                  'dueDay': day,
+                  'title': 'مدرسة',
+                  'kind': 'school',
+                  'status': status,
+                  'amount': 10000,
+                },
+            ],
+          ),
+        ),
+      );
+      expect(await save(tester, api), {
+        'id': 5,
+        'title': 'مصاريف محمد · مدرسة النيل',
+      });
+      expect(api.lastInput('commitments.replaceItems'), {
+        'id': 5,
+        'items': [
+          {'dueDay': '2026-09-15', 'amount': 10000, 'label': null},
+          {'dueDay': '2027-01-15', 'amount': 10000, 'label': null},
+        ],
+      });
+    });
   });
 
   testWidgets(
@@ -941,7 +1332,8 @@ void main() {
           api.lastInput('commitments.update')! as Map<String, Object?>;
       expect(update['id'], 42);
       expect(update['amount'], 700);
-      expect(update['paymentMethod'], 'card');
+      // Unchanged, so it is not sent and stays as it was.
+      expect(update, isNot(contains('paymentMethod')));
       expect(find.textContaining('700'), findsWidgets);
 
       // Returning to Calendar sees the refreshed coach.overview with 700 (not cached 1,100).

@@ -7,6 +7,11 @@
  * The ledger stays the only truth about money: a commitment never writes money unless the user pays from it ("دفعته"),
  * and a link only says which due date a ledger row paid (`cashflow_settlements`). Every read and write is scoped to the
  * user's id and type.
+ *
+ * One model of a commitment answers everything asked about it: its dates come from its rule (`./schedule.ts`), what was
+ * paid is its settlements, each naming the ledger entry that paid or none, and what is left is the first minus the
+ * second (`progressOf`). A person's balance adds the part of a debt no ledger entry carries
+ * (`debtOpening` in ../debt-ledger.ts), so the commitment and the people screen say the same figure.
  */
 import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
@@ -39,8 +44,9 @@ import {
 import { loadReadingLogItems } from "../recording/reading-log";
 import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
-import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY } from "../debt-ledger";
+import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY, isLoanRow, plannedDebtTotal } from "../debt-ledger";
 import {
+  assertDebtInstallments,
   canPayCashflow,
   cashflowByRequest,
   createCashflow,
@@ -61,7 +67,7 @@ import { commitmentBrand } from "./commitment-brand";
 import { decideMatch, learnedPhrase, matchTokens, sayHintOf, type MatchCommitment } from "./matcher";
 import { isPaidCommitmentNarration } from "./recording-narration";
 import { numberMentions } from "../../lib/understanding/numbers";
-import { addDays, isCalendarDay, occurrences, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, dueDays, hasEnd, isCalendarDay, occurrenceOn, occurrences, wholeSchedule, type Occurrence, type ScheduleRow, type SettlementRow, type Shape } from "./schedule";
 
 const log = createLogger("commitments");
 
@@ -182,6 +188,13 @@ export async function catalogFiling(slug: string): Promise<{ category: string; s
   return category && sub ? { category: category.name_ar, subCategory: sub.name_ar } : null;
 }
 
+/** What a save returns: the commitment, its first payout, and the dates that had passed for the person to say which were paid. */
+export interface CreatedCommitment {
+  id: number;
+  payoutId: number | null;
+  past: Occurrence[];
+}
+
 /** The commitment a save under this key already made, with its gam3eya payout: what a retried save returns. */
 async function madeByRequest(user: CoachUser, clientRequestId: string, reader: Pick<typeof db, "select"> = db): Promise<{ id: number; payoutId: number | null } | null> {
   const made = await cashflowByRequest(user, clientRequestId, reader);
@@ -197,22 +210,69 @@ async function madeByRequest(user: CoachUser, clientRequestId: string, reader: P
  * its payouts and what was paid before it are written in one transaction, so a failure leaves nothing behind for a
  * retry to duplicate; with a `clientRequestId`, a retry of a save that did finish returns that commitment.
  */
-export async function createCommitment(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<{ id: number; payoutId: number | null }> {
+export async function createCommitment(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<CreatedCommitment> {
   const key = input.clientRequestId?.trim() || null;
+  const saved = async (made: { id: number; payoutId: number | null }): Promise<CreatedCommitment> => ({ ...made, past: await datesToSettle(user, made.id, input) });
   if (key) {
     const made = await madeByRequest(user, key);
-    if (made) return made;
+    if (made) return saved(made);
   }
   try {
-    return await createCommitmentOnce(user, { ...input, clientRequestId: key }, plan);
+    return await saved(await createCommitmentOnce(user, { ...input, clientRequestId: key }, plan));
   } catch (err) {
     // Two tries of one save at the same moment: the second insert meets the first's key.
     if (key && isDuplicateEntryError(err)) {
       const made = await madeByRequest(user, key);
-      if (made) return made;
+      if (made) return saved(made);
     }
     throw err;
   }
+}
+
+/**
+ * The dates of a commitment just added that had already passed and nobody said were paid: the form asks about them once
+ * (`settlePast`). None when the person gave what they had paid so far, and none for a debt due on one day: it is
+ * entered because it is still owed.
+ */
+async function datesToSettle(user: CoachUser, id: number, input: CommitmentFields): Promise<Occurrence[]> {
+  if (input.shape === "recurring" || (input.paidSoFar ?? 0) > 0 || (input.shape === "balance" && input.repayment !== "installments")) return [];
+  const today = businessDateKey();
+  return (await datesOf(user, id, today)).filter((item) => item.dueDay < today && item.paid === 0 && item.status === "overdue");
+}
+
+/** Every date of a commitment and of its payouts, with what was paid toward each. */
+async function datesOf(user: CoachUser, id: number, today: string): Promise<Occurrence[]> {
+  const rows = (await loadCommitments(user, { includeEnded: true, withPayoutsOf: id }));
+  const settled = await settlementsOf(user, rows.map((row) => row.id));
+  return [...schedulesOf(rows, settled, today).values()].flat();
+}
+
+/**
+ * The answer to "which of these did you pay?" after adding a commitment with dates behind it: the ones named were paid
+ * off the records, and the rest are unpaid, known to be, so nothing asks about them again.
+ */
+export async function settlePast(user: CoachUser, id: number, paid: Array<{ cashflowId: number; dueDay: string }>): Promise<void> {
+  await ownedRow(user, id);
+  const today = businessDateKey();
+  const past = (await datesOf(user, id, today)).filter((item) => item.dueDay < today);
+  const keyOf = (item: { cashflowId: number; dueDay: string }) => `${item.cashflowId}:${item.dueDay}`;
+  const known = new Map(past.map((item) => [keyOf(item), item]));
+  if (paid.some((item) => !known.has(keyOf(item)))) throw bad("اليوم ده مش من مواعيد الالتزام ده.");
+  const named = new Set(paid.map(keyOf));
+  await db.transaction(async (tx) => {
+    for (const item of past) {
+      if (item.status === "paid" || item.status === "skipped") continue;
+      if (named.has(keyOf(item))) {
+        await settleInTx(tx, user, { cashflowId: item.cashflowId, dueDay: item.dueDay, expenseId: null, amount: item.remaining, matchedBy: "user", clientRequestId: `past:${keyOf(item)}` });
+        continue;
+      }
+      await tx.insert(commitmentQuestions).values({
+        userId: user.userId, userType: user.userType, kind: "due_check", dedupeKey: `due:${keyOf(item)}`, cashflowId: item.cashflowId, dueDay: item.dueDay,
+        status: "skipped", answer: "not_yet", answeredAt: new Date(),
+      }).onDuplicateKeyUpdate({ set: { status: "skipped", answer: "not_yet", answeredAt: new Date() } });
+    }
+  });
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
 
 async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, plan?: string | null): Promise<{ id: number; payoutId: number | null }> {
@@ -303,8 +363,10 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
         if (repayment !== "flexible" && !input.startDay) throw bad("اختار الميعاد.");
         if (repayment === "installments" && (!positive(input.amount) || !input.occurrenceCount)) throw bad("اكتب القسط كام وعلى كام مرة.");
         if (positive(input.paidSoFar) && new Decimal(input.paidSoFar!).gte(input.totalAmount!)) throw bad("اللي اتدفع لازم يبقى أقل من المبلغ كله.");
+        const installments = { shape: "balance" as const, totalAmount: input.totalAmount!, amount: input.amount ?? null, occurrenceCount: input.occurrenceCount ?? null };
+        if (repayment === "installments") assertDebtInstallments(installments);
         ({ id } = await createCashflow(user, {
-          ...base, kind: "debt", shape: "balance", totalAmount: input.totalAmount!,
+          ...base, kind: "debt", shape: "balance", totalAmount: input.totalAmount!, paidSoFar: input.paidSoFar ?? null,
           amount: repayment === "installments" ? input.amount! : repayment === "once" ? input.totalAmount! : null,
           recurrence: repayment === "installments" ? "monthly" : "once",
           startDay: repayment === "flexible" ? null : input.startDay!,
@@ -330,16 +392,12 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
           ...base, kind: "gam3eya", direction: "out", amount: share.times(shares).toNumber(), recurrence: "monthly", startDay: input.startDay,
           occurrenceCount: months, gam3eyaTurn: turns[0], clientRequestId: key,
         }, tx));
-        const dates = occurrences([{
-          id, kind: "gam3eya", direction: "out", title, amount: input.amount!, recurrence: "monthly", startDay: input.startDay,
-          endDay: null, certainty: "confirmed", status: "active", shape: "gam3eya", occurrenceCount: months,
-        }], [], "1900-01-01", "2999-12-31", "1900-01-01");
+        const dates = dueDays({ shape: "gam3eya", recurrence: "monthly", startDay: input.startDay, endDay: null, occurrenceCount: months }, "1900-01-01", "2999-12-31");
         let payoutId: number | null = null;
         for (const turn of turns) {
-          const payout = dates.find((item) => item.number === turn)!;
           const { id: made } = await createCashflow(user, {
             ...base, kind: "gam3eya", direction: "in", title: shares > 1 ? `قبض ${title} (دور ${turn})` : `قبض ${title}`,
-            amount: share.times(months).toNumber(), recurrence: "once", startDay: payout.dueDay, shape: "recurring", parentId: id,
+            amount: share.times(months).toNumber(), recurrence: "once", startDay: dates[turn - 1], shape: "recurring", parentId: id,
           }, tx);
           payoutId ??= made;
         }
@@ -365,9 +423,8 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
 async function declarePaidOnDates(tx: CashflowTx, user: CoachUser, cashflowId: number, amount: Decimal) {
   const [row] = await loadCommitments(user, { ids: [cashflowId], includeEnded: true }, tx);
   if (!row) return;
-  const today = businessDateKey();
   let left = amount;
-  for (const item of occurrences([row], [], "1900-01-01", addDays(today, 3660), today)) {
+  for (const item of wholeSchedule(row, [], businessDateKey())) {
     if (left.lte(0)) break;
     const pay = Decimal.min(left, new Decimal(item.amount ?? item.remaining ?? 0));
     if (pay.lte(0)) continue;
@@ -401,9 +458,7 @@ async function ownedRow(user: CoachUser, id: number) {
 
 /** Stops, pauses or resumes a commitment; a gam3eya's payout follows it. */
 export async function setCommitmentStatus(user: CoachUser, id: number, status: "active" | "paused" | "ended"): Promise<void> {
-  await ownedRow(user, id);
-  await db.update(scheduledCashflows).set({ status }).where(and(own(user), or(eq(scheduledCashflows.id, id), eq(scheduledCashflows.parentId, id))));
-  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+  await updateCashflow(user, id, { status });
 }
 
 /** One date changed by the user: skip it, move it, another amount this time; null clears the change. */
@@ -474,13 +529,17 @@ export interface CommitmentRow extends ScheduleRow {
   remindHour: number | null;
   remindersEnabled: boolean;
   createdDay: string;
+  /** A debt: the loan entry it began with, and how much of it the ledger held when it was added. */
+  originExpenseId?: number | null;
+  openingRecorded?: number;
 }
 
-export async function loadCommitments(user: CoachUser, options: { ids?: number[]; includeEnded?: boolean } = {}, reader: Pick<typeof db, "select"> = db): Promise<CommitmentRow[]> {
+export async function loadCommitments(user: CoachUser, options: { ids?: number[]; includeEnded?: boolean; withPayoutsOf?: number } = {}, reader: Pick<typeof db, "select"> = db): Promise<CommitmentRow[]> {
   const statuses = options.includeEnded ? ["active", "paused", "ended"] : ["active", "paused"];
   const rows = await reader.select().from(scheduledCashflows).where(and(
     own(user), inArray(scheduledCashflows.status, statuses),
     ...(options.ids?.length ? [inArray(scheduledCashflows.id, options.ids)] : []),
+    ...(options.withPayoutsOf ? [or(eq(scheduledCashflows.id, options.withPayoutsOf), eq(scheduledCashflows.parentId, options.withPayoutsOf))] : []),
   )).orderBy(desc(scheduledCashflows.createdAt)).limit(300);
   const contactIds = [...new Set(rows.flatMap((row) => [row.contactId, row.beneficiaryContactId]).filter((id): id is number => !!id))];
   const contacts = contactIds.length ? await reader.select({ id: userContacts.id, name: userContacts.name }).from(userContacts).where(and(
@@ -504,6 +563,8 @@ export async function loadCommitments(user: CoachUser, options: { ids?: number[]
       remindHour: row.remindHour,
       remindersEnabled: row.remindersEnabled,
       createdDay: businessDateKey(row.createdAt),
+      originExpenseId: row.originExpenseId,
+      openingRecorded: Number(row.openingRecorded),
     };
   });
 }
@@ -513,14 +574,6 @@ async function settlementsOf(user: CoachUser, ids: number[]) {
   return db.select().from(cashflowSettlements).where(and(
     eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.cashflowId, ids),
   ));
-}
-
-/** The whole span a commitment's dates can cover: from its first to a year ahead (or its last). */
-function span(row: CommitmentRow, today: string): [string, string] {
-  const starts = [row.startDay, row.trackedFrom ? addDays(row.trackedFrom, -45) : null, ...(row.items ?? []).map((item) => item.dueDay)]
-    .filter((day): day is string => !!day && isCalendarDay(day)).sort();
-  const from = starts[0] && starts[0] < addDays(today, -800) ? addDays(today, -800) : starts[0] ?? addDays(today, -45);
-  return [from, addDays(today, 5 * 366)];
 }
 
 export interface Progress {
@@ -535,23 +588,35 @@ export interface Progress {
   overdue: number;
 }
 
+/** Where a commitment stands. `list` holds every date of it (`wholeSchedule`), never a window. */
 export function progressOf(row: CommitmentRow, list: Occurrence[], today: string): Progress {
   const mine = list.filter((item) => item.cashflowId === row.id && item.status !== "skipped");
-  const finite = row.shape === "fixed" || row.shape === "schedule" || row.shape === "gam3eya" || row.shape === "balance" || row.recurrence === "once" || !!row.endDay;
-  const paidAmount = mine.reduce((sum, item) => sum.plus(item.paid), new Decimal(0));
+  const finite = hasEnd(row);
+  const sum = (values: Array<number | null>) => values.reduce<Decimal>((total, value) => total.plus(value ?? 0), new Decimal(0));
+  const paidAmount = sum(mine.map((item) => item.paid));
   const open = mine.filter((item) => item.status !== "paid" && item.status !== "unconfirmed");
-  const unknown = open.some((item) => item.remaining == null);
-  const remainingAmount = finite && !unknown ? open.reduce((sum, item) => sum.plus(item.remaining ?? 0), new Decimal(0)).toNumber() : null;
-  const paidCount = row.shape === "fixed" || row.shape === "gam3eya" || (row.shape === "balance" && row.occurrenceCount != null) || row.shape === "schedule"
-    ? (row.shape === "fixed" || row.shape === "balance" ? Math.max(0, row.paidBeforeCount ?? 0) : 0) + mine.filter((item) => item.status === "paid").length
-    : null;
-  const totalCount = row.shape === "schedule" ? new Set((row.items ?? []).map((item) => item.dueDay)).size : paidCount != null ? row.occurrenceCount ?? null : null;
-  const next = open.sort((a, b) => (a.effectiveDay ?? a.dueDay).localeCompare(b.effectiveDay ?? b.dueDay))[0] ?? null;
-  const lastDay = finite ? mine.map((item) => item.effectiveDay ?? item.dueDay).sort().at(-1) ?? null : null;
+  // What is left of a debt is the debt less what was paid of it, however its dates split it.
+  const debt = row.shape === "balance" && row.totalAmount != null ? Decimal.max(0, new Decimal(row.totalAmount).minus(paidAmount)) : null;
+  const known = finite && !open.some((item) => item.remaining == null);
+  const remainingAmount = debt ? debt.toNumber() : known ? sum(open.map((item) => item.remaining)).toNumber() : null;
+  const counted = row.shape === "fixed" || row.shape === "gam3eya" || row.shape === "schedule" || (row.shape === "balance" && row.occurrenceCount != null);
+  const before = row.shape === "fixed" || row.shape === "balance" ? Math.max(0, row.paidBeforeCount ?? 0) : 0;
+  const paidCount = counted ? before + mine.filter((item) => item.status === "paid").length : null;
+  const totalCount = row.shape === "schedule" ? new Set((row.items ?? []).map((item) => item.dueDay)).size : counted ? row.occurrenceCount ?? null : null;
+  const dayOf = (item: Occurrence) => item.effectiveDay ?? item.dueDay;
+  const next = [...open].sort((a, b) => dayOf(a).localeCompare(dayOf(b)))[0] ?? null;
+  const lastDay = finite ? mine.map(dayOf).sort().at(-1) ?? null : null;
   return {
     paidCount, totalCount, remainingAmount, paidAmount: paidAmount.toNumber(), next, lastDay,
-    overdue: open.filter((item) => item.status === "overdue" && (item.effectiveDay ?? item.dueDay) < today).length,
+    overdue: open.filter((item) => item.status === "overdue" && dayOf(item) < today).length,
   };
+}
+
+/** Every date of each commitment, by its id. */
+function schedulesOf(rows: CommitmentRow[], settled: Awaited<ReturnType<typeof settlementsOf>>, today: string): Map<number, Occurrence[]> {
+  const paid = new Map<number, typeof settled>();
+  for (const item of settled) paid.set(item.cashflowId, [...(paid.get(item.cashflowId) ?? []), item]);
+  return new Map(rows.map((row) => [row.id, wholeSchedule(row, paid.get(row.id) ?? [], today)]));
 }
 
 /** Everything a list or the hub needs at once: each commitment with its progress, and the open dates. */
@@ -560,19 +625,18 @@ export async function commitmentsOverview(user: CoachUser) {
   const today = businessDateKey();
   const rows = await loadCommitments(user);
   const settled = await settlementsOf(user, rows.map((row) => row.id));
-  const all = rows.flatMap((row) => {
-    const [from, to] = span(row, today);
-    return occurrences([row], settled, from, to, today);
-  });
+  const dates = schedulesOf(rows, settled, today);
+  // Paused commitments keep their progress; nothing of theirs is due.
+  const all = rows.filter((row) => row.status === "active").flatMap((row) => dates.get(row.id)!);
   const catalog = await catalogFor(rows.map((row) => row.catalogSlug));
   const items = rows.filter((row) => !row.parentId).map((row) => {
     const payouts = rows.filter((child) => child.parentId === row.id).sort((a, b) => (a.startDay ?? "").localeCompare(b.startDay ?? ""));
-    const statusOf = (child: CommitmentRow) => all.find((item) => item.cashflowId === child.id)?.status ?? null;
+    const statusOf = (child: CommitmentRow) => dates.get(child.id)?.[0]?.status ?? null;
     // The payout shown first: the next one not yet received, else the last.
     const payout = payouts.find((child) => statusOf(child) !== "paid") ?? payouts.at(-1) ?? null;
     return {
       ...publicRow(row, catalog),
-      progress: progressOf(row, all, today),
+      progress: progressOf(row, dates.get(row.id)!, today),
       payout: payout ? { id: payout.id, dueDay: payout.startDay, amount: payout.amount == null ? null : Number(payout.amount), status: statusOf(payout) } : null,
       payouts: payouts.map((child) => ({ id: child.id, dueDay: child.startDay, amount: child.amount == null ? null : Number(child.amount), status: statusOf(child) })),
     };
@@ -602,15 +666,14 @@ export async function commitmentsOverview(user: CoachUser) {
 /** One commitment with every date from its start to its end (or a year ahead), and each payment linked to it. */
 export async function commitmentDetail(user: CoachUser, id: number) {
   const today = businessDateKey();
-  const rows = await loadCommitments(user, { includeEnded: true });
+  const rows = await loadCommitments(user, { includeEnded: true, withPayoutsOf: id });
   const row = rows.find((item) => item.id === id);
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
-  const payouts = rows.filter((item) => item.parentId === id);
-  const ids = [id, ...payouts.map((item) => item.id)];
-  const settled = await settlementsOf(user, ids);
-  const active = (item: CommitmentRow) => ({ ...item, status: "active" });
-  const [from, to] = span(row, today);
-  const dates = occurrences([active(row), ...payouts.map(active)], settled, from, row.shape === "recurring" && !row.endDay ? addDays(today, 366) : to, today);
+  const settled = await settlementsOf(user, rows.map((item) => item.id));
+  const all = [...schedulesOf(rows, settled, today).values()].flat();
+  const ahead = addDays(today, 366);
+  const dates = hasEnd(row) ? all : all.filter((item) => item.cashflowId !== id || (item.effectiveDay ?? item.dueDay) <= ahead);
+  dates.sort((a, b) => (a.effectiveDay ?? a.dueDay).localeCompare(b.effectiveDay ?? b.dueDay) || a.cashflowId - b.cashflowId);
   const expenseIds = settled.map((item) => item.expenseId).filter((value): value is number => !!value);
   const payments = expenseIds.length ? await db.select({
     id: expenses.id, amount: expenses.amount, date: expenses.date, description: expenses.description, source: expenses.source, category: expenses.category,
@@ -618,7 +681,7 @@ export async function commitmentDetail(user: CoachUser, id: number) {
   const catalog = await catalogFor([row.catalogSlug]);
   return {
     today,
-    commitment: { ...publicRow(row, catalog), progress: progressOf(active(row), dates, today), filing: filingOf(row) },
+    commitment: { ...publicRow(row, catalog), progress: progressOf(row, all, today), filing: filingOf(row) },
     dates: dates.map((item) => ({
       ...item,
       settlements: settled.filter((settlement) => settlement.cashflowId === item.cashflowId && settlement.dueDay === item.dueDay).map((settlement) => {
@@ -699,16 +762,28 @@ export async function commitmentsMonth(user: CoachUser, month: string) {
 
 // ─── Paying, linking and learning ───
 
+export interface PaymentInput {
+  cashflowId: number;
+  dueDay: string;
+  amount?: number | null;
+  /** False: it was paid off the records, someone else paid it. */
+  record?: boolean;
+  walletId?: number | null;
+  clientRequestId?: string | null;
+  /** The day it was paid; today when absent. */
+  date?: string | null;
+  /** The person saw that this is more than the date owes and said it is right. */
+  acceptMore?: boolean;
+}
+
 /**
- * "دفعته": records the payment in the ledger, filed where the commitment says, and links it to the date in one
- * transaction, so a payment the date refuses (already paid, more than it owes) leaves nothing in the ledger; or, with
- * `record` false, says it was paid off the records (someone else paid it). A `clientRequestId` makes it safe to send
- * again: a retry after a lost answer returns the payment the first try recorded. A date already declared paid off
- * the records returns that declaration.
+ * "دفعته": records the payment in the ledger on the day and account the person gave, filed where the commitment says,
+ * and links it to the date in one transaction, so a payment the date refuses (already paid, more than it owes) leaves
+ * nothing in the ledger; or, with `record` false, says it was paid off the records. An amount nobody stated is never
+ * filed: a varying bill needs what it came to. A `clientRequestId` makes it safe to send again: a retry after a lost
+ * answer returns the payment the first try recorded.
  */
-export async function payDue(user: CoachUser, input: {
-  cashflowId: number; dueDay: string; amount?: number | null; record?: boolean; walletId?: number | null; clientRequestId?: string | null; date?: string | null;
-}): Promise<{ expenseId: number | null; settlementId: number }> {
+export async function payDue(user: CoachUser, input: PaymentInput): Promise<{ expenseId: number | null; settlementId: number }> {
   const row = await ownedRow(user, input.cashflowId);
   const owner = { userId: user.userId, userType: user.userType };
   const key = input.clientRequestId?.trim() || null;
@@ -716,24 +791,27 @@ export async function payDue(user: CoachUser, input: {
     const [made] = await ledgerEntriesByRequestId(owner, [key]);
     if (made) return paidBy(user, row.id, input.dueDay, made.id);
   }
-  const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)]);
+  const [schedule] = await loadCommitments(user, { ids: [row.id], includeEnded: true });
   const settled = await settlementsOf(user, [row.id]);
-  const [occurrence] = occurrences([{ ...schedule, status: "active", trackedFrom: null }], settled, input.dueDay, input.dueDay, input.dueDay)
-    .filter((item) => item.dueDay === input.dueDay);
+  const today = businessDateKey();
+  const occurrence = occurrenceOn(schedule, settled, input.dueDay, today);
   if (!occurrence) throw bad("اليوم ده مش من مواعيد الالتزام ده.");
   if (input.record === false) {
-    const declared = settled.find((item) => item.cashflowId === row.id && item.dueDay === input.dueDay && item.expenseId === null);
+    const declared = settled.find((item) => item.expenseId === null && (key ? item.clientRequestId === key : item.dueDay === input.dueDay));
     if (declared) return { expenseId: null, settlementId: declared.id };
   }
-  const amount = input.amount && input.amount > 0 ? input.amount : occurrence.remaining;
+  const amount = input.amount && input.amount > 0 ? input.amount : occurrence.estimated ? null : occurrence.remaining;
   if (!amount || amount <= 0) throw bad("اكتب دفعت كام.");
+  if (input.date && (!isCalendarDay(input.date) || input.date > today)) throw bad("اختار يوم الدفع: النهارده أو يوم فات.");
+  const parts = partsOf(schedule, settled, input.dueDay, amount, input.acceptMore === true, today);
   if (input.record === false) {
-    const result = await settle(user, { cashflowId: row.id, dueDay: input.dueDay, expenseId: null, amount, matchedBy: "user" });
+    const result = await db.transaction((tx) => settleParts(tx, user, row.id, parts, { expenseId: null, matchedBy: "user", acceptMore: input.acceptMore, clientRequestId: key }));
+    await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
     return { expenseId: null, settlementId: result.id };
   }
   const filing = filingOf(row);
   const direction = row.direction === "in" ? "incoming" as const : "outgoing" as const;
-  const when = input.date && isCalendarDay(input.date) ? new Date(`${input.date}T12:00:00Z`) : new Date();
+  const when = input.date && input.date !== today ? new Date(`${input.date}T12:00:00Z`) : new Date();
   const label = occurrence.number && occurrence.total ? ` · ${occurrence.number} من ${occurrence.total}` : "";
   let paid: { expenseId: number; settlementId: number };
   try {
@@ -745,7 +823,7 @@ export async function payDue(user: CoachUser, input: {
       }]);
       if (!expenseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نسجل الدفعة. جرّب تاني." });
       await bumpStreakInTx(tx, owner);
-      const settlement = await settleInTx(tx, user, { cashflowId: row.id, dueDay: input.dueDay, expenseId, amount, matchedBy: "user" });
+      const settlement = await settleParts(tx, user, row.id, parts, { expenseId, matchedBy: "user", acceptMore: input.acceptMore });
       return { expenseId, settlementId: settlement.id };
     });
   } catch (err) {
@@ -758,6 +836,37 @@ export async function payDue(user: CoachUser, input: {
   }
   await afterLedgerWrite(owner, { spending: filing.type === "expense" });
   return paid;
+}
+
+/**
+ * How an amount goes over a commitment's dates. All of it to its own date, except on a debt: there the part above the
+ * date pays the next installments, then any earlier one still open, and what is above the whole debt is on no date (the
+ * person's balance shows it). Without `more` the date takes only what it owes, and refuses the rest.
+ */
+function partsOf(row: ScheduleRow, settled: SettlementRow[], dueDay: string, amount: number, more: boolean, today: string): Array<{ dueDay: string; amount: number }> {
+  if (row.shape !== "balance" || !more) return [{ dueDay, amount }];
+  const open = wholeSchedule(row, settled, today).filter((item) => (item.remaining ?? 0) > 0);
+  const ordered = [...open.filter((item) => item.dueDay >= dueDay), ...open.filter((item) => item.dueDay < dueDay).reverse()];
+  const parts: Array<{ dueDay: string; amount: number }> = [];
+  let left = new Decimal(amount);
+  for (const item of ordered) {
+    if (left.lte(0)) break;
+    const part = Decimal.min(left, item.remaining!);
+    parts.push({ dueDay: item.dueDay, amount: part.toNumber() });
+    left = left.minus(part);
+  }
+  return parts.length ? parts : [{ dueDay, amount }];
+}
+
+/** Settles each part of one payment; returns the first, the date the person paid. */
+async function settleParts(tx: CashflowTx, user: CoachUser, cashflowId: number, parts: Array<{ dueDay: string; amount: number }>,
+  how: { expenseId: number | null; matchedBy: "user" | "question" | "auto"; acceptMore?: boolean; clientRequestId?: string | null }) {
+  const made: Array<{ id: number; amount: number }> = [];
+  for (const [index, part] of parts.entries()) {
+    const clientRequestId = how.clientRequestId ? (index ? `${how.clientRequestId.slice(0, 60)}:${index}` : how.clientRequestId) : null;
+    made.push(await settleInTx(tx, user, { ...part, ...how, clientRequestId, cashflowId }));
+  }
+  return made[0];
 }
 
 /** The answer to a payment sent again: the date it paid, linked again if that link was undone meanwhile. */
@@ -773,9 +882,27 @@ async function paidBy(user: CoachUser, cashflowId: number, dueDay: string, expen
 
 /** Links an already recorded payment to a date and learns how the user names it. */
 export async function linkExpense(user: CoachUser, input: { expenseId: number; cashflowId: number; dueDay: string; amount?: number | null; matchedBy?: "user" | "question" | "auto" }) {
-  const result = await settle(user, { cashflowId: input.cashflowId, dueDay: input.dueDay, expenseId: input.expenseId, amount: input.amount ?? null, matchedBy: input.matchedBy ?? "user" });
+  const matchedBy = input.matchedBy ?? "user";
+  const [row] = await loadCommitments(user, { ids: [input.cashflowId], includeEnded: true });
+  const [payment] = row?.shape === "balance" && input.amount == null
+    ? await db.select({ amount: expenses.amount }).from(expenses).where(and(eq(expenses.id, input.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType))).limit(1)
+    : [];
+  // A repayment larger than one installment pays the next ones too.
+  const parts = payment ? partsOf(row, await settlementsOf(user, [row.id]), input.dueDay, Math.abs(Number(payment.amount)), true, businessDateKey()) : [];
+  const result = parts.length > 1
+    ? await db.transaction((tx) => settleParts(tx, user, row.id, parts, { expenseId: input.expenseId, matchedBy }))
+    : await settle(user, { cashflowId: input.cashflowId, dueDay: input.dueDay, expenseId: input.expenseId, amount: input.amount ?? null, matchedBy });
   await afterLink(user, input.cashflowId, input.expenseId).catch((err) => log.warn({ err, event: "commitments.learn_failed", userId: user.userId }, "Learning from a link failed"));
   return result;
+}
+
+/** The recorded payments that could be a date's, for "was it one of these?" before anything is recorded again. */
+export async function paymentsFor(user: CoachUser, input: { cashflowId: number; dueDay: string }) {
+  const [row] = await loadCommitments(user, { ids: [input.cashflowId] });
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "الالتزام ده مش موجود." });
+  const occurrence = occurrenceOn(row, await settlementsOf(user, [row.id]), input.dueDay, businessDateKey());
+  if (!occurrence || occurrence.status === "paid") return [];
+  return suggestPayments(user, occurrence, filingOf(row));
 }
 
 /** After a link: the payment is filed where its commitment files payments, and its words are remembered. */
@@ -867,13 +994,12 @@ export async function linksForExpenses(user: CoachUser, expenseIds: number[]): P
     if (own.length) {
       const row = rows.find((item) => item.id === own[0].cashflowId);
       if (row) {
-        const [from, to] = span(row, today);
-        const list = occurrences([{ ...row, status: "active" }], allSettled, from, to, today);
+        const list = wholeSchedule(row, allSettled.filter((item) => item.cashflowId === row.id), today);
         const last = list.find((item) => item.dueDay === own.at(-1)!.dueDay);
         return {
           expenseId, status: "linked" as const, cashflowId: row.id, title: row.title, dueDays: own.map((item) => item.dueDay),
           number: last?.number ?? null, total: last?.total ?? null,
-          remainingAmount: progressOf({ ...row, status: "active" }, list, today).remainingAmount, settlementIds: own.map((item) => item.id),
+          remainingAmount: progressOf(row, list, today).remainingAmount, settlementIds: own.map((item) => item.id),
         };
       }
     }
@@ -923,7 +1049,12 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
   // A payment's reading may name its commitment. Read only the owner's log rows.
   const readings = await loadReadingLogItems(user, payments.map((payment) => payment.classificationLogId));
   const results: CommitmentLinkResult[] = [];
+  const dates = schedulesOf(active, settled, businessDateKey());
   for (const payment of payments) {
+    if (await recordsOpening(user, active, payment)) {
+      results.push({ expenseId: payment.id, status: "none" });
+      continue;
+    }
     if (settled.some((item) => item.expenseId === payment.id)) {
       results.push({ expenseId: payment.id, status: "none" });
       continue;
@@ -932,8 +1063,8 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
     const candidates: MatchCommitment[] = [];
     for (const row of active) {
       if (!canPayCashflow({ kind: row.kind, direction: row.direction, contactId: row.contactId ?? null }, payment)) continue;
-      const open = occurrences([row], settled, addDays(day, -400), addDays(day, 400), businessDateKey())
-        .filter((item) => item.status !== "paid" && item.status !== "skipped")
+      const open = dates.get(row.id)!
+        .filter((item) => item.status !== "paid" && item.status !== "skipped" && (item.effectiveDay ?? item.dueDay) <= addDays(day, 400))
         .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated, estimated: item.estimated }));
       if (!open.length) continue;
       const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;
@@ -965,8 +1096,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       await afterLink(user, decision.cashflowId, payment.id).catch((err) => log.warn({ err, event: "commitments.learn_failed", userId: user.userId }, "Learning from a link failed"));
       const row = active.find((item) => item.id === decision.cashflowId)!;
       const after = await settlementsOf(user, [row.id]);
-      const [from, to] = span(row, businessDateKey());
-      const list = occurrences([row], after, from, to, businessDateKey());
+      const list = wholeSchedule(row, after, businessDateKey());
       const linked = list.find((item) => item.dueDay === decision.allocations.at(-1)!.dueDay);
       results.push({
         expenseId: payment.id, status: "linked", cashflowId: row.id, title: row.title, dueDays: decision.allocations.map((item) => item.dueDay),
@@ -997,8 +1127,28 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
 }
 
 /**
+ * The loan a debt began with, recorded after the debt was added as a commitment ("سلفت هدى 700" typed later): the same
+ * person and amount, moving the way the debt began, on or before the day it was added. The debt then starts from this
+ * entry, so the person's balance counts it once.
+ */
+async function recordsOpening(user: CoachUser, active: CommitmentRow[], payment: typeof expenses.$inferSelect): Promise<boolean> {
+  const day = businessDateKey(payment.date);
+  const debt = active.find((row) => {
+    const total = row.kind === "debt" ? plannedDebtTotal(row) : null;
+    return total !== null && row.contactId != null && row.contactId === payment.contactId && !row.originExpenseId && !row.openingRecorded
+      && day <= row.createdDay && total.eq(new Decimal(payment.amount).abs()) && isLoanRow(payment, row.direction === "in" ? "outgoing" : "incoming");
+  });
+  if (!debt) return false;
+  await db.update(scheduledCashflows).set({ originExpenseId: payment.id, openingRecorded: plannedDebtTotal(debt)!.toFixed(2) })
+    .where(and(own(user), eq(scheduledCashflows.id, debt.id)));
+  debt.originExpenseId = payment.id;
+  return true;
+}
+
+/**
  * A sentence that names a commitment but no amount ("دفعت نتفليكس", "دفعت قسط التلاجة"): the commitment and its open
- * date, so the app offers one button that records and links it. Null when no single commitment is named strongly.
+ * date, so the app offers one button that records and links it. Null when no single commitment is named strongly, or
+ * when what it came to is not known.
  */
 export async function commitmentForSentence(user: CoachUser, text: string) {
   // This shortcut supplies an amount from the schedule. A contradicted reading
@@ -1026,53 +1176,66 @@ export async function commitmentForSentence(user: CoachUser, text: string) {
   });
   if (named.length !== 1 || !words.size) return null;
   const [row] = named;
-  const open = occurrences([row], settled, addDays(today, -400), addDays(today, 40), today)
+  const open = wholeSchedule(row, settled.filter((item) => item.cashflowId === row.id), today)
     .filter((item) => item.status !== "paid" && item.status !== "skipped" && (item.undated || (item.effectiveDay ?? item.dueDay) <= addDays(today, 10)));
   const next = open[0];
-  if (!next) return null;
+  // The button records the amount it shows: a bill that varies, or one nobody gave an amount, is asked about instead.
+  if (!next || next.remaining === null || next.estimated) return null;
   return { cashflowId: row.id, title: row.title, dueDay: next.dueDay, amount: next.remaining, number: next.number ?? null, total: next.total ?? null };
 }
 
 // ─── Questions the app asks when it opens ───
 
-/** Due dates that came without a payment ("اتدفع؟"), and payments waiting for "which one is it?". */
+/**
+ * Due dates that came without a payment ("اتدفع؟"), and payments waiting for "which one is it?". A date an open question
+ * already offers for a payment is not asked about apart: that payment may be the one. A question offers only dates
+ * still open, and goes when none of its dates is.
+ */
 export async function pendingQuestions(user: CoachUser) {
   const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
   const today = businessDateKey();
   const asked = await db.select().from(commitmentQuestions).where(and(eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType)))
     .orderBy(desc(commitmentQuestions.createdAt)).limit(500);
   const answered = new Set(asked.filter((item) => item.status !== "open").map((item) => item.dedupeKey));
+  const rows = (await loadCommitments(user)).filter((row) => row.status === "active");
+  const settled = await settlementsOf(user, rows.map((row) => row.id));
+  const keyOf = (item: { cashflowId: number; dueDay: string }) => `${item.cashflowId}:${item.dueDay}`;
+  const open = new Set([...schedulesOf(rows, settled, today).values()].flat()
+    .filter((item) => item.status !== "paid" && item.status !== "skipped").map(keyOf));
+  const waiting = asked.filter((item) => item.kind === "link" && item.status === "open" && item.expenseId).slice(0, 50);
+  const waitingExpenses = waiting.length ? await db.select({ id: expenses.id, amount: expenses.amount, description: expenses.description, date: expenses.date })
+    .from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), inArray(expenses.id, waiting.map((item) => item.expenseId!)))) : [];
+  const paidAlready = waiting.length ? await db.select({ expenseId: cashflowSettlements.expenseId }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.expenseId, waiting.map((item) => item.expenseId!)),
+  )) : [];
+  const links = waiting.flatMap((item) => {
+    const payment = waitingExpenses.find((expense) => expense.id === item.expenseId);
+    const candidates = ((item.candidates as Array<{ cashflowId: number; title: string; dueDay: string; amount: number | null }>) ?? []).filter((candidate) => open.has(keyOf(candidate)));
+    if (!payment || !candidates.length || paidAlready.some((settlement) => settlement.expenseId === payment.id)) return [];
+    return [{
+      id: item.id, key: item.dedupeKey, expenseId: item.expenseId, candidates,
+      expense: { id: payment.id, amount: Math.abs(Number(payment.amount)), description: payment.description, date: payment.date },
+    }];
+  }).slice(0, 10);
+  const offered = new Set(links.flatMap((item) => item.candidates.map(keyOf)));
   const dueChecks: Array<Occurrence & { key: string }> = [];
   if (settings.commitments_due_prompt_enabled !== "false") {
-    const rows = await loadCommitments(user);
-    const settled = await settlementsOf(user, rows.map((row) => row.id));
-    for (const item of occurrences(rows.filter((row) => row.status === "active"), settled, addDays(today, -60), today, today)) {
-      if (item.undated || item.status === "paid" || item.status === "skipped" || item.status === "partial") continue;
-      const key = `due:${item.cashflowId}:${item.dueDay}`;
+    for (const item of occurrences(rows, settled, addDays(today, -60), today, today)) {
+      if (item.undated || item.status === "paid" || item.status === "skipped" || item.status === "partial" || offered.has(keyOf(item))) continue;
+      const key = `due:${keyOf(item)}`;
       if (!answered.has(key)) dueChecks.push({ ...item, key });
     }
   }
-  const links = asked.filter((item) => item.kind === "link" && item.status === "open").slice(0, 10).map((item) => ({
-    id: item.id, key: item.dedupeKey, expenseId: item.expenseId, candidates: (item.candidates as Array<{ cashflowId: number; title: string; dueDay: string; amount: number | null }>) ?? [],
-  }));
-  const linkExpenses = links.length ? await db.select({ id: expenses.id, amount: expenses.amount, description: expenses.description, date: expenses.date })
-    .from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType), inArray(expenses.id, links.map((item) => item.expenseId!).filter(Boolean)))) : [];
-  return {
-    today,
-    dueChecks: dueChecks.sort((a, b) => a.dueDay.localeCompare(b.dueDay)).slice(0, 5),
-    links: links.map((item) => {
-      const payment = linkExpenses.find((expense) => expense.id === item.expenseId);
-      return { ...item, expense: payment ? { id: payment.id, amount: Math.abs(Number(payment.amount)), description: payment.description, date: payment.date } : null };
-    }).filter((item) => item.expense),
-  };
+  return { today, dueChecks: dueChecks.sort((a, b) => a.dueDay.localeCompare(b.dueDay)).slice(0, 5), links };
 }
 
 /**
- * The answer to a question. Due check: `paid` links the one recorded payment that fits exactly, or records a new one;
- * `paid_off_records` says someone else paid it; `not_yet` ("لسه") leaves it unpaid and stops asking. Link: a
- * candidate's `cashflowId:dueDay`, or `none`.
+ * The answer to a question. Due check: `not_yet` ("لسه") leaves the date unpaid and stops asking; `paid_off_records` says
+ * someone else paid it. "I paid it" is not an answer here: the app shows the payments it could be (`paymentsFor`), and
+ * either links one or records what was paid, with its amount, day and account (`payDue`). Link: a candidate's
+ * `cashflowId:dueDay`, or `none`.
  */
-export async function answerQuestion(user: CoachUser, input: { key: string; answer: string; amount?: number | null }) {
+export async function answerQuestion(user: CoachUser, input: { key: string; answer: string }) {
   const markAnswered = async (status: "answered" | "skipped", fields: Partial<typeof commitmentQuestions.$inferInsert> = {}) => {
     await db.insert(commitmentQuestions).values({
       userId: user.userId, userType: user.userType, kind: input.key.startsWith("due:") ? "due_check" : "link", dedupeKey: input.key,
@@ -1089,26 +1252,11 @@ export async function answerQuestion(user: CoachUser, input: { key: string; answ
       return { status: "not_paid" as const };
     }
     if (input.answer === "paid_off_records") {
-      const result = await payDue(user, { cashflowId, dueDay, amount: input.amount ?? null, record: false });
+      const result = await payDue(user, { cashflowId, dueDay, record: false });
       await markAnswered("answered", { cashflowId, dueDay });
       return { status: "paid" as const, settlementId: result.settlementId, expenseId: null };
     }
-    if (input.answer !== "paid") throw bad("الإجابة دي مش معروفة.");
-    const rows = await loadCommitments(user, { ids: [cashflowId] });
-    const settled = await settlementsOf(user, [cashflowId]);
-    const [occurrence] = occurrences(rows, settled, dueDay, dueDay, businessDateKey()).filter((item) => item.dueDay === dueDay);
-    if (occurrence) {
-      const exact = (await suggestPayments(user, occurrence)).filter((item) => item.sameAmount);
-      if (exact.length === 1) {
-        const result = await linkExpense(user, { expenseId: exact[0].id, cashflowId, dueDay, matchedBy: "question" });
-        await markAnswered("answered", { cashflowId, dueDay });
-        return { status: "linked" as const, settlementId: result.id, expenseId: exact[0].id };
-      }
-    }
-    // The question's own key: «دفعته» sent again after a lost answer finds the payment the first one recorded.
-    const result = await payDue(user, { cashflowId, dueDay, amount: input.amount ?? null, record: true, clientRequestId: `ask:${input.key}` });
-    await markAnswered("answered", { cashflowId, dueDay });
-    return { status: "recorded" as const, settlementId: result.settlementId, expenseId: result.expenseId };
+    throw bad("الإجابة دي مش معروفة.");
   }
   const [question] = await db.select().from(commitmentQuestions).where(and(
     eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.dedupeKey, input.key),

@@ -3530,53 +3530,17 @@ abstract class AppLocalizations {
   /// **'مفيش التزامات الشهر ده.\nضيف فواتيرك وأقساطك علشان تعرف اللي هيفضل لحد القبض.'**
   String get calNoCommitmentsThisMonthAdd;
 
-  /// No description provided for @calPaid.
-  ///
-  /// In ar, this message translates to:
-  /// **'اتدفع'**
-  String get calPaid;
-
-  /// No description provided for @calPartlyPaid.
-  ///
-  /// In ar, this message translates to:
-  /// **'اتدفع جزء منه'**
-  String get calPartlyPaid;
-
-  /// No description provided for @calOverdue.
-  ///
-  /// In ar, this message translates to:
-  /// **'فات ميعاده'**
-  String get calOverdue;
-
-  /// No description provided for @calDue.
-  ///
-  /// In ar, this message translates to:
-  /// **'مستحق'**
-  String get calDue;
-
   /// No description provided for @calDueOnDayP0.
   ///
   /// In ar, this message translates to:
   /// **'ميعاده يوم {p0}'**
   String calDueOnDayP0(String p0);
 
-  /// No description provided for @calSettle.
-  ///
-  /// In ar, this message translates to:
-  /// **'ادفع'**
-  String get calSettle;
-
   /// No description provided for @calPaidTapToUndo.
   ///
   /// In ar, this message translates to:
   /// **'اتدفع (دوس للإلغاء)'**
   String get calPaidTapToUndo;
-
-  /// No description provided for @calPaidOrNot.
-  ///
-  /// In ar, this message translates to:
-  /// **'اتدفع ولا لأ؟'**
-  String get calPaidOrNot;
 
   /// No description provided for @calWeCouldnTUndoIt.
   ///
@@ -3752,12 +3716,6 @@ abstract class AppLocalizations {
   /// **'اكتب اسم'**
   String get calEnterAName;
 
-  /// No description provided for @calEnterAValidAmount.
-  ///
-  /// In ar, this message translates to:
-  /// **'اكتب مبلغ صحيح'**
-  String get calEnterAValidAmount;
-
   /// No description provided for @calWeCouldnTAddIt.
   ///
   /// In ar, this message translates to:
@@ -3817,48 +3775,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'احفظ'**
   String get calSave;
-
-  /// No description provided for @calWeCouldnTRecordThe.
-  ///
-  /// In ar, this message translates to:
-  /// **'ما عرفناش نسجل الدفع. جرّب تاني.'**
-  String get calWeCouldnTRecordThe;
-
-  /// No description provided for @calSettleP0.
-  ///
-  /// In ar, this message translates to:
-  /// **'دفع: {p0}'**
-  String calSettleP0(String p0);
-
-  /// No description provided for @calAmountDueP0.
-  ///
-  /// In ar, this message translates to:
-  /// **'المبلغ المستحق: {p0}'**
-  String calAmountDueP0(String p0);
-
-  /// No description provided for @calAmountPaidPartOfIt.
-  ///
-  /// In ar, this message translates to:
-  /// **'المبلغ اللي دفعته (ينفع جزء منه)'**
-  String get calAmountPaidPartOfIt;
-
-  /// No description provided for @calMatchingTransactions.
-  ///
-  /// In ar, this message translates to:
-  /// **'عمليات ممكن تكون هي:'**
-  String get calMatchingTransactions;
-
-  /// No description provided for @calNoRecentMatchingTransactionYou.
-  ///
-  /// In ar, this message translates to:
-  /// **'مفيش عملية قريبة شبهها. تقدر تسجل المبلغ مباشرة.'**
-  String get calNoRecentMatchingTransactionYou;
-
-  /// No description provided for @calConfirmPayment.
-  ///
-  /// In ar, this message translates to:
-  /// **'أكد الدفع'**
-  String get calConfirmPayment;
 
   /// No description provided for @calClose.
   ///
@@ -6371,7 +6287,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiTheirRecordedTransactionsStayOnly.
   ///
   /// In ar, this message translates to:
-  /// **'العمليات المسجلة معاه هتفضل، والشخص بس اللي هيتمسح.'**
+  /// **'العمليات المسجلة معاه هتفضل. ولو بينكم حساب لسه مفتوح، هيفضل ظاهر باسمه لحد ما يتقفل.'**
   String get aiTheirRecordedTransactionsStayOnly;
 
   /// No description provided for @aiDeleting.
@@ -7975,6 +7891,156 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'حد تاني دفعه أو اتسجل قبل كده: هيتعلّم إنه اتدفع من غير ما يتسجل تاني.'**
   String get cmOffRecordsHint;
+
+  /// No description provided for @cmPaidAlready.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسجلة عندك قبل كده؟'**
+  String get cmPaidAlready;
+
+  /// No description provided for @cmPaidAlreadyHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو الدفعة واحدة من دول اختارها، ومش هتتسجل مرتين.'**
+  String get cmPaidAlreadyHint;
+
+  /// No description provided for @cmRecordNew.
+  ///
+  /// In ar, this message translates to:
+  /// **'لأ، سجّلها دلوقتي'**
+  String get cmRecordNew;
+
+  /// No description provided for @cmThisIsIt.
+  ///
+  /// In ar, this message translates to:
+  /// **'هي دي'**
+  String get cmThisIsIt;
+
+  /// No description provided for @cmPaidWhen.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتدفعت يوم'**
+  String get cmPaidWhen;
+
+  /// No description provided for @cmReceivedWhen.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتقبضت يوم'**
+  String get cmReceivedWhen;
+
+  /// No description provided for @cmPaidFrom.
+  ///
+  /// In ar, this message translates to:
+  /// **'من أنهي حساب؟'**
+  String get cmPaidFrom;
+
+  /// No description provided for @cmReceivedIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'على أنهي حساب؟'**
+  String get cmReceivedIn;
+
+  /// No description provided for @cmNoAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش محدد'**
+  String get cmNoAccount;
+
+  /// No description provided for @cmAboutAmount.
+  ///
+  /// In ar, this message translates to:
+  /// **'المتوقع حوالي {p0}. اكتب اللي اتدفع فعلًا.'**
+  String cmAboutAmount(String p0);
+
+  /// No description provided for @cmMoreTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'المبلغ أكبر من المطلوب'**
+  String get cmMoreTitle;
+
+  /// No description provided for @cmMoreBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'المطلوب {p0}، وانت كاتب {p1}.'**
+  String cmMoreBody(String p0, String p1);
+
+  /// No description provided for @cmMoreConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'أيوه، صح'**
+  String get cmMoreConfirm;
+
+  /// No description provided for @cmMoreFix.
+  ///
+  /// In ar, this message translates to:
+  /// **'أعدّل المبلغ'**
+  String get cmMoreFix;
+
+  /// No description provided for @cmPastTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أنهي دول اتدفع؟'**
+  String get cmPastTitle;
+
+  /// No description provided for @cmPastBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.'**
+  String get cmPastBody;
+
+  /// No description provided for @cmPastAll.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتدفعوا كلهم'**
+  String get cmPastAll;
+
+  /// No description provided for @cmShowMoreDates.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{كمان ميعاد} =2{كمان ميعادين} few{كمان {count} مواعيد} other{كمان {count} ميعاد}}'**
+  String cmShowMoreDates(int count);
+
+  /// No description provided for @cfName.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم'**
+  String get cfName;
+
+  /// No description provided for @cfAllInstallments.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأقساط كلها كام'**
+  String get cfAllInstallments;
+
+  /// No description provided for @cfDates.
+  ///
+  /// In ar, this message translates to:
+  /// **'المواعيد والمبالغ'**
+  String get cfDates;
+
+  /// No description provided for @cfPaidAndLeft.
+  ///
+  /// In ar, this message translates to:
+  /// **'اتدفع {p0}، وفاضل {p1}'**
+  String cfPaidAndLeft(String p0, String p1);
+
+  /// No description provided for @cfNeedAllCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب العدد كله كام.'**
+  String get cfNeedAllCount;
+
+  /// No description provided for @cfNeedCountAbovePaid.
+  ///
+  /// In ar, this message translates to:
+  /// **'العدد كله مينفعش يقل عن اللي اتدفع ({p0}).'**
+  String cfNeedCountAbovePaid(String p0);
+
+  /// No description provided for @personFromCommitments.
+  ///
+  /// In ar, this message translates to:
+  /// **'منهم {p0} من التزاماتك، مش من عمليات متسجلة.'**
+  String personFromCommitments(String p0);
 
   /// No description provided for @cmLeftAmount.
   ///

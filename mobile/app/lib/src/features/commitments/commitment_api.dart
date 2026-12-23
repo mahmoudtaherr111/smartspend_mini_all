@@ -6,6 +6,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../calendar/calendar_providers.dart';
+import '../contacts/contacts_providers.dart';
+import '../stats/stats_providers.dart';
 import 'commitment_models.dart';
 
 /// A key for one save, sent on every try of it: when the answer is lost and the person taps again, the server
@@ -80,12 +82,35 @@ final class CommitmentApi {
     );
   }
 
-  /// Creates a commitment from its shape's fixed fields; returns its id.
-  Future<int> create(Map<String, Object?> fields) async {
+  /// Creates a commitment from its shape's fixed fields; returns its id and the dates that had already passed, for the
+  /// person to say which of them were paid ([settlePast]).
+  Future<({int id, List<DueDate> past})> create(
+    Map<String, Object?> fields,
+  ) async {
     final data = _object(
       await _client.mutate(Procedures.commitments.create, input: fields),
     );
-    return (data['id'] as num?)?.toInt() ?? 0;
+    return (
+      id: (data['id'] as num?)?.toInt() ?? 0,
+      past: [
+        for (final raw in data['past'] as List<Object?>? ?? const [])
+          if (raw is Map<String, Object?>) DueDate.fromJson(raw),
+      ],
+    );
+  }
+
+  /// Which past dates of a commitment just added were paid; the rest stay unpaid and are not asked about again.
+  Future<void> settlePast(int id, List<DueDate> paid) async {
+    await _client.mutate(
+      Procedures.commitments.settlePast,
+      input: {
+        'id': id,
+        'paid': [
+          for (final due in paid)
+            {'cashflowId': due.cashflowId, 'dueDay': due.dueDay},
+        ],
+      },
+    );
   }
 
   Future<void> update(int id, Map<String, Object?> patch) async {
@@ -130,13 +155,43 @@ final class CommitmentApi {
     );
   }
 
-  /// "دفعته": records the payment and links it; [record] false says it was paid off the records.
+  /// The payments already recorded that may be this date's: shown before one is recorded again.
+  Future<List<PossiblePayment>> paymentsFor(
+    int cashflowId,
+    String dueDay,
+  ) async {
+    final data = await _client.query(
+      Procedures.commitments.paymentsFor,
+      input: {'cashflowId': cashflowId, 'dueDay': dueDay},
+    );
+    return [
+      for (final raw in data is List ? data : const [])
+        if (raw is Map<String, Object?>) PossiblePayment.fromJson(raw),
+    ];
+  }
+
+  /// Links a recorded payment to a date: it pays it, and nothing new is recorded.
+  Future<void> link(int expenseId, int cashflowId, String dueDay) async {
+    await _client.mutate(
+      Procedures.commitments.link,
+      input: {
+        'expenseId': expenseId,
+        'cashflowId': cashflowId,
+        'dueDay': dueDay,
+      },
+    );
+  }
+
+  /// "دفعته": records the payment on [date], from [walletId], and links it; [record] false says it was paid off the
+  /// records. [acceptMore] is the person's word that it came to more than the date asks.
   Future<({int? expenseId, int settlementId})> pay(
     int cashflowId,
     String dueDay, {
     num? amount,
     bool record = true,
     String? date,
+    int? walletId,
+    bool acceptMore = false,
     String? clientRequestId,
   }) async {
     final data = _object(
@@ -148,6 +203,8 @@ final class CommitmentApi {
           'amount': ?amount,
           'record': record,
           'date': ?date,
+          'walletId': ?walletId,
+          if (acceptMore) 'acceptMore': true,
           'clientRequestId': ?clientRequestId,
         },
       ),
@@ -169,7 +226,8 @@ final class CommitmentApi {
     _object(await _client.query(Procedures.commitments.questions)),
   );
 
-  /// Answers a question: a due check ('paid', 'paid_off_records', 'not_yet') or a link (a candidate, or 'none').
+  /// Answers a question: a due check ('paid_off_records', 'not_yet'; "I paid it" goes through [pay] or [link]) or a link
+  /// (a candidate, or 'none').
   Future<void> answer(String key, String answer) async {
     await _client.mutate(
       Procedures.commitments.answer,
@@ -247,10 +305,14 @@ final companyChoicesProvider = FutureProvider.autoDispose
       }
     });
 
-/// Forgets what the screens hold about commitments after a change, including the calendar's cash position and due list.
+/// Forgets what the screens hold about commitments after a change, including the calendar's cash position and due list
+/// and the people's balances, which count the debts kept as commitments.
 void refreshCommitments(WidgetRef ref) {
   ref.invalidate(commitmentsOverviewProvider);
   ref.invalidate(commitmentDetailProvider);
   ref.invalidate(commitmentsMonthProvider);
   ref.invalidate(coachOverviewProvider);
+  ref.invalidate(peopleDebtsDataProvider);
+  ref.invalidate(debtsSummaryProvider);
+  ref.invalidate(debtsOverviewProvider);
 }

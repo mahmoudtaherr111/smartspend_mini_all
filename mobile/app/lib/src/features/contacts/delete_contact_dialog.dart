@@ -8,7 +8,7 @@ import 'contact_models.dart';
 import 'contacts_providers.dart';
 
 /// Confirmation dialog for deleting a contact (`profile.deleteContact`).
-/// Explains that transactions remain in the ledger and only lose their link to the person.
+/// Explains that transactions remain in the ledger, and that an open balance stays under the person's name.
 class DeleteContactDialog extends ConsumerStatefulWidget {
   const DeleteContactDialog({required this.contact, super.key});
 

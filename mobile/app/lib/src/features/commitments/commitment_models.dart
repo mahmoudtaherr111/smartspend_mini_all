@@ -443,6 +443,33 @@ class CommitmentDetail {
   final String? filingSubCategory;
 }
 
+/// A payment already recorded that may be the one that paid a date (`commitments.paymentsFor`).
+@immutable
+class PossiblePayment {
+  const PossiblePayment({
+    required this.id,
+    required this.amount,
+    required this.category,
+    this.description,
+    this.date,
+  });
+
+  factory PossiblePayment.fromJson(Map<String, Object?> json) =>
+      PossiblePayment(
+        id: _int(json['id']) ?? 0,
+        amount: readAmount(json['amount']) ?? 0,
+        category: json['category'] as String? ?? '',
+        description: _string(json['description']),
+        date: DateTime.tryParse(json['date'] as String? ?? '')?.toLocal(),
+      );
+
+  final int id;
+  final num amount;
+  final String category;
+  final String? description;
+  final DateTime? date;
+}
+
 /// A choice offered for a payment that may pay one of several commitments.
 @immutable
 class LinkCandidate {

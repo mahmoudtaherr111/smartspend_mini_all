@@ -103,7 +103,7 @@ export async function loadContactRows(user: CoachUser): Promise<ContactRow[]> {
   return db
     .select({ name: userContacts.name, relation: userContacts.relation, aliases: userContacts.aliases, isSilenced: userContacts.isSilenced })
     .from(userContacts)
-    .where(owns(userContacts, user))
+    .where(and(owns(userContacts, user), isNull(userContacts.archivedAt)))
     .orderBy(desc(userContacts.transactionCount), desc(userContacts.id))
     .limit(CONTACTS_FOR_MATCHING);
 }

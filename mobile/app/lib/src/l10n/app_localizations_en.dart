@@ -2053,30 +2053,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'No commitments this month.\nAdd your bills and installments to see what is left until payday.';
 
   @override
-  String get calPaid => 'Paid';
-
-  @override
-  String get calPartlyPaid => 'Partly paid';
-
-  @override
-  String get calOverdue => 'Overdue';
-
-  @override
-  String get calDue => 'Due';
-
-  @override
   String calDueOnDayP0(String p0) {
     return 'Due $p0';
   }
 
   @override
-  String get calSettle => 'Settle';
-
-  @override
   String get calPaidTapToUndo => 'Paid (tap to undo)';
-
-  @override
-  String get calPaidOrNot => 'Paid or not?';
 
   @override
   String get calWeCouldnTUndoIt => 'We couldn\'t undo the payment. Try again.';
@@ -2168,9 +2150,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calEnterAName => 'Enter a name';
 
   @override
-  String get calEnterAValidAmount => 'Enter a valid amount';
-
-  @override
   String get calWeCouldnTAddIt => 'We couldn\'t add it. Try again.';
 
   @override
@@ -2200,33 +2179,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calSave => 'Save';
-
-  @override
-  String get calWeCouldnTRecordThe =>
-      'We couldn\'t record the payment. Try again.';
-
-  @override
-  String calSettleP0(String p0) {
-    return 'Settle: $p0';
-  }
-
-  @override
-  String calAmountDueP0(String p0) {
-    return 'Amount due: $p0';
-  }
-
-  @override
-  String get calAmountPaidPartOfIt => 'Amount paid (part of it is fine)';
-
-  @override
-  String get calMatchingTransactions => 'Matching transactions:';
-
-  @override
-  String get calNoRecentMatchingTransactionYou =>
-      'No recent matching transaction. You can settle with the amount directly.';
-
-  @override
-  String get calConfirmPayment => 'Confirm payment';
 
   @override
   String get calClose => 'Close';
@@ -3680,7 +3632,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiTheirRecordedTransactionsStayOnly =>
-      'Their recorded transactions stay; only the person is removed.';
+      'Their recorded transactions stay. If something is still open between you, it stays under their name until it\'s settled.';
 
   @override
   String get aiDeleting => 'Deleting...';
@@ -4634,6 +4586,101 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cmOffRecordsHint =>
       'Someone else paid it or it is already recorded: it is marked paid without a new record.';
+
+  @override
+  String get cmPaidAlready => 'Already recorded?';
+
+  @override
+  String get cmPaidAlreadyHint =>
+      'If the payment is one of these, choose it and it won\'t be recorded twice.';
+
+  @override
+  String get cmRecordNew => 'No, record it now';
+
+  @override
+  String get cmThisIsIt => 'That\'s the one';
+
+  @override
+  String get cmPaidWhen => 'Paid on';
+
+  @override
+  String get cmReceivedWhen => 'Received on';
+
+  @override
+  String get cmPaidFrom => 'From which account?';
+
+  @override
+  String get cmReceivedIn => 'Into which account?';
+
+  @override
+  String get cmNoAccount => 'Not set';
+
+  @override
+  String cmAboutAmount(String p0) {
+    return 'Expected about $p0. Enter what was actually paid.';
+  }
+
+  @override
+  String get cmMoreTitle => 'That\'s more than what\'s due';
+
+  @override
+  String cmMoreBody(String p0, String p1) {
+    return '$p0 is due, and you entered $p1.';
+  }
+
+  @override
+  String get cmMoreConfirm => 'Yes, that\'s right';
+
+  @override
+  String get cmMoreFix => 'Fix the amount';
+
+  @override
+  String get cmPastTitle => 'Which of these were paid?';
+
+  @override
+  String get cmPastBody =>
+      'These dates passed before you added this. Tick the ones that were paid; the rest stay open.';
+
+  @override
+  String get cmPastAll => 'All of them';
+
+  @override
+  String cmShowMoreDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more dates',
+      one: '1 more date',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cfName => 'Name';
+
+  @override
+  String get cfAllInstallments => 'Installments in all';
+
+  @override
+  String get cfDates => 'Dates and amounts';
+
+  @override
+  String cfPaidAndLeft(String p0, String p1) {
+    return '$p0 paid, $p1 left';
+  }
+
+  @override
+  String get cfNeedAllCount => 'Enter how many in all.';
+
+  @override
+  String cfNeedCountAbovePaid(String p0) {
+    return 'The total can\'t be less than what\'s already paid ($p0).';
+  }
+
+  @override
+  String personFromCommitments(String p0) {
+    return '$p0 of this comes from your commitments, not from recorded transactions.';
+  }
 
   @override
   String cmLeftAmount(String p0) {
