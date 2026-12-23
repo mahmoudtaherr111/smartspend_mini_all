@@ -68,6 +68,30 @@ final class Goal {
   bool get isCompleted => status == 'completed';
   bool get isPaused => status == 'paused';
 
+  Goal withStatus(String status) => Goal(
+    id: id,
+    title: title,
+    description: description,
+    targetAmount: targetAmount,
+    targetDate: targetDate,
+    status: status,
+    aiPlan: aiPlan,
+    lastAnalyzedAt: lastAnalyzedAt,
+    createdAt: createdAt,
+  );
+
+  /// The goal with a new analysis; the server's list says when it was made.
+  Goal withAnalysis(GoalAnalysis analysis) => Goal(
+    id: id,
+    title: title,
+    description: description,
+    targetAmount: targetAmount,
+    targetDate: targetDate,
+    status: status,
+    aiPlan: analysis,
+    createdAt: createdAt,
+  );
+
   factory Goal.fromJson(Map<String, dynamic> json) {
     GoalAnalysis? parsedAnalysis;
     final rawPlan = json['aiPlan'] ?? json['ai_plan'];

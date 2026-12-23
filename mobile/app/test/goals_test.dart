@@ -273,6 +273,63 @@ void main() {
       expect(api.lastInput('goals.setStatus'), containsPair('goalId', 1));
     });
 
+    testWidgets('goals that cannot be read again stay, and say they are old', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'goals.list',
+          (_) => {
+            'goals': [
+              for (final (id, title) in [(1, 'عمرة'), (2, 'لابتوب')])
+                {
+                  'id': id,
+                  'title': title,
+                  'targetAmount': '40000',
+                  'status': 'active',
+                },
+            ],
+            'isPro': false,
+          },
+        )
+        ..answer('goals.setStatus', (_) => {'success': true})
+        ..answer('goals.delete', (_) => {'success': true});
+      final app = TestApp(token: 'test-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(GoalsScreen.path);
+      await tester.pumpAndSettle();
+      api.offline = true;
+      await tester.fling(find.text('عمرة'), const Offset(0, 500), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('عمرة'), findsOneWidget);
+      expect(
+        find.textContaining('ماقدرناش نحدّث البيانات دلوقتي'),
+        findsOneWidget,
+      );
+      api.offline = false;
+
+      // What the server did shows even when the list after it never arrives.
+      api.answer(
+        'goals.list',
+        (_) => throw const TrpcFailure('INTERNAL_SERVER_ERROR', 500, 'failed'),
+      );
+      await tester.tap(find.text('لابتوب'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('وقّف مؤقتًا'));
+      await tester.pumpAndSettle();
+      expect(find.text('أهداف متوقفة'), findsOneWidget);
+
+      await tester.tap(find.text('عمرة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أكد المسح'));
+      await tester.pumpAndSettle();
+      expect(find.text('عمرة'), findsNothing);
+      expect(find.text('لابتوب'), findsOneWidget);
+    });
+
     testWidgets('an action on a goal deleted elsewhere is not celebrated', (
       tester,
     ) async {

@@ -150,8 +150,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                               if (value != null) {
                                 if (value.entries
                                     .where(
-                                      (LedgerEntry e) =>
-                                          !hiddenIds.contains(e.id),
+                                      (LedgerEntry e) => !e.goneWith(hiddenIds),
                                     )
                                     .isEmpty) {
                                   return EmptyState(

@@ -127,7 +127,7 @@ class _CategoryTransactionsScreenState
                   final LedgerListState? value = list.value;
                   if (value != null) {
                     final hidden = value.entries.where(
-                      (entry) => hiddenIds.contains(entry.id),
+                      (entry) => entry.goneWith(hiddenIds),
                     );
                     if (value.entries.length == hidden.length &&
                         !value.hasMore) {
@@ -154,6 +154,7 @@ class _CategoryTransactionsScreenState
                               value,
                               hidden,
                               fromStats,
+                              stats?.withoutEntries ?? const {},
                             ),
                             LedgerDayList(
                               entries: value.entries,
@@ -199,11 +200,16 @@ class _CategoryTransactionsScreenState
     LedgerListState value,
     Iterable<LedgerEntry> hidden,
     num? fromStats,
+    Set<int> leftOutOfStats,
   ) {
     num sumOf(Iterable<LedgerEntry> entries) =>
         entries.fold(0, (sum, entry) => sum + entry.amount);
-    // What the person deleted leaves the total with its row, before the server has counted again.
-    final net = (fromStats ?? sumOf(value.entries)) - sumOf(hidden);
+    // What the person deleted leaves the total with its row, before the server has counted again. Figures the server
+    // counted after the deletion leave it out already.
+    final net = fromStats == null
+        ? sumOf(value.entries) - sumOf(hidden)
+        : fromStats -
+              sumOf(hidden.where((entry) => !entry.goneWith(leftOutOfStats)));
     final refund = net < 0;
     return HeroFigure(
       label: refund

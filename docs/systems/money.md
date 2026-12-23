@@ -131,7 +131,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   in the phone's file from the first moment (`RemovalQueue` in
   `mobile/app/lib/src/features/ledger/offline/removals.dart`): the server gets it when the undo ends or the app goes to
   the background, and after a lost network or a closed app at the next chance. Signing out sends it first, and warns
-  when it cannot. Only a deletion the server refuses brings the entry back, with a notice.
+  when it cannot. Only a deletion the server refuses brings the entry back, with a notice; one the server fails on
+  waits for the next try while the others go. A captured payment's fee leaves with it (`LedgerEntry.goneWith`). The
+  lists that load page by page keep their pages and the person's place (`deletedEntryIdsProvider`), and a category's
+  total leaves a deleted entry out once: `MonthStats.withoutEntries` names what the server's figures already leave out.
 - **Business mode.** A Pro user with a business can switch the statistics and calendar to that business; the choice is
   kept in the browser.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in

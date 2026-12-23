@@ -527,6 +527,15 @@ final class LedgerEntry {
   final num? bundleTotal;
   num get displayAmount => bundleTotal ?? amount.abs();
 
+  /// Whether deleting [removed] takes this row away: itself, or the captured payment it is the fee of, since the
+  /// server deletes a payment with its fee.
+  bool goneWith(Set<int> removed) {
+    if (removed.isEmpty) return false;
+    final capture = parsedMetadata?['capture'];
+    return removed.contains(id) ||
+        (capture is Map && removed.contains(capture['parentExpenseId']));
+  }
+
   /// Versioned economic meaning from the server; never infer exclusions from a category name.
   String? get financialKind {
     final value = parsedMetadata?['financial'];

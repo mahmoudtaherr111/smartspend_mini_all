@@ -4,6 +4,8 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
 import 'package:smartspend_app/src/features/ledger/transaction_search_screen.dart';
 import 'package:smartspend_app/src/features/ledger/transactions_screen.dart';
 import 'package:smartspend_app/src/features/more/more_screen.dart';
@@ -211,6 +213,50 @@ void main() {
       expect(_talabat, findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(app.ledgerStore.ledger.removals, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'an entry the server keeps failing on does not hold the others back',
+    (tester) async {
+      final reached = <int>[];
+      var status = 500;
+      final api = _api()
+        ..answer('expense.delete', (input) {
+          final id = (input! as Map)['id'] as int;
+          reached.add(id);
+          if (id == 1) throw TrpcFailure('SERVER', status, 'failed');
+          return {'success': true};
+        });
+      final app = await _open(tester, api);
+      final queue = app.container.read(removalQueueProvider.notifier);
+      Future<int?> unsent() async {
+        int? left;
+        unawaited(queue.unsent().then((count) => left = count));
+        await tester.pumpAndSettle();
+        return left;
+      }
+
+      for (final id in [1, 2]) {
+        queue.add((
+          kind: RemovalKind.entry,
+          id: id,
+        ), undoFor: const Duration(seconds: 5));
+      }
+      expect(await unsent(), 1);
+      expect(reached, [1, 2]);
+      expect(app.ledgerStore.ledger.removals.single.id, 1);
+
+      // A server that is not there is not asked again and again in one round.
+      status = 503;
+      reached.clear();
+      queue.add((
+        kind: RemovalKind.entry,
+        id: 3,
+      ), undoFor: const Duration(seconds: 5));
+      expect(await unsent(), 2);
+      expect(reached, [1]);
+      await tester.pumpAndSettle();
     },
   );
 

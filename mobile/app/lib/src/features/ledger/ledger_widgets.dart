@@ -142,7 +142,7 @@ class _LedgerDayListState extends ConsumerState<LedgerDayList> {
     final children = <Widget>[];
     String? currentDay;
     for (final entry in widget.entries) {
-      if (hiddenIds.contains(entry.id)) continue;
+      if (entry.goneWith(hiddenIds)) continue;
       final day = words.day(entry.date, now: now);
       if (day != currentDay) {
         currentDay = day;

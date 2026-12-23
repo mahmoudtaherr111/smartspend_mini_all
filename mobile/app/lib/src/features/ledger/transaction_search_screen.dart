@@ -152,7 +152,7 @@ class _TransactionSearchScreenState
           ),
           data: (result) {
             final visible = result.entries
-                .where((e) => !hiddenIds.contains(e.id))
+                .where((e) => !e.goneWith(hiddenIds))
                 .toList();
 
             return Column(

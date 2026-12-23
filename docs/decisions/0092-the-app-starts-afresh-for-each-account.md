@@ -23,7 +23,7 @@ screen and the process all living long enough.
 3. **A deletion is written down before its undo is offered.** `RemovalQueue`
    (`mobile/app/lib/src/features/ledger/offline/removals.dart`) keeps it beside the outbox, hides the row everywhere, and
    sends it when the undo ends, when the app goes to the background, or at the next chance after a lost network or a
-   closed app. A waiting sentence leaves the outbox at once and an undo puts it back.
+   closed app. A list that loads page by page keeps its pages and the person's place. A waiting sentence leaves the outbox at once and an undo puts it back.
 4. **A notice with an undo ends by itself**, after eight seconds, or thirty with accessible navigation.
 
 ## Consequences

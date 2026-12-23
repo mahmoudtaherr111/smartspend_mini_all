@@ -255,6 +255,19 @@ final personTransactionsProvider =
       return combined;
     });
 
+/// Entries the server deleted since the app opened. The lists that load page by page hide them where they are instead
+/// of starting again from the newest entry, and a month's figures say which of them they already leave out.
+final deletedEntryIdsProvider = NotifierProvider<DeletedEntryIds, Set<int>>(
+  DeletedEntryIds.new,
+);
+
+class DeletedEntryIds extends Notifier<Set<int>> {
+  @override
+  Set<int> build() => const {};
+
+  void add(int id) => state = {...state, id};
+}
+
 /// Every transaction, a page at a time, for the full list.
 final allEntriesProvider = AsyncNotifierProvider<AllEntries, LedgerListState>(
   AllEntries.new,
@@ -300,6 +313,14 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   @override
   Future<LedgerListState> build() async {
+    // The rows someone clears leave room for older ones: the list goes on before it runs short.
+    // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
+    ref.listen(deletedEntryIdsProvider, (_, deleted) async {
+      await null;
+      if (!ref.mounted) return;
+      final shown = state.value?.entries.where((e) => !e.goneWith(deleted));
+      if (shown != null && shown.length < pageSize) await loadMore();
+    });
     try {
       final page = await ref.watch(ledgerApiProvider).list(limit: pageSize);
       return LedgerListState(
@@ -364,8 +385,17 @@ void refreshLedger(WidgetRef ref) {
 }
 
 /// Same as [refreshLedger] for callbacks that outlive the screen that started them (such as an undo snackbar after
-/// popping a detail route).
-void invalidateLedgerContainer(ProviderContainer container) {
+/// popping a detail route). After a deletion the lists that load page by page keep their pages and the person's place
+/// ([deletedEntryIdsProvider]): [pagedLists] is then false.
+void invalidateLedgerContainer(
+  ProviderContainer container, {
+  bool pagedLists = true,
+}) {
+  if (pagedLists) {
+    container
+      ..invalidate(allEntriesProvider)
+      ..invalidate(categoryTransactionsProvider);
+  }
   container
     ..invalidate(quickQuestionsProvider)
     ..invalidate(coachOverviewProvider)
@@ -381,14 +411,12 @@ void invalidateLedgerContainer(ProviderContainer container) {
     ..invalidate(yearlyStatsProvider)
     ..invalidate(monthSummaryProvider)
     ..invalidate(recentEntriesProvider)
-    ..invalidate(allEntriesProvider)
     ..invalidate(transactionDetailProvider)
     ..invalidate(personTransactionsProvider)
     ..invalidate(contactsProvider)
     ..invalidate(pendingClarificationsProvider)
     ..invalidate(monthStatsByMonthProvider)
     ..invalidate(monthStatsProvider)
-    ..invalidate(categoryTransactionsProvider)
     ..invalidate(walletsProvider)
     ..invalidate(walletDetailProvider);
 }

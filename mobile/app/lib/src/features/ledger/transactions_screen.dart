@@ -53,9 +53,9 @@ class TransactionsScreen extends ConsumerWidget {
                 final LedgerListState? value = list.value;
                 if (value != null) {
                   final visible = value.entries
-                      .where((LedgerEntry e) => !hiddenIds.contains(e.id))
+                      .where((LedgerEntry e) => !e.goneWith(hiddenIds))
                       .toList();
-                  if (visible.isEmpty) {
+                  if (visible.isEmpty && !value.hasMore) {
                     return EmptyState(
                       icon: Icons.receipt_long_rounded,
                       title: l10n.ledgerEmptyTitle,

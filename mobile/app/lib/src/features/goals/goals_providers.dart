@@ -18,13 +18,34 @@ class GoalsNotifier extends AsyncNotifier<GoalsListResponse> {
     return api.listGoals();
   }
 
-  /// Asks for the goals again. The ones shown stay on the screen meanwhile, and when the server cannot be reached.
-  Future<void> refresh() async {
+  /// Asks for the goals again. The ones shown stay on the screen meanwhile, and when the server cannot be reached:
+  /// false says that they are the old ones.
+  Future<bool> refresh() async {
     if (!state.hasValue) state = const AsyncLoading();
     final next = await AsyncValue.guard(ref.read(goalsApiProvider).listGoals);
-    if (!ref.mounted || (next.hasError && state.hasValue)) return;
+    if (!ref.mounted) return true;
+    if (next.hasError && state.hasValue) return false;
     state = next;
+    return true;
   }
+
+  /// Shows what an action the server confirmed did to the goals, whether or not the reload after it arrives.
+  void _apply(Iterable<Goal> Function(List<Goal> goals) change) {
+    if (!ref.mounted) return;
+    if (state.value case final shown?) {
+      state = AsyncData(
+        GoalsListResponse(
+          goals: change(shown.goals).toList(),
+          isPro: shown.isPro,
+        ),
+      );
+    }
+    unawaited(refresh());
+  }
+
+  void _replace(int goalId, Goal Function(Goal goal) change) => _apply(
+    (goals) => goals.map((goal) => goal.id == goalId ? change(goal) : goal),
+  );
 
   Future<int> createGoal({
     required String title,
@@ -39,7 +60,19 @@ class GoalsNotifier extends AsyncNotifier<GoalsListResponse> {
       targetAmount: targetAmount,
       targetDate: targetDate,
     );
-    unawaited(refresh());
+    _apply(
+      (goals) => [
+        Goal(
+          id: id,
+          title: title,
+          description: description,
+          targetAmount: targetAmount,
+          targetDate: targetDate,
+          status: 'active',
+        ),
+        ...goals,
+      ],
+    );
     return id;
   }
 
@@ -60,39 +93,27 @@ class GoalsNotifier extends AsyncNotifier<GoalsListResponse> {
           targetAmount: targetAmount,
           targetDate: targetDate,
         );
-    if (!ref.mounted) return;
-    final shown = state.value;
-    if (shown != null) {
-      state = AsyncData(
-        GoalsListResponse(
-          goals: [
-            for (final goal in shown.goals) goal.id == goalId ? changed : goal,
-          ],
-          isPro: shown.isPro,
-        ),
-      );
-    }
-    unawaited(refresh());
+    _replace(goalId, (_) => changed);
   }
 
   Future<bool> setStatus({required int goalId, required String status}) async {
     final api = ref.read(goalsApiProvider);
     final ok = await api.setStatus(goalId: goalId, status: status);
-    unawaited(refresh());
+    _replace(goalId, (goal) => goal.withStatus(status));
     return ok;
   }
 
   Future<bool> deleteGoal(int goalId) async {
     final api = ref.read(goalsApiProvider);
     final ok = await api.deleteGoal(goalId);
-    unawaited(refresh());
+    _apply((goals) => goals.where((goal) => goal.id != goalId));
     return ok;
   }
 
   Future<GoalAnalysis> analyzeGoal(int goalId) async {
     final api = ref.read(goalsApiProvider);
     final analysis = await api.analyzeGoal(goalId);
-    unawaited(refresh());
+    _replace(goalId, (goal) => goal.withAnalysis(analysis));
     return analysis;
   }
 }

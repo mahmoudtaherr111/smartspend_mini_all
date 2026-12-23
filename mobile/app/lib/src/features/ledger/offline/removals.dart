@@ -174,9 +174,14 @@ class RemovalQueue extends Notifier<Set<Removal>> {
     final api = ref.read(ledgerApiProvider);
     final refused = <Removal>{};
     final sent = <Removal>{};
+    final waiting = <Removal>{};
+    var offline = false;
     while (ref.mounted) {
       final next = (await _own())
-          .where((removal) => !_undoable.containsKey(removal))
+          .where(
+            (removal) =>
+                !_undoable.containsKey(removal) && !waiting.contains(removal),
+          )
           .firstOrNull;
       if (next == null || !ref.mounted) break;
       try {
@@ -186,32 +191,43 @@ class RemovalQueue extends Notifier<Set<Removal>> {
         };
         sent.add(next);
       } on ApiNetworkException {
-        if (ref.mounted) _tryLater(offline: true);
+        offline = true;
+        waiting.add(next);
         break;
       } on ApiException catch (error) {
         if (error.code == 'NOT_FOUND') {
           // Gone already: a repeated send after a lost answer, or removed on another phone.
           sent.add(next);
-        } else if (error.httpStatus >= 500 ||
+        } else if (error.httpStatus == 500) {
+          // The server failed on this one: it waits for the next retry, and the ones after it still go.
+          waiting.add(next);
+          continue;
+        } else if (error.httpStatus > 500 ||
             error.httpStatus == 401 ||
             error.httpStatus == 429) {
-          if (ref.mounted) _tryLater();
+          // The server is not answering this phone now, whatever the removal.
+          waiting.add(next);
           break;
         } else {
           refused.add(next);
         }
       }
       if (!ref.mounted) return;
+      if (next.kind == RemovalKind.entry && sent.contains(next)) {
+        ref.read(deletedEntryIdsProvider.notifier).add(next.id);
+      }
       await _store((removals) => removals.difference({next}));
     }
-    if (!ref.mounted || (sent.isEmpty && refused.isEmpty)) return;
+    if (!ref.mounted) return;
     if (sent.isNotEmpty) {
       _failures = 0;
       ref.read(networkStatusProvider.notifier).reached();
     }
+    if (waiting.isNotEmpty) _tryLater(offline: offline);
+    if (sent.isEmpty && refused.isEmpty) return;
     refused.forEach(_show);
     if ([...sent, ...refused].any((r) => r.kind == RemovalKind.entry)) {
-      invalidateLedgerContainer(ref.container);
+      invalidateLedgerContainer(ref.container, pagedLists: false);
     } else {
       ref.invalidate(pendingClarificationsProvider);
     }

@@ -2,20 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
 import 'package:smartspend_app/src/features/ledger/transactions_screen.dart';
+import 'package:smartspend_app/src/features/stats/stats_screen.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
+import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/sample_month.dart';
 import 'support/test_app.dart';
 
-/// 100 entries answered the way the server pages them: newest first, with where the next page starts.
-Object? _page(Object? input) {
+/// 100 entries, without the [deleted] ones, answered the way the server pages them: newest first, with where the next
+/// page starts.
+Object? _page(Object? input, [Set<int> deleted = const {}]) {
   final args = input! as Map;
   final limit = args['limit'] as int;
   final before = args['cursor'] as int? ?? 101;
   final ids = [
-    for (var id = before - 1; id >= 1 && id >= before - limit; id--) id,
-  ];
+    for (var id = before - 1; id >= 1; id--)
+      if (!deleted.contains(id)) id,
+  ].take(limit).toList();
   return {
     'items': [
       for (final id in ids)
@@ -55,6 +61,95 @@ void main() {
     final list = app.container.read(allEntriesProvider).requireValue;
     expect(list.entries.map((entry) => entry.id).toSet(), hasLength(100));
     expect(list.hasMore, isFalse);
+  });
+
+  group('deleting', () {
+    late Set<int> deleted;
+    Future<TestApp> open(WidgetTester tester) async {
+      deleted = {};
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) => _page(input, deleted))
+        ..answer('expense.delete', (input) {
+          deleted.add((input! as Map)['id'] as int);
+          return {'success': true};
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    ScrollPosition position(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(TransactionsScreen),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+
+    testWidgets('a row far back keeps the person where they were', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -4000));
+        await tester.pumpAndSettle();
+      }
+      final loaded = app.container
+          .read(allEntriesProvider)
+          .requireValue
+          .entries
+          .length;
+      expect(loaded, greaterThan(60));
+
+      for (final id in [45, 44]) {
+        final row = find.text('رقم $id');
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.drag(row, const Offset(500, 0));
+        await tester.pumpAndSettle();
+        final place = position(tester).pixels;
+        expect(place, greaterThan(2000));
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+        expect(deleted, contains(id));
+        expect(find.text('رقم $id'), findsNothing);
+        expect(position(tester).pixels, place);
+        expect(
+          app.container.read(allEntriesProvider).requireValue.entries,
+          hasLength(greaterThanOrEqualTo(loaded)),
+        );
+      }
+    });
+
+    testWidgets('clearing the newest rows brings the older ones', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      final queue = app.container.read(removalQueueProvider.notifier);
+      // From elsewhere, while the list is closed: opening it again finds the older ones.
+      app.container.read(routerProvider).go(StatsScreen.path);
+      await tester.pumpAndSettle();
+      for (var id = 100; id > 70; id--) {
+        queue.add((
+          kind: RemovalKind.entry,
+          id: id,
+        ), undoFor: const Duration(seconds: 1));
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(deleted, hasLength(30));
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+      expect(find.byType(EmptyState), findsNothing);
+      expect(find.text('رقم 71'), findsNothing);
+      expect(find.text('رقم 70'), findsOneWidget);
+    });
   });
 
   testWidgets('a page that did not arrive is asked for again', (tester) async {
