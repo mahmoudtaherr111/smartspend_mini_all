@@ -191,12 +191,12 @@ export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
       "ناقص اللي عليك لحد يوم المرتب. يوم المرتب بيتحدد من «تفضيلات الفلوس».",
     steps: [
       "افتح تبويب «تقويم».",
-      "هتلاقي المتاح لحد القبض والمواعيد الجاية؛ دوس على ميعاد عشان «أكد الدفع» لو دفعته.",
+      "هتلاقي المتاح لحد القبض والمواعيد الجاية؛ لو دفعت ميعاد دوس «دفعته» جنبه.",
       "عشان الحساب يبقى مظبوط حدّث أرصدة «المحافظ والكروت» وحدد يومك من «تفضيلات الفلوس».",
     ],
     screens: [
       { key: "navCalendar", name: "تقويم", route: "/calendar" },
-      { key: "calConfirmPayment", name: "أكد الدفع" },
+      { key: "cmPaidIt", name: "دفعته" },
       { key: "walletsTitle", name: "المحافظ والكروت", route: "/more/wallets" },
       { key: "calMoneyPreferences", name: "تفضيلات الفلوس", route: "/more/money-prefs" },
     ],

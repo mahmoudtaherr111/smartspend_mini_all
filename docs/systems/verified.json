@@ -160,9 +160,9 @@
         "api/services/personas/index.ts": "5ff6550b553d",
         "api/services/personas/switch.ts": "1611889410c0",
         "api/services/site-guide/embedding.ts": "0cb48707035e",
-        "api/services/site-guide/english.ts": "6537f33499de",
+        "api/services/site-guide/english.ts": "ef66a89bc42e",
         "api/services/site-guide/index.ts": "d2416784dee1",
-        "api/services/site-guide/knowledge-base.ts": "7c076b3f6daf",
+        "api/services/site-guide/knowledge-base.ts": "9a70decc0920",
         "api/services/site-guide/retriever.ts": "5df808565102",
         "api/services/site-guide/types.ts": "4d37ec1b47ac",
         "src/components/ai/AIChatbot.tsx": "36caa22fef08",
@@ -170,7 +170,7 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-23 8d779205",
+      "checked": "2026-12-23 8675f86f",
       "arabic": "db1c52a2a1e5",
       "arabicChecked": "2026-12-22 bfd8243d"
     },
