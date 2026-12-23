@@ -38,6 +38,8 @@ import {
   executeDraft,
   RECORDS_CHANGED_SAY,
   recordDraftTool,
+  settleDraft,
+  settleUnanswered,
 } from "./tools/record";
 import type { PendingVoiceClarification, ToolContext, VoiceAppCalls, VoiceTool } from "./tools/types";
 import {
@@ -381,6 +383,25 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       return numbers;
     },
 
+    async settleWrites(identity, beforeWrite) {
+      if (!drafts.unanswered().length) return { settled: [], left: 0 };
+      const settled = await settleUnanswered(
+        context(identity, new AbortController().signal, beforeWrite ?? undefined),
+        beforeWrite !== null,
+      );
+      return {
+        settled: settled
+          .filter(({ outcome }) => !outcome.unsure)
+          .map(({ draft, outcome }) => ({
+            card: drafts.card(draft),
+            note: outcome.ok
+              ? `(ملاحظة من التطبيق: العملية اللي كنا بنتأكد منها اتعملت: ${outcome.message}. قول ده في جملة قصيرة، ومتسجلهاش تاني. ${RECORDS_CHANGED_SAY})`
+              : "(ملاحظة من التطبيق: العملية اللي كنا بنتأكد منها ماتمتش، والسجل بيقول إنها مش موجودة. قول كده بوضوح واعرض تحاول تاني.)",
+          })),
+        left: drafts.unanswered().length,
+      };
+    },
+
     async onCardAction(action, draftId, identity, beforeWrite) {
       const draft = drafts.get(draftId);
       if (!draft) return null;
@@ -395,22 +416,23 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       }
       receiptPending = true;
       receiptDraftId = draftId;
-      const gate = drafts.gate(draftId, true);
-      if (!gate.ok) {
+      const tapped = context(identity, new AbortController().signal, beforeWrite);
+      // Agreed to before, with no answer yet: the same draft is finished, it is not an old one.
+      const gate = draft.status === "executing" ? null : drafts.gate(draftId, true);
+      if (gate && !gate.ok) {
         return {
           card: drafts.card(drafts.get(draftId) ?? draft),
           note: "(ملاحظة من التطبيق: المستخدم ضغط تأكيد على مسودة قديمة أو خلصت صلاحيتها، فماتنفذتش. قوله كده في جملة واعرض تجهزها تاني.)",
         };
       }
-      const result = await executeDraft(
-        gate.draft,
-        context(identity, new AbortController().signal, beforeWrite),
-      );
+      const result = gate ? await executeDraft(gate.draft, tapped) : await settleDraft(draft, tapped, true);
       return {
         card: drafts.card(drafts.get(draftId)!),
         note: result.ok
           ? `(ملاحظة من التطبيق: المستخدم أكد من الشاشة واتعمل: ${result.message}. قول ده في جملة قصيرة. ${RECORDS_CHANGED_SAY})`
-          : "(ملاحظة من التطبيق: المستخدم أكد من الشاشة بس العملية ماتمتش. قول كده بوضوح واعرض تحاول تاني.)",
+          : result.unsure
+            ? "(ملاحظة من التطبيق: المستخدم أكد من الشاشة ولسه مش معروف العملية اتعملت ولا لأ. قول إنك بتتأكد، ومتقولش إنها اتعملت ولا إنها فشلت، ومتسجلهاش من جديد.)"
+            : "(ملاحظة من التطبيق: المستخدم أكد من الشاشة بس العملية ماتمتش. قول كده بوضوح واعرض تحاول تاني.)",
       };
     },
 

@@ -262,6 +262,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/agent/starters/test-kit.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/starters/ways.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/starters/words.ts` | [ai-center](ai-center.md) |
+| `api/services/agent/turn-record.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/turn.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/types.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-cost-policy.ts` | [ai-platform](ai-platform.md) |
@@ -379,6 +380,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/brain/instructions.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/never-kept.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/profile-questions.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/brain/said-numbers.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/snapshot.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/spoken.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/action-fields.ts` | [voice-calls](voice-calls.md) |
@@ -393,6 +395,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/voice/brain/tools/record.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/reports.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/tools/types.ts` | [voice-calls](voice-calls.md) |
+| `api/services/voice/brain/tools/write-outcome.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/validator.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/brain/voices.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/engine/gemini-live.ts` | [voice-calls](voice-calls.md) |

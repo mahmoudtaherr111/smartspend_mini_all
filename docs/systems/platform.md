@@ -116,7 +116,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 - `deleteCacheByPattern` deletes every key matching a pattern, one SCAN page at a time; a page with no match is
   skipped (before, an empty page made the whole delete fail on a busy server, and the cached entries stayed).
 - Shared state is not cache: `stateSet`, `stateGet`, `stateTake` (read and delete in one step), `stateClaim` (mark a
-  value used, true only for the first caller: `SET NX`) and `stateDel` keep what every replica must see and nobody can
+  value used, true only for the first caller: `SET NX`), `stateLease` (a lock its holder renews while it lives and only
+  its holder frees, so it expires soon after a process stops) and `stateDel` keep what every replica must see and nobody can
   recompute — the phone-change codes and the spent Google sign-in nonces of [accounts](accounts.md). Redis holds it; without Redis it stays in the process's
   memory even in production, because one process without Redis is a supported deployment.
 - A per-process copy of shared data reloads on a Redis generation through `api/lib/shared-generation.ts#watchGeneration`: the settings

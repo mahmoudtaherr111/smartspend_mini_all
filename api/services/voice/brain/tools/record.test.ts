@@ -665,3 +665,159 @@ describe("confirm", () => {
     expect(res.response).toMatchObject({ ok: true });
   });
 });
+
+describe("what the person said is what is saved", () => {
+  const coffee: ParseOutcome = { decision: "auto_save", items: [{ amount: 45, type: "expense", category: "أكل وشرب", subCategory: "قهوة" }] };
+
+  it.each(["chat", "whatsapp"] as const)("asks for the amount on %s when the person gave none", async (channel) => {
+    const { ctx, saved } = context(coffee);
+    ctx.channel = channel;
+    ctx.drafts.heardUser("اشتريت قهوة");
+    const result = await recordDraftTool.run({ words: "دفعت 45 قهوة", items: [{ amount: 45 }] }, ctx);
+    expect(result.response).toMatchObject({ ok: false, needs: "amount" });
+    expect(saved).toHaveLength(0);
+    expect(ctx.drafts.latestPending()).toBeUndefined();
+  });
+
+  it.each([
+    ["I paid forty five for coffee", 45],
+    ["جبت قهوة بجنيهين", 2],
+    ["جبت قهوة بجنيه", 1],
+  ])("saves «%s» when the model passes the amount on in digits", async (said, amount) => {
+    const { ctx, saved } = context({ ...coffee, items: [{ ...coffee.items[0], amount }] });
+    ctx.channel = "chat";
+    ctx.drafts.heardUser(said);
+    const result = await recordDraftTool.run({ words: `دفعت ${amount} قهوة`, items: [{ amount }] }, ctx);
+    expect(result.response).toMatchObject({ ok: true, saved: true });
+    expect(saved).toHaveLength(1);
+  });
+
+  it("asks for the amount once, then waits for a yes on an answer it cannot read", async () => {
+    const { ctx, saved, clock } = context({ ...coffee, items: [{ ...coffee.items[0], amount: 1000 }] });
+    ctx.channel = "chat";
+    ctx.amountAsked = { at: null };
+    ctx.drafts.heardUser("اشتريت شنطة");
+    const record = () => recordDraftTool.run({ words: "دفعت 1000 شنطة", items: [{ amount: 1000 }] }, ctx);
+    expect((await record()).response).toMatchObject({ ok: false, needs: "amount" });
+    // Tried again before the person answered: still asked for.
+    expect((await record()).response).toMatchObject({ ok: false, needs: "amount" });
+    clock.now += 5_000;
+    ctx.drafts.heardUser("بأستك");
+    const answered = await record();
+    expect(answered.response).toMatchObject({ ok: true });
+    expect(answered.response).not.toHaveProperty("saved");
+    expect(answered.card).toMatchObject({ status: "pending" });
+    expect(saved).toHaveLength(0);
+    expect(ctx.amountAsked.at).toBeNull();
+  });
+
+  it("saves an amount the person wrote in words the number reader does not know", async () => {
+    const { ctx, saved } = context({ ...coffee, items: [{ ...coffee.items[0], amount: 1000 }] });
+    ctx.channel = "chat";
+    ctx.drafts.heardUser("جبت شنطة بأستك");
+    await recordDraftTool.run({ words: "جبت شنطة بأستك" }, ctx);
+    expect(saved).toHaveLength(1);
+  });
+});
+
+describe("a write whose answer never came", () => {
+  const breakfast: ParseOutcome = { decision: "review", items: [{ amount: 120, type: "expense", category: "أكل وشرب", subCategory: "فطار" }] };
+
+  /** A ledger behind a connection that can be cut before or after the row is kept, and that can stay down. */
+  function ledger(ctx: ToolContext) {
+    const rows = new Map<string, number>();
+    const line = { cutAfterWrite: 0, cutBeforeWrite: 0, down: false };
+    ctx.app.saveExpenses = vi.fn(async (_identity, items: SaveExpenseItem[]) => {
+      if (line.down) throw new Error("connect ECONNREFUSED");
+      if (line.cutBeforeWrite > 0) {
+        line.cutBeforeWrite -= 1;
+        throw new Error("read ECONNRESET");
+      }
+      for (const item of items) if (!rows.has(item.clientRequestId)) rows.set(item.clientRequestId, 500 + rows.size);
+      if (line.cutAfterWrite > 0) {
+        line.cutAfterWrite -= 1;
+        throw new Error("read ECONNRESET");
+      }
+      return { ids: items.map((item) => rows.get(item.clientRequestId)!) };
+    });
+    ctx.app.savedExpenses = vi.fn(async (_identity, keys: string[]) => {
+      if (line.down) throw new Error("connect ECONNREFUSED");
+      return keys.map((key) => rows.get(key)).filter((id): id is number => id !== undefined);
+    });
+    return { rows, line };
+  }
+
+  async function confirmed(ctx: ToolContext, clock: { now: number }) {
+    ctx.drafts.heardUser("فطرت بمية وعشرين");
+    const made = await recordDraftTool.run({ words: "فطرت بمية وعشرين", items: [{ amount: 120 }] }, ctx);
+    ctx.drafts.heardAssistant();
+    clock.now += 1_000;
+    ctx.drafts.heardUser("آه سجلها");
+    return { id: String(made.response.draft_id), result: await confirmTool.run({ draft_id: made.response.draft_id }, ctx) };
+  }
+
+  it("is said to be done when the entry is there, and is there once", async () => {
+    const { ctx, clock } = context(breakfast);
+    const { rows, line } = ledger(ctx);
+    line.cutAfterWrite = 1;
+    const { result } = await confirmed(ctx, clock);
+    expect(result.response).toMatchObject({ ok: true });
+    expect(result.card).toMatchObject({ status: "executed" });
+    expect(rows.size).toBe(1);
+  });
+
+  it("is written again under the same key when it is not there", async () => {
+    const { ctx, clock } = context(breakfast);
+    const { rows, line } = ledger(ctx);
+    line.cutBeforeWrite = 1;
+    const { result } = await confirmed(ctx, clock);
+    expect(result.response).toMatchObject({ ok: true });
+    expect(rows.size).toBe(1);
+  });
+
+  it("is never called unsaved while the ledger cannot be asked, and the next confirm settles the same draft", async () => {
+    const { ctx, clock } = context(breakfast);
+    const { rows, line } = ledger(ctx);
+    line.down = true;
+    const { id, result } = await confirmed(ctx, clock);
+    expect(result.response).toMatchObject({ ok: false, error: "unsure" });
+    expect(result.card).toMatchObject({ status: "executing" });
+    expect(ctx.drafts.get(id)?.status).toBe("executing");
+    // The person asks again before the ledger answers: nothing new is drafted beside it.
+    const again = await recordDraftTool.run({ words: "فطرت بمية وعشرين", items: [{ amount: 120 }] }, ctx);
+    expect(again.response).toMatchObject({ ok: false, error: "unsure" });
+    line.down = false;
+    const settled = await confirmTool.run({ draft_id: id }, ctx);
+    expect(settled.response).toMatchObject({ ok: true });
+    expect(rows.size).toBe(1);
+  });
+
+  it("does not record again what a recovered draft turns out to have saved", async () => {
+    const { ctx, clock } = context(breakfast);
+    const { rows, line } = ledger(ctx);
+    line.down = true;
+    const { id } = await confirmed(ctx, clock);
+    line.down = false;
+    // It had been kept after all: another server's write landed while this one could not see it.
+    rows.set(`vc:${ctx.identity.callId}:${id}:0`, 900);
+    clock.now += 5_000;
+    ctx.drafts.heardUser("سجل الفطار بمية وعشرين تاني");
+    const again = await recordDraftTool.run({ words: "فطرت بمية وعشرين", items: [{ amount: 120 }] }, ctx);
+    expect(again.response).toMatchObject({ ok: false, error: "already_saved" });
+    expect(ctx.drafts.get(id)).toMatchObject({ status: "executed", resultIds: [900] });
+    expect(rows.size).toBe(1);
+  });
+
+  it("is refused plainly when the app itself refused it", async () => {
+    const { ctx, clock } = context(breakfast);
+    const { TRPCError } = await import("@trpc/server");
+    ctx.app.saveExpenses = vi.fn(async () => {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ كبير." });
+    });
+    ctx.app.savedExpenses = vi.fn(async () => []);
+    const { id, result } = await confirmed(ctx, clock);
+    expect(result.response).toMatchObject({ ok: false, error: "write_failed" });
+    expect(ctx.app.saveExpenses).toHaveBeenCalledTimes(1);
+    expect(ctx.drafts.get(id)?.status).toBe("failed");
+  });
+});

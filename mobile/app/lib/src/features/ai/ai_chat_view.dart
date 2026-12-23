@@ -87,18 +87,21 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       _scrollToBottom();
       return;
     }
-    // A typed message goes back into the composer; a suggested one was never typed.
-    final draft = ref.read(chatDraftProvider);
-    if (typed && draft.isNotEmpty && _textController.text.isEmpty) {
-      _textController.text = draft;
-    } else if (!typed) {
-      ref.read(chatDraftProvider.notifier).set(_textController.text);
+    // A typed message goes back into the composer, before what was typed since; a suggested one was never typed.
+    final since = _textController.text;
+    if (typed) {
+      _textController.text = since.trim().isEmpty ? text : '$text\n$since';
     }
+    ref.read(chatDraftProvider.notifier).set(_textController.text);
     switch (failure.kind) {
       case ChatSendFailureKind.offline:
         showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       case ChatSendFailureKind.server:
         showSmartSpendNotice(context, failure.message ?? l10n.aiNoAnswer);
+      case ChatSendFailureKind.busy:
+        showSmartSpendNotice(context, l10n.aiStillAnswering);
+      case ChatSendFailureKind.earlierArrived:
+        showSmartSpendNotice(context, l10n.aiEarlierMessageArrived);
       case ChatSendFailureKind.dailyLimit || ChatSendFailureKind.empty:
         break;
     }
@@ -107,7 +110,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   @override
   Widget build(BuildContext context) {
     final messagesAsync = ref.watch(chatMessagesProvider);
-    final isTyping = ref.watch(isAssistantTypingProvider);
+    // The answer being written in this thread; one in another conversation is said when the person sends.
+    final isTyping = messagesAsync.value?.lastOrNull?.isPending ?? false;
     final dailyLimitError = ref.watch(dailyLimitErrorProvider);
     final isOnline = ref.watch(connectivityProvider).asData?.value ?? true;
     final chatStopped =
@@ -183,12 +187,6 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
               ),
             ),
             data: (messages) {
-              final hasPendingAssistant =
-                  messages.isNotEmpty &&
-                  messages.last.role == 'assistant' &&
-                  messages.last.isPending;
-              final showTypingBubble = isTyping && !hasPendingAssistant;
-
               return ListView.builder(
                 controller: _scrollController,
                 keyboardDismissBehavior:
@@ -197,25 +195,17 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                   horizontal: SmartSpendSpacing.screen,
                   vertical: SmartSpendSpacing.md,
                 ),
-                itemCount:
-                    messages.length +
-                    (showTypingBubble ? 1 : 0) +
-                    (showOpening ? 1 : 0),
+                itemCount: messages.length + (showOpening ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (showOpening && index == 0) {
                     return _buildOpening(suggestions);
                   }
 
                   final msgIndex = showOpening ? index - 1 : index;
-                  if (msgIndex < messages.length) {
-                    return _buildMessageBubble(
-                      messages[msgIndex],
-                      isLatest: msgIndex == messages.length - 1,
-                    );
-                  }
-
-                  // Typing indicator bubble
-                  return _buildTypingIndicator();
+                  return _buildMessageBubble(
+                    messages[msgIndex],
+                    isLatest: msgIndex == messages.length - 1,
+                  );
                 },
               );
             },
@@ -377,6 +367,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
         'guide' => l10n.callWaitGuide,
         'market' => l10n.callWaitMarket,
         'memory' => l10n.callWaitMemory,
+        'checking' => l10n.aiConnectionLostChecking,
+        'unfinished' => l10n.aiAnswerUnfinished,
         _ => l10n.aiThinking,
       };
 
@@ -388,7 +380,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     const corner = Radius.circular(SmartSpendRadii.md);
     // The mark's width and the gap after it, so what belongs to a message lines up under its text.
     const indent = _AssistantMark.size + SmartSpendSpacing.sm;
-    final showStatus = !isUser && msg.isPending && msg.content.isEmpty;
+    final showStatus =
+        !isUser && msg.status != null && msg.content.trim().isEmpty;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.xs),
@@ -423,18 +416,20 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
                     ),
                   ),
                   child: showStatus
-                      ? _buildInlineStatus(_agentStatusText(l10n, msg.status))
+                      ? _buildInlineStatus(
+                          _agentStatusText(l10n, msg.status),
+                          working: msg.isPending,
+                        )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             _renderFormattedText(msg.content, isUser),
-                            if (!isUser &&
-                                msg.isPending &&
-                                msg.status != null) ...[
+                            if (!isUser && msg.status != null) ...[
                               const SizedBox(height: SmartSpendSpacing.xs),
                               _buildInlineStatus(
                                 _agentStatusText(l10n, msg.status),
+                                working: msg.isPending,
                               ),
                             ],
                           ],
@@ -484,14 +479,20 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
     );
   }
 
-  Widget _buildInlineStatus(String label) {
+  Widget _buildInlineStatus(String label, {required bool working}) {
     final colors = context.smartSpendColors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox.square(
           dimension: SmartSpendSpacing.md,
-          child: CircularProgressIndicator(strokeWidth: 2, color: colors.ai),
+          child: working
+              ? CircularProgressIndicator(strokeWidth: 2, color: colors.ai)
+              : Icon(
+                  Icons.cloud_off_rounded,
+                  size: SmartSpendSpacing.md,
+                  color: colors.mutedForeground,
+                ),
         ),
         const SizedBox(width: SmartSpendSpacing.sm),
         Flexible(
@@ -641,47 +642,6 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       style: (isBold ? theme.titleSmall : theme.bodyMedium)?.copyWith(
         color: _textColor(isUser),
         fontStyle: isItalic ? FontStyle.italic : null,
-      ),
-    );
-  }
-
-  Widget _buildTypingIndicator() {
-    final colors = context.smartSpendColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: SmartSpendSpacing.xs),
-      child: Row(
-        children: [
-          const _AssistantMark(),
-          const SizedBox(width: SmartSpendSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: SmartSpendSpacing.md,
-              vertical: SmartSpendSpacing.sm,
-            ),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(SmartSpendRadii.md),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox.square(
-                  dimension: SmartSpendSpacing.md,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colors.ai,
-                  ),
-                ),
-                const SizedBox(width: SmartSpendSpacing.sm),
-                Text(
-                  AppLocalizations.of(context).aiThinking,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.mutedForeground),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

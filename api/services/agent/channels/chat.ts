@@ -2,7 +2,13 @@
  * The app's chat on the agent (decision 0077): limits, the conversation, one turn at a time per user, the turn itself,
  * what is stored, memory and cost. `chat.sendMessage` and the streaming route (`POST /api/chat/stream`) both run here;
  * WhatsApp runs the same turn from its own channel.
+ *
+ * A message is answered once. It carries a key (`clientTurnId`); while it is being answered the key is locked by the
+ * process that answers it, and only for as long as that process lives. What the turn does is kept in the conversation as
+ * it happens (../turn-record.ts), and the answer when it is stored: the same message sent again gets the same answer,
+ * and when the server stopped in the middle, the answer is written from what was kept and the work is not done again.
  */
+import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { AppLanguage } from "../../../../contracts/app-language";
@@ -15,18 +21,19 @@ import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { assertAiSwitchOn } from "../../../lib/feature-switches";
 import { createLogger } from "../../../lib/log";
 import { translateBlock, translateText } from "../../../lib/messages/translate";
-import { stateClaim, stateDel, stateGet, stateSet } from "../../../lib/redis-client";
+import { stateGet, stateLease, stateSet, type StateLease } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
 import { writeConversationMemory, type MemoryMessage } from "../../ai-memory";
 import { rememberFromChat, worthRemembering } from "../chat-memory";
 import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
-import { executeDraft, dropRuntimeAction } from "../../voice/brain/tools/record";
+import { executeDraft, dropRuntimeAction, settleDraft } from "../../voice/brain/tools/record";
 import type { ToolContext } from "../../voice/brain/tools/types";
 import { agentApp } from "../app";
 import { agentModelStep } from "../model";
 import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
+import { findTurn, keepRecords, metadataWith, turnRecords, withRecord, type TurnRecord } from "../turn-record";
 import type { PersonaId } from "../../personas";
 import { currentPersona, savePersona } from "../../personas/choice";
 import { switchReply, switchRequest } from "../../personas/switch";
@@ -83,12 +90,21 @@ export interface ChatTurnResponse {
   toolsUsed: string[];
   recordedExpenseIds: number[];
   ledgerChanged: boolean;
+  /** The answer was cut off after something was done: it says what, and that the rest is missing. */
+  interrupted?: true;
+  /** An earlier receipt of the conversation changed with this answer (a correction, a deletion): it is read again. */
+  receiptsChanged?: true;
   /** The assistant that answered (decision 0085). */
   persona?: PersonaId;
 }
 
-const TURN_LOCK_SECONDS = 90;
+/** A turn's locks: renewed while its process runs, free this long after the process stops. */
+const TURN_LOCK_SECONDS = 30;
 const REPLAY_SECONDS = 24 * 3600;
+const STILL_ANSWERING = "لسه بجاوب على الرسالة دي. ثواني.";
+const BUSY = "لسه بننفذ طلب تاني ليك دلوقتي. ثواني وجرّب تاني.";
+/** A tap whose write was sent and never answered, while the records cannot be asked. */
+const UNSURE = "مش قادرين نتأكد إنها اتعملت. جرّب تاني بعد ثواني، ومش هتتعمل مرتين.";
 
 function turnLockKey(user: ChatUser): string {
   return `agent:turn:${user.type}:${user.id}`;
@@ -98,21 +114,27 @@ function replayKey(user: ChatUser, clientTurnId: string): string {
   return `agent:replay:${user.type}:${user.id}:${clientTurnId}`;
 }
 
+/** Held while this very message is being answered. */
+function runningKey(user: ChatUser, clientTurnId: string): string {
+  return `agent:running:${user.type}:${user.id}:${clientTurnId}`;
+}
+
 /** A message's cards in the app's language: they are stored in Arabic, the form every reader starts from. */
 export function payloadIn(payload: AgentMessagePayload, language: AppLanguage): AgentMessagePayload {
   return language === "en" ? { ...payload, blocks: payload.blocks.map((block) => translateBlock(block, language)) } : payload;
 }
 
 /** Waits for the user's previous turn on any channel to end, briefly; two turns never run on one ledger at once. */
-async function takeTurnLock(user: ChatUser, signal: AbortSignal): Promise<boolean> {
+async function takeTurnLock(user: ChatUser, signal: AbortSignal): Promise<StateLease | null> {
   const key = turnLockKey(user);
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (await stateClaim(key, TURN_LOCK_SECONDS)) return true;
-    if (signal.aborted) return false;
+    const lock = await stateLease(key, TURN_LOCK_SECONDS);
+    if (lock) return lock;
+    if (signal.aborted) return null;
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
-  return false;
+  return null;
 }
 
 async function todayMessageCount(user: ChatUser): Promise<number> {
@@ -167,7 +189,7 @@ export async function agentSpendThisMonth(
 }
 
 /** The plan's limits on the assistant, refused in the user's words before anything is paid for. */
-export async function assertAgentAllowed(user: ChatUser, message: string): Promise<Record<string, string>> {
+export async function assertAgentAllowed(user: ChatUser, message: string, alreadyCounted = 0): Promise<Record<string, string>> {
   const settings = await getSystemSettings();
   const plan = user.plan || "free";
   if (settings[`chatbot_enabled_${plan}`] === "false") {
@@ -175,7 +197,7 @@ export async function assertAgentAllowed(user: ChatUser, message: string): Promi
   }
   await assertAiSwitchOn("chat", settings);
   const daily = planNumber(settings, plan, "chatbot_daily_limit");
-  if (daily > 0 && (await todayMessageCount(user)) >= daily) {
+  if (daily > 0 && (await todayMessageCount(user)) - alreadyCounted >= daily) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message: `وصلت حد النهارده (${daily} رسالة). نكمل بكره، أو تقدر ترقّي باقتك.`,
@@ -233,11 +255,13 @@ export async function saveAgentState(user: ChatUser, conversationId: number, sta
     .where(and(eq(chatConversations.id, conversationId), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
 }
 
-async function recentTurns(conversationId: number, turns: number): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
+/** The latest turns, oldest first; `before` leaves out a message that is stored already and is being answered now. */
+async function recentTurns(conversationId: number, turns: number, before?: number): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
+  const inThread = eq(chatMessages.conversationId, conversationId);
   const rows = await db
     .select({ role: chatMessages.role, content: chatMessages.content })
     .from(chatMessages)
-    .where(eq(chatMessages.conversationId, conversationId))
+    .where(before ? and(inThread, lt(chatMessages.id, before)) : inThread)
     .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
     .limit(Math.max(2, turns * 2));
   return rows
@@ -256,17 +280,66 @@ function maxOutputFor(settings: Record<string, string>, plan: string): number {
   return Math.min(Math.max(planNumber(settings, plan, "chatbot_max_tokens"), 200), 1_200);
 }
 
-/** A turn's result, kept a day so a retried send (lost response) gets the same answer, never a second turn. */
-async function replayed(user: ChatUser, clientTurnId: string | undefined): Promise<ChatTurnResponse | null> {
-  if (!clientTurnId) return null;
+/** The answer this message already has, kept a day: a retried send (a lost reply) gets it again, never a second turn. */
+async function replayed(user: ChatUser, clientTurnId: string): Promise<ChatTurnResponse | null> {
   const stored = await stateGet(replayKey(user, clientTurnId));
   if (!stored) return null;
-  if (stored === "running") throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على الرسالة دي. ثواني." });
   try {
     return JSON.parse(stored) as ChatTurnResponse;
   } catch {
     return null;
   }
+}
+
+/** The same answer read from the conversation, for when the quick copy is gone. */
+async function storedAnswer(conversationId: number, messageId: number): Promise<ChatTurnResponse | null> {
+  const [row] = await db
+    .select()
+    .from(chatMessages)
+    .where(and(eq(chatMessages.id, messageId), eq(chatMessages.conversationId, conversationId)))
+    .limit(1);
+  if (!row) return null;
+  const stored = row.toolResults as { agent?: AgentMessagePayload; quality?: { failed?: boolean } } | null;
+  const payload = stored?.agent ?? { version: AGENT_BLOCKS_VERSION, blocks: [] };
+  return {
+    conversationId,
+    messageId,
+    response: row.content,
+    payload,
+    tokensUsed: Number(row.tokensUsed ?? 0),
+    model: row.model ?? "agent",
+    toolsUsed: Array.isArray(row.toolCalls) ? (row.toolCalls as string[]) : [],
+    recordedExpenseIds: payload.recordedExpenseIds ?? [],
+    ledgerChanged: payload.ledgerChanged ?? false,
+    ...(stored?.quality?.failed ? { interrupted: true as const } : {}),
+    ...(Array.isArray(row.toolCalls) && row.toolCalls.includes("amend_receipt") ? { receiptsChanged: true as const } : {}),
+    ...(row.persona ? { persona: row.persona as PersonaId } : {}),
+  };
+}
+
+/** The answer a message already has, from the quick copy or from its conversation. */
+async function answerOf(user: ChatUser, clientTurnId: string, conversationId?: number): Promise<ChatTurnResponse | null> {
+  const prior = await replayed(user, clientTurnId);
+  if (prior) return prior;
+  const found = await findTurn(user, clientTurnId, conversationId);
+  return found?.record.messageId ? storedAnswer(found.conversationId, found.record.messageId) : null;
+}
+
+/**
+ * What became of a message whose answer the app never received: `done` with the answer, `running`, `stopped` (it was
+ * begun and its server stopped: sending the same message again finishes it) or `none` (it never arrived, or it failed
+ * with nothing done).
+ */
+export async function turnStatus(
+  user: ChatUser,
+  input: { clientTurnId: string; conversationId?: number },
+): Promise<{ state: "done"; answer: ChatTurnResponse } | { state: "running" | "stopped" | "none" }> {
+  // Asked first: a turn that ends between the two questions is found by the second.
+  const running = (await stateGet(runningKey(user, input.clientTurnId))) !== null;
+  const answer = await answerOf(user, input.clientTurnId, input.conversationId);
+  if (answer) return { state: "done", answer };
+  if (running) return { state: "running" };
+  return { state: (await findTurn(user, input.clientTurnId, input.conversationId)) ? "stopped" : "none" };
 }
 
 /** One message from the user, answered by the agent. */
@@ -275,81 +348,115 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
   const startedAt = Date.now();
   const message = request.message.trim();
   if (!message) throw new TRPCError({ code: "BAD_REQUEST", message: "اكتب رسالتك الأول." });
-  const prior = await replayed(user, request.clientTurnId);
+  const key = request.clientTurnId ?? `srv_${randomUUID()}`;
+  const prior = request.clientTurnId ? await replayed(user, key) : null;
   if (prior) return prior;
 
-  const settings = await assertAgentAllowed(user, message);
-  if (request.clientTurnId && !(await stateClaim(replayKey(user, request.clientTurnId), REPLAY_SECONDS))) {
-    const again = await replayed(user, request.clientTurnId);
+  const running = await stateLease(runningKey(user, key), TURN_LOCK_SECONDS);
+  if (!running) {
+    const again = await replayed(user, key);
     if (again) return again;
-    throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على الرسالة دي. ثواني." });
-  }
-  if (request.clientTurnId) await stateSet(replayKey(user, request.clientTurnId), REPLAY_SECONDS, "running");
-
-  if (!(await takeTurnLock(user, request.signal))) {
-    if (request.clientTurnId) await stateDel(replayKey(user, request.clientTurnId));
-    throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على رسالتك اللي قبلها. ثواني وابعت تاني." });
+    throw new TRPCError({ code: "CONFLICT", message: STILL_ANSWERING });
   }
   try {
-    const conversation = request.conversationId
-      ? await ownedConversation(user, request.conversationId)
-      : await openConversation(user, message, request.channel);
-    const historyTurns = Math.min(Math.max(Number.parseInt(settings.agent_history_turns || "8", 10) || 8, 1), 20);
-    const history = await recentTurns(conversation.id, historyTurns);
-    // The assistant answering this turn (decision 0085); «عايز أكلم حازم» switches it here, without a model call.
-    const chosen = await currentPersona(user.id, user.type);
-    // Asking for the one already answering is an ordinary turn («عايز أكلم حازم في الإيجار» to Hazem).
-    const asked = switchRequest(message);
-    const switchTo = asked && asked !== chosen.persona ? asked : null;
-    let persona = chosen.persona;
-
-    const language = replyLanguage(request.language ?? "ar", message);
-    await db.insert(chatMessages).values({ conversationId: conversation.id, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
-
-    let result: AgentTurnResult;
-    let turnFailed = false;
-    if (switchTo) {
-      const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo), language);
-      if (reply.persona !== persona) await savePersona(user.id, user.type, reply.persona);
-      persona = reply.persona;
-      request.sink({ type: "delta", text: reply.text });
-      result = fixedResult(reply.text, agentStateOf(conversation.metadata) ?? {});
-    } else try {
-      result = await runAgentTurn({
-        user,
-        persona,
-        language,
-        channel: request.channel,
-        conversationId: conversation.id,
-        message,
-        ...(request.spoken ? { spoken: true } : {}),
-        history,
-        summary: (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null,
-        state: agentStateOf(conversation.metadata),
-        signal: request.signal,
-        sink: request.sink,
-        maxSteps: Math.min(Math.max(Number.parseInt(settings.agent_max_steps || "6", 10) || 6, 2), 10),
-        maxOutputTokens: maxOutputFor(settings, user.plan || "free"),
-        undoMinutes: Math.max(1, Number.parseInt(settings.agent_undo_minutes || "10", 10) || 10),
-        analysis: analysisFor(settings, user.plan || "free"),
-      });
-    } catch (error) {
-      log.warn({ err: error, event: "agent.turn_failed" }, "An agent turn failed");
-      const apology = translateText("حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.", language);
-      request.sink({ type: "delta", text: apology });
-      result = { ...fixedResult(apology, agentStateOf(conversation.metadata) ?? {}), quality: { repaired: false, retriedEmpty: false, fallback: true } };
-      turnFailed = true;
+    const begun = request.clientTurnId ? await findTurn(user, key, request.conversationId) : null;
+    const answered = begun?.record.messageId ? await storedAnswer(begun.conversationId, begun.record.messageId) : null;
+    if (answered) return answered;
+    // A message begun before was let through then, and is counted already.
+    const settings = await assertAgentAllowed(user, message, begun ? 1 : 0).catch(async (error: unknown) => {
+      if (!begun?.record.progress) throw error;
+      return getSystemSettings();
+    });
+    const lock = await takeTurnLock(user, request.signal);
+    if (!lock) throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على رسالتك اللي قبلها. ثواني وابعت تاني." });
+    try {
+      return await answerMessage({ ...request, message, key, startedAt, settings, openedIn: begun?.conversationId ?? request.conversationId });
+    } finally {
+      await lock.release();
     }
+  } finally {
+    await running.release();
+  }
+}
 
-    const payload: AgentMessagePayload = {
-      version: AGENT_BLOCKS_VERSION,
-      blocks: result.blocks,
-      ...(result.recordedExpenseIds.length ? { recordedExpenseIds: result.recordedExpenseIds } : {}),
-      ...(result.ledgerChanged ? { ledgerChanged: true } : {}),
-    };
-    const tokens = result.usage.promptTokens + result.usage.outputTokens;
-    const model = result.usage.model ?? "agent";
-    const [inserted] = await db.insert(chatMessages).values({
+/** The turn itself, under the user's turn lock. */
+async function answerMessage(
+  request: ChatTurnRequest & { key: string; startedAt: number; settings: Record<string, string>; openedIn?: number },
+): Promise<ChatTurnResponse> {
+  const { user, message, key, settings, startedAt } = request;
+  const conversation = request.openedIn
+    ? await ownedConversation(user, request.openedIn)
+    : await openConversation(user, message, request.channel);
+  let records = turnRecords(conversation.metadata);
+  const begun = records.find((record) => record.key === key) ?? null;
+  const historyTurns = Math.min(Math.max(Number.parseInt(settings.agent_history_turns || "8", 10) || 8, 1), 20);
+  const history = await recentTurns(conversation.id, historyTurns, begun?.userMessageId);
+  // The assistant answering this turn (decision 0085); «عايز أكلم حازم» switches it here, without a model call.
+  const chosen = await currentPersona(user.id, user.type);
+  // Asking for the one already answering is an ordinary turn («عايز أكلم حازم في الإيجار» to Hazem).
+  const asked = switchRequest(message);
+  const switchTo = asked && asked !== chosen.persona ? asked : null;
+  let persona = chosen.persona;
+
+  const language = replyLanguage(request.language ?? "ar", message);
+  const record: TurnRecord = begun ?? { key, userMessageId: await storeUserMessage(user, conversation.id, message, records, key) };
+  records = withRecord(records, key, record);
+  request.sink({ type: "accepted", conversationId: conversation.id });
+
+  let result: AgentTurnResult;
+  let turnFailed = false;
+  if (switchTo) {
+    const reply = switchReply(switchTo, persona, chosen.settings.enabled.includes(switchTo), language);
+    if (reply.persona !== persona) await savePersona(user.id, user.type, reply.persona);
+    persona = reply.persona;
+    request.sink({ type: "delta", text: reply.text });
+    result = fixedResult(reply.text, agentStateOf(conversation.metadata) ?? {});
+  } else try {
+    result = await runAgentTurn({
+      user,
+      persona,
+      language,
+      channel: request.channel,
+      conversationId: conversation.id,
+      message,
+      ...(request.spoken ? { spoken: true } : {}),
+      history,
+      summary: (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null,
+      state: agentStateOf(conversation.metadata),
+      signal: request.signal,
+      sink: request.sink,
+      messageKey: key,
+      begun: begun?.progress ?? null,
+      keep: async (progress, state) => {
+        records = withRecord(records, key, { ...record, progress });
+        await keepRecords(user, conversation.id, records, state);
+      },
+      maxSteps: Math.min(Math.max(Number.parseInt(settings.agent_max_steps || "6", 10) || 6, 2), 10),
+      maxOutputTokens: maxOutputFor(settings, user.plan || "free"),
+      undoMinutes: Math.max(1, Number.parseInt(settings.agent_undo_minutes || "10", 10) || 10),
+      analysis: analysisFor(settings, user.plan || "free"),
+    });
+  } catch (error) {
+    log.warn({ err: error, event: "agent.turn_failed" }, "An agent turn failed");
+    const apology = translateText("حصلت مشكلة وأنا بجهز الرد. جرّب تاني كمان شوية.", language);
+    request.sink({ type: "delta", text: apology });
+    result = { ...fixedResult(apology, agentStateOf(conversation.metadata) ?? {}), quality: { repaired: false, retriedEmpty: false, fallback: true } };
+    turnFailed = true;
+  }
+  const cutShort = turnFailed || result.quality.interrupted === true;
+
+  const payload: AgentMessagePayload = {
+    version: AGENT_BLOCKS_VERSION,
+    blocks: result.blocks,
+    ...(result.recordedExpenseIds.length ? { recordedExpenseIds: result.recordedExpenseIds } : {}),
+    ...(result.ledgerChanged ? { ledgerChanged: true } : {}),
+  };
+  const tokens = result.usage.promptTokens + result.usage.outputTokens;
+  const model = result.usage.model ?? "agent";
+  // The answer, the conversation's state and the message's record are stored together or not at all. A turn that did
+  // nothing keeps no record: the same message may simply be sent again.
+  const messageId = await db.transaction(async (tx) => {
+    const [inserted] = await tx.insert(chatMessages).values({
       conversationId: conversation.id,
       role: "assistant",
       content: result.text,
@@ -368,100 +475,112 @@ export async function runChatTurn(request: ChatTurnRequest): Promise<ChatTurnRes
           repaired: result.quality.repaired,
           retriedEmpty: result.quality.retriedEmpty,
           fallback: result.quality.fallback,
-          failed: turnFailed,
+          failed: cutShort,
           // The suggested question this answered, which one people really ask.
           ...(result.quality.starter ? { starter: result.quality.starter } : {}),
         },
       },
       createdAt: new Date(),
     });
-    const messageId = Number((inserted as { insertId?: number }).insertId);
-    await db
+    const id = Number((inserted as { insertId?: number }).insertId);
+    records = withRecord(records, key, turnFailed ? null : { key, userMessageId: record.userMessageId, messageId: id });
+    await tx
       .update(chatConversations)
       .set({
         messageCount: sql`message_count + 2`,
         totalTokens: sql`total_tokens + ${tokens}`,
         lastMessageAt: new Date(),
-        metadata: sql`JSON_SET(COALESCE(${chatConversations.metadata}, JSON_OBJECT()), '$.agentState', CAST(${JSON.stringify(result.state)} AS JSON))`,
+        metadata: metadataWith(records, result.state),
       })
       .where(and(eq(chatConversations.id, conversation.id), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
+    return id;
+  });
 
-    if (tokens > 0) await trackAiTokens({ id: user.id, type: user.type }, tokens, "parse", model).catch(() => undefined);
-    // A correction changed or deleted an entry a receipt above shows: the stored receipt follows it.
-    for (const change of result.amended) {
-      await syncMessageBlocks(conversation.id, (blocks) => blocks.map((block) => amendedReceipt(block, change))).catch(
-        (error: unknown) => log.warn({ err: error, event: "agent.receipt_sync_failed" }, "A corrected receipt was not updated"),
-      );
-    }
-
-    const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
-    // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
-    // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
-    void writeConversationMemory({
-      userId: user.id,
-      userType: user.type,
-      conversationId: conversation.id,
-      source: "chat",
-      messages: memoryMessages,
-      wordRuleMemories: false,
-    }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
-    // A turn that already kept or forgot something with the memory tool has said what to remember.
-    if (worthRemembering(message) && !result.toolsUsed.includes("memory")) {
-      void rememberFromChat({
-        user,
-        channel: request.channel,
-        conversationId: conversation.id,
-        turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
-        forgotten: result.forgotten,
-        persona,
-      });
-    }
-
-    // Refresh the rolling conversation summary in the background on long threads (e.g. continuous WhatsApp chat)
-    // so older context stays compact without growing prompt tokens unboundedly.
-    const nextCount = conversation.messageCount + 2;
-    if (nextCount >= historyTurns * 2 && Math.floor(nextCount / 2) % historyTurns === 0) {
-      const priorSummary = (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null;
-      void refreshConversationSummary(user, conversation.id, request.channel, priorSummary, [
-        ...history,
-        { role: "user", content: message },
-        { role: "assistant", content: result.text },
-      ]).catch((error: unknown) => log.warn({ err: error, event: "agent.summary_failed" }, "Updating the conversation summary failed"));
-    }
-
-    const response: ChatTurnResponse = {
-      conversationId: conversation.id,
-      messageId,
-      response: result.text,
-      payload,
-      tokensUsed: tokens,
-      model,
-      toolsUsed: result.toolsUsed,
-      recordedExpenseIds: result.recordedExpenseIds,
-      ledgerChanged: result.ledgerChanged,
-      persona,
-    };
-    if (request.clientTurnId) await stateSet(replayKey(user, request.clientTurnId), REPLAY_SECONDS, JSON.stringify(response));
-    log.info(
-      {
-        event: "agent.turn",
-        channel: request.channel,
-        steps: result.usage.steps,
-        tools: result.toolsUsed.length,
-        cachedTokens: result.usage.cachedTokens,
-        promptTokens: result.usage.promptTokens,
-        blocked: result.guard.blockedSentences,
-        truncated: result.guard.truncatedSentences,
-      },
-      "An agent turn ended",
+  if (tokens > 0) await trackAiTokens({ id: user.id, type: user.type }, tokens, "parse", model).catch(() => undefined);
+  // A correction changed or deleted an entry a receipt above shows: the stored receipt follows it.
+  for (const change of result.amended) {
+    await syncMessageBlocks(conversation.id, (blocks) => blocks.map((block) => amendedReceipt(block, change))).catch(
+      (error: unknown) => log.warn({ err: error, event: "agent.receipt_sync_failed" }, "A corrected receipt was not updated"),
     );
-    return response;
-  } catch (error) {
-    if (request.clientTurnId) await stateDel(replayKey(user, request.clientTurnId)).catch(() => undefined);
-    throw error;
-  } finally {
-    await stateDel(turnLockKey(user)).catch(() => undefined);
   }
+
+  const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
+  // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
+  // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
+  void writeConversationMemory({
+    userId: user.id,
+    userType: user.type,
+    conversationId: conversation.id,
+    source: "chat",
+    messages: memoryMessages,
+    wordRuleMemories: false,
+  }).catch((error: unknown) => log.warn({ err: error, event: "agent.memory_write_failed" }, "Writing the conversation memory failed"));
+  // A turn that already kept or forgot something with the memory tool has said what to remember.
+  if (worthRemembering(message) && !result.toolsUsed.includes("memory")) {
+    void rememberFromChat({
+      user,
+      channel: request.channel,
+      conversationId: conversation.id,
+      turns: memoryMessages.map((turn) => ({ role: turn.role === "user" ? "user" : "assistant", content: turn.content })),
+      forgotten: result.forgotten,
+      persona,
+    });
+  }
+
+  // Refresh the rolling conversation summary in the background on long threads (e.g. continuous WhatsApp chat)
+  // so older context stays compact without growing prompt tokens unboundedly.
+  const nextCount = conversation.messageCount + 2;
+  if (nextCount >= historyTurns * 2 && Math.floor(nextCount / 2) % historyTurns === 0) {
+    const priorSummary = (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null;
+    void refreshConversationSummary(user, conversation.id, request.channel, priorSummary, [
+      ...history,
+      { role: "user", content: message },
+      { role: "assistant", content: result.text },
+    ]).catch((error: unknown) => log.warn({ err: error, event: "agent.summary_failed" }, "Updating the conversation summary failed"));
+  }
+
+  const response: ChatTurnResponse = {
+    conversationId: conversation.id,
+    messageId,
+    response: result.text,
+    payload,
+    tokensUsed: tokens,
+    model,
+    toolsUsed: result.toolsUsed,
+    recordedExpenseIds: result.recordedExpenseIds,
+    ledgerChanged: result.ledgerChanged,
+    ...(result.quality.interrupted ? { interrupted: true as const } : {}),
+    ...(result.amended.length ? { receiptsChanged: true as const } : {}),
+    persona,
+  };
+  if (request.clientTurnId && !turnFailed) await stateSet(replayKey(user, key), REPLAY_SECONDS, JSON.stringify(response));
+  log.info(
+    {
+      event: "agent.turn",
+      channel: request.channel,
+      steps: result.usage.steps,
+      tools: result.toolsUsed.length,
+      cachedTokens: result.usage.cachedTokens,
+      promptTokens: result.usage.promptTokens,
+      blocked: result.guard.blockedSentences,
+      truncated: result.guard.truncatedSentences,
+    },
+    "An agent turn ended",
+  );
+  return response;
+}
+
+/** The person's message with its record, stored together: a message sent again finds the one row it has. */
+async function storeUserMessage(user: ChatUser, conversationId: number, message: string, records: TurnRecord[], key: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const [inserted] = await tx.insert(chatMessages).values({ conversationId, role: "user", content: message, tokensUsed: 0, createdAt: new Date() });
+    const id = Number((inserted as { insertId?: number }).insertId);
+    await tx
+      .update(chatConversations)
+      .set({ metadata: metadataWith(withRecord(records, key, { key, userMessageId: id })) })
+      .where(and(eq(chatConversations.id, conversationId), eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
+    return id;
+  });
 }
 
 /**
@@ -472,9 +591,8 @@ export async function actOnDraft(
   user: ChatUser,
   input: { conversationId: number; draftId: string; action: "confirm" | "cancel"; channel?: AgentChannel },
 ): Promise<{ ok: boolean; message: string; block: AgentBlock | null; ledgerChanged: boolean; recordedExpenseIds: number[] }> {
-  if (!(await takeTurnLock(user, AbortSignal.timeout(15_000)))) {
-    throw new TRPCError({ code: "CONFLICT", message: "لسه بننفذ طلب تاني ليك دلوقتي. ثواني وجرّب تاني." });
-  }
+  const lock = await takeTurnLock(user, AbortSignal.timeout(15_000));
+  if (!lock) throw new TRPCError({ code: "CONFLICT", message: BUSY });
   try {
     const conversation = await ownedConversation(user, input.conversationId);
     const state = agentStateOf(conversation.metadata) ?? {};
@@ -484,6 +602,14 @@ export async function actOnDraft(
     ledger.restore(state.ledger);
     const draft = drafts.get(input.draftId);
     if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "المسودة دي مش موجودة." });
+    const kept = (done: boolean): AgentState => ({
+      ...state,
+      drafts: drafts.snapshot(),
+      ledger: ledger.snapshot(),
+      openClarifications: ctx.openClarifications,
+      recordsSeen: ctx.records?.seen ?? state.recordsSeen ?? null,
+      ...(done ? { cachedSnapshot: null } : {}),
+    });
     const ctx: ToolContext = {
       identity: { callId: `${input.channel ?? "chat"}:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role },
       channel: input.channel ?? "chat",
@@ -494,35 +620,38 @@ export async function actOnDraft(
       now: () => new Date(),
       openClarifications: state.openClarifications ? [...state.openClarifications] : [],
       records: { seen: state.recordsSeen ?? null },
+      // Kept as started before the write goes out, so a tap that comes again after a stop looks it up first.
+      beforeWrite: async () => (await saveAgentState(user, conversation.id, kept(false)), true),
       salaryDay: async () => undefined,
     };
     let ok = false;
     let message: string;
     if (input.action === "cancel") {
-      if (draft.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "المسودة دي اتقفلت خلاص." });
+      // Its write had started and nobody heard the answer: the records say whether there is still something to cancel.
+      if (draft.status === "executing") await settleDraft(draft, ctx, false);
+      if (draft.status === "executed") throw new TRPCError({ code: "CONFLICT", message: "دي اتعملت خلاص." });
+      if (draft.status === "executing") throw new TRPCError({ code: "CONFLICT", message: UNSURE });
+      if (draft.status !== "pending" && draft.status !== "failed") throw new TRPCError({ code: "CONFLICT", message: "المسودة دي اتقفلت خلاص." });
       drafts.settle(draft.id, "cancelled");
       await dropRuntimeAction(draft, ctx);
       ok = true;
       message = "اتلغت.";
+    } else if (draft.status === "executed") {
+      // The same tap again, because its answer was lost: it was done, once.
+      ok = true;
+      message = "اتعملت.";
     } else {
-      const gate = drafts.gate(draft.id, true);
-      if (!gate.ok) {
+      const gate = draft.status === "executing" ? null : drafts.gate(draft.id, true);
+      if (gate && !gate.ok) {
         message = gate.reason === "expired" ? "المسودة دي خلصت صلاحيتها. اطلبها تاني." : "المسودة دي اتقفلت خلاص.";
       } else {
-        const result = await executeDraft(gate.draft, ctx);
+        const result = gate ? await executeDraft(gate.draft, ctx) : await settleDraft(draft, ctx, true);
         ok = result.ok;
-        message = result.ok ? "اتعملت." : "ماتمتش. جرّب تاني.";
+        message = result.ok ? "اتعملت." : result.unsure ? UNSURE : "ماتمتش. جرّب تاني.";
       }
     }
     const settled = drafts.get(draft.id)!;
-    await saveAgentState(user, conversation.id, {
-      ...state,
-      drafts: drafts.snapshot(),
-      ledger: ledger.snapshot(),
-      openClarifications: ctx.openClarifications,
-      recordsSeen: ctx.records?.seen ?? state.recordsSeen ?? null,
-      ...(ok && input.action === "confirm" ? { cachedSnapshot: null } : {}),
-    });
+    await saveAgentState(user, conversation.id, kept(ok && input.action === "confirm"));
     const block: AgentBlock = {
       kind: "draft",
       draftId: settled.id,
@@ -539,18 +668,32 @@ export async function actOnDraft(
     const recordedExpenseIds = settled.kind === "expenses" && settled.status === "executed" ? settled.resultIds ?? [] : [];
     return { ok, message, block, ledgerChanged: ok && input.action === "confirm", recordedExpenseIds };
   } finally {
-    await stateDel(turnLockKey(user)).catch(() => undefined);
+    await lock.release();
   }
 }
 
-/** A receipt's undo: the expenses it recorded are deleted through the app's procedure, within the undo window. */
+type RemovedEntries = NonNullable<AgentState["removed"]>;
+
+/** What became of an entry this conversation wrote: deleted and not back (`gone`), or in the ledger under `id`. */
+function standing(removed: RemovedEntries, expenseId: number): { gone: RemovedEntries[number] } | { id: number } {
+  const entry = removed.find((one) => one.expenseId === expenseId);
+  if (!entry) return { id: expenseId };
+  return entry.restoredAs ? standing(removed, entry.restoredAs) : { gone: entry };
+}
+
+const NOT_HERE = "مش لاقي التسجيل ده في المحادثة.";
+
+/**
+ * A card's undo, within the undo window. The card says which one it is: undoing a recording deletes what is left of
+ * its entries through the app's procedure, undoing a deletion (`deleted`) brings its entries back. Asked twice, it
+ * answers the same and does it once.
+ */
 export async function undoReceipt(
   user: ChatUser,
-  input: { conversationId: number; expenseIds: number[] },
+  input: { conversationId: number; expenseIds: number[]; deleted: boolean },
 ): Promise<{ ok: boolean; deleted: number; message: string }> {
-  if (!(await takeTurnLock(user, AbortSignal.timeout(15_000)))) {
-    throw new TRPCError({ code: "CONFLICT", message: "لسه بننفذ طلب تاني ليك دلوقتي. ثواني وجرّب تاني." });
-  }
+  const lock = await takeTurnLock(user, AbortSignal.timeout(15_000));
+  if (!lock) throw new TRPCError({ code: "CONFLICT", message: BUSY });
   try {
     const conversation = await ownedConversation(user, input.conversationId);
     const settings = await getSystemSettings();
@@ -558,45 +701,132 @@ export async function undoReceipt(
     const state = agentStateOf(conversation.metadata) ?? {};
     const drafts = new DraftBook(Date.now, 30 * 60_000);
     drafts.restore(state.drafts);
-    const wanted = new Set(input.expenseIds);
-    const draft = drafts
-      .snapshot()
-      .drafts.find((entry) => entry.kind === "expenses" && entry.status === "executed" && (entry.resultIds ?? []).some((id) => wanted.has(id)));
-    if (!draft || !draft.resultIds?.length) throw new TRPCError({ code: "NOT_FOUND", message: "مش لاقي التسجيل ده في المحادثة." });
-    if (Date.now() - (draft.settledAt ?? 0) > windowMs) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
-    }
-    const identity = { callId: `chat:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role };
-    const { deleted } = await agentApp().deleteExpenses(identity, draft.resultIds);
-    if (deleted > 0) {
-      drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
-      await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
-      const removedIds = new Set(draft.resultIds);
-      await syncMessageBlocks(conversation.id, (blocks) =>
-        blocks.map((entry) =>
-          entry.kind === "receipt" && entry.expenseIds.some((id) => removedIds.has(id)) ? { ...entry, undone: true } : entry,
-        ),
-      );
-    }
-    return {
-      ok: deleted === draft.resultIds.length,
-      deleted,
-      message: deleted === draft.resultIds.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${draft.resultIds.length} بس.`,
-    };
+    const undo = { user, conversationId: conversation.id, state, drafts, expenseIds: input.expenseIds, windowMs };
+    return input.deleted ? await undoDeletion(undo) : await undoRecording(undo);
   } finally {
-    await stateDel(turnLockKey(user)).catch(() => undefined);
+    await lock.release();
   }
 }
 
-/** A receipt block after one of its entries was corrected or deleted (other blocks unchanged). */
-export function amendedReceipt(block: AgentBlock, change: { expenseId: number; amount?: number; deleted?: boolean }): AgentBlock {
-  if (block.kind !== "receipt") return block;
+interface Undo {
+  user: ChatUser;
+  conversationId: number;
+  state: AgentState;
+  drafts: DraftBook;
+  expenseIds: number[];
+  windowMs: number;
+}
+
+const undoIdentity = ({ user, conversationId }: Undo) => ({
+  callId: `chat:${conversationId}`,
+  userId: user.id,
+  userType: user.type,
+  plan: user.plan,
+  role: user.role,
+});
+
+async function undoDeletion(undo: Undo): Promise<{ ok: boolean; deleted: number; message: string }> {
+  const { user, conversationId, state, drafts, windowMs } = undo;
+  const removed = state.removed ?? [];
+  const known = undo.expenseIds.filter((id) => removed.some((entry) => entry.expenseId === id));
+  if (!known.length) throw new TRPCError({ code: "NOT_FOUND", message: NOT_HERE });
+  const gone = known.map((id) => standing(removed, id)).flatMap((now) => ("gone" in now ? [now.gone] : []));
+  if (gone.some((entry) => Date.now() - entry.at > windowMs)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. سجّل العملية تاني لو محتاجها." });
+  }
+  for (const entry of gone) {
+    const { id } = await agentApp().restoreExpense(undoIdentity(undo), entry.row);
+    entry.restoredAs = id;
+    // It is one of this conversation's entries again, so it can be corrected or deleted from here.
+    drafts.adopt({
+      kind: "expenses",
+      title: "تسجيل مصروف",
+      lines: [{ label: entry.label, amount: entry.amount }],
+      total: entry.amount,
+      payload: { items: [], rawText: "" },
+      resultIds: [id],
+    });
+    await saveAgentState(user, conversationId, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
+    await syncMessageBlocks(conversationId, (blocks) =>
+      blocks.map((block) => (block.kind === "receipt" && block.deleted && block.expenseIds.includes(entry.expenseId) ? { ...block, undone: true } : block)),
+    );
+    // The receipt that recorded it shows its line again.
+    await syncMessageBlocks(conversationId, (blocks) => blocks.map((block) => amendedReceipt(block, { expenseId: entry.expenseId, restoredAs: id })));
+  }
+  return { ok: true, deleted: 0, message: known.length > 1 ? "العمليات رجعت." : "العملية رجعت." };
+}
+
+async function undoRecording(undo: Undo): Promise<{ ok: boolean; deleted: number; message: string }> {
+  const { user, conversationId, state, drafts, windowMs } = undo;
+  const removed = state.removed ?? [];
+  const now = undo.expenseIds.map((id) => standing(removed, id));
+  const left = new Set(now.flatMap((entry) => ("id" in entry ? [entry.id] : [])));
+  const recorded = drafts
+    .snapshot()
+    .drafts.filter(
+      (entry) =>
+        entry.kind === "expenses" && (entry.status === "executed" || entry.status === "cancelled") && (entry.resultIds ?? []).some((id) => left.has(id)),
+    );
+  // Every entry of it was deleted already, which is what the tap asks for: nothing comes back and nothing else goes.
+  if (!recorded.length && now.some((entry) => "gone" in entry)) return { ok: true, deleted: 0, message: "اتلغى التسجيل." };
+  if (!recorded.length) throw new TRPCError({ code: "NOT_FOUND", message: NOT_HERE });
+  const open = recorded.filter((draft) => draft.status === "executed");
+  // Undone already: the first answer was lost on its way.
+  if (!open.length) return { ok: true, deleted: recorded.flatMap((draft) => draft.resultIds ?? []).length, message: "اتلغى التسجيل." };
+  if (open.some((draft) => Date.now() - (draft.settledAt ?? 0) > windowMs)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
+  }
+  const ids = open.flatMap((draft) => draft.resultIds ?? []);
+  const { deleted } = await agentApp().deleteExpenses(undoIdentity(undo), ids);
+  if (deleted > 0) {
+    for (const draft of open) drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
+    const undone = new Set(ids);
+    // An entry that had come back and is cancelled now is not one a deletion's card can bring back.
+    const kept = removed.filter((entry) => {
+      const last = standing(removed, entry.expenseId);
+      return !("id" in last && undone.has(last.id));
+    });
+    await saveAgentState(user, conversationId, { ...state, drafts: drafts.snapshot(), removed: kept, cachedSnapshot: null });
+    await syncMessageBlocks(conversationId, (blocks) =>
+      blocks.map((entry) => (entry.kind === "receipt" && !entry.deleted && entry.expenseIds.some((id) => undone.has(id)) ? { ...entry, undone: true } : entry)),
+    );
+  }
+  return {
+    ok: deleted === ids.length,
+    deleted,
+    message: deleted === ids.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${ids.length} بس.`,
+  };
+}
+
+/** A receipt block after one of its entries was corrected, deleted or brought back (other blocks unchanged). */
+export function amendedReceipt(
+  block: AgentBlock,
+  change: { expenseId: number; amount?: number; deleted?: boolean; restoredAs?: number },
+): AgentBlock {
+  if (block.kind !== "receipt" || block.deleted) return block;
+  if (change.restoredAs) {
+    const line = block.removed?.find((entry) => entry.expenseId === change.expenseId);
+    // A receipt undone since stays as it is; one that only lost all its lines is a receipt again.
+    if (!line || (block.undone && block.expenseIds.length)) return block;
+    const receipt = { ...block };
+    delete receipt.undone;
+    delete receipt.removed;
+    const others = (block.removed ?? []).filter((entry) => entry !== line);
+    const put = <T>(list: T[], value: T): T[] => [...list.slice(0, line.at), value, ...list.slice(line.at)];
+    return {
+      ...receipt,
+      items: put(receipt.items, line.item),
+      expenseIds: put(receipt.expenseIds, change.restoredAs),
+      ...(others.length ? { removed: others } : {}),
+    };
+  }
   const index = block.expenseIds.indexOf(change.expenseId);
   if (index < 0) return block;
   if (change.deleted) {
     const items = block.items.filter((_, at) => at !== index);
     const expenseIds = block.expenseIds.filter((_, at) => at !== index);
-    return { ...block, items, expenseIds, ...(expenseIds.length ? {} : { undone: true }) };
+    const removed = [...(block.removed ?? []), { expenseId: change.expenseId, at: index, item: block.items[index] }];
+    return { ...block, items, expenseIds, removed, ...(expenseIds.length ? {} : { undone: true }) };
   }
   if (change.amount === undefined) return block;
   return { ...block, items: block.items.map((item, at) => (at === index ? { ...item, amount: change.amount! } : item)) };

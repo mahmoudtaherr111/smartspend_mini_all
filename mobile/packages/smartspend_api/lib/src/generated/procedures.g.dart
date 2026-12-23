@@ -174,6 +174,7 @@ final class ChatProcedures {
   ApiQuery get getQuickActions => const ApiQuery('chat.getQuickActions', builder: 'authedProcedure');
   ApiQuery get listMemories => const ApiQuery('chat.listMemories', builder: 'authedProcedure');
   ApiMutation get sendMessage => const ApiMutation('chat.sendMessage', builder: 'aiProcedure', hasInput: true);
+  ApiQuery get turnStatus => const ApiQuery('chat.turnStatus', builder: 'authedProcedure', hasInput: true);
   ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiProcedure', hasInput: true);
 }
 

@@ -9,9 +9,9 @@ import ts from "typescript";
 
 const ARABIC = /[\u0600-\u06FF]/;
 
-/** Not read by the app's users: staff screens, scripts, the model's own instructions, WhatsApp, saved test data. */
+/** Not read by the app's users: staff screens, scripts, the model's own instructions, saved test data. */
 const SKIPPED =
-  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|channels\/whatsapp|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|voice\/gateway\/(projects|line-watch|project-faults)\.ts|contracts\/(ai|voice)-models|contracts\/voice-faults/;
+  /\.test\.ts$|\/(qa|scripts|site-guide|messages|whatsapp|personas|understanding)\/|admin|ai-setup-router|seo-router|real-user-sim|simulator|post-classifier-verifier|ai-cost-policy|embedding-backfill|test-kit|catalog\/|capture\/catalog|capture\/operations|cashflow-cutover|ai-provider-registry|muscle-memory|lib\/paymob|image-magic-bytes|notification-engine|voice\/gateway\/(projects|line-watch|project-faults)\.ts|contracts\/(ai|voice)-models|contracts\/voice-faults/;
 
 const READ_PROPERTIES = new Set(["message", "title", "body", "label", "coverage", "cardCoverage", "detail", "receipt", "unit"]);
 /** The plans screen's amounts («100 في اليوم») are the rows' values. */
@@ -22,6 +22,9 @@ const OUTCOME_FILES = /voice\/brain\/tools\/(record|coach)\.ts$|action-runtime\/
 const ERROR_SENTENCES = /capture\/markers\.ts$/;
 /** `factCard` and `barCard` build the cards of the suggested questions; `coverage.push` gathers a card's note. */
 const READ_CALLS = /(^|\.)(hit|refuse|bad|translateText|factCard|barCard|coverage\.push)$/;
+/** On WhatsApp `worded` puts a text in the language of the person's app; the others gather texts said through it. */
+const WHATSAPP_FILE = /channels\/whatsapp\.ts$/;
+const WHATSAPP_CALLS = /^(worded|mediaRefusal|refusals\.push|notes\.push)$/;
 
 export interface SourceText {
   text: string;
@@ -124,6 +127,9 @@ export function sourceTexts(root = "api"): SourceText[] {
         if (READ_PROPERTIES.has(name) || (name === "error" && ERROR_SENTENCES.test(file)) || (name === "value" && PLAN_ROWS.test(file))) add(node.initializer);
       } else if (ts.isCallExpression(node) && READ_CALLS.test(node.expression.getText())) {
         for (const argument of node.arguments) add(argument);
+      } else if (ts.isCallExpression(node) && WHATSAPP_FILE.test(file) && WHATSAPP_CALLS.test(node.expression.getText())) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+        for (const argument of node.arguments) for (const text of textsOf(argument)) found.push({ text, file, line });
       } else if (ts.isReturnStatement(node) && node.expression && OUTCOME_FILES.test(file)) {
         add(node.expression);
       } else if (ts.isVariableDeclaration(node) && node.initializer && OUTCOME_FILES.test(file) && node.name.getText() === "message") {

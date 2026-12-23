@@ -56,6 +56,8 @@ export interface AgentStepAnswer {
 
 /** What a turn tells the client while it works and when it is done. */
 export type AgentEvent =
+  /** The message is stored and is being answered in this conversation: from here on the answer outlives the connection. */
+  | { type: "accepted"; conversationId: number }
   | { type: "status"; status: "thinking" | "looking_up" | "analyzing" | "saving" | "guide" | "market" | "memory" }
   | { type: "delta"; text: string }
   | { type: "block"; block: import("../../../contracts/agent-blocks").AgentBlock }

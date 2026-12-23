@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient, type RedisClientType } from "redis";
 import { env } from "./env";
 import { createLogger } from "./log";
@@ -521,6 +522,69 @@ export async function stateDel(key: string): Promise<void> {
   } catch (err) {
     log.warn({ event: "redis.stateDel_failed", err }, "Redis refused a shared-state command");
   }
+}
+
+const LEASE_RENEW_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('EXPIRE', KEYS[1], ARGV[2])
+end
+return 0
+`;
+
+const LEASE_RELEASE_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
+
+/** A lock held while its holder lives: `release` frees it only when it is still this holder's. */
+export interface StateLease {
+  release(): Promise<void>;
+}
+
+/**
+ * Takes the lock `key`, or answers null when someone holds it. The holder's process renews it three times per
+ * `ttlSeconds` for as long as the work runs, however long that is; a process that stops leaves it to expire within
+ * `ttlSeconds`, so a lock says "still running" only about work that is.
+ */
+export async function stateLease(key: string, ttlSeconds: number): Promise<StateLease | null> {
+  const token = randomUUID();
+  if (memoryStateGet(key) !== null) return null;
+  const client = await getRedisClient();
+  let shared = false;
+  if (client) {
+    try {
+      const stored = await client.set(key, token, { expiration: { type: "EX", value: ttlSeconds }, condition: "NX" });
+      if (stored !== "OK") return null;
+      shared = true;
+    } catch (err) {
+      log.warn({ event: "redis.stateLease_failed", err }, "Redis refused a shared-state command");
+    }
+  }
+  if (!shared) memoryStateSet(key, ttlSeconds, token);
+
+  const run = async (script: string, args: string[]): Promise<void> => {
+    if (memoryStateGet(key) === token) {
+      if (script === LEASE_RENEW_LUA) memoryStateSet(key, ttlSeconds, token);
+      else memoryState.delete(key);
+    }
+    if (!shared) return;
+    try {
+      const current = await getRedisClient();
+      await current?.eval(script, { keys: [key], arguments: [token, ...args] });
+    } catch (err) {
+      log.warn({ event: "redis.stateLease_failed", err }, "Redis refused a shared-state command");
+    }
+  };
+  const renewal = setInterval(() => void run(LEASE_RENEW_LUA, [String(ttlSeconds)]), (ttlSeconds * 1000) / 3);
+  renewal.unref?.();
+  return {
+    async release() {
+      clearInterval(renewal);
+      await run(LEASE_RELEASE_LUA, []);
+    },
+  };
 }
 
 /**

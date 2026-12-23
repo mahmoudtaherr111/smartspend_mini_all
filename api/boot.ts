@@ -795,12 +795,17 @@ app.post("/api/webhooks/whatsapp", async (c) => {
   }
   const { handleWebhookEvents } = await import("./lib/whatsapp/outbox");
   const events = parseWebhook(body);
-  await handleWebhookEvents(events);
+  const { missed } = await handleWebhookEvents(events);
   // The assistant keeps each message and answers after the webhook is acknowledged (decision 0078).
   const { acceptWhatsAppMessages } = await import("./services/agent/channels/whatsapp");
-  await acceptWhatsAppMessages(events).catch((error: unknown) =>
-    whatsappWebhookLog.error({ err: error, event: "whatsapp.accept_failed" }, "WhatsApp messages were not kept"),
-  );
+  try {
+    await acceptWhatsAppMessages(events);
+    if (missed) throw new Error("whatsapp_message_not_recorded");
+  } catch (error) {
+    // Anything but a 200 has Meta deliver it again; what was kept already is the same row the second time.
+    whatsappWebhookLog.error({ err: error, event: "whatsapp.accept_failed" }, "WhatsApp messages were not kept");
+    return c.json({ error: "Not kept" }, 500);
+  }
   return c.json({ ok: true });
 });
 

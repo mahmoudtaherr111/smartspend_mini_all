@@ -21,7 +21,7 @@ flowchart LR
     job_memory_embedding_backfill["Job · memory-embedding-backfill"]
     router_adminAgent["adminAgent API · 1 procedure"]
     router_assistant["assistant API · 2 procedures"]
-    router_chat["chat API · 13 procedures"]
+    router_chat["chat API · 14 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_ai_actions["AI action runtime"]
@@ -202,7 +202,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `ai-actions` — AI action runtime | Actions the assistant proposes, such as recording an expense, updating a wallet or creating a goal: stored as pending drafts and executed only after the user confirms, with the artifacts shown in chat. | 7 |
-| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 30 |
+| `ai-agent` — AI assistant agent (chat and WhatsApp) | Answers a chat or WhatsApp message with the voice call's tools: one streamed model step at a time on the admin's chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel's limits, monthly budget, per-user turn lock, replay and SSE route. | 31 |
 | `ai-kernel` — Shared AI fact & artifact types | Shared TypeScript interfaces (Artifact, DataNeed, ResolvedFact, AIResponse) imported by the finance semantic layer, memory, site guide, action runtime and cost policy; the legacy keyword planner was retired in favour of ai-agent (decision 0077). | 1 |
 | `ai-memory` — AI memory | Long-term memory about each user: conversation capsules and running summaries, memories extracted by rules, optional embeddings stored in MySQL (from the providers the admin assigned, else Google) with a backfill, and retrieval that scores memories by words and, when embeddings are on, by vector similarity. The Qdrant and quantized on-disk stores are used only by tests. | 21 |
 | `finance-semantic-layer` — Finance semantic layer | Answers factual finance questions from the ledger: period resolution, category matching, row aggregation, monthly report facts, proactive insights, chart artifacts and a per-user cache. | 12 |
@@ -229,6 +229,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | `chat.getQuickActions` | query | `authedProcedure` | — | — | `AICenter` |
 | `chat.listMemories` | query | `authedProcedure` | `ai_memory_items` | — | `AICenter` |
 | `chat.sendMessage` | mutation | `aiProcedure` | — | — | `AICenter` |
+| `chat.turnStatus` | query | `authedProcedure` | — | — | — |
 | `chat.undoReceipt` | mutation | `aiProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -295,7 +296,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Bank and wallet message
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/ai-center.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>90 files and declarations</summary>
+<details><summary>91 files and declarations</summary>
 
 - `api/admin-agent-router.ts`
 - `api/assistant-router.ts`
@@ -338,6 +339,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/agent/starters/test-kit.ts`
 - `api/services/agent/starters/ways.ts`
 - `api/services/agent/starters/words.ts`
+- `api/services/agent/turn-record.ts`
 - `api/services/agent/turn.ts`
 - `api/services/agent/types.ts`
 - `api/services/ai-kernel/types.ts`

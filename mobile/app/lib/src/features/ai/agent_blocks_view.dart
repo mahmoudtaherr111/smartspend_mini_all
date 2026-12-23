@@ -111,7 +111,7 @@ class AgentBlocksView extends ConsumerWidget {
   ) async {
     final error = await ref
         .read(chatMessagesProvider.notifier)
-        .undoReceipt(receipt.expenseIds);
+        .undoReceipt(receipt);
     if (error != null && context.mounted) {
       showSmartSpendNotice(
         context,
@@ -169,6 +169,8 @@ class _ReceiptCardState extends State<_ReceiptCard> {
               Icon(
                 receipt.undone
                     ? Icons.undo_rounded
+                    : receipt.deleted
+                    ? Icons.delete_outline_rounded
                     : Icons.check_circle_outline_rounded,
                 color: receipt.undone ? colors.mutedForeground : colors.accent,
               ),

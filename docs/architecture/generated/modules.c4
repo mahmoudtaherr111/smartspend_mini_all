@@ -20,7 +20,7 @@ model {
     ai-agent = module 'AI assistant agent (chat and WhatsApp)' {
       description 'Answers a chat or WhatsApp message with the voice call’s tools: one streamed model step at a time on the admin’s chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel’s limits, monthly budget, per-user turn lock, replay and SSE route.'
       metadata {
-        files '30'
+        files '31'
         paths 'api/services/agent/**'
       }
     }
@@ -230,7 +230,7 @@ model {
     voice = module 'Voice' {
       description 'Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard’s figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month.'
       metadata {
-        files '48'
+        files '50'
         paths 'api/services/voice/**, api/services/entitlements/**'
       }
     }

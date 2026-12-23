@@ -5390,6 +5390,30 @@ abstract class AppLocalizations {
   /// **'المساعد ما ردّش المرة دي. جرّب تاني.'**
   String get aiNoAnswer;
 
+  /// No description provided for @aiConnectionLostChecking.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاتصال قطع. بنجيب باقي الرد...'**
+  String get aiConnectionLostChecking;
+
+  /// No description provided for @aiAnswerUnfinished.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاتصال قطع قبل ما الرد يكمل. رسالتك وصلت، والرد هيظهر هنا أول ما النت يرجع.'**
+  String get aiAnswerUnfinished;
+
+  /// No description provided for @aiStillAnswering.
+  ///
+  /// In ar, this message translates to:
+  /// **'المساعد لسه بيرد على رسالتك اللي قبلها. كلامك محفوظ.'**
+  String get aiStillAnswering;
+
+  /// No description provided for @aiEarlierMessageArrived.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسالتك اللي قبلها كانت وصلت، وردها ظاهر دلوقتي. كلامك الجديد لسه ما اتبعتش.'**
+  String get aiEarlierMessageArrived;
+
   /// No description provided for @aiYouReOfflineYourDraft.
   ///
   /// In ar, this message translates to:

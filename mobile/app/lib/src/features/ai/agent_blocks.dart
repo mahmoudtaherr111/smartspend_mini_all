@@ -19,13 +19,14 @@ final class AgentReceiptItem {
   final String? category;
 }
 
-/// What the assistant just recorded, with an undo that works until [undoUntil].
+/// What the assistant just recorded, or [deleted], with an undo that works until [undoUntil].
 final class AgentReceipt {
   const AgentReceipt({
     required this.title,
     required this.items,
     required this.expenseIds,
     this.undoUntil,
+    this.deleted = false,
     this.undone = false,
   });
 
@@ -33,6 +34,9 @@ final class AgentReceipt {
   final List<AgentReceiptItem> items;
   final List<int> expenseIds;
   final DateTime? undoUntil;
+
+  /// The entry was deleted: undoing brings it back.
+  final bool deleted;
   final bool undone;
 
   bool canUndo(DateTime now) =>
@@ -46,6 +50,7 @@ final class AgentReceipt {
     items: items,
     expenseIds: expenseIds,
     undoUntil: undoUntil,
+    deleted: deleted,
     undone: true,
   );
 }
@@ -195,6 +200,7 @@ final class AgentPayload {
               undoUntil: block['undoUntil'] is String
                   ? DateTime.tryParse(block['undoUntil'] as String)
                   : null,
+              deleted: block['deleted'] == true,
               undone: block['undone'] == true,
             ),
           );

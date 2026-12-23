@@ -9,7 +9,7 @@ import { amendedReceipt } from "./channels/chat";
 function chatWithReceipt(saved = true) {
   const app = {
     updateExpense: vi.fn(async () => undefined),
-    deleteExpenses: vi.fn(async (_identity: unknown, ids: number[]) => ({ deleted: ids.length })),
+    deleteExpenses: vi.fn(async (_identity: unknown, ids: number[]) => ({ deleted: ids.length, rows: ids.map((id) => ({ id })) })),
   } as unknown as VoiceAppCalls;
   const drafts = new DraftBook(() => 1_000_000, 30 * 60_000);
   const ledger = new FactLedger();
@@ -48,6 +48,8 @@ function chatWithReceipt(saved = true) {
     now: () => new Date(1_000_000),
     openClarifications: [],
     amended: [],
+    removed: [],
+    undoMinutes: 10,
     salaryDay: async () => undefined,
   };
   return { ctx, app, draft, refs };
@@ -74,6 +76,34 @@ describe("amend_receipt", () => {
     expect(app.updateExpense).toHaveBeenCalledWith(ctx.identity, 944, { amount: 60 });
   });
 
+  it("changes nothing when the ref and the words name different entries", async () => {
+    const { ctx, app, refs } = chatWithReceipt();
+    ctx.ledger.noteUserValue(300);
+    const ref = refs[0];
+    // «الهدوم» of 250 is not here at all, whatever line the ref is.
+    for (const args of [{ op: "delete", what: "هدوم", from_amount: 250 }, { op: "delete", from_amount: 250 }, { op: "change", what: "هدوم", amount: 300 }]) {
+      expect((await amendReceiptTool.run({ ...args, ref }, ctx)).response).toMatchObject({ ok: false, error: "not_saved_here" });
+    }
+    // The ref is breakfast and the words are the ride: the user is asked which.
+    const asked = await amendReceiptTool.run({ op: "delete", ref, what: "الاوبر" }, ctx);
+    expect(asked.response).toMatchObject({ ok: false, error: "which_one", choices: [{ what: "فطار" }, { what: "أوبر/كريم" }] });
+    expect(app.updateExpense).not.toHaveBeenCalled();
+    expect(app.deleteExpenses).not.toHaveBeenCalled();
+    // Agreeing, or words that only point, the ref is enough.
+    await amendReceiptTool.run({ op: "delete", ref, what: "الفطار", from_amount: 85 }, ctx);
+    await amendReceiptTool.run({ op: "delete", ref: refs[2], what: "the last one I added" }, ctx);
+    expect(app.deleteExpenses).toHaveBeenNthCalledWith(1, ctx.identity, [942]);
+    expect(app.deleteExpenses).toHaveBeenNthCalledWith(2, ctx.identity, [944]);
+  });
+
+  it("keeps each ref on its own entry after a line above it is deleted", async () => {
+    const { ctx, app, refs } = chatWithReceipt();
+    await amendReceiptTool.run({ op: "delete", ref: refs[0] }, ctx);
+    expect((await amendReceiptTool.run({ op: "delete", ref: refs[0] }, ctx)).response).toMatchObject({ ok: false });
+    await amendReceiptTool.run({ op: "delete", ref: refs[1] }, ctx);
+    expect(vi.mocked(app.deleteExpenses).mock.calls.map(([, ids]) => ids)).toEqual([[942], [943]]);
+  });
+
   it("refuses an amount the user did not write", async () => {
     const { ctx, app } = chatWithReceipt();
     const result = await amendReceiptTool.run({ op: "change", what: "اوبر", amount: 130 }, ctx);
@@ -96,6 +126,38 @@ describe("amend_receipt", () => {
     const result = await amendReceiptTool.run({ op: "delete" }, ctx);
     expect(result.response).toMatchObject({ ok: false, error: "which_one" });
     expect(app.deleteExpenses).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the item or the old amount is not one this chat saved, even with one entry saved", async () => {
+    const { ctx, app, draft } = chatWithReceipt(false);
+    draft.lines.splice(1);
+    (draft.payload as { items: unknown[] }).items.splice(1);
+    ctx.drafts.gate(draft.id, true);
+    ctx.drafts.settle(draft.id, "executed", { resultIds: [942] });
+    ctx.ledger.noteUserValue(300);
+    for (const args of [
+      { op: "change", what: "هدوم", from_amount: 250, amount: 300 },
+      { op: "delete", what: "الهدوم اللي سجلتها امبارح" },
+      { op: "delete", from_amount: 250 },
+      { op: "delete", ref: "f99" },
+    ]) {
+      const result = await amendReceiptTool.run(args, ctx);
+      expect(result.response).toMatchObject({ ok: false });
+      expect(["not_saved_here", "which_one"]).toContain(result.response.error);
+    }
+    expect(app.updateExpense).not.toHaveBeenCalled();
+    expect(app.deleteExpenses).not.toHaveBeenCalled();
+    // «امسحها» with nothing named still means the one entry there is.
+    expect((await amendReceiptTool.run({ op: "delete" }, ctx)).response).toMatchObject({ ok: true, deleted: true });
+    expect(app.deleteExpenses).toHaveBeenCalledWith(ctx.identity, [942]);
+  });
+
+  it("shows what it deleted with an undo, and keeps what brings it back", async () => {
+    const { ctx } = chatWithReceipt();
+    const outcome = (await amendReceiptTool.run({ op: "delete", what: "شحن الرصيد" }, ctx)) as { block?: unknown };
+    expect(outcome.block).toMatchObject({ kind: "receipt", deleted: true, expenseIds: [944], items: [{ label: "شحن رصيد", amount: 50 }] });
+    expect((outcome.block as { undoUntil?: string }).undoUntil).toBe(new Date(1_000_000 + 10 * 60_000).toISOString());
+    expect(ctx.removed).toMatchObject([{ expenseId: 944, at: 1_000_000, row: { id: 944 } }]);
   });
 
   it("says nothing here can be changed when the chat saved nothing", async () => {
@@ -122,5 +184,17 @@ describe("a stored receipt after a correction", () => {
     const after = amendedReceipt(receipt, { expenseId: 944, deleted: true });
     expect(after).toMatchObject({ expenseIds: [942, 943], items: [{ label: "فطار" }, { label: "أوبر/كريم" }] });
     expect(after).not.toHaveProperty("undone");
+  });
+
+  it("shows a deleted line again once its entry is back, under its new number", () => {
+    const after = amendedReceipt(amendedReceipt(receipt, { expenseId: 943, deleted: true }), { expenseId: 943, restoredAs: 950 });
+    expect(after).toEqual({ ...receipt, expenseIds: [942, 950, 944] });
+    const single = { ...receipt, items: receipt.items.slice(0, 1), expenseIds: [942] };
+    const emptied = amendedReceipt(single, { expenseId: 942, deleted: true });
+    expect(emptied).toMatchObject({ undone: true, items: [] });
+    expect(amendedReceipt(emptied, { expenseId: 942, restoredAs: 951 })).toEqual({ ...single, expenseIds: [951] });
+    // One the person cancelled since stays cancelled.
+    const cancelled = { ...amendedReceipt(receipt, { expenseId: 943, deleted: true }), undone: true } as typeof receipt;
+    expect(amendedReceipt(cancelled, { expenseId: 943, restoredAs: 950 })).toEqual(cancelled);
   });
 });
