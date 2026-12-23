@@ -18,6 +18,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `APP_URL` | no | `http://localhost:5173` | `api/boot.ts`, `api/lib/origin-policy.ts`, `api/notification-engine.ts`, `api/seo-router.ts`, `api/webauthn-router.ts` |
 | `BILLING_SIMULATE` | no | — | `api/pro-router.ts` |
 | `DATABASE_URL` | yes | — | `api/queries/connection.ts` |
+| `DB_READ_TIMEOUT_MS` | no | `10_000` | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | no | — | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREBASE_CLIENT_EMAIL` | no | — | `api/services/firebase.ts` |
 | `FIREBASE_PRIVATE_KEY` | no | — | `api/services/firebase.ts` |

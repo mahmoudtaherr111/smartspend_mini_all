@@ -7,7 +7,7 @@
       "description": "Hono app and server entry points, request context, tRPC procedure builders and the root router.",
       "paths": [
         "api/boot.ts",
-        "api/server.ts",
+        "api/server.ts", "api/lib/http-server.ts",
         "api/context.ts",
         "api/middleware.ts",
         "api/router.ts"
@@ -43,7 +43,7 @@
         "api/lib/rate-limit.ts",
         "api/lib/origin-policy.ts",
         "api/lib/http-origin-security.ts",
-        "api/lib/get-client-ip.ts",
+        "api/lib/get-client-ip.ts", "api/lib/proxy-list.ts",
         "api/lib/ownership-guard.ts",
         "api/lib/ssrf-guard.ts",
         "api/lib/image-magic-bytes.ts",

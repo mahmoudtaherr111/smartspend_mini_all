@@ -11,6 +11,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-${PROJECT_ROOT}/backups}"
 MYSQL_CONTAINER="${MYSQL_CONTAINER:-smartspend-mysql}"
 APP_CONTAINER="${APP_CONTAINER:-smartspend-app}"
+WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
 
 # Load environment securely if available
@@ -100,6 +101,20 @@ if [ "${FORCE_RESTORE}" != "true" ]; then
   fi
 fi
 
+container_exists() {
+  docker ps -a --format '{{.Names}}' | grep -qx "$1"
+}
+
+# Nothing may write while the database is replaced: neither people's saves nor the scheduled jobs. When a step below
+# fails they stay stopped, because what is in the database then is not known.
+trap 'echo "ERROR: the restore stopped half way; the API and the jobs were not started again." >&2' ERR
+for container in "${APP_CONTAINER}" "${WORKER_CONTAINER}"; do
+  if container_exists "${container}"; then
+    echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Stopping ${container}..."
+    docker stop --time 30 "${container}" >/dev/null
+  fi
+done
+
 # 4. Mandatory Pre-Restore Safety Snapshot to Guarantee Zero-Loss
 SAFETY_TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 SAFETY_SNAPSHOT="${BACKUP_DIR}/pre_restore_${SAFETY_TIMESTAMP}.sql.gz"
@@ -143,10 +158,13 @@ fi
 
 echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Database restore finished successfully."
 
-# 6. Restart App Container
-if docker ps -a --filter "name=${APP_CONTAINER}" | grep -q "${APP_CONTAINER}"; then
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Restarting application container ${APP_CONTAINER}..."
-  docker restart "${APP_CONTAINER}" >/dev/null
+# 6. Start the API and the scheduled jobs again
+if container_exists "${WORKER_CONTAINER}"; then
+  docker start "${WORKER_CONTAINER}" >/dev/null
+fi
+if container_exists "${APP_CONTAINER}"; then
+  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Starting application container ${APP_CONTAINER}..."
+  docker start "${APP_CONTAINER}" >/dev/null
 
   # 7. Poll Health Endpoint until ready (up to 30 attempts, 2s interval)
   echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Verifying health at ${HEALTH_ENDPOINT}..."

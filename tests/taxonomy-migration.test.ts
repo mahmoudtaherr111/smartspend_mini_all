@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import { expenseDailyRollups, expenses } from "../db/schema";
+import { expenseDailyRollups, expenses, systemSettings } from "../db/schema";
+import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { applyExpenseRollupDelta, expenseToRollupDelta, toDayString } from "../api/services/expense-rollups";
-import { runTaxonomyMigrationJob } from "../api/jobs/taxonomy-migration-job";
+import { runScheduledTaxonomyMigration, runTaxonomyMigrationJob } from "../api/jobs/taxonomy-migration-job";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -63,5 +64,16 @@ describe("taxonomy migration job against MySQL", () => {
     // A second run finds nothing to do.
     const again = await runTaxonomyMigrationJob();
     expect(again.expenses).toBe(0);
+  });
+
+  itWithDatabase("stops reading the ledger once a scheduled run finds nothing", async () => {
+    await db.delete(systemSettings).where(eq(systemSettings.key, "taxonomy_migrated_rules"));
+    await invalidateSettingsCache();
+    const id = await seed({ type: "expense", category: "خدمات سيارات", subCategory: "تغيير زيت", amount: "600.00" });
+    expect(await runScheduledTaxonomyMigration()).toBe("more");
+    expect(await runScheduledTaxonomyMigration()).toBe("done");
+    // A row written the old way after that is not looked for: the writer files new rows on the current taxonomy.
+    await db.update(expenses).set({ category: "خدمات سيارات" }).where(eq(expenses.id, id));
+    expect(await runScheduledTaxonomyMigration()).toBe("already_done");
   });
 });

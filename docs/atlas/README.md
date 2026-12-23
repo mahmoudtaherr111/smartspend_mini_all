@@ -32,15 +32,15 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 | — queries | 132 |
 | — mutations | 192 |
 | Procedure builders | 15 |
-| HTTP routes (outside tRPC) | 15 |
+| HTTP routes (outside tRPC) | 16 |
 | WebSocket upgrade prefixes | 2 |
-| Scheduled jobs | 30 |
+| Scheduled jobs | 29 |
 | Browser routes | 19 |
 | Lazy-loaded pages | 16 |
-| Runtime source files | 613 |
+| Runtime source files | 616 |
 | Clusters | 48 |
 | External systems in use | 21 |
-| Validated server env vars | 63 |
+| Validated server env vars | 64 |
 | Systems | 13 |
 
 ## Generator warnings

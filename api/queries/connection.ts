@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "../../db/schema";
 import * as relations from "../../db/relations";
+import { withPasswordSignIn } from "../../db/sign-in";
 import { env } from "../lib/env";
 import { hideQueryValuesFromConsole } from "../lib/log";
 
@@ -9,7 +10,7 @@ import { hideQueryValuesFromConsole } from "../lib/log";
 hideQueryValuesFromConsole();
 
 export const mysqlPool = mysql.createPool({
-  uri: env.DATABASE_URL,
+  uri: withPasswordSignIn(env.DATABASE_URL),
   charset: "utf8mb4",
   waitForConnections: true,
   connectionLimit: env.NODE_ENV === "production" ? 30 : 10,
@@ -18,6 +19,14 @@ export const mysqlPool = mysql.createPool({
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,
 });
+
+// A read nobody waits for any more must not go on in the database: the phone gives up after some seconds, the query did
+// not, and each retry left another one running. MySQL ends a SELECT at the limit (it never applies to a write).
+if (env.DB_READ_TIMEOUT_MS > 0) {
+  mysqlPool.on("connection", (connection) => {
+    connection.query(`SET SESSION max_execution_time = ${env.DB_READ_TIMEOUT_MS}`);
+  });
+}
 
 let jobLockPool: mysql.Pool | undefined;
 
@@ -30,7 +39,7 @@ let jobLockPool: mysql.Pool | undefined;
  */
 export function jobLockConnections(): mysql.Pool {
   jobLockPool ??= mysql.createPool({
-    uri: env.DATABASE_URL,
+    uri: withPasswordSignIn(env.DATABASE_URL),
     charset: "utf8mb4",
     waitForConnections: true,
     connectionLimit: 40,
@@ -118,6 +127,12 @@ export const db = drizzle(mysqlPool, {
 // Backward-compatible helper for routers that use getDb()
 export function getDb() {
   return db;
+}
+
+/** Whether the database answers within two seconds. */
+export async function databaseAnswers(): Promise<boolean> {
+  const limit = new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000).unref());
+  return Promise.race([mysqlPool.query("SELECT 1").then(() => true, () => false), limit]);
 }
 
 export function getPoolMetrics() {

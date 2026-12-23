@@ -4,6 +4,9 @@ import {
   RETENTION_POLICIES,
 } from "../api/jobs/data-retention-job";
 import { TABLE_CLASSES } from "../db/table-classes";
+import { eq } from "drizzle-orm";
+import { classificationLogs } from "../db/schema";
+import { db } from "../api/queries/connection";
 
 describe("Data Retention & Lifecycle (P4)", () => {
   it("defines explicit retention policies adhering to table classification rules", () => {
@@ -41,4 +44,20 @@ describe("Data Retention & Lifecycle (P4)", () => {
       expect(tableRes.durationMs).toBeGreaterThanOrEqual(0);
     }
   });
+
+  it.runIf(process.env.RUN_DB_INTEGRATION === "1")("lightens every recording log past 30 days and deletes past 90, more than one chunk of them", async () => {
+    const userId = 88_902;
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const row = (days: number) => ({ userId, userType: "local", originalText: "قهوة 50", parsedBy: "ai", reasoningTraceLight: { a: 1 }, aiResult: { b: 1 }, createdAt: at(days) });
+    await db.delete(classificationLogs).where(eq(classificationLogs.userId, userId));
+    for (let i = 0; i < 6; i++) await db.insert(classificationLogs).values(Array.from({ length: 1_000 }, () => row(40)));
+    await db.insert(classificationLogs).values([row(5), row(100)]);
+
+    await runDataRetentionJob();
+
+    const left = await db.select().from(classificationLogs).where(eq(classificationLogs.userId, userId));
+    expect(left).toHaveLength(6_001);
+    expect(left.filter((log) => log.reasoningTraceLight !== null || log.aiResult !== null)).toHaveLength(1);
+    await db.delete(classificationLogs).where(eq(classificationLogs.userId, userId));
+  }, 60_000);
 });

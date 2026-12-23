@@ -82,6 +82,14 @@ storage, the contracts shared with the web app, and the retention job that prune
   API, and integrity lives in application code. Every table has a storage class in `db/table-classes.ts`,
   from A (identity and configuration) to G (conversations), and `tests/table-classes.test.ts` fails when a new
   table has none.
+- **The process stays up.** Both entries start through `api/lib/http-server.ts`: a call request whose target is no
+  address is refused, an error nobody caught is logged, and a server that cannot take its port ends. On SIGTERM the
+  requests in hand and the running jobs finish (`finishScheduledJobs` in `api/services/scheduler-lock.ts`, 25 seconds at
+  most), no new job starts, and live calls are cut at once so the phone resumes them. `/health` says the process is up;
+  `/ready` asks the database and Redis too. A read ends in the database after `DB_READ_TIMEOUT_MS`
+  (`api/queries/connection.ts`), and a Redis that stops answering is dropped after a second and a half
+  (`watchRedis` in `api/lib/redis-client.ts`), so callers go on as with a dead one. Production runs the jobs in a
+  process of their own ([deploy](../guides/deploy.md)).
 - The retention job runs daily at 05:00 and walks `RETENTION_POLICIES` in `api/jobs/data-retention-job.ts`, one
   policy per table (some per kind of row), each with a cut-off in days: thirty to ninety for telemetry, ad clicks,
   notification logs, token ledgers, voice
@@ -142,10 +150,10 @@ fails on two passes in a row (once per 6 hours), so a Redis or database a moment
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
 [docs/atlas/entrypoints.md](../atlas/entrypoints.md). In short: session, challenge and phone-code cleanup
-(daily), classification logs (Sundays), scheduled notifications (every minute) and the smart activity check
+(daily), scheduled notifications (every minute) and the smart activity check
 (20:00), coaching reminders (every five minutes), commitment reminders (every five) and the matching of payments
 from bank messages to commitments (every ten; see [money](money.md#commitments-hub-التزاماتي)), the known services' logos (04:23), the captured messages left for the model (every minute), the
-capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty), the memory embedding
+capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
 (05:00), and subscription expiry with renewal reminders (06:00). With crons on, boot also seeds the default
@@ -192,18 +200,14 @@ Checked against the code; each one names where it lives.
 4. **Debt.** `getPoolMetrics` reads private fields of the mysql2 pool (`_allConnections` and friends), which a library
    update can silently turn into zeroes.
 5. **Debt.** The static files, the voice WebSocket and the production server only start when `api/boot.ts` is the
-   entry and `NODE_ENV=production`; `api/server.ts` repeats the server setup for running the API alone, without the console. Both
-   route the voice socket (`/api/voice/v2`) through the one
-   `createVoiceUpgradeHandler` in `api/services/voice/gateway/index.ts`, so only its options and the paths their
-   `upgrade` listeners pass on have to be kept in step by hand.
-6. **Debt.** The weekly `classification-log-cleanup` job in `api/boot.ts` deletes classification logs after 180 days,
-   but the retention policy for the same table deletes them after ninety, so the job removes nothing.
-7. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
+   entry and `NODE_ENV=production`; `api/server.ts` runs the API alone, without the console. Both start through
+   `startHttpServer` in `api/lib/http-server.ts`.
+6. **Debt.** The `console.*` calls that predate the logger are frozen in `eslint-suppressions.json`, not rewritten:
    they write plain text without event names, and only an error handed to them whole is scrubbed. The ones that
    print `error.message` as text print provider, socket and storage errors today, or failed reads whose values
    are ids and dates (`api/ai-router.ts`,
    `api/services/storage/s3-driver.ts`); moving a file to `createLogger()` removes the difference.
-8. **Gap.** The only alert channel is the in-app notification: an admin who opens neither the app nor the console
+7. **Gap.** The only alert channel is the in-app notification: an admin who opens neither the app nor the console
    learns nothing, and there is no e-mail or chat channel yet.
 
 ## Voice capacity settings

@@ -24,8 +24,9 @@ import {
 import cron from "node-cron";
 import { createOriginPolicy } from "./lib/origin-policy";
 import { applyOriginSecurity } from "./lib/http-origin-security";
-import { db } from "./queries/connection";
-import { classificationLogs, authChallenges } from "../db/schema";
+import { databaseAnswers, db } from "./queries/connection";
+import { redisAnswers } from "./lib/redis-client";
+import { authChallenges } from "../db/schema";
 import { lt } from "drizzle-orm";
 import { installProviderHealthReporter } from "./lib/provider-health";
 import { installPromptCache } from "./lib/prompt-cache";
@@ -34,6 +35,7 @@ import { purgeExpiredPhoneChallenges } from "./services/phone-challenge";
 import { purgeExpiredSessions } from "./lib/access-control";
 import { createLogger } from "./lib/log";
 import { initErrorReporting } from "./lib/error-reporting";
+import { startHttpServer } from "./lib/http-server";
 import {
   processScheduledNotifications,
   seedDefaultTemplates,
@@ -41,7 +43,7 @@ import {
 } from "./notification-engine";
 import { registerJobSchedule } from "./services/job-runs";
 import { watchOperations } from "./services/admin-alerts";
-import { withScheduledJobLock } from "./services/scheduler-lock";
+import { finishScheduledJobs, withScheduledJobLock } from "./services/scheduler-lock";
 import { syncCaptureSeed } from "./lib/capture/catalog";
 import { registerCaptureRoutes } from "./capture-v1-routes";
 import { runMonthlyReportJob } from "./jobs/monthly-report-job";
@@ -134,19 +136,6 @@ scheduleProtectedJob("0 0 * * *", "daily-auth-cleanup", async () => {
   console.log("[Cron] Cleaned expired sessions, WebAuthn challenges and phone challenges");
 });
 
-// Cron job to clean up classification logs older than 180 days (Sundays at 3 AM)
-scheduleProtectedJob("0 3 * * 0", "classification-log-cleanup", async () => {
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - 180);
-  await db
-    .delete(classificationLogs)
-    .where(lt(classificationLogs.createdAt, cutoff));
-  console.log(
-    `[Cron] Cleaned old classification logs, cutoff: ${cutoff.toISOString()}`,
-  );
-});
-
-
 // Cron job for processing scheduled and event-based notifications
 scheduleProtectedJob(
   "* * * * *",
@@ -168,11 +157,10 @@ scheduleProtectedJob("*/5 * * * *", "commitment-reminders", async () => {
   await deliverCommitmentReminders();
 });
 
-// The same durable commitment worker for typed and captured payments, plus the transition path for old bank rows.
+// The same durable commitment worker for typed and captured payments.
 scheduleProtectedJob("*/10 * * * *", "commitment-match-sweep", async () => {
-  const { sweepCapturedPayments, sweepLedgerCommitmentJobs } = await import("./services/coach/reminders");
+  const { sweepLedgerCommitmentJobs } = await import("./services/coach/reminders");
   await sweepLedgerCommitmentJobs();
-  await sweepCapturedPayments();
 });
 
 // The real logos of known services, fetched from each one's own store listing or site (decision 0051): the ones
@@ -215,11 +203,11 @@ scheduleProtectedJob("*/15 * * * *", "capture-breaker", async () => {
   await runCaptureBreaker();
 });
 
-// Stored rows move to the current category taxonomy in bounded batches; once every row is
-// current a run finds nothing (docs/decisions/0008-money-movements-and-taxonomy.md).
+// Stored rows move to the current category taxonomy in bounded batches; once a run finds nothing the job
+// stops reading the ledger until the rules change (docs/decisions/0008-money-movements-and-taxonomy.md).
 scheduleProtectedJob("*/30 * * * *", "taxonomy-migration", async () => {
-  const { runTaxonomyMigrationJob } = await import("./jobs/taxonomy-migration-job");
-  await runTaxonomyMigrationJob();
+  const { runScheduledTaxonomyMigration } = await import("./jobs/taxonomy-migration-job");
+  await runScheduledTaxonomyMigration();
 });
 
 // Live calls whose summary did not happen when they ended: tried again while their words are still in Redis.
@@ -928,15 +916,22 @@ app.get("/api/brand-logos/:file", async (c) => {
   });
 });
 
-// Health check
+// Health check: the process is up. It says nothing about the database or Redis, which a restart of this process would
+// not mend; `/ready` does.
 app.get("/health", (c) =>
   c.json({ status: "ok", timestamp: new Date().toISOString() }),
 );
 
+// Readiness: the database and Redis answer. A monitor outside the server and a deploy ask this one.
+app.get("/ready", async (c) => {
+  const [database, redis] = await Promise.all([databaseAnswers(), redisAnswers()]);
+  const ready = database && redis !== false;
+  return c.json({ status: ready ? "ready" : "not_ready", database, redis }, ready ? 200 : 503);
+});
+
 // Serve frontend static assets & run server in production mode
 const isDirectBootEntry = !process.argv[1] || process.argv[1].includes("boot");
 if (env.NODE_ENV === "production" && isDirectBootEntry) {
-  const { serve } = await import("@hono/node-server");
   const { serveStatic } = await import("@hono/node-server/serve-static");
 
   // The admin console (admin/) is a site of its own at /admin, served whether or not the web app is deployed.
@@ -988,19 +983,15 @@ if (env.NODE_ENV === "production" && isDirectBootEntry) {
   console.log(
     `🚀 SmartSpend Monorepo Server running on http://localhost:${port}`,
   );
-  const server = serve({ fetch: app.fetch, port, hostname: "0.0.0.0" });
-
   // Live voice calls in production mode, on /api/voice/v2.
   const { createVoiceUpgradeHandler } = await import("./services/voice/gateway");
   const { createVoiceAppCalls } = await import("./services/voice/app-calls");
-  const handleVoiceUpgrade = createVoiceUpgradeHandler({
-    isAllowedOrigin: isAllowedWebSocketOrigin,
-    appCalls: createVoiceAppCalls(appRouter),
-  });
-  server.on("upgrade", (request, socket, head) => {
-    const path = new URL(request.url || "", "http://localhost").pathname;
-    if (path.startsWith("/api/voice/v2")) handleVoiceUpgrade(request, socket, head);
-  });
+  startHttpServer(
+    app,
+    port,
+    createVoiceUpgradeHandler({ isAllowedOrigin: isAllowedWebSocketOrigin, appCalls: createVoiceAppCalls(appRouter) }),
+    { finishJobs: finishScheduledJobs },
+  );
 }
 
 export { app };

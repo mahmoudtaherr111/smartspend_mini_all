@@ -185,7 +185,7 @@ Every HTTP request passes, in the order `api/boot.ts` mounts them:
 
 Then, per procedure:
 - **Client IP** (`getClientIp`): the socket address, or the one header named in `TRUSTED_PROXY_HEADER` when
-  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`.
+  `TRUST_PROXY` is on and the peer is loopback or listed in `TRUSTED_PROXY_IPS`, as an address or in a range (`api/lib/proxy-list.ts`).
 - **Rate limits** (`api/middleware.ts`, `createRateLimiter`): per IP for public procedures, a stricter per-IP limit for
   registration, verification and passkey sign-in, and per user for signed-in and AI procedures; each limit counts both
   in Redis and in the process.

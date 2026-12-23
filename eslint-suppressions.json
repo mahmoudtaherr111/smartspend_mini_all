@@ -53,7 +53,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 21
+      "count": 20
     }
   },
   "api/business-router.security.test.ts": {
@@ -393,7 +393,7 @@
   },
   "api/server.ts": {
     "no-console": {
-      "count": 3
+      "count": 1
     }
   },
   "api/services/action-runtime/extended-actions.ts": {

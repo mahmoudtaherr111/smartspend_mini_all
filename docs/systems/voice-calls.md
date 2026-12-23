@@ -146,7 +146,7 @@ follow-up from the last call, payday or a commitment due this week) as a questio
    turns, which the provider treats as an interruption, so `CallSession#sendNote` holds them until the model is idle;
    only a correction of what is being said (a wrong number, "done" before consent) interrupts at once, at most once per
    user request so a disputed number cannot trigger back-to-back self-interruption loops.
-5. A dropped app does not end the call: the engine is closed with its resumption handle kept, the state goes to
+5. A dropped app, or a server that is being stopped and cuts its call sockets, does not end the call: the engine is closed with its resumption handle kept, the state goes to
    Redis, and for 45 seconds a `hello` with the resume token continues the call on any server, which reconnects the
    engine on the handle (or a fresh session with the last turns as history). The app coming back while this server
    still runs the call (a network switch it noticed first) bills the time so far and closes the old provider session

@@ -85,8 +85,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   category, a merged subcategory, a money movement booked as spending or income) to where they live now. Each item
   moves in its own transaction: it keeps its old category, subcategory and type in
   `parsed_metadata.legacy_taxonomy`, and when its type changes the rollup delta moves
-  with it. User dictionaries, correction rules and budgets that name a retired category follow. Once every row is
-  current a run changes nothing. Undoing it means restoring the three values from `legacy_taxonomy` and moving the
+  with it. User dictionaries, correction rules and budgets that name a retired category follow. Once a run finds
+  nothing, `runScheduledTaxonomyMigration` remembers it for this set of rules and reads the ledger no more. Undoing it means restoring the three values from `legacy_taxonomy` and moving the
   rollup delta back.
 
 ## The home screen

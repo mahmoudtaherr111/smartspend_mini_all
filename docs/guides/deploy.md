@@ -60,7 +60,8 @@ For production servers, use `docker-compose.prod.yml`. It provides a hardened, p
 | Service | Image | Ports / Network | Notes |
 | --- | --- | --- | --- |
 | proxy | Nginx 1.27-alpine | `80:80`, `443:443` | Reverse proxy terminating TLS; configures WebSocket upgrade for `/api/voice/v2` and a buffering-disabled location for `/api/admin/events` |
-| app | built from Dockerfile | `127.0.0.1:3000:3000` | Single-replica cron runner (`ENABLE_CRONS=true`); loopback-bound; healthcheck on `/health` |
+| app | built from Dockerfile | `127.0.0.1:3000:3000` | Answers people; runs no jobs (`ENABLE_CRONS=false`); loopback-bound; healthcheck on `/health`; `/ready` also asks the database and Redis, for a monitor and for deploys |
+| worker | the same image | none | Runs the scheduled jobs (`ENABLE_CRONS=true`), with no limit on how long a read may take |
 | mysql | MySQL 8.4 | `127.0.0.1:3308:3306` | Loopback-bound; `--innodb-buffer-pool-size=3G`; internal backend network |
 | redis | Redis 7.4-alpine | `127.0.0.1:6379:6379` | Loopback-bound; `--maxmemory 1gb --maxmemory-policy volatile-lru`; AOF persistence |
 | certbot | Certbot latest | volume mounted | Runs a renewal loop every 12 hours while the container is running; `restart: "no"` |
@@ -73,8 +74,8 @@ Production operational and disaster recovery tooling is located in `scripts/vps/
 - `scripts/load/day-one.ts`: The day-one load test (1,000 people, 100 at once, reads and saves, no model calls) on a throwaway database on port 3399.
 - `scripts/ops/backup-restore-check.sh`: Dumps the live database into a scratch database and compares table row counts; it does not test an existing backup archive.
 - `scripts/vps/backup.sh`: MySQL dump, gzip and SHA-256 metadata, best-effort Redis snapshot and rotation of old MySQL archives. Redis snapshot failure does not fail the backup.
-- `scripts/vps/restore.sh`: Checks gzip and, if metadata exists, its checksum; attempts a pre-restore dump, restores MySQL, then restarts the app and checks `/health` if its container exists. The pre-restore dump can fail without stopping the restore.
-- `scripts/vps/rollback.sh`: Optionally restores a snapshot and checks out a Git ref, rebuilds the app and checks health. Restoring an older snapshot can lose subsequent writes.
+- `scripts/vps/restore.sh`: Checks gzip and, if metadata exists, its checksum; stops the app and the jobs' container, attempts a pre-restore dump, restores MySQL, then starts both and checks `/health`. When it fails half way both stay stopped. The pre-restore dump can fail without stopping the restore.
+- `scripts/vps/rollback.sh`: Optionally restores a snapshot and checks out a Git ref, rebuilds the image, restarts the app and the jobs' container and checks health. Restoring an older snapshot can lose subsequent writes.
 - `scripts/vps/preflight.sh`: Checks MySQL health, the age of a backup file and `npm run db:doctor -- --strict`; it does not validate that the backup can be restored.
 
 
@@ -107,9 +108,10 @@ template. Decide these explicitly in production:
 | --- | --- |
 | `APP_URL` | The public origin: allowed origins, links in notifications, WebAuthn. The default is http://localhost:5173. |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Further exact origins allowed to call the API and open the voice WebSocket. |
-| `TRUST_PROXY`, `TRUSTED_PROXY_IPS`, `TRUSTED_PROXY_HEADER` | Client IPs behind a reverse proxy. Without them per-IP limits see the proxy's address; the server logs a warning. |
+| `TRUST_PROXY`, `TRUSTED_PROXY_IPS`, `TRUSTED_PROXY_HEADER` | Client IPs behind a reverse proxy. The list takes addresses and ranges (172.16.0.0/12), and the server refuses to start on an entry it cannot read. Without them per-IP limits see the proxy's address; the server logs a warning. |
+| `DB_READ_TIMEOUT_MS` | How long one read may run in the database, 10 seconds unless set; 0 is no limit. |
 | `REDIS_URL` | Shared rate limits and caches. Without Redis in production, the cache helpers in `api/lib/redis-client.ts` fall back to memory only when `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` is true, and rate limits fall back to per-process memory with a warning. |
-| `ENABLE_CRONS` | Scheduled jobs run only where it is true. `.env.example` sets false and development compose does not override it; production compose sets it to true; without it nothing expires subscriptions, builds monthly reports, applies retention, reconciles rollups or deletes expired sessions. Each job takes a MySQL advisory lock, so enabling it on several instances is safe. |
+| `ENABLE_CRONS` | Scheduled jobs run only where it is true. `.env.example` sets false and development compose does not override it; production compose sets it to true in the `worker` service only; without it nothing expires subscriptions, builds monthly reports, applies retention, reconciles rollups or deletes expired sessions. Each job takes a MySQL advisory lock, so enabling it on several instances is safe. |
 | `PAYMOB_API_KEY`, `PAYMOB_INTEGRATION_ID`, `PAYMOB_IFRAME_ID`, `PAYMOB_HMAC_SECRET` | Payments. The webhook answers 503 when `PAYMOB_HMAC_SECRET` is empty, in every environment, so set it wherever Paymob is set up. |
 | `BILLING_SIMULATE` | Accepts demo transaction ids in upgrades. Never true in production. |
 | `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile in front of the WhatsApp verification code. In production the code request is refused without the secret, and Cloudflare's test values are not accepted; the site key is built into the web app and shows the widget on the sign-up form. |

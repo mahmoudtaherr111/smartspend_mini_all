@@ -8,12 +8,12 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 
 | Cluster | Title | Files | Depends on | Used by | External systems referenced |
 | --- | --- | --- | --- | --- | --- |
-| `api-core` | API server core | 5 | `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | `ai-agent`, `api-routers` | — |
+| `api-core` | API server core | 6 | `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | `ai-agent`, `api-routers` | — |
 | `api-routers` | tRPC routers and HTTP sub-apps | 33 | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `arabic-nlp`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `notifications`, `personas`, `platform`, `receipt-parsing`, `security`, `understanding`, `voice`, `whatsapp` | `ai-actions`, `api-core`, `jobs` | `gemini`, `google-oauth`, `groq` |
 | `auth` | Authentication and sessions | 6 | `capture-intake`, `database`, `platform`, `security` | `api-core`, `api-routers`, `billing`, `capture-intake`, `jobs` | `google-oauth` |
-| `security` | Request security | 13 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake` | `turnstile` |
-| `platform` | Platform services | 19 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
-| `database` | Database schema and access | 5 | `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
+| `security` | Request security | 14 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `platform` | `turnstile` |
+| `platform` | Platform services | 19 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
+| `database` | Database schema and access | 6 | `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
 | `contracts` | Shared contracts | 25 | — | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 8 | `auth`, `contracts`, `database`, `platform` | `api-core`, `api-routers` | `google-oauth`, `paymob` |
 | `ledger` | Ledger writer and aggregates | 12 | `ai-providers`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
@@ -91,8 +91,9 @@ Hono app and server entry points, request context, tRPC procedure builders and t
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/boot.ts` | `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | — | — | `auth_challenges`, `classification_logs` |
+| `api/boot.ts` | `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | — | — | `auth_challenges` |
 | `api/context.ts` | `auth`, `contracts`, `database`, `security` | — | `local_users`, `users` | — |
+| `api/lib/http-server.ts` | `contracts`, `platform` | — | — | — |
 | `api/middleware.ts` | `contracts`, `platform`, `security` | — | — | — |
 | `api/router.ts` | `api-routers` | — | — | — |
 | `api/server.ts` | `platform`, `voice` | — | — | — |
@@ -164,6 +165,7 @@ HTTPS redirection and security headers, rate limiting, allowed origins, client I
 | `api/lib/image-magic-bytes.ts` | — | — | — | — |
 | `api/lib/origin-policy.ts` | — | — | — | — |
 | `api/lib/ownership-guard.ts` | `database` | — | `financial_goals`, `user_businesses`, `user_contacts`, `user_wallets` | — |
+| `api/lib/proxy-list.ts` | — | — | — | — |
 | `api/lib/rate-limit.ts` | `platform` | — | — | — |
 | `api/lib/security-headers.ts` | — | `turnstile` | — | — |
 | `api/lib/security-logger.ts` | `platform` | — | — | — |
@@ -180,7 +182,7 @@ Environment validation, Redis client (cache, shared state for one-time codes, ge
 | `api/lib/app-time.ts` | — | — | — | — |
 | `api/lib/cache-keys.ts` | — | — | — | — |
 | `api/lib/client-platform.ts` | `database` | — | — | `user_analytics` |
-| `api/lib/env.ts` | — | — | — | — |
+| `api/lib/env.ts` | `security` | — | — | — |
 | `api/lib/error-logger.ts` | `database` | — | `api_key_errors` | `api_key_errors` |
 | `api/lib/error-reporting.ts` | — | `sentry` | — | — |
 | `api/lib/log.ts` | — | — | — | — |
@@ -206,6 +208,7 @@ Drizzle schema, relations, storage classes and the MySQL connection pool.
 | `db/relations.ts` | — | — | — | — |
 | `db/schema.ts` | — | — | — | — |
 | `db/seed.ts` | — | — | — | — |
+| `db/sign-in.ts` | — | — | — | — |
 | `db/table-classes.ts` | — | — | — | — |
 
 ### `contracts` — Shared contracts
@@ -309,7 +312,7 @@ Job implementations scheduled from api/boot.ts.
 | `api/jobs/monthly-report-job.ts` | `ai-insights`, `contracts`, `database`, `finance-semantic-layer`, `platform`, `whatsapp` | — | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `monthly_reports` |
 | `api/jobs/rollup-reconciliation-job.ts` | `database`, `ledger`, `platform` | — | `expense_daily_rollups`, `expenses` | — |
 | `api/jobs/subscription-expiry-job.ts` | `auth`, `database`, `notifications`, `platform` | — | `pro_subscriptions`, `store_purchases` | `pro_subscriptions`, `store_purchases` |
-| `api/jobs/taxonomy-migration-job.ts` | `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | — | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
+| `api/jobs/taxonomy-migration-job.ts` | `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform`, `understanding` | — | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `system_settings`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
 | `api/jobs/yearly-report-job.ts` | `contracts`, `database`, `finance-semantic-layer`, `platform`, `whatsapp` | — | `local_users`, `pro_subscriptions`, `store_purchases`, `users`, `whatsapp_contacts`, `whatsapp_messages` | — |
 
 ### `notifications` — Notifications

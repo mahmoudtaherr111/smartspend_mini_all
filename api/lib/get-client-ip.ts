@@ -1,6 +1,7 @@
 import type { HonoRequest } from "hono";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { env } from "./env";
+import { readProxyList } from "./proxy-list";
 
 /** tRPC passes a Fetch API `Request`; Hono routes pass `HonoRequest` — unify header reads. */
 export function getIncomingHeader(
@@ -33,10 +34,15 @@ function isTrustedProxyPeer(remoteAddress: string | undefined): boolean {
   if (!peer) return false;
   if (isLoopback(peer)) return true;
 
-  return (env.TRUSTED_PROXY_IPS || "")
-    .split(",")
-    .map((value) => cleanIp(value))
-    .some((value) => value === peer);
+  return trustedProxies(env.TRUSTED_PROXY_IPS).check(peer, isIP(peer) === 6 ? "ipv6" : "ipv4");
+}
+
+let parsed: { from: string; list: BlockList } | undefined;
+
+/** The configured proxies: single addresses and ranges ("172.16.0.0/12"). `env.ts` refuses a list it cannot read. */
+function trustedProxies(value = ""): BlockList {
+  if (parsed?.from !== value) parsed = { from: value, list: readProxyList(value).list };
+  return parsed.list;
 }
 
 type ConnectionBackedRequest = {

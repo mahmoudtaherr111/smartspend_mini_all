@@ -187,6 +187,46 @@ async function closeFailedRedisClient(client: RedisClientType): Promise<void> {
   }
 }
 
+const REDIS_PING_EVERY_MS = 1_000;
+const REDIS_SILENCE_LIMIT_MS = 1_500;
+
+/**
+ * Asks Redis for a sign of life every second. A Redis that keeps its connection open and stops answering (a frozen
+ * host, a full disk under the append-only file) made every signed-in request wait for ever; now the client is dropped
+ * after a second and a half, the commands in hand fail, and every caller goes on as it does with a dead Redis.
+ */
+function watchRedis(client: RedisClientType): void {
+  const timer = setInterval(async () => {
+    if (redisClient !== client || !client.isReady) return clearInterval(timer);
+    let answered = false;
+    const ping = client.ping().then(() => {
+      answered = true;
+    });
+    try {
+      await timeoutAfter(ping, REDIS_SILENCE_LIMIT_MS, "Redis ping");
+    } catch (err) {
+      // This process may have been the busy one: then the answer is already waiting to be read.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (answered) return;
+      clearInterval(timer);
+      if (redisClient !== client) return;
+      redisClient = null;
+      nextRedisConnectAttemptAt = Date.now() + 2_000;
+      log.error({ err, event: "redis.silent" }, "Redis stopped answering; going on without it");
+      await closeFailedRedisClient(client);
+    }
+  }, REDIS_PING_EVERY_MS);
+  timer.unref();
+}
+
+/** Whether Redis answers now; null when none is configured. */
+export async function redisAnswers(): Promise<boolean | null> {
+  if (!env.REDIS_URL) return null;
+  const client = await getRedisClient();
+  if (!client) return false;
+  return timeoutAfter(client.ping(), REDIS_SILENCE_LIMIT_MS, "Redis ping").then(() => true, () => false);
+}
+
 /**
  * Initializes and returns the Redis client singleton.
  */
@@ -245,6 +285,7 @@ export async function getRedisClient(): Promise<RedisClientType | null> {
       "Redis connect",
     );
     redisClient = client;
+    watchRedis(client);
     redisConnectFailureCount = 0;
     nextRedisConnectAttemptAt = 0;
     if (lostBumps.size) void replayLostBumps(client);

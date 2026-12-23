@@ -79,10 +79,25 @@ async function startAndAskForHealth(file: string) {
   const deadline = Date.now() + 45_000;
   while (!hasClosed && Date.now() < deadline) {
     const response = await fetch(`http://127.0.0.1:${port}/health`).catch(() => null);
-    if (response) return { status: response.status, body: await response.text(), output };
+    if (response) return { status: response.status, body: await response.text(), output, port };
     await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 250))]);
   }
-  return { status: 0, body: "", output };
+  return { status: 0, body: "", output, port };
+}
+
+/** Sends bytes no HTTP client would: an upgrade whose target is not an address. */
+function sendMalformedUpgrade(port: number): Promise<void> {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, "127.0.0.1", () => {
+      socket.write(
+        "GET //[/../api/voice/v2 HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+          "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+      );
+    });
+    socket.on("error", () => resolve());
+    socket.on("close", () => resolve());
+    socket.setTimeout(3_000, () => socket.destroy());
+  });
 }
 
 it("keeps the retired classifier and its caches out of both server entry points", async () => {
@@ -117,6 +132,13 @@ describe.runIf(process.env.REQUIRE_BUILD === "1")("server bundles", () => {
         status: 200,
         body: expect.stringContaining('"status":"ok"'),
       });
+    }, 60_000);
+
+    it(`${file} stays up after a malformed call request`, async () => {
+      const { port, output } = await startAndAskForHealth(file);
+      await sendMalformedUpgrade(port);
+      const answer = await fetch(`http://127.0.0.1:${port}/health`).catch(() => null);
+      expect(answer?.status, output.slice(-4000)).toBe(200);
     }, 60_000);
   }
 });

@@ -23,7 +23,6 @@
         "expense.createCategory",
         "expense.getCategoryList"
       ],
-      "jobs": ["classification-log-cleanup"],
       "flows": ["flow_record_expense"]
     },
     {
@@ -169,7 +168,7 @@
       "summaryAr": "السيرفر وتوصيل الـAPI، والتحقق من الإعدادات، والكاش، وقاعدة البيانات وتصنيف تخزينها، وتخزين الملفات، والأنواع المشتركة، وأجسام المهام المجدولة، ومدة الاحتفاظ بالبيانات.",
       "clusters": ["api-core", "api-routers", "platform", "database", "contracts", "jobs", "storage"],
       "routers": ["appConfig"],
-      "routes": ["GET /", "GET /health", "GET /robots.txt", "GET /sitemap.xml", "GET /sw.js", "ALL /api/trpc/*"],
+      "routes": ["GET /", "GET /health", "GET /ready", "GET /robots.txt", "GET /sitemap.xml", "GET /sw.js", "ALL /api/trpc/*"],
       "jobs": ["data-retention-lifecycle", "ops-watch"]
     },
     {

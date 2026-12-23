@@ -16,6 +16,7 @@ flowchart LR
     http__["GET /"]
     http__api_trpc["ALL /api/trpc/*"]
     http__health["GET /health"]
+    http__ready["GET /ready"]
     http__robots_txt["GET /robots.txt"]
     http__sitemap_xml["GET /sitemap.xml"]
     http__sw_js["GET /sw.js"]
@@ -132,6 +133,7 @@ flowchart LR
   sys_voice_calls[["Live voice assistant (system)"]]
   http__ --> mod_platform
   http__api_trpc --> mod_api_core
+  http__ready --> mod_platform
   http__robots_txt --> mod_platform
   http__sitemap_xml --> mod_api_routers
   http__sitemap_xml --> mod_platform
@@ -154,7 +156,6 @@ flowchart LR
   mod_api_core -.-> tbl_local_users
   mod_api_core -.-> tbl_users
   mod_api_core ==> tbl_auth_challenges
-  mod_api_core ==> tbl_classification_logs
   mod_api_routers --> ext_gemini
   mod_api_routers --> ext_google_oauth
   mod_api_routers --> ext_groq
@@ -277,6 +278,7 @@ flowchart LR
   mod_jobs ==> tbl_recording_requests
   mod_jobs ==> tbl_scheduled_job_runs
   mod_jobs ==> tbl_store_purchases
+  mod_jobs ==> tbl_system_settings
   mod_jobs ==> tbl_user_analytics
   mod_jobs ==> tbl_user_budgets
   mod_jobs ==> tbl_user_correction_rules
@@ -291,6 +293,7 @@ flowchart LR
   mod_platform --> ext_sentry
   mod_platform --> mod_contracts
   mod_platform --> mod_storage
+  mod_platform --> sys_accounts
   mod_platform --> sys_ai_center
   mod_platform --> sys_ai_platform
   mod_platform --> sys_expense_capture
@@ -315,10 +318,10 @@ flowchart LR
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 5 |
+| `api-core` — API server core | Hono app and server entry points, request context, tRPC procedure builders and the root router. | 6 |
 | `api-routers` — tRPC routers and HTTP sub-apps | One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts. | 33 |
 | `contracts` — Shared contracts | Types, limits and billing plans shared by the web app and the API. | 25 |
-| `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 5 |
+| `database` — Database schema and access | Drizzle schema, relations, storage classes and the MySQL connection pool. | 6 |
 | `jobs` — Scheduled job bodies | Job implementations scheduled from api/boot.ts. | 8 |
 | `platform` — Platform services | Environment validation, Redis client (cache, shared state for one-time codes, generation counters with replay of bumps Redis missed) and cache keys, the generation watcher that tells a per-process copy of shared data to reload, system settings (with the one reading of whether a plan has live calls), business time zone helpers, scheduled-job locks, the server logger (it redacts message text, codes, tokens and phone numbers, and writes a failed query without its values), Sentry error reporting under the same rule, and the record of AI provider key errors, and the server's own messages translated at the edge for an app in English (one catalog keyed by the Arabic) with the language each person's app was last in. | 19 |
 | `storage` — File storage | File storage behind one driver interface (local disk or S3-compatible storage such as R2), plus the avatar service. | 5 |
@@ -336,6 +339,7 @@ flowchart LR
 | `GET /` | http | `api/boot.ts` |
 | `ALL /api/trpc/*` | trpc | `api/boot.ts` |
 | `GET /health` | http | `api/boot.ts` |
+| `GET /ready` | http | `api/boot.ts` |
 | `GET /robots.txt` | http | `api/boot.ts` |
 | `GET /sitemap.xml` | http | `api/boot.ts` |
 | `GET /sw.js` | http | `api/boot.ts` |
@@ -380,7 +384,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `cashflow_settlements` | C | — | `api-routers` |
 | `chat_conversations` | G | `api-routers` | `api-routers` |
 | `chat_messages` | G | `api-routers`, `jobs` | `api-routers` |
-| `classification_logs` | E | `api-core`, `api-routers`, `jobs` | `api-routers` |
+| `classification_logs` | E | `api-routers`, `jobs` | `api-routers` |
 | `expense_categories` | A | `api-routers` | `api-routers` |
 | `expense_daily_rollups` | C | — | `api-routers`, `jobs` |
 | `expenses` | B | `api-routers`, `jobs` | `api-routers`, `jobs` |
@@ -407,7 +411,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
 | `support_assignments` | A | `api-routers` | `api-routers` |
 | `support_tickets` | A | `api-routers` | `api-routers` |
-| `system_settings` | A | `api-routers` | `api-routers`, `platform` |
+| `system_settings` | A | `api-routers`, `jobs` | `api-routers`, `platform` |
 | `user_analytics` | E | `api-routers`, `jobs`, `platform` | `api-routers` |
 | `user_budgets` | C | `api-routers`, `jobs` | `api-routers`, `jobs` |
 | `user_businesses` | A | `api-routers` | `api-routers` |
@@ -459,6 +463,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `AWS_SECRET_ACCESS_KEY` | no | `api/services/storage/s3-driver.ts` |
 | `BILLING_SIMULATE` | yes | `api/pro-router.ts` |
 | `DATABASE_URL` | yes | `api/queries/connection.ts` |
+| `DB_READ_TIMEOUT_MS` | yes | `api/queries/connection.ts` |
 | `ENABLE_CRONS` | yes | `api/boot.ts`, `api/services/server-status.ts` |
 | `FIREWORKS_API_KEY` | yes | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
 | `GEMINI_API_KEY` | yes | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/system-settings-registry.ts`, `api/services/server-status.ts` |
@@ -499,12 +504,13 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/platform.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>69 files and declarations</summary>
+<details><summary>72 files and declarations</summary>
 
 - `api/app-config-router.ts`
 - `api/boot.ts#ALL /api/trpc/*`
 - `api/boot.ts#GET /`
 - `api/boot.ts#GET /health`
+- `api/boot.ts#GET /ready`
 - `api/boot.ts#GET /robots.txt`
 - `api/boot.ts#GET /sitemap.xml`
 - `api/boot.ts#GET /sw.js`
@@ -520,6 +526,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/env.ts`
 - `api/lib/error-logger.ts`
 - `api/lib/error-reporting.ts`
+- `api/lib/http-server.ts`
 - `api/lib/log.ts`
 - `api/lib/messages/english.ts`
 - `api/lib/messages/translate.ts`
@@ -569,6 +576,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `db/relations.ts`
 - `db/schema.ts`
 - `db/seed.ts`
+- `db/sign-in.ts`
 - `db/table-classes.ts`
 
 </details>

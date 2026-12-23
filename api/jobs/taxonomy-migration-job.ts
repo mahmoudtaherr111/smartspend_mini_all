@@ -12,18 +12,21 @@
  * business day that `api/services/expense-rollups.ts` computes — SQL date functions on
  * the stored instant would bucket by UTC and corrupt the rollups.
  *
- * Each run handles a bounded batch and finds nothing once every row is current, so it is
- * safe to run repeatedly and it also catches rows an older client writes during a deploy.
+ * Each run handles a bounded batch and is safe to repeat. Once a run finds nothing, the scheduled job
+ * stops reading the ledger until a rule changes (`runScheduledTaxonomyMigration`); new rows are filed
+ * on the current taxonomy when they are written.
  * Every changed expense keeps its old values in `parsed_metadata.legacy_taxonomy`; the
  * rollback is to restore them from there (and reverse the rollup delta the same way).
  */
+import { createHash } from "node:crypto";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { financialMovement, normalizeFinancialMovement } from "../../contracts/ledger-movement";
 import { purposeColumnsFor } from "../services/recording/saved-reading";
-import { getSystemSettings } from "../lib/settings-cache";
+import { getSystemSettings, invalidateSettingsCache } from "../lib/settings-cache";
 import { db } from "../queries/connection";
 import {
   expenses,
+  systemSettings,
   userBudgets,
   userCorrectionRules,
   userDictionaries,
@@ -108,6 +111,25 @@ function withLegacy(metadata: unknown, row: StoredTaxonomyRow, change: TaxonomyR
   }
   if (change.direction && !base.direction) base.direction = change.direction;
   return base;
+}
+
+/** The setting that says every stored row was found current for this set of rules. */
+const DONE_KEY = "taxonomy_migrated_rules";
+/** Changes with any rule, so a new rule runs the job again until it finds nothing. */
+const RULES = createHash("sha256").update(JSON.stringify(LEGACY_TAXONOMY)).digest("hex").slice(0, 16);
+
+/**
+ * The scheduled run. Finding nothing means reading every row of the ledger, so once a pass finds nothing the job
+ * remembers it for this set of rules and reads the ledger no more.
+ */
+export async function runScheduledTaxonomyMigration(): Promise<"already_done" | "done" | "more"> {
+  if ((await getSystemSettings())[DONE_KEY] === RULES) return "already_done";
+  const moved = await runTaxonomyMigrationJob();
+  if (moved.expenses + moved.dictionaries + moved.corrections + moved.budgets > 0) return "more";
+  await db.insert(systemSettings).values({ key: DONE_KEY, value: RULES }).onDuplicateKeyUpdate({ set: { value: RULES } });
+  await invalidateSettingsCache();
+  log.info({ event: "taxonomy.migration_done", rules: RULES }, "Every stored row is on the current taxonomy");
+  return "done";
 }
 
 export async function runTaxonomyMigrationJob(batchSize = 500): Promise<{

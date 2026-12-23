@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "./env";
 import { getClientIp, getIncomingHeader } from "./get-client-ip";
+import { readProxyList } from "./proxy-list";
 
 describe("getIncomingHeader", () => {
   it("reads headers from a Fetch Request", () => {
@@ -78,5 +79,23 @@ describe("getClientIp", () => {
   it("returns 127.0.0.1 when no proxy headers exist and no socket IP", () => {
     const req = new Request("http://localhost");
     expect(getClientIp(req)).toBe("127.0.0.1");
+  });
+
+  it("trusts the proxy of the production compose file, whose list holds ranges", () => {
+    env.TRUST_PROXY = "true";
+    env.TRUSTED_PROXY_IPS = "127.0.0.1,172.16.0.0/12,10.0.0.0/8";
+    const from = (client: string) => new Request("http://localhost", { headers: { "x-forwarded-for": client } });
+    for (const proxy of ["172.18.0.5", "::ffff:172.20.0.3", "10.0.1.4"]) {
+      expect(getClientIp(from("196.219.10.20"), proxy)).toBe("196.219.10.20");
+      expect(getClientIp(from("41.32.5.6"), proxy)).toBe("41.32.5.6");
+    }
+    expect(getClientIp(from("41.32.5.6"), "172.32.0.1")).toBe("172.32.0.1");
+  });
+});
+
+describe("readProxyList", () => {
+  it("names every entry it cannot read, so a wrong list stops the start instead of being ignored", () => {
+    expect(readProxyList("127.0.0.1, 172.16.0.0/12,fd00::/8").unreadable).toEqual([]);
+    expect(readProxyList("nginx,10.0.0.0/33,1.2.3.4/8/9,300.1.1.1").unreadable).toEqual(["nginx", "10.0.0.0/33", "1.2.3.4/8/9", "300.1.1.1"]);
   });
 });

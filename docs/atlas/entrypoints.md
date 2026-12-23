@@ -19,6 +19,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | 9 | `*` | `registerCaptureRoutes(app)` |
 | 10 | `/admin/*` | `serveStatic()` |
 | 11 | `/*` | `serveStatic()` |
+| 12 | `*` | `startHttpServer(app)` |
 
 ## HTTP routes
 
@@ -37,6 +38,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | GET | `/api/webhooks/whatsapp` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/whatsapp/webhook.ts` | — | — |
 | POST | `/api/webhooks/whatsapp` | webhook | `api/boot.ts` | `api/lib/env.ts`, `api/lib/whatsapp/outbox.ts`, `api/lib/whatsapp/webhook.ts`, `api/services/agent/channels/whatsapp.ts` | — | — |
 | GET | `/health` | http | `api/boot.ts` | — | — | — |
+| GET | `/ready` | http | `api/boot.ts` | `api/lib/redis-client.ts` | — | — |
 | GET | `/robots.txt` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/sitemap.xml` | http | `api/boot.ts` | `api/lib/env.ts`, `api/seo-router.ts` | — | — |
 | GET | `/sw.js` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
@@ -45,8 +47,8 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 
 | Path prefix | Handler | Handler file | Wired in |
 | --- | --- | --- | --- |
-| `/api/voice/v2` | `?` | — | `api/boot.ts` |
-| `/api/voice/v2` | `?` | — | `api/server.ts` |
+| `/api/voice/v2` | `createVoiceUpgradeHandler` | `api/services/voice/gateway/index.ts` | `api/boot.ts` |
+| `/api/voice/v2` | `createVoiceUpgradeHandler` | `api/services/voice/gateway/index.ts` | `api/server.ts` |
 
 ## Scheduled jobs
 
@@ -62,7 +64,6 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `capture-silent-devices` | `0 11 * * *` | `api/lib/capture/care.ts` | — | — |
 | `cashflow-cutover` | `*/10 * * * *` | `api/jobs/cashflow-cutover-job.ts` | — | — |
 | `cashflow-cutover-at-boot` | once at boot | `api/jobs/cashflow-cutover-job.ts` | — | — |
-| `classification-log-cleanup` | `0 3 * * 0` | — | — | `classification_logs` |
 | `coaching-reminders` | `*/5 * * * *` | `api/services/coach/plans.ts` | — | — |
 | `commitment-match-sweep` | `*/10 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `commitment-reminders` | `*/5 * * * *` | `api/services/coach/reminders.ts` | — | — |
@@ -79,7 +80,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `seed-capture-catalog` | once at boot | `api/lib/capture/brand-logos.ts`, `api/lib/capture/catalog.ts` | — | — |
 | `seed-default-templates` | once at boot | `api/notification-engine.ts` | — | — |
 | `smart-activity-notifications` | `0 20 * * *` | `api/notification-engine.ts` | — | — |
-| `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
+| `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `system_settings`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
 | `voice-abandoned-calls` | `*/5 * * * *` | `api/services/voice/gateway/persistence.ts` | — | — |
 | `voice-call-memory` | `*/10 * * * *` | `api/services/voice/post-call.ts` | — | — |
 | `voice-line-watch` | `* * * * *` | `api/services/voice/gateway/line-watch.ts` | — | — |

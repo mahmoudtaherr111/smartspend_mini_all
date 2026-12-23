@@ -1,15 +1,16 @@
+import net from "node:net";
 type RedisClientModule = typeof import("./redis-client");
 
 const redisUrl = process.env.REDIS_URL;
 const runIntegration = process.env.RUN_REDIS_INTEGRATION === "1" && Boolean(redisUrl);
 const describeRedisIntegration = runIntegration ? describe : describe.skip;
 
-async function loadRedisClientForIntegration(): Promise<RedisClientModule> {
+async function loadRedisClientForIntegration(url = redisUrl): Promise<RedisClientModule> {
   vi.resetModules();
   vi.doMock("./env", () => ({
     env: {
       NODE_ENV: "production",
-      REDIS_URL: redisUrl,
+      REDIS_URL: url,
       AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION: undefined,
     },
   }));
@@ -142,4 +143,36 @@ describeRedisIntegration("redis-client real Redis integration", () => {
       await closeClient(second);
     }
   });
+
+  it("goes on without a Redis that keeps its connection and stops answering", async () => {
+    const target = new URL(redisUrl!);
+    let frozen = false;
+    const sockets = new Set<net.Socket>();
+    const proxy = net.createServer((inbound) => {
+      const outbound = net.connect(Number(target.port), target.hostname);
+      for (const socket of [inbound, outbound]) socket.on("error", () => undefined);
+      sockets.add(inbound).add(outbound);
+      inbound.on("data", (chunk) => void (frozen || outbound.write(chunk)));
+      outbound.on("data", (chunk) => void (frozen || inbound.write(chunk)));
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    try {
+      const { cacheGet, getRedisClient, redisAnswers } = await loadRedisClientForIntegration(
+        `redis://127.0.0.1:${(proxy.address() as net.AddressInfo).port}${target.pathname}`,
+      );
+      expect(await getRedisClient()).not.toBeNull();
+      expect(await redisAnswers()).toBe(true);
+
+      frozen = true;
+      const started = Date.now();
+      expect(await cacheGet("smartspend:test:frozen")).toBeNull();
+      expect(Date.now() - started).toBeLessThan(4_000);
+      const next = Date.now();
+      expect(await cacheGet("smartspend:test:frozen")).toBeNull();
+      expect(Date.now() - next).toBeLessThan(200);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      proxy.close();
+    }
+  }, 20_000);
 });

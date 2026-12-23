@@ -11,6 +11,7 @@ model {
   smartspend.api.http.get_auth_google_start -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_brand-logos_file -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.http.get_brand-logos_file -[uses]-> smartspend.api.modules.storage
+  smartspend.api.http.get_ready -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_robots_txt -[uses]-> smartspend.api.modules.platform
   smartspend.api.http.get_sitemap_xml -[uses]-> smartspend.api.modules.api-routers
   smartspend.api.http.get_sitemap_xml -[uses]-> smartspend.api.modules.platform
@@ -254,7 +255,6 @@ model {
   smartspend.api.modules.api-core -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.api-core -[reads]-> smartspend.mysql.users
   smartspend.api.modules.api-core -[writes]-> smartspend.mysql.auth_challenges
-  smartspend.api.modules.api-core -[writes]-> smartspend.mysql.classification_logs
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.accounts
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-actions
   smartspend.api.modules.api-routers -[imports]-> smartspend.api.modules.ai-agent
@@ -604,6 +604,7 @@ model {
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.recording_requests
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.scheduled_job_runs
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.store_purchases
+  smartspend.api.modules.jobs -[writes]-> smartspend.mysql.system_settings
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.user_analytics
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.jobs -[writes]-> smartspend.mysql.user_correction_rules
@@ -675,6 +676,7 @@ model {
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.notifications
+  smartspend.api.modules.platform -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.storage
   smartspend.api.modules.platform -[imports]-> smartspend.api.modules.whatsapp
@@ -788,7 +790,6 @@ model {
   smartspend.api.scheduler.capture-silent-devices -[uses]-> smartspend.api.modules.capture-intake
   smartspend.api.scheduler.cashflow-cutover -[uses]-> smartspend.api.modules.jobs
   smartspend.api.scheduler.cashflow-cutover-at-boot -[uses]-> smartspend.api.modules.jobs
-  smartspend.api.scheduler.classification-log-cleanup -[writes]-> smartspend.mysql.classification_logs
   smartspend.api.scheduler.coaching-reminders -[uses]-> smartspend.api.modules.coaching
   smartspend.api.scheduler.commitment-match-sweep -[uses]-> smartspend.api.modules.coaching
   smartspend.api.scheduler.commitment-reminders -[uses]-> smartspend.api.modules.coaching
@@ -1686,6 +1687,7 @@ model {
   smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.whatsapp.unlink -[uses]-> smartspend.api.modules.ai-agent
+  smartspend.api.ws.voice_v2 -[uses]-> smartspend.api.modules.voice
   smartspend.web.modules.web-account -[imports]-> smartspend.shared.contracts
   smartspend.web.modules.web-account -[imports]-> smartspend.web.modules.web-hooks
   smartspend.web.modules.web-account -[imports]-> smartspend.web.modules.web-lib

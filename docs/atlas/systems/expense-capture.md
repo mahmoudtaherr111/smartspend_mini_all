@@ -16,7 +16,6 @@ flowchart LR
     screens_money["Screens of Money: expenses, wallets, budgets, goals and businesses"]
   end
   subgraph g_api["API, routes and jobs"]
-    job_classification_log_cleanup["Job · classification-log-cleanup"]
     router_ai["ai API · 4 procedures"]
     router_expense["expense API · 8 procedures"]
     router_image["image API · 1 procedure"]
@@ -48,7 +47,6 @@ flowchart LR
   sys_platform[["Server platform and data (system)"]]
   sys_voice_calls[["Live voice assistant (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
-  job_classification_log_cleanup ==> tbl_classification_logs
   mod_arabic_nlp --> mod_classification
   mod_classification --> ext_gemini
   mod_classification --> mod_arabic_nlp
@@ -174,9 +172,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 
 ## HTTP routes, WebSockets and scheduled jobs
 
-| Entry point | Kind | Declared in |
-| --- | --- | --- |
-| `classification-log-cleanup` | job, `0 3 * * 0` | `api/boot.ts` |
+_None._
 
 ## Data
 
@@ -186,7 +182,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `business_categories` | A | — | `understanding` |
 | `cashflow_settlements` | C | — | `understanding` |
-| `classification_logs` | E | `classification-log-cleanup`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
+| `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `expense_categories` | A | `expense.createCategory` | `expense.getCategoryList` |
 | `expenses` | B | — | `classification`, `expense.batchCreate`, `understanding` |
 | `local_users` | A | — | `understanding` |
@@ -227,14 +223,13 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>98 files and declarations</summary>
+<details><summary>97 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
 - `api/ai-router.ts#ai.parseVoiceExpense`
 - `api/ai-router.ts#ai.speechToText`
 - `api/ai-router.ts#rest-of-file`
-- `api/boot.ts#job:classification-log-cleanup`
 - `api/expense-router.ts#expense.answerClarification`
 - `api/expense-router.ts#expense.batchCreate`
 - `api/expense-router.ts#expense.commitPartialReading`

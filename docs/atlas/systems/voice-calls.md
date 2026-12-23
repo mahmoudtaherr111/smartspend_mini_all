@@ -100,6 +100,7 @@ flowchart LR
   router_voice -.-> tbl_voice_calls
   router_voice ==> tbl_voice_projects
   router_voice ==> tbl_voice_user_overrides
+  ws__api_voice_v2 --> mod_voice
 ```
 
 ## Code modules

@@ -9,6 +9,7 @@ set -eo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 APP_CONTAINER="${APP_CONTAINER:-smartspend-app}"
+WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
 
 TARGET_COMMIT_OR_TAG=""
@@ -71,7 +72,14 @@ if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
 
   echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Rebuilding production container..."
   docker compose -f docker-compose.prod.yml build app
-  docker compose -f docker-compose.prod.yml up -d --no-deps app
+  # The API and the scheduled jobs are two containers of one image: one left behind would run the other release's code.
+  if docker compose -f docker-compose.prod.yml config --services | grep -qx worker; then
+    docker compose -f docker-compose.prod.yml up -d --no-deps app worker
+  else
+    # A release from before the jobs had their own container runs them in the API.
+    docker rm -f "${WORKER_CONTAINER}" >/dev/null 2>&1 || true
+    docker compose -f docker-compose.prod.yml up -d --no-deps app
+  fi
 fi
 
 # 4. Verify Health Endpoint

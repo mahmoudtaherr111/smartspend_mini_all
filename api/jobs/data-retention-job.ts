@@ -30,6 +30,20 @@ export interface DataRetentionJobResult {
   durationMs: number;
 }
 
+/** Rows one statement touches, so no lock is held for long; the loop goes on until a statement finds fewer. */
+const CHUNK = 5_000;
+
+async function repeatUntilDone(statement: () => Promise<unknown>): Promise<number> {
+  let total = 0;
+  for (;;) {
+    const [result] = (await statement()) as [{ affectedRows?: number }];
+    const affected = Number(result?.affectedRows ?? 0);
+    total += affected;
+    if (affected < CHUNK) return total;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /**
  * Pre-deletion rollup: Aggregate AI token ledgers into ai_cost_monthly before purging raw rows.
  * Idempotent: Marks processed rows inside an ACID transaction so retries or failed deletes do not double accumulated values.
@@ -121,17 +135,15 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     description: "Classification telemetry logs. Heavy JSON traces nullified after 30 days.",
     customCleanup: async (dryRun: boolean) => {
       // Lighten 30-day old logs by nulling out heavy reasoning trace & ai_result
-      const cutoff30 = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
-      if (!dryRun) {
-        await db.execute(sql`
-          UPDATE classification_logs
-          SET reasoning_trace_light = NULL, ai_result = NULL
-          WHERE created_at < ${cutoff30}
-            AND (reasoning_trace_light IS NOT NULL OR ai_result IS NOT NULL)
-          LIMIT 5000
-        `);
-      }
-      return 0;
+      if (dryRun) return 0;
+      const cutoff30 = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+      return repeatUntilDone(() => db.execute(sql`
+        UPDATE classification_logs
+        SET reasoning_trace_light = NULL, ai_result = NULL
+        WHERE created_at < ${cutoff30}
+          AND (reasoning_trace_light IS NOT NULL OR ai_result IS NOT NULL)
+        LIMIT ${sql.raw(String(CHUNK))}
+      `));
     },
   },
   {
@@ -234,12 +246,11 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     customCleanup: async (dryRun: boolean) => {
       if (dryRun) return 0;
       const cutoff30 = new Date(Date.now() - 30 * 24 * 3600 * 1000);
-      await db.execute(sql`
+      return repeatUntilDone(() => db.execute(sql`
         UPDATE whatsapp_messages SET recipient = NULL
         WHERE created_at < ${cutoff30} AND recipient IS NOT NULL
-        LIMIT 5000
-      `);
-      return 0;
+        LIMIT ${sql.raw(String(CHUNK))}
+      `));
     },
   },
   {
@@ -414,6 +425,7 @@ export async function runDataRetentionJob(options: {
   const startTime = performance.now();
   const results: TablePruneResult[] = [];
   let totalPruned = 0;
+  const failed: string[] = [];
 
   console.log(`[DataRetentionJob] Starting data retention run (dryRun: ${dryRun})...`);
 
@@ -472,6 +484,7 @@ export async function runDataRetentionJob(options: {
         `[DataRetentionJob] ${policy.tableName} (${policy.class}): ${dryRun ? "found" : "pruned"} ${prunedCount} rows in ${durationMs}ms`,
       );
     } catch (err: any) {
+      failed.push(policy.tableName);
       console.error(
         `[DataRetentionJob] Error processing retention policy for ${policy.tableName}:`,
         err.message || err,
@@ -483,6 +496,9 @@ export async function runDataRetentionJob(options: {
   console.log(
     `[DataRetentionJob] Completed. Total rows ${dryRun ? "eligible" : "pruned"}: ${totalPruned} across ${results.length} policies in ${durationMs}ms.`,
   );
+
+  // The other tables were still cleaned; the run is recorded as failed so somebody looks (it failed in silence before).
+  if (failed.length) throw new Error(`Data retention failed for: ${[...new Set(failed)].join(", ")}`);
 
   return {
     dryRun,

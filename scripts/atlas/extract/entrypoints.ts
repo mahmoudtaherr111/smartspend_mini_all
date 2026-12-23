@@ -1,3 +1,4 @@
+import { VOICE_SOCKET_PATH } from "../../../contracts/voice-protocol";
 import { Node, SyntaxKind } from "ts-morph";
 import {
   analyzeUsage,
@@ -245,6 +246,18 @@ export function extractEntrypoints(
     );
     for (const call of serverCtx.sf.getDescendantsOfKind(SyntaxKind.CallExpression)) {
       const callee = call.getExpression();
+      // `startHttpServer(app, port, voice)` (api/lib/http-server.ts) hands the one call socket to its third argument.
+      if (callee.getText() === "startHttpServer") {
+        websockets.push({
+          pathPrefix: VOICE_SOCKET_PATH,
+          handler: "createVoiceUpgradeHandler",
+          handlerFile: "api/services/voice/gateway/index.ts",
+          file,
+          line: call.getStartLineNumber(),
+          endLine: call.getEndLineNumber(),
+        });
+        continue;
+      }
       if (!Node.isPropertyAccessExpression(callee) || callee.getName() !== "on") continue;
       const [event, callback] = call.getArguments();
       if (literalValue(event) !== "upgrade" || !callback) continue;

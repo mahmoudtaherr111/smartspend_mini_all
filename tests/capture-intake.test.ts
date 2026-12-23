@@ -11,7 +11,7 @@ import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCas
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
-import { sweepCapturedPayments, sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
+import { sweepLedgerCommitmentJobs } from "../api/services/coach/reminders";
 import { TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { registerCaptureRoutes } from "../api/capture-v1-routes";
 import { captureRouter } from "../api/capture-router";
@@ -364,7 +364,6 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       } else {
         // Without the plan's access the payment's job waits, and the sweep drops it without linking.
         expect(await queue()).toMatchObject([{ expenseId: row.id }]);
-        await sweepCapturedPayments();
         await sweepLedgerCommitmentJobs();
         expect(await queue()).toHaveLength(0);
         expect(await allocations()).toHaveLength(0);

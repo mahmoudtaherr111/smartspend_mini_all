@@ -1,9 +1,27 @@
 name: smartspend-prod
 
+# Without a limit a container's log grows until it fills the disk the database lives on.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# The API and the jobs run the same image with the same settings; only what differs is written in each service.
+x-app-environment: &app-environment
+  NODE_ENV: production
+  PORT: "3000"
+  DATABASE_URL: mysql://${MYSQL_USER:-smartspend}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartspend}
+  REDIS_URL: redis://redis:6379
+  TRUST_PROXY: "true"
+  TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
+  TRUSTED_PROXY_HEADER: "x-forwarded-for"
+
 services:
   mysql:
     image: mysql:8.4
     container_name: smartspend-mysql
+    logging: *logging
     restart: unless-stopped
     command:
       - --character-set-server=utf8mb4
@@ -36,6 +54,7 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: smartspend-redis
+    logging: *logging
     restart: unless-stopped
     command:
       - redis-server
@@ -68,18 +87,18 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: smartspend-app
+    logging: *logging
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      NODE_ENV: production
-      PORT: "3000"
-      DATABASE_URL: mysql://${MYSQL_USER:-smartspend}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartspend}
-      REDIS_URL: redis://redis:6379
-      ENABLE_CRONS: "true"
-      TRUST_PROXY: "true"
-      TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
-      TRUSTED_PROXY_HEADER: "x-forwarded-for"
+      <<: *app-environment
+      # Jobs run in `worker`: a report or a clean-up must not slow the process that answers people.
+      ENABLE_CRONS: "false"
+    # A stop lets the requests in hand finish (api/lib/http-server.ts); Docker kills after this long.
+    stop_grace_period: 30s
+    volumes:
+      - app_storage:/app/storage
     depends_on:
       mysql:
         condition: service_healthy
@@ -98,9 +117,40 @@ services:
       retries: 3
       start_period: 20s
 
+  worker:
+    image: smartspend-api:latest
+    container_name: smartspend-worker
+    logging: *logging
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      <<: *app-environment
+      ENABLE_CRONS: "true"
+      # A job may read for longer than a screen may.
+      DB_READ_TIMEOUT_MS: "0"
+    stop_grace_period: 30s
+    volumes:
+      - app_storage:/app/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-network
+      - frontend-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
   proxy:
     image: nginx:1.27-alpine
     container_name: smartspend-proxy
+    logging: *logging
     restart: unless-stopped
     ports:
       - "80:80"
@@ -119,6 +169,7 @@ services:
   certbot:
     image: certbot/certbot:latest
     container_name: smartspend-certbot
+    logging: *logging
     restart: "no"
     volumes:
       - certbot_conf:/etc/letsencrypt
@@ -134,5 +185,7 @@ networks:
 volumes:
   mysql_data:
   redis_data:
+  # Logos and uploads kept on this server; without a volume every deploy lost them.
+  app_storage:
   certbot_conf:
   certbot_www:

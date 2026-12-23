@@ -20,6 +20,7 @@ import mysql from "mysql2/promise";
 import { is } from "drizzle-orm";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
+import { withPasswordSignIn } from "../db/sign-in";
 
 dotenv.config();
 
@@ -142,7 +143,7 @@ async function main() {
     console.error("DATABASE_URL is required.");
     process.exit(2);
   }
-  const connection = await mysql.createConnection(url);
+  const connection = await mysql.createConnection(withPasswordSignIn(url));
   try {
     const { problems, extras } = compare(expectedShape(), await actualShape(connection));
     const files = migrationFiles();

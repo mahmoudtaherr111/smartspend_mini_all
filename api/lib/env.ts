@@ -1,8 +1,11 @@
 import { z } from "zod";
+import { readProxyList } from "./proxy-list";
 
 const envSchema = z.object({
   // Database
   DATABASE_URL: z.string().min(1),
+  /** How long one read may run in the database, in milliseconds; 0 is no limit (a process that only runs jobs). */
+  DB_READ_TIMEOUT_MS: z.coerce.number().int().min(0).max(600_000).default(10_000),
 
   // Google OAuth
   GOOGLE_CLIENT_ID: z.string().min(1),
@@ -69,8 +72,14 @@ const envSchema = z.object({
   // Bot & Abuse Protection (Cloudflare Turnstile)
   TURNSTILE_SECRET_KEY: z.string().optional(),
   TRUST_PROXY: z.string().optional(),
-  // Forwarded client IPs are accepted only from loopback or one of these exact peers.
-  TRUSTED_PROXY_IPS: z.string().optional(),
+  // Forwarded client IPs are accepted only from loopback or one of these peers: addresses or ranges ("172.16.0.0/12").
+  TRUSTED_PROXY_IPS: z
+    .string()
+    .optional()
+    .superRefine((value, ctx) => {
+      const { unreadable } = readProxyList(value ?? "");
+      if (unreadable.length) ctx.addIssue({ code: "custom", message: `not an address or a range: ${unreadable.join(", ")}` });
+    }),
   TRUSTED_PROXY_HEADER: z
     .enum(["x-forwarded-for", "x-real-ip", "cf-connecting-ip"])
     .default("x-forwarded-for"),

@@ -188,33 +188,6 @@ export async function deliverCommitmentReminders(now = new Date()): Promise<{ se
 }
 
 /**
- * Compatibility for bank payments saved by older builds before they were queued at write time.
- */
-export async function sweepCapturedPayments(now = new Date(), windowMinutes = 20): Promise<{ checked: number }> {
-  const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
-  const since = new Date(now.getTime() - windowMinutes * 60_000);
-  const rows = await db.select({ id: expenses.id, userId: expenses.userId, userType: expenses.userType }).from(expenses)
-    .where(and(eq(expenses.source, "sms"), gte(expenses.createdAt, since),
-      sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.commitmentJobManaged') IS NULL`)).limit(2000);
-  if (!rows.length) return { checked: 0 };
-  const byOwner = new Map<string, { userId: number; userType: string; ids: number[] }>();
-  for (const row of rows) {
-    const key = `${row.userType}:${row.userId}`;
-    const entry = byOwner.get(key) ?? { userId: row.userId, userType: row.userType, ids: [] };
-    entry.ids.push(row.id);
-    byOwner.set(key, entry);
-  }
-  const owners = [...byOwner.values()];
-  const planOf = await plansOf(owners);
-  for (const owner of owners) {
-    if (!isPlanFeatureEnabled(settings, planOf(owner), "commitment_capture_link")) continue;
-    await matchSavedExpenses({ userId: owner.userId, userType: owner.userType }, owner.ids);
-  }
-  return { checked: rows.length };
-}
-
-/** Recover the ledger effects of saved payments if the request stopped after committing them. */
-/**
  * Links a payment the capture worker just recorded to its commitment at once, in the same process, instead of at the
  * next sweep: the phone's notice can then say what it paid. Under the same plan rule as the sweep; a failure leaves
  * the payment's job for the sweep. Returns the link results.

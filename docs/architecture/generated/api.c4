@@ -3507,6 +3507,15 @@ model {
         path '/health'
       }
     }
+    get_ready = endpoint 'GET /ready' {
+      #http
+      description 'Declared in api/boot.ts.'
+      metadata {
+        file 'api/boot.ts'
+        method 'GET'
+        path '/ready'
+      }
+    }
     get_robots_txt = endpoint 'GET /robots.txt' {
       #http
       description 'Declared in api/boot.ts.'
@@ -3593,8 +3602,9 @@ model {
   extend smartspend.api.ws {
     voice_v2 = endpoint 'WS /api/voice/v2' {
       #websocket
-      description 'Upgrade handled by ?.'
+      description 'Upgrade handled by createVoiceUpgradeHandler.'
       metadata {
+        handlerFile 'api/services/voice/gateway/index.ts'
         wiredIn 'api/boot.ts, api/server.ts'
       }
     }
@@ -3646,14 +3656,6 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule 'once at boot'
-        file 'api/boot.ts'
-      }
-    }
-    classification-log-cleanup = job 'classification-log-cleanup' {
-      technology 'cron 0 3 * * 0'
-      description 'Scheduled in api/boot.ts.'
-      metadata {
-        schedule '0 3 * * 0'
         file 'api/boot.ts'
       }
     }
