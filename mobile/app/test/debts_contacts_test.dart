@@ -415,5 +415,76 @@ void main() {
         expect(find.text('سلفت أحمد'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'PersonTransactionsSheet queries server by contactId without text search',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        api.answer(
+          'profile.listContacts',
+          (_) => {
+            'contacts': [
+              {
+                'id': 7,
+                'name': 'علي',
+                'relation': 'صاحبي',
+                'transactionCount': 1,
+              },
+            ],
+          },
+        );
+        api.answer(
+          'expense.getDebtBalances',
+          (_) => {
+            'balances': [
+              {
+                'contactId': 7,
+                'name': 'علي',
+                'balance': 300,
+                'lent': 500,
+                'received': 200,
+                'count': 2,
+              },
+            ],
+            'owedToYou': 300,
+            'youOwe': 0,
+          },
+        );
+        Map<String, Object?>? listInput;
+        api.answer('expense.list', (input) {
+          listInput = input as Map<String, Object?>?;
+          return {
+            'items': [
+              {
+                'id': 11,
+                'amount': '500.00',
+                'type': 'transfer',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة قديمة',
+                'date': '2026-06-01T10:00:00.000Z',
+                'contactId': 7,
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        });
+
+        final app = TestApp(token: 'test-token', api: api);
+        await app.pump(tester);
+
+        app.container.read(routerProvider).go(ContactsScreen.path);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('علي'));
+        await tester.pumpAndSettle();
+
+        expect(listInput?['contactId'], 7);
+        expect(api.paths, isNot(contains('expense.searchTransactions')));
+        expect(find.text('سلفة قديمة'), findsOneWidget);
+      },
+    );
   });
 }

@@ -1402,6 +1402,7 @@ export const expenseRouter = router({
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
           businessId: z.number().int().positive().optional(),
+          contactId: z.number().int().positive().nullable().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
           cursor: z.number().optional(),
@@ -1431,6 +1432,10 @@ export const expenseRouter = router({
             : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
           conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
         }
+        if (input?.contactId === null)
+          conditions.push(isNull(expenses.contactId));
+        else if (input?.contactId !== undefined)
+          conditions.push(eq(expenses.contactId, input.contactId));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
         const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;

@@ -218,8 +218,8 @@ final pendingClarificationsProvider =
 /// Identifies a linked person when listing their transactions.
 typedef PersonTransactionsQuery = ({int contactId, String name});
 
-/// Transactions linked to one person, combining rows with `contactId` in the latest 100 transactions and text matches
-/// from `expense.searchTransactions` whose `contactId` is either this person or unset.
+/// Transactions linked to one person, paged directly from the server by `contactId` so older loans always appear and
+/// unrelated rows whose text happens to share a word never leak in.
 final personTransactionsProvider =
     FutureProvider.family<List<LedgerEntry>, PersonTransactionsQuery>((
       ref,
@@ -228,31 +228,33 @@ final personTransactionsProvider =
       final scope = ref.watch(_ledgerSessionScopeProvider);
       if (!scope.signedIn) return const [];
       final api = ref.watch(ledgerApiProvider);
-      if (query.contactId <= 0) {
-        final recentPage = await api.list(limit: 100);
-        return recentPage.entries
-            .where((entry) => entry.contactId == null && isLoanEntry(entry))
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-      }
-      final (recentPage, searched) = await (
-        api.list(limit: 100),
-        api.searchTransactions(query.name),
-      ).wait;
-      final byId = <int, LedgerEntry>{};
-      for (final entry in recentPage.entries) {
-        if (entry.contactId == query.contactId) {
-          byId[entry.id] = entry;
+      final entries = <LedgerEntry>[];
+      int? cursor;
+      for (var pageIndex = 0; pageIndex < 10; pageIndex++) {
+        final page = query.contactId > 0
+            ? await api.list(
+                contactId: query.contactId,
+                limit: 100,
+                before: cursor,
+              )
+            : await api.list(
+                unlinkedContact: true,
+                type: 'transfer',
+                limit: 100,
+                before: cursor,
+              );
+        for (final entry in page.entries) {
+          if (query.contactId > 0) {
+            if (entry.contactId == query.contactId) entries.add(entry);
+          } else if (entry.contactId == null && isLoanEntry(entry)) {
+            entries.add(entry);
+          }
         }
+        cursor = page.nextCursor;
+        if (cursor == null) break;
       }
-      for (final entry in searched) {
-        if (entry.contactId == query.contactId || entry.contactId == null) {
-          byId.putIfAbsent(entry.id, () => entry);
-        }
-      }
-      final combined = byId.values.toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
-      return combined;
+      entries.sort((a, b) => b.date.compareTo(a.date));
+      return entries;
     });
 
 /// Entries the server deleted since the app opened. The lists that load page by page hide them where they are instead
