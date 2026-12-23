@@ -125,9 +125,10 @@ class LedgerApi {
     };
 
     if (items.length == 1) {
+      final single = items.single;
       final data = await _client.mutate(
         Procedures.expense.create,
-        input: payload(items.single, baseId),
+        input: payload(single, single.clientRequestId ?? baseId),
       );
       final id = _object(data)['id'];
       return id is num ? [id.toInt()] : const [];
@@ -136,12 +137,31 @@ class LedgerApi {
       Procedures.expense.batchCreate,
       input: [
         for (final (index, item) in items.indexed)
-          payload(item, '$baseId:$index'),
+          payload(item, item.clientRequestId ?? '$baseId:$index'),
       ],
     );
     return [
       for (final id in _object(data)['ids'] as List<Object?>? ?? const [])
         if (id is num) id.toInt(),
+    ];
+  }
+
+  /// Looks up entries already saved under [clientRequestIds]: `expense.byClientRequestIds`.
+  Future<List<LedgerEntry>> byClientRequestIds(
+    Iterable<String> clientRequestIds,
+  ) async {
+    final ids = clientRequestIds
+        .where((id) => id.trim().isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return const [];
+    final data = await _client.query(
+      Procedures.expense.byClientRequestIds,
+      input: {'clientRequestIds': ids},
+    );
+    return [
+      for (final item in data as List<Object?>? ?? const [])
+        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ];
   }
 

@@ -1,4 +1,4 @@
-import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement";
+import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
@@ -49,6 +49,7 @@ import {
   lockLedgerOwner,
   ledgerEntriesByRequestId,
   updateLedgerEntry,
+  type LedgerRow,
   type LedgerTx,
 } from "./services/ledger-writer";
 import { loadReadingLogItems } from "./services/recording/reading-log";
@@ -1111,6 +1112,76 @@ export async function commitPartialReadingInTx(
   return { ids, questionIds, replay: false };
 }
 
+const SAVE_CONFLICT_MESSAGE = "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.";
+
+type SavePayloadCheck = {
+  amount: number;
+  type: string;
+  category: string;
+  subCategory?: string;
+  purpose?: { category: string; sub: string };
+  description?: string;
+  date?: string;
+  direction?: "incoming" | "outgoing";
+  walletId?: number;
+  contactId?: number;
+};
+
+function sameSavedPayload(existing: LedgerRow, input: SavePayloadCheck): boolean {
+  if (Math.round(Math.abs(Number(existing.amount)) * 100) !== Math.round(Math.abs(input.amount) * 100)) {
+    return false;
+  }
+  const incomingMovement =
+    input.type === "income"
+      ? "in"
+      : input.type === "expense"
+        ? input.direction === "incoming" ? "in" : "out"
+        : input.direction === "incoming"
+          ? "in"
+          : input.direction === "outgoing"
+            ? "out"
+            : input.type === "investment"
+              ? "out"
+              : null;
+  const existingMovement = movementOf(existing);
+  if (incomingMovement && existingMovement && incomingMovement !== existingMovement) {
+    return false;
+  }
+  if (input.purpose) {
+    if (existing.purposeCategoryId || existing.purposeSubId) {
+      if (existing.purposeCategoryId !== input.purpose.category || existing.purposeSubId !== input.purpose.sub) {
+        return false;
+      }
+    } else {
+      const filing = storedFiling(input.purpose.category, input.purpose.sub);
+      if (existing.category !== filing.category || (existing.subCategory || "عام") !== (filing.subCategory || "عام")) {
+        return false;
+      }
+    }
+  } else {
+    if (existing.category !== input.category) return false;
+    if (input.subCategory !== undefined && (existing.subCategory || "عام") !== (input.subCategory || "عام")) {
+      return false;
+    }
+  }
+  if (input.date) {
+    const parsed = new Date(input.date);
+    if (!isNaN(parsed.getTime()) && businessDateKey(parsed) !== businessDateKey(existing.date)) {
+      return false;
+    }
+  }
+  if (input.walletId !== undefined && existing.walletId !== input.walletId) return false;
+  if (input.contactId !== undefined && existing.contactId !== input.contactId) return false;
+  if ((input.description || "") !== (existing.description || "")) return false;
+  return true;
+}
+
+function assertSameSavedPayload(existing: LedgerRow, input: SavePayloadCheck): void {
+  if (!sameSavedPayload(existing, input)) {
+    throw new TRPCError({ code: "CONFLICT", message: SAVE_CONFLICT_MESSAGE });
+  }
+}
+
 export const expenseRouter = router({
   commitPartialReading: authedProcedure
     .input(z.object({ classificationLogId: z.number().int().positive() }))
@@ -1168,10 +1239,11 @@ export const expenseRouter = router({
       const requestUserType = ctx.user!.type;
       const owner = { userId, userType: requestUserType };
 
-      // 1. Idempotency pre-check, before a contact is created for a retry: the saved row comes back.
+      // 1. Idempotency pre-check, before a contact is created for a retry: the saved row comes back only when it matches.
       if (input.clientRequestId) {
         const [existing] = await ledgerEntriesByRequestId(owner, [input.clientRequestId]);
         if (existing) {
+          assertSameSavedPayload(existing, input);
           return {
             success: true,
             id: existing.id,
@@ -1235,6 +1307,7 @@ export const expenseRouter = router({
         { afterCommit: () => learnFromReview(userId, requestUserType, input.classificationLogId, input) },
       );
       if (existing) {
+        assertSameSavedPayload(existing, input);
         return {
           success: true,
           id: existing.id,
@@ -1310,6 +1383,12 @@ export const expenseRouter = router({
           existingClientMap.set(row.clientRequestId, row);
         }
       }
+      for (const item of input) {
+        if (item.clientRequestId) {
+          const existing = existingClientMap.get(item.clientRequestId);
+          if (existing) assertSameSavedPayload(existing, item);
+        }
+      }
 
       // Filter out already existing items to ensure idempotency
       const itemsToInsert = input.filter(
@@ -1357,12 +1436,18 @@ export const expenseRouter = router({
       // The ids let the app offer "undo" for exactly what it just saved.
       const { inserted, ids } = await db.transaction(async (tx) => {
         await lockLedgerOwner(tx, owner);
-        const seen = new Map<string, number>();
+        const seen = new Map<string, LedgerRow>();
         if (clientRequestIds.length) {
-          const rows = await tx.select({ id: expenses.id, key: expenses.clientRequestId }).from(expenses)
+          const rows = await tx.select().from(expenses)
             .where(and(eq(expenses.userId, userId), eq(expenses.userType, requestUserType),
               inArray(expenses.clientRequestId, clientRequestIds))).for("update");
-          for (const row of rows) if (row.key) seen.set(row.key, row.id);
+          for (const row of rows) if (row.clientRequestId) seen.set(row.clientRequestId, row);
+        }
+        for (const item of input) {
+          if (item.clientRequestId) {
+            const existing = seen.get(item.clientRequestId);
+            if (existing) assertSameSavedPayload(existing, item);
+          }
         }
         const pending = entries.flatMap((entry, index) => entry.clientRequestId && seen.has(entry.clientRequestId) ? [] : [index]);
         const newIds = await insertLedgerEntriesInTx(tx, owner, pending.map(i => entries[i]));
@@ -1370,7 +1455,7 @@ export const expenseRouter = router({
         const saved = new Map<(typeof input)[number], number>();
         pending.forEach((index, n) => saved.set(itemsToInsert[index], newIds[n]));
         const ids = input.map(item => {
-          const id = saved.get(item) ?? (item.clientRequestId ? seen.get(item.clientRequestId) : undefined);
+          const id = saved.get(item) ?? (item.clientRequestId ? seen.get(item.clientRequestId)?.id : undefined);
           if (!id) throw new TRPCError({ code: "CONFLICT", message: "القائمة اتغيّرت. جرّب تحفظها تاني." });
           return id;
         });
@@ -1391,6 +1476,21 @@ export const expenseRouter = router({
         newlyAddedContact: references.find((reference) => reference.newlyAddedContact)?.newlyAddedContact || null,
         commitmentLinks: await commitmentLinksFor(owner, insertedIds),
       };
+    }),
+
+  byClientRequestIds: authedProcedure
+    .input(
+      z.object({
+        clientRequestIds: z.array(z.string().min(1).max(64)).min(1).max(100),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
+      const rows = await ledgerEntriesByRequestId(owner, [...new Set(input.clientRequestIds)]);
+      return rows.map((row) => ({
+        ...ledgerEntryWithPurpose(row),
+        clientRequestId: row.clientRequestId,
+      }));
     }),
 
   list: authedProcedure

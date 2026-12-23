@@ -17,7 +17,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     router_ai["ai API · 4 procedures"]
-    router_expense["expense API · 8 procedures"]
+    router_expense["expense API · 9 procedures"]
     router_image["image API · 1 procedure"]
     router_taxonomy["taxonomy API · 1 procedure"]
   end
@@ -162,6 +162,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `ai.speechToText` | mutation | `aiProcedure` | `voice_usage` | `voice_usage` | — |
 | `expense.answerClarification` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `pending_clarifications` | `Home` |
 | `expense.batchCreate` | mutation | `authedProcedure` | `classification_logs`, `expenses`, `user_contacts` | `classification_logs` | `Home` |
+| `expense.byClientRequestIds` | query | `authedProcedure` | — | — | — |
 | `expense.commitPartialReading` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `classification_logs`, `pending_clarifications` | `Home` |
 | `expense.create` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
 | `expense.createCategory` | mutation | `authedProcedure` | — | `expense_categories` | — |
@@ -224,7 +225,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>97 files and declarations</summary>
+<details><summary>98 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
@@ -233,6 +234,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/ai-router.ts#rest-of-file`
 - `api/expense-router.ts#expense.answerClarification`
 - `api/expense-router.ts#expense.batchCreate`
+- `api/expense-router.ts#expense.byClientRequestIds`
 - `api/expense-router.ts#expense.commitPartialReading`
 - `api/expense-router.ts#expense.create`
 - `api/expense-router.ts#expense.createCategory`

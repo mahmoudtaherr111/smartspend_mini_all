@@ -95,6 +95,7 @@ Future<void> _openEntry(
         }
         final saved = await reviewAndSave(context, ref, item);
         if (saved == false) {
+          if (!await _confirmNotAlreadySaved(context, ref, item)) return;
           await ref.read(outboxProvider.notifier).discard(item);
           if (!item.isVoice && context.mounted) {
             ref.read(composerDraftProvider.notifier).put(item.text);
@@ -112,9 +113,58 @@ Future<void> _openEntry(
   }
 }
 
+/// Verifies with the server before editing or removing an outbox item whose save reply was lost.
+/// Returns true only when it is confirmed not saved on the server; otherwise announces what happened and returns false.
+Future<bool> _confirmNotAlreadySaved(
+  BuildContext context,
+  WidgetRef ref,
+  OutboxItem item,
+) async {
+  if (!item.hasUncertainSave) return true;
+  final found = await ref
+      .read(outboxProvider.notifier)
+      .resolveUncertainSave(item);
+  if (!context.mounted) return false;
+  if (found == null) {
+    showSmartSpendNotice(
+      context,
+      AppLocalizations.of(context).monWeCouldnTSaveIt,
+    );
+    return false;
+  }
+  if (found.isNotEmpty) {
+    announceSaved(
+      context,
+      ref,
+      [
+        for (final entry in found)
+          ParsedItem(
+            amount: entry.amount.abs(),
+            type: entry.type,
+            category: entry.category,
+            subCategory: entry.subCategory,
+            description: entry.description,
+            purposeLabels: entry.purposeLabels,
+          ),
+      ],
+      [for (final entry in found) entry.id],
+      automatic: true,
+    );
+    return false;
+  }
+  return true;
+}
+
 void _dismissEntry(BuildContext context, WidgetRef ref, _PendingEntry entry) {
   switch (entry) {
     case _OutboxEntry(:final item):
+      if (item.hasUncertainSave) {
+        unawaited(() async {
+          if (!await _confirmNotAlreadySaved(context, ref, item)) return;
+          if (context.mounted) dismissOutboxWithUndo(context, item);
+        }());
+        return;
+      }
       dismissOutboxWithUndo(context, item);
     case _ServerClarificationEntry(:final item):
       dismissClarificationWithUndo(context, item);
@@ -661,8 +711,14 @@ class _OutboxActions extends ConsumerWidget {
               variant: ButtonVariant.secondary,
               onPressed: () {
                 Navigator.pop(context);
-                unawaited(outbox.discard(item));
-                ref.read(composerDraftProvider.notifier).put(item.text);
+                unawaited(() async {
+                  if (hostContext.mounted &&
+                      !await _confirmNotAlreadySaved(hostContext, ref, item)) {
+                    return;
+                  }
+                  await outbox.discard(item);
+                  ref.read(composerDraftProvider.notifier).put(item.text);
+                }());
               },
             ),
           ],
@@ -673,7 +729,14 @@ class _OutboxActions extends ConsumerWidget {
             onPressed: () {
               Navigator.pop(context);
               if (hostContext.mounted) {
-                dismissOutboxWithUndo(hostContext, item);
+                unawaited(() async {
+                  if (!await _confirmNotAlreadySaved(hostContext, ref, item)) {
+                    return;
+                  }
+                  if (hostContext.mounted) {
+                    dismissOutboxWithUndo(hostContext, item);
+                  }
+                }());
               }
             },
           ),

@@ -763,4 +763,46 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     const row = await savedRow(saved.id);
     expect((row.parsedMetadata as { reading?: unknown } | null)?.reading).toBeUndefined();
   });
+
+  itWithDatabase("refuses a repeated clientRequestId with changed content and lets clients look up saved request ids", async () => {
+    const key = "save-idemp-single-1";
+    const first = await ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 100,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    });
+    // Exact retry succeeds as idempotent duplicate.
+    const same = await ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 100,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    });
+    expect(same).toMatchObject({ id: first.id, duplicate: true });
+
+    // Changed content under the same key is refused with CONFLICT instead of silently keeping 100.
+    await expect(ledger.create({
+      type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 150,
+      description: "قهوة", rawText: "قهوة 100", source: "ai_parsed", clientRequestId: key,
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+
+    // Batch save: exact retry is idempotent, changed amount on a known key is refused with CONFLICT.
+    const batch = await ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 10, description: "قهوة", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:0" },
+      { type: "expense", category: "أكل وشرب", subCategory: "مخبوزات", amount: 20, description: "عيش", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:1" },
+    ]);
+    expect(batch.ids).toHaveLength(2);
+    await expect(ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 15, description: "قهوة", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:0" },
+      { type: "expense", category: "أكل وشرب", subCategory: "مخبوزات", amount: 20, description: "عيش", rawText: "قهوة 10 وعيش 20", source: "ai_parsed", clientRequestId: "batch-k:1" },
+    ])).rejects.toMatchObject({ code: "CONFLICT" });
+
+    // Lookup returns what the server actually saved for those clientRequestIds.
+    const found = await ledger.byClientRequestIds({ clientRequestIds: [key, "batch-k:0", "batch-k:1", "missing-key"] });
+    expect(found.map((r) => ({ id: r.id, key: r.clientRequestId, amount: Number(r.amount) }))).toEqual(
+      expect.arrayContaining([
+        { id: first.id, key, amount: 100 },
+        { id: batch.ids![0], key: "batch-k:0", amount: 10 },
+        { id: batch.ids![1], key: "batch-k:1", amount: 20 },
+      ]),
+    );
+    expect(found).toHaveLength(3);
+  });
 });

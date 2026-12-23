@@ -171,19 +171,7 @@ Future<SubmitOutcome?> startReceiptIntake({
     );
     if (chosen == null || chosen.isEmpty || !context.mounted) return null;
     await ref.read(outboxProvider.future);
-    try {
-      return await ref
-          .read(outboxProvider.notifier)
-          .confirmReceipt(label, chosen);
-    } on ApiException catch (error) {
-      if (context.mounted) showSmartSpendNotice(context, error.message);
-      return null;
-    } on ApiNetworkException {
-      if (context.mounted) {
-        showSmartSpendNotice(context, l10n.monWeCouldnTSaveIt);
-      }
-      return null;
-    }
+    return ref.read(outboxProvider.notifier).confirmReceipt(label, chosen);
   }
 
   await ref.read(outboxProvider.future);

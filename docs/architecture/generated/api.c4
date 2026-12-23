@@ -2102,7 +2102,7 @@ model {
       }
     }
     expense = router 'expense' {
-      description 'api/expense-router.ts — 22 procedures.'
+      description 'api/expense-router.ts — 23 procedures.'
       metadata {
         file 'api/expense-router.ts'
       }
@@ -2124,6 +2124,16 @@ model {
           file 'api/expense-router.ts'
           builder 'authedProcedure'
           procedureKind 'mutation'
+        }
+      }
+      byClientRequestIds = procedure 'expense.byClientRequestIds' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/expense-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       commitPartialReading = procedure 'expense.commitPartialReading' {

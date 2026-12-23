@@ -70,6 +70,7 @@ export const ENGLISH: Record<string, string> = {
   "التاريخ غير صحيح": "The date isn't valid",
   "كل بند محتاج معرّف طلب مستقل.": "Each item needs its own request id.",
   "القائمة اتغيّرت. جرّب تحفظها تاني.": "The list has changed. Try saving it again.",
+  "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.": "This entry was already saved with different details. Edit it from your transactions list.",
   "الأقساط المدفوعة أكتر من عدد الأقساط كله": "More installments are paid than there are in total",
   "مش لاقيين {} في السنة دي": "We can't find {} in this year",
   "التوضيح لسه مش كافي لتسجيل العملية بدقة.": "The answer still isn't clear enough to record this accurately.",

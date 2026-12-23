@@ -8,6 +8,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../auth/session_controller.dart';
 import '../../business/business_providers.dart';
+import '../ledger_api.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 import 'ledger_store.dart';
@@ -241,50 +242,60 @@ class Outbox extends AsyncNotifier<OutboxView> {
   }
 
   /// Keeps only the returned transactions or question from a voice recording.
-  Future<SubmitOutcome> submitVoice(String label, ParseResult parse) =>
-      _submitParsed(
-        OutboxItem(
-          id: ref.read(ledgerApiProvider).newRequestId(),
-          text: label,
-          createdAt: clock.now(),
-          state: OutboxState.sending,
-          parse: parse,
-          isVoice: true,
-        ),
-      );
+  Future<SubmitOutcome> submitVoice(String label, ParseResult parse) {
+    final id = ref.read(ledgerApiProvider).newRequestId();
+    return _submitParsed(
+      OutboxItem(
+        id: id,
+        text: label,
+        createdAt: clock.now(),
+        state: OutboxState.sending,
+        parse: _stampRequestIds(id, parse),
+        isVoice: true,
+      ),
+    );
+  }
 
   /// Keeps what was read from a receipt photo (REC-06) for the same review card a sentence gets. Like a voice note,
   /// it has no typed sentence to put back in the composer, and its save carries this item's id as its request id,
   /// so a save retried after a lost answer is stored once.
-  Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) =>
-      _submitParsed(
-        OutboxItem(
-          id: ref.read(ledgerApiProvider).newRequestId(),
-          text: label,
-          createdAt: clock.now(),
-          state: OutboxState.sending,
-          parse: ParseResult(decision: ParseDecision.review, items: [item]),
-          isVoice: true,
+  Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) {
+    final id = ref.read(ledgerApiProvider).newRequestId();
+    return _submitParsed(
+      OutboxItem(
+        id: id,
+        text: label,
+        createdAt: clock.now(),
+        state: OutboxState.sending,
+        parse: _stampRequestIds(
+          id,
+          ParseResult(decision: ParseDecision.review, items: [item]),
         ),
-      );
+        isVoice: true,
+      ),
+    );
+  }
 
   /// Saves receipt items already reviewed and confirmed inside [ReceiptReviewSheet] through the outbox
-  /// so they carry stable `clientRequestId`s and return their saved ids for one-tap undo.
+  /// so they carry stable per-item `clientRequestId`s, queue and retry on network failure, and never stay `sending`.
   Future<SubmitOutcome> confirmReceipt(
     String label,
     List<ParsedItem> items,
-  ) async {
-    final item = OutboxItem(
-      id: ref.read(ledgerApiProvider).newRequestId(),
-      text: label,
-      createdAt: clock.now(),
-      state: OutboxState.sending,
-      parse: ParseResult(decision: ParseDecision.review, items: items),
-      isVoice: true,
+  ) {
+    final id = ref.read(ledgerApiProvider).newRequestId();
+    return _submitParsed(
+      OutboxItem(
+        id: id,
+        text: label,
+        createdAt: clock.now(),
+        state: OutboxState.sending,
+        parse: _stampRequestIds(
+          id,
+          ParseResult(decision: ParseDecision.autoSave, items: items),
+        ),
+        isVoice: true,
+      ),
     );
-    await _change((entries) => [...entries, item]);
-    final ids = await confirm(item);
-    return SubmitSaved(items, ids, automatic: false);
   }
 
   /// Records a manual transaction directly with known values (REC-12).
@@ -310,30 +321,34 @@ class Outbox extends AsyncNotifier<OutboxView> {
     final dateIso = date != null
         ? '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}T12:00:00.000Z'
         : null;
+    final id = api.newRequestId();
     final item = OutboxItem(
-      id: api.newRequestId(),
+      id: id,
       text: rawText,
       createdAt: clock.now(),
       state: OutboxState.sending,
-      parse: ParseResult(
-        decision: ParseDecision.autoSave,
-        items: [
-          ParsedItem(
-            amount: amount,
-            type: type,
-            category: category,
-            subCategory: subCategory,
-            purpose: purpose,
-            description: description,
-            direction: direction,
-            contactId: contactId,
-            personName: personName,
-            personRelationship: personRelationship,
-            date: dateIso,
-            walletId: walletId,
-            source: 'manual',
-          ),
-        ],
+      parse: _stampRequestIds(
+        id,
+        ParseResult(
+          decision: ParseDecision.autoSave,
+          items: [
+            ParsedItem(
+              amount: amount,
+              type: type,
+              category: category,
+              subCategory: subCategory,
+              purpose: purpose,
+              description: description,
+              direction: direction,
+              contactId: contactId,
+              personName: personName,
+              personRelationship: personRelationship,
+              date: dateIso,
+              walletId: walletId,
+              source: 'manual',
+            ),
+          ],
+        ),
       ),
     );
     return _submitParsed(item);
@@ -383,24 +398,180 @@ class Outbox extends AsyncNotifier<OutboxView> {
   }
 
   /// Saves a sentence the person reviewed and agreed to, with their corrections. Returns the ids to undo it with.
-  /// The corrected reading is kept first, so a save retried after a lost answer sends what they approved, under the
-  /// same request id.
+  /// Every item keeps its own stable `clientRequestId`. When a previous save ended without an answer, the server is
+  /// checked first so removed items are deleted, edited items are updated, and nothing is saved twice.
   Future<List<int>> confirm(OutboxItem item) async {
-    await _replace(item);
-    final parse = item.parse;
-    final items = [...?parse?.items.where((entry) => entry.isSavable)];
-    final ids = await ref
-        .read(ledgerApiProvider)
-        .save(
-          items,
-          rawText: item.text,
-          classificationLogId: parse?.classificationLogId,
-          requestId: item.id,
-          defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
-        );
-    await _remove(item.id);
-    _refreshLedger();
-    return ids;
+    final api = ref.read(ledgerApiProvider);
+    final stored = (await _local.snapshot()).outbox
+        .where((entry) => entry.id == item.id)
+        .firstOrNull;
+    final stampedParse = item.parse == null
+        ? null
+        : _stampRequestIds(item.id, item.parse!);
+    final chosen = [
+      ...?stampedParse?.items.where((entry) => entry.isSavable),
+    ];
+    final chosenKeys = [
+      for (final (index, entry) in chosen.indexed)
+        entry.clientRequestId ??
+            (chosen.length == 1 ? item.id : '${item.id}:$index'),
+    ];
+    final priorAttempted = <String>{
+      ...?stored?.attemptedRequestIds,
+      ...item.attemptedRequestIds,
+    };
+    final allAttempted = <String>{...priorAttempted, ...chosenKeys}.toList();
+    final pending = item.copyWith(
+      state: OutboxState.sending,
+      parse: stampedParse,
+      attemptedRequestIds: allAttempted,
+    );
+    await _replace(pending);
+
+    try {
+      if (priorAttempted.isNotEmpty) {
+        final existing = await api.byClientRequestIds(priorAttempted);
+        if (existing.isNotEmpty) {
+          final existingByKey = <String, LedgerEntry>{
+            for (final row in existing)
+              if (row.clientRequestId != null) row.clientRequestId!: row,
+          };
+          final chosenKeySet = chosenKeys.toSet();
+          for (final row in existing) {
+            final key = row.clientRequestId;
+            if (key != null && !chosenKeySet.contains(key)) {
+              await api.delete(row.id);
+            }
+          }
+          final finalIds = <int>[];
+          final toCreate = <ParsedItem>[];
+          for (final (index, entry) in chosen.indexed) {
+            final key = chosenKeys[index];
+            final saved = existingByKey[key];
+            if (saved != null) {
+              if (_itemDiffersFromSaved(entry, saved)) {
+                await api.update(
+                  id: saved.id,
+                  amount: entry.amount,
+                  type: entry.type,
+                  refund: entry.type == 'expense' &&
+                          entry.directionToSave == 'incoming'
+                      ? true
+                      : null,
+                  direction: entry.directionToSave,
+                  category: entry.category,
+                  subCategory: entry.subCategory,
+                  purpose: entry.purpose,
+                  description: entry.description,
+                  date: entry.date,
+                  walletId: entry.walletId ?? unchangedField,
+                  contactId: entry.contactId ?? unchangedField,
+                );
+              }
+              finalIds.add(saved.id);
+            } else {
+              toCreate.add(entry.withClientRequestId(key));
+            }
+          }
+          if (toCreate.isNotEmpty) {
+            final createdIds = await api.save(
+              toCreate,
+              rawText: item.text,
+              classificationLogId: stampedParse?.classificationLogId,
+              requestId: item.id,
+              defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
+            );
+            finalIds.addAll(createdIds);
+          }
+          await _remove(item.id);
+          _refreshLedger();
+          return finalIds;
+        }
+      }
+
+      final ids = await api.save(
+        chosen,
+        rawText: item.text,
+        classificationLogId: stampedParse?.classificationLogId,
+        requestId: item.id,
+        defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
+      );
+      await _remove(item.id);
+      _refreshLedger();
+      return ids;
+    } on Object {
+      // Never leave an item stuck in `sending`; keep it ready for review with its attempted keys preserved.
+      await _replace(pending.copyWith(state: OutboxState.needsYou));
+      rethrow;
+    }
+  }
+
+  /// Checks with the server whether an item whose save reply was lost is already in the ledger.
+  /// Returns an empty list when nothing was saved (safe to edit or remove), the saved rows (removing the item from
+  /// the outbox) when the server already holds them, or null when the server could not be reached.
+  Future<List<LedgerEntry>?> resolveUncertainSave(OutboxItem item) async {
+    final stored = (await _local.snapshot()).outbox
+        .where((entry) => entry.id == item.id)
+        .firstOrNull;
+    final current = stored ?? item;
+    if (!current.hasUncertainSave) return const [];
+    try {
+      final found = await ref
+          .read(ledgerApiProvider)
+          .byClientRequestIds(current.requestIds);
+      if (found.isNotEmpty) {
+        await _remove(current.id);
+        _refreshLedger();
+        return found;
+      }
+      await _replace(current.copyWith(attemptedRequestIds: const []));
+      return const [];
+    } on Object {
+      return null;
+    }
+  }
+
+  static ParseResult _stampRequestIds(String baseId, ParseResult parse) {
+    final items = parse.items;
+    if (items.isEmpty || items.every((entry) => entry.clientRequestId != null)) {
+      return parse;
+    }
+    return parse.withItems([
+      for (final (index, entry) in items.indexed)
+        entry.withClientRequestId(
+          items.length == 1 ? baseId : '$baseId:$index',
+        ),
+    ]);
+  }
+
+  static bool _itemDiffersFromSaved(ParsedItem entry, LedgerEntry saved) {
+    if ((entry.amount.abs() * 100).round() !=
+        (saved.amount.abs() * 100).round()) {
+      return true;
+    }
+    if (entry.purpose != null && saved.purpose != null) {
+      if (entry.purpose != saved.purpose) return true;
+    } else {
+      if (entry.category != saved.category) return true;
+      if (entry.subCategory != null &&
+          (entry.subCategory ?? 'عام') != (saved.subCategory ?? 'عام')) {
+        return true;
+      }
+    }
+    if (entry.date != null) {
+      final wantedDay = entry.date!.split('T').first;
+      final savedDay =
+          '${saved.date.year.toString().padLeft(4, '0')}-${saved.date.month.toString().padLeft(2, '0')}-${saved.date.day.toString().padLeft(2, '0')}';
+      if (wantedDay != savedDay) return true;
+    }
+    if (entry.walletId != null && entry.walletId != saved.walletId) return true;
+    if (entry.contactId != null && entry.contactId != saved.contactId) {
+      return true;
+    }
+    if ((entry.description ?? '').trim() != (saved.description ?? '').trim()) {
+      return true;
+    }
+    return false;
   }
 
   /// Sends the person's answer to the server's question about [item]. The sentence leaves the outbox once
@@ -474,13 +645,14 @@ class Outbox extends AsyncNotifier<OutboxView> {
     var pending = item;
     try {
       final isBiz = ref.read(isBusinessModeActiveProvider);
-      final parse =
+      final rawParse =
           item.parse ??
           await api.parse(
             item.text,
             businessMode: isBiz ? true : null,
             requestId: item.id,
           );
+      final parse = _stampRequestIds(item.id, rawParse);
       if (item.parse == null) _online();
       if (parse.partialReady) {
         // Persist the server's plan before the write. A lost reply retries the
@@ -513,11 +685,19 @@ class Outbox extends AsyncNotifier<OutboxView> {
             await _remove(item.id);
             return const SubmitEmpty();
           }
-          // Once the reading succeeds, repeat the same write if its response is lost.
-          if (item.parse == null) {
-            pending = item.copyWith(state: OutboxState.sending, parse: parse);
-            await _replace(pending);
-          }
+          // Persist the reading and attempted request ids before saving, so a lost reply can be reconciled or retried.
+          final attemptedKeys = <String>{
+            ...item.attemptedRequestIds,
+            for (final (index, entry) in items.indexed)
+              entry.clientRequestId ??
+                  (items.length == 1 ? item.id : '${item.id}:$index'),
+          }.toList();
+          pending = item.copyWith(
+            state: OutboxState.sending,
+            parse: parse,
+            attemptedRequestIds: attemptedKeys,
+          );
+          await _replace(pending);
           final ids = await api.save(
             items,
             rawText: item.text,
@@ -528,7 +708,9 @@ class Outbox extends AsyncNotifier<OutboxView> {
           _online();
           await _remove(item.id);
           _refreshLedger();
-          return SubmitSaved(items, ids, automatic: true);
+          final isConfirmedReceipt =
+              item.isVoice && items.every((entry) => entry.source == 'image');
+          return SubmitSaved(items, ids, automatic: !isConfirmedReceipt);
         case ParseDecision.review:
           if (!parse.items.any((entry) => entry.isSavable)) {
             await _remove(item.id);

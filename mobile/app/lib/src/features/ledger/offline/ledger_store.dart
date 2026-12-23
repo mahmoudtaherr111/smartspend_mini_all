@@ -30,6 +30,7 @@ final class OutboxItem {
     this.message,
     this.parse,
     this.isVoice = false,
+    this.attemptedRequestIds = const [],
   });
 
   factory OutboxItem.fromJson(Map<String, Object?> json) => OutboxItem(
@@ -48,6 +49,10 @@ final class OutboxItem {
       _ => null,
     },
     isVoice: json['isVoice'] == true,
+    attemptedRequestIds: [
+      for (final key in json['attemptedRequestIds'] as List<Object?>? ?? const [])
+        if (key is String && key.isNotEmpty) key,
+    ],
   );
 
   /// The request id its save carries, so a save retried after a lost answer is not saved twice.
@@ -66,10 +71,33 @@ final class OutboxItem {
   /// not store the audio, the transcript or the photo.
   final bool isVoice;
 
+  /// Every `clientRequestId` already sent in a save attempt whose reply did not arrive cleanly.
+  final List<String> attemptedRequestIds;
+
+  /// True when a save was attempted without a confirmed server answer, so the server must be checked before editing,
+  /// removing, or re-sending as new.
+  bool get hasUncertainSave => attemptedRequestIds.isNotEmpty;
+
+  /// Every `clientRequestId` associated with this outbox item (both attempted and current items).
+  List<String> get requestIds {
+    final keys = <String>{...attemptedRequestIds};
+    final items = parse?.items;
+    if (items != null) {
+      for (final (index, entry) in items.indexed) {
+        keys.add(
+          entry.clientRequestId ?? (items.length == 1 ? id : '$id:$index'),
+        );
+      }
+    }
+    if (keys.isEmpty) keys.add(id);
+    return keys.toList();
+  }
+
   OutboxItem copyWith({
     OutboxState? state,
     String? message,
     ParseResult? parse,
+    List<String>? attemptedRequestIds,
   }) => OutboxItem(
     id: id,
     text: text,
@@ -78,6 +106,7 @@ final class OutboxItem {
     message: message,
     parse: parse ?? this.parse,
     isVoice: isVoice,
+    attemptedRequestIds: attemptedRequestIds ?? this.attemptedRequestIds,
   );
 
   Map<String, Object?> toJson() => {
@@ -88,6 +117,8 @@ final class OutboxItem {
     'message': message,
     'parse': parse?.toJson(),
     if (isVoice) 'isVoice': true,
+    if (attemptedRequestIds.isNotEmpty)
+      'attemptedRequestIds': attemptedRequestIds,
   };
 }
 
