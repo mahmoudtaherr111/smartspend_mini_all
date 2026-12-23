@@ -197,6 +197,7 @@ export const ENGLISH: Record<string, string> = {
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
   "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
   "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.": "We notified the phone signed in to this account. Wait a moment and try again.",
+  "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   // api/local-auth-utils.ts
   "رقم التليفون لازم يكون 11 رقم ويبدأ بـ 01": "The phone number must be 11 digits and start with 01",
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",

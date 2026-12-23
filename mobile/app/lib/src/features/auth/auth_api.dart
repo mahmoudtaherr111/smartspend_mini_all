@@ -152,10 +152,15 @@ final class AuthApi {
   Future<PhoneChallenge> startPhoneChallenge({
     required String phone,
     String? turnstileToken,
+    String? purpose,
   }) async {
     final data = await _client.mutate(
       Procedures.localAuth.generateVerificationCode,
-      input: {'phone': phone, 'turnstileToken': ?turnstileToken},
+      input: {
+        'phone': phone,
+        'turnstileToken': ?turnstileToken,
+        'purpose': ?purpose,
+      },
     );
     if (data case {
       'ticket': final String ticket,
@@ -196,6 +201,20 @@ final class AuthApi {
       },
     );
     return _signedIn(data, AccountKind.phone);
+  }
+
+  /// Changes the password of a signed-in phone account after verifying [currentPassword].
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _client.mutate(
+      Procedures.localAuth.changePassword,
+      input: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
   }
 
   /// Exchanges the phone's Google sign-in for a session (`auth.signInWithGoogle`). [nonce] is the value made for

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   activeSessions: [] as Array<{ id: number }>,
   pushDevices: [] as Array<{ id: number }>,
   createSession: vi.fn(),
+  comparePassword: vi.fn(),
+  revokeOtherSessions: vi.fn(),
   readPhoneChallenge: vi.fn(),
   consumePhoneChallenge: vi.fn(),
   startPhoneChallenge: vi.fn(),
@@ -85,7 +87,7 @@ vi.mock("./lib/whatsapp/outbox", () => ({ sendMessageNow: mocks.sendMessageNow }
 
 vi.mock("./local-auth-utils", () => ({
   hashPassword: vi.fn(async () => "hashed"),
-  comparePassword: vi.fn(),
+  comparePassword: mocks.comparePassword,
   needsPasswordRehash: vi.fn(() => false),
   generateToken: vi.fn(async () => "signed-test-token"),
   createSession: mocks.createSession,
@@ -113,6 +115,7 @@ vi.mock("./lib/access-control", () => ({
   invalidatePrincipal: vi.fn(async () => undefined),
   setRole: vi.fn(async () => undefined),
   revokeAllSessions: vi.fn(async () => 0),
+  revokeOtherSessions: mocks.revokeOtherSessions,
 }));
 vi.mock("./services/turnstile-service", () => ({ guardOtpGeneration: vi.fn(async () => ({ verified: true })) }));
 vi.mock("./services/user-purge-service", () => ({ purgeUserData: vi.fn() }));
@@ -330,6 +333,53 @@ describe("asking for a code", () => {
     await expect(caller().generateVerificationCode({ phone: "01212345678" })).rejects.toMatchObject({
       code: "SERVICE_UNAVAILABLE",
     });
+  });
+
+  it("sends a password reset code even when sign-up verification is switched off", async () => {
+    mocks.settings = { whatsapp_otp_enabled: "false" };
+    mocks.startPhoneChallenge.mockResolvedValue(started);
+    await expect(
+      caller().generateVerificationCode({ phone: "01512345678", purpose: "reset" } as never),
+    ).resolves.toMatchObject({ success: true, ticket: "7.ticket" });
+    await expect(
+      caller().generateVerificationCode({ phone: "01512345678", purpose: "register" } as never),
+    ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+});
+
+describe("changing password while signed in", () => {
+  const authedCaller = () =>
+    localAuthRouter.createCaller({
+      ...context(),
+      req: new Request("http://localhost/api/trpc/localAuth.changePassword", {
+        method: "POST",
+        headers: { authorization: "Bearer current-session-token" },
+      }),
+      user: { id: 5, type: "local", name: "Mona", role: "user", plan: "free" },
+    } as unknown as Context);
+
+  it("verifies the current password, updates the hash, signs out other devices and notifies the account", async () => {
+    mocks.findLocalUser.mockResolvedValue({
+      id: 5,
+      name: "Mona",
+      phone: "01012345678",
+      password: "old-hashed-password",
+    });
+    mocks.comparePassword.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    const change = (authedCaller() as unknown as Record<string, (input: unknown) => Promise<unknown>>).changePassword;
+    expect(typeof change).toBe("function");
+
+    await expect(
+      change({ currentPassword: "wrong-password", newPassword: "brand-new-password" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    await expect(
+      change({ currentPassword: "old-password", newPassword: "brand-new-password" }),
+    ).resolves.toMatchObject({ success: true });
+    expect(mocks.updatedRows.some((u) => (u.values as Record<string, unknown>).password === "hashed")).toBe(true);
+    expect(mocks.revokeOtherSessions).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPushToUser).toHaveBeenCalledTimes(1);
   });
 });
 

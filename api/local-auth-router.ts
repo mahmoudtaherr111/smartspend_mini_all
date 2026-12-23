@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   router,
   publicProcedure,
+  authedProcedure,
   strictPublicProcedure,
   adminProcedure,
 } from "./middleware";
@@ -75,7 +76,8 @@ import {
   releaseLoginAttempt,
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
-import { invalidatePrincipal, setRole, revokeAllSessions } from "./lib/access-control";
+import { invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
+import { hashSessionToken } from "./lib/session-validation";
 
 // A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
 // verification path as incorrect passwords without deriving a hash during each request.
@@ -88,6 +90,7 @@ const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عب
 // process's memory, so every replica handed out its own five codes per address.
 const codeRequestsPerIp = createRateLimiter(5, 10 * 60 * 1000);
 const codeRequestsPerPhone = createRateLimiter(1, 60 * 1000);
+const changePasswordChecks = createRateLimiter(5, 15 * 60 * 1000);
 
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
 async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChallenge | null> {
@@ -280,6 +283,7 @@ export const localAuthRouter = router({
       z.object({
         phone: z.string(),
         turnstileToken: z.string().optional(),
+        purpose: z.enum(["register", "reset", "login"]).optional().default("register"),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -287,7 +291,8 @@ export const localAuthRouter = router({
       await guardOtpGeneration(input.turnstileToken, clientIp);
 
       const settings = await getSystemSettings();
-      if (settings["whatsapp_otp_enabled"] !== "true") {
+      // Sign-up verification follows `whatsapp_otp_enabled`; password reset and login codes only require WhatsApp to be configured.
+      if (input.purpose === "register" && settings["whatsapp_otp_enabled"] !== "true") {
         throw new TRPCError({
           code: "SERVICE_UNAVAILABLE",
           message: "توثيق واتساب متوقف مؤقتاً. استخدم التسجيل العادي حالياً.",
@@ -304,7 +309,7 @@ export const localAuthRouter = router({
 
       const cleanPhone = cleanPhoneNumber(input.phone);
 
-      // Fail closed: with verification on and WhatsApp not set up, no code can reach anyone.
+      // Fail closed: with WhatsApp not set up, no code can reach anyone.
       const whatsapp = whatsAppConfig();
       if (!whatsapp) {
         throw new TRPCError({
@@ -333,6 +338,25 @@ export const localAuthRouter = router({
           message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
         });
       }
+
+      // On password reset, alert any signed-in device immediately so the notice clock starts while the user reads the code.
+      if (input.purpose === "reset") {
+        const existing = await db.query.localUsers.findFirst({
+          where: eq(localUsers.phone, cleanPhone),
+        });
+        if (existing && ((await hasSignedInDevice(existing.id)) || isDormantAccount(existing))) {
+          const noticeKey = `pwd-reset-notice:local:${existing.id}`;
+          if (!(await stateGet(noticeKey))) {
+            await stateSet(noticeKey, 3600, String(Date.now()));
+            await notifyAccountSecurityAlert(
+              existing.id,
+              "طلب تغيير باسورد الحساب",
+              "في طلب لتغيير باسورد حسابك بكود واتساب. لو مش إنت، غيّر الباسورد وراجع أجهزتك دلوقتي.",
+            );
+          }
+        }
+      }
+
       return {
         success: true,
         ticket: challenge.ticket,
@@ -644,6 +668,73 @@ export const localAuthRouter = router({
           plan: user.plan,
         },
       };
+    }),
+
+  /** Changes the password of a signed-in phone account after verifying the current password, and signs out other devices. */
+  changePassword: authedProcedure
+    .input(
+      z.object({
+        currentPassword: z.string().min(1).max(1_024),
+        newPassword: z.string().min(6, "الباسورد لازم يكون 6 أحرف على الأقل").max(1_024),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.type !== "local") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "تغيير الباسورد متاح لحسابات رقم التليفون بس.",
+        });
+      }
+
+      const user = await db.query.localUsers.findFirst({
+        where: eq(localUsers.id, ctx.user.id),
+      });
+      if (!user) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الحساب غير موجود" });
+      }
+
+      const valid = await comparePassword(input.currentPassword, user.password);
+      if (!valid) {
+        await changePasswordChecks.hit(
+          `change-pwd:local:${ctx.user.id}`,
+          "جربت كتير. استنى ربع ساعة وجرّب تاني.",
+        );
+        // BAD_REQUEST rather than UNAUTHORIZED so the app does not treat a mistyped password as an expired session.
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الباسورد مش صح." });
+      }
+
+      const hashedPassword = await hashPassword(input.newPassword);
+      await db
+        .update(localUsers)
+        .set({ password: hashedPassword })
+        .where(eq(localUsers.id, user.id));
+
+      let currentToken: string | undefined;
+      const authHeader = getIncomingHeader(ctx.req, "Authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        currentToken = authHeader.slice(7).trim();
+      } else {
+        const cookieHeader = getIncomingHeader(ctx.req, "cookie");
+        const match = cookieHeader?.match(/(?:^|;\s*)smartspend_token=([^;]*)/);
+        if (match) {
+          const raw = match[1].trim();
+          currentToken = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+        }
+      }
+
+      if (currentToken) {
+        await revokeOtherSessions("local", user.id, hashSessionToken(currentToken).hex);
+      } else {
+        await revokeAllSessions("local", user.id);
+      }
+
+      await notifyAccountSecurityAlert(
+        user.id,
+        "اتغيّر باسورد حسابك",
+        "تم تغيير باسورد حسابك بنجاح. لو مش إنت، غيّره تاني من صفحة الدخول.",
+      );
+
+      return { success: true };
     }),
 
   me: publicProcedure.query(async ({ ctx }) => {
