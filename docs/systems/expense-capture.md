@@ -74,11 +74,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   `api/lib/understanding/reading-context.ts`, Franco digits read by `personNameKey` in `api/lib/names/name-key.ts`).
   A typed name of someone new is the user's own spelling: it saves, and the save adds the person. Showing it first
   never stopped a wrong name (a confirm adds it all the same) and lost the loan when the user moved on unanswered. "Saved" counts a purpose
-  saved twice in the latest 400 rows, each row by its stored purpose (`familiarPairs` in
-  `api/lib/understanding/reading-context.ts`), and only rows without one by their legacy names when those stand for a
-  single purpose: salary's kinds share «مرتب / مرتب أساسي», and by name alone a salary was never familiar, so
-  «قبضت المرتب 12000» was shown on an account that had saved its salary twice. Conflicting evidence
-  requires a fresh statement without any savable draft.
+  saved twice from `user_purpose_counts` (`loadFamiliarPurposeCounts` in `api/lib/understanding/context.ts`, maintained
+  atomically by the ledger writer in `api/services/ledger-writer.ts`, decision 0094), so recording never scans ledger
+  rows. Conflicting evidence requires a fresh statement without any savable draft.
 - `api/lib/understanding/prompt.ts`: the static system prompt built from the taxonomy's guide lines and worked
   examples, and the per-request prompt with today's date, the user's people, commitments, wallets and own words, and
   the sentence fenced and last.
@@ -206,7 +204,7 @@ When a compatible client requests partial booking, automatic saving is enabled a
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
 
-The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
+The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider using a single-row monthly/daily counter in `recording_usage_monthly` (maintained under the owner lock in `api/services/recording/admission.ts`, decision 0094), while legacy unreserved checks scan only today's logs via `cls_log_user_created_idx`. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
 
 The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech requires a fresh statement, even when the amount and most other fields match.
 

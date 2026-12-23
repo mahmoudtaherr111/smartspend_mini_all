@@ -28,7 +28,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and
   النظام («التشغيل», «حالة السيرفر», «سجل الأدمن», «كل الإعدادات»). Every page keeps its address. A moderator sees
   «الدعم» only.
-- «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week, sign-ups, the share of
+- «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
+  `expense_daily_rollups`, decision 0094), sign-ups, the share of
   last week's recorders who came back, today's AI cost against the daily cap, active store subscriptions, open tickets
   and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.

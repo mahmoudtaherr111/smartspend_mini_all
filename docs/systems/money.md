@@ -52,9 +52,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   (source `sms`, saved by the old intake) also count as automated income or spending. A negative net-spending day can be a legitimate refund and does not raise a corruption alert. Negative non-spending totals or transaction counts request reconciliation; the log records ids and the day, never financial totals.
 - **The ledger writer** (`api/services/ledger-writer.ts`, decision 0027) holds these steps for `expense.create`,
   `expense.batchCreate`, `expense.update`, `expense.delete` and the clarification saves. `createLedgerEntry` inserts
-  the row with its signed amount, rollup delta, contact count and (unless the caller says the save does not count)
-  the streak in one transaction, gives back the row already saved under the same `clientRequestId` instead of
-  writing again, then runs the caller's `afterCommit` and clears the caches and checks budgets for new spending.
+  the row with its signed amount, rollup delta, `user_purpose_counts` delta, contact count and (unless the caller says
+  the save does not count) the streak in one transaction, gives back the row already saved under the same
+  `clientRequestId` instead of writing again, then runs the caller's `afterCommit` and clears the caches and checks
+  budgets for new spending.
   Changing the category of a row recorded from a bank message also teaches the user's capture memory where that
   merchant goes ([bank and wallet messages](bank-messages.md)).
   `insertLedgerEntriesInTx` and `bumpStreakInTx` are the same steps inside a caller's own transaction. The caller
@@ -119,13 +120,21 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
     from the user's first item when that is later (`dailyAverageDays` in `api/expense-router.ts`), so a clock change
     does not add a day;
   - the month's items (the columns the charts read, up to `MONTH_ITEMS_BOUND`, 5,000).
-- **Search** (`expense.searchTransactions`): up to 20 of the user's items whose category, subcategory, description or
-  original text contains the query, newest first.
-- **Record tab list** (`expense.list`): the month's latest items, page by page, newest id first; the calendar asks the
-  same procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
+- **Search** (`expense.searchTransactions`): up to 20 standalone items of the user whose category, subcategory,
+  description or original text contains the query, newest first (`date DESC, id DESC`), within a bounded date window
+  (the latest 180 days by default, or an explicit month/date range capped at 366 days) and a per-user sliding-window
+  rate limit (30 searches/minute). The mobile search screen offers a month filter and a button to step back to earlier
+  180-day windows (decision 0094).
+- **Record tab list** (`expense.list`): the user's items ordered by when the money moved (`date DESC, id DESC`), page by
+  page using a two-part cursor `"<iso>|<id>"` over the owner's clustered primary key; the calendar asks the same
+  procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
   (`api/services/ledger-semantics.ts#ledgerDateRange`, shared with the export; an end that names only a day includes
-  that whole day). An answer carries `nextCursor`, where the next page starts, or null after the first entry ever
-  recorded; `total` is counted only when the call asks with `count`.
+  that whole day). Linked bank fees carry `parent_expense_id` pointing to their principal entry so fee grouping filters
+  on `parent_expense_id IS NULL` and joins on `(user_id, user_type, parent_expense_id)` without a subquery. An answer
+  carries `nextCursor`, where the next page starts, or null after the earliest entry; `total` is counted only when the
+  call asks with `count`. `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx`
+  and returns `firstEntryMonth` so the mobile month picker on Stats, Calendar, Transactions and Search reaches any
+  month in three taps (decision 0094).
 - **Deleting in the mobile app.** An entry swiped away or deleted from its page leaves every list at once and can be
   undone for eight seconds (thirty with a screen reader), on whatever screen the person is by then. The deletion is
   in the phone's file from the first moment (`RemovalQueue` in
