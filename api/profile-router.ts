@@ -20,6 +20,7 @@ import {
   pushSubscriptions,
   userContacts,
   scheduledCashflows,
+  whatsappContacts,
 } from "../db/schema";
 import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or, inArray } from "drizzle-orm";
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
@@ -514,7 +515,9 @@ export const profileRouter = router({
       if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.message });
 
       const existing = await db.query.localUsers.findFirst({ where: eq(localUsers.phone, clean) });
-      if (existing && existing.id !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+      if (existing && existing.id !== ctx.user.id && existing.phoneVerifiedAt !== null) {
+        throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+      }
 
       const whatsapp = whatsAppConfig();
       if (!whatsapp) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: WHATSAPP_UNAVAILABLE });
@@ -572,18 +575,52 @@ export const profileRouter = router({
       const challenge = await readPhoneChallenge(input.verificationTicket);
       if (!challenge) throw new TRPCError({ code: "BAD_REQUEST", message: "الكود انتهى. اطلب كود جديد." });
 
-      // The proof is spent in the transaction that moves the number; a number taken meanwhile gives it back.
+      // The proof is spent in the transaction that moves the number; a proved number taken meanwhile gives it back.
+      let reclaimedUserId: number | null = null;
       await db.transaction(async (tx) => {
+        const current = await tx.query.localUsers.findFirst({ where: eq(localUsers.id, ctx.user.id) });
         const taken = await tx.query.localUsers.findFirst({ where: eq(localUsers.phone, challenge.phone) });
-        if (taken && taken.id !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+        if (taken && taken.id !== ctx.user.id) {
+          if (taken.phoneVerifiedAt !== null) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+          reclaimedUserId = taken.id;
+        }
         if (!(await consumePhoneChallenge(challenge, { tx }))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "الكود ده اتستخدم قبل كده. اطلب كود جديد." });
         }
-        await tx.update(localUsers).set({ phone: challenge.phone }).where(eq(localUsers.id, ctx.user.id));
+        if (reclaimedUserId !== null) {
+          await tx.update(localUsers).set({ phone: `u_${reclaimedUserId}` }).where(eq(localUsers.id, reclaimedUserId));
+          await tx
+            .update(whatsappContacts)
+            .set({ bsuid: null, waNumber: null, updatedAt: new Date() })
+            .where(
+              and(
+                eq(whatsappContacts.userId, reclaimedUserId),
+                eq(whatsappContacts.userType, "local"),
+                isNull(whatsappContacts.linkedAt),
+              ),
+            );
+        }
+        await tx
+          .update(localUsers)
+          .set({ phone: challenge.phone, phoneVerifiedAt: new Date() })
+          .where(eq(localUsers.id, ctx.user.id));
+        // Clear any unlinked WhatsApp identity (or one bound to the old number) so the old number's owner is not kept on this account.
+        const oldIntl = current?.phone?.startsWith("0") ? `2${current.phone}` : current?.phone ?? null;
+        await tx
+          .update(whatsappContacts)
+          .set({ bsuid: null, waNumber: null, linkedAt: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(whatsappContacts.userId, ctx.user.id),
+              eq(whatsappContacts.userType, "local"),
+              oldIntl ? or(isNull(whatsappContacts.linkedAt), eq(whatsappContacts.waNumber, oldIntl)) : isNull(whatsappContacts.linkedAt),
+            ),
+          );
       });
 
       // The phone is part of the cached principal, so the cache has to resolve again.
       await invalidatePrincipal("local", ctx.user.id);
+      if (reclaimedUserId !== null) await invalidatePrincipal("local", reclaimedUserId);
       return { success: true, phone: challenge.phone };
     }),
 

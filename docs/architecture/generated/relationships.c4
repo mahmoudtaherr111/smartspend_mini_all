@@ -1460,12 +1460,23 @@ model {
   smartspend.api.trpc.localAuth.register -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.register -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.localAuth.register -[writes]-> smartspend.mysql.local_users
+  smartspend.api.trpc.localAuth.register -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.trpc.localAuth.resetPassword -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.localAuth.resetPassword -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.trpc.localAuth.resetPassword -[reads]-> smartspend.mysql.sessions
   smartspend.api.trpc.localAuth.resetPassword -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.localAuth.resetPassword -[uses]-> smartspend.api.modules.notifications
+  smartspend.api.trpc.localAuth.resetPassword -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.localAuth.resetPassword -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.localAuth.resetPassword -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.updateRole -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.verifyOtp -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.localAuth.verifyOtp -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.trpc.localAuth.verifyOtp -[reads]-> smartspend.mysql.sessions
   smartspend.api.trpc.localAuth.verifyOtp -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.localAuth.verifyOtp -[uses]-> smartspend.api.modules.notifications
+  smartspend.api.trpc.localAuth.verifyOtp -[writes]-> smartspend.mysql.in_app_notifications
+  smartspend.api.trpc.localAuth.verifyOtp -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.pro.cancel -[writes]-> smartspend.mysql.pro_subscriptions
   smartspend.api.trpc.pro.createCheckoutSession -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.pro.createCheckoutSession -[uses]-> smartspend.api.modules.platform
@@ -1498,6 +1509,7 @@ model {
   smartspend.api.trpc.profile.confirmPhoneChange -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.profile.confirmPhoneChange -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.confirmPhoneChange -[writes]-> smartspend.mysql.local_users
+  smartspend.api.trpc.profile.confirmPhoneChange -[writes]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.user_contacts
@@ -1703,6 +1715,7 @@ model {
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.whatsapp.setConsents -[writes]-> smartspend.mysql.whatsapp_contacts
+  smartspend.api.trpc.whatsapp.status -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.whatsapp.status -[reads]-> smartspend.mysql.whatsapp_contacts
   smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.whatsapp.status -[uses]-> smartspend.api.modules.whatsapp

@@ -425,10 +425,10 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `localAuth.login` | mutation | `publicProcedure` | yes | `local_users` | `local_users` | `api/lib/get-client-ip.ts`, `api/lib/login-protection.ts`, `api/local-auth-utils.ts` | `src/pages/Login.tsx` |
 | `localAuth.logout` | mutation | `publicProcedure` | no | — | — | `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | `src/hooks/useAuth.ts` |
 | `localAuth.me` | query | `publicProcedure` | no | `local_users` | — | — | `src/components/profile/ProfileScreen.tsx`, `src/hooks/useAuth.ts` |
-| `localAuth.register` | mutation | `strictPublicProcedure` | yes | `local_users` | `local_users` | `api/lib/settings-cache.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | `src/pages/Login.tsx` |
-| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | yes | `local_users` | `local_users` | `api/lib/access-control.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | — |
+| `localAuth.register` | mutation | `strictPublicProcedure` | yes | `local_users` | `local_users`, `whatsapp_contacts` | `api/lib/access-control.ts`, `api/lib/settings-cache.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | `src/pages/Login.tsx` |
+| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | yes | `local_users`, `push_subscriptions`, `sessions` | `in_app_notifications`, `local_users` | `api/lib/access-control.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts`, `api/local-auth-utils.ts`, `api/notification-engine.ts`, `api/services/phone-challenge.ts` | — |
 | `localAuth.updateRole` | mutation | `adminProcedure` | yes | — | — | `api/lib/access-control.ts` | — |
-| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | yes | `local_users` | — | `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | — |
+| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | yes | `local_users`, `push_subscriptions`, `sessions` | `in_app_notifications`, `local_users` | `api/local-auth-utils.ts`, `api/notification-engine.ts`, `api/services/phone-challenge.ts` | — |
 
 ### `pro` — `api/pro-router.ts`
 
@@ -449,7 +449,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `profile.addContact` | mutation | `authedProcedure` | yes | — | `user_contacts` | `api/lib/ownership-guard.ts`, `api/services/user-profile-service.ts` | `src/components/settings/PeopleSettingsView.tsx` |
-| `profile.confirmPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | `local_users` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — |
+| `profile.confirmPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | `local_users`, `whatsapp_contacts` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — |
 | `profile.deleteContact` | mutation | `authedProcedure` | yes | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/debt-ledger.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/access-control.ts`, `api/lib/redis-client.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts`, `contracts/account-deletion.ts` | `src/components/profile/ProfileScreen.tsx` |
 | `profile.dismissOnboarding` | mutation | `authedProcedure` | no | — | `user_profiles` | — | `src/components/OnboardingCard.tsx` |
@@ -561,7 +561,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `whatsapp.linkCode` | mutation | `authedProcedure` | no | — | — | `api/lib/settings-cache.ts`, `api/lib/whatsapp/client.ts`, `api/services/agent/channels/whatsapp.ts` | — |
 | `whatsapp.setConsents` | mutation | `authedProcedure` | yes | — | `whatsapp_contacts` | — | — |
-| `whatsapp.status` | query | `authedProcedure` | no | `whatsapp_contacts` | — | `api/lib/settings-cache.ts`, `api/lib/whatsapp/client.ts` | — |
+| `whatsapp.status` | query | `authedProcedure` | no | `local_users`, `whatsapp_contacts` | — | `api/lib/settings-cache.ts`, `api/lib/whatsapp/client.ts` | — |
 | `whatsapp.unlink` | mutation | `authedProcedure` | no | — | — | `api/services/agent/channels/whatsapp.ts` | — |
 
 ## Procedures with no caller in src/

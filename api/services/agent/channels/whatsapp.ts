@@ -62,8 +62,20 @@ type Owner = { userId: number; userType: "oauth" | "local" };
 /** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
 const DRAIN_LOCK_SECONDS = 30;
 const LINK_CODE = /(?:^|\s|:)([A-HJ-NP-Z2-9]{6})(?:\s|$)/;
+const EXPLICIT_LINK_CODE = /^(?:اربط\s+حسابي\s*:?\s*([A-HJ-NP-Z2-9]{6})|link\s*:?\s*([A-HJ-NP-Z2-9]{6})|([A-HJ-NP-Z2-9]{6}))$/i;
 const LINK_TTL_SECONDS = 600;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
+
+/** Reads a 6-character link code from message text; when an owner is already known, requires explicit link phrasing. */
+export function extractLinkCode(text: string | null | undefined, explicitOnly: boolean): string | null {
+  if (!text) return null;
+  const trimmed = text.trim();
+  if (explicitOnly) {
+    const match = EXPLICIT_LINK_CODE.exec(trimmed);
+    return (match?.[1] ?? match?.[2] ?? match?.[3])?.toUpperCase() ?? null;
+  }
+  return trimmed.toUpperCase().match(LINK_CODE)?.[1] ?? null;
+}
 
 function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: string | null }): string {
   return owner ? `u:${owner.userType}:${owner.userId}` : `s:${row.bsuid ?? row.sender ?? "unknown"}`;
@@ -85,7 +97,9 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
     if (event.kind !== "inbound") continue;
     if (event.messageType === "text" && isOptOut(event.text)) continue;
     try {
-      const owner = (await ownerOfSender(event)) as Owner | null;
+      // Explicit link commands are resolved before any existing account match so a link code never lands in another account.
+      const isExplicitLink = event.messageType === "text" && Boolean(extractLinkCode(event.text, true));
+      const owner = isExplicitLink ? null : ((await ownerOfSender(event)) as Owner | null);
       await db
         .insert(whatsappInbound)
         .values({
@@ -640,12 +654,12 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const first = rows[0];
   let owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
 
-  // A link code, sent from WhatsApp, links it to the account that showed it.
-  if (!owner) {
+  // Read link codes before acting as any existing owner so linking to a new account always takes precedence.
+  {
     const senderId = last.bsuid ?? last.sender ?? "unknown";
     let triedCode = false;
     for (const row of rows) {
-      const code = row.kind === "text" ? row.body?.toUpperCase().match(LINK_CODE)?.[1] : undefined;
+      const code = row.kind === "text" ? extractLinkCode(row.body, Boolean(owner)) : null;
       if (!code) continue;
       triedCode = true;
       const attempt = await executeSlidingWindowRateLimit(`wa:link-try:${senderId}`, LINK_ATTEMPT_LIMIT, LINK_ATTEMPT_WINDOW_MS);
@@ -655,23 +669,30 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
         }
         return { outcome: "ignored", owner: null, sends };
       }
-      owner = await linkWith(code, row);
-      if (owner) {
-        const language = await savedAppLanguage(owner.userId, owner.userType);
-        const opening = await loadStarterContext(owner);
+      const linkedOwner = await linkWith(code, row);
+      if (linkedOwner) {
+        const language = await savedAppLanguage(linkedOwner.userId, linkedOwner.userType);
+        const opening = await loadStarterContext(linkedOwner);
         const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
         tell(row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
-        return { outcome: "done", owner, sends };
+        return { outcome: "done", owner: linkedOwner, sends };
       }
     }
-    const to = last.sender ?? last.bsuid;
-    if (triedCode && to) {
-      tell(to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+    if (triedCode) {
+      const to = last.sender ?? last.bsuid;
+      if (to) {
+        tell(to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+      }
       return { outcome: "ignored", owner: null, sends };
     }
+  }
+
+  if (!owner) {
+    const to = last.sender ?? last.bsuid;
     // Someone with no account here: one pointer to the app now and then, nothing else.
     const days = Math.max(1, Number.parseInt(settings.whatsapp_unlinked_reply_days || "7", 10) || 7);
-    if (to && (await stateClaim(`wa:unlinked:${to}`, days * 86_400))) {
+    const unlinkedKey = last.bsuid ?? to;
+    if (to && unlinkedKey && (await stateClaim(`wa:unlinked:${unlinkedKey}`, days * 86_400))) {
       tell(
         to,
         "أهلاً بيك! ده رقم SmartSpend. عشان نقدر نساعدك هنا، نزّل تطبيق SmartSpend واعمل حسابك، وبعدين من «المزيد» اربط الواتساب.",

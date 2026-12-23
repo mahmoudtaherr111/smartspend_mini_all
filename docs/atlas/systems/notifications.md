@@ -94,6 +94,7 @@ flowchart LR
   router_whatsapp --> mod_whatsapp
   router_whatsapp --> sys_ai_center
   router_whatsapp --> sys_platform
+  router_whatsapp -.-> tbl_local_users
   router_whatsapp ==> tbl_whatsapp_contacts
   screens_accounts --> router_profile
   screens_money --> router_profile
@@ -131,7 +132,7 @@ flowchart LR
 | `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `Home`, `More`, `Settings` |
 | `whatsapp.linkCode` | mutation | `authedProcedure` | — | — | — |
 | `whatsapp.setConsents` | mutation | `authedProcedure` | — | `whatsapp_contacts` | — |
-| `whatsapp.status` | query | `authedProcedure` | `whatsapp_contacts` | — | — |
+| `whatsapp.status` | query | `authedProcedure` | `local_users`, `whatsapp_contacts` | — | — |
 | `whatsapp.unlink` | mutation | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -154,7 +155,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `expense_daily_rollups` | C | — | `notifications` |
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
-| `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp` |
+| `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |
 | `notification_templates` | A | `notifications` | `notifications` |
 | `push_subscriptions` | A | `notifications`, `profile.savePushSubscription` | `notifications`, `profile.savePushSubscription` |

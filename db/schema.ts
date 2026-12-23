@@ -70,6 +70,8 @@ export const localUsers = mysqlTable(
     id: int("id").primaryKey().autoincrement(),
     name: varchar("name", { length: 255 }).notNull(),
     phone: varchar("phone", { length: 20 }).notNull().unique(),
+    /** When the person proved ownership of `phone` via WhatsApp OTP; null until proved. */
+    phoneVerifiedAt: datetime("phone_verified_at"),
     password: varchar("password", { length: 255 }).notNull(),
     email: varchar("email", { length: 255 }),
     avatar: varchar("avatar", { length: 500 }), // Added for profile pictures

@@ -241,7 +241,11 @@ flowchart LR
   router_localAuth --> sys_notifications
   router_localAuth --> sys_platform
   router_localAuth -.-> tbl_expenses
+  router_localAuth -.-> tbl_push_subscriptions
+  router_localAuth -.-> tbl_sessions
+  router_localAuth ==> tbl_in_app_notifications
   router_localAuth ==> tbl_local_users
+  router_localAuth ==> tbl_whatsapp_contacts
   router_profile --> mod_accounts
   router_profile --> mod_auth
   router_profile --> sys_ai_center
@@ -251,6 +255,7 @@ flowchart LR
   router_profile ==> tbl_local_users
   router_profile ==> tbl_user_profiles
   router_profile ==> tbl_users
+  router_profile ==> tbl_whatsapp_contacts
   router_session --> mod_auth
   router_session --> mod_security
   router_session -.-> tbl_sessions
@@ -303,11 +308,11 @@ flowchart LR
 | `localAuth.login` | mutation | `publicProcedure` | `local_users` | `local_users` | `Login` |
 | `localAuth.logout` | mutation | `publicProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `localAuth.me` | query | `publicProcedure` | `local_users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
-| `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `Login` |
-| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
+| `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | `Login` |
+| `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users`, `push_subscriptions`, `sessions` | `in_app_notifications`, `local_users` | — |
 | `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
-| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | — | — |
-| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
+| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users`, `push_subscriptions`, `sessions` | `in_app_notifications`, `local_users` | — |
+| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | — |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `More`, `Settings` |
 | `profile.getMyProfile` | query | `authedProcedure` | `user_profiles` | — | — |
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | — |
@@ -382,21 +387,21 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `accounts` | — |
 | `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
 | `financial_goals` | C | `accounts` | `security` |
-| `in_app_notifications` | D | `accounts` | — |
+| `in_app_notifications` | D | `accounts`, `localAuth.resetPassword`, `localAuth.verifyOtp` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
 | `pending_clarifications` | D | `accounts` | — |
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |
-| `push_subscriptions` | A | `accounts` | — |
+| `push_subscriptions` | A | `accounts` | `localAuth.resetPassword`, `localAuth.verifyOtp` |
 | `recording_requests` | D | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
-| `sessions` | D | `accounts`, `auth` | `auth`, `session.listAll`, `session.listMine`, `session.stats` |
+| `sessions` | D | `accounts`, `auth` | `auth`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `session.listAll`, `session.listMine`, `session.stats` |
 | `store_purchases` | A | `accounts` | — |
 | `support_assignments` | A | `accounts` | — |
 | `support_tickets` | A | `accounts` | `accounts` |
@@ -415,7 +420,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_line_waiters` | D | `accounts` | — |
 | `voice_usage` | E | `accounts` | — |
 | `voice_user_overrides` | A | `accounts` | — |
-| `whatsapp_contacts` | A | `accounts` | — |
+| `whatsapp_contacts` | A | `accounts`, `localAuth.register`, `profile.confirmPhoneChange` | — |
 | `whatsapp_inbound` | E | `accounts` | — |
 | `whatsapp_messages` | E | `accounts` | — |
 | `whatsapp_otp_codes` | D | `auth` | `auth` |

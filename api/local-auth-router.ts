@@ -29,8 +29,12 @@ import {
   userBusinesses,
   userContacts,
   adClicks,
+  sessions,
+  pushSubscriptions,
+  inAppNotifications,
+  whatsappContacts,
 } from "../db/schema";
-import { eq, count, sum, sql, like, desc, and } from "drizzle-orm";
+import { eq, count, sum, sql, like, desc, and, gt, isNull } from "drizzle-orm";
 import {
   hashPassword,
   comparePassword,
@@ -59,6 +63,8 @@ import { guardOtpGeneration } from "./services/turnstile-service";
 import { createRateLimiter } from "./lib/rate-limit";
 
 import { getSystemSettings } from "./lib/settings-cache";
+import { stateDel, stateGet, stateSet } from "./lib/redis-client";
+import { sendPushToUser } from "./notification-engine";
 import { purgeUserData } from "./services/user-purge-service";
 import {
   beginLoginAttempt,
@@ -95,6 +101,52 @@ const RESEND_AFTER_SECONDS = 60;
 /** Meta's code for a number that has no WhatsApp account. */
 const NOT_ON_WHATSAPP = 131026;
 
+/** Dormant threshold after which a code-only sign-in or reset asks for extra confirmation. */
+const DORMANT_ACCOUNT_MS = 90 * 24 * 60 * 60 * 1000;
+
+async function hasSignedInDevice(userId: number, now = new Date()): Promise<boolean> {
+  const [activeSession] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), eq(sessions.userType, "local"), gt(sessions.expiresAt, now)))
+    .limit(1);
+  if (activeSession) return true;
+  const [pushDevice] = await db
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.userType, "local")))
+    .limit(1);
+  return Boolean(pushDevice);
+}
+
+function isDormantAccount(
+  user: { lastSignInAt?: Date | null; createdAt?: Date | null },
+  now = new Date(),
+): boolean {
+  const lastActive = user.lastSignInAt ?? user.createdAt;
+  if (!lastActive) return false;
+  return now.getTime() - new Date(lastActive).getTime() > DORMANT_ACCOUNT_MS;
+}
+
+async function notifyAccountSecurityAlert(userId: number, title: string, body: string): Promise<void> {
+  await db
+    .insert(inAppNotifications)
+    .values({
+      userId,
+      userType: "local",
+      title,
+      body,
+      actionUrl: "/settings",
+    })
+    .catch(() => undefined);
+  await sendPushToUser(userId, "local", {
+    title,
+    body,
+    actionUrl: "/settings",
+    type: "general",
+  }).catch(() => undefined);
+}
+
 function loginRequestId(req: Parameters<typeof getIncomingHeader>[0]): string {
   const incoming = getIncomingHeader(req, "x-request-id")?.trim();
   return incoming && /^[a-zA-Z0-9._:-]{1,128}$/.test(incoming)
@@ -125,45 +177,66 @@ export const localAuthRouter = router({
 
       const cleanPhone = cleanPhoneNumber(input.phone);
 
-      // Check if phone already exists in local users
+      // Check if OTP verification is globally enabled
+      const settings = await getSystemSettings();
+      const otpEnabled = settings["whatsapp_otp_enabled"];
+
+      // Read a verified challenge whenever a ticket is provided; when verification is on, it is required.
+      const proof = await verifiedChallenge(input.verificationTicket);
+      if (otpEnabled === "true") {
+        if (!proof || proof.phone !== cleanPhone) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
+        }
+      }
+
+      // Check if phone already exists in local users. Someone who proved this number via WhatsApp may reclaim it
+      // from an unproved account (phoneVerifiedAt is null); a proved account is never taken over.
       const existingUser = await db.query.localUsers.findFirst({
         where: eq(localUsers.phone, cleanPhone),
       });
-      if (existingUser) {
+      const canReclaimUnproved = Boolean(
+        existingUser && !existingUser.phoneVerifiedAt && proof && proof.phone === cleanPhone,
+      );
+      if (existingUser && !canReclaimUnproved) {
         throw new TRPCError({
           code: "CONFLICT",
           message: "رقم التليفون مسجل بالفعل",
         });
       }
 
-      // Check if OTP verification is globally enabled
-      const settings = await getSystemSettings();
-      const otpEnabled = settings["whatsapp_otp_enabled"];
-
-      // With verification on, the account is created only for the screen holding the ticket of a challenge verified
-      // for this very number, not for any request that names a number someone else verified.
-      let proof: PhoneChallenge | null = null;
-      if (otpEnabled === "true") {
-        proof = await verifiedChallenge(input.verificationTicket);
-        if (!proof || proof.phone !== cleanPhone) {
-          throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
-        }
-      }
-
       const hashedPassword = await hashPassword(input.password);
       const referral = generateReferralCode();
+      const verifiedNow = proof && proof.phone === cleanPhone ? new Date() : null;
 
       // The proof is spent in the transaction that creates the account: two tabs with one ticket get one account,
       // and an insert that fails gives the proof back.
       const newUser = await db.transaction(async (tx) => {
-        if (proof && !(await consumePhoneChallenge(proof, { phone: cleanPhone, tx }))) {
+        if (proof && proof.phone === cleanPhone && !(await consumePhoneChallenge(proof, { phone: cleanPhone, tx }))) {
           throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
+        }
+        if (canReclaimUnproved && existingUser) {
+          // Release the unproved number without deleting the row's data, and clear any number-matched WhatsApp identity.
+          await tx
+            .update(localUsers)
+            .set({ phone: `u_${existingUser.id}` })
+            .where(eq(localUsers.id, existingUser.id));
+          await tx
+            .update(whatsappContacts)
+            .set({ bsuid: null, waNumber: null, updatedAt: new Date() })
+            .where(
+              and(
+                eq(whatsappContacts.userId, existingUser.id),
+                eq(whatsappContacts.userType, "local"),
+                isNull(whatsappContacts.linkedAt),
+              ),
+            );
         }
         const [created] = await tx
           .insert(localUsers)
           .values({
             name: input.name,
             phone: cleanPhone,
+            phoneVerifiedAt: verifiedNow,
             email: input.email || null,
             password: hashedPassword,
 
@@ -173,6 +246,10 @@ export const localAuthRouter = router({
           .$returningId();
         return created;
       });
+
+      if (canReclaimUnproved && existingUser) {
+        await invalidatePrincipal("local", existingUser.id);
+      }
 
       const token = await generateToken(newUser.id, "local");
       await createSession(
@@ -382,10 +459,16 @@ export const localAuthRouter = router({
 
   /**
    * Sign-in by WhatsApp: a session for the number whose code was typed back, given to the screen that holds the
-   * challenge's ticket, once.
+   * challenge's ticket, once. When the account already has a signed-in device or has been dormant for months,
+   * the password is also required and the signed-in device is notified.
    */
   verifyOtp: strictPublicProcedure
-    .input(z.object({ verificationTicket: z.string().min(1).max(200) }))
+    .input(
+      z.object({
+        verificationTicket: z.string().min(1).max(200),
+        password: z.string().min(1).max(1_024).optional(),
+      }),
+    )
     .mutation(async ({ input, ctx }) => {
       const challenge = await verifiedChallenge(input.verificationTicket);
       if (!challenge) {
@@ -403,9 +486,37 @@ export const localAuthRouter = router({
         });
       }
 
+      const needsSecondFactor = (await hasSignedInDevice(user.id)) || isDormantAccount(user);
+      if (needsSecondFactor) {
+        if (!input.password) {
+          await notifyAccountSecurityAlert(
+            user.id,
+            "محاولة دخول بكود واتساب",
+            "في محاولة لتسجيل الدخول لحسابك بكود واتساب. لو مش إنت، غيّر الباسورد من الإعدادات.",
+          );
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.",
+          });
+        }
+        const valid = await comparePassword(input.password, user.password);
+        if (!valid) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: INVALID_LOGIN_MESSAGE,
+          });
+        }
+      }
+
       if (!(await consumePhoneChallenge(challenge))) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "التوثيق ده اتستخدم قبل كده" });
       }
+
+      const now = new Date();
+      await db
+        .update(localUsers)
+        .set({ lastSignInAt: now, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
+        .where(eq(localUsers.id, user.id));
 
       const token = await generateToken(user.id, "local");
       await createSession(
@@ -432,6 +543,8 @@ export const localAuthRouter = router({
 
   /**
    * Reset forgotten password with a verified phone challenge ticket (AUTH-04, GAP-22, GAP-23, GAP-27, GAP-29).
+   * When a signed-in device exists or the account has been dormant for months, notifies the device first and enforces
+   * a short wait window before completing the reset.
    */
   resetPassword: strictPublicProcedure
     .input(
@@ -457,7 +570,36 @@ export const localAuthRouter = router({
         });
       }
 
+      const settings = await getSystemSettings();
+      const waitSeconds = Math.max(0, Number.parseInt(settings["password_reset_notify_wait_seconds"] ?? "60", 10) || 0);
+      const noticeKey = `pwd-reset-notice:local:${user.id}`;
+      const needsNotice = (await hasSignedInDevice(user.id)) || isDormantAccount(user);
+      if (needsNotice && waitSeconds > 0) {
+        const noticedAtRaw = await stateGet(noticeKey);
+        const noticedAt = noticedAtRaw ? Number.parseInt(noticedAtRaw, 10) : 0;
+        const nowMs = Date.now();
+        if (!noticedAt) {
+          await stateSet(noticeKey, 3600, String(nowMs));
+          await notifyAccountSecurityAlert(
+            user.id,
+            "طلب تغيير باسورد الحساب",
+            "في طلب لتغيير باسورد حسابك بكود واتساب. لو مش إنت، غيّر الباسورد وراجع أجهزتك دلوقتي.",
+          );
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.",
+          });
+        }
+        if (nowMs - noticedAt < waitSeconds * 1000) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.",
+          });
+        }
+      }
+
       const hashedPassword = await hashPassword(input.newPassword);
+      const now = new Date();
 
       await db.transaction(async (tx) => {
         if (!(await consumePhoneChallenge(challenge, { tx }))) {
@@ -466,9 +608,11 @@ export const localAuthRouter = router({
 
         await tx
           .update(localUsers)
-          .set({ password: hashedPassword })
+          .set({ password: hashedPassword, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
           .where(eq(localUsers.id, user.id));
       });
+
+      await stateDel(noticeKey);
 
       // Revoke all existing sessions for this user on password reset (GAP-27)
       await revokeAllSessions("local", user.id);

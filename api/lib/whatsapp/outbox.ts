@@ -7,7 +7,7 @@
  * webhooks then move a row forward (sent, delivered, read) or end it (failed). Messages people send us only open the
  * 24-hour window in which a free reply is allowed, or withdraw marketing consent; their text is never stored.
  */
-import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { localUsers, whatsappContacts, whatsappMessages } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { createLogger, phoneTail } from "../log";
@@ -322,7 +322,18 @@ function localNumber(international: string): string {
   return international.startsWith("20") && international.length === 12 ? `0${international.slice(2)}` : international;
 }
 
-/** The account a person who wrote to us belongs to: by Meta's user id first, then by a phone account's number. */
+const EXPLICIT_LINK_TEXT = /^(?:اربط\s+حسابي\s*:?\s*[A-HJ-NP-Z2-9]{6}|link\s*:?\s*[A-HJ-NP-Z2-9]{6}|[A-HJ-NP-Z2-9]{6})$/i;
+
+/** Whether a message is explicitly a WhatsApp account link command so its sender identity is not bound to a prior account. */
+export function isExplicitLinkText(text?: string | null): boolean {
+  return Boolean(text && EXPLICIT_LINK_TEXT.test(text.trim()));
+}
+
+/**
+ * The account a person who wrote to us belongs to: by Meta's user id first, then a linked WhatsApp number, then a
+ * phone account whose number was proved. If the matched account already holds a different Meta identity (`bsuid`),
+ * returns null so the sender must link explicitly from the app and cannot take over the account on a recycled SIM.
+ */
 export async function ownerOfSender(event: Pick<Extract<WebhookEvent, { kind: "inbound" }>, "bsuid" | "phone">): Promise<MessageOwner | null> {
   const db = getDb();
   if (event.bsuid) {
@@ -336,17 +347,29 @@ export async function ownerOfSender(event: Pick<Extract<WebhookEvent, { kind: "i
   if (event.phone) {
     // A number linked from the app (decision 0078) wins over a phone account that happens to have it.
     const [linked] = await db
-      .select({ userId: whatsappContacts.userId, userType: whatsappContacts.userType })
+      .select({ userId: whatsappContacts.userId, userType: whatsappContacts.userType, bsuid: whatsappContacts.bsuid })
       .from(whatsappContacts)
       .where(eq(whatsappContacts.waNumber, event.phone))
       .limit(1);
-    if (linked) return { userId: linked.userId, userType: linked.userType as MessageOwner["userType"] };
+    if (linked) {
+      if (event.bsuid && linked.bsuid && linked.bsuid !== event.bsuid) return null;
+      return { userId: linked.userId, userType: linked.userType as MessageOwner["userType"] };
+    }
     const [account] = await db
       .select({ id: localUsers.id })
       .from(localUsers)
-      .where(eq(localUsers.phone, localNumber(event.phone)))
+      .where(and(eq(localUsers.phone, localNumber(event.phone)), isNotNull(localUsers.phoneVerifiedAt)))
       .limit(1);
-    if (account) return { userId: account.id, userType: "local" };
+    if (account) {
+      const [contact] = await db
+        .select({ bsuid: whatsappContacts.bsuid, waNumber: whatsappContacts.waNumber, linkedAt: whatsappContacts.linkedAt })
+        .from(whatsappContacts)
+        .where(and(eq(whatsappContacts.userId, account.id), eq(whatsappContacts.userType, "local")))
+        .limit(1);
+      if (event.bsuid && contact?.bsuid && contact.bsuid !== event.bsuid) return null;
+      if (contact?.linkedAt && contact.waNumber && contact.waNumber !== event.phone) return null;
+      return { userId: account.id, userType: "local" };
+    }
   }
   return null;
 }
@@ -363,8 +386,12 @@ export async function recordInbound(
   config: WhatsAppCloudConfig | null = whatsAppConfig(),
   reply: typeof sendText = sendText,
 ): Promise<{ known: boolean; optedOut: boolean }> {
-  const owner = await ownerOfSender(event);
   const optedOut = isOptOut(event.text);
+  // Explicit link commands are handled by the link flow before any account match so they never bind bsuid to an old owner.
+  if (!optedOut && isExplicitLinkText(event.text)) {
+    return { known: false, optedOut: false };
+  }
+  const owner = await ownerOfSender(event);
   if (owner) {
     const db = getDb();
     const now = new Date();
@@ -389,7 +416,8 @@ export async function recordInbound(
         set: {
           lastInboundAt: event.at,
           updatedAt: now,
-          ...(event.bsuid ? { bsuid: event.bsuid } : {}),
+          // Never overwrite an already recorded Meta identity from a number-based match.
+          ...(event.bsuid ? { bsuid: sql`COALESCE(${whatsappContacts.bsuid}, ${event.bsuid})` } : {}),
           ...(optedOut
             ? {
                 reportsConsent: false,
