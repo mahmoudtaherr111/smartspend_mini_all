@@ -37,7 +37,7 @@ import type { LlmAttempt, LlmRoute } from "../../lib/llm-router";
 import { buildSystemPrompt, buildUserPrompt, MAX_SENTENCE_CHARS, promptFingerprint } from "../../lib/understanding/prompt";
 import { RECORDING_POLICY_VERSION } from "../../lib/understanding/policy";
 import { assembleContext, toPromptContext, type ReadingContext } from "../../lib/understanding/reading-context";
-import { businessDateKey } from "../../lib/app-time";
+import { businessDateKey, resolveRecordedAt } from "../../lib/app-time";
 import { resolveUnderstandingRoutes } from "../../lib/understanding/routes";
 import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
@@ -71,6 +71,8 @@ export interface ReadSentenceInput {
   stt?: { model: string; tokensUsed: number; seconds: number };
   /** When the request began (a recording: before it was transcribed). */
   startedAt?: number;
+  /** When the user wrote or spoke the entry on their phone (used for offline entries within a sane range). */
+  recordedAt?: string;
   /** The plan switch and the daily limit were checked already (voice checks them before paying for speech). */
   gateChecked?: boolean;
   requestKey?: string;
@@ -358,7 +360,11 @@ async function readWithReservation(
       return null;
     })
     : Promise.resolve(null);
-  const contextLoad = businessLoad.then((businessId) => loadContext({ id: user.id, type: user.type }, { businessMode: businessId !== null }));
+  const contextNow = input.recordedAt ? resolveRecordedAt(input.recordedAt, new Date(startedAt)) : undefined;
+  const contextLoad = businessLoad.then((businessId) => loadContext(
+    { id: user.id, type: user.type },
+    { businessMode: businessId !== null, ...(contextNow ? { now: contextNow } : {}) },
+  ));
   settingsLoad.catch(() => undefined);
   contextLoad.catch(() => undefined);
 

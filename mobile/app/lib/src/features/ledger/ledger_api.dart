@@ -26,6 +26,7 @@ class LedgerApi {
     String text, {
     bool? businessMode,
     String? requestId,
+    DateTime? recordedAt,
   }) async {
     final data = await _client.mutate(
       Procedures.ai.parseExpense,
@@ -36,6 +37,7 @@ class LedgerApi {
         'skipRestatementClarification': true,
         'clientRequestId': ?requestId,
         'businessMode': ?businessMode,
+        'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
     return ParseResult.fromJson(_object(data));
@@ -48,6 +50,7 @@ class LedgerApi {
     int durationSeconds = 0,
     bool? businessMode,
     String? requestId,
+    DateTime? recordedAt,
   }) async {
     final data = await _client.mutate(
       Procedures.ai.parseVoiceExpense,
@@ -59,6 +62,7 @@ class LedgerApi {
         'skipRestatementClarification': true,
         'clientRequestId': ?requestId,
         'businessMode': ?businessMode,
+        'recordedAt': ?recordedAt?.toUtc().toIso8601String(),
       },
     );
     return ParseResult.fromJson(_object(data));
@@ -102,8 +106,10 @@ class LedgerApi {
     int? classificationLogId,
     String? requestId,
     String defaultSource = 'ai_parsed',
+    DateTime? recordedAt,
   }) async {
     final baseId = requestId ?? newRequestId();
+    final recordedAtIso = recordedAt?.toUtc().toIso8601String();
     Map<String, Object?> payload(ParsedItem item, String id) => {
       'amount': item.amount,
       'type': item.type,
@@ -113,6 +119,7 @@ class LedgerApi {
       'rawText': rawText,
       'source': item.source ?? defaultSource,
       'date': ?item.date,
+      'recordedAt': ?recordedAtIso,
       'walletId': ?item.walletId,
       'contactId': ?item.contactId,
       'classificationLogId': ?classificationLogId,

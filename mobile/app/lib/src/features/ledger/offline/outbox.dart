@@ -263,6 +263,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
       text: text,
       createdAt: clock.now(),
       state: OutboxState.sending,
+      businessMode: ref.read(isBusinessModeActiveProvider),
     );
     await _change((items) => [...items, item]);
     // Older sentences go first.
@@ -297,6 +298,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
       createdAt: clock.now(),
       state: OutboxState.sending,
       isVoice: true,
+      businessMode: ref.read(isBusinessModeActiveProvider),
       voiceAudio: VoiceAudioMeta(
         mimeType: mimeType,
         durationSeconds: durationSeconds,
@@ -550,6 +552,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
               classificationLogId: stampedParse?.classificationLogId,
               requestId: item.id,
               defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
+              recordedAt: item.createdAt,
             );
             finalIds.addAll(createdIds);
           }
@@ -565,6 +568,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
         classificationLogId: stampedParse?.classificationLogId,
         requestId: item.id,
         defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
+        recordedAt: item.createdAt,
       );
       await _remove(item.id);
       _refreshLedger();
@@ -717,7 +721,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
     await _replace(item.copyWith(state: OutboxState.sending));
     var pending = item;
     try {
-      final isBiz = ref.read(isBusinessModeActiveProvider);
+      final isBiz = item.businessMode ?? ref.read(isBusinessModeActiveProvider);
       final ParseResult rawParse;
       if (item.parse != null) {
         rawParse = item.parse!;
@@ -739,6 +743,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
           durationSeconds: item.voiceAudio!.durationSeconds,
           businessMode: isBiz ? true : null,
           requestId: item.id,
+          recordedAt: item.createdAt,
         );
         // The server answered: delete the audio file immediately so nothing stays on the phone.
         await _voiceStore.delete(item.id);
@@ -748,6 +753,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
           item.text,
           businessMode: isBiz ? true : null,
           requestId: item.id,
+          recordedAt: item.createdAt,
         );
       }
       final parse = _stampRequestIds(item.id, rawParse);
@@ -802,6 +808,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
             classificationLogId: parse.classificationLogId,
             requestId: item.id,
             defaultSource: item.isVoice ? 'voice' : 'ai_parsed',
+            recordedAt: item.createdAt,
           );
           _online();
           await _remove(item.id);

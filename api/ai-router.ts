@@ -524,6 +524,7 @@ export const aiRouter = router({
         skipRestatementClarification: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         businessMode: z.boolean().optional(),
+        recordedAt: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -539,6 +540,7 @@ export const aiRouter = router({
         skipClarification: input.skipClarification,
         ...(input.voiceModelUsed ? { stt: { model: input.voiceModelUsed, tokensUsed: input.sttTokensUsed ?? 0, seconds: 0 } } : {}),
         startedAt: startTime,
+        recordedAt: input.recordedAt,
       });
     }),
 
@@ -755,6 +757,7 @@ export const aiRouter = router({
         model: z.enum(["flash", "pro", "ultra", "gemma"]).default("flash"),
         /** The same switch the typed entry sends: file this recording under the user's business. */
         businessMode: z.boolean().optional(),
+        recordedAt: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -906,6 +909,7 @@ export const aiRouter = router({
         skipClarification: false,
         stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },
         startedAt: startTime,
+        recordedAt: input.recordedAt,
         gateChecked: true,
         reservation: speechLease,
       });

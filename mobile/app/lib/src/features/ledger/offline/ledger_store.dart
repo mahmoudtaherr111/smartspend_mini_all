@@ -48,6 +48,7 @@ final class OutboxItem {
     this.message,
     this.parse,
     this.isVoice = false,
+    this.businessMode,
     this.attemptedRequestIds = const [],
     this.voiceAudio,
   });
@@ -68,6 +69,7 @@ final class OutboxItem {
       _ => null,
     },
     isVoice: json['isVoice'] == true,
+    businessMode: json['businessMode'] as bool?,
     attemptedRequestIds: [
       for (final key in json['attemptedRequestIds'] as List<Object?>? ?? const [])
         if (key is String && key.isNotEmpty) key,
@@ -93,6 +95,9 @@ final class OutboxItem {
   /// For voice and receipts, [text] is a display label with nothing to put back in the composer. The outbox does
   /// not store the audio, the transcript or the photo.
   final bool isVoice;
+
+  /// Whether business mode was active when the entry was recorded (captured at write time, not flush time).
+  final bool? businessMode;
 
   /// Every `clientRequestId` already sent in a save attempt whose reply did not arrive cleanly.
   final List<String> attemptedRequestIds;
@@ -134,6 +139,7 @@ final class OutboxItem {
     message: message,
     parse: parse ?? this.parse,
     isVoice: isVoice,
+    businessMode: businessMode,
     attemptedRequestIds: attemptedRequestIds ?? this.attemptedRequestIds,
     voiceAudio: clearVoiceAudio ? null : (voiceAudio ?? this.voiceAudio),
   );
@@ -146,6 +152,7 @@ final class OutboxItem {
     'message': message,
     'parse': parse?.toJson(),
     if (isVoice) 'isVoice': true,
+    if (businessMode != null) 'businessMode': businessMode,
     if (attemptedRequestIds.isNotEmpty)
       'attemptedRequestIds': attemptedRequestIds,
     if (voiceAudio != null) 'voiceAudio': voiceAudio!.toJson(),

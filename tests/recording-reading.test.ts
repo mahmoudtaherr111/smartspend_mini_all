@@ -822,4 +822,28 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     );
     expect(found).toHaveLength(3);
   });
+
+  itWithDatabase("dates an offline create or batchCreate from recordedAt within a sane range when no explicit date was sent", async () => {
+    // 10 hours ago: well inside the sane range (30 days), simulates queuing at 23:50 and flushing at 09:00 next day.
+    const writtenAt = new Date(Date.now() - 10 * 60 * 60 * 1000);
+    const saved = await ledger.create({
+      type: "expense", category: "مواصلات", subCategory: "تاكسي", amount: 60,
+      description: "تاكسي", rawText: "تاكسي 60", source: "ai_parsed",
+      recordedAt: writtenAt.toISOString(),
+    });
+    const row = await savedRow(saved.id);
+    expect(Math.abs(row.date.getTime() - writtenAt.getTime())).toBeLessThan(2000);
+
+    // Out-of-range recordedAt (60 days ago or 2 hours in the future) falls back to server now.
+    const ancient = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const future = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const batch = await ledger.batchCreate([
+      { type: "expense", category: "أكل وشرب", subCategory: "قهوة", amount: 25, description: "قهوة", rawText: "قهوة 25", source: "ai_parsed", recordedAt: ancient.toISOString() },
+      { type: "expense", category: "أكل وشرب", subCategory: "شاي", amount: 15, description: "شاي", rawText: "شاي 15", source: "ai_parsed", recordedAt: future.toISOString() },
+    ]);
+    const r0 = await savedRow(batch.ids![0]);
+    const r1 = await savedRow(batch.ids![1]);
+    expect(Math.abs(Date.now() - r0.date.getTime())).toBeLessThan(60_000);
+    expect(Math.abs(Date.now() - r1.date.getTime())).toBeLessThan(60_000);
+  });
 });

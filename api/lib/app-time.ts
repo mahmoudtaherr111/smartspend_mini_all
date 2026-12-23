@@ -147,3 +147,22 @@ export function parseBusinessInstant(value: string, timeZone = env.APP_TIMEZONE)
   for (let step = 0; step < 2; step += 1) guess -= wallClockOf(guess) - target;
   return new Date(guess);
 }
+
+const MAX_RECORDED_AT_PAST_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_RECORDED_AT_FUTURE_MS = 5 * 60 * 1000;
+
+/**
+ * Turns a client-supplied writing timestamp (`recordedAt`) into the effective "now" for an offline reading or save,
+ * falling back to server [now] when missing, unparseable, more than 30 days old, or more than 5 minutes ahead.
+ */
+export function resolveRecordedAt(recordedAt: string | undefined, now = new Date()): Date {
+  if (!recordedAt) return now;
+  const parsed = new Date(recordedAt);
+  const ms = parsed.getTime();
+  if (!Number.isFinite(ms)) return now;
+  const nowMs = now.getTime();
+  if (nowMs - ms > MAX_RECORDED_AT_PAST_MS || ms - nowMs > MAX_RECORDED_AT_FUTURE_MS) {
+    return now;
+  }
+  return parsed;
+}

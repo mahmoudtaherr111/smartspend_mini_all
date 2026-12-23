@@ -29,7 +29,7 @@ import { recordCorrection } from "./lib/correction-rules";
 import { cacheGet, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
 import { toDayString } from "./services/expense-rollups";
-import { businessDateKey } from "./lib/app-time";
+import { businessDateKey, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
@@ -188,6 +188,7 @@ type ClarifiedItem = {
   type: string;
   description?: string;
   date?: string;
+  recordedAt?: string;
   direction?: "incoming" | "outgoing";
   businessId?: number | null;
   person_mentioned?: string;
@@ -1122,6 +1123,7 @@ type SavePayloadCheck = {
   purpose?: { category: string; sub: string };
   description?: string;
   date?: string;
+  recordedAt?: string;
   direction?: "incoming" | "outgoing";
   walletId?: number;
   contactId?: number;
@@ -1167,6 +1169,11 @@ function sameSavedPayload(existing: LedgerRow, input: SavePayloadCheck): boolean
   if (input.date) {
     const parsed = new Date(input.date);
     if (!isNaN(parsed.getTime()) && businessDateKey(parsed) !== businessDateKey(existing.date)) {
+      return false;
+    }
+  } else if (input.recordedAt) {
+    const resolved = resolveRecordedAt(input.recordedAt);
+    if (businessDateKey(resolved) !== businessDateKey(existing.date)) {
       return false;
     }
   }
@@ -1219,6 +1226,7 @@ export const expenseRouter = router({
           .enum(["voice", "manual", "ai_parsed", "image", "sms"])
           .default("manual"),
         date: z.string().optional(),
+        recordedAt: z.string().max(40).optional(),
         contactId: z.number().int().positive().optional(),
         classificationLogId: z.number().int().positive().optional(),
         readingItemId: z.string().uuid().optional(),
@@ -1254,7 +1262,7 @@ export const expenseRouter = router({
         }
       }
 
-      const expenseDate = input.date ? new Date(input.date) : new Date();
+      const expenseDate = input.date ? new Date(input.date) : resolveRecordedAt(input.recordedAt);
       if (isNaN(expenseDate.getTime())) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -1333,6 +1341,7 @@ export const expenseRouter = router({
           rawText: expenseRawText,
           source: z.enum(["voice", "manual", "ai_parsed", "image", "sms"]).default("manual"),
           date: z.string().optional(),
+          recordedAt: z.string().max(40).optional(),
           contactId: z.number().int().positive().optional(),
           classificationLogId: z.number().int().positive().optional(),
           readingItemId: z.string().uuid().optional(),
@@ -1418,7 +1427,7 @@ export const expenseRouter = router({
         description: item.description || "",
         rawText: item.rawText,
         source: item.source,
-        date: item.date ? new Date(item.date) : new Date(),
+        date: item.date ? new Date(item.date) : resolveRecordedAt(item.recordedAt),
         contactId: references[index].contactId,
         classificationLogId: references[index].classificationLogId,
         matchCommitments: true,

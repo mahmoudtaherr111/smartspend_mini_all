@@ -410,4 +410,21 @@ describe("no provider could read", () => {
     expect(tokens).toBeGreaterThan(0);
     expect(settleRecording).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 1 }), tokens);
   });
+
+  it("uses recordedAt as 'now' when loading reading context within the sane range", async () => {
+    const d = deps(understanding());
+    const writtenAt = new Date("2026-11-30T21:50:00.000Z"); // 23:50 Cairo on the 30th
+    const flushedAt = new Date("2026-12-01T07:00:00.000Z"); // 09:00 Cairo on the 1st
+    await readSentence({
+      user,
+      text: "تاكسي 60",
+      channel: "text",
+      startedAt: flushedAt.getTime(),
+      recordedAt: writtenAt.toISOString(),
+    }, d);
+    expect(d.loadContext).toHaveBeenCalledWith(
+      { id: user.id, type: user.type },
+      expect.objectContaining({ now: writtenAt }),
+    );
+  });
 });

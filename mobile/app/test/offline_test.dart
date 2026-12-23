@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -470,6 +471,43 @@ void main() {
           isEmpty,
         );
         expect(serverRows.values.map((r) => r['amount']).toList(), [50]);
+      },
+    );
+
+    testWidgets(
+      'sends the original writing time (recordedAt) to parse and save when an offline entry flushes the next day',
+      (tester) async {
+        final writtenAt = DateTime.utc(2026, 11, 30, 21, 50); // 23:50 Cairo
+        final flushedAt = DateTime.utc(2026, 12, 1, 7, 0); // 09:00 Cairo
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => _parsed('auto_save', [_item(60, 'مواصلات')]),
+          )
+          ..answer('expense.create', (_) => {'id': 88});
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await withClock(Clock.fixed(writtenAt), () async {
+          await _send(tester, 'تاكسي 60');
+        });
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+
+        api.offline = false;
+        await withClock(Clock.fixed(flushedAt), () async {
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+        });
+
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+        expect(
+          api.lastInput('ai.parseExpense'),
+          containsPair('recordedAt', writtenAt.toIso8601String()),
+        );
+        expect(
+          api.lastInput('expense.create'),
+          containsPair('recordedAt', writtenAt.toIso8601String()),
+        );
       },
     );
 
