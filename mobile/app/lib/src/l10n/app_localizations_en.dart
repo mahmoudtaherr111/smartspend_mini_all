@@ -7536,4 +7536,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'Loji';
+
+  @override
+  String get monthPickerTitle => 'Choose a month';
+
+  @override
+  String get monthPickerAllMonths => 'All months';
+
+  @override
+  String get monthFilterTooltip => 'Filter by month';
+
+  @override
+  String get searchOlderAction => 'Search 6 months earlier';
+
+  @override
+  String get searchWindowRecent => 'Last 6 months';
 }

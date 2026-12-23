@@ -696,14 +696,17 @@ final class LedgerPage {
       for (final item in json['items'] as List<Object?>? ?? const [])
         if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ],
-    nextCursor: (json['nextCursor'] as num?)?.toInt(),
+    nextCursor: switch (json['nextCursor']) {
+      final String value when value.isNotEmpty => value,
+      _ => null,
+    },
     total: (json['total'] as num?)?.toInt(),
   );
 
   final List<LedgerEntry> entries;
 
   /// Where the next page starts (`before` of the next call); null when this page is the last.
-  final int? nextCursor;
+  final String? nextCursor;
 
   /// How many entries match in all, across every page; only when the call asked to count them.
   final int? total;

@@ -7488,4 +7488,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'لوجي';
+
+  @override
+  String get monthPickerTitle => 'اختار الشهر';
+
+  @override
+  String get monthPickerAllMonths => 'كل الشهور';
+
+  @override
+  String get monthFilterTooltip => 'صفّي بالشهر';
+
+  @override
+  String get searchOlderAction => 'ابحث في 6 شهور أقدم';
+
+  @override
+  String get searchWindowRecent => 'آخر 6 شهور';
 }

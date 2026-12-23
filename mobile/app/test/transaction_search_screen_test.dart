@@ -138,4 +138,42 @@ void main() {
       expect(find.textContaining('صيدلية'), findsOneWidget);
     },
   );
+
+  testWidgets('supports stepping search to earlier 6-month windows and filtering by month', (
+    tester,
+  ) async {
+    final api = FakeApi()
+      ..answer('appConfig.get', (_) => {'today': '2026-10-18'});
+    await _openApp(tester, api: api);
+
+    final calls = <Map<Object?, Object?>>[];
+    api.answer('expense.searchTransactions', (input) {
+      if (input is Map) calls.add(Map<Object?, Object?>.from(input));
+      return [];
+    });
+
+    await tester.tap(find.byIcon(Icons.search_rounded).first);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, 'إيجار');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    expect(calls.last['startDate'], isNull);
+
+    // Step back 6 months when nothing matched in the recent window.
+    await tester.tap(find.text('ابحث في 6 شهور أقدم'));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(2));
+    expect(calls.last['startDate'], isNotNull);
+    expect(calls.last['endDate'], isNotNull);
+
+    // Pick a specific month from the filter icon.
+    await tester.tap(find.byTooltip('صفّي بالشهر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مارس'));
+    await tester.pumpAndSettle();
+    expect(calls.last['startDate'], '2026-03-01');
+    expect(calls.last['endDate'], '2026-03-31');
+  });
 }

@@ -268,6 +268,30 @@ class DeletedEntryIds extends Notifier<Set<int>> {
   void add(int id) => state = {...state, id};
 }
 
+/// Optional calendar month ("YYYY-MM") filter for [TransactionsScreen]; null lists every month.
+final transactionsMonthFilterProvider =
+    NotifierProvider<TransactionsMonthFilter, String?>(
+      TransactionsMonthFilter.new,
+    );
+
+class TransactionsMonthFilter extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? month) => state = month;
+}
+
+/// Calendar day range ("YYYY-MM-01".."YYYY-MM-lastDay") for a "YYYY-MM" month key.
+({String startDay, String endDay}) calendarMonthDayRange(String month) {
+  final parts = month.split('-');
+  final year = int.parse(parts[0]);
+  final m = int.parse(parts[1]);
+  final lastDay = DateTime.utc(year, m + 1, 0).day;
+  final mm = m.toString().padLeft(2, '0');
+  final dd = lastDay.toString().padLeft(2, '0');
+  return (startDay: '$year-$mm-01', endDay: '$year-$mm-$dd');
+}
+
 /// Every transaction, a page at a time, for the full list.
 final allEntriesProvider = AsyncNotifierProvider<AllEntries, LedgerListState>(
   AllEntries.new,
@@ -284,8 +308,8 @@ final class LedgerListState {
 
   final List<LedgerEntry> entries;
 
-  /// Where the next page starts; null once the oldest entry is loaded.
-  final int? nextCursor;
+  /// Where the next page starts ("<iso>|<id>"); null once the oldest entry is loaded.
+  final String? nextCursor;
 
   /// How many entries match in all, for a list that says so.
   final int? total;
@@ -313,6 +337,8 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   @override
   Future<LedgerListState> build() async {
+    final monthFilter = ref.watch(transactionsMonthFilterProvider);
+    final range = monthFilter != null ? calendarMonthDayRange(monthFilter) : null;
     // The rows someone clears leave room for older ones: the list goes on before it runs short.
     // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
     ref.listen(deletedEntryIdsProvider, (_, deleted) async {
@@ -322,12 +348,19 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       if (shown != null && shown.length < pageSize) await loadMore();
     });
     try {
-      final page = await ref.watch(ledgerApiProvider).list(limit: pageSize);
+      final page = await ref
+          .watch(ledgerApiProvider)
+          .list(
+            limit: pageSize,
+            startDate: range?.startDay,
+            endDate: range?.endDay,
+          );
       return LedgerListState(
         entries: page.entries,
         nextCursor: page.nextCursor,
       );
     } on ApiNetworkException {
+      if (monthFilter != null) rethrow;
       final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
       if (cached != null && cached.entries.isNotEmpty) {
         return LedgerListState(
@@ -343,11 +376,19 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final monthFilter = ref.read(transactionsMonthFilterProvider);
+    final range = monthFilter != null ? calendarMonthDayRange(monthFilter) : null;
     state = AsyncData(current.loading(true));
     try {
       final page = await ref
           .read(ledgerApiProvider)
-          .list(limit: pageSize, before: current.nextCursor);
+          .list(
+            limit: pageSize,
+            before: current.nextCursor,
+            startDate: range?.startDay,
+            endDate: range?.endDay,
+          );
+      if (!ref.mounted) return;
       state = AsyncData(current.followedBy(page));
     } on Object {
       if (ref.mounted) state = AsyncData(current.loading(false));
@@ -434,11 +475,22 @@ final class SearchResult {
   final bool isOffline;
 }
 
+/// Parameters for a bounded transaction search.
+typedef TransactionSearchQuery = ({
+  String query,
+  String? startDate,
+  String? endDate,
+});
+
 /// Searches transactions across category, subcategory, description and notes (REC-11).
-/// Online: calls `expense.searchTransactions`. Offline or network failure: searches cached entries locally with Arabic normalization.
-final transactionSearchResultsProvider =
-    FutureProvider.family<SearchResult, String>((ref, query) async {
-      final trimmed = query.trim();
+/// Online: calls `expense.searchTransactions` within the requested or default 180-day window.
+/// Offline or network failure: searches cached entries locally with Arabic normalization.
+final transactionSearchResultsProvider = FutureProvider.autoDispose
+    .family<SearchResult, TransactionSearchQuery>((ref, params) async {
+      var cancelled = false;
+      ref.onDispose(() => cancelled = true);
+
+      final trimmed = params.query.trim();
       if (trimmed.length < 2) {
         return SearchResult(
           query: trimmed,
@@ -454,11 +506,19 @@ final transactionSearchResultsProvider =
 
       try {
         final api = ref.watch(ledgerApiProvider);
-        final entries = await api.searchTransactions(trimmed);
-        ref.read(networkStatusProvider.notifier).reached();
+        final entries = await api.searchTransactions(
+          trimmed,
+          startDate: params.startDate,
+          endDate: params.endDate,
+        );
+        if (!cancelled) {
+          ref.read(networkStatusProvider.notifier).reached();
+        }
         return SearchResult(query: trimmed, entries: entries, isOffline: false);
       } on ApiNetworkException {
-        ref.read(networkStatusProvider.notifier).unreachable();
+        if (!cancelled) {
+          ref.read(networkStatusProvider.notifier).unreachable();
+        }
         return _searchOfflineCache(ref, trimmed);
       }
     });

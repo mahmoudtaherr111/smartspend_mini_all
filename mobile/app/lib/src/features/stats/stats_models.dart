@@ -76,6 +76,7 @@ final class MonthStats {
     this.automatedExpense = 0,
     this.automatedIncome = 0,
     this.netFlow = 0,
+    this.firstEntryMonth,
     this.withoutEntries = const {},
   });
 
@@ -153,6 +154,10 @@ final class MonthStats {
       automatedExpense: readAmount(json['automatedExpense']) ?? 0,
       automatedIncome: readAmount(json['automatedIncome']) ?? 0,
       netFlow: readAmount(json['netFlow']) ?? 0,
+      firstEntryMonth: switch (json['firstEntryMonth']) {
+        final String month when month.isNotEmpty => month,
+        _ => null,
+      },
       withoutEntries: withoutEntries,
     );
   }
@@ -184,6 +189,9 @@ final class MonthStats {
   final num automatedIncome;
   final num netFlow;
 
+  /// The Cairo month ("YYYY-MM") of the user's earliest entry in this ledger, when known.
+  final String? firstEntryMonth;
+
   /// Nothing recorded in the month.
   bool get isEmpty => count == 0 && expense == 0 && income == 0;
 
@@ -192,6 +200,7 @@ final class MonthStats {
     'totalExpense': expense,
     'totalIncome': income,
     'dailyAverage': dailyAverage,
+    'firstEntryMonth': firstEntryMonth,
     'totalTxnCount': count,
     'categoryBreakdown': [for (final category in categories) category.toJson()],
     'comparativeAnalysis': {

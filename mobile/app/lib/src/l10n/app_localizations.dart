@@ -12907,6 +12907,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لوجي'**
   String get assistantDefaultName;
+
+  /// No description provided for @monthPickerTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار الشهر'**
+  String get monthPickerTitle;
+
+  /// No description provided for @monthPickerAllMonths.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل الشهور'**
+  String get monthPickerAllMonths;
+
+  /// No description provided for @monthFilterTooltip.
+  ///
+  /// In ar, this message translates to:
+  /// **'صفّي بالشهر'**
+  String get monthFilterTooltip;
+
+  /// No description provided for @searchOlderAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابحث في 6 شهور أقدم'**
+  String get searchOlderAction;
+
+  /// No description provided for @searchWindowRecent.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر 6 شهور'**
+  String get searchWindowRecent;
 }
 
 class _AppLocalizationsDelegate

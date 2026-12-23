@@ -3975,5 +3975,10 @@
     }
   },
   "assistantChatChange": "غيّر",
-  "assistantDefaultName": "لوجي"
+  "assistantDefaultName": "لوجي",
+  "monthPickerTitle": "اختار الشهر",
+  "monthPickerAllMonths": "كل الشهور",
+  "monthFilterTooltip": "صفّي بالشهر",
+  "searchOlderAction": "ابحث في 6 شهور أقدم",
+  "searchWindowRecent": "آخر 6 شهور"
 }

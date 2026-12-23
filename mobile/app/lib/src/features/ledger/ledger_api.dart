@@ -253,11 +253,11 @@ class LedgerApi {
   Future<void> delete(int id) =>
       _client.mutate(Procedures.expense.delete, input: {'id': id});
 
-  /// The newest transactions first: `expense.list`. [before] continues after the last id of the previous page;
-  /// [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
+  /// The newest transactions first: `expense.list`. [before] continues after the last entry of the previous page
+  /// ("<iso>|<id>"); [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
   Future<LedgerPage> list({
     int limit = 30,
-    int? before,
+    String? before,
     String? category,
     Map<String, String>? spendingCategory,
     String? type,
@@ -283,14 +283,22 @@ class LedgerApi {
   }
 
   /// Searches transactions across category, subcategory, description and original sentence:
-  /// `expense.searchTransactions` (`query` must be 2–100 characters).
-  Future<List<LedgerEntry>> searchTransactions(String query) async {
+  /// `expense.searchTransactions` (`query` must be 2–100 characters), optionally bounded to [startDate]..[endDate].
+  Future<List<LedgerEntry>> searchTransactions(
+    String query, {
+    String? startDate,
+    String? endDate,
+  }) async {
     final trimmed = query.trim();
     if (trimmed.length < 2) return const [];
     final safe = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     final data = await _client.query(
       Procedures.expense.searchTransactions,
-      input: {'query': safe},
+      input: {
+        'query': safe,
+        'startDate': ?startDate,
+        'endDate': ?endDate,
+      },
     );
     return [
       for (final item in data as List<Object?>? ?? const [])
