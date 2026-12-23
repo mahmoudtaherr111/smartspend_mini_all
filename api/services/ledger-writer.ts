@@ -26,7 +26,7 @@ import { db, getDb } from "../queries/connection";
 import { reconcileSettlementsOf, releaseSettlementsOf } from "./coach/cashflows";
 import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer";
-import { normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
+import { financialBucket, normalizeFinancialMovement, financialMovement, movementOf, type MovementKind } from "../../contracts/ledger-movement";
 import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
 import { sameDigits } from "../lib/capture/wallet-choice";
 import { getCaptureCatalog } from "../lib/capture/catalog";
@@ -150,6 +150,26 @@ export async function ledgerEntriesByRequestId(owner: LedgerOwner, clientRequest
     );
 }
 
+const BANK_CAPTURE_SOURCES = new Set(["sms", "bank_sms", "email", "capture", "notification", "ios_shortcut"]);
+const CASH_METHODS = new Set(["cash", "كاش", "نقدي", "نقدا", "نقداً"]);
+const CARD_OR_BANK_RE = /(?:بالكارت|كارت|بطاق[ةه]|فيزا|ماستركارد|ماستر|انستاباي|إنستاباي|فودافون\s*كاش|فوري|تحويل\s*بنكي|بنك|محفظ[ةه]|\b(?:visa|mastercard|card|credit|debit|instapay|bank|fawry|apple\s*pay|google\s*pay)\b)/i;
+
+function hasCardOrBankEvidence(entry: NewLedgerEntry): boolean {
+  if (BANK_CAPTURE_SOURCES.has(entry.source)) return true;
+  if ((entry.parsedMetadata as { capture?: unknown } | null)?.capture != null) return true;
+  const method = entry.paymentMethod?.trim().toLowerCase();
+  if (method && !CASH_METHODS.has(method)) return true;
+  const text = `${entry.rawText ?? ""} ${entry.description ?? ""}`;
+  return CARD_OR_BANK_RE.test(text);
+}
+
+function defaultsToHandCash(entry: NewLedgerEntry): boolean {
+  if (entry.walletId != null) return false;
+  if (entry.businessId != null && entry.businessId !== 0) return false;
+  if (financialBucket(entry) !== "expense" || movementOf(entry) !== "out") return false;
+  return !hasCardOrBankEvidence(entry);
+}
+
 /**
  * Adds rows inside the caller's transaction: the rows, each one's rollup delta and its contact's count. Returns the
  * new ids in order. The streak is the caller's call (`bumpStreakInTx`).
@@ -188,6 +208,16 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
         if (!withdrawalWithoutCash(entry) || entry.walletId === cash) continue;
         const financial = (entry.parsedMetadata as { financial: Record<string, unknown> }).financial;
         financial.counterWalletId = cash;
+      }
+    }
+  }
+  // Personal spending recorded without naming a wallet or card/bank evidence comes out of the person's hand-cash
+  // account when they already have one (shown on the entry and changeable on edit).
+  if (normalized.some(defaultsToHandCash)) {
+    const handCash = await cashAccountOf(tx, owner, false);
+    if (handCash) {
+      for (const entry of normalized) {
+        if (defaultsToHandCash(entry)) entry.walletId = handCash;
       }
     }
   }

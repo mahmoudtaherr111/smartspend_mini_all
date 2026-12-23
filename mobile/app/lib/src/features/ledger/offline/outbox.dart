@@ -279,9 +279,17 @@ class Outbox extends AsyncNotifier<OutboxView> {
     final rawText = (description ?? '').trim().isNotEmpty
         ? description!.trim()
         : '$category ${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
-    final dateIso = date != null
-        ? '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}T12:00:00.000Z'
-        : null;
+    final now = clock.now();
+    final isToday =
+        date != null &&
+        date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+    final dateIso = date == null
+        ? null
+        : isToday
+        ? now.toUtc().toIso8601String()
+        : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}T12:00:00.000Z';
     final item = OutboxItem(
       id: api.newRequestId(),
       text: rawText,

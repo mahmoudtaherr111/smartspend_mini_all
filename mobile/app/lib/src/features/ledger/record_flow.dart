@@ -970,9 +970,15 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   }
 }
 
-/// [day] at noon UTC, which stays on the same calendar day in Cairo (as the manual and edit sheets send it).
-String noonUtcOf(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}T12:00:00.000Z';
+/// [day] as an ISO timestamp: the real current instant when [day] is today, or noon UTC for another day so it stays on
+/// the same calendar day in Cairo.
+String noonUtcOf(DateTime day) {
+  final now = clock.now();
+  if (day.year == now.year && day.month == now.month && day.day == now.day) {
+    return now.toUtc().toIso8601String();
+  }
+  return '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}T12:00:00.000Z';
+}
 
 String _reviewReason(AppLocalizations l10n, String reason) => switch (reason) {
   'amount_missing' ||

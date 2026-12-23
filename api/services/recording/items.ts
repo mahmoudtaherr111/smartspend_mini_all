@@ -28,6 +28,10 @@ export interface ItemContext {
   people: readonly PromptPerson[];
   /** Set in business mode when the user has an active business. */
   businessId?: number | null;
+  /** Current Cairo business day ("YYYY-MM-DD"): a sentence naming today keeps the real instant instead of noon UTC. */
+  today?: string;
+  /** Current instant used when `event.date === ctx.today`. */
+  now?: Date;
 }
 
 export function readingSummaryOf(event: UnderstoodEvent): ReadingSummary {
@@ -67,8 +71,13 @@ export function toParsedItem(event: UnderstoodEvent, ctx: ItemContext, sentenceR
   const purposeLabels = purposeLabelsFor(event);
   if (purposeLabels) item.purposeLabels = purposeLabels;
   if (!clean) item.reviewReasons = reasons;
-  // The day the sentence named, at noon UTC of that Cairo day, as the manual sheet sends a date.
-  if (event.date) item.date = `${event.date}T12:00:00.000Z`;
+  // When the sentence named today, keep the real instant so wallet balances observe the real order;
+  // earlier days carry noon UTC of that Cairo day.
+  if (event.date) {
+    item.date = ctx.today && event.date === ctx.today
+      ? (ctx.now ?? new Date()).toISOString()
+      : `${event.date}T12:00:00.000Z`;
+  }
 
   const found = event.person ? personResolver(ctx.people)(event.person) : undefined;
   // «محمد صاحبي» is not the محمد kept as a brother: what the sentence says stands.

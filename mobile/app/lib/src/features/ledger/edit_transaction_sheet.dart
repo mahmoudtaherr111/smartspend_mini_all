@@ -230,15 +230,22 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     });
 
     try {
+      final now = clock.now();
+      final isToday =
+          _date.year == now.year &&
+          _date.month == now.month &&
+          _date.day == now.day;
       final dateIso = _dateChanged
-          ? DateTime.utc(
-              _date.year,
-              _date.month,
-              _date.day,
-              12,
-              0,
-              0,
-            ).toIso8601String()
+          ? (isToday
+                ? now.toUtc().toIso8601String()
+                : DateTime.utc(
+                    _date.year,
+                    _date.month,
+                    _date.day,
+                    12,
+                    0,
+                    0,
+                  ).toIso8601String())
           : null;
       await ref
           .read(ledgerApiProvider)

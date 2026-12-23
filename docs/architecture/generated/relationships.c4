@@ -1436,6 +1436,7 @@ model {
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.receipt-parsing
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.localAuth.confirmVerificationCode -[uses]-> smartspend.api.modules.auth

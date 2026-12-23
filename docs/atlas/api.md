@@ -403,7 +403,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `image.parseReceipt` | mutation | `receiptsProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/receipts/engine.ts`, `api/lib/receipts/routes.ts`, `api/services/ledger-writer.ts` | `src/components/expenses/ExpenseForm.tsx` |
+| `image.parseReceipt` | mutation | `receiptsProcedure` | yes | — | — | `api/lib/ai-ledger.ts`, `api/lib/ai-usage-policy.ts`, `api/lib/app-time.ts`, `api/lib/image-magic-bytes.ts`, `api/lib/receipt-image-parser.ts`, `api/lib/receipts/engine.ts`, `api/lib/receipts/routes.ts`, `api/services/ledger-writer.ts` | `src/components/expenses/ExpenseForm.tsx` |
 
 ### `localAuth` — `api/local-auth-router.ts`
 

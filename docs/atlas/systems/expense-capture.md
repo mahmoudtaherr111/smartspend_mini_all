@@ -95,6 +95,7 @@ flowchart LR
   router_image --> sys_accounts
   router_image --> sys_ai_platform
   router_image --> sys_money
+  router_image --> sys_platform
   router_taxonomy --> sys_platform
   screens_money --> router_ai
   screens_money --> router_expense

@@ -39,10 +39,14 @@ describe("toParsedItem", () => {
     expect(item.reading?.flags).toEqual(["amount_derived"]);
   });
 
-  it("sends a named day at noon UTC, and the quote when there is no label", () => {
+  it("sends a named day at noon UTC, and real time when the named day is today", () => {
     const item = toParsedItem(event({ date: "2026-11-09", what: "" }), ctx);
     expect(item.date).toBe("2026-11-09T12:00:00.000Z");
     expect(item.description).toBe("دفعت 300 نت");
+
+    const now = new Date("2026-12-23T07:20:00.000Z");
+    const todayItem = toParsedItem(event({ date: "2026-12-23" }), { ...ctx, today: "2026-12-23", now });
+    expect(todayItem.date).toBe("2026-12-23T07:20:00.000Z");
   });
 
   it("carries a transfer's and a refund's direction", () => {

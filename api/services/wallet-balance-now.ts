@@ -13,6 +13,7 @@
  */
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { expenses } from "../../db/schema";
+import { businessDayRange } from "../lib/app-time";
 import { db } from "../queries/connection";
 import { counterWalletSql, ledgerMovementSql } from "./ledger-semantics";
 
@@ -32,7 +33,10 @@ export interface WalletBalanceNow {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 function since(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
-  const cases = [...observed].map(([id, at]) => sql`WHEN ${id} THEN ${expenses.date} > ${at}`);
+  const cases = [...observed].map(([id, at]) => {
+    const { start, endExclusive } = businessDayRange(at);
+    return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((TIME(${expenses.date}) = '12:00:00' AND ${expenses.createdAt} > ${at}) OR (TIME(${expenses.date}) <> '12:00:00' AND ${expenses.date} > ${at}))))`;
+  });
   return sql`(CASE ${column} ${sql.join(cases, sql` `)} ELSE FALSE END)`;
 }
 
