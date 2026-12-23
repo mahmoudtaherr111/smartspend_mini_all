@@ -115,7 +115,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/app-config-router.ts` | `ai-governance`, `api-core`, `platform` | — | — | — |
 | `api/assistant-router.ts` | `api-core`, `contracts`, `personas` | — | — | — |
 | `api/auth-router.ts` | `api-core`, `auth`, `database`, `platform` | `google-oauth` | `users` | `users` |
-| `api/budget-router.ts` | `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security`, `understanding` | — | `user_budgets` | `user_budgets` |
+| `api/budget-router.ts` | `ai-insights`, `api-core`, `classification`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security`, `understanding` | — | `user_budgets` | `user_budgets` |
 | `api/business-router.ts` | `ai-governance`, `ai-providers`, `api-core`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `business_categories`, `user_businesses`, `user_contacts` | `business_categories`, `expenses`, `user_businesses`, `user_contacts` |
 | `api/capture-admin-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `security` | — | `capture_signals`, `capture_sources`, `subscription_catalog` | `capture_sources`, `subscription_catalog` |
 | `api/capture-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `platform`, `security` | — | — | — |
@@ -266,7 +266,7 @@ The ledger writer (adding, changing and removing an expense row in one transacti
 | --- | --- | --- | --- | --- |
 | `api/lib/seasons.ts` | `platform` | — | — | — |
 | `api/lib/xlsx-writer.ts` | — | — | — | — |
-| `api/services/budget-status.ts` | `contracts`, `database`, `platform`, `understanding` | — | `expenses`, `user_budgets` | `user_budgets` |
+| `api/services/budget-status.ts` | `contracts`, `database`, `platform`, `understanding` | — | `expenses`, `user_budgets`, `user_profiles` | `user_budgets` |
 | `api/services/debt-ledger.ts` | `contracts`, `database`, `platform` | — | `cashflow_settlements`, `expenses`, `scheduled_cashflows`, `user_contacts` | — |
 | `api/services/expense-rollups.ts` | `contracts`, `database`, `finance-semantic-layer`, `platform` | — | `expense_daily_rollups`, `expenses` | `expense_daily_rollups` |
 | `api/services/financial-migration.ts` | `ai-providers`, `contracts`, `database`, `platform` | — | `expenses`, `system_settings` | `expenses`, `system_settings` |
@@ -776,7 +776,7 @@ The smart profile and the contacts it reads from user_contacts, adaptive onboard
 | `api/services/pro-report-engine.ts` | — | — | — | — |
 | `api/services/report-language.ts` | `contracts` | — | — | — |
 | `api/services/report-personalization-engine.ts` | — | — | — | — |
-| `api/services/user-profile-service.ts` | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_contacts`, `user_profiles` |
+| `api/services/user-profile-service.ts` | `arabic-nlp`, `classification`, `contracts`, `database`, `platform` | — | `local_users`, `profile_learning_events`, `user_contacts`, `user_profiles`, `users` | `profile_learning_events`, `user_budgets`, `user_contacts`, `user_profiles` |
 
 ### `web-shell` — Web app shell
 

@@ -2587,19 +2587,33 @@ export const expenseRouter = router({
     }),
 
   getYearlyStats: authedProcedure
-    .input(z.object({ year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام") }))
+    .input(
+      z.object({
+        year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام"),
+        salaryDay: z.number().int().min(1).max(31).optional().nullable(),
+        businessId: z.number().int().positive().nullable().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
+      const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
+      const rollupBusiness = input.businessId ?? 0;
 
       const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
       const gen = genRaw ? parseInt(genRaw, 10) : 0;
-      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}`;
+      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
-        const startDay = `${input.year}-01-01`;
-        const endDay = `${input.year}-12-31`;
+        const { getFinancialMonthDayRange } = await import("./services/financial-month");
+        const monthRanges = Array.from({ length: 12 }, (_, i) => {
+          const monthKey = `${input.year}-${String(i + 1).padStart(2, "0")}`;
+          const range = getFinancialMonthDayRange(monthKey, salaryDay);
+          return { monthKey, startDay: range.startDay, endDay: range.endDay };
+        });
+        const startDay = monthRanges[0].startDay;
+        const endDay = monthRanges[11].endDay;
 
         const rollups = await db
           .select({
@@ -2613,7 +2627,7 @@ export const expenseRouter = router({
             and(
               eq(expenseDailyRollups.userId, userId),
               eq(expenseDailyRollups.userType, userType),
-              eq(expenseDailyRollups.businessId, 0),
+              eq(expenseDailyRollups.businessId, rollupBusiness),
               gte(expenseDailyRollups.day, startDay),
               lte(expenseDailyRollups.day, endDay),
             ),
@@ -2625,24 +2639,26 @@ export const expenseRouter = router({
 
         const monthMap: Record<string, Decimal> = {};
         const monthsWithData = new Set<string>();
-        for (let i = 1; i <= 12; i++) {
-          monthMap[`${input.year}-${String(i).padStart(2, "0")}`] = new Decimal(0);
+        for (const range of monthRanges) {
+          monthMap[range.monthKey] = new Decimal(0);
         }
 
         for (const row of rollups) {
           const exp = new Decimal(row.expense || 0);
           const inc = new Decimal(row.income || 0);
           const txns = Number(row.txnCount || 0);
+          const dayStr = String(row.day);
+          const bucket = salaryDay
+            ? monthRanges.find((r) => dayStr >= r.startDay && dayStr <= r.endDay)?.monthKey
+            : dayStr.slice(0, 7);
+          if (!bucket || !monthMap[bucket]) continue;
+
           totalExpense = totalExpense.plus(exp);
           totalIncome = totalIncome.plus(inc);
           count += txns;
-
-          const mKey = String(row.day).slice(0, 7);
-          if (monthMap[mKey]) {
-            monthMap[mKey] = monthMap[mKey].plus(exp);
-          }
+          monthMap[bucket] = monthMap[bucket].plus(exp);
           if (txns > 0 || !exp.isZero() || !inc.isZero()) {
-            monthsWithData.add(mKey);
+            monthsWithData.add(bucket);
           }
         }
 

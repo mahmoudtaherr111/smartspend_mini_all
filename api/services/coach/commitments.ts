@@ -30,7 +30,9 @@ import {
   subscriptionCatalog,
   userContacts,
 } from "../../../db/schema";
-import { businessDateKey } from "../../lib/app-time";
+import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
+import { getFinancialMonthDayRange } from "../financial-month";
+import { getSmartProfile } from "../user-profile-service";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { CATEGORIES } from "../../../contracts/categories";
 import { planNumber } from "../../../contracts/plan-features";
@@ -656,8 +658,21 @@ export async function commitmentsOverview(user: CoachUser) {
     .filter((item) => item.status !== "paid" || (item.effectiveDay ?? item.dueDay) >= addDays(today, -45))
     .filter((item) => (item.effectiveDay ?? item.dueDay) <= monthEnd && (item.status !== "unconfirmed" || item.dueDay >= addDays(today, -45)))
     .filter((item) => !(item.undated && item.status === "paid"));
-  const thisMonth = today.slice(0, 7);
-  const inMonth = all.filter((item) => (item.effectiveDay ?? item.dueDay).startsWith(thisMonth) && item.direction === "out" && item.status !== "skipped" && item.status !== "unconfirmed");
+  const profile = await getSmartProfile(user.userId, user.userType).catch(() => null);
+  const salaryDay = Number(profile?.financialInfo?.salaryDay) || 0;
+  const todayDayNum = Number(today.slice(8, 10));
+  const cycleMonth =
+    salaryDay > 1 && todayDayNum < salaryDay
+      ? shiftMonthKey(today.slice(0, 7), -1)
+      : today.slice(0, 7);
+  const { startDay: cycleStart, endDay: cycleEnd } = getFinancialMonthDayRange(
+    cycleMonth,
+    salaryDay > 1 ? salaryDay : null,
+  );
+  const inMonth = all.filter((item) => {
+    const day = item.effectiveDay ?? item.dueDay;
+    return day >= cycleStart && day <= cycleEnd && item.direction === "out" && item.status !== "skipped" && item.status !== "unconfirmed";
+  });
   const sum = (values: Array<number | null>) => values.reduce<Decimal>((total, value) => total.plus(value ?? 0), new Decimal(0)).toNumber();
   return {
     today,

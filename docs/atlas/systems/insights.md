@@ -37,6 +37,7 @@ flowchart LR
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_onboarding_questions[("onboarding_questions")]
     tbl_profile_learning_events[("profile_learning_events")]
+    tbl_user_budgets[("user_budgets")]
     tbl_user_contacts[("user_contacts")]
     tbl_user_profiles[("user_profiles")]
     tbl_users[("users")]
@@ -57,6 +58,7 @@ flowchart LR
   mod_ai_insights -.-> tbl_local_users
   mod_ai_insights -.-> tbl_users
   mod_ai_insights ==> tbl_profile_learning_events
+  mod_ai_insights ==> tbl_user_budgets
   mod_ai_insights ==> tbl_user_contacts
   mod_ai_insights ==> tbl_user_profiles
   mod_web_insights --> sys_web_app
@@ -130,6 +132,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `monthly_behavior_snapshots` | C | `ai.generateMonthlyInsights`, `profile.refreshInferences` | — |
 | `onboarding_questions` | A | — | `profile.getQuestions` |
 | `profile_learning_events` | E | `ai-insights` | `ai-insights` |
+| `user_budgets` | C | `ai-insights` | — |
 | `user_contacts` | A | `ai-insights` | `ai-insights` |
 | `user_profiles` | A | `ai-insights`, `profile.dismissOnboarding` | `ai-insights`, `profile.getNextOnboardingQuestion` |
 | `users` | A | — | `ai-insights` |

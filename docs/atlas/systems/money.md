@@ -122,6 +122,7 @@ flowchart LR
   mod_ledger -.-> tbl_capture_markers
   mod_ledger -.-> tbl_cashflow_settlements
   mod_ledger -.-> tbl_scheduled_cashflows
+  mod_ledger -.-> tbl_user_profiles
   mod_ledger ==> tbl_capture_ai_jobs
   mod_ledger ==> tbl_capture_events
   mod_ledger ==> tbl_expense_daily_rollups
@@ -148,6 +149,7 @@ flowchart LR
   router_budget --> sys_accounts
   router_budget --> sys_ai_center
   router_budget --> sys_expense_capture
+  router_budget --> sys_insights
   router_budget --> sys_platform
   router_budget ==> tbl_user_budgets
   router_business --> mod_ledger
@@ -348,7 +350,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
-| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
+| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `ledger`, `profile.deleteContact`, `profile.mergeContacts` |
 | `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.createWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
 

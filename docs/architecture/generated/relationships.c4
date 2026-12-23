@@ -196,6 +196,7 @@ model {
   smartspend.api.modules.ai-insights -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.ai-insights -[reads]-> smartspend.mysql.users
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.profile_learning_events
+  smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.modules.ai-insights -[writes]-> smartspend.mysql.user_profiles
   smartspend.api.modules.ai-memory -[imports]-> smartspend.api.modules.ai-governance
@@ -635,6 +636,7 @@ model {
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.system_settings
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.users
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.capture_ai_jobs
@@ -1114,6 +1116,7 @@ model {
   smartspend.api.trpc.auth.signInWithGoogle -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.auth.signInWithGoogle -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.auth.signInWithGoogle -[writes]-> smartspend.mysql.users
+  smartspend.api.trpc.budget.create -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.budget.create -[uses]-> smartspend.api.modules.classification
   smartspend.api.trpc.budget.create -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.budget.create -[uses]-> smartspend.api.modules.security
@@ -1372,6 +1375,7 @@ model {
   smartspend.api.trpc.expense.getSeasonSpending -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.getSeasonSpending -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getYearlyStats -[reads]-> smartspend.mysql.expense_daily_rollups
+  smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.list -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.list -[uses]-> smartspend.api.modules.ledger

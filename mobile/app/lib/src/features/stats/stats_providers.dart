@@ -375,9 +375,13 @@ final yearlyStatsProvider = FutureProvider.family<YearlyStatsData, String>((
       monthlyData: [],
     );
   }
+  final salaryDay = await ref.watch(salaryDayProvider.future);
   final res = await ref
       .watch(trpcClientProvider)
-      .query(Procedures.expense.getYearlyStats, input: {'year': year});
+      .query(
+        Procedures.expense.getYearlyStats,
+        input: {'year': year, 'salaryDay': ?salaryDay},
+      );
   return YearlyStatsData.fromJson(
     year,
     res is Map<String, Object?> ? res : const <String, Object?>{},
