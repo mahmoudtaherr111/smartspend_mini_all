@@ -52,7 +52,9 @@ vi.mock("../api/services/agent/channels/chat", async (importOriginal) => {
         ledgerChanged: false,
       };
     }),
-    undoReceipt: vi.fn(async () => ({ ok: true, deleted: 1, message: "اتلغى التسجيل." })),
+    undoReceipt: vi.fn(async (_user: unknown, input: { deleted: boolean }) =>
+      input.deleted ? { ok: true, deleted: 0, message: "العملية رجعت." } : { ok: true, deleted: 1, message: "اتلغى التسجيل." },
+    ),
   };
 });
 
@@ -219,6 +221,27 @@ describe("the assistant on WhatsApp", () => {
     expect(sent).toMatchObject([{ kind: "text", text: "اتلغى التسجيل." }]);
   });
 
+  itWithDatabase("offers to bring back what was deleted with a button of its own", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    nextTurn = () => ({
+      response: "اتمسح الغدا واتسجل العشا.",
+      toolsUsed: ["amend_receipt", "record_draft"],
+      blocks: [
+        { kind: "receipt", title: "اتمسح", deleted: true, items: [{ label: "غدا", amount: 80 }], expenseIds: [503] },
+        { kind: "receipt", title: "اتسجل", items: [{ label: "عشا", amount: 90 }], expenseIds: [504] },
+      ],
+    });
+    await acceptWhatsAppMessages([inbound("wamid.V1", "امسح الغدا وسجل عشا 90")]);
+    await settle(`u:local:${user.userId}`);
+    const buttons = sent[0].buttons as Array<{ id: string; title: string }>;
+    expect(buttons.map((button) => button.id.replace(/:\d+:/, ":"))).toEqual(["undo:504", "restore:503"]);
+    expect(buttons.every((button) => button.title.length <= 20)).toBe(true);
+    sent.length = 0;
+    await acceptWhatsAppMessages([inbound("wamid.V2", buttons[1].title, number, { messageType: "button", payload: buttons[1].id })]);
+    await settle(`u:local:${user.userId}`);
+    expect(sent).toMatchObject([{ text: "العملية رجعت." }]);
+  });
+
   itWithDatabase("suggests the next questions as buttons, and a tapped one is asked as the person's words", async () => {
     await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
     nextTurn = () => ({
@@ -284,6 +307,50 @@ describe("the assistant on WhatsApp", () => {
       expect(turns.map((turn) => turn.message)).toEqual(["دفعت 50 قهوة", "دفعت 30 شاي"]);
       // Meta answers again, so the first message's answer does not wait for its next try.
       expect(sent.map((message) => message.text)).toEqual(["رد على دفعت 30 شاي", "رد على دفعت 50 قهوة"]);
+    });
+
+    itWithDatabase("keeps an answer's tries for their times however many expenses are recorded while Meta is down", async () => {
+      await db.insert(pushSubscriptions).values({ userId: user.userId, userType: "local", fcmToken: "token-wa-test", endpoint: "fcm" } as never);
+      meta.down = true;
+      await acceptWhatsAppMessages([inbound("wamid.U0", "صرفت كام؟")]);
+      await settle(key);
+      nextTurn = () => ({
+        response: "اتسجل.",
+        toolsUsed: ["record_draft"],
+        blocks: [{ kind: "receipt", title: "اتسجل", items: [{ label: "مواصلات", amount: 20 }], expenseIds: [505] }],
+      });
+      for (const id of ["wamid.U1", "wamid.U2", "wamid.U3"]) {
+        await acceptWhatsAppMessages([inbound(id, "دفعت 20 مواصلات")]);
+        await settle(key);
+      }
+      // The pushes went out, and say nothing about Meta.
+      expect(pushes).toHaveLength(3);
+      for (const id of ["wamid.U0", "wamid.U1", "wamid.U2", "wamid.U3"]) expect(await inboundRow(id)).toMatchObject({ status: "answering", attempts: 1 });
+
+      meta.down = false;
+      await sweepWhatsAppInbound(inMinutes(2));
+      expect(sent.map((message) => message.text ?? message.messageId)).toEqual(["رد على صرفت كام؟", "wamid.U1", "wamid.U2", "wamid.U3"]);
+      expect(pushes).toHaveLength(3);
+    });
+
+    itWithDatabase("does not spend a waiting answer's try on an early one that fails", async () => {
+      const client = await import("../api/lib/whatsapp/client");
+      meta.down = true;
+      await acceptWhatsAppMessages([inbound("wamid.E1", "صرفت كام؟")]);
+      await settle(key);
+      const waiting = await inboundRow("wamid.E1");
+      meta.down = false;
+      // Meta takes the newer answer and drops again before the older one.
+      const real = vi.mocked(client.sendText).getMockImplementation()!;
+      vi.mocked(client.sendText).mockImplementationOnce(async (...args) => {
+        const taken = await real(...args);
+        meta.down = true;
+        return taken;
+      });
+      await acceptWhatsAppMessages([inbound("wamid.E2", "وامبارح؟")]);
+      await settle(key);
+      expect(sent.map((message) => message.text)).toEqual(["رد على وامبارح؟"]);
+      expect(await inboundRow("wamid.E1")).toMatchObject({ status: "answering", attempts: 1, nextAttemptAt: waiting.nextAttemptAt });
     });
 
     itWithDatabase("records a receipt photo once, however often its acknowledgement fails", async () => {

@@ -54,7 +54,12 @@ function savedLines(ctx: ToolContext): SavedLine[] {
 }
 
 /** Words that point without naming: «امسح اللي سجلته امبارح دي». */
-const POINTING = new Set(plainWords("اللي دي ده دا دول تاني تانية من في على عن مع بتاع بتاعة بتاعت النهارده امبارح أول آخر سجلتها سجلته سجلت اتسجلت حاجة عملية مصروف جنيه the this that one entry"));
+const POINTING = new Set(
+  plainWords(
+    "اللي دي ده دا دول تاني تانية من في على عن مع بتاع بتاعة بتاعت النهارده امبارح أول آخر أخير أخيرة سجلتها سجلته سجلت اتسجلت حاجة عملية مصروف جنيه " +
+      "the this that it my last one just entry expense transaction added saved recorded entered today yesterday",
+  ),
+);
 
 /** One word names the line when they are the same word, or one is the start of the other («قهوة», «القهوه»). */
 function names(line: SavedLine, wanted: string[]): boolean {
@@ -63,9 +68,10 @@ function names(line: SavedLine, wanted: string[]): boolean {
 }
 
 /**
- * The line the user means: by the ref the save gave, else by their word for it and the amount it had. Each thing they
- * named must fit: with a name or an amount no line has, the entry they mean was not saved here. Only when they named
- * nothing is the one saved line taken as the one meant.
+ * The line the user means: by the ref the save gave, their word for it and the amount it had. Each of these that is
+ * given must fit the same line: with a name or an amount no line has, the entry they mean was not saved here, and when
+ * the ref is one line and the words another, the user is asked. Only when they named nothing is the one saved line
+ * taken as the one meant.
  */
 function pick(
   args: Record<string, unknown>,
@@ -74,11 +80,8 @@ function pick(
   const lines = savedLines(ctx);
   if (!lines.length) return { none: true };
   const ref = str(args.ref, 12);
-  if (ref) {
-    const fact = ctx.ledger.byRef(ref.toLowerCase());
-    const found = fact && lines.find((line) => fact.id === `${line.draft.id}_${line.index}`);
-    if (found) return { line: found };
-  }
+  const fact = ref ? ctx.ledger.byRef(ref.toLowerCase()) : undefined;
+  const referred = fact && lines.find((line) => fact.id === `${line.draft.id}_${line.index}`);
   const what = str(args.what, 60);
   const was = num(args.from_amount);
   const wanted = what ? plainWords(what).filter((word) => !POINTING.has(word)) : [];
@@ -86,6 +89,7 @@ function pick(
   if (wanted.length) fits = fits.filter((line) => names(line, wanted));
   if (was !== undefined) fits = fits.filter((line) => Math.abs(line.amount - was) < 0.5);
   if (!fits.length) return { elsewhere: lines.slice(0, 6) };
+  if (referred) return fits.includes(referred) ? { line: referred } : { choices: [referred, ...fits].slice(0, 6) };
   const named = wanted.length > 0 || was !== undefined;
   // A ref or words that point at nothing known name nothing: the user is asked which one.
   if (fits.length === 1 && (named || (!ref && !what))) return { line: fits[0] };
@@ -93,10 +97,16 @@ function pick(
 }
 
 /** The receipt's line N follows its entry: a deleted entry leaves the draft, a corrected one keeps its new amount. */
-function settleLine(line: SavedLine, change: { amount?: number; deleted?: boolean }): void {
+function settleLine(line: SavedLine, change: { amount?: number; deleted?: boolean }, ctx: ToolContext): void {
   const { draft, index } = line;
   const items = itemsOf(draft);
   if (change.deleted) {
+    // Refs name a line by its place: the deleted line's names nothing now, and the lines after it move up.
+    for (const fact of ctx.ledger.all()) {
+      const place = fact.id.startsWith(`${draft.id}_`) ? Number(fact.id.slice(draft.id.length + 1)) : NaN;
+      if (place === index) fact.id = `${draft.id}_deleted`;
+      else if (place > index) fact.id = `${draft.id}_${place - 1}`;
+    }
     draft.lines.splice(index, 1);
     draft.resultIds?.splice(index, 1);
     items.splice(index, 1);
@@ -131,7 +141,8 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Exp
         saved_here: found.elsewhere.map((line) => ({ what: line.label, amount: line.amount })),
         say:
           "اللي المستخدم بيقول عليه مش من اللي اتسجل في المحادثة دي (saved_here)، ومفيش حاجة اتغيرت. قول كده في سطر: لو قصده " +
-          "واحدة من دول اسأله، ولو عملية أقدم فهي بتتعدل أو تتمسح من تفاصيلها في التطبيق.",
+          "واحدة من دول اسأله، ولما يأكد نادي تاني بالـwhat زي ما هو مكتوب في saved_here، ولو عملية أقدم فهي بتتعدل أو " +
+          "تتمسح من تفاصيلها في التطبيق.",
       },
     };
   }
@@ -141,7 +152,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Exp
         ok: false,
         error: "which_one",
         choices: found.choices.map((line) => ({ what: line.label, amount: line.amount })),
-        say: "مش واضح أنهي سطر. اسأله سؤال واحد قصير باسم السطر (من غير ما تعدّل حاجة).",
+        say: "مش واضح أنهي سطر. اسأله سؤال واحد قصير باسم السطر (من غير ما تعدّل حاجة)، ولما يرد نادي تاني بالـwhat زي ما هو في choices.",
       },
     };
   }
@@ -151,7 +162,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Exp
   if (op === "delete") {
     const { deleted, rows } = await ctx.app.deleteExpenses(identity, [line.expenseId]);
     if (!deleted) return { response: { ok: false, error: "delete_failed", say: "المسح ماتمش. قول كده بوضوح." } };
-    settleLine(line, { deleted: true });
+    settleLine(line, { deleted: true }, ctx);
     ctx.amended?.push({ expenseId: line.expenseId, deleted: true });
     await recordsChanged(ctx);
     const at = ctx.now().getTime();
@@ -202,7 +213,7 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Exp
   }
   await ctx.app.updateExpense(identity, line.expenseId, { ...(amount !== undefined ? { amount } : {}), ...(day ? { date: day } : {}) });
   const before = line.amount;
-  settleLine(line, amount !== undefined ? { amount } : {});
+  settleLine(line, amount !== undefined ? { amount } : {}, ctx);
   ctx.amended?.push({ expenseId: line.expenseId, ...(amount !== undefined ? { amount } : {}) });
   await recordsChanged(ctx);
   ctx.ledger.nextBatch();

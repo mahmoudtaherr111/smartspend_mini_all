@@ -68,6 +68,8 @@ export interface AgentState {
   offered?: string[];
   /** The route the conversation's last answer came from. */
   route?: { provider: string; model: string };
+  /** When the person was asked for an amount and has not given one yet (`ToolContext.amountAsked`). */
+  amountAsked?: number;
   /** Entries deleted here, kept for the undo on their card; `restoredAs` once it brought one back. */
   removed?: Array<NonNullable<ToolContext["removed"]>[number] & { restoredAs?: number }>;
 }
@@ -279,15 +281,27 @@ function sentenceKey(text: string): string {
 
 const isSaved = (block: AgentBlock): boolean => block.kind === "receipt" && !block.deleted;
 
-/** What the answer says when something was done and the rest of it could not be written. */
-function interruptedText(blocks: AgentBlock[], done: boolean, language: AppLanguage): string {
-  if (!done) {
-    return translateText("مش قادرين نتأكد دلوقتي إن اللي طلبته اتسجل. ابعت نفس الرسالة تاني بعد شوية، ومش هتتسجل مرتين.", language);
-  }
+/**
+ * What the answer says when something was done and the rest of it could not be written: what was recorded, and that
+ * nothing else in the message was. `unsure` when a write of it still has no answer.
+ */
+function interruptedText(blocks: AgentBlock[], done: boolean, unsure: boolean, language: AppLanguage): string {
   const saved = blocks.filter(isSaved);
-  return saved.length
-    ? `${receiptSentence(saved, language)} ${translateText("مقدرتش أكمل باقي الرد. لو كان معاه سؤال، ابعته لوحده.", language)}`
-    : translateText("اللي طلبته اتعمل، بس مقدرتش أكمل الرد. لو كان معاه سؤال، ابعته لوحده.", language);
+  const recorded = saved.length ? `${receiptSentence(saved, language)} ` : "";
+  if (unsure || !done) {
+    return recorded + translateText(
+      recorded
+        ? "ومش قادرين نتأكد دلوقتي من باقي اللي طلبته. بص على حساباتك بعد شوية قبل ما تبعته تاني."
+        : "مش قادرين نتأكد دلوقتي إن اللي طلبته اتسجل. ابعت نفس الرسالة تاني بعد شوية، ومش هتتسجل مرتين.",
+      language,
+    );
+  }
+  return recorded + translateText(
+    recorded
+      ? "مقدرتش أكمل باقي الرد. ده بس اللي اتسجل: لو كان في رسالتك مصروف تاني أو سؤال، ابعته لوحده."
+      : "نفّذت طلبك أو جزء منه، ومقدرتش أكمل الرد. راجع اللي اتعمل، ولو في حاجة ناقصة ابعتها لوحدها.",
+    language,
+  );
 }
 
 /** "اتسجل: 120 جنيه مواصلات، و45 جنيه قهوة." from the receipts of this turn, with figures from the facts. */
@@ -324,6 +338,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   ledger.restore(input.state?.ledger);
   drafts.restore(input.state?.drafts);
   const pendingClarification = { current: input.state?.pendingClarification ?? null };
+  const amountAsked = { at: input.state?.amountAsked ?? null };
   const openClarifications = input.state?.openClarifications ? [...input.state.openClarifications] : [];
   const records = { seen: input.state?.recordsSeen ?? null };
   const analysis = { ...input.analysis, used: 0 };
@@ -359,6 +374,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     now,
     openClarifications,
     pendingClarification,
+    amountAsked,
     records,
     coach: true,
     forgotten: [],
@@ -403,6 +419,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       cachedSnapshot: wrote() ? null : cachedSnapshot,
       offered: [...(input.state?.offered ?? []), ...offered].slice(-24),
       ...(removed.length ? { removed } : {}),
+      ...(amountAsked.at !== null ? { amountAsked: amountAsked.at } : {}),
       ...(pinned ? { route: pinned } : {}),
     };
   };
@@ -739,7 +756,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     }
   }
   if (interrupted) {
-    const told = interruptedText(blocks, wrote(), language);
+    const told = interruptedText(blocks, wrote(), drafts.unanswered().length > 0, language);
     const piece = written.trim() ? `\n${told}` : told;
     written += piece;
     input.sink({ type: "delta", text: piece });

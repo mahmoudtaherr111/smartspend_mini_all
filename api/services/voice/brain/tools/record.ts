@@ -27,7 +27,7 @@ import {
 } from "../../../action-runtime";
 import type { Draft, GateRefusal } from "../drafts";
 import { spellAmount, spellCount } from "../spoken";
-import { extractSpokenNumbers } from "../validator";
+import { saidNumbers } from "../said-numbers";
 import { isRefund } from "../../../../../contracts/expense-save";
 import { getFinanceCacheGen } from "../../../finance-semantic-layer/cache";
 import { normalizeArabic } from "../../../../lib/unified-normalizer";
@@ -227,8 +227,8 @@ function answersPendingClarification(words: string, original: string): boolean {
   if (!normWords || !normOrig || TOPIC_SWITCH.test(normWords)) return false;
   if (normWords.includes(normOrig)) return false;
   if (DATE_PHRASE.test(normWords)) return false;
-  const origAmounts = extractSpokenNumbers(original).filter((n) => n.value > 0).map((n) => n.value);
-  const wordAmounts = extractSpokenNumbers(words).filter((n) => n.value > 0).map((n) => n.value);
+  const origAmounts = saidNumbers(original).filter((n) => n > 0);
+  const wordAmounts = saidNumbers(words).filter((n) => n > 0);
   const origHasDate = DATE_PHRASE.test(normOrig);
   if (!origHasDate && origAmounts.length === 0) return false;
   if (wordAmounts.length === 0) return true;
@@ -434,14 +434,18 @@ async function recordDraft(
   // Numbers the user typed in a waiting entry are theirs as much as the ones just said.
   const heardWindowMs = textChannel ? TEXT_HEARD_WINDOW_MS : VOICE_HEARD_WINDOW_MS;
   const heard = [
-    ...extractSpokenNumbers(
-      ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs),
-    ),
-    ...(supplement ? extractSpokenNumbers(supplement) : []),
-  ].map((n) => n.value);
+    ...saidNumbers(ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs)),
+    ...(supplement ? saidNumbers(supplement) : []),
+  ];
   // In writing the person's words are all there: with no number in them, an amount came from somewhere else. Their own
-  // words read by the reader are theirs, also when they name the money in a way only it knows («بأستك»).
-  if (textChannel && !heard.length && !plainWords(ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs)).includes(plainWords(words))) {
+  // words read by the reader are theirs, also when they name the money in a way only it knows («بأستك»). Asked once and
+  // answered in such a way, they are not asked again: the recording waits for their yes instead of being saved.
+  const unread =
+    textChannel && !heard.length && !plainWords(ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs)).includes(plainWords(words));
+  const askedAt = ctx.amountAsked?.at ?? null;
+  const answered = askedAt !== null && ctx.now().getTime() - askedAt <= heardWindowMs && Boolean(ctx.drafts.wordsSince(askedAt));
+  if (unread && !answered) {
+    if (ctx.amountAsked) ctx.amountAsked.at = ctx.now().getTime();
     return {
       ...parseCost,
       response: {
@@ -451,6 +455,7 @@ async function recordDraft(
       },
     };
   }
+  if (ctx.amountAsked) ctx.amountAsked.at = null;
   const unheard = heard.length
     ? amounts.filter(
         (amount) => !heard.some((value) => Math.abs(value - amount) < 0.5),
@@ -559,7 +564,7 @@ async function recordDraft(
   // Text channels save what the reader found clear at once (the owner's decision for chat and WhatsApp); the call
   // still reads every draft back. A repeat of what this conversation just saved waits for the user instead.
   const repeats = textChannel ? repeatsOfSaved(parsed.items, ctx) : [];
-  if (textChannel && parsed.decision === "auto_save" && !repeats.length) {
+  if (textChannel && parsed.decision === "auto_save" && !repeats.length && !unread) {
     const gate = ctx.drafts.gate(draft.id, true);
     if (gate.ok) {
       if (ctx.message) {

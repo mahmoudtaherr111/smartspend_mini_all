@@ -279,8 +279,10 @@ export const ENGLISH: Record<string, string> = {
   "مش قادرين نتأكد إنها اتعملت. جرّب تاني بعد ثواني، ومش هتتعمل مرتين.": "We can't check whether it was done. Try again in a few seconds; it won't be done twice.",
   "وقت التراجع السريع خلص. سجّل العملية تاني لو محتاجها.": "The time to undo has passed. Record the transaction again if you need it.",
   "العملية رجعت.": "The transaction is back.",
-  "مقدرتش أكمل باقي الرد. لو كان معاه سؤال، ابعته لوحده.": "I couldn't finish the rest of the answer. If you also asked something, send it on its own.",
-  "اللي طلبته اتعمل، بس مقدرتش أكمل الرد. لو كان معاه سؤال، ابعته لوحده.": "What you asked for is done, but I couldn't finish the answer. If you also asked something, send it on its own.",
+  "العمليات رجعت.": "The transactions are back.",
+  "مقدرتش أكمل باقي الرد. ده بس اللي اتسجل: لو كان في رسالتك مصروف تاني أو سؤال، ابعته لوحده.": "I couldn't finish the rest of the answer. This is all that was recorded: if your message had another expense or a question, send it on its own.",
+  "نفّذت طلبك أو جزء منه، ومقدرتش أكمل الرد. راجع اللي اتعمل، ولو في حاجة ناقصة ابعتها لوحدها.": "I did what you asked, or part of it, and couldn't finish the answer. Check what was done, and send anything missing on its own.",
+  "ومش قادرين نتأكد دلوقتي من باقي اللي طلبته. بص على حساباتك بعد شوية قبل ما تبعته تاني.": "We can't check right now whether the rest of your request was recorded. Look at your transactions shortly, before you send it again.",
   "مش قادرين نتأكد دلوقتي إن اللي طلبته اتسجل. ابعت نفس الرسالة تاني بعد شوية، ومش هتتسجل مرتين.": "We can't check right now whether your request was recorded. Send the same message again shortly; it won't be recorded twice.",
   // On WhatsApp, for a person whose app is in English.
   "تمام، الواتساب ده اتربط بحسابك في SmartSpend ✅\nابعتلي اللي صرفته زي ما بتقوله («قهوة 50 وأوبر 120») أو فويس نوت، وأنا أسجله. لما يتسجل هحط ✅ على رسالتك، والتفاصيل وزرار التراجع هيوصلوك إشعار من التطبيق. وتقدر تسألني عن فلوسك في أي وقت.":
@@ -298,6 +300,7 @@ export const ENGLISH: Record<string, string> = {
   "أكّد": "Confirm",
   "الغي": "Cancel",
   "تراجع": "Undo",
+  "رجّع اللي اتمسح": "Bring it back",
   "تمام، اتعملت ✅": "Done ✅",
   "اتلغت.": "Cancelled.",
   "اتسجل من الإيصال": "Recorded from the receipt",

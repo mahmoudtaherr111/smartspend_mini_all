@@ -572,7 +572,10 @@ month's latest report in whichever language it was written.
 The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
 set to `chat` or `whatsapp`. There, an amount must come from the person: with no number in their words of the last 30
 minutes the model's own amount is not taken (`needs: "amount"`, the assistant asks how much), unless the words it passes
-are the person's own, which only the reader can price («بأستك»). `record_draft` saves at once when the reader decides
+are the person's own, which only the reader can price («بأستك»). Their numbers are read by `saidNumbers`
+(`api/services/voice/brain/said-numbers.ts`): digits, Arabic and English number words, «بجنيه» and «بجنيهين», "5k". They
+are asked once (`ToolContext.amountAsked`): an answer with no number it can read becomes a draft that waits for their
+yes. `record_draft` saves at once when the reader decides
 `auto_save`, under keys made from the message (`ToolContext#message`), and answers
 `saved` with each item's fact ref (the call still reads every draft back), unless a line repeats one the same
 conversation saved in the last 30 minutes (`repeatsOfSaved` in `api/services/voice/brain/tools/record.ts`: same line,

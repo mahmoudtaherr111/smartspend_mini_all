@@ -96,7 +96,12 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
   /// Draws a thread as [ChatTurns] has it.
   void show(List<ChatMessage> messages) => state = AsyncValue.data(messages);
 
-  Future<void> loadConversation(int conversationId) async {
+  /// Reads a thread from the server. [inPlace] keeps what shows until the new one is here, and when it cannot be read:
+  /// an earlier card of the open thread changed there (a corrected or deleted entry).
+  Future<void> loadConversation(
+    int conversationId, {
+    bool inPlace = false,
+  }) async {
     final turns = ref.read(chatTurnsProvider);
     final thread = turns.openThread;
     // Another thread was opened, or a message was sent in this one, while it was read: what shows now is newer.
@@ -104,14 +109,14 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
         !ref.mounted ||
         turns.openThread != thread ||
         turns.running?.thread == thread;
-    state = const AsyncValue.loading();
+    if (!inPlace) state = const AsyncValue.loading();
     try {
       final messages = await ref
           .read(aiApiProvider)
           .getConversation(conversationId);
       if (!stale()) state = AsyncValue.data(messages);
     } catch (e, st) {
-      if (!stale()) state = AsyncValue.error(e, st);
+      if (!stale() && !inPlace) state = AsyncValue.error(e, st);
     }
   }
 
@@ -169,12 +174,20 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
     try {
       final res = await ref
           .read(aiApiProvider)
-          .undoReceipt(conversationId: convId, expenseIds: expenseIds);
+          .undoReceipt(
+            conversationId: convId,
+            expenseIds: expenseIds,
+            deleted: receipt.deleted,
+          );
       if (res['ok'] == false) {
         return (res['message'] as String?) ?? '';
       }
       _markReceiptUndone(receipt);
       refreshLedgerViews(ref);
+      // The entry is back, and so is its line in the receipt that recorded it.
+      if (receipt.deleted) {
+        unawaited(loadConversation(convId, inPlace: true));
+      }
       return null;
     } on ApiException catch (e) {
       return e.message;

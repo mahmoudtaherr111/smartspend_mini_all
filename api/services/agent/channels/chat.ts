@@ -92,6 +92,8 @@ export interface ChatTurnResponse {
   ledgerChanged: boolean;
   /** The answer was cut off after something was done: it says what, and that the rest is missing. */
   interrupted?: true;
+  /** An earlier receipt of the conversation changed with this answer (a correction, a deletion): it is read again. */
+  receiptsChanged?: true;
   /** The assistant that answered (decision 0085). */
   persona?: PersonaId;
 }
@@ -310,6 +312,7 @@ async function storedAnswer(conversationId: number, messageId: number): Promise<
     recordedExpenseIds: payload.recordedExpenseIds ?? [],
     ledgerChanged: payload.ledgerChanged ?? false,
     ...(stored?.quality?.failed ? { interrupted: true as const } : {}),
+    ...(Array.isArray(row.toolCalls) && row.toolCalls.includes("amend_receipt") ? { receiptsChanged: true as const } : {}),
     ...(row.persona ? { persona: row.persona as PersonaId } : {}),
   };
 }
@@ -547,6 +550,7 @@ async function answerMessage(
     recordedExpenseIds: result.recordedExpenseIds,
     ledgerChanged: result.ledgerChanged,
     ...(result.quality.interrupted ? { interrupted: true as const } : {}),
+    ...(result.amended.length ? { receiptsChanged: true as const } : {}),
     persona,
   };
   if (request.clientTurnId && !turnFailed) await stateSet(replayKey(user, key), REPLAY_SECONDS, JSON.stringify(response));
@@ -668,13 +672,25 @@ export async function actOnDraft(
   }
 }
 
+type RemovedEntries = NonNullable<AgentState["removed"]>;
+
+/** What became of an entry this conversation wrote: deleted and not back (`gone`), or in the ledger under `id`. */
+function standing(removed: RemovedEntries, expenseId: number): { gone: RemovedEntries[number] } | { id: number } {
+  const entry = removed.find((one) => one.expenseId === expenseId);
+  if (!entry) return { id: expenseId };
+  return entry.restoredAs ? standing(removed, entry.restoredAs) : { gone: entry };
+}
+
+const NOT_HERE = "مش لاقي التسجيل ده في المحادثة.";
+
 /**
- * A card's undo, within the undo window: the entries a receipt recorded are deleted through the app's procedure, and
- * an entry a deletion removed is brought back. Asked twice, it answers the same and does it once.
+ * A card's undo, within the undo window. The card says which one it is: undoing a recording deletes what is left of
+ * its entries through the app's procedure, undoing a deletion (`deleted`) brings its entries back. Asked twice, it
+ * answers the same and does it once.
  */
 export async function undoReceipt(
   user: ChatUser,
-  input: { conversationId: number; expenseIds: number[] },
+  input: { conversationId: number; expenseIds: number[]; deleted: boolean },
 ): Promise<{ ok: boolean; deleted: number; message: string }> {
   const lock = await takeTurnLock(user, AbortSignal.timeout(15_000));
   if (!lock) throw new TRPCError({ code: "CONFLICT", message: BUSY });
@@ -685,74 +701,132 @@ export async function undoReceipt(
     const state = agentStateOf(conversation.metadata) ?? {};
     const drafts = new DraftBook(Date.now, 30 * 60_000);
     drafts.restore(state.drafts);
-    const wanted = new Set(input.expenseIds);
-    const identity = { callId: `chat:${conversation.id}`, userId: user.id, userType: user.type, plan: user.plan, role: user.role };
-
-    const gone = state.removed?.find((entry) => wanted.has(entry.expenseId));
-    if (gone) {
-      if (!gone.restoredAs) {
-        if (Date.now() - gone.at > windowMs) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. سجّل العملية تاني لو محتاجها." });
-        const { id } = await agentApp().restoreExpense(identity, gone.row);
-        gone.restoredAs = id;
-        // It is one of this conversation's entries again, so it can be corrected or deleted from here.
-        drafts.adopt({
-          kind: "expenses",
-          title: "تسجيل مصروف",
-          lines: [{ label: gone.label, amount: gone.amount }],
-          total: gone.amount,
-          payload: { items: [], rawText: "" },
-          resultIds: [id],
-        });
-        await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
-        await syncMessageBlocks(conversation.id, (blocks) =>
-          blocks.map((entry) => (entry.kind === "receipt" && entry.deleted && entry.expenseIds.includes(gone.expenseId) ? { ...entry, undone: true } : entry)),
-        );
-      }
-      return { ok: true, deleted: 0, message: "العملية رجعت." };
-    }
-
-    const draft = drafts
-      .snapshot()
-      .drafts.find(
-        (entry) =>
-          entry.kind === "expenses" && (entry.status === "executed" || entry.status === "cancelled") && (entry.resultIds ?? []).some((id) => wanted.has(id)),
-      );
-    if (!draft || !draft.resultIds?.length) throw new TRPCError({ code: "NOT_FOUND", message: "مش لاقي التسجيل ده في المحادثة." });
-    // Undone already: the first answer was lost on its way.
-    if (draft.status === "cancelled") return { ok: true, deleted: draft.resultIds.length, message: "اتلغى التسجيل." };
-    if (Date.now() - (draft.settledAt ?? 0) > windowMs) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
-    }
-    const { deleted } = await agentApp().deleteExpenses(identity, draft.resultIds);
-    if (deleted > 0) {
-      drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
-      await saveAgentState(user, conversation.id, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
-      const removedIds = new Set(draft.resultIds);
-      await syncMessageBlocks(conversation.id, (blocks) =>
-        blocks.map((entry) =>
-          entry.kind === "receipt" && !entry.deleted && entry.expenseIds.some((id) => removedIds.has(id)) ? { ...entry, undone: true } : entry,
-        ),
-      );
-    }
-    return {
-      ok: deleted === draft.resultIds.length,
-      deleted,
-      message: deleted === draft.resultIds.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${draft.resultIds.length} بس.`,
-    };
+    const undo = { user, conversationId: conversation.id, state, drafts, expenseIds: input.expenseIds, windowMs };
+    return input.deleted ? await undoDeletion(undo) : await undoRecording(undo);
   } finally {
     await lock.release();
   }
 }
 
-/** A receipt block after one of its entries was corrected or deleted (other blocks unchanged). */
-export function amendedReceipt(block: AgentBlock, change: { expenseId: number; amount?: number; deleted?: boolean }): AgentBlock {
+interface Undo {
+  user: ChatUser;
+  conversationId: number;
+  state: AgentState;
+  drafts: DraftBook;
+  expenseIds: number[];
+  windowMs: number;
+}
+
+const undoIdentity = ({ user, conversationId }: Undo) => ({
+  callId: `chat:${conversationId}`,
+  userId: user.id,
+  userType: user.type,
+  plan: user.plan,
+  role: user.role,
+});
+
+async function undoDeletion(undo: Undo): Promise<{ ok: boolean; deleted: number; message: string }> {
+  const { user, conversationId, state, drafts, windowMs } = undo;
+  const removed = state.removed ?? [];
+  const known = undo.expenseIds.filter((id) => removed.some((entry) => entry.expenseId === id));
+  if (!known.length) throw new TRPCError({ code: "NOT_FOUND", message: NOT_HERE });
+  const gone = known.map((id) => standing(removed, id)).flatMap((now) => ("gone" in now ? [now.gone] : []));
+  if (gone.some((entry) => Date.now() - entry.at > windowMs)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. سجّل العملية تاني لو محتاجها." });
+  }
+  for (const entry of gone) {
+    const { id } = await agentApp().restoreExpense(undoIdentity(undo), entry.row);
+    entry.restoredAs = id;
+    // It is one of this conversation's entries again, so it can be corrected or deleted from here.
+    drafts.adopt({
+      kind: "expenses",
+      title: "تسجيل مصروف",
+      lines: [{ label: entry.label, amount: entry.amount }],
+      total: entry.amount,
+      payload: { items: [], rawText: "" },
+      resultIds: [id],
+    });
+    await saveAgentState(user, conversationId, { ...state, drafts: drafts.snapshot(), cachedSnapshot: null });
+    await syncMessageBlocks(conversationId, (blocks) =>
+      blocks.map((block) => (block.kind === "receipt" && block.deleted && block.expenseIds.includes(entry.expenseId) ? { ...block, undone: true } : block)),
+    );
+    // The receipt that recorded it shows its line again.
+    await syncMessageBlocks(conversationId, (blocks) => blocks.map((block) => amendedReceipt(block, { expenseId: entry.expenseId, restoredAs: id })));
+  }
+  return { ok: true, deleted: 0, message: known.length > 1 ? "العمليات رجعت." : "العملية رجعت." };
+}
+
+async function undoRecording(undo: Undo): Promise<{ ok: boolean; deleted: number; message: string }> {
+  const { user, conversationId, state, drafts, windowMs } = undo;
+  const removed = state.removed ?? [];
+  const now = undo.expenseIds.map((id) => standing(removed, id));
+  const left = new Set(now.flatMap((entry) => ("id" in entry ? [entry.id] : [])));
+  const recorded = drafts
+    .snapshot()
+    .drafts.filter(
+      (entry) =>
+        entry.kind === "expenses" && (entry.status === "executed" || entry.status === "cancelled") && (entry.resultIds ?? []).some((id) => left.has(id)),
+    );
+  // Every entry of it was deleted already, which is what the tap asks for: nothing comes back and nothing else goes.
+  if (!recorded.length && now.some((entry) => "gone" in entry)) return { ok: true, deleted: 0, message: "اتلغى التسجيل." };
+  if (!recorded.length) throw new TRPCError({ code: "NOT_FOUND", message: NOT_HERE });
+  const open = recorded.filter((draft) => draft.status === "executed");
+  // Undone already: the first answer was lost on its way.
+  if (!open.length) return { ok: true, deleted: recorded.flatMap((draft) => draft.resultIds ?? []).length, message: "اتلغى التسجيل." };
+  if (open.some((draft) => Date.now() - (draft.settledAt ?? 0) > windowMs)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "وقت التراجع السريع خلص. تقدر تمسح العملية من تفاصيلها في التطبيق." });
+  }
+  const ids = open.flatMap((draft) => draft.resultIds ?? []);
+  const { deleted } = await agentApp().deleteExpenses(undoIdentity(undo), ids);
+  if (deleted > 0) {
+    for (const draft of open) drafts.settle(draft.id, "cancelled", { message: `${draft.message ?? draft.title} (اتلغى)` });
+    const undone = new Set(ids);
+    // An entry that had come back and is cancelled now is not one a deletion's card can bring back.
+    const kept = removed.filter((entry) => {
+      const last = standing(removed, entry.expenseId);
+      return !("id" in last && undone.has(last.id));
+    });
+    await saveAgentState(user, conversationId, { ...state, drafts: drafts.snapshot(), removed: kept, cachedSnapshot: null });
+    await syncMessageBlocks(conversationId, (blocks) =>
+      blocks.map((entry) => (entry.kind === "receipt" && !entry.deleted && entry.expenseIds.some((id) => undone.has(id)) ? { ...entry, undone: true } : entry)),
+    );
+  }
+  return {
+    ok: deleted === ids.length,
+    deleted,
+    message: deleted === ids.length ? "اتلغى التسجيل." : `اتلغى ${deleted} من ${ids.length} بس.`,
+  };
+}
+
+/** A receipt block after one of its entries was corrected, deleted or brought back (other blocks unchanged). */
+export function amendedReceipt(
+  block: AgentBlock,
+  change: { expenseId: number; amount?: number; deleted?: boolean; restoredAs?: number },
+): AgentBlock {
   if (block.kind !== "receipt" || block.deleted) return block;
+  if (change.restoredAs) {
+    const line = block.removed?.find((entry) => entry.expenseId === change.expenseId);
+    // A receipt undone since stays as it is; one that only lost all its lines is a receipt again.
+    if (!line || (block.undone && block.expenseIds.length)) return block;
+    const receipt = { ...block };
+    delete receipt.undone;
+    delete receipt.removed;
+    const others = (block.removed ?? []).filter((entry) => entry !== line);
+    const put = <T>(list: T[], value: T): T[] => [...list.slice(0, line.at), value, ...list.slice(line.at)];
+    return {
+      ...receipt,
+      items: put(receipt.items, line.item),
+      expenseIds: put(receipt.expenseIds, change.restoredAs),
+      ...(others.length ? { removed: others } : {}),
+    };
+  }
   const index = block.expenseIds.indexOf(change.expenseId);
   if (index < 0) return block;
   if (change.deleted) {
     const items = block.items.filter((_, at) => at !== index);
     const expenseIds = block.expenseIds.filter((_, at) => at !== index);
-    return { ...block, items, expenseIds, ...(expenseIds.length ? {} : { undone: true }) };
+    const removed = [...(block.removed ?? []), { expenseId: change.expenseId, at: index, item: block.items[index] }];
+    return { ...block, items, expenseIds, removed, ...(expenseIds.length ? {} : { undone: true }) };
   }
   if (change.amount === undefined) return block;
   return { ...block, items: block.items.map((item, at) => (at === index ? { ...item, amount: change.amount! } : item)) };

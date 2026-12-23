@@ -120,9 +120,9 @@ describeWithDatabase("a chat message and what it writes", () => {
     expect(second.recordedExpenseIds).toEqual([]);
     expect(await amounts()).toEqual([60]);
 
-    const undone = await undoReceipt(user, { conversationId: first.conversationId, expenseIds: first.recordedExpenseIds });
+    const undone = await undoReceipt(user, { conversationId: first.conversationId, expenseIds: first.recordedExpenseIds, deleted: false });
     expect(undone.ok).toBe(true);
-    expect(await undoReceipt(user, { conversationId: first.conversationId, expenseIds: first.recordedExpenseIds })).toMatchObject({ ok: true });
+    expect(await undoReceipt(user, { conversationId: first.conversationId, expenseIds: first.recordedExpenseIds, deleted: false })).toMatchObject({ ok: true });
     expect(await amounts()).toEqual([]);
   });
 
@@ -238,7 +238,7 @@ describeWithDatabase("a chat message and what it writes", () => {
     expect(deleted.payload.blocks).toContainEqual(expect.objectContaining({ kind: "receipt", deleted: true, expenseIds: [before.id] }));
 
     for (let i = 0; i < 2; i += 1) {
-      expect(await undoReceipt(user, { conversationId, expenseIds: [before.id] })).toMatchObject({ ok: true, message: "العملية رجعت." });
+      expect(await undoReceipt(user, { conversationId, expenseIds: [before.id], deleted: true })).toMatchObject({ ok: true, message: "العملية رجعت." });
     }
     const rows = await ledger();
     expect(rows).toHaveLength(1);
@@ -247,5 +247,68 @@ describeWithDatabase("a chat message and what it writes", () => {
     expect(Number(after.expense)).toBe(Number(day.expense));
     const [last] = await db.select().from(chatMessages).where(and(eq(chatMessages.conversationId, conversationId), eq(chatMessages.role, "assistant"))).orderBy(desc(chatMessages.id)).limit(1);
     expect(JSON.stringify(last.toolResults)).toContain('"undone":true');
+  });
+
+  describe("a receipt whose entry was deleted since", () => {
+    type Receipt = { kind: string; deleted?: boolean; undone?: boolean; expenseIds: number[]; items: Array<{ amount: number }> };
+    const cards = async (conversationId: number) =>
+      (await thread(conversationId)).flatMap((row) => ((row.toolResults as { agent?: { blocks: Receipt[] } } | null)?.agent?.blocks ?? []).filter((block) => block.kind === "receipt"));
+    async function deletes(what: string, conversationId: number) {
+      steps.push(() => ({ calls: [call("amend_receipt", { op: "delete", what })] }), () => ({ text: "اتمسح." }));
+      return send(`امسح ${what}`, { conversationId }).answer;
+    }
+
+    it("undone, cancels the recording and never brings the entry back", async () => {
+      steps.push(records("دفعت 80 غدا"));
+      const first = await send("دفعت 80 غدا").answer;
+      const { conversationId, recordedExpenseIds: ids } = first;
+      expect(first).not.toHaveProperty("receiptsChanged");
+      expect(await deletes("الغدا", conversationId)).toMatchObject({ receiptsChanged: true });
+      expect(await undoReceipt(user, { conversationId, expenseIds: ids, deleted: false })).toMatchObject({ ok: true, message: "اتلغى التسجيل." });
+      expect(await amounts()).toEqual([]);
+
+      // Its own card brings it back, and the receipt shows the line again, with an undo that cancels it.
+      await undoReceipt(user, { conversationId, expenseIds: ids, deleted: true });
+      expect(await amounts()).toEqual([80]);
+      const [receipt, deletion] = await cards(conversationId);
+      expect(receipt).toMatchObject({ expenseIds: [(await ledger())[0].id], items: [{ amount: 80 }] });
+      expect(receipt).not.toHaveProperty("undone");
+      expect(deletion).toMatchObject({ deleted: true, undone: true });
+      // By the number the first receipt had, as WhatsApp's button still carries it.
+      expect(await undoReceipt(user, { conversationId, expenseIds: ids, deleted: false })).toMatchObject({ ok: true });
+      expect(await amounts()).toEqual([]);
+      await expect(undoReceipt(user, { conversationId, expenseIds: ids, deleted: true })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(await amounts()).toEqual([]);
+    });
+
+    it("cancels the entries that are left of it", async () => {
+      steps.push(records("دفعت 80 غدا و 30 عصير"));
+      const { conversationId, recordedExpenseIds: ids } = await send("دفعت 80 غدا و 30 عصير").answer;
+      await deletes("العصير", conversationId);
+      expect(await amounts()).toEqual([80]);
+      await undoReceipt(user, { conversationId, expenseIds: ids, deleted: false });
+      expect(await amounts()).toEqual([]);
+    });
+
+    it("cancels everything it lists when one line had been deleted and brought back", async () => {
+      steps.push(records("دفعت 80 غدا و 30 عصير"));
+      const { conversationId, recordedExpenseIds: ids } = await send("دفعت 80 غدا و 30 عصير").answer;
+      await deletes("العصير", conversationId);
+      await undoReceipt(user, { conversationId, expenseIds: [ids[1]], deleted: true });
+      expect((await amounts()).sort()).toEqual([30, 80]);
+      const [receipt] = await cards(conversationId);
+      expect(receipt.items.map((item) => item.amount)).toEqual([80, 30]);
+      expect(await undoReceipt(user, { conversationId, expenseIds: receipt.expenseIds, deleted: false })).toMatchObject({ ok: true, deleted: 2 });
+      expect(await amounts()).toEqual([]);
+      expect((await cards(conversationId))[0]).toMatchObject({ undone: true });
+    });
+  });
+
+  it("says that only what the receipt lists was recorded when the model fails between two recordings", async () => {
+    steps.push(records("دفعت 60 غدا", readsToo), breaks);
+    const answer = await send("دفعت 60 غدا ودفعت 40 مواصلات وصرفت كام؟").answer;
+    expect(answer.response).toContain("ده بس اللي اتسجل");
+    expect(answer.response).toContain("مصروف تاني");
+    expect(await amounts()).toEqual([60]);
   });
 });

@@ -20,6 +20,8 @@ export interface AgentReceiptBlock {
   deleted?: boolean;
   /** Set once undone. */
   undone?: boolean;
+  /** Lines whose entry was deleted later, with the place each one had: undoing the deletion puts it back there. */
+  removed?: Array<{ expenseId: number; at: number; item: AgentReceiptBlock["items"][number] }>;
 }
 
 export interface AgentTableBlock {

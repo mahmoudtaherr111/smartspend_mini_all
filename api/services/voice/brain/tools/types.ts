@@ -208,6 +208,8 @@ export interface ToolContext {
   openClarifications: number[];
   /** Latest unanswered clarification opened by `record_draft` in this call, so a follow-up keeps dates like «امبارح». */
   pendingClarification?: { current: PendingVoiceClarification | null };
+  /** Text channels: when the person was asked for an amount they had not said, until a recording has one. */
+  amountAsked?: { at: number | null };
   /**
    * The user's ledger generation (`getFinanceCacheGen`) the call last saw. When a read finds it moved without a
    * write of the call's own (a bank message, another device), every figure read before is out of date.

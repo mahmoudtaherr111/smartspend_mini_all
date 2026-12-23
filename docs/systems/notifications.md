@@ -192,7 +192,8 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   and marks the rest `done` or `ignored`. From then on only the sending is retried (`deliver`), each message until Meta
   takes it or refuses it for good. A failed try, of handling or of sending, is made again after 1, 5 and 30 minutes
   (`next_attempt_at`, by the `whatsapp-inbound` job every minute, `sweepWhatsAppInbound`), and waiting answers go out as
-  soon as Meta takes a newer one. When handling fails every time the person is told to send the message again. A row
+  soon as Meta takes a newer one (a push does not go through Meta and says nothing about it); such an early try that
+  fails uses up none of the three. When handling fails every time the person is told to send the message again. A row
   still `processing` when the lease is free was left by a server that stopped, and is picked up first.
 - **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): Meta's user id in `whatsapp_contacts`, then a linked
   number (`wa_number`), then a phone account's own number. Linking: `whatsapp.linkCode` stores a six-character code for
@@ -200,7 +201,7 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   sends it is linked (and unlinked from any other account) and welcomed once, with up to three questions to tap. «إلغاء الربط» or `whatsapp.unlink`
   unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
-  `undo:<conversation>:<ids>`) through `actOnDraft` and `undoReceipt` with no model, while a question button
+  `undo:<conversation>:<ids>` for a recording, `restore:<conversation>:<ids>` for a deletion) through `actOnDraft` and `undoReceipt` with no model, while a question button
   (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's
   `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
   `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
@@ -211,7 +212,7 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **The answer.** Read at once with the typing indicator (renewed every 20 seconds). A batch that only recorded gets
   ✅ on the person's last message and a push (`expense_receipt`, opens the conversation) when the account has a push
   subscription and `whatsapp_ack_mode` is not `text`; otherwise one message, after `whatsapp_typing_*` by its length,
-  with confirm and cancel buttons for a waiting draft, an undo button for a recording, else up to three next questions
+  with confirm and cancel buttons for a waiting draft, an undo button for a recording and one that brings back what was deleted, else up to three next questions
   ([suggested questions](ai-center.md#suggested-questions-decision-0091); a title holds 20 characters, so a button shows
   the short form). Our own words (welcome, limits, buttons) are in the language last used in the app
   (`savedAppLanguage`, decision 0091), with their English in `api/lib/messages/english.ts`. Each reply and reaction is a

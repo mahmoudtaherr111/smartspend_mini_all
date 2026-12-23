@@ -135,14 +135,19 @@ final class AiApi {
     return res is Map<String, Object?> ? res : const {};
   }
 
-  /// Undoes what a receipt recorded, while its undo still works.
+  /// Undoes what a card says, while its undo still works: the entries it recorded, or with [deleted] their deletion.
   Future<Map<String, Object?>> undoReceipt({
     required int conversationId,
     required List<int> expenseIds,
+    required bool deleted,
   }) async {
     final res = await _client.mutate(
       Procedures.chat.undoReceipt,
-      input: {'conversationId': conversationId, 'expenseIds': expenseIds},
+      input: {
+        'conversationId': conversationId,
+        'expenseIds': expenseIds,
+        'deleted': deleted,
+      },
     );
     return res is Map<String, Object?> ? res : const {};
   }

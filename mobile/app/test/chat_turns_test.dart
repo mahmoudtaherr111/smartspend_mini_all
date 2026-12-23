@@ -13,6 +13,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
+import 'package:smartspend_app/src/features/ai/agent_blocks.dart';
 import 'package:smartspend_app/src/features/ai/ai_api.dart';
 import 'package:smartspend_app/src/features/ai/ai_chat_view.dart';
 import 'package:smartspend_app/src/features/ai/ai_models.dart';
@@ -73,6 +74,10 @@ final class Server {
   Map<String, Object?> status = {'state': 'none'};
   bool down = false;
 
+  /// What `chat.getConversation` answers in place of the two plain messages, and what `chat.undoReceipt` was sent.
+  List<Object?>? messages;
+  final undone = <Map<String, Object?>>[];
+
   /// The network is lost from the next question on.
   bool lost = false;
 
@@ -116,11 +121,21 @@ final class Server {
       final id = input['conversationId'] as int;
       loaded.add(id);
       return _json({
-        'messages': [
-          {'id': id * 100, 'role': 'user', 'content': 'question of $id'},
-          {'id': id * 100 + 1, 'role': 'assistant', 'content': 'answer of $id'},
-        ],
+        'messages':
+            messages ??
+            [
+              {'id': id * 100, 'role': 'user', 'content': 'question of $id'},
+              {
+                'id': id * 100 + 1,
+                'role': 'assistant',
+                'content': 'answer of $id',
+              },
+            ],
       });
+    }
+    if (path.endsWith('chat.undoReceipt')) {
+      undone.add(jsonDecode(text) as Map<String, Object?>);
+      return _json({'ok': true, 'message': 'ok'});
     }
     if (path.endsWith('chat.getConversations')) return _json(const <Object?>[]);
     return _json(null);
@@ -357,36 +372,112 @@ void main() {
     },
   );
 
-  test(
-    'undoing a deletion brings the entry back and marks its own card',
-    () async {
+  group('a card and its own undo', () {
+    final recorded = _receipt['block']!;
+    final deletion = {...recorded, 'title': 'اتمسح', 'deleted': true};
+    final emptied = {
+      ...recorded,
+      'items': const <Object?>[],
+      'expenseIds': const <Object?>[],
+      'undone': true,
+    };
+    Map<String, Object?> message(int id, List<Object?> blocks) => {
+      'id': id,
+      'role': 'assistant',
+      'content': 'answer $id',
+      'agent': {'version': 1, 'blocks': blocks},
+    };
+    List<AgentReceipt> cards(ProviderContainer c) => [
+      for (final message
+          in c.read(chatMessagesProvider).value ?? const <ChatMessage>[])
+        ...?message.agent?.receipts,
+    ];
+
+    Future<ProviderContainer> afterDeletion() async {
       final c = app();
+      server.messages = [
+        message(1, [recorded]),
+      ];
+      c.read(activeConversationIdProvider.notifier).select(5);
+      await tick();
+      expect(cards(c).single.canUndo(DateTime.now()), isTrue);
       final sending = c
           .read(chatMessagesProvider.notifier)
           .sendMessage('امسح القهوة');
       await tick();
+      server.messages = [
+        message(1, [emptied]),
+        message(7, [deletion]),
+      ];
       server.say('done', {
         'conversationId': 5,
         'messageId': 7,
         'response': 'اتمسحت.',
+        'receiptsChanged': true,
         'agent': {
           'version': 1,
-          'blocks': [
-            _receipt['block'],
-            {...?_receipt['block'], 'title': 'اتمسح', 'deleted': true},
-          ],
+          'blocks': [deletion],
         },
       });
       await server.streams.last.close();
       await sending;
-      server.status = {'ok': true, 'message': 'العملية رجعت.'};
-      final cards = c.read(chatMessagesProvider).value!.last.agent!.receipts;
-      expect(cards.map((card) => card.deleted), [false, true]);
-      await c.read(chatMessagesProvider.notifier).undoReceipt(cards.last);
-      final after = c.read(chatMessagesProvider).value!.last.agent!.receipts;
-      expect(after.map((card) => card.undone), [false, true]);
-    },
-  );
+      await tick();
+      return c;
+    }
+
+    test('a deletion updates the receipt above it', () async {
+      final c = await afterDeletion();
+      expect(cards(c).map((card) => (card.deleted, card.undone)), [
+        (false, true),
+        (true, false),
+      ]);
+      expect(cards(c).first.canUndo(DateTime.now()), isFalse);
+    });
+
+    test('undoing it asks for the entry back, and shows its line', () async {
+      final c = await afterDeletion();
+      server.messages = [
+        message(1, [
+          {
+            ...recorded,
+            'expenseIds': [2],
+          },
+        ]),
+        message(7, [
+          {...deletion, 'undone': true},
+        ]),
+      ];
+      final notifier = c.read(chatMessagesProvider.notifier);
+      await notifier.undoReceipt(cards(c).last);
+      expect(server.undone.last, {
+        'conversationId': 5,
+        'expenseIds': [1],
+        'deleted': true,
+      });
+      await tick();
+      expect(cards(c).map((card) => (card.expenseIds.single, card.undone)), [
+        (2, false),
+        (1, true),
+      ]);
+
+      await notifier.undoReceipt(cards(c).first);
+      expect(server.undone.last, {
+        'conversationId': 5,
+        'expenseIds': [2],
+        'deleted': false,
+      });
+      expect(cards(c).map((card) => card.undone), [true, true]);
+    });
+
+    test('a thread that cannot be read again stays as it is', () async {
+      final c = await afterDeletion();
+      server.down = true;
+      await c
+          .read(chatMessagesProvider.notifier)
+          .loadConversation(5, inPlace: true);
+      expect(cards(c), hasLength(2));
+    });
+  });
 
   test('a refusal gives the words back and says why', () async {
     final c = app();

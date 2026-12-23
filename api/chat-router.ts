@@ -249,12 +249,16 @@ export const chatRouter = router({
         : result;
     }),
 
-  /** A receipt's undo, within the undo window: the expenses it recorded are deleted. */
+  /**
+   * A card's undo, within the undo window: the entries a receipt recorded are deleted, and with `deleted` (the card of
+   * a deletion) the entries it removed come back.
+   */
   undoReceipt: aiProcedure
     .input(
       z.object({
         conversationId: z.number().int().positive(),
         expenseIds: z.array(z.number().int().positive()).min(1).max(30),
+        deleted: z.boolean(),
       }),
     )
     .mutation(async ({ ctx, input }) =>

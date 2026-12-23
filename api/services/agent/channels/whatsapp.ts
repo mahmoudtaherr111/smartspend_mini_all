@@ -189,7 +189,7 @@ async function nextBatch(key: string, now: Date): Promise<Row[]> {
   return rows.map((row) => ({ ...row, batchId, attempts: row.attempts + 1 }));
 }
 
-/** Handles one batch, then sends what there is to say. Says whether any of it reached Meta. */
+/** Handles one batch, then sends what there is to say. Says whether Meta took any of it. */
 async function handle(rows: Row[], now: Date): Promise<boolean> {
   const ids = rows.map((row) => row.id);
   const last = rows[rows.length - 1];
@@ -235,25 +235,40 @@ async function givenUp(rows: Row[]): Promise<Handled> {
   return { outcome: "ignored", owner, sends: [{ type: "text", to, text: translateText(NOT_HANDLED, language) }] };
 }
 
-async function sendOne(config: WhatsAppCloudConfig, owner: Owner | null, send: Outgoing): Promise<void> {
-  if (send.type === "text") return reply(config, owner, send.to, send.text, send.buttons);
+/** Sends one thing; says whether it went through Meta (a push does not). */
+async function sendOne(config: WhatsAppCloudConfig, owner: Owner | null, send: Outgoing): Promise<boolean> {
+  if (send.type === "text") {
+    await reply(config, owner, send.to, send.text, send.buttons);
+    return true;
+  }
   if (send.type === "reaction") {
     const { messageId } = await sendReaction(config, send.to, send.messageId, send.emoji);
-    return recordSent(owner, send.to, "reaction", messageId);
+    await recordSent(owner, send.to, "reaction", messageId);
+    return true;
   }
   if (owner) await pushReceipt(owner, send.conversationId, send.body);
+  return false;
 }
 
-/** Sends a batch's answer; what fails is kept and tried again later, what was sent is never sent twice. */
-async function deliver(row: { id: number; attempts: number; answer: Answer }, outcome: "done" | "ignored", now: Date): Promise<boolean> {
+/**
+ * Sends a batch's answer; what fails is kept and tried again later, what was sent is never sent twice. A try made
+ * `early`, before its time, leaves the waiting tries as they are when it fails. Says whether Meta took any of it.
+ */
+async function deliver(
+  row: { id: number; attempts: number; answer: Answer },
+  outcome: "done" | "ignored",
+  now: Date,
+  early = false,
+): Promise<boolean> {
   const config = whatsAppConfig();
   const { owner } = row.answer;
   const left: Outgoing[] = [];
   let sent = 0;
+  let reached = false;
   for (const [index, send] of row.answer.sends.entries()) {
     try {
       if (!config) throw new Error("whatsapp_not_configured");
-      await sendOne(config, owner, send);
+      reached = (await sendOne(config, owner, send)) || reached;
       sent += 1;
       const remaining = [...left, ...row.answer.sends.slice(index + 1)];
       if (remaining.length) await db.update(whatsappInbound).set({ answer: { owner, sends: remaining } satisfies Answer }).where(eq(whatsappInbound.id, row.id));
@@ -263,6 +278,10 @@ async function deliver(row: { id: number; attempts: number; answer: Answer }, ou
       if (error instanceof WhatsAppApiError && !error.retryable) continue;
       left.push(send);
     }
+  }
+  if (left.length && early) {
+    await db.update(whatsappInbound).set({ answer: { owner, sends: left } satisfies Answer }).where(eq(whatsappInbound.id, row.id));
+    return reached;
   }
   const attempts = row.attempts + 1;
   const next = left.length ? retryAt(attempts, now) : null;
@@ -274,7 +293,7 @@ async function deliver(row: { id: number; attempts: number; answer: Answer }, ou
         : { status: sent ? outcome : "failed", attempts, nextAttemptAt: null, answer: null, sender: null },
     )
     .where(eq(whatsappInbound.id, row.id));
-  return sent > 0;
+  return reached;
 }
 
 /** The answers still to be sent to this person: those that are due, or all of them once Meta takes our messages again. */
@@ -285,7 +304,7 @@ async function deliverWaiting(key: string, now: Date, all: boolean): Promise<voi
     .where(and(keyScope(key), eq(whatsappInbound.status, "answering"), all ? undefined : dueBy(now)))
     .orderBy(asc(whatsappInbound.id))
     .limit(20);
-  for (const row of rows) await deliver({ id: row.id, attempts: row.attempts, answer: row.answer as Answer }, "done", now);
+  for (const row of rows) await deliver({ id: row.id, attempts: row.attempts, answer: row.answer as Answer }, "done", now, all);
 }
 
 /** One person's waiting messages, one batch at a time across replicas. */
@@ -778,14 +797,20 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const answer = text || worded(savedBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
   // The reply appears after the time it takes to type it (zero artificial wait for pure recordings).
   const waitMs = onlyRecorded ? 0 : typingTime(settings, answer) - (Date.now() - started);
-  const undoIds = receiptBlocks.flatMap((block) => (block.kind === "receipt" ? block.expenseIds : [])).slice(0, 20);
+  const entriesOf = (deleted: boolean) =>
+    receiptBlocks.flatMap((block) => (block.kind === "receipt" && Boolean(block.deleted) === deleted ? block.expenseIds : [])).slice(0, 20).join(",");
+  const recorded = entriesOf(false);
+  const deleted = entriesOf(true);
   const buttons = pending
     ? [
         { id: `draft:confirm:${conversationId}:${pending.draftId}`, title: worded("أكّد") },
         { id: `draft:cancel:${conversationId}:${pending.draftId}`, title: worded("الغي") },
       ]
-    : undoIds.length && turn
-      ? [{ id: `undo:${conversationId}:${undoIds.join(",")}`, title: worded("تراجع") }]
+    : (recorded || deleted) && turn
+      ? [
+          ...(recorded ? [{ id: `undo:${conversationId}:${recorded}`, title: worded("تراجع") }] : []),
+          ...(deleted ? [{ id: `restore:${conversationId}:${deleted}`, title: worded("رجّع اللي اتمسح") }] : []),
+        ]
       : await nextButtons(owner, suggestedIn(blocks), language);
   tell(to, answer, buttons);
   return { outcome: "done", owner, sends, waitMs };
@@ -795,7 +820,7 @@ async function nextButtons(owner: Owner, questions: string[], language: AppLangu
   return questions.length ? questionButtons(questions, await loadStarterContext(owner), language) : [];
 }
 
-/** A reply button: confirm or cancel a draft, or undo a receipt, with no model. Pressed again, it answers the same. */
+/** A reply button: confirm or cancel a draft, undo a recording or bring back what was deleted, with no model. Pressed again, it answers the same. */
 async function pressButton(user: ChatUser, conversationId: number, payload: string, worded: (text: string) => string, lastTry: boolean): Promise<string> {
   const parts = payload.split(":");
   try {
@@ -803,9 +828,9 @@ async function pressButton(user: ChatUser, conversationId: number, payload: stri
       const result = await actOnDraft(user, { conversationId, draftId: parts[3], action: parts[1], channel: "whatsapp" });
       return worded(result.ok ? (parts[1] === "confirm" ? "تمام، اتعملت ✅" : "اتلغت.") : result.message);
     }
-    if (parts[0] === "undo" && Number(parts[1]) === conversationId) {
+    if ((parts[0] === "undo" || parts[0] === "restore") && Number(parts[1]) === conversationId) {
       const ids = parts[2].split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0);
-      const result = await undoReceipt(user, { conversationId, expenseIds: ids });
+      const result = await undoReceipt(user, { conversationId, expenseIds: ids, deleted: parts[0] === "restore" });
       return worded(result.message);
     }
   } catch (error) {

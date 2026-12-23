@@ -41,7 +41,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   what the turn has done (`AgentTurnInput.keep`); once answered, the answer's id. The same key sent again gets the same
   answer (Redis for a day, then the record). When the server stopped in the middle, `runAgentTurn` starts from the
   record (`begun`): a draft left `executing` is looked up in the ledger, what was done is shown with its receipt, and
-  the answer says the rest is missing (`interruptedText`), with no model call. The same happens inside one turn when
+  the answer says that only what the receipt lists was recorded, so a second expense or a question of the same message is
+  sent on its own (`interruptedText`), with no model call. The same happens inside one turn when
   the model or the time limit fails after a write. A turn that failed with nothing done keeps no record, so the message
   can simply be sent again. What a message saves at once is kept under keys made from the message
   (`requestKey` in `api/services/voice/brain/tools/record.ts`: the message, the amount, which entry of that amount), so
@@ -97,8 +98,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   them (`formatFact`): recorded amounts keep their piasters, a worked-out amount above a hundred and a rate are whole
   pounds, a percent from ten up has no decimals, months are years and months («حوالي 16 سنة و9 شهور», also for a ratio
   the model calls months), a figure the model typed is written with its separators («33,000») and a rate's «في اليوم»
-  is said once. `noteUserNumbers` extracts both written digits and Egyptian Arabic word/multiplier amounts
-  (`"33 ألف"`, `"33ألف"`, `"خمسمية"`). A sentence with a number it typed is held to its end and let through only when
+  is said once. `noteUserNumbers` takes the numbers of the person's message however they put them (`saidNumbers` in
+  `api/services/voice/brain/said-numbers.ts`: digits, `"33 ألف"`, `"خمسمية"`, `"بجنيهين"`, "forty five", "5k"). A sentence with a number it typed is held to its end and let through only when
   the ledger, the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
   first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
   once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
@@ -121,14 +122,17 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   itself: it waits as a draft and the model is told it may be a correction or a question (`repeats_saved`, in
   [voice calls](voice-calls.md#the-same-tools-in-text-channels)). A correction of a saved line («لا الأوبر كان 120 مش
   140») or «امسحها» goes through `amend_receipt` (`api/services/agent/amend-receipt.ts`): the line is found by the ref
-  its save gave, else by the user's word and its old amount, and changed (`expense.update`, an amount the user wrote,
+  its save gave, the user's word and its old amount, and changed (`expense.update`, an amount the user wrote,
   or a day) or deleted (`expense.delete`) as the user, only among the entries this conversation saved. Everything the
-  user named must fit: a name or an old amount no line has answers `not_saved_here` and changes nothing, and the only
-  saved line is taken as the one meant only when nothing was named. A deletion shows a card (`deleted`) with the same
-  undo as a receipt: `chat.undoReceipt` brings the entry back as it was (`restoreExpense` in
-  `api/services/voice/app-calls.ts`, from the row kept in `metadata.agentState.removed`), once. The receipt
-  stored in the earlier message follows (`amendedReceipt` in `api/services/agent/channels/chat.ts`) and the turn says
-  the ledger changed.
+  user named must fit, with a ref or without: a name or an old amount no line has answers `not_saved_here` and changes
+  nothing, a ref of one line with the words of another asks which one, and the only saved line is taken as the one
+  meant only when nothing was named. A deletion shows a card (`deleted`) with an undo of its own.
+  `chat.undoReceipt` is told which card was tapped. With `deleted` it brings the entry back as it was, once
+  (`restoreExpense` in `api/services/voice/app-calls.ts`, from the row kept in `metadata.agentState.removed`). Without
+  it, it cancels the recording: whatever is left of its entries is deleted, one that had been deleted stays deleted, and
+  one that had come back goes again. The receipt stored in the earlier message follows a correction, a deletion and a
+  restoration (`amendedReceipt` in `api/services/agent/channels/chat.ts`); the answer says so (`receiptsChanged`) and the
+  app reads the thread again in place, so the cards further up show it too.
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
   [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through

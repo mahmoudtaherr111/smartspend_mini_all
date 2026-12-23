@@ -679,6 +679,38 @@ describe("what the person said is what is saved", () => {
     expect(ctx.drafts.latestPending()).toBeUndefined();
   });
 
+  it.each([
+    ["I paid forty five for coffee", 45],
+    ["جبت قهوة بجنيهين", 2],
+    ["جبت قهوة بجنيه", 1],
+  ])("saves «%s» when the model passes the amount on in digits", async (said, amount) => {
+    const { ctx, saved } = context({ ...coffee, items: [{ ...coffee.items[0], amount }] });
+    ctx.channel = "chat";
+    ctx.drafts.heardUser(said);
+    const result = await recordDraftTool.run({ words: `دفعت ${amount} قهوة`, items: [{ amount }] }, ctx);
+    expect(result.response).toMatchObject({ ok: true, saved: true });
+    expect(saved).toHaveLength(1);
+  });
+
+  it("asks for the amount once, then waits for a yes on an answer it cannot read", async () => {
+    const { ctx, saved, clock } = context({ ...coffee, items: [{ ...coffee.items[0], amount: 1000 }] });
+    ctx.channel = "chat";
+    ctx.amountAsked = { at: null };
+    ctx.drafts.heardUser("اشتريت شنطة");
+    const record = () => recordDraftTool.run({ words: "دفعت 1000 شنطة", items: [{ amount: 1000 }] }, ctx);
+    expect((await record()).response).toMatchObject({ ok: false, needs: "amount" });
+    // Tried again before the person answered: still asked for.
+    expect((await record()).response).toMatchObject({ ok: false, needs: "amount" });
+    clock.now += 5_000;
+    ctx.drafts.heardUser("بأستك");
+    const answered = await record();
+    expect(answered.response).toMatchObject({ ok: true });
+    expect(answered.response).not.toHaveProperty("saved");
+    expect(answered.card).toMatchObject({ status: "pending" });
+    expect(saved).toHaveLength(0);
+    expect(ctx.amountAsked.at).toBeNull();
+  });
+
   it("saves an amount the person wrote in words the number reader does not know", async () => {
     const { ctx, saved } = context({ ...coffee, items: [{ ...coffee.items[0], amount: 1000 }] });
     ctx.channel = "chat";

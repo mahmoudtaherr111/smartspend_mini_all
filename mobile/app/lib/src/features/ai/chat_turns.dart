@@ -561,6 +561,19 @@ class ChatTurns {
       _ref.read(assistantChoiceProvider.notifier).answeredBy(persona);
     }
     _draw(turn);
+    final conversationId = turn.conversationId;
+    if (data['receiptsChanged'] == true &&
+        conversationId != null &&
+        _onScreen(turn)) {
+      // It corrected or deleted an entry that a receipt further up shows. Asked once this message is out of the way.
+      unawaited(
+        Future.microtask(
+          () => _ref
+              .read(chatMessagesProvider.notifier)
+              .loadConversation(conversationId, inPlace: true),
+        ),
+      );
+    }
   }
 
   /// Nothing was done with it: the thread is as it was, and the words are in the composer.
