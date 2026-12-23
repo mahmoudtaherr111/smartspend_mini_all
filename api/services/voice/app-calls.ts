@@ -12,12 +12,14 @@ import type { Context, UnifiedUser } from "../../context";
 import { db } from "../../queries/connection";
 import type { AppRouter } from "../../router";
 import type { CallIdentity } from "./gateway/call-session";
-import type { BudgetStatus, DebtStanding, InstallmentStanding, ParseOutcome, SeasonSpending, VoiceAppCalls } from "./brain/tools/types";
+import type { BudgetStatus, DebtStanding, InstallmentStanding, ParseOutcome, RemovedEntry, SeasonSpending, VoiceAppCalls } from "./brain/tools/types";
 import { SEASON_IDS, type SeasonId } from "../../lib/seasons";
 import { businessDateKey } from "../../lib/app-time";
 import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
+import { financialMovement } from "../../../contracts/ledger-movement";
+import { createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId } from "../ledger-writer";
 
 type Caller = ReturnType<AppRouter["createCaller"]>;
 
@@ -115,7 +117,7 @@ export function createVoiceAppCalls(router: {
         )
           throw new Error("voice_business_unavailable");
       }
-      await caller.expense.batchCreate(
+      const result = await caller.expense.batchCreate(
         items.map((item) => ({
           amount: item.amount,
           type: item.type as "expense",
@@ -134,6 +136,8 @@ export function createVoiceAppCalls(router: {
           ...(item.businessId ? { businessId: item.businessId } : {}),
         })),
       );
+      // Saved by an earlier try whose answer was lost: that try may have stopped before the cached figures were dropped.
+      if ("duplicate" in result && result.duplicate) await invalidateLedgerCaches(identity.userId, identity.userType);
       // The procedure answers with a count; the ids are what "undo" needs, found by the request ids it stored, in the
       // order of the items (a receipt's line N is the entry with id N, so one line can be corrected alone).
       const rows = await db.select({ id: expenses.id, clientRequestId: expenses.clientRequestId }).from(expenses).where(and(
@@ -155,14 +159,74 @@ export function createVoiceAppCalls(router: {
       });
     },
 
+    async savedExpenses(identity, clientRequestIds) {
+      const rows = await ledgerEntriesByRequestId({ userId: identity.userId, userType: identity.userType }, clientRequestIds);
+      const byRequest = new Map(rows.map((row) => [row.clientRequestId, row.id]));
+      const ids = clientRequestIds.map((key) => byRequest.get(key)).filter((id): id is number => id !== undefined);
+      if (ids.length) await invalidateLedgerCaches(identity.userId, identity.userType);
+      return ids;
+    },
+
     async deleteExpenses(identity, ids) {
       const caller = await callerFor(identity);
+      const rows = ids.length
+        ? await db.select().from(expenses).where(and(
+            eq(expenses.userId, identity.userId),
+            eq(expenses.userType, identity.userType),
+            inArray(expenses.id, ids),
+          ))
+        : [];
       let deleted = 0;
       for (const id of ids) {
-        await caller.expense.delete({ id });
+        try {
+          await caller.expense.delete({ id });
+        } catch (error) {
+          // Already gone (the same undo answered twice, or removed from the app meanwhile): what was asked for holds.
+          if (!(error instanceof TRPCError && error.code === "NOT_FOUND")) throw error;
+        }
         deleted += 1;
       }
-      return { deleted };
+      return { deleted, rows: rows as RemovedEntry[] };
+    },
+
+    async restoreExpense(identity, removed) {
+      const owner = { userId: identity.userId, userType: identity.userType };
+      const row = removed as unknown as Omit<typeof expenses.$inferSelect, "date"> & { date: string | Date };
+      const metadata = (row.parsedMetadata ?? null) as Record<string, unknown> | null;
+      const financial = financialMovement({ ...row, date: undefined } as Parameters<typeof financialMovement>[0]);
+      const { id, existing } = await createLedgerEntry(owner, {
+        type: row.type,
+        amount: Math.abs(Number(row.amount)),
+        direction: row.type === "expense" && Number(row.amount) < 0
+          ? "incoming"
+          : metadata?.direction === "incoming" || metadata?.direction === "outgoing" ? metadata.direction : undefined,
+        movementKind: financial?.kind,
+        counterWalletId: financial?.counterWalletId,
+        category: row.category,
+        subCategory: row.subCategory,
+        description: row.description ?? "",
+        rawText: row.rawText,
+        placeHint: row.placeHint,
+        paymentMethod: row.paymentMethod,
+        source: row.source ?? "manual",
+        date: new Date(row.date),
+        contactId: row.contactId,
+        classificationLogId: row.classificationLogId,
+        businessId: row.businessId,
+        walletId: row.walletId,
+        parsedMetadata: metadata,
+        matchCommitments: true,
+        // One key per removed entry: the undo tapped twice brings it back once.
+        clientRequestId: `undel:${row.id}`,
+      }, { countsForStreak: false });
+      if (!id) throw new Error("restore_failed");
+      if (!existing) {
+        // A purpose the person chose by hand is kept as it was, also where the category alone would not name it.
+        await db.update(expenses)
+          .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
+          .where(and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+      }
+      return { id };
     },
 
     async listBudgets(identity): Promise<BudgetStatus[]> {

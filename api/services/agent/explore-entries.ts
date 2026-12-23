@@ -3,7 +3,7 @@
  * "since I began", "on Fridays"), measured by `ledger-explore.ts`. Figures come back as facts with refs, like
  * money_query's, with a card for the screen.
  */
-import type { AgentChartBlock } from "../../../contracts/agent-blocks";
+import type { AgentChartBlock, AgentReceiptBlock } from "../../../contracts/agent-blocks";
 import type { VoiceFactCard } from "../../../contracts/voice-protocol";
 import { businessDateKey } from "../../lib/app-time";
 import {
@@ -39,9 +39,9 @@ const PERIODS = [
   "custom",
 ] as const satisfies ReadonlyArray<Parameters<typeof periodFor>[0]>;
 
-/** A call's card has no chart, so a grouped answer's chart travels beside the outcome. */
+/** A call's card has no chart and no receipt of a deletion, so such a block travels beside the outcome. */
 export interface ExploreOutcome extends ToolRunOutcome {
-  block?: AgentChartBlock;
+  block?: AgentChartBlock | AgentReceiptBlock;
 }
 
 const MEASURE_TITLES: Record<Measure, string> = {

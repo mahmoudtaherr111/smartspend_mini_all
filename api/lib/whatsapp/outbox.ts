@@ -425,8 +425,13 @@ export async function recordInbound(
   return { known: Boolean(owner), optedOut };
 }
 
-/** Handles one signed webhook body's events in order; one bad event never stops the others. */
-export async function handleWebhookEvents(events: WebhookEvent[]): Promise<void> {
+/**
+ * Handles one signed webhook body's events in order; one bad event never stops the others. `missed` counts the messages
+ * people sent (a stop word among them) that could not be recorded, so the webhook asks Meta for them again; a delivery
+ * status that was lost is not worth a second delivery of everything.
+ */
+export async function handleWebhookEvents(events: WebhookEvent[]): Promise<{ missed: number }> {
+  let missed = 0;
   for (const event of events) {
     try {
       if (event.kind === "status") await applyStatus(event);
@@ -435,7 +440,9 @@ export async function handleWebhookEvents(events: WebhookEvent[]): Promise<void>
         log.info({ event: "whatsapp.inbound", known, optedOut }, "A message reached the business number");
       }
     } catch (error) {
+      if (event.kind === "inbound") missed += 1;
       log.error({ err: error, event: "whatsapp.webhook_event_failed", kind: event.kind }, "A WhatsApp webhook event failed");
     }
   }
+  return { missed };
 }

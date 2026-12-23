@@ -264,6 +264,27 @@ describe("generation bumps", () => {
     expect(pendingGenerationBumps()).toBe(0);
   });
 
+  it("holds a lock while its holder renews it, frees it on release, and lets a stopped holder's expire", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-23T10:00:00Z") });
+    const { stateLease } = await loadRedisClient({ NODE_ENV: "development", REDIS_URL: undefined });
+    const held = await stateLease("lock:a", 30);
+    expect(held).not.toBeNull();
+    // Long past its length: the work still runs, so the lock is still held.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await stateLease("lock:a", 30)).toBeNull();
+    await held!.release();
+    const next = await stateLease("lock:a", 30);
+    expect(next).not.toBeNull();
+    // A release that comes late frees only its own lock, never the next holder's.
+    await held!.release();
+    expect(await stateLease("lock:a", 30)).toBeNull();
+    // A process that stops renews nothing.
+    vi.clearAllTimers();
+    vi.setSystemTime(new Date("2026-12-23T11:00:00Z"));
+    expect(await stateLease("lock:a", 30)).not.toBeNull();
+    vi.useRealTimers();
+  });
+
   it("tells a process-local copy to reload when the generation moves", async () => {
     await loadRedisClient({ NODE_ENV: "development", REDIS_URL: undefined });
     const { watchGeneration } = await import("./shared-generation");

@@ -3,8 +3,13 @@
  *
  * A webhook is answered at once: each message a person sends is kept in `whatsapp_inbound` (one row per Meta id, so a
  * webhook sent twice is one message), then this process drains that person's messages after a short pause
- * (`whatsapp_debounce_ms`), so three quick messages get one reply. A sweep every minute drains what a restart left.
- * One person's messages are handled one batch at a time, in order, on any replica.
+ * (`whatsapp_debounce_ms`), so three quick messages get one reply. A message that could not be kept is refused, and
+ * Meta delivers it again. One person's messages are handled one batch at a time, in order, on any replica.
+ *
+ * A batch is handled once. Its rows are tied together before anything runs, so a batch tried again is the same messages
+ * under the same keys: what it saved before is found, never saved again. What there is to say is kept on the batch, and
+ * from then on only the sending is retried. A failed try is made again after 1, 5 and 30 minutes by a sweep every
+ * minute, which also picks up what a restart left; when all fail the person is told their message did not get through.
  *
  * What a batch does, cheapest first: a link code links the WhatsApp to the account that showed it; a button runs what
  * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words through
@@ -14,14 +19,16 @@
  * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
  * the language of the person's app. Every message we send is recorded with what Meta billed for it.
  */
-import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
 import { translateText } from "../../../lib/messages/translate";
-import { executeSlidingWindowRateLimit, stateClaim, stateDel, stateSet, stateTake } from "../../../lib/redis-client";
+import { executeSlidingWindowRateLimit, stateClaim, stateLease, stateSet, stateTake } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
   downloadMedia,
@@ -30,12 +37,14 @@ import {
   sendReaction,
   sendText,
   whatsAppConfig,
+  WhatsAppApiError,
   type WhatsAppCloudConfig,
 } from "../../../lib/whatsapp/client";
 import { ownerOfSender } from "../../../lib/whatsapp/outbox";
 import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
 import { db } from "../../../queries/connection";
+import { ledgerEntriesByRequestId } from "../../ledger-writer";
 import { unifiedUser } from "../../voice/app-calls";
 import { agentCaller } from "../app";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
@@ -50,6 +59,8 @@ const log = createLogger("agent-whatsapp");
 type Row = typeof whatsappInbound.$inferSelect;
 type Owner = { userId: number; userType: "oauth" | "local" };
 
+/** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
+const DRAIN_LOCK_SECONDS = 30;
 const LINK_CODE = /(?:^|\s|:)([A-HJ-NP-Z2-9]{6})(?:\s|$)/;
 const LINK_TTL_SECONDS = 600;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
@@ -60,11 +71,16 @@ function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: str
 
 // ─── Accepting messages ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Keeps the messages of one signed webhook and starts handling them; a stop word alone is the outbox's to answer. */
+/**
+ * Keeps the messages of one signed webhook and starts handling them; a stop word alone is the outbox's to answer.
+ * Throws when one could not be kept, after keeping the others: the webhook is then refused and Meta sends it again,
+ * and the ones already kept are the same rows.
+ */
 export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<void> {
   const settings = await getSystemSettings();
   if (settings.whatsapp_agent_enabled === "false") return;
   const kicks = new Set<string>();
+  let lost: unknown = null;
   for (const event of events) {
     if (event.kind !== "inbound") continue;
     if (event.messageType === "text" && isOptOut(event.text)) continue;
@@ -90,11 +106,13 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
         .onDuplicateKeyUpdate({ set: { metaMessageId: event.messageId } });
       kicks.add(senderKey(owner, { bsuid: event.bsuid ?? null, sender: event.phone ?? null }));
     } catch (error) {
+      lost = error;
       log.error({ err: error, event: "whatsapp.inbound_keep_failed" }, "A WhatsApp message could not be kept");
     }
   }
   const pause = Math.min(Math.max(Number.parseInt(settings.whatsapp_debounce_ms || "1500", 10) || 1500, 0), 10_000);
   for (const key of kicks) kick(key, pause);
+  if (lost) throw new Error("whatsapp_message_not_kept", { cause: lost });
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -119,66 +137,200 @@ function keyScope(key: string) {
   return and(isNull(whatsappInbound.userId), or(eq(whatsappInbound.bsuid, id), eq(whatsappInbound.sender, id)));
 }
 
-/** One person's waiting messages, one batch at a time across replicas. */
-export async function drain(key: string): Promise<void> {
-  const lock = `wa:drain:${key}`;
-  if (!(await stateClaim(lock, 180))) return;
+/** Something we say for a batch: kept until it is sent, so a failed sending never means handling the batch again. */
+type Outgoing =
+  | { type: "text"; to: string; text: string; buttons?: Array<{ id: string; title: string }> }
+  | { type: "reaction"; to: string; messageId: string; emoji: string }
+  | { type: "push"; conversationId: number; body: string };
+
+interface Answer {
+  owner: Owner | null;
+  sends: Outgoing[];
+}
+
+/** What handling a batch came to. `waitMs`: how long the reply is typed before it is sent. */
+interface Handled extends Answer {
+  outcome: "done" | "ignored";
+  waitMs?: number;
+}
+
+/** A failed try is made again after these many minutes; after the last one it is given up. */
+const RETRY_MINUTES = [1, 5, 30];
+
+const NOT_HANDLED = "معلش، حصلت مشكلة عندنا ومقدرناش نرد على رسالتك اللي بعتها من شوية. ابعتها تاني.";
+
+function retryAt(attempts: number, now: Date): Date | null {
+  const minutes = RETRY_MINUTES[attempts - 1];
+  return minutes === undefined ? null : new Date(now.getTime() + minutes * 60_000);
+}
+
+const dueBy = (now: Date) => or(isNull(whatsappInbound.nextAttemptAt), lte(whatsappInbound.nextAttemptAt, now));
+
+/**
+ * The next messages to handle: a batch that was begun before (its server stopped, or its last try failed and is due),
+ * exactly as it was, else the person's new messages. Under the person's lock no one else is handling them, so a row
+ * still marked `processing` was left by a server that stopped.
+ */
+async function nextBatch(key: string, now: Date): Promise<Row[]> {
+  const waiting = await db
+    .select()
+    .from(whatsappInbound)
+    .where(and(keyScope(key), inArray(whatsappInbound.status, ["pending", "processing"]), dueBy(now)))
+    .orderBy(asc(whatsappInbound.receivedAt), asc(whatsappInbound.id))
+    .limit(40);
+  const first = waiting[0];
+  if (!first) return [];
+  const rows = first.batchId === null ? waiting.filter((row) => row.batchId === null).slice(0, 20) : waiting.filter((row) => row.batchId === first.batchId);
+  const batchId = first.batchId ?? rows[rows.length - 1].id;
+  await db
+    .update(whatsappInbound)
+    .set({ status: "processing", batchId, nextAttemptAt: null, attempts: sql`attempts + 1` })
+    .where(inArray(whatsappInbound.id, rows.map((row) => row.id)));
+  return rows.map((row) => ({ ...row, batchId, attempts: row.attempts + 1 }));
+}
+
+/** Handles one batch, then sends what there is to say. Says whether any of it reached Meta. */
+async function handle(rows: Row[], now: Date): Promise<boolean> {
+  const ids = rows.map((row) => row.id);
+  const last = rows[rows.length - 1];
+  const attempts = Math.max(...rows.map((row) => row.attempts));
+  const next = retryAt(attempts, now);
+  let handled: Handled;
   try {
-    const rows = await db
-      .select()
-      .from(whatsappInbound)
-      .where(and(keyScope(key), eq(whatsappInbound.status, "pending")))
-      .orderBy(asc(whatsappInbound.receivedAt), asc(whatsappInbound.id))
-      .limit(20);
-    if (!rows.length) return;
-    const ids = rows.map((row) => row.id);
-    await db
-      .update(whatsappInbound)
-      .set({ status: "processing", attempts: sql`attempts + 1` })
-      .where(inArray(whatsappInbound.id, ids));
-    try {
-      const outcome = await handleBatch(rows);
-      await db
-        .update(whatsappInbound)
-        .set({ status: outcome, body: null, sender: null, payload: null, processedAt: new Date() })
-        .where(inArray(whatsappInbound.id, ids));
-    } catch (error) {
-      log.warn({ err: error, event: "whatsapp.batch_failed", count: rows.length }, "A WhatsApp batch failed");
-      // Tried three times: given up, its words cleared; before that, it waits for the sweep.
-      await db
-        .update(whatsappInbound)
-        .set({ status: sql`IF(attempts >= 3, 'failed', 'pending')`, body: sql`IF(attempts >= 3, NULL, body)`, payload: sql`IF(attempts >= 3, NULL, payload)` })
-        .where(inArray(whatsappInbound.id, ids));
+    handled = await handleBatch(rows, next === null);
+  } catch (error) {
+    log.warn({ err: error, event: "whatsapp.batch_failed", count: rows.length, attempts }, "A WhatsApp batch failed");
+    if (next) {
+      await db.update(whatsappInbound).set({ status: "pending", nextAttemptAt: next }).where(inArray(whatsappInbound.id, ids));
+      return false;
     }
-  } finally {
-    await stateDel(lock);
+    handled = await givenUp(rows);
   }
-  // Messages that arrived while this batch ran.
+  const { owner, sends, outcome } = handled;
+  // From here on the batch is finished: its words are cleared, and only its answer is left to send.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(whatsappInbound)
+      .set({ status: outcome, body: null, sender: null, payload: null, nextAttemptAt: null, processedAt: new Date() })
+      .where(inArray(whatsappInbound.id, ids));
+    if (sends.length) {
+      await tx
+        .update(whatsappInbound)
+        .set({ status: "answering", attempts: 0, sender: last.sender, answer: { owner, sends } satisfies Answer })
+        .where(eq(whatsappInbound.id, last.id));
+    }
+  });
+  if (!sends.length) return false;
+  if (handled.waitMs && handled.waitMs > 0) await new Promise((resolve) => setTimeout(resolve, handled.waitMs));
+  return deliver({ id: last.id, attempts: 0, answer: { owner, sends } }, outcome, now);
+}
+
+/** Every try failed: the person hears it, instead of believing it was done. */
+async function givenUp(rows: Row[]): Promise<Handled> {
+  const last = rows[rows.length - 1];
+  const owner: Owner | null = last.userId && last.userType ? { userId: last.userId, userType: last.userType as Owner["userType"] } : null;
+  const to = last.sender ?? last.bsuid;
+  if (!to) return { outcome: "ignored", owner, sends: [] };
+  const language = owner ? await savedAppLanguage(owner.userId, owner.userType).catch(() => "ar" as const) : "ar";
+  return { outcome: "ignored", owner, sends: [{ type: "text", to, text: translateText(NOT_HANDLED, language) }] };
+}
+
+async function sendOne(config: WhatsAppCloudConfig, owner: Owner | null, send: Outgoing): Promise<void> {
+  if (send.type === "text") return reply(config, owner, send.to, send.text, send.buttons);
+  if (send.type === "reaction") {
+    const { messageId } = await sendReaction(config, send.to, send.messageId, send.emoji);
+    return recordSent(owner, send.to, "reaction", messageId);
+  }
+  if (owner) await pushReceipt(owner, send.conversationId, send.body);
+}
+
+/** Sends a batch's answer; what fails is kept and tried again later, what was sent is never sent twice. */
+async function deliver(row: { id: number; attempts: number; answer: Answer }, outcome: "done" | "ignored", now: Date): Promise<boolean> {
+  const config = whatsAppConfig();
+  const { owner } = row.answer;
+  const left: Outgoing[] = [];
+  let sent = 0;
+  for (const [index, send] of row.answer.sends.entries()) {
+    try {
+      if (!config) throw new Error("whatsapp_not_configured");
+      await sendOne(config, owner, send);
+      sent += 1;
+      const remaining = [...left, ...row.answer.sends.slice(index + 1)];
+      if (remaining.length) await db.update(whatsappInbound).set({ answer: { owner, sends: remaining } satisfies Answer }).where(eq(whatsappInbound.id, row.id));
+    } catch (error) {
+      log.warn({ err: error, event: "whatsapp.answer_send_failed", kind: send.type }, "A WhatsApp answer was not sent");
+      // Meta refuses this message for good (the number left, the day's window closed): trying again changes nothing.
+      if (error instanceof WhatsAppApiError && !error.retryable) continue;
+      left.push(send);
+    }
+  }
+  const attempts = row.attempts + 1;
+  const next = left.length ? retryAt(attempts, now) : null;
+  await db
+    .update(whatsappInbound)
+    .set(
+      next
+        ? { status: "answering", attempts, nextAttemptAt: next, answer: { owner, sends: left } satisfies Answer }
+        : { status: sent ? outcome : "failed", attempts, nextAttemptAt: null, answer: null, sender: null },
+    )
+    .where(eq(whatsappInbound.id, row.id));
+  return sent > 0;
+}
+
+/** The answers still to be sent to this person: those that are due, or all of them once Meta takes our messages again. */
+async function deliverWaiting(key: string, now: Date, all: boolean): Promise<void> {
+  const rows = await db
+    .select({ id: whatsappInbound.id, attempts: whatsappInbound.attempts, answer: whatsappInbound.answer })
+    .from(whatsappInbound)
+    .where(and(keyScope(key), eq(whatsappInbound.status, "answering"), all ? undefined : dueBy(now)))
+    .orderBy(asc(whatsappInbound.id))
+    .limit(20);
+  for (const row of rows) await deliver({ id: row.id, attempts: row.attempts, answer: row.answer as Answer }, "done", now);
+}
+
+/** One person's waiting messages, one batch at a time across replicas. */
+export async function drain(key: string, now = new Date()): Promise<void> {
+  const lock = await stateLease(`wa:drain:${key}`, DRAIN_LOCK_SECONDS);
+  if (!lock) return;
+  try {
+    await deliverWaiting(key, now, false);
+    let reached = false;
+    for (let batch = await nextBatch(key, now); batch.length; batch = await nextBatch(key, now)) {
+      reached = (await handle(batch, now)) || reached;
+    }
+    // Meta takes our messages again: an earlier answer does not wait for its next try.
+    if (reached) await deliverWaiting(key, now, true);
+  } finally {
+    await lock.release();
+  }
+  // Messages that arrived while the last batch ran.
   const [more] = await db
     .select({ id: whatsappInbound.id })
     .from(whatsappInbound)
-    .where(and(keyScope(key), eq(whatsappInbound.status, "pending")))
+    .where(and(keyScope(key), eq(whatsappInbound.status, "pending"), dueBy(now)))
     .limit(1);
   if (more) kick(key, 200);
 }
 
-/** The minute job: what a restart left waiting, and batches stuck in processing for five minutes. */
+/**
+ * The minute job: tries that are due, and what a server that stopped left behind (its lock is gone within half a
+ * minute, and whoever holds a live one is still at work).
+ */
 export async function sweepWhatsAppInbound(now = new Date()): Promise<number> {
-  await db
-    .update(whatsappInbound)
-    .set({ status: "pending" })
-    .where(and(eq(whatsappInbound.status, "processing"), lt(whatsappInbound.receivedAt, new Date(now.getTime() - 5 * 60_000))));
+  const settled = new Date(now.getTime() - 20_000);
   const rows = await db
     .select({ userId: whatsappInbound.userId, userType: whatsappInbound.userType, bsuid: whatsappInbound.bsuid, sender: whatsappInbound.sender })
     .from(whatsappInbound)
-    .where(and(eq(whatsappInbound.status, "pending"), lt(whatsappInbound.receivedAt, new Date(now.getTime() - 20_000))))
+    .where(and(inArray(whatsappInbound.status, ["pending", "processing", "answering"]), lt(whatsappInbound.receivedAt, settled), dueBy(now)))
     .limit(200);
   const keys = new Set(
     rows.map((row) =>
       senderKey(row.userId && row.userType ? { userId: row.userId, userType: row.userType as Owner["userType"] } : null, row),
     ),
   );
-  for (const key of keys) await drain(key);
+  for (const key of keys) {
+    await drain(key, now).catch((error: unknown) => log.error({ err: error, event: "whatsapp.drain_failed" }, "Handling WhatsApp messages failed"));
+  }
   return keys.size;
 }
 
@@ -324,12 +476,30 @@ function base64Data(mimeType: string, bytes: Uint8Array): string {
   return `data:${mimeType.split(";")[0]};base64,${toBase64(bytes)}`;
 }
 
+/** The key a photo's entry is kept under: Meta's id of the message, so a photo handled again is the same entry. */
+function photoKey(row: Row): string {
+  return `wa:${createHash("sha256").update(row.metaMessageId).digest("base64url").slice(0, 40)}`;
+}
+
+/**
+ * What the person is told when a voice note or a photo could not be read, or a throw that has the batch tried again
+ * later: Meta or our own database did not answer. `lastTry` never throws, so the rest of the batch is still answered.
+ */
+function mediaRefusal(error: unknown, lastTry: boolean, fallback: string): string {
+  const refused = error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR";
+  if (refused && error.message.length < 160) return error.message;
+  const forGood = refused || (error instanceof WhatsAppApiError && !error.retryable);
+  if (!forGood && !lastTry) throw error;
+  return fallback;
+}
+
 /**
  * The words of the batch, from texts, voice notes and receipt photos, in the order they came. A photo the reader
  * saved on its own comes back as a receipt instead of words.
  */
 async function wordsOf(
   rows: Row[],
+  lastTry: boolean,
   owner: Owner,
   plan: string,
   settings: Record<string, string>,
@@ -361,7 +531,7 @@ async function wordsOf(
         }
         else refusals.push("مسمعتش كلام واضح في الفويس. ابعته تاني أو اكتبه.");
       } catch (error) {
-        refusals.push(error instanceof Error && /رصيد|limit|حد/.test(error.message) ? error.message : "مقدرتش أسمع الفويس دلوقتي. اكتبه ولا ابعته تاني.");
+        refusals.push(mediaRefusal(error, lastTry, "مقدرتش أسمع الفويس دلوقتي. اكتبه ولا ابعته تاني."));
       }
     } else if (row.kind === "image" && row.mediaId) {
       if (!isPlanFeatureEnabled(settings, plan, "receipts")) {
@@ -369,16 +539,24 @@ async function wordsOf(
         continue;
       }
       try {
+        const clientRequestId = photoKey(row);
+        const [saved] = await ledgerEntriesByRequestId(owner, [clientRequestId]);
+        if (saved) {
+          // Read and saved by an earlier try of this batch.
+          const merchant = (saved.parsedMetadata as { merchant?: string } | null)?.merchant;
+          receipts.push(photoReceipt(saved.id, merchant || saved.description || saved.category, Math.abs(Number(saved.amount)), saved.category));
+          continue;
+        }
         const media = await downloadMedia(config, row.mediaId);
         const caller = await agentCaller(identity);
-        const read = await caller.image.parseReceipt({ imageBase64: base64Data(media.mimeType, media.bytes), mimeType: media.mimeType.split(";")[0], saveExpense: true });
+        const read = await caller.image.parseReceipt({
+          imageBase64: base64Data(media.mimeType, media.bytes),
+          mimeType: media.mimeType.split(";")[0],
+          saveExpense: true,
+          clientRequestId,
+        });
         if (read.saved && read.expenseId) {
-          receipts.push({
-            kind: "receipt",
-            title: "اتسجل من الإيصال",
-            items: [{ label: read.merchant || read.description || read.category, amount: read.amount, category: read.category }],
-            expenseIds: [read.expenseId],
-          });
+          receipts.push(photoReceipt(read.expenseId, read.merchant || read.description || read.category, read.amount, read.category));
         } else {
           // Mixed or flagged receipts go to the assistant as a structured summary so it drafts and asks.
           const v2 = read.receiptV2;
@@ -391,17 +569,24 @@ async function wordsOf(
           );
         }
       } catch (error) {
-        refusals.push(error instanceof Error && error.message.length < 160 ? error.message : "مقدرتش أقرا الصورة دي. جرّب صورة أوضح أو اكتب المبلغ.");
+        refusals.push(mediaRefusal(error, lastTry, "مقدرتش أقرا الصورة دي. جرّب صورة أوضح أو اكتب المبلغ."));
       }
     }
   }
   return { words, receipts, refusals, spoken };
 }
 
-async function pushReceipt(owner: Owner, conversationId: number, blocks: AgentBlock[]): Promise<void> {
+function photoReceipt(expenseId: number, label: string, amount: number, category: string): AgentBlock {
+  return { kind: "receipt", title: "اتسجل من الإيصال", items: [{ label, amount, category }], expenseIds: [expenseId] };
+}
+
+/** What a receipt's push says: «185 جنيه كشري التحرير». */
+function receiptLine(blocks: AgentBlock[]): string {
   const items = blocks.flatMap((block) => (block.kind === "receipt" ? block.items : []));
-  if (!items.length) return;
-  const body = items.map((item) => `${item.amount.toLocaleString("en-US")} جنيه ${item.label}`).join("، ");
+  return items.map((item) => `${item.amount.toLocaleString("en-US")} جنيه ${item.label}`).join("، ");
+}
+
+async function pushReceipt(owner: Owner, conversationId: number, body: string): Promise<void> {
   await sendPushToUser(owner.userId, owner.userType, {
     title: "اتسجل من الواتساب ✅",
     body: `${body}. دوس تشوف أو تتراجع.`,
@@ -420,10 +605,17 @@ async function hasPush(owner: Owner): Promise<boolean> {
   return Boolean(row);
 }
 
-/** One person's batch of messages. Returns what the rows become: done, or ignored when nothing could be done. */
-async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
+/**
+ * One person's batch of messages: what the rows become (done, or ignored when nothing could be done) and what there is
+ * to say. Nothing is sent from here. It may run again for the same rows after a stop or a failure, and then finds what
+ * it did the first time. On the `lastTry` whatever still cannot be read is told instead of thrown.
+ */
+async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const config = whatsAppConfig();
-  if (!config) return "ignored";
+  const sends: Outgoing[] = [];
+  const tell = (to: string, text: string, buttons?: Array<{ id: string; title: string }>) =>
+    void sends.push({ type: "text", to, text, ...(buttons?.length ? { buttons } : {}) });
+  if (!config) return { outcome: "ignored", owner: null, sends };
   const settings = await getSystemSettings();
   const last = rows[rows.length - 1];
   const first = rows[0];
@@ -440,52 +632,53 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
       const attempt = await executeSlidingWindowRateLimit(`wa:link-try:${senderId}`, LINK_ATTEMPT_LIMIT, LINK_ATTEMPT_WINDOW_MS);
       if (!attempt.allowed) {
         if (await stateClaim(`wa:link-lock-msg:${senderId}`, 900)) {
-          await reply(config, null, row.sender ?? row.bsuid ?? "", "حاولت بكود ربط كتير. استنى ربع ساعة وجرّب بكود جديد من التطبيق.");
+          tell(row.sender ?? row.bsuid ?? "", "حاولت بكود ربط كتير. استنى ربع ساعة وجرّب بكود جديد من التطبيق.");
         }
-        return "ignored";
+        return { outcome: "ignored", owner: null, sends };
       }
       owner = await linkWith(code, row);
       if (owner) {
         const language = await savedAppLanguage(owner.userId, owner.userType);
         const opening = await loadStarterContext(owner);
         const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
-        await reply(config, owner, row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
-        return "done";
+        tell(row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
+        return { outcome: "done", owner, sends };
       }
     }
     const to = last.sender ?? last.bsuid;
     if (triedCode && to) {
-      await reply(config, null, to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
-      return "ignored";
+      tell(to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+      return { outcome: "ignored", owner: null, sends };
     }
     // Someone with no account here: one pointer to the app now and then, nothing else.
     const days = Math.max(1, Number.parseInt(settings.whatsapp_unlinked_reply_days || "7", 10) || 7);
     if (to && (await stateClaim(`wa:unlinked:${to}`, days * 86_400))) {
-      await reply(
-        config,
-        null,
+      tell(
         to,
         "أهلاً بيك! ده رقم SmartSpend. عشان نقدر نساعدك هنا، نزّل تطبيق SmartSpend واعمل حسابك، وبعدين من «المزيد» اربط الواتساب.",
       );
     }
-    return "ignored";
+    return { outcome: "ignored", owner: null, sends };
   }
 
   const contact = await contactOf(owner);
   const to = contact?.waNumber ?? last.sender ?? contact?.bsuid ?? last.bsuid;
-  if (!to) return "ignored";
-  const account = await unifiedUser({ callId: "whatsapp", userId: owner.userId, userType: owner.userType, plan: "free", role: "user" }).catch(() => null);
-  if (!account) return "ignored";
+  if (!to) return { outcome: "ignored", owner, sends };
+  const account = await unifiedUser({ callId: "whatsapp", userId: owner.userId, userType: owner.userType, plan: "free", role: "user" }).catch((error: unknown) => {
+    if (error instanceof Error && error.message === "voice_user_missing") return null;
+    throw error;
+  });
+  if (!account) return { outcome: "ignored", owner, sends };
   const user: ChatUser = { id: owner.userId, type: owner.userType, plan: account.plan || "free", role: account.role || "user" };
   // WhatsApp names no language, so what we write ourselves follows the person's app (decision 0088).
   const language = await savedAppLanguage(owner.userId, owner.userType);
-  const say = (text: string) => translateText(text, language);
+  const worded = (text: string) => translateText(text, language);
 
   if (!isPlanFeatureEnabled(settings, user.plan, "whatsapp_chat")) {
     if (await stateClaim(`wa:noplan:${owner.userType}:${owner.userId}`, 7 * 86_400)) {
-      await reply(config, owner, to, say("المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق."));
+      tell(to, worded("المساعد على الواتساب مش في باقتك الحالية. تقدر تكلمني من «مركز AI» في التطبيق."));
     }
-    return "ignored";
+    return { outcome: "ignored", owner, sends };
   }
 
   const conversationId = await conversationFor(user, contact);
@@ -501,31 +694,31 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
       continue;
     }
     if (row.kind === "button" && row.payload) {
-      await handleButton(config, owner, user, to, conversationId, row.payload, say);
+      tell(to, await pressButton(user, conversationId, row.payload, worded, lastTry));
       continue;
     }
     if (row.kind === "text" && row.body && UNLINK_WORDS.has(row.body.trim())) {
       await unlinkWhatsApp(owner);
-      await reply(config, null, to, say("تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت."));
-      return "done";
+      tell(to, worded("تمام، الواتساب ده اتفك من حسابك. تقدر تربطه تاني من التطبيق في أي وقت."));
+      return { outcome: "done", owner: null, sends };
     }
     content.push(row);
   }
-  if (!content.length) return "done";
+  if (!content.length) return { outcome: "done", owner, sends };
 
   const todayKey = businessDateKey(new Date());
   const globalCap = Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {
     log.warn({ event: "whatsapp.global_cap_reached", globalCap }, "WhatsApp global daily reply cap reached");
-    return "done";
+    return { outcome: "done", owner, sends };
   }
 
   const daily = planNumber(settings, user.plan, "whatsapp_daily_messages");
   if (daily > 0 && (await messagesToday(owner)) > daily) {
     if (await stateClaim(`wa:daily:${owner.userType}:${owner.userId}:${todayKey}`, 86_400)) {
-      await reply(config, owner, to, say(`وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`));
+      tell(to, worded(`وصلت حد رسايل الواتساب النهارده (${daily}). نكمل بكره، أو كلمني من «مركز AI» في التطبيق.`));
     }
-    return "done";
+    return { outcome: "done", owner, sends };
   }
 
   const lastContent = content[content.length - 1];
@@ -540,7 +733,7 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
   let notes: string[] = [];
   let photoReceipts: AgentBlock[] = [];
   try {
-    const { words, receipts, refusals, spoken } = await wordsOf(content, owner, user.plan, settings, config);
+    const { words, receipts, refusals, spoken } = await wordsOf(content, lastTry, owner, user.plan, settings, config);
     photoReceipts = receipts;
     notes = refusals;
     if (words.length) {
@@ -557,75 +750,68 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
       });
     }
   } catch (error) {
-    notes.push(error instanceof Error && "code" in error ? error.message : "حصلت مشكلة وأنا بجهز الرد. ابعتلي تاني كمان شوية.");
+    // «لسه بجاوب» is no answer: the turn before it, or this same one, is still running or stopped a moment ago. That,
+    // and any failure of our own, has the batch tried again; a plan's limit is the answer.
+    const refused = error instanceof TRPCError && !["CONFLICT", "INTERNAL_SERVER_ERROR"].includes(error.code);
+    if (!refused && !lastTry) throw error;
+    notes.push(refused ? error.message : NOT_HANDLED);
   } finally {
     if (typing) clearInterval(typing);
   }
 
   const blocks: AgentBlock[] = [...photoReceipts, ...(turn?.payload.blocks ?? [])];
   const receiptBlocks = blocks.filter((block) => block.kind === "receipt");
+  const savedBlocks = receiptBlocks.filter((block) => block.kind === "receipt" && !block.deleted);
   const pending = blocks.filter((block): block is Extract<AgentBlock, { kind: "draft" }> => block.kind === "draft" && block.status === "pending").pop();
-  const onlyRecorded = receiptBlocks.length > 0 && !pending && !notes.length && (!turn || turn.toolsUsed.every((tool) => tool === "record_draft"));
+  const onlyRecorded = savedBlocks.length > 0 && !pending && !notes.length && (!turn || (!turn.interrupted && turn.toolsUsed.every((tool) => tool === "record_draft")));
   const mode = settings.whatsapp_ack_mode || "reaction";
   const pushes = onlyRecorded ? await hasPush(owner) : false;
 
   if (onlyRecorded && mode !== "text" && pushes) {
     // Recorded: ✅ on the person's message, the details and the undo in a push.
-    const { messageId } = await sendReaction(config, to, lastContent.metaMessageId, "✅");
-    await recordSent(owner, to, "reaction", messageId);
-    await pushReceipt(owner, conversationId, receiptBlocks);
-    if (mode === "both" && turn) await reply(config, owner, to, turn.response);
-    return "done";
+    sends.push({ type: "reaction", to, messageId: lastContent.metaMessageId, emoji: "✅" }, { type: "push", conversationId, body: receiptLine(savedBlocks) });
+    if (mode === "both" && turn) tell(to, turn.response);
+    return { outcome: "done", owner, sends };
   }
 
-  const text = [turn?.response, ...notes.map(say)].filter(Boolean).join("\n");
-  const answer = text || say(receiptBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
+  const text = [turn?.response, ...notes.map(worded)].filter(Boolean).join("\n");
+  const answer = text || worded(savedBlocks.length ? "اتسجل ✅" : "مفهمتش الرسالة دي. اكتبلي اللي صرفته أو سؤالك.");
   // The reply appears after the time it takes to type it (zero artificial wait for pure recordings).
-  const wait = onlyRecorded ? 0 : typingTime(settings, answer) - (Date.now() - started);
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  const waitMs = onlyRecorded ? 0 : typingTime(settings, answer) - (Date.now() - started);
   const undoIds = receiptBlocks.flatMap((block) => (block.kind === "receipt" ? block.expenseIds : [])).slice(0, 20);
   const buttons = pending
     ? [
-        { id: `draft:confirm:${conversationId}:${pending.draftId}`, title: say("أكّد") },
-        { id: `draft:cancel:${conversationId}:${pending.draftId}`, title: say("الغي") },
+        { id: `draft:confirm:${conversationId}:${pending.draftId}`, title: worded("أكّد") },
+        { id: `draft:cancel:${conversationId}:${pending.draftId}`, title: worded("الغي") },
       ]
     : undoIds.length && turn
-      ? [{ id: `undo:${conversationId}:${undoIds.join(",")}`, title: say("تراجع") }]
+      ? [{ id: `undo:${conversationId}:${undoIds.join(",")}`, title: worded("تراجع") }]
       : await nextButtons(owner, suggestedIn(blocks), language);
-  await reply(config, owner, to, answer, buttons);
-  return "done";
+  tell(to, answer, buttons);
+  return { outcome: "done", owner, sends, waitMs };
 }
 
 async function nextButtons(owner: Owner, questions: string[], language: AppLanguage): Promise<ReplyButton[]> {
   return questions.length ? questionButtons(questions, await loadStarterContext(owner), language) : [];
 }
 
-/** A reply button: confirm or cancel a draft, or undo a receipt, with no model. */
-async function handleButton(
-  config: WhatsAppCloudConfig,
-  owner: Owner,
-  user: ChatUser,
-  to: string,
-  conversationId: number,
-  payload: string,
-  say: (text: string) => string,
-): Promise<void> {
+/** A reply button: confirm or cancel a draft, or undo a receipt, with no model. Pressed again, it answers the same. */
+async function pressButton(user: ChatUser, conversationId: number, payload: string, worded: (text: string) => string, lastTry: boolean): Promise<string> {
   const parts = payload.split(":");
   try {
     if (parts[0] === "draft" && (parts[1] === "confirm" || parts[1] === "cancel") && Number(parts[2]) === conversationId) {
       const result = await actOnDraft(user, { conversationId, draftId: parts[3], action: parts[1], channel: "whatsapp" });
-      await reply(config, owner, to, say(result.ok ? (parts[1] === "confirm" ? "تمام، اتعملت ✅" : "اتلغت.") : result.message));
-      return;
+      return worded(result.ok ? (parts[1] === "confirm" ? "تمام، اتعملت ✅" : "اتلغت.") : result.message);
     }
     if (parts[0] === "undo" && Number(parts[1]) === conversationId) {
       const ids = parts[2].split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0);
       const result = await undoReceipt(user, { conversationId, expenseIds: ids });
-      await reply(config, owner, to, say(result.message));
-      return;
+      return worded(result.message);
     }
   } catch (error) {
-    await reply(config, owner, to, say(error instanceof Error && error.message.length < 200 ? error.message : "الزرار ده مابقاش شغال."));
-    return;
+    const refused = error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR";
+    if (!refused && !lastTry) throw error;
+    return worded(refused && error.message.length < 200 ? error.message : NOT_HANDLED);
   }
-  await reply(config, owner, to, say("الزرار ده مابقاش شغال."));
+  return worded("الزرار ده مابقاش شغال.");
 }

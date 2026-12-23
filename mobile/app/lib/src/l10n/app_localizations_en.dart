@@ -3102,6 +3102,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiNoAnswer => 'The assistant didn\'t answer this time. Try again.';
 
   @override
+  String get aiConnectionLostChecking =>
+      'Connection lost. Getting the rest of the answer...';
+
+  @override
+  String get aiAnswerUnfinished =>
+      'The connection dropped before the answer finished. Your message got through, and the answer will show here once you\'re back online.';
+
+  @override
+  String get aiStillAnswering =>
+      'The assistant is still answering your last message. Your text is saved.';
+
+  @override
+  String get aiEarlierMessageArrived =>
+      'Your earlier message had got through, and its answer is showing now. Your new text has not been sent.';
+
+  @override
   String get aiYouReOfflineYourDraft =>
       'You\'re offline. Your draft is saved; send it when you\'re back.';
 

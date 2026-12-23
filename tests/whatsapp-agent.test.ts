@@ -8,30 +8,38 @@ import { and, eq, inArray, like } from "drizzle-orm";
 
 const sent: Array<{ kind: string; to: string; text?: string; buttons?: unknown; emoji?: string; messageId?: string }> = [];
 let counter = 0;
+/** While true Meta takes none of our messages and serves no media, as in an outage. */
+const meta = vi.hoisted(() => ({ down: false }));
 
 vi.mock("../api/lib/whatsapp/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/lib/whatsapp/client")>();
+  const up = () => {
+    if (meta.down) throw new actual.WhatsAppApiError(500, 131000, true, "down");
+  };
   const next = () => ({ messageId: `wamid.OUT.${++counter}` });
   return {
     ...actual,
     whatsAppConfig: () => ({ accessToken: "t", phoneNumberId: "p", apiVersion: "v23.0", wabaId: "w", appSecret: "s", verifyToken: "v" }),
-    sendText: vi.fn(async (_c: unknown, to: string, text: string) => (sent.push({ kind: "text", to, text }), next())),
-    sendButtons: vi.fn(async (_c: unknown, to: string, text: string, buttons: unknown) => (sent.push({ kind: "buttons", to, text, buttons }), next())),
-    sendReaction: vi.fn(async (_c: unknown, to: string, messageId: string, emoji: string) => (sent.push({ kind: "reaction", to, messageId, emoji }), next())),
+    sendText: vi.fn(async (_c: unknown, to: string, text: string) => (up(), sent.push({ kind: "text", to, text }), next())),
+    sendButtons: vi.fn(async (_c: unknown, to: string, text: string, buttons: unknown) => (up(), sent.push({ kind: "buttons", to, text, buttons }), next())),
+    sendReaction: vi.fn(async (_c: unknown, to: string, messageId: string, emoji: string) => (up(), sent.push({ kind: "reaction", to, messageId, emoji }), next())),
     markRead: vi.fn(async () => undefined),
+    downloadMedia: vi.fn(async () => (up(), { mimeType: "image/png", bytes: new Uint8Array(200) })),
   };
 });
 
 const turns: Array<{ message: string; channel: string }> = [];
+const turnKeys: string[] = [];
 let nextTurn: (message: string) => Record<string, unknown> = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
 
 vi.mock("../api/services/agent/channels/chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/services/agent/channels/chat")>();
   return {
     ...actual,
-    runChatTurn: vi.fn(async (request: { message: string; channel: string; conversationId: number }) => {
-      turns.push({ message: request.message, channel: request.channel });
+    runChatTurn: vi.fn(async (request: { message: string; channel: string; conversationId: number; clientTurnId: string }) => {
       const turn = nextTurn(request.message);
+      turns.push({ message: request.message, channel: request.channel });
+      turnKeys.push(request.clientTurnId);
       return {
         conversationId: request.conversationId,
         messageId: 1,
@@ -62,9 +70,11 @@ vi.mock("../api/lib/settings-cache", async (importOriginal) => {
 });
 
 import { db } from "../api/queries/connection";
-import { stateDel } from "../api/lib/redis-client";
-import { chatConversations, chatMessages, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
-import { acceptWhatsAppMessages, createLinkCode, drain } from "../api/services/agent/channels/whatsapp";
+import { stateDel, stateLease } from "../api/lib/redis-client";
+import { registerAgentApp } from "../api/services/agent/app";
+import { createLedgerEntry } from "../api/services/ledger-writer";
+import { chatConversations, chatMessages, expenseDailyRollups, expenses, localUsers, pushSubscriptions, whatsappContacts, whatsappInbound, whatsappMessages } from "../db/schema";
+import { acceptWhatsAppMessages, createLinkCode, drain, sweepWhatsAppInbound } from "../api/services/agent/channels/whatsapp";
 import type { WebhookEvent } from "../api/lib/whatsapp/webhook";
 
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -81,7 +91,21 @@ async function settle(key: string) {
   await drain(key);
 }
 
+/** The state of one of the person's messages, and what is in their ledger. */
+async function inboundRow(id: string) {
+  const [row] = await db.select().from(whatsappInbound).where(eq(whatsappInbound.metaMessageId, id));
+  return row;
+}
+async function ledger(): Promise<number[]> {
+  const rows = await db.select({ amount: expenses.amount }).from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+  return rows.map((row) => Number(row.amount));
+}
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
 async function clean() {
+  meta.down = false;
+  await db.delete(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
+  await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, user.userId), eq(expenseDailyRollups.userType, user.userType)));
   const conversations = await db
     .select({ id: chatConversations.id })
     .from(chatConversations)
@@ -104,6 +128,7 @@ describe("the assistant on WhatsApp", () => {
   beforeEach(async () => {
     sent.length = 0;
     turns.length = 0;
+    turnKeys.length = 0;
     pushes.length = 0;
     nextTurn = (message) => ({ response: `رد على ${message}`, toolsUsed: [], blocks: [] });
     await clean();
@@ -221,5 +246,143 @@ describe("the assistant on WhatsApp", () => {
     // First 5 get invalid/expired code reply; 6th triggers the 15-minute throttle notice.
     expect(sent.slice(0, 5).every((m) => m.text?.includes("غلط أو خلصت صلاحيته"))).toBe(true);
     expect(sent[5]?.text).toContain("حاولت بكود ربط كتير");
+  });
+
+  describe("when something fails on the way", () => {
+    const key = `u:local:${user.userId}`;
+    beforeEach(async () => {
+      await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    });
+
+    itWithDatabase("keeps the answer while Meta is down and sends it once Meta is back, without a second turn", async () => {
+      meta.down = true;
+      await acceptWhatsAppMessages([inbound("wamid.M1", "دفعت 50 قهوة")]);
+      await settle(key);
+      expect(turns).toHaveLength(1);
+      expect(sent).toEqual([]);
+      // Handled: the words are gone; the answer waits a minute, then five.
+      expect(await inboundRow("wamid.M1")).toMatchObject({ status: "answering", body: null, attempts: 1 });
+      await sweepWhatsAppInbound(new Date(Date.now() + 25_000));
+      expect(await inboundRow("wamid.M1")).toMatchObject({ attempts: 1 });
+      await sweepWhatsAppInbound(inMinutes(2));
+      expect(await inboundRow("wamid.M1")).toMatchObject({ status: "answering", attempts: 2 });
+
+      meta.down = false;
+      await sweepWhatsAppInbound(inMinutes(10));
+      expect(turns).toHaveLength(1);
+      expect(sent).toMatchObject([{ kind: "text", text: "رد على دفعت 50 قهوة" }]);
+      expect(await inboundRow("wamid.M1")).toMatchObject({ status: "done", answer: null, sender: null });
+    });
+
+    itWithDatabase("never reads a handled message again with the next one", async () => {
+      meta.down = true;
+      await acceptWhatsAppMessages([inbound("wamid.T1", "دفعت 50 قهوة")]);
+      await settle(key);
+      meta.down = false;
+      await acceptWhatsAppMessages([inbound("wamid.T2", "دفعت 30 شاي")]);
+      await settle(key);
+      expect(turns.map((turn) => turn.message)).toEqual(["دفعت 50 قهوة", "دفعت 30 شاي"]);
+      // Meta answers again, so the first message's answer does not wait for its next try.
+      expect(sent.map((message) => message.text)).toEqual(["رد على دفعت 30 شاي", "رد على دفعت 50 قهوة"]);
+    });
+
+    itWithDatabase("records a receipt photo once, however often its acknowledgement fails", async () => {
+      let reads = 0;
+      registerAgentApp({} as never, async () => ({
+        image: {
+          parseReceipt: async (input: { clientRequestId?: string }) => {
+            reads += 1;
+            const { id } = await createLedgerEntry(user, {
+              type: "expense", amount: 185, category: "أكل وشرب", subCategory: "مطاعم", description: "غدا", source: "image", date: new Date(),
+              parsedMetadata: { merchant: "كشري التحرير" }, clientRequestId: input.clientRequestId,
+            });
+            // The server stops between the save and the acknowledgement on the first try.
+            if (reads === 1) throw new Error("read ECONNRESET");
+            return { saved: true, expenseId: id, merchant: "كشري التحرير", amount: 185, category: "أكل وشرب" };
+          },
+        },
+      }) as never);
+      const photo = (id: string) => inbound(id, "", number, { messageType: "image", text: undefined, mediaId: "m1", mediaMime: "image/png" });
+      await acceptWhatsAppMessages([photo("wamid.P1")]);
+      await settle(key);
+      expect(await inboundRow("wamid.P1")).toMatchObject({ status: "pending", attempts: 1 });
+      meta.down = true;
+      await sweepWhatsAppInbound(inMinutes(2));
+      expect(await ledger()).toEqual([185]);
+      await sweepWhatsAppInbound(inMinutes(4));
+      meta.down = false;
+      await sweepWhatsAppInbound(inMinutes(12));
+      expect(await ledger()).toEqual([185]);
+      expect(reads).toBe(1);
+      expect(sent).toMatchObject([{ kind: "text", text: "اتسجل ✅" }]);
+      // Another photo of the same bill is another message, and is recorded.
+      await acceptWhatsAppMessages([photo("wamid.P2")]);
+      await settle(key);
+      expect(await ledger()).toEqual([185, 185]);
+    });
+
+    itWithDatabase("puts a message back when its turn is still running, and handles the same batch again", async () => {
+      const { TRPCError } = await import("@trpc/server");
+      nextTurn = () => {
+        throw new TRPCError({ code: "CONFLICT", message: "لسه بجاوب على الرسالة دي. ثواني." });
+      };
+      await acceptWhatsAppMessages([inbound("wamid.C1", "دفعت 65 غدا")]);
+      await settle(key);
+      expect(sent).toEqual([]);
+      expect(await inboundRow("wamid.C1")).toMatchObject({ status: "pending", body: "دفعت 65 غدا" });
+
+      // A newer message is answered meanwhile, on its own.
+      nextTurn = (message) => ({ response: `رد على ${message}` });
+      await acceptWhatsAppMessages([inbound("wamid.C2", "صرفت كام؟")]);
+      await settle(key);
+      expect(turns.map((turn) => turn.message)).toEqual(["صرفت كام؟"]);
+      await sweepWhatsAppInbound(inMinutes(2));
+      expect(turns.map((turn) => turn.message)).toEqual(["صرفت كام؟", "دفعت 65 غدا"]);
+      expect(turnKeys[1]).toBe("wa_wamidC1");
+    });
+
+    itWithDatabase("picks up a batch a stopped server left, exactly as it was, before anything newer", async () => {
+      const at = new Date(Date.now() - 60_000);
+      await db.insert(whatsappInbound).values([
+        { metaMessageId: "wamid.K1", ...user, sender: number, kind: "text", body: "دفعت 65 غدا", status: "processing", attempts: 1, receivedAt: at },
+        { metaMessageId: "wamid.K2", ...user, sender: number, kind: "text", body: "و20 مواصلات", status: "processing", attempts: 1, receivedAt: at },
+      ]);
+      const rows = await db.select({ id: whatsappInbound.id }).from(whatsappInbound).where(inArray(whatsappInbound.metaMessageId, ["wamid.K1", "wamid.K2"]));
+      const batchId = Math.max(...rows.map((row) => row.id));
+      await db.update(whatsappInbound).set({ batchId }).where(inArray(whatsappInbound.id, rows.map((row) => row.id)));
+      // The stopped server's lock is still there for a moment: nobody touches its work.
+      const held = await stateLease(`wa:drain:${key}`, 30);
+      await acceptWhatsAppMessages([inbound("wamid.K3", "صرفت كام؟")]);
+      await settle(key);
+      expect(turns).toEqual([]);
+      await held!.release();
+      await drain(key);
+      expect(turns.map((turn) => turn.message)).toEqual(["دفعت 65 غدا\nو20 مواصلات", "صرفت كام؟"]);
+    });
+
+    itWithDatabase("tells the person when every try failed", async () => {
+      nextTurn = () => {
+        throw new Error("read ECONNRESET");
+      };
+      await acceptWhatsAppMessages([inbound("wamid.G1", "صرفت كام؟")]);
+      await settle(key);
+      for (const minutes of [2, 8, 40]) await sweepWhatsAppInbound(inMinutes(minutes));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].text).toContain("ابعتها تاني");
+      expect(await inboundRow("wamid.G1")).toMatchObject({ body: null, sender: null });
+    });
+
+    itWithDatabase("refuses the webhook when a message could not be kept, and keeps it once when it comes again", async () => {
+      const insert = vi.spyOn(db, "insert").mockImplementationOnce(() => {
+        throw new Error("connect ECONNREFUSED");
+      });
+      const event = inbound("wamid.F1", "دفعت 40 عيش");
+      await expect(acceptWhatsAppMessages([event])).rejects.toThrow("whatsapp_message_not_kept");
+      insert.mockRestore();
+      await acceptWhatsAppMessages([event]);
+      await acceptWhatsAppMessages([event]);
+      await settle(key);
+      expect(turns.map((turn) => turn.message)).toEqual(["دفعت 40 عيش"]);
+    });
   });
 });

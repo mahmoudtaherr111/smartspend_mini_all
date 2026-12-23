@@ -123,6 +123,31 @@ describeRedisIntegration("redis-client real Redis integration", () => {
     }
   });
 
+  it("renews a lock while its holder runs and never frees another's", async () => {
+    const key = `smartspend:test:lease:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const first = await loadRedisClientForIntegration();
+    const second = await loadRedisClientForIntegration();
+    const client = await first.getRedisClient();
+    const other = await second.getRedisClient();
+    try {
+      const held = await first.stateLease(key, 1);
+      expect(held).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 1_600));
+      expect(await second.stateLease(key, 1)).toBeNull();
+      await held!.release();
+      const next = await second.stateLease(key, 30);
+      expect(next).not.toBeNull();
+      await held!.release();
+      expect(await client!.get(key)).not.toBeNull();
+      await next!.release();
+      expect(await client!.get(key)).toBeNull();
+    } finally {
+      await client?.del(key).catch(() => undefined);
+      client?.destroy();
+      other?.destroy();
+    }
+  });
+
   it("lets only the first of two processes claim a one-time value", async () => {
     const closeClient = async (module: RedisClientModule) => {
       const client = await module.getRedisClient();

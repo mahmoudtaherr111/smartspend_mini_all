@@ -63,6 +63,8 @@ export const imageRouter = router({
         mimeType: z.string().default("image/jpeg"),
         ocrTextHint: z.string().max(2000).optional(),
         saveExpense: z.boolean().default(true),
+        /** The photo's own key: the same photo saved again is the same entry. */
+        clientRequestId: z.string().min(1).max(64).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -177,6 +179,7 @@ export const imageRouter = router({
             rawText: `[image] ${result.description}`,
             source: "image",
             date: entryDate,
+            clientRequestId: input.clientRequestId,
             parsedMetadata: {
               parsedBy: "receipt:v2",
               merchant: result.merchant,

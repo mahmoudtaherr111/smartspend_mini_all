@@ -1728,9 +1728,16 @@ export const whatsappInbound = mysqlTable(
     contextId: varchar("context_id", { length: 128 }),
     /** A button's own id (what it does), never shown to the person. */
     payload: varchar("payload", { length: 200 }),
-    /** pending, processing, done, ignored, failed. */
+    /** pending, processing, answering (handled, its answer not all sent yet), done, ignored, failed. */
     status: varchar("status", { length: 16 }).notNull().default("pending"),
+    /** How many times it was tried: handling it, then sending its answer. */
     attempts: int("attempts").notNull().default(0),
+    /** The last row of the batch it was handled with: a batch tried again is the same rows, never more. */
+    batchId: int("batch_id"),
+    /** When a failed try is made again. */
+    nextAttemptAt: datetime("next_attempt_at"),
+    /** What is still to be sent for its batch (on the batch's last row); cleared once sent. */
+    answer: json("answer"),
     receivedAt: datetime("received_at").notNull(),
     processedAt: datetime("processed_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

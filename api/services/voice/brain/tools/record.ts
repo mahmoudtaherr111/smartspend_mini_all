@@ -44,6 +44,7 @@ import {
 import { APP_ACTIONS, rememberCallAction, runAppAction } from "./app-actions";
 import { missingFieldHints, runtimeFields } from "./action-fields";
 import { COACH_ACTIONS, COACH_FIELDS_SCHEMA, coachDraft, executeCoachDraft } from "./coach";
+import { fateOfWrite, mayHaveBeenWritten } from "./write-outcome";
 
 interface ExpenseDraftPayload {
   businessId?: number;
@@ -52,6 +53,10 @@ interface ExpenseDraftPayload {
   classificationLogId?: number;
   /** The waiting entry (a pending clarification) this draft finishes, closed once it is saved. */
   answers?: number;
+  /** The keys its entries are kept under when they come from the message itself (`requestKey`). */
+  requestKeys?: string[];
+  /** The message that saved it (`ToolContext.message`). */
+  messageKey?: string;
 }
 
 interface ActionDraftPayload {
@@ -142,6 +147,11 @@ function repeatsOfSaved(items: ParsedExpenseItem[], ctx: ToolContext): Array<{ l
   const saved = ctx.drafts
     .snapshot()
     .drafts.filter((draft) => draft.kind === "expenses" && draft.status === "executed" && (draft.settledAt ?? 0) >= since)
+    // The same message answered again is not a repeat: its keys find what it saved the first time.
+    .filter((draft) => {
+      const { messageKey } = draft.payload as ExpenseDraftPayload;
+      return !messageKey || messageKey !== ctx.message?.key || (draft.settledAt ?? 0) >= ctx.message.startedAt;
+    })
     .flatMap((draft) => draft.lines);
   return items
     .map(lineFor)
@@ -232,6 +242,31 @@ function alreadyIncludesSupplement(words: string, supplement: string): boolean {
   return Boolean(normSup) && normWords.includes(normSup);
 }
 
+/** Words with no punctuation, spacing or spelling variants, for "are these the person's own words". */
+function plainWords(text: string): string {
+  return ` ${normalizeArabic(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+}
+
+/**
+ * The key one entry of this message is kept under: the message, the amount, and which of the message's entries of that
+ * amount it is. The category and the wording are left out on purpose: a second reading may name them differently.
+ */
+function requestKey(message: NonNullable<ToolContext["message"]>, amount: number): string {
+  const piasters = Math.round(amount * 100);
+  const nth = message.used.get(piasters) ?? 0;
+  message.used.set(piasters, nth + 1);
+  return `msg:${message.key}:${piasters}:${nth}`.slice(0, 64);
+}
+
+/** Told to the model while nobody knows whether a write happened. */
+const UNSURE_ANSWER = {
+  ok: false,
+  error: "unsure",
+  say:
+    "لسه مش معروف العملية اللي قبلها اتسجلت ولا لأ. قول إنك بتتأكد منها، ومتقولش إنها اتسجلت ولا إنها فشلت، ومتسجلهاش " +
+    "من جديد. لما يسأل عنها أو يطلبها تاني نادي confirm على نفس المسودة: مش هتتسجل مرتين.",
+};
+
 // ─── record_draft ───────────────────────────────────────────────────
 
 async function recordDraft(
@@ -247,6 +282,9 @@ async function recordDraft(
         say: "اطلب من المستخدم يقول المصروف تاني.",
       },
     };
+  // A write with no answer yet is settled before anything is recorded beside it.
+  const earlier = await settleUnanswered(ctx);
+  if (earlier.some(({ outcome }) => outcome.unsure)) return { response: { ...UNSURE_ANSWER } };
   const normalized = normalizeArabic(words);
   // Paying or returning something "للمحل" describes a merchant too; it does not by itself name the user's ledger.
   const namesBusiness =
@@ -373,6 +411,25 @@ async function recordDraft(
   }
   if (ctx.pendingClarification) ctx.pendingClarification.current = null;
 
+  // «سجلها تاني» after a save nobody had an answer for: it was kept, so there is nothing to record again.
+  const found = earlier.filter(({ outcome }) => outcome.ok).map(({ draft }) => draft);
+  const foundLines = found.flatMap((draft) => draft.lines);
+  if (
+    foundLines.length &&
+    parsed.items.map(lineFor).every((line) => foundLines.some((done) => done.label === line.label && Math.abs((done.amount ?? 0) - line.amount) < 0.5))
+  ) {
+    return {
+      ...parseCost,
+      response: {
+        ok: false,
+        error: "already_saved",
+        done: found.map((draft) => draft.message ?? draft.title).join("، "),
+        say: "العملية دي اتسجلت فعلاً من المرة اللي فاتت. قول كده بجملة قصيرة. لو قال إنها عملية تانية جديدة، نادي record_draft تاني.",
+      },
+      card: ctx.drafts.card(found[found.length - 1]),
+    };
+  }
+
   const amounts = parsed.items.map((item) => item.amount);
   // Numbers the user typed in a waiting entry are theirs as much as the ones just said.
   const heardWindowMs = textChannel ? TEXT_HEARD_WINDOW_MS : VOICE_HEARD_WINDOW_MS;
@@ -382,6 +439,18 @@ async function recordDraft(
     ),
     ...(supplement ? extractSpokenNumbers(supplement) : []),
   ].map((n) => n.value);
+  // In writing the person's words are all there: with no number in them, an amount came from somewhere else. Their own
+  // words read by the reader are theirs, also when they name the money in a way only it knows («بأستك»).
+  if (textChannel && !heard.length && !plainWords(ctx.drafts.wordsSince(ctx.now().getTime() - heardWindowMs)).includes(plainWords(words))) {
+    return {
+      ...parseCost,
+      response: {
+        ok: false,
+        needs: "amount",
+        say: "المستخدم ماقالش المبلغ، ومفيش حاجة اتسجلت. اسأله دفع كام بسؤال قصير، من غير ما تقترح رقم.",
+      },
+    };
+  }
   const unheard = heard.length
     ? amounts.filter(
         (amount) => !heard.some((value) => Math.abs(value - amount) < 0.5),
@@ -493,6 +562,11 @@ async function recordDraft(
   if (textChannel && parsed.decision === "auto_save" && !repeats.length) {
     const gate = ctx.drafts.gate(draft.id, true);
     if (gate.ok) {
+      if (ctx.message) {
+        const message = ctx.message;
+        draft.payload.messageKey = message.key;
+        draft.payload.requestKeys = parsed.items.map((item) => requestKey(message, item.amount));
+      }
       const result = await executeDraft(gate.draft, ctx);
       const settled = ctx.drafts.get(draft.id) ?? draft;
       if (result.ok) {
@@ -514,6 +588,7 @@ async function recordDraft(
           card: ctx.drafts.card(settled),
         };
       }
+      if (result.unsure) return { ...parseCost, response: { ...UNSURE_ANSWER }, card: ctx.drafts.card(settled) };
       return {
         ...parseCost,
         response: { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
@@ -588,6 +663,7 @@ async function changeDraft(
   ctx: ToolContext,
 ): Promise<ToolRunOutcome> {
   const action = String(args.action ?? "");
+  if ((await settleUnanswered(ctx)).some(({ outcome }) => outcome.unsure)) return { response: { ...UNSURE_ANSWER } };
   if (action === "undo_last") {
     const last = ctx.drafts.latestExecuted("expenses");
     if (!last?.resultIds?.length) {
@@ -838,48 +914,59 @@ async function changeDraft(
 
 // ─── Executing a draft (voice or tap) ───────────────────────────────
 
+/** The keys a draft's entries are kept under: the message's when it saved them at once, else the draft's own. */
+function requestIdsOf(draft: Draft, ctx: ToolContext): string[] {
+  if (draft.kind !== "expenses") return [];
+  const payload = draft.payload as ExpenseDraftPayload;
+  return payload.items.map((_, index) => payload.requestKeys?.[index] ?? `vc:${ctx.identity.callId}:${draft.id}:${index}`.slice(0, 64));
+}
+
+/** The entries are kept: the draft says so, what it answered is closed and the figures read before are out of date. */
+async function settleSaved(draft: Draft, ids: number[], ctx: ToolContext): Promise<{ ok: true; message: string }> {
+  const payload = draft.payload as ExpenseDraftPayload;
+  const closes = [
+    ...ctx.openClarifications.splice(0),
+    ...(payload.answers !== undefined ? [payload.answers] : []),
+  ];
+  if (closes.length) {
+    await Promise.all(
+      closes.map((id) =>
+        ctx.app.dismissClarification(ctx.identity, id).catch(() => undefined),
+      ),
+    );
+  }
+  const message =
+    payload.items.length === 1
+      ? `اتسجل ${lineFor(payload.items[0]).label} بـ ${formatAmountForChannel(payload.items[0].amount, ctx)}`
+      : draft.total === undefined
+        ? `اتسجلت ${operations(payload.items.length)}`
+        : `اتسجلت ${operations(payload.items.length)} بإجمالي ${formatAmountForChannel(draft.total, ctx)}`;
+  ctx.drafts.settle(draft.id, "executed", { resultIds: ids, message });
+  await rememberCallWrite(ctx, draft.id, ids, message);
+  await recordsChanged(ctx);
+  return { ok: true, message };
+}
+
 async function execute(
   draft: Draft,
   ctx: ToolContext,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: true; message: string }> {
   if (draft.kind === "expenses") {
     const payload = draft.payload as ExpenseDraftPayload;
+    const requestIds = requestIdsOf(draft, ctx);
     const saveItems = payload.items.map((item, index) => ({
       ...item,
       ...(payload.businessId ? { businessId: payload.businessId } : {}),
       rawText: payload.rawText,
       classificationLogId: payload.classificationLogId,
-      clientRequestId: `vc:${ctx.identity.callId}:${draft.id}:${index}`.slice(
-        0,
-        64,
-      ),
+      clientRequestId: requestIds[index],
     }));
     const { ids } = ctx.channel
       ? await ctx.app.saveExpenses(ctx.identity, saveItems, { channel: ctx.channel })
       : await ctx.app.saveExpenses(ctx.identity, saveItems);
-    const closes = [
-      ...ctx.openClarifications.splice(0),
-      ...(payload.answers !== undefined ? [payload.answers] : []),
-    ];
-    if (closes.length) {
-      await Promise.all(
-        closes.map((id) =>
-          ctx.app.dismissClarification(ctx.identity, id).catch(() => undefined),
-        ),
-      );
-    }
     // The batch is one transaction: all of it or none. No row found means it was not written.
     if (ids.length !== payload.items.length) throw new Error("save_incomplete");
-    const message =
-      payload.items.length === 1
-        ? `اتسجل ${lineFor(payload.items[0]).label} بـ ${formatAmountForChannel(payload.items[0].amount, ctx)}`
-        : draft.total === undefined
-          ? `اتسجلت ${operations(payload.items.length)}`
-          : `اتسجلت ${operations(payload.items.length)} بإجمالي ${formatAmountForChannel(draft.total, ctx)}`;
-    ctx.drafts.settle(draft.id, "executed", { resultIds: ids, message });
-    await rememberCallWrite(ctx, draft.id, ids, message);
-    await recordsChanged(ctx);
-    return { ok: true, message };
+    return settleSaved(draft, ids, ctx);
   }
   if (draft.kind === "undo") {
     const ids = (draft.payload as UndoDraftPayload).ids;
@@ -976,25 +1063,102 @@ export async function recordsChanged(ctx: ToolContext): Promise<void> {
   ).catch(() => ctx.records!.seen);
 }
 
-/** Runs a draft that passed the gate, turning any failure into a settled, honest outcome. */
-export async function executeDraft(
-  draft: Draft,
-  ctx: ToolContext,
-): Promise<{ ok: boolean; message: string }> {
-  try {
-    if (ctx.beforeWrite && !(await ctx.beforeWrite(draft.id))) {
-      // A previous owner may already have committed it. Never turn an unknown outcome into permission to retry.
-      const message =
-        "التسجيل ده اتأكد قبل كده أو الاتصال اتغير. راجع نتيجته في التطبيق قبل ما تعيده.";
-      ctx.drafts.settle(draft.id, "failed", { message });
-      return { ok: false, message };
-    }
-    ctx.signal.throwIfAborted();
-    return await execute(draft, ctx);
-  } catch {
-    ctx.drafts.settle(draft.id, "failed", { message: "ماتمش" });
-    return { ok: false, message: "ماتمش" };
+/** What a write came to; `unsure` while the records cannot say: neither done nor not done. */
+export interface WriteOutcome {
+  ok: boolean;
+  message: string;
+  unsure?: true;
+}
+
+const UNSURE: WriteOutcome = { ok: false, unsure: true, message: "لسه بنتأكد من نتيجتها" };
+
+/** Writes this process is making now: no second look settles a write that is still on its way. */
+const writing = new Set<string>();
+
+function notDone(draft: Draft, ctx: ToolContext): WriteOutcome {
+  ctx.drafts.settle(draft.id, "failed", { message: "ماتمش" });
+  return { ok: false, message: "ماتمش" };
+}
+
+/** The records show the write happened: the draft is settled as it would have been had the answer come. */
+async function foundDone(draft: Draft, ids: number[] | undefined, ctx: ToolContext): Promise<WriteOutcome> {
+  if (draft.kind === "expenses") return settleSaved(draft, ids ?? [], ctx);
+  if (draft.kind === "undo") {
+    const undone = ctx.drafts.latestExecuted("expenses");
+    if (undone) ctx.drafts.settle(undone.id, "cancelled", { message: `${undone.message ?? undone.title} (اتلغى)` });
   }
+  const message = draft.title;
+  ctx.drafts.settle(draft.id, "executed", { message });
+  await recordsChanged(ctx);
+  return { ok: true, message };
+}
+
+async function write(draft: Draft, ctx: ToolContext): Promise<WriteOutcome> {
+  draft.attempts = (draft.attempts ?? 0) + 1;
+  let allowed: boolean;
+  try {
+    allowed = !ctx.beforeWrite || (await ctx.beforeWrite(draft.attempts === 1 ? draft.id : `${draft.id}-${draft.attempts}`));
+    ctx.signal.throwIfAborted();
+  } catch {
+    // Stopped before anything was sent.
+    return notDone(draft, ctx);
+  }
+  // Refused: another server may have this write in hand, so its outcome is looked up later, never assumed.
+  if (!allowed) return UNSURE;
+  for (let retried = false; ; retried = true) {
+    try {
+      return await execute(draft, ctx);
+    } catch (error) {
+      if (!mayHaveBeenWritten(error)) return notDone(draft, ctx);
+      const fate = await fateOfWrite(draft, ctx, requestIdsOf(draft, ctx));
+      if (fate.state === "written") return foundDone(draft, fate.ids, ctx);
+      if (fate.state === "unknown") return UNSURE;
+      // Not there: the same write once more, under the same keys.
+      if (retried) return notDone(draft, ctx);
+    }
+  }
+}
+
+/** One write of this draft at a time in this process. */
+async function alone(draft: Draft, ctx: ToolContext, run: () => Promise<WriteOutcome>): Promise<WriteOutcome> {
+  const key = `${ctx.identity.callId}:${draft.id}`;
+  if (writing.has(key)) return UNSURE;
+  writing.add(key);
+  try {
+    return await run();
+  } finally {
+    writing.delete(key);
+  }
+}
+
+/**
+ * Runs a draft that passed the gate. A failure is told as one only when the app refused the write or the records show
+ * it is not there; a write that was sent and never answered is looked up, made again under the same keys when it is
+ * missing, and left `executing` while the records cannot be asked.
+ */
+export async function executeDraft(draft: Draft, ctx: ToolContext): Promise<WriteOutcome> {
+  return alone(draft, ctx, () => write(draft, ctx));
+}
+
+/**
+ * A draft left `executing`: the server stopped during its write, or its outcome was never known. The records say
+ * whether it happened. When it did not, `retry` makes it (the person already said yes to exactly this draft);
+ * otherwise it is closed as not done.
+ */
+export async function settleDraft(draft: Draft, ctx: ToolContext, retry: boolean): Promise<WriteOutcome> {
+  return alone(draft, ctx, async () => {
+    const fate = await fateOfWrite(draft, ctx, requestIdsOf(draft, ctx));
+    if (fate.state === "written") return foundDone(draft, fate.ids, ctx);
+    if (fate.state === "unknown") return UNSURE;
+    return retry ? write(draft, ctx) : notDone(draft, ctx);
+  });
+}
+
+/** Settles every draft left with no answer; empty when there is none, which is nearly always. */
+export async function settleUnanswered(ctx: ToolContext, retry = false): Promise<Array<{ draft: Draft; outcome: WriteOutcome }>> {
+  const settled: Array<{ draft: Draft; outcome: WriteOutcome }> = [];
+  for (const draft of ctx.drafts.unanswered()) settled.push({ draft, outcome: await settleDraft(draft, ctx, retry) });
+  return settled;
 }
 
 /**
@@ -1005,7 +1169,7 @@ export async function executeDraft(
 function draftIdFrom(args: Record<string, unknown>, ctx: ToolContext): string {
   const given = str(args.draft_id, 40);
   if (given && ctx.drafts.get(given)) return given;
-  return ctx.drafts.latestPending()?.id ?? given ?? "";
+  return ctx.drafts.latestPending()?.id ?? ctx.drafts.unanswered().at(-1)?.id ?? given ?? "";
 }
 
 async function confirm(
@@ -1013,6 +1177,9 @@ async function confirm(
   ctx: ToolContext,
 ): Promise<ToolRunOutcome> {
   const id = draftIdFrom(args, ctx);
+  const named = ctx.drafts.get(id);
+  // Already agreed to, with no answer yet: the same draft is finished, never a new one.
+  if (named?.status === "executing") return confirmAnswer(named, await settleDraft(named, ctx, true), ctx);
   let gate = ctx.drafts.gate(id, false);
   // In a live voice call, the user's "yes" may be transcribed a moment after the model heard it.
   // On text channels (chat/WhatsApp), the user's message is already complete — never sleep 1.2s.
@@ -1047,8 +1214,10 @@ async function confirm(
       },
     };
   }
-  const result = await executeDraft(gate.draft, ctx);
-  const draft = ctx.drafts.get(id)!;
+  return confirmAnswer(gate.draft, await executeDraft(gate.draft, ctx), ctx);
+}
+
+function confirmAnswer(draft: Draft, result: WriteOutcome, ctx: ToolContext): ToolRunOutcome {
   return {
     response: result.ok
       ? {
@@ -1057,12 +1226,14 @@ async function confirm(
           records_changed: RECORDS_CHANGED_SAY,
           say: "قول إن ده اتعمل بجملة قصيرة.",
         }
-      : {
-          ok: false,
-          error: "write_failed",
-          say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
-        },
-    card: ctx.drafts.card(draft),
+      : result.unsure
+        ? { ...UNSURE_ANSWER }
+        : {
+            ok: false,
+            error: "write_failed",
+            say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
+          },
+    card: ctx.drafts.card(ctx.drafts.get(draft.id) ?? draft),
   };
 }
 

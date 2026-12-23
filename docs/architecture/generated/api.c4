@@ -1654,7 +1654,7 @@ model {
       }
     }
     chat = router 'chat' {
-      description 'api/chat-router.ts — 13 procedures.'
+      description 'api/chat-router.ts — 14 procedures.'
       metadata {
         file 'api/chat-router.ts'
       }
@@ -1776,6 +1776,16 @@ model {
           file 'api/chat-router.ts'
           builder 'aiProcedure'
           procedureKind 'mutation'
+        }
+      }
+      turnStatus = procedure 'chat.turnStatus' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/chat-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       undoReceipt = procedure 'chat.undoReceipt' {

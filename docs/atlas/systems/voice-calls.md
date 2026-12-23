@@ -27,21 +27,15 @@ flowchart LR
     tbl_ai_action_memory[("ai_action_memory")]
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
-    tbl_ai_summaries[("ai_summaries")]
-    tbl_capture_events[("capture_events")]
     tbl_expenses[("expenses")]
-    tbl_local_users[("local_users")]
-    tbl_monthly_reports[("monthly_reports")]
+    tbl_more[("11 tables it only reads, listed under Data")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_user_profiles[("user_profiles")]
-    tbl_user_wallets[("user_wallets")]
-    tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
     tbl_voice_calls[("voice_calls")]
     tbl_voice_line_stats[("voice_line_stats")]
     tbl_voice_line_waiters[("voice_line_waiters")]
     tbl_voice_projects[("voice_projects")]
-    tbl_voice_usage[("voice_usage")]
     tbl_voice_user_overrides[("voice_user_overrides")]
   end
   ext_anthropic{{"Anthropic Claude API"}}
@@ -74,18 +68,12 @@ flowchart LR
   mod_voice --> sys_money
   mod_voice --> sys_notifications
   mod_voice --> sys_platform
-  mod_voice -.-> tbl_ai_summaries
-  mod_voice -.-> tbl_capture_events
-  mod_voice -.-> tbl_expenses
-  mod_voice -.-> tbl_local_users
-  mod_voice -.-> tbl_monthly_reports
-  mod_voice -.-> tbl_user_wallets
-  mod_voice -.-> tbl_users
-  mod_voice -.-> tbl_voice_usage
+  mod_voice -.-> tbl_more
   mod_voice -.-> tbl_voice_user_overrides
   mod_voice ==> tbl_ai_action_memory
   mod_voice ==> tbl_ai_memory_embeddings
   mod_voice ==> tbl_ai_memory_items
+  mod_voice ==> tbl_expenses
   mod_voice ==> tbl_pending_clarifications
   mod_voice ==> tbl_user_profiles
   mod_voice ==> tbl_voice_call_incidents
@@ -107,7 +95,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `market-data` — Market data | The market data and in-domain search service the voice advisor calls (api/services/market): gold, currencies, bank certificates and deposits, and Egyptian Exchange quotes as information only, each value with the page it came from and the time it was looked up. Structured free sources where they exist (world gold price, reference exchange rates), otherwise Gemini with Google Search grounding on the market_model setting, with sanity bounds, one shared Redis cache, quotas, a budget check and an AI ledger row per model call; contracts/market.ts holds the kinds, banks, bounds and the admin's certificates table. | 14 |
-| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 48 |
+| `voice` — Voice | Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard's figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month. | 49 |
 
 ## API procedures
 
@@ -148,12 +136,16 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_action_memory` | F | `voice` | — |
 | `ai_memory_embeddings` | F | `voice` | — |
 | `ai_memory_items` | F | `voice` | `voice` |
+| `ai_pending_actions` | D | — | `voice` |
 | `ai_summaries` | C | — | `voice` |
 | `capture_events` | E | — | `voice` |
-| `expenses` | B | — | `voice` |
+| `cashflow_settlements` | C | — | `voice` |
+| `expenses` | B | `voice` | `voice` |
 | `local_users` | A | — | `voice` |
 | `monthly_reports` | C | — | `voice` |
 | `pending_clarifications` | D | `voice` | `voice` |
+| `scheduled_cashflows` | C | — | `voice` |
+| `user_budgets` | C | — | `voice` |
 | `user_profiles` | A | `voice` | `voice` |
 | `user_wallets` | A | — | `voice` |
 | `users` | A | — | `voice` |
@@ -190,7 +182,7 @@ Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/voice-calls.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>69 files and declarations</summary>
+<details><summary>70 files and declarations</summary>
 
 - `api/boot.ts#job:voice-abandoned-calls`
 - `api/boot.ts#job:voice-call-memory`
@@ -239,6 +231,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/voice/brain/tools/record.ts`
 - `api/services/voice/brain/tools/reports.ts`
 - `api/services/voice/brain/tools/types.ts`
+- `api/services/voice/brain/tools/write-outcome.ts`
 - `api/services/voice/brain/validator.ts`
 - `api/services/voice/brain/voices.ts`
 - `api/services/voice/engine/gemini-live.ts`

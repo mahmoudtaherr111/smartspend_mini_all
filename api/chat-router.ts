@@ -35,6 +35,7 @@ import {
   actOnDraft,
   payloadIn,
   runChatTurn,
+  turnStatus,
   undoReceipt,
   type ChatUser,
 } from "./services/agent/channels/chat";
@@ -202,6 +203,25 @@ export const chatRouter = router({
         },
         input.actionId,
       );
+    }),
+
+  /**
+   * What became of a message whose answer never reached the app (the connection dropped): its answer when there is
+   * one, `running` while it is being written, `stopped` when sending the same message again finishes it, `none` when
+   * nothing was done. Only reads.
+   */
+  turnStatus: authedProcedure
+    .input(
+      z.object({
+        clientTurnId: z.string().regex(/^[A-Za-z0-9_-]{12,80}$/),
+        conversationId: z.number().int().positive().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const status = await turnStatus(chatUserOf(ctx.user), input);
+      if (status.state !== "done") return { state: status.state, answer: null };
+      const { payload, ...answer } = status.answer;
+      return { state: status.state, answer: { ...answer, agent: payloadIn(payload, ctx.language ?? "ar") } };
     }),
 
   /** Tells the mobile app the active engine and streamed route. */

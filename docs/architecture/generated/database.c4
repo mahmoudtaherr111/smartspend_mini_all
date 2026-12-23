@@ -749,7 +749,7 @@ model {
     }
     whatsapp_inbound = table 'whatsapp_inbound' {
       #classE #dualOwner
-      description '17 columns, 3 indexes, storage class E.'
+      description '20 columns, 3 indexes, storage class E.'
       metadata {
         export 'whatsappInbound'
         storageClass 'E'

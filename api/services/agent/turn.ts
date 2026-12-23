@@ -5,7 +5,12 @@
  * The turn keeps the call's guarantees: every figure comes from a tool or the user's facts (the guard holds the rest
  * back), a write waits for the user's yes except a recording the reader found clear (the owner's auto-save for text
  * channels), and a draft confirmed by a tap or a typed yes passes the same gate as the call's spoken one.
+ *
+ * What a turn wrote outlives its answer. It is kept (`keep`) before and after each write, so when the model fails
+ * later in the turn the answer still says what was saved, with its receipt; and when the server stops in the middle,
+ * the same message sent again (`begun`) is answered from what was kept, without doing the work a second time.
  */
+import { createHash } from "node:crypto";
 import type { AppLanguage } from "../../../contracts/app-language";
 import type { AgentBlock } from "../../../contracts/agent-blocks";
 import type { VoiceCard } from "../../../contracts/voice-protocol";
@@ -23,6 +28,7 @@ import { loadCallSnapshot } from "../voice/brain/snapshot";
 import { appHelpTopicTool } from "../voice/brain/tools/app-help";
 import { analyzeTextTool } from "../voice/brain/tools/analyze";
 import { memoryToolNoAnswer } from "../voice/brain/tools/memory";
+import { settleUnanswered } from "../voice/brain/tools/record";
 import type { PendingVoiceClarification, ToolContext, VoiceTool } from "../voice/brain/tools/types";
 import type { CallIdentity } from "../voice/gateway/call-session";
 import { alertsTold, noteAlertsTold, toldNote } from "./alerts";
@@ -62,6 +68,18 @@ export interface AgentState {
   offered?: string[];
   /** The route the conversation's last answer came from. */
   route?: { provider: string; model: string };
+  /** Entries deleted here, kept for the undo on their card; `restoredAs` once it brought one back. */
+  removed?: Array<NonNullable<ToolContext["removed"]>[number] & { restoredAs?: number }>;
+}
+
+/** What a turn has done so far, kept while it runs so that it is never lost and never done twice. */
+export interface TurnProgress {
+  /** The cards shown so far, receipts among them. */
+  blocks: AgentBlock[];
+  /** The drafts this turn carried out. */
+  drafts: string[];
+  /** The entries it corrected or deleted. */
+  amended: AgentTurnResult["amended"];
 }
 
 export interface AgentTurnInput {
@@ -81,6 +99,12 @@ export interface AgentTurnInput {
   state?: AgentState | null;
   signal: AbortSignal;
   sink: AgentEventSink;
+  /** The message's own key: the same message sent again carries the same one, and what it saves is kept under it. */
+  messageKey?: string;
+  /** What an earlier answer to this same message did before it was cut off. */
+  begun?: TurnProgress | null;
+  /** Keeps what the turn has done so far, before and after each write. */
+  keep?: (progress: TurnProgress, state: AgentState) => Promise<void>;
   maxSteps: number;
   maxOutputTokens: number;
   undoMinutes?: number;
@@ -113,7 +137,7 @@ export interface AgentTurnResult {
   /** What the user asked to forget in this turn: the memory written after it leaves it out. */
   forgotten: string[];
   /** How the answer was reached, for the console's quality figures: never words, only a suggested question's id. */
-  quality: { repaired: boolean; retriedEmpty: boolean; fallback: boolean; starter?: string };
+  quality: { repaired: boolean; retriedEmpty: boolean; fallback: boolean; interrupted?: boolean; starter?: string };
 }
 
 /**
@@ -253,6 +277,19 @@ function sentenceKey(text: string): string {
   return text.replace(/[\s*•\-.,،!?؟:«»"()]+/g, "");
 }
 
+const isSaved = (block: AgentBlock): boolean => block.kind === "receipt" && !block.deleted;
+
+/** What the answer says when something was done and the rest of it could not be written. */
+function interruptedText(blocks: AgentBlock[], done: boolean, language: AppLanguage): string {
+  if (!done) {
+    return translateText("مش قادرين نتأكد دلوقتي إن اللي طلبته اتسجل. ابعت نفس الرسالة تاني بعد شوية، ومش هتتسجل مرتين.", language);
+  }
+  const saved = blocks.filter(isSaved);
+  return saved.length
+    ? `${receiptSentence(saved, language)} ${translateText("مقدرتش أكمل باقي الرد. لو كان معاه سؤال، ابعته لوحده.", language)}`
+    : translateText("اللي طلبته اتعمل، بس مقدرتش أكمل الرد. لو كان معاه سؤال، ابعته لوحده.", language);
+}
+
 /** "اتسجل: 120 جنيه مواصلات، و45 جنيه قهوة." from the receipts of this turn, with figures from the facts. */
 function receiptSentence(receipts: AgentBlock[], language: AppLanguage): string {
   const items = receipts.flatMap((block) => (block.kind === "receipt" ? block.items : []));
@@ -290,6 +327,25 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const openClarifications = input.state?.openClarifications ? [...input.state.openClarifications] : [];
   const records = { seen: input.state?.recordsSeen ?? null };
   const analysis = { ...input.analysis, used: 0 };
+  const turnStartedAt = now().getTime();
+  const begun = input.begun ?? null;
+  const amended: AgentTurnResult["amended"] = [...(begun?.amended ?? [])];
+  // A deleted entry is kept only as long as its undo works.
+  const undoMs = Math.max(1, input.undoMinutes ?? 10) * 60_000;
+  const removed = (input.state?.removed ?? []).filter((entry) => turnStartedAt - entry.at <= undoMs);
+  // Everything carried out before this message; what is carried out from here on is this turn's own.
+  const doneBefore = new Set(
+    drafts
+      .snapshot()
+      .drafts.filter((draft) => draft.status === "executed" && !begun?.drafts.includes(draft.id))
+      .map((draft) => draft.id),
+  );
+  const carriedOut = () => drafts.snapshot().drafts.filter((draft) => draft.status === "executed" && !doneBefore.has(draft.id));
+  const blocks: AgentBlock[] = [];
+  const show = (block: AgentBlock) => {
+    blocks.push(block);
+    input.sink({ type: "block", block });
+  };
   let salaryDayPromise: Promise<number | undefined> | null = null;
   const ctx: ToolContext = {
     identity,
@@ -306,7 +362,20 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     records,
     coach: true,
     forgotten: [],
-    amended: [],
+    amended,
+    removed,
+    undoMinutes: input.undoMinutes ?? 10,
+    ...(input.messageKey
+      ? {
+          message: {
+            key: createHash("sha256").update(`${input.user.type}:${input.user.id}:${input.messageKey}`).digest("base64url").slice(0, 24),
+            startedAt: turnStartedAt,
+            used: new Map<number, number>(),
+          },
+        }
+      : {}),
+    // Kept as "started" before the write goes out: a server that stops right after it leaves a draft to look up.
+    ...(input.keep ? { beforeWrite: async () => (await keepProgress(), true) } : {}),
     analysis,
     salaryDay: () => {
       if (!salaryDayPromise) {
@@ -317,6 +386,38 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       return salaryDayPromise;
     },
   };
+
+  let cachedSnapshot: AgentState["cachedSnapshot"] = input.state?.cachedSnapshot ?? null;
+  let pinned = input.state?.route;
+  const wrote = () => carriedOut().length > 0 || amended.length > 0;
+  /** What the conversation carries on from here. */
+  const currentState = (offered: string[] = []): AgentState => {
+    const ledgerState = ledger.snapshot();
+    return {
+      ledger: { ...ledgerState, facts: ledgerState.facts.slice(-120), userValues: ledgerState.userValues.slice(-60) },
+      drafts: drafts.snapshot(),
+      pendingClarification: pendingClarification.current,
+      openClarifications: openClarifications.slice(-10),
+      recordsSeen: records.seen,
+      // The records moved in this turn: the next one loads fresh facts.
+      cachedSnapshot: wrote() ? null : cachedSnapshot,
+      offered: [...(input.state?.offered ?? []), ...offered].slice(-24),
+      ...(removed.length ? { removed } : {}),
+      ...(pinned ? { route: pinned } : {}),
+    };
+  };
+  const keepProgress = async (): Promise<void> =>
+    input.keep?.({ blocks: [...blocks], drafts: carriedOut().map((draft) => draft.id), amended: [...amended] }, currentState());
+
+  const undoUntil = new Date(turnStartedAt + undoMs).toISOString();
+  // What this message did before its answer was cut off is shown again; a write with no answer yet is settled from the
+  // records first, and made now only when it is this same message asking.
+  begun?.blocks.forEach(show);
+  const settled = await settleUnanswered(ctx, begun !== null);
+  for (const { draft, outcome } of settled) {
+    const block = outcome.ok ? blockOf(drafts.card(draft), draft, undoUntil) : null;
+    if (block) show(block);
+  }
 
   // The facts behind the suggested questions: which one this message is, and what to suggest under the answer.
   const openingRead = loadStarterContext({ userId: input.user.id, userType: input.user.type }, now());
@@ -330,7 +431,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     priorSnap!.day === todayKey &&
     ledger.all().length > 0;
 
-  let cachedSnapshot: AgentState["cachedSnapshot"] = priorSnap;
   let userFactsText = priorSnap?.text ?? "";
   let firstName: string | null = priorSnap?.firstName ?? null;
 
@@ -379,13 +479,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   const toolsUsed: string[] = [];
   /** The same calls with what each one read («money_query:compare»), for the questions suggested after the answer. */
   const reads: string[] = [];
-  const blocks: AgentBlock[] = [];
-  const show = (block: AgentBlock) => {
-    blocks.push(block);
-    input.sink({ type: "block", block });
-  };
   let written = "";
-  const turnStartedAt = now().getTime();
   // «تمام، كده اتسجل هدف توفير شهري… أأكد؟»: a draft made in this turn and still waiting is never said to be done.
   const claimVeto = (sentence: string): string | null => {
     // «NB: `change_draft` is available…»: the model's own notes and tool names never reach the user.
@@ -423,8 +517,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   guard.allowRepair(true);
   let repaired = false;
   let retriedEmpty = false;
-  const undoUntil = new Date(now().getTime() + Math.max(1, input.undoMinutes ?? 10) * 60_000).toISOString();
-  let pinned = input.state?.route;
   const tier = tierOf(input.user.plan);
 
   const cacheKey = `ss-${input.user.type}-${input.user.id}-${input.channel}-${input.persona ?? "loji"}${language === "en" ? "-en" : ""}`;
@@ -536,7 +628,9 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
 
   // A suggested question is answered by code from the person's own figures: at once, in checked words, with no model.
   const opening = await openingRead;
-  const starter = matchStarter(input.message, opening);
+  // The same message, sent again after its answer was cut off: what it did is told, and nothing is done again.
+  let interrupted = begun !== null && (wrote() || drafts.unanswered().length > 0);
+  const starter = interrupted ? null : matchStarter(input.message, opening);
   const prepared = starter
     ? await prepareStarter(starter, opening, language, ctx, async (name, args) => {
         const { result, block } = await runOne({ id: `starter_${name}`, name, args });
@@ -553,79 +647,102 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   // At the end of the request, after the person's words: the instructions and the facts before it stay cached.
   if (note) question.text = `${input.message}\n\n(APP NOTE, not from the person and never mentioned to them: ${note})`;
 
-  let final = prepared !== null;
-  for (let index = 0; index < input.maxSteps && !final; index += 1) {
-    input.signal.throwIfAborted();
-    const writtenBefore = written.length;
-    const answer = await step(true);
-    // A reply cut at its output limit leaves its unfinished sentence out; a whole reply ends as it is.
-    const truncated = TRUNCATED.test(answer.finishReason ?? "");
-    if (truncated) guard.dropPartial();
-    else guard.flush();
-    const held = guard.takeHeld();
-    if (!answer.calls.length) {
-      if (held && !repaired) {
-        repaired = true;
-        guard.allowRepair(false);
-        items.push({ role: "model", text: answer.text, calls: [], raw: answer.raw });
-        items.push({ role: "user", text: repairNote(held, written) + IN_ENGLISH_STILL[language] });
-        index -= 1;
-        continue;
+  /** The model's steps, until it has answered. */
+  const work = async (): Promise<void> => {
+    let final = false;
+    for (let index = 0; index < input.maxSteps && !final; index += 1) {
+      input.signal.throwIfAborted();
+      const writtenBefore = written.length;
+      const answer = await step(true);
+      // A reply cut at its output limit leaves its unfinished sentence out; a whole reply ends as it is.
+      const truncated = TRUNCATED.test(answer.finishReason ?? "");
+      if (truncated) guard.dropPartial();
+      else guard.flush();
+      const held = guard.takeHeld();
+      if (!answer.calls.length) {
+        if (held && !repaired) {
+          repaired = true;
+          guard.allowRepair(false);
+          items.push({ role: "model", text: answer.text, calls: [], raw: answer.raw });
+          items.push({ role: "user", text: repairNote(held, written) + IN_ENGLISH_STILL[language] });
+          index -= 1;
+          continue;
+        }
+        // An empty reply (only thinking, or cut before its first sentence) is asked again once; a reply the guard held
+        // back is not empty and is not asked again.
+        if (written.length === writtenBefore && !written.trim() && (!answer.text.trim() || truncated) && !retriedEmpty) {
+          retriedEmpty = true;
+          index -= 1;
+          continue;
+        }
+        final = true;
+        break;
       }
-      // An empty reply (only thinking, or cut before its first sentence) is asked again once; a reply the guard held
-      // back is not empty and is not asked again.
-      if (written.length === writtenBefore && !written.trim() && (!answer.text.trim() || truncated) && !retriedEmpty) {
-        retriedEmpty = true;
-        index -= 1;
-        continue;
+      items.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
+      const results: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
+      if (answer.calls.length > 1 && answer.calls.every(isReadOnlyCall)) {
+        for (const call of answer.calls) {
+          input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
+          noteUse(call);
+        }
+        const settled = await Promise.all(answer.calls.map(runOne));
+        for (const entry of settled) {
+          if (entry.block) show(entry.block);
+          results.push(entry.result);
+        }
+      } else {
+        for (const call of answer.calls) {
+          input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
+          noteUse(call);
+          const entry = await runOne(call);
+          if (entry.block) show(entry.block);
+          results.push(entry.result);
+          if (WRITING_TOOLS.has(call.name) && wrote()) {
+            await keepProgress().catch((error: unknown) => log.warn({ err: error, event: "agent.keep_failed" }, "A turn's progress was not kept"));
+          }
+        }
       }
-      final = true;
-      break;
+      items.push({ role: "tool", results });
+      // A turn that only recorded what the user said is done: the receipt says it, and a model step to say "اتسجل"
+      // again would cost time and money for words the reader already settled.
+      const receipts = blocks.filter(isSaved);
+      if (
+        answer.calls.every((call) => call.name === "record_draft") &&
+        results.every((result) => result.response.saved === true) &&
+        receipts.length > 0
+      ) {
+        const said = receiptSentence(receipts, language);
+        guard.push(said);
+        guard.flush();
+        final = true;
+        break;
+      }
     }
-    items.push({ role: "model", text: answer.text, calls: answer.calls, raw: answer.raw });
-    const results: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
-    if (answer.calls.length > 1 && answer.calls.every(isReadOnlyCall)) {
-      for (const call of answer.calls) {
-        input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
-        noteUse(call);
-      }
-      const settled = await Promise.all(answer.calls.map(runOne));
-      for (const entry of settled) {
-        if (entry.block) show(entry.block);
-        results.push(entry.result);
-      }
-    } else {
-      for (const call of answer.calls) {
-        input.sink({ type: "status", status: STATUS_BY_TOOL[call.name] ?? "thinking" });
-        noteUse(call);
-        const entry = await runOne(call);
-        if (entry.block) show(entry.block);
-        results.push(entry.result);
-      }
+    // Out of steps with tools still asked for: one last step answers from what was read.
+    if (!final) {
+      items.push({ role: "user", text: "(ملاحظة من التطبيق: جاوب دلوقتي من اللي قريته، من غير أدوات تانية.)" + IN_ENGLISH_STILL[language] });
+      const last = await step(false);
+      if (TRUNCATED.test(last.finishReason ?? "")) guard.dropPartial();
+      else guard.flush();
+      guard.takeHeld();
     }
-    items.push({ role: "tool", results });
-    // A turn that only recorded what the user said is done: the receipt says it, and a model step to say "اتسجل"
-    // again would cost time and money for words the reader already settled.
-    const receipts = blocks.filter((block) => block.kind === "receipt");
-    if (
-      answer.calls.every((call) => call.name === "record_draft") &&
-      results.every((result) => result.response.saved === true) &&
-      receipts.length > 0
-    ) {
-      const said = receiptSentence(receipts, language);
-      guard.push(said);
-      guard.flush();
-      final = true;
-      break;
+  };
+  if (!prepared && !interrupted) {
+    try {
+      await work();
+    } catch (error) {
+      // With nothing done there is nothing to keep: the message can simply be sent again.
+      if (!wrote() && !drafts.unanswered().length) throw error;
+      log.warn({ err: error, event: "agent.turn_interrupted" }, "An agent turn stopped after it had written");
+      guard.dropPartial();
+      interrupted = true;
     }
   }
-  // Out of steps with tools still asked for: one last step answers from what was read.
-  if (!final) {
-    items.push({ role: "user", text: "(ملاحظة من التطبيق: جاوب دلوقتي من اللي قريته، من غير أدوات تانية.)" + IN_ENGLISH_STILL[language] });
-    const last = await step(false);
-    if (TRUNCATED.test(last.finishReason ?? "")) guard.dropPartial();
-    else guard.flush();
-    guard.takeHeld();
+  if (interrupted) {
+    const told = interruptedText(blocks, wrote(), language);
+    const piece = written.trim() ? `\n${told}` : told;
+    written += piece;
+    input.sink({ type: "delta", text: piece });
   }
 
   const usedFallback = !written.trim();
@@ -641,11 +758,8 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   if (starter) void markStarterUsed(opening.user, starter.id);
   void noteAlertsTold(input.user, opening.picture, told, written);
 
-  const executed = drafts
-    .snapshot()
-    .drafts.filter((draft) => draft.status === "executed" && (draft.settledAt ?? 0) >= now().getTime() - 5 * 60_000);
+  const executed = carriedOut();
   const recordedExpenseIds = executed.filter((draft) => draft.kind === "expenses").flatMap((draft) => draft.resultIds ?? []);
-  const amended = ctx.amended ?? [];
   const ledgerChanged = executed.length > 0 || amended.length > 0;
 
   const replies = nextQuestions({
@@ -657,26 +771,14 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     blocks,
     toolsUsed: reads,
     offered: input.state?.offered ?? [],
-    failed: usedFallback,
+    failed: usedFallback || interrupted,
   });
   if (replies.length) show({ kind: "quick_replies", replies });
 
-  const ledgerState = ledger.snapshot();
-  // If this turn mutated the ledger, invalidate cachedSnapshot so the next turn loads fresh facts.
-  const nextCachedSnapshot = ledgerChanged ? null : cachedSnapshot;
   return {
     text: written.trim(),
     blocks,
-    state: {
-      ledger: { ...ledgerState, facts: ledgerState.facts.slice(-120), userValues: ledgerState.userValues.slice(-60) },
-      drafts: drafts.snapshot(),
-      pendingClarification: pendingClarification.current,
-      openClarifications: openClarifications.slice(-10),
-      recordsSeen: records.seen,
-      cachedSnapshot: nextCachedSnapshot,
-      offered: [...(input.state?.offered ?? []), ...replies].slice(-24),
-      ...(pinned ? { route: pinned } : {}),
-    },
+    state: currentState(replies),
     usage,
     guard: guard.stats,
     toolsUsed,
@@ -684,6 +786,6 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
     ledgerChanged,
     amended,
     forgotten: ctx.forgotten ?? [],
-    quality: { repaired, retriedEmpty, fallback: usedFallback, ...(starter ? { starter: starter.id } : {}) },
+    quality: { repaired, retriedEmpty, fallback: usedFallback, ...(interrupted ? { interrupted } : {}), ...(starter ? { starter: starter.id } : {}) },
   };
 }

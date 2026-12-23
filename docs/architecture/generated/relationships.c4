@@ -747,12 +747,16 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.site-guide
   smartspend.api.modules.voice -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_memory_items
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_pending_actions
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.ai_summaries
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.capture_events
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.monthly_reports
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.pending_clarifications
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.scheduled_cashflows
+  smartspend.api.modules.voice -[reads]-> smartspend.mysql.user_budgets
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.voice -[reads]-> smartspend.mysql.users
@@ -768,6 +772,7 @@ model {
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_action_memory
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_memory_embeddings
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.ai_memory_items
+  smartspend.api.modules.voice -[writes]-> smartspend.mysql.expenses
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.user_profiles
   smartspend.api.modules.voice -[writes]-> smartspend.mysql.voice_call_incidents
@@ -1261,6 +1266,7 @@ model {
   smartspend.api.trpc.chat.listMemories -[reads]-> smartspend.mysql.ai_memory_items
   smartspend.api.trpc.chat.listMemories -[uses]-> smartspend.api.modules.ai-memory
   smartspend.api.trpc.chat.sendMessage -[uses]-> smartspend.api.modules.ai-agent
+  smartspend.api.trpc.chat.turnStatus -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.chat.undoReceipt -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.coach.addCashflow -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.coach.cancelReminder -[uses]-> smartspend.api.modules.coaching

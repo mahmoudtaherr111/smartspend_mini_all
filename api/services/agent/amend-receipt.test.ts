@@ -9,7 +9,7 @@ import { amendedReceipt } from "./channels/chat";
 function chatWithReceipt(saved = true) {
   const app = {
     updateExpense: vi.fn(async () => undefined),
-    deleteExpenses: vi.fn(async (_identity: unknown, ids: number[]) => ({ deleted: ids.length })),
+    deleteExpenses: vi.fn(async (_identity: unknown, ids: number[]) => ({ deleted: ids.length, rows: ids.map((id) => ({ id })) })),
   } as unknown as VoiceAppCalls;
   const drafts = new DraftBook(() => 1_000_000, 30 * 60_000);
   const ledger = new FactLedger();
@@ -48,6 +48,8 @@ function chatWithReceipt(saved = true) {
     now: () => new Date(1_000_000),
     openClarifications: [],
     amended: [],
+    removed: [],
+    undoMinutes: 10,
     salaryDay: async () => undefined,
   };
   return { ctx, app, draft, refs };
@@ -96,6 +98,38 @@ describe("amend_receipt", () => {
     const result = await amendReceiptTool.run({ op: "delete" }, ctx);
     expect(result.response).toMatchObject({ ok: false, error: "which_one" });
     expect(app.deleteExpenses).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the item or the old amount is not one this chat saved, even with one entry saved", async () => {
+    const { ctx, app, draft } = chatWithReceipt(false);
+    draft.lines.splice(1);
+    (draft.payload as { items: unknown[] }).items.splice(1);
+    ctx.drafts.gate(draft.id, true);
+    ctx.drafts.settle(draft.id, "executed", { resultIds: [942] });
+    ctx.ledger.noteUserValue(300);
+    for (const args of [
+      { op: "change", what: "هدوم", from_amount: 250, amount: 300 },
+      { op: "delete", what: "الهدوم اللي سجلتها امبارح" },
+      { op: "delete", from_amount: 250 },
+      { op: "delete", ref: "f99" },
+    ]) {
+      const result = await amendReceiptTool.run(args, ctx);
+      expect(result.response).toMatchObject({ ok: false });
+      expect(["not_saved_here", "which_one"]).toContain(result.response.error);
+    }
+    expect(app.updateExpense).not.toHaveBeenCalled();
+    expect(app.deleteExpenses).not.toHaveBeenCalled();
+    // «امسحها» with nothing named still means the one entry there is.
+    expect((await amendReceiptTool.run({ op: "delete" }, ctx)).response).toMatchObject({ ok: true, deleted: true });
+    expect(app.deleteExpenses).toHaveBeenCalledWith(ctx.identity, [942]);
+  });
+
+  it("shows what it deleted with an undo, and keeps what brings it back", async () => {
+    const { ctx } = chatWithReceipt();
+    const outcome = (await amendReceiptTool.run({ op: "delete", what: "شحن الرصيد" }, ctx)) as { block?: unknown };
+    expect(outcome.block).toMatchObject({ kind: "receipt", deleted: true, expenseIds: [944], items: [{ label: "شحن رصيد", amount: 50 }] });
+    expect((outcome.block as { undoUntil?: string }).undoUntil).toBe(new Date(1_000_000 + 10 * 60_000).toISOString());
+    expect(ctx.removed).toMatchObject([{ expenseId: 944, at: 1_000_000, row: { id: 944 } }]);
   });
 
   it("says nothing here can be changed when the chat saved nothing", async () => {

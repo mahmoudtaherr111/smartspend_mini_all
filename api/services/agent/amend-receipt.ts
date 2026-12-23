@@ -3,13 +3,14 @@
  * recording at once (the owner's auto-save), so «لا الأوبر كان 120 مش 140» or «امسح الهدوم دي» is about an entry that
  * exists: it is changed or deleted through the app's own procedures (`expense.update`, `expense.delete`, their rollups
  * and checks), never recorded a second time. Only entries this conversation saved can be reached here; older ones are
- * edited from their details in the app. A corrected amount must be one the user said.
+ * edited from their details in the app. What the user named must be one of them: a name or an old amount that matches
+ * none changes nothing. A corrected amount must be one the user said, and a deletion shows a card with an undo.
  */
 import { comparableArabic } from "../../lib/category-registry";
 import type { Draft } from "../voice/brain/drafts";
 import { recordsChanged } from "../voice/brain/tools/record";
 import { num, str, type ToolContext, type VoiceTool } from "../voice/brain/tools/types";
-import type { ToolRunOutcome } from "../voice/gateway/call-session";
+import type { ExploreOutcome } from "./explore-entries";
 
 /** One line of a receipt this conversation saved, with the entry it wrote. */
 interface SavedLine {
@@ -52,8 +53,24 @@ function savedLines(ctx: ToolContext): SavedLine[] {
     );
 }
 
-/** The line the user means: by the ref the save gave, else by their word for it and the amount it had. */
-function pick(args: Record<string, unknown>, ctx: ToolContext): { line: SavedLine } | { choices: SavedLine[] } | { none: true } {
+/** Words that point without naming: «امسح اللي سجلته امبارح دي». */
+const POINTING = new Set(plainWords("اللي دي ده دا دول تاني تانية من في على عن مع بتاع بتاعة بتاعت النهارده امبارح أول آخر سجلتها سجلته سجلت اتسجلت حاجة عملية مصروف جنيه the this that one entry"));
+
+/** One word names the line when they are the same word, or one is the start of the other («قهوة», «القهوه»). */
+function names(line: SavedLine, wanted: string[]): boolean {
+  const has = plainWords(line.words);
+  return wanted.some((word) => has.some((own) => own === word || (Math.min(own.length, word.length) >= 3 && (own.startsWith(word) || word.startsWith(own)))));
+}
+
+/**
+ * The line the user means: by the ref the save gave, else by their word for it and the amount it had. Each thing they
+ * named must fit: with a name or an amount no line has, the entry they mean was not saved here. Only when they named
+ * nothing is the one saved line taken as the one meant.
+ */
+function pick(
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+): { line: SavedLine } | { choices: SavedLine[] } | { none: true } | { elsewhere: SavedLine[] } {
   const lines = savedLines(ctx);
   if (!lines.length) return { none: true };
   const ref = str(args.ref, 12);
@@ -62,23 +79,17 @@ function pick(args: Record<string, unknown>, ctx: ToolContext): { line: SavedLin
     const found = fact && lines.find((line) => fact.id === `${line.draft.id}_${line.index}`);
     if (found) return { line: found };
   }
-  let candidates = lines;
   const what = str(args.what, 60);
-  if (what) {
-    const wanted = plainWords(what);
-    const byWord = candidates.filter((line) => {
-      const has = plainWords(line.words).join(" ");
-      return wanted.some((word) => has.includes(word));
-    });
-    if (byWord.length) candidates = byWord;
-  }
   const was = num(args.from_amount);
-  if (was !== undefined) {
-    const byAmount = candidates.filter((line) => Math.abs(line.amount - was) < 0.5);
-    if (byAmount.length) candidates = byAmount;
-  }
-  if (candidates.length === 1) return { line: candidates[0] };
-  return { choices: candidates.slice(0, 6) };
+  const wanted = what ? plainWords(what).filter((word) => !POINTING.has(word)) : [];
+  let fits = lines;
+  if (wanted.length) fits = fits.filter((line) => names(line, wanted));
+  if (was !== undefined) fits = fits.filter((line) => Math.abs(line.amount - was) < 0.5);
+  if (!fits.length) return { elsewhere: lines.slice(0, 6) };
+  const named = wanted.length > 0 || was !== undefined;
+  // A ref or words that point at nothing known name nothing: the user is asked which one.
+  if (fits.length === 1 && (named || (!ref && !what))) return { line: fits[0] };
+  return { choices: fits.slice(0, 6) };
 }
 
 /** The receipt's line N follows its entry: a deleted entry leaves the draft, a corrected one keeps its new amount. */
@@ -97,7 +108,10 @@ function settleLine(line: SavedLine, change: { amount?: number; deleted?: boolea
   if (draft.total !== undefined) draft.total = draft.lines.reduce((sum, entry) => sum + (entry.amount ?? 0), 0);
 }
 
-async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolRunOutcome> {
+/** What a deletion shows: the entry it removed, with an undo as long as a receipt's. */
+const REMOVED_KEPT = 10;
+
+async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<ExploreOutcome> {
   const op = args.op === "delete" ? "delete" : "change";
   const found = pick(args, ctx);
   if ("none" in found) {
@@ -106,6 +120,18 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
         ok: false,
         error: "nothing_saved_here",
         say: "مفيش حاجة اتسجلت في المحادثة دي تتعدل. العمليات القديمة بتتعدل أو تتمسح من تفاصيلها في التطبيق؛ قول كده في سطر.",
+      },
+    };
+  }
+  if ("elsewhere" in found) {
+    return {
+      response: {
+        ok: false,
+        error: "not_saved_here",
+        saved_here: found.elsewhere.map((line) => ({ what: line.label, amount: line.amount })),
+        say:
+          "اللي المستخدم بيقول عليه مش من اللي اتسجل في المحادثة دي (saved_here)، ومفيش حاجة اتغيرت. قول كده في سطر: لو قصده " +
+          "واحدة من دول اسأله، ولو عملية أقدم فهي بتتعدل أو تتمسح من تفاصيلها في التطبيق.",
       },
     };
   }
@@ -123,18 +149,36 @@ async function run(args: Record<string, unknown>, ctx: ToolContext): Promise<Too
   const identity = ctx.identity;
 
   if (op === "delete") {
-    const { deleted } = await ctx.app.deleteExpenses(identity, [line.expenseId]);
+    const { deleted, rows } = await ctx.app.deleteExpenses(identity, [line.expenseId]);
     if (!deleted) return { response: { ok: false, error: "delete_failed", say: "المسح ماتمش. قول كده بوضوح." } };
     settleLine(line, { deleted: true });
     ctx.amended?.push({ expenseId: line.expenseId, deleted: true });
     await recordsChanged(ctx);
+    const at = ctx.now().getTime();
+    const row = rows?.find((entry) => entry.id === line.expenseId);
+    if (row && ctx.removed) {
+      ctx.removed.push({ expenseId: line.expenseId, at, label: line.label, amount: line.amount, row });
+      ctx.removed.splice(0, Math.max(0, ctx.removed.length - REMOVED_KEPT));
+    }
     return {
       response: {
         ok: true,
         deleted: true,
         what: line.label,
-        say: `اتمسح. قول في سطر قصير إن ${line.label} اتمسح، ومتسجلش حاجة تانية.`,
+        say: `اتمسح. قول في سطر قصير إن ${line.label} اتمسح${row ? "، والتراجع في الكارت تحت" : ""}، ومتسجلش حاجة تانية.`,
       },
+      ...(row
+        ? {
+            block: {
+              kind: "receipt" as const,
+              title: "اتمسح",
+              deleted: true,
+              items: [{ label: line.label, amount: line.amount }],
+              expenseIds: [line.expenseId],
+              undoUntil: new Date(at + Math.max(1, ctx.undoMinutes ?? 10) * 60_000).toISOString(),
+            },
+          }
+        : {}),
     };
   }
 

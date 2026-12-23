@@ -47,6 +47,9 @@ export interface SaveExpenseItem extends ParsedExpenseItem {
   clientRequestId: string;
 }
 
+/** A deleted entry as its row held it, so an undo can bring back the same entry. */
+export type RemovedEntry = { id: number } & Record<string, unknown>;
+
 /** "ليك وعليك", as the debts screen shows it (`expense.getDebtBalances`). */
 export interface DebtStanding {
   people: Array<{
@@ -125,8 +128,15 @@ export interface VoiceAppCalls {
     items: SaveExpenseItem[],
     options?: { channel?: "voice" | "chat" | "whatsapp" },
   ): Promise<{ ids: number[] }>;
-  /** Deletes the call's own records; answers how many were deleted, so a partial undo is said as one. */
-  deleteExpenses(identity: CallIdentity, ids: number[]): Promise<{ deleted: number }>;
+  /** The entries already kept under these request keys, in the keys' order: what a save with no answer came to. */
+  savedExpenses(identity: CallIdentity, clientRequestIds: string[]): Promise<number[]>;
+  /**
+   * Deletes the call's own records; answers how many of them are gone now (one deleted before counts), so a partial
+   * undo is said as one, and the rows it removed, which `restoreExpense` brings back.
+   */
+  deleteExpenses(identity: CallIdentity, ids: number[]): Promise<{ deleted: number; rows?: RemovedEntry[] }>;
+  /** Brings back an entry `deleteExpenses` removed: the same money, day, category, wallet and person. Once per entry. */
+  restoreExpense(identity: CallIdentity, row: RemovedEntry): Promise<{ id: number }>;
   /** Corrects the amount or the day of one of its own records (the edit dialog's procedure, its rollups and checks). */
   updateExpense(identity: CallIdentity, id: number, change: { amount?: number; date?: string }): Promise<void>;
   listBudgets(identity: CallIdentity): Promise<BudgetStatus[]>;
@@ -181,6 +191,15 @@ export interface ToolContext {
   app: VoiceAppCalls;
   /** Text channels: entries a correction changed or deleted in this turn, so the receipts already shown follow. */
   amended?: Array<{ expenseId: number; amount?: number; deleted?: boolean }>;
+  /** Text channels: entries this conversation deleted, kept so the undo on their card can bring them back. */
+  removed?: Array<{ expenseId: number; at: number; label: string; amount: number; row: RemovedEntry }>;
+  /** Text channels: how long a receipt's undo works. */
+  undoMinutes?: number;
+  /**
+   * Text channels: the message being answered. What it saves at once is kept under keys made from it (`requestKey` in
+   * record.ts), so answering the same message again finds the entries instead of adding them.
+   */
+  message?: { key: string; startedAt: number; used: Map<number, number> };
   signal: AbortSignal;
   now: () => Date;
   /** Salary day for the finance layer, read once per call. */

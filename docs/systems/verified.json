@@ -84,7 +84,7 @@
         "api/boot.ts#POST /api/chat/stream": "e439b8cfa29b",
         "api/boot.ts#job:memory-consolidation": "a61b1a72fd4f",
         "api/boot.ts#job:memory-embedding-backfill": "85d55cd9dc11",
-        "api/chat-router.ts": "b7725ca83b5c",
+        "api/chat-router.ts": "409fc40a166b",
         "api/services/action-runtime/artifacts.ts": "a835edb56504",
         "api/services/action-runtime/chat-recording.ts": "29348ba5c7ac",
         "api/services/action-runtime/confirmation-phrases.ts": "ecf79bb5cfe7",
@@ -93,14 +93,14 @@
         "api/services/action-runtime/index.ts": "7c01f60dee10",
         "api/services/action-runtime/types.ts": "2462f59350b4",
         "api/services/agent/alerts.ts": "412b1802a608",
-        "api/services/agent/amend-receipt.ts": "8f86a8012ec4",
+        "api/services/agent/amend-receipt.ts": "a5c79ab844b6",
         "api/services/agent/app.ts": "29dcc2b50114",
-        "api/services/agent/channels/chat-stream.ts": "c28ff92d60f7",
-        "api/services/agent/channels/chat.ts": "f181cf032058",
+        "api/services/agent/channels/chat-stream.ts": "da3650463845",
+        "api/services/agent/channels/chat.ts": "36d064d04785",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "6927d76e011e",
+        "api/services/agent/channels/whatsapp.ts": "83ed9249efed",
         "api/services/agent/chat-memory.ts": "93474731f0f4",
-        "api/services/agent/explore-entries.ts": "e4b2ce5334a9",
+        "api/services/agent/explore-entries.ts": "d80731636993",
         "api/services/agent/guard.ts": "41f23af78a25",
         "api/services/agent/instructions.ts": "f2eb38b2713e",
         "api/services/agent/language.ts": "7ac4f4a7cde6",
@@ -120,8 +120,9 @@
         "api/services/agent/starters/test-kit.ts": "f5d5b243a578",
         "api/services/agent/starters/ways.ts": "43830d9fc542",
         "api/services/agent/starters/words.ts": "d512dfee89ba",
-        "api/services/agent/turn.ts": "b83bd38eb1fc",
-        "api/services/agent/types.ts": "c06d0d8ddbba",
+        "api/services/agent/turn-record.ts": "86b433eca281",
+        "api/services/agent/turn.ts": "cb89504bc74f",
+        "api/services/agent/types.ts": "5cd135ba9927",
         "api/services/ai-kernel/types.ts": "152c3885727c",
         "api/services/ai-memory/call-brief.ts": "841bfa6cf3e5",
         "api/services/ai-memory/caps.ts": "8f39baaca4cf",
@@ -170,9 +171,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-22 bfd8243d",
-      "arabic": "db1c52a2a1e5",
-      "arabicChecked": "2026-12-22 bfd8243d"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "b3aa28626c1e",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "ai-platform": {
       "files": {
@@ -300,7 +301,7 @@
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
         "api/expense-router.ts#rest-of-file": "f83e5a72198b",
-        "api/image-router.ts": "f66350fe26df",
+        "api/image-router.ts": "ef18d3cdac92",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
         "api/lib/amount-linker.ts": "23fb47c27442",
@@ -384,9 +385,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-22 020cee9e",
-      "arabic": "ec548beb7bdf",
-      "arabicChecked": "2026-12-22 020cee9e"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "e6d716d3024b",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "insights": {
       "files": {
@@ -516,14 +517,14 @@
       "files": {
         "api/admin-whatsapp-router.ts": "bce6890553d5",
         "api/boot.ts#GET /api/webhooks/whatsapp": "c171594c3cb6",
-        "api/boot.ts#POST /api/webhooks/whatsapp": "46506627af87",
+        "api/boot.ts#POST /api/webhooks/whatsapp": "100c84a4387e",
         "api/boot.ts#job:scheduled-notifications": "6ea4c4d1ef31",
         "api/boot.ts#job:seed-default-templates": "d552cda74417",
         "api/boot.ts#job:smart-activity-notifications": "f8e2642a5b89",
         "api/boot.ts#job:whatsapp-inbound": "3912552ddeff",
         "api/boot.ts#job:whatsapp-outbox": "3a669c15b3e3",
         "api/lib/whatsapp/client.ts": "2fbb7ca98f11",
-        "api/lib/whatsapp/outbox.ts": "bda728c8445c",
+        "api/lib/whatsapp/outbox.ts": "bc49b72ea238",
         "api/lib/whatsapp/templates.ts": "4d8af91ed95f",
         "api/lib/whatsapp/webhook.ts": "3a30f159d1dc",
         "api/notification-engine.ts": "f5d4fe8cf54a",
@@ -536,9 +537,9 @@
         "api/whatsapp-router.ts": "21b19d90203a",
         "src/pages/Notifications.tsx": "57d9f2b4b95f"
       },
-      "checked": "2026-12-22 bfd8243d",
-      "arabic": "dd3d5c5ae77c",
-      "arabicChecked": "2026-12-22 bfd8243d"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "7349d5045202",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "platform": {
       "files": {
@@ -562,9 +563,9 @@
         "api/lib/error-logger.ts": "46a236162924",
         "api/lib/error-reporting.ts": "9891f7185094",
         "api/lib/log.ts": "65a6302d6f7d",
-        "api/lib/messages/english.ts": "3c75ea82f2d0",
+        "api/lib/messages/english.ts": "5ac5042a6238",
         "api/lib/messages/translate.ts": "0db15f53fe36",
-        "api/lib/redis-client.ts": "b5bd5c4ff3ad",
+        "api/lib/redis-client.ts": "a9220c57847c",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "573a3d18d793",
@@ -583,7 +584,7 @@
         "api/services/storage/s3-driver.ts": "2a912b062033",
         "api/services/storage/types.ts": "766de83090e8",
         "contracts/account-deletion.ts": "6fcd736f6cae",
-        "contracts/agent-blocks.ts": "01de94e8273c",
+        "contracts/agent-blocks.ts": "a2d109e9b6ac",
         "contracts/ai-models.ts": "0255ab56cba2",
         "contracts/app-language.ts": "d758a6493c9b",
         "contracts/capture-intake.ts": "aa2358019d1b",
@@ -608,13 +609,13 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/relations.ts": "a2951c95c0d0",
-        "db/schema.ts": "e280f7ce3868",
+        "db/schema.ts": "342af6d8fe21",
         "db/seed.ts": "811d2a0df636",
         "db/table-classes.ts": "f5bf7d6ac4e4"
       },
-      "checked": "2026-12-22 bfd8243d",
-      "arabic": "7118c16c4c8c",
-      "arabicChecked": "2026-12-22 bfd8243d"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "86f0a4fd53ac",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "voice-calls": {
       "files": {
@@ -642,12 +643,12 @@
         "api/services/voice/analyst/gemini.ts": "0c9e03c07045",
         "api/services/voice/analyst/index.ts": "f98f3ae0b152",
         "api/services/voice/analyst/providers.ts": "49c125b9fd60",
-        "api/services/voice/app-calls.ts": "d9f0ce210bce",
+        "api/services/voice/app-calls.ts": "2dd5026296e1",
         "api/services/voice/brain/claims.ts": "0688ac596e1c",
-        "api/services/voice/brain/drafts.ts": "ff5af54e1ea0",
+        "api/services/voice/brain/drafts.ts": "3bf38eb22196",
         "api/services/voice/brain/facts.ts": "4c2f6d44d379",
         "api/services/voice/brain/honorific.ts": "451551920217",
-        "api/services/voice/brain/index.ts": "c503fd0d11ac",
+        "api/services/voice/brain/index.ts": "4ed227765852",
         "api/services/voice/brain/instructions.ts": "6eb4e4b75f3d",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
@@ -658,19 +659,20 @@
         "api/services/voice/brain/tools/app-actions.ts": "a47c3d1ff14e",
         "api/services/voice/brain/tools/app-help.ts": "cff6a3ac0b6c",
         "api/services/voice/brain/tools/calculate.ts": "5ccdab033073",
-        "api/services/voice/brain/tools/coach.ts": "59108093ac2f",
+        "api/services/voice/brain/tools/coach.ts": "0676f39cdd7f",
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
         "api/services/voice/brain/tools/money-query.ts": "46a7163292d5",
-        "api/services/voice/brain/tools/record.ts": "4177ebb884de",
+        "api/services/voice/brain/tools/record.ts": "2a6b78819ddd",
         "api/services/voice/brain/tools/reports.ts": "f03a25c09d80",
-        "api/services/voice/brain/tools/types.ts": "e9ea8946f488",
+        "api/services/voice/brain/tools/types.ts": "49faca4e7b31",
+        "api/services/voice/brain/tools/write-outcome.ts": "a7cc834c80f3",
         "api/services/voice/brain/validator.ts": "06827fc856cd",
         "api/services/voice/brain/voices.ts": "55bf052925a2",
         "api/services/voice/engine/gemini-live.ts": "db3e7edfd73f",
         "api/services/voice/engine/types.ts": "f97b8c214023",
         "api/services/voice/gateway/admission.ts": "e8d85aa496af",
-        "api/services/voice/gateway/call-session.ts": "e3c5e9f09ea1",
+        "api/services/voice/gateway/call-session.ts": "8717f9df8d93",
         "api/services/voice/gateway/context-window.ts": "0541bc45feb8",
         "api/services/voice/gateway/index.ts": "acd85a1723ee",
         "api/services/voice/gateway/line-stats.ts": "86e061d90ac2",
@@ -688,9 +690,9 @@
         "api/voice-router.ts": "509e6a5b715a",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-22 bfd8243d",
-      "arabic": "71e82b95bffc",
-      "arabicChecked": "2026-12-22 bfd8243d"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "0503c3709cfb",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "web-app": {
       "files": {

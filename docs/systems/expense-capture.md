@@ -17,7 +17,8 @@ when it is unsure, and the writes that put items in the ledger.
 - The model returns events with purpose ids. The server checks the evidence and chooses save, review or ask.
   The default is review. Installed clients can continue to use `expense.previewCategory`, which returns null
   without loading user context or calling a model. Manual filing and offline submission remain available.
-- Receipt images (`image.parseReceipt` in `api/image-router.ts`) run through Receipt Engine v2
+- Receipt images (`image.parseReceipt` in `api/image-router.ts`; a caller that saves may name the photo with
+  `clientRequestId`, and the same photo is then one entry) run through Receipt Engine v2
   (`api/lib/receipts/engine.ts#readReceipt`, [decision 0082](../decisions/0082-receipt-engine-v2.md)): a single
   multimodal call through `api/lib/llm-router.ts` (compact short-key schema in `api/lib/receipts/contract.ts`, static
   taxonomy-v2 prompt in `api/lib/receipts/prompt.ts`) with no second Understanding call. Routes come from

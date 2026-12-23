@@ -14,7 +14,7 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Page | `src/pages/AICenter.tsx#AICenter` | Parked website tabs: chat and monthly analysis of [insights](insights.md). The Flutter phone app (`mobile/app/lib/src/features/ai/`) streams chat replies over SSE and renders agent blocks, receipts, charts and WhatsApp threads |
-| Chat API | `api/chat-router.ts` (`chat.sendMessage`, `chat.agentInfo`, `chat.draftAction`, `chat.undoReceipt`, conversations and memory) | Routes all chat turns to `runChatTurn`; keeps legacy `confirmAction`/`cancelAction` for older pending actions and historical message decoding |
+| Chat API | `api/chat-router.ts` (`chat.sendMessage`, `chat.turnStatus`, `chat.agentInfo`, `chat.draftAction`, `chat.undoReceipt`, conversations and memory) | Routes all chat turns to `runChatTurn`; keeps legacy `confirmAction`/`cancelAction` for older pending actions and historical message decoding |
 | Suggested questions | `chat.getQuickActions` in `api/chat-router.ts`; `api/services/agent/starters/`; the opening in `mobile/app/lib/src/features/ai/ai_chat_view.dart` | Four questions chosen from the person's own records, in the app's language, each `{id, label, prompt, icon}`; code answers them ([below](#suggested-questions-decision-0091)) |
 | Agent | `api/services/agent/` | The sole assistant for chat and WhatsApp (decision 0077, model selection in decisions 0080 and 0081): the call's tools in a streamed model loop, `NumberGuard`, cards and receipts, per-plan limits and monthly budget |
 | Shared fact types | `api/services/ai-kernel/types.ts` | Shared TypeScript interfaces (`Artifact`, `DataNeed`, `ResolvedFact`, `AIResponse`) imported by the semantic layer, memory, site guide and action runtime; the legacy keyword kernel was retired after cutover |
@@ -25,14 +25,33 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 
 ## The agent (sole chat engine, decisions 0077 & 0080)
 - **Entry.** `chat.sendMessage` and `POST /api/chat/stream` (`api/services/agent/channels/chat-stream.ts#streamChatTurn`,
-  server-sent events `status`, `delta`, `block`, `done`, `error`, signed in like tRPC and limited like `aiProcedure`)
+  server-sent events `accepted`, `status`, `delta`, `block`, `done`, `error`, and a `ping` every 15 seconds, signed in
+  like tRPC and limited like `aiProcedure`)
   both run `api/services/agent/channels/chat.ts#runChatTurn`.
 - **Before any cost** (`assertAgentAllowed`): the plan's `chatbot_enabled_<plan>`, the chat's stop (`ai_off_chat`), the
   daily messages (`chatbot_daily_limit_<plan>`), the month's AI spend of the chat, WhatsApp and their sub-model tool
   channels (`chat_analyst`, `whatsapp_analyst`, `chat_market`, `whatsapp_market`, `chat_market_search`,
-  `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. A
-  retried `clientTurnId` returns the stored answer (Redis, a day); one turn or draft/undo action (`actOnDraft`,
-  `undoReceipt`) runs at a time per user (`takeTurnLock` / `stateClaim` lock, waited for up to 20 seconds).
+  `whatsapp_market_search`) from the AI ledger against `agent_monthly_budget_egp_<plan>`, and `assertAiBudget`. One turn
+  or draft/undo action (`actOnDraft`, `undoReceipt`) runs at a time per user (`takeTurnLock`, waited for up to 20
+  seconds).
+- **A message is answered once.** It carries a key (`clientTurnId`; WhatsApp makes it from Meta's id of the batch's last
+  message). While it is answered the key and the user's turn are locked by leases (`stateLease`) that the process
+  renews, so a server that stops frees both within half a minute. The conversation keeps a record per message
+  (`metadata.agentTurns`, `api/services/agent/turn-record.ts`): the stored message and, before and after every write,
+  what the turn has done (`AgentTurnInput.keep`); once answered, the answer's id. The same key sent again gets the same
+  answer (Redis for a day, then the record). When the server stopped in the middle, `runAgentTurn` starts from the
+  record (`begun`): a draft left `executing` is looked up in the ledger, what was done is shown with its receipt, and
+  the answer says the rest is missing (`interruptedText`), with no model call. The same happens inside one turn when
+  the model or the time limit fails after a write. A turn that failed with nothing done keeps no record, so the message
+  can simply be sent again. What a message saves at once is kept under keys made from the message
+  (`requestKey` in `api/services/voice/brain/tools/record.ts`: the message, the amount, which entry of that amount), so
+  reading the same message again finds its entries.
+- **A lost connection.** `chat.turnStatus` answers what became of a message by its key: `done` with the answer,
+  `running`, `stopped` or `none`. The app (`mobile/app/lib/src/features/ai/chat_turns.dart#ChatTurns`) sends one message
+  at a time and ties it to the conversation it was sent in: another chat opened meanwhile is never drawn over. When the
+  stream ends without `done`, or says nothing for 45 seconds, what arrived stays on the screen and the app asks for the
+  rest; only `none` puts the words back in the composer. Other words are not sent before a lost message is settled, and
+  a key kept on the phone (no words) finds the answer after the app was closed.
 - **The assistant** (decision 0085): Loji or Hazem answers, the person's own choice
   (`api/services/personas/choice.ts#currentPersona`: `user_profiles.preferences.assistant`, else Loji, skipping one the
   admin turned off). A short message that asks for the other one («عايز أكلم حازم»، «حوّلني للوجي») is read by code
@@ -103,7 +122,11 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   [voice calls](voice-calls.md#the-same-tools-in-text-channels)). A correction of a saved line («لا الأوبر كان 120 مش
   140») or «امسحها» goes through `amend_receipt` (`api/services/agent/amend-receipt.ts`): the line is found by the ref
   its save gave, else by the user's word and its old amount, and changed (`expense.update`, an amount the user wrote,
-  or a day) or deleted (`expense.delete`) as the user, only among the entries this conversation saved. The receipt
+  or a day) or deleted (`expense.delete`) as the user, only among the entries this conversation saved. Everything the
+  user named must fit: a name or an old amount no line has answers `not_saved_here` and changes nothing, and the only
+  saved line is taken as the one meant only when nothing was named. A deletion shows a card (`deleted`) with the same
+  undo as a receipt: `chat.undoReceipt` brings the entry back as it was (`restoreExpense` in
+  `api/services/voice/app-calls.ts`, from the row kept in `metadata.agentState.removed`), once. The receipt
   stored in the earlier message follows (`amendedReceipt` in `api/services/agent/channels/chat.ts`) and the turn says
   the ledger changed.
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
@@ -124,7 +147,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 - **Stored.** The assistant message keeps `persona` (who answered, decision 0085), `toolResults.agent` (`contracts/agent-blocks.ts`, versioned blocks) and
   `toolResults.quality` (time, steps, held and cut sentences, repaired, retried empty, fallback, failed), updated
   when a draft is confirmed/cancelled or a receipt is undone; the conversation keeps `metadata.agentState` (ledger,
-  drafts, open question, `openClarifications`, `recordsSeen`, `cachedSnapshot`, route) and a rolling
+  drafts, open question, `openClarifications`, `recordsSeen`, `cachedSnapshot`, route, deleted entries), the records of
+  its latest messages in `metadata.agentTurns`, and a rolling
   `metadata.agentSummary` refreshed on long threads for the next turn;
   memory is written as below. `chat.getConversation` returns the latest messages, oldest first, with `agent` and the
   channel.

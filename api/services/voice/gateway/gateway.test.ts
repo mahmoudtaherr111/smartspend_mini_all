@@ -211,6 +211,44 @@ describe("the /api/voice/v2 socket", () => {
     expect(rows.finals[0]).toMatchObject({ endReason: "user", reconnects: 1 });
   });
 
+  it("finds out after a stop what became of the write it was making, and tells the person once", async () => {
+    const card = (status: "executing" | "executed") => ({
+      kind: "draft" as const, draftId: "dr_abcdefgh", title: "تسجيل مصروف", items: [], status, expiresAt: new Date().toISOString(),
+    });
+    let asked = 0;
+    const unanswered = (): CallBrain => ({
+      ...fakeBrain(),
+      writes: (name) => name === "confirm",
+      runTool: async () => ({ response: { ok: false, error: "unsure" }, card: card("executing") }),
+      settleWrites: async (_identity, beforeWrite) => {
+        // At the end of a call the records are only asked.
+        if (beforeWrite === null) return { settled: [], left: 0 };
+        asked += 1;
+        return asked === 1 ? { settled: [{ card: card("executed"), note: "[it was saved]" }], left: 0 } : { settled: [], left: 0 };
+      },
+    });
+    makeBrain = unanswered;
+    const { app, live, ready } = await startCall();
+    live.sendToolCall([{ id: "c1", name: "confirm" }]);
+    await live.waitFor((m) => m.toolResponse?.functionResponses[0].response.error === "unsure");
+    expect((await app.waitFor("card")).card).toMatchObject({ status: "executing" });
+    app.ws.close();
+    await until(() => states.has(ready.callId));
+
+    const resumedSession = fake.nextSession();
+    const again = await AppClient.connect(url);
+    again.send({ type: "hello", v: 2, resume: { callId: ready.callId, token: ready.resumeToken }, codecs: ["pcm16"], client: "android" });
+    await again.waitFor("ready");
+    const next = await resumedSession;
+    expect((await again.waitFor("card")).card).toMatchObject({ status: "executed" });
+    next.sendAudio(Buffer.from([1]));
+    next.sendTurnComplete();
+    await next.waitFor((m) => (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("[it was saved]"));
+    again.send({ type: "end" });
+    await again.waitFor("ended");
+    expect(asked).toBe(1);
+  });
+
   it("refuses a resume with the wrong token", async () => {
     const { app, ready } = await startCall();
     app.ws.close();

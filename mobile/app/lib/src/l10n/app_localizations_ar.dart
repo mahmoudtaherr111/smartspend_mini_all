@@ -3069,6 +3069,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiNoAnswer => 'المساعد ما ردّش المرة دي. جرّب تاني.';
 
   @override
+  String get aiConnectionLostChecking => 'الاتصال قطع. بنجيب باقي الرد...';
+
+  @override
+  String get aiAnswerUnfinished =>
+      'الاتصال قطع قبل ما الرد يكمل. رسالتك وصلت، والرد هيظهر هنا أول ما النت يرجع.';
+
+  @override
+  String get aiStillAnswering =>
+      'المساعد لسه بيرد على رسالتك اللي قبلها. كلامك محفوظ.';
+
+  @override
+  String get aiEarlierMessageArrived =>
+      'رسالتك اللي قبلها كانت وصلت، وردها ظاهر دلوقتي. كلامك الجديد لسه ما اتبعتش.';
+
+  @override
   String get aiYouReOfflineYourDraft =>
       'إنت من غير نت. اللي كتبته محفوظ، وابعته لما النت يرجع.';
 
