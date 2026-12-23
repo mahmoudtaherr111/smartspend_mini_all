@@ -6,7 +6,7 @@ import {
   storedSpendingBehavior,
   summarizeProfileForAI,
 } from "./user-profile-service";
-import { parseNameAndRelationship } from "../lib/relationship-normalizer";
+import { meansAnother, normalizeRelationship, parseNameAndRelationship } from "../lib/relationship-normalizer";
 
 describe("user profile service helpers", () => {
   it("creates a smart profile from legacy fields", () => {
@@ -82,6 +82,34 @@ describe("dynamic contact cleaning", () => {
       expect(cleanNameAndRelationship(name, "شخص معروف"), name).toEqual({ name, relationship: "شخص معروف" });
       expect(parseNameAndRelationship(name, "أصدقاء"), name).toEqual({ name, relationship: "صديق" });
     }
+  });
+
+  it("keeps someone known by another's relation whole", () => {
+    for (const name of ["ابن عمي", "ابن خالي", "مرات أخويا", "مرات ابني", "جوز أختي", "بنت خالتي", "أم صاحبي", "محمد ابن عمي", "مرات أحمد أخويا", "دكتور ابني"]) {
+      expect(cleanNameAndRelationship(name, "شخص معروف"), name).toEqual({ name, relationship: "شخص معروف" });
+      expect(parseNameAndRelationship(name, "العائلة"), name).toEqual({ name, relationship: "قريب" });
+    }
+    expect(cleanNameAndRelationship("أخويا الكبير")).toEqual({ name: "أخويا الكبير", relationship: "أخويا" });
+    // What the app writes after a name is taken off it again.
+    expect(parseNameAndRelationship("ابن عمي قريب", "العائلة")).toEqual({ name: "ابن عمي", relationship: "قريب" });
+    expect(normalizeRelationship("ابن عمي").normalized).toBe("قريب");
+  });
+
+  it("takes off a preposition, never a letter of the name", () => {
+    const given = { "لأحمد": "أحمد", "وكريم": "كريم", "للحاج علي": "الحاج علي", "لعم حسن": "عم حسن", "لأبو علي": "أبو علي" };
+    for (const [said, name] of Object.entries(given)) expect(cleanNameAndRelationship(said).name, said).toBe(name);
+    for (const name of ["ليلى", "لبنى", "لطيفة", "وليد", "وائل", "وهبة", "بسمة", "بلال", "فاطمة", "فريدة", "لوجي"]) expect(cleanNameAndRelationship(name).name).toBe(name);
+  });
+
+  it("tells two people of one name apart only by relations that cannot both be", () => {
+    expect(meansAnother("أخ", "صاحبي")).toBe(true);
+    expect(meansAnother("خال", "عمي")).toBe(true);
+    expect(meansAnother("صديق", "زميلي")).toBe(false);
+    expect(meansAnother("أخ", "أختي")).toBe(false);
+    // The word a category stands for was said by nobody.
+    expect(meansAnother("أخ", "صديق")).toBe(false);
+    expect(meansAnother(null, "أخويا")).toBe(false);
+    expect(meansAnother("قريب", "أخويا")).toBe(false);
   });
 
   it("reads a relation said beside the name, and recognizes kinship terms", () => {

@@ -264,4 +264,5 @@ The capture-specific plan feature is checked when bank jobs run. A recent scan c
 older build before they were added to the queue at ledger commit time.
 
 Migration 0068 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
-`cashflow_settlements.client_request_id` with its unique key per owner (decision 0092).
+`cashflow_settlements.client_request_id` with its unique key per owner; migration 0069 adds
+`cashflow_settlements.closes_due` (decision 0092).

@@ -50,6 +50,8 @@ import {
   canPayCashflow,
   cashflowByRequest,
   createCashflow,
+  recognizeOpening,
+  reopenPrice,
   settle,
   settleInTx,
   settleMatchedPayment,
@@ -271,6 +273,7 @@ export async function settlePast(user: CoachUser, id: number, paid: Array<{ cash
         status: "skipped", answer: "not_yet", answeredAt: new Date(),
       }).onDuplicateKeyUpdate({ set: { status: "skipped", answer: "not_yet", answeredAt: new Date() } });
     }
+    await recognizeOpening(tx, user, id);
   });
   await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
 }
@@ -419,14 +422,18 @@ async function createCommitmentOnce(user: CoachUser, input: CommitmentFields, pl
   return created;
 }
 
-/** What was repaid of a debt before it was added: declared over its first dates (its one undated "date" when flexible). */
+/**
+ * What was repaid of a debt before it was added: what the ledger already holds of it was linked with the debt, and the
+ * rest is declared over its first open dates (its one undated "date" when flexible).
+ */
 async function declarePaidOnDates(tx: CashflowTx, user: CoachUser, cashflowId: number, amount: Decimal) {
   const [row] = await loadCommitments(user, { ids: [cashflowId], includeEnded: true }, tx);
   if (!row) return;
-  let left = amount;
-  for (const item of wholeSchedule(row, [], businessDateKey())) {
+  const linked = await settlementsOf(user, [cashflowId], tx);
+  let left = linked.reduce((rest, item) => rest.minus(item.amount), amount);
+  for (const item of wholeSchedule(row, linked, businessDateKey())) {
     if (left.lte(0)) break;
-    const pay = Decimal.min(left, new Decimal(item.amount ?? item.remaining ?? 0));
+    const pay = Decimal.min(left, new Decimal(item.remaining ?? 0));
     if (pay.lte(0)) continue;
     await settleInTx(tx, user, { cashflowId, dueDay: item.dueDay, expenseId: null, amount: pay.toNumber(), matchedBy: "user" });
     left = left.minus(pay);
@@ -474,6 +481,7 @@ export async function setOverride(
     eq(commitmentOverrides.cashflowId, id), eq(commitmentOverrides.dueDay, dueDay));
   if (!change) {
     await db.delete(commitmentOverrides).where(where);
+    await reopenPrice(db, user, id, dueDay);
     return;
   }
   if (change.action === "move" && (!change.newDay || !isCalendarDay(change.newDay))) throw bad("اختار اليوم الجديد.");
@@ -485,6 +493,8 @@ export async function setOverride(
   };
   await db.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId: id, dueDay, ...values })
     .onDuplicateKeyUpdate({ set: values });
+  // The amount the person gives the date stands over what closed it.
+  if (change.action === "amount") await reopenPrice(db, user, id, dueDay);
 }
 
 /** Replaces a schedule's dates from `from` on (the school raised its fees from next term); paid dates stay. */
@@ -569,9 +579,9 @@ export async function loadCommitments(user: CoachUser, options: { ids?: number[]
   });
 }
 
-async function settlementsOf(user: CoachUser, ids: number[]) {
+async function settlementsOf(user: CoachUser, ids: number[], reader: Pick<typeof db, "select"> = db) {
   if (!ids.length) return [];
-  return db.select().from(cashflowSettlements).where(and(
+  return reader.select().from(cashflowSettlements).where(and(
     eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.cashflowId, ids),
   ));
 }
@@ -880,8 +890,34 @@ async function paidBy(user: CoachUser, cashflowId: number, dueDay: string, expen
   return { expenseId, settlementId: result.id };
 }
 
-/** Links an already recorded payment to a date and learns how the user names it. */
-export async function linkExpense(user: CoachUser, input: { expenseId: number; cashflowId: number; dueDay: string; amount?: number | null; matchedBy?: "user" | "question" | "auto" }) {
+type LinkInput = { expenseId: number; cashflowId: number; dueDay: string; amount?: number | null; matchedBy?: "user" | "question" | "auto" };
+
+/**
+ * Links an already recorded payment to a date and learns how the user names it. A link sent again after a lost answer
+ * returns the one the first try made.
+ */
+export async function linkExpense(user: CoachUser, input: LinkInput): Promise<{ id: number; amount: number }> {
+  const made = await linkMade(user, input);
+  if (made) return made;
+  try {
+    return await linkOnce(user, input);
+  } catch (err) {
+    // Two tries at the same moment: the second finds the date paid by the first.
+    const first = await linkMade(user, input);
+    if (first) return first;
+    throw err;
+  }
+}
+
+async function linkMade(user: CoachUser, input: LinkInput): Promise<{ id: number; amount: number } | null> {
+  const [link] = await db.select({ id: cashflowSettlements.id, amount: cashflowSettlements.amount }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    eq(cashflowSettlements.cashflowId, input.cashflowId), eq(cashflowSettlements.dueDay, input.dueDay), eq(cashflowSettlements.expenseId, input.expenseId),
+  )).limit(1);
+  return link ? { id: link.id, amount: Number(link.amount) } : null;
+}
+
+async function linkOnce(user: CoachUser, input: LinkInput) {
   const matchedBy = input.matchedBy ?? "user";
   const [row] = await loadCommitments(user, { ids: [input.cashflowId], includeEnded: true });
   const [payment] = row?.shape === "balance" && input.amount == null
@@ -1064,7 +1100,7 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
     for (const row of active) {
       if (!canPayCashflow({ kind: row.kind, direction: row.direction, contactId: row.contactId ?? null }, payment)) continue;
       const open = dates.get(row.id)!
-        .filter((item) => item.status !== "paid" && item.status !== "skipped" && (item.effectiveDay ?? item.dueDay) <= addDays(day, 400))
+        .filter((item) => item.status !== "paid" && item.status !== "skipped" && (row.kind === "debt" || (item.effectiveDay ?? item.dueDay) <= addDays(day, 400)))
         .map((item) => ({ dueDay: item.dueDay, effectiveDay: item.effectiveDay ?? item.dueDay, remaining: item.remaining, undated: item.undated, estimated: item.estimated }));
       if (!open.length) continue;
       const brand = row.catalogSlug ? catalog.get(row.catalogSlug) : undefined;

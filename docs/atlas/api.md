@@ -439,7 +439,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `profile.addContact` | mutation | `authedProcedure` | yes | `user_contacts` | `user_contacts` | `api/lib/ownership-guard.ts` | `src/components/settings/PeopleSettingsView.tsx` |
+| `profile.addContact` | mutation | `authedProcedure` | yes | — | `user_contacts` | `api/lib/ownership-guard.ts`, `api/services/user-profile-service.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.confirmPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | `local_users` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — |
 | `profile.deleteContact` | mutation | `authedProcedure` | yes | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/debt-ledger.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/access-control.ts`, `api/lib/redis-client.ts`, `api/local-auth-utils.ts`, `api/services/user-purge-service.ts`, `contracts/account-deletion.ts` | `src/components/profile/ProfileScreen.tsx` |

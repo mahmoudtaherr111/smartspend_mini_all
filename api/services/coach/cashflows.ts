@@ -6,8 +6,8 @@
  */
 import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
-import { and, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
-import { cashflowSettlements, commitmentOverrides, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { cashflowSettlements, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenses, installmentPlans, scheduledCashflows, userContacts, userWallets } from "../../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../../lib/app-time";
 import { normalizeArabic } from "../../lib/unified-normalizer";
 import { db } from "../../queries/connection";
@@ -15,13 +15,14 @@ import { getSystemSettings } from "../../lib/settings-cache";
 import { walletBalancePolicies } from "../wallet-balance-policy";
 import { walletBalancesNow } from "../wallet-balance-now";
 import { financialMovement } from "../../../contracts/ledger-movement";
-import { LOAN_CATEGORY, LOAN_SUBCATEGORY, isLoanRow, openingInLedger, plannedDebtTotal } from "../debt-ledger";
+import { LOAN_CATEGORY, LOAN_SUBCATEGORY, getDebtAndGam3eyaStanding, isLoanRow, openingInLedger, plannedDebtTotal, repaymentsOf, type Repayment } from "../debt-ledger";
 import { getProfileSnapshot } from "../finance-semantic-layer";
 import { invalidateFinanceUserCache } from "../finance-semantic-layer/cache";
 import { foldName } from "../../lib/names/name-key";
-import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
+import { addDays, cashPosition, daysBetween, dueDays, isCalendarDay, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type CashPosition, type Occurrence, type ScheduleRow, type Shape } from "./schedule";
 
 export type CashflowTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type SettlementWriter = Pick<typeof db, "delete" | "select" | "update">;
 
 export interface CoachUser {
   userId: number;
@@ -157,16 +158,21 @@ export async function resolveCashflowContact(user: CoachUser, input: { id?: numb
 type Payment = Pick<typeof expenses.$inferSelect, "amount" | "type" | "category" | "subCategory" | "contactId" | "businessId" | "status" | "parsedMetadata">;
 type Payable = Pick<ScheduleRow, "kind" | "direction" | "contactId">;
 
-/** Used by suggestions, confirmation and edits: a transfer's direction is never inferred from its positive size. */
-export function canPayCashflow(schedule: Payable, payment: Payment): boolean {
+/**
+ * Used by suggestions, confirmation and edits: a transfer's direction is never inferred from its positive size.
+ * `byHand`: the person chose this payment for this commitment.
+ */
+export function canPayCashflow(schedule: Payable, payment: Payment, byHand = false): boolean {
   if (payment.status !== "confirmed" || payment.businessId !== null || new Decimal(payment.amount).lte(0)) return false;
   const direction = (payment.parsedMetadata as { direction?: string } | null)?.direction;
   const rightWay = payment.type === "transfer"
     ? direction === (schedule.direction === "in" ? "incoming" : "outgoing")
     : payment.type === (schedule.direction === "in" ? "income" : "expense");
   // The commitment's person is evidence, not a requirement: a bank transfer rarely carries the landlord's contact. A
-  // payment that names someone else is still never theirs.
-  if (!rightWay || (schedule.contactId != null && payment.contactId != null && payment.contactId !== schedule.contactId)) return false;
+  // payment that names someone else is never taken as theirs, but the person may say it is («عم حسن» is «الحاج حسن»
+  // who owns the flat). A debt is with its very person.
+  const someoneElse = schedule.contactId != null && payment.contactId != null && payment.contactId !== schedule.contactId;
+  if (!rightWay || (someoneElse && (!byHand || schedule.kind === "debt"))) return false;
   const financial = financialMovement(payment);
   // Paying a credit card moves the user's own money: it is a card payment, never new spending.
   if (schedule.kind === "card" || financial?.kind === "card_payment") {
@@ -203,7 +209,14 @@ export async function cashflowByRequest(user: CoachUser, clientRequestId: string
  * Inserts one commitment row, inside the caller's transaction when it passes one. A row with a `clientRequestId`
  * that already exists is found, not inserted again, so a retried save returns the first row's id.
  */
-export async function createCashflow(user: CoachUser, input: CashflowInput, executor: CashflowTx | typeof db = db): Promise<{ id: number }> {
+export async function createCashflow(user: CoachUser, input: CashflowInput, executor?: CashflowTx): Promise<{ id: number }> {
+  if (executor) return insertCashflow(user, input, executor);
+  const made = await db.transaction((tx) => insertCashflow(user, input, tx));
+  await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+  return made;
+}
+
+async function insertCashflow(user: CoachUser, input: CashflowInput, executor: CashflowTx): Promise<{ id: number }> {
   assertDates(input);
   await assertOwned(user, input);
   if (input.clientRequestId) {
@@ -217,13 +230,14 @@ export async function createCashflow(user: CoachUser, input: CashflowInput, exec
     )).limit(1);
     if (existing) throw new TRPCError({ code: "CONFLICT", message: "القسط ده ليه موعد متسجل بالفعل؛ عدّله بدل ما تضيفه تاني." });
   }
-  // A debt with a person: which of the loans already in the ledger it is, so their balance counts it once.
+  // A debt with a person: which of the loans already in the ledger it is, so their balance counts it once, and which
+  // of the repayments there are its own.
   const opening = input.kind === "debt" && input.contactId && !input.businessId
     ? await openingInLedger(executor, user, {
       contactId: input.contactId, direction: input.direction, total: plannedDebtTotal(input), paidSoFar: input.paidSoFar ?? 0,
       originExpenseId: input.originExpenseId ?? null,
     })
-    : { recorded: new Decimal(0), originExpenseId: input.originExpenseId ?? null };
+    : { recorded: new Decimal(0), originExpenseId: input.originExpenseId ?? null, repayments: [] };
   const [inserted] = await executor.insert(scheduledCashflows).values({
     userId: user.userId,
     userType: user.userType,
@@ -260,10 +274,76 @@ export async function createCashflow(user: CoachUser, input: CashflowInput, exec
     remindersEnabled: input.remindersEnabled ?? true,
     clientRequestId: input.clientRequestId ?? null,
   });
-  if (executor === db) {
-    await invalidateFinanceUserCache(user.userId, user.userType).catch(() => undefined);
+  const id = Number(inserted.insertId);
+  if (opening.repayments.length) await linkRepayments(executor, user, id, opening.repayments);
+  return { id };
+}
+
+/** Links repayments already in the ledger to the open dates of their debt, oldest first, up to what is left of it. */
+async function linkRepayments(tx: CashflowTx, user: CoachUser, cashflowId: number, repayments: Repayment[]): Promise<void> {
+  const [row] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, cashflowId))).limit(1);
+  if (!row) return;
+  const [schedule] = await withScheduleDetails(user, [toScheduleRow(row)], tx);
+  const settled = await tx.select().from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, cashflowId),
+  ));
+  const open = wholeSchedule(schedule, settled, businessDateKey()).map((item) => ({ dueDay: item.dueDay, left: new Decimal(item.remaining ?? 0) }));
+  for (const repayment of repayments) {
+    let free = repayment.amount;
+    for (const date of open) {
+      const part = Decimal.min(free, date.left);
+      if (part.lte(0)) continue;
+      await settleInTx(tx, user, { cashflowId, dueDay: date.dueDay, expenseId: repayment.id, amount: part.toNumber(), matchedBy: "auto" });
+      date.left = date.left.minus(part);
+      free = free.minus(part);
+    }
   }
-  return { id: Number(inserted.insertId) };
+}
+
+/**
+ * A debt being stopped is over: a repayment typed to its person since it was added, and linked to nothing, was of this
+ * debt when leaving it out would turn the lender into the borrower. One the person said is of no commitment stays apart.
+ */
+async function claimRepayments(tx: CashflowTx, user: CoachUser, debt: typeof scheduledCashflows.$inferSelect): Promise<void> {
+  if (debt.kind !== "debt" || !debt.contactId || debt.businessId !== null || !plannedDebtTotal(debt)) return;
+  const { balances } = await getDebtAndGam3eyaStanding(user.userId, user.userType, tx);
+  const balance = new Decimal(balances.find((item) => item.contactId === debt.contactId)?.balance ?? 0);
+  let turned = debt.direction === "in" ? balance.negated() : balance;
+  if (turned.lte(0)) return;
+  // What was repaid of the part the ledger holds is this debt's too.
+  turned = turned.plus(debt.openingRecorded);
+  const typed = await repaymentsOf(tx, user, { contactId: debt.contactId, direction: debt.direction === "in" ? "in" : "out" }, businessDateKey(debt.createdAt));
+  const refused = typed.length ? await tx.select({ expenseId: commitmentQuestions.expenseId }).from(commitmentQuestions).where(and(
+    eq(commitmentQuestions.userId, user.userId), eq(commitmentQuestions.userType, user.userType), eq(commitmentQuestions.answer, "none"),
+    inArray(commitmentQuestions.expenseId, typed.map((item) => item.id)),
+  )) : [];
+  const claimed: Repayment[] = [];
+  for (const item of typed) {
+    if (turned.lte(0)) break;
+    if (refused.some((question) => question.expenseId === item.id)) continue;
+    const amount = Decimal.min(turned, item.amount);
+    claimed.push({ id: item.id, amount });
+    turned = turned.minus(amount);
+  }
+  if (claimed.length) await linkRepayments(tx, user, debt.id, claimed);
+}
+
+/**
+ * After the person said which past dates of a debt they had paid: the loan already in the ledger may be exactly what is
+ * left of it, as when they give what was repaid while adding it, and then the balance counts it once.
+ */
+export async function recognizeOpening(tx: CashflowTx, user: CoachUser, id: number): Promise<void> {
+  const [debt] = await tx.select().from(scheduledCashflows).where(and(scope(user), eq(scheduledCashflows.id, id))).limit(1);
+  if (!debt || debt.kind !== "debt" || !debt.contactId || debt.businessId !== null || debt.originExpenseId || Number(debt.openingRecorded)) return;
+  const paid = await tx.select({ amount: cashflowSettlements.amount }).from(cashflowSettlements).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, id), isNull(cashflowSettlements.expenseId),
+  ));
+  const paidSoFar = paid.reduce((sum, item) => sum.plus(item.amount), new Decimal(0)).toNumber();
+  if (!paidSoFar) return;
+  const { recorded, originExpenseId } = await openingInLedger(tx, user, {
+    contactId: debt.contactId, direction: debt.direction === "in" ? "in" : "out", total: plannedDebtTotal(debt), paidSoFar, originExpenseId: null,
+  }, id);
+  if (recorded.gt(0)) await tx.update(scheduledCashflows).set({ openingRecorded: recorded.toFixed(2), originExpenseId }).where(and(scope(user), eq(scheduledCashflows.id, id)));
 }
 
 function assertDates(input: { startDay?: string | null; endDay?: string | null }) {
@@ -322,7 +402,7 @@ export async function updateCashflow(
       if (!dueDays(changed, allocation.dueDay, allocation.dueDay).length) throw new TRPCError({ code: "CONFLICT", message: "فيه سداد مربوط بالميعاد القديم. فكّ ربطه قبل تغيير الميعاد." });
       if (allocation.expenseId !== null) {
         const [payment] = await tx.select().from(expenses).where(and(eq(expenses.id, allocation.expenseId), eq(expenses.userId, user.userId), eq(expenses.userType, user.userType))).limit(1);
-        if (!payment || !canPayCashflow(changed, payment)) throw new TRPCError({ code: "CONFLICT", message: "التعديل ده مش متوافق مع السداد المربوط. فكّ ربط السداد الأول." });
+        if (!payment || !canPayCashflow(changed, payment, allocation.matchedBy !== "auto")) throw new TRPCError({ code: "CONFLICT", message: "التعديل ده مش متوافق مع السداد المربوط. فكّ ربط السداد الأول." });
       }
     }
     if (changed.shape === "balance" && changed.totalAmount != null && [...paidByDay.values()].reduce((sum, paid) => sum.plus(paid), new Decimal(0)).gt(changed.totalAmount)) {
@@ -364,15 +444,18 @@ export async function updateCashflow(
         ));
       }
     }
-    // The amount stops varying: the months already paid keep what they came to.
+    // The amount stops varying: the months already paid came to what was paid.
     if (row.amountVaries && !changed.amountVaries && settledDays.size) {
-      for (const [dueDay, paid] of paidByDay) await pinDueAmount(tx, user, id, dueDay, paid);
+      await tx.update(cashflowSettlements).set({ closesDue: true }).where(and(
+        eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.cashflowId, id),
+      ));
     }
     const lowered = set.amount != null && (row.amount === null || new Decimal(set.amount).lt(row.amount));
     // A debt's installments share its total: a repayment above one of them belongs to the next ones.
     if (lowered && !repeatingPrice && changed.shape !== "balance" && [...paidByDay.values()].some((paid) => paid.gt(changed.amount!))) throw new TRPCError({ code: "CONFLICT", message: "المبلغ الجديد أقل من السداد المربوط. راجع السداد الأول." });
     await tx.update(scheduledCashflows).set(set).where(and(scope(user), eq(scheduledCashflows.id, id)));
     if (row.shape === "gam3eya") await alignPayouts(tx, user, toScheduleRow(row), changed);
+    if (set.status === "ended" && row.status !== "ended") await claimRepayments(tx, user, { ...row, ...set } as typeof row);
     // A gam3eya's payouts stop, pause and come back with it.
     if (set.status) await tx.update(scheduledCashflows).set({ status: set.status }).where(and(scope(user), eq(scheduledCashflows.parentId, id)));
   });
@@ -423,7 +506,7 @@ type SettlementInput = {
   expenseId?: number | null;
   amount?: number | null;
   matchedBy?: "user" | "auto" | "question" | "voice" | "chat";
-  /** The date's amount becomes this before it is paid: a price that moved (`decideMatch`). */
+  /** All the date comes to this time: a price that moved (`decideMatch`). */
   pinAmount?: number | null;
   /** The person confirmed that this date came to more than its amount (a late fee): it takes what was paid. */
   acceptMore?: boolean;
@@ -436,23 +519,6 @@ const REPRICEABLE = new Set(["subscription", "bill"]);
 
 /** How far a payment the person linked by hand may be from a date's amount and still be the whole of it. */
 const LINK_DRIFT = new Decimal("0.15");
-
-/**
- * Makes one date come to less than its price this time: the exception the calendar writes, kept beside a date's move.
- * (More than the price needs none: `occurrences` reads what was paid.) A later price for the whole commitment is
- * `updateCashflow`'s.
- */
-async function pinDueAmount(tx: CashflowTx, user: CoachUser, cashflowId: number, dueDay: string, amount: Decimal): Promise<void> {
-  const [existing] = await tx.select({ action: commitmentOverrides.action, newDay: commitmentOverrides.newDay }).from(commitmentOverrides).where(and(
-    eq(commitmentOverrides.userId, user.userId), eq(commitmentOverrides.userType, user.userType),
-    eq(commitmentOverrides.cashflowId, cashflowId), eq(commitmentOverrides.dueDay, dueDay),
-  )).limit(1);
-  const values = existing?.action === "move"
-    ? { action: "move", newDay: existing.newDay, amount: amount.toFixed(2) }
-    : { action: "amount", newDay: null, amount: amount.toFixed(2) };
-  await tx.insert(commitmentOverrides).values({ userId: user.userId, userType: user.userType, cashflowId, dueDay, ...values })
-    .onDuplicateKeyUpdate({ set: values });
-}
 
 export async function settle(user: CoachUser, input: SettlementInput): Promise<{ id: number; amount: number }> {
   return db.transaction(tx => settleInTx(tx, user, input));
@@ -507,7 +573,7 @@ export async function settleInTx(tx: CashflowTx, user: CoachUser, input: Settlem
     )).limit(1).for("update");
     if (!expense) throw new TRPCError({ code: "NOT_FOUND", message: "العملية دي مش موجودة." });
     const size = new Decimal(expense.amount);
-    if (!canPayCashflow(schedule, expense)) {
+    if (!canPayCashflow(schedule, expense, byHand)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "العملية دي مش فلوس " + (row.direction === "in" ? "داخلة" : "خارجة") + " مناسبة للالتزام وصاحبه." });
     }
     // A locking read sees allocations committed while this transaction waited for the expense lock.
@@ -541,7 +607,6 @@ export async function settleInTx(tx: CashflowTx, user: CoachUser, input: Settlem
   if (owed && amount.gt(owed)) {
     if (!input.acceptMore) throw new TRPCError({ code: "BAD_REQUEST", message: "المبلغ أكبر من المطلوب في الموعد ده." });
   }
-  if (comesTo && comesTo.lt(occurrence.amount ?? 0)) await pinDueAmount(tx, user, input.cashflowId, input.dueDay, comesTo);
   const [inserted] = await tx.insert(cashflowSettlements).values({
     userId: user.userId,
     userType: user.userType,
@@ -551,14 +616,31 @@ export async function settleInTx(tx: CashflowTx, user: CoachUser, input: Settlem
     amount: amount.toFixed(2),
     source: input.expenseId ? "linked" : "declared",
     matchedBy: input.matchedBy ?? "user",
+    closesDue: comesTo !== null && comesTo.lt(occurrence.amount ?? 0),
     clientRequestId: input.expenseId ? null : input.clientRequestId ?? null,
   });
   return { id: Number(inserted.insertId), amount: amount.toNumber() };
 }
 
 export async function unsettle(user: CoachUser, settlementId: number): Promise<void> {
-  await db.delete(cashflowSettlements).where(and(
-    eq(cashflowSettlements.id, settlementId), eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+  await db.transaction((tx) => dropSettlements(tx, user, eq(cashflowSettlements.id, settlementId)));
+}
+
+/** Removes payments of dates. A date that comes to less because one of its payments closed it asks for its price again. */
+async function dropSettlements(tx: SettlementWriter, user: CoachUser, which: SQL): Promise<void> {
+  const mine = and(eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType));
+  const gone = await tx.select({ id: cashflowSettlements.id, cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay })
+    .from(cashflowSettlements).where(and(mine, which));
+  if (!gone.length) return;
+  await tx.delete(cashflowSettlements).where(and(mine, inArray(cashflowSettlements.id, gone.map((item) => item.id))));
+  for (const { cashflowId, dueDay } of gone) await reopenPrice(tx, user, cashflowId, dueDay);
+}
+
+/** The date is no longer closed by what was paid: it comes to its price, or to the amount the person gives it. */
+export async function reopenPrice(tx: Pick<typeof db, "update">, user: CoachUser, cashflowId: number, dueDay: string): Promise<void> {
+  await tx.update(cashflowSettlements).set({ closesDue: false }).where(and(
+    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
+    eq(cashflowSettlements.cashflowId, cashflowId), eq(cashflowSettlements.dueDay, dueDay), eq(cashflowSettlements.closesDue, true),
   ));
 }
 
@@ -566,6 +648,7 @@ export async function listSettlements(user: CoachUser, fromDay: string, toDay?: 
   return db.select({
     id: cashflowSettlements.id, source: cashflowSettlements.source,
     cashflowId: cashflowSettlements.cashflowId, dueDay: cashflowSettlements.dueDay, amount: cashflowSettlements.amount, expenseId: cashflowSettlements.expenseId,
+    closesDue: cashflowSettlements.closesDue,
   }).from(cashflowSettlements).where(and(
     eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), gte(cashflowSettlements.dueDay, fromDay),
     ...(toDay ? [lte(cashflowSettlements.dueDay, toDay)] : []),
@@ -615,7 +698,8 @@ const plainWords = (text: string): string[] => foldName(text).split(" ").map((wo
 /**
  * Recorded payments that may have paid a due date, for the person to say "it was this one": from ten days before the
  * date to today (two months after it at most; the last two months for a debt with no date), with room left to allocate, that carry a sign of it: what is owed to the pound, its very person, a word
- * of its title, or its filing at close to its amount. Offered, never linked here. The closest to the date come first.
+ * of its title, or its filing at close to its amount. One that names another person needs close to the amount and a word
+ * or the filing. Offered, never linked here. The closest to the date come first.
  */
 export async function suggestPayments(user: CoachUser, occurrence: Occurrence, filing?: { category: string; subCategory: string }) {
   const day = occurrence.effectiveDay ?? occurrence.dueDay;
@@ -629,7 +713,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
     isNull(expenses.businessId), eq(expenses.status, "confirmed"),
   )).orderBy(desc(expenses.date)).limit(PAYMENT_ROWS);
   const words = plainWords(occurrence.title).filter((word) => word.length >= 3 && !TITLE_NOISE.has(word));
-  const fitting = rows.filter((row) => canPayCashflow(occurrence, row));
+  const fitting = rows.filter((row) => canPayCashflow(occurrence, row, true));
   const allocated = fitting.length ? await db.select({ expenseId: cashflowSettlements.expenseId, total: sql<string>`SUM(${cashflowSettlements.amount})` })
     .from(cashflowSettlements).where(and(eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType),
       inArray(cashflowSettlements.expenseId, fitting.map((row) => row.id))))
@@ -643,17 +727,19 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
       const samePerson = occurrence.contactId != null && row.contactId === occurrence.contactId;
       const sameFiling = filing !== undefined && row.category === filing.category && row.subCategory === filing.subCategory;
       const near = owed === null || occurrence.estimated || available.minus(owed).abs().lte(owed.times(LINK_DRIFT));
+      const sharedWord = words.find((word) => said.has(word)) ?? null;
+      const someoneElse = occurrence.contactId != null && row.contactId != null && !samePerson;
+      const sameAmount = owed !== null && !occurrence.estimated && available.eq(owed);
       return {
         id: row.id, description: row.description, category: row.category, date: row.date, type: row.type,
         amount: Number(row.amount),
         available: available.toNumber(),
-        sameAmount: owed !== null && !occurrence.estimated && available.eq(owed),
-        sharedWord: words.find((word) => said.has(word)) ?? null,
-        likely: samePerson || (sameFiling && near),
+        sameAmount, sharedWord,
+        likely: someoneElse ? near && (sameFiling || sharedWord !== null) : sameAmount || sharedWord !== null || samePerson || (sameFiling && near),
         distance: Math.abs(daysBetween(day, businessDateKey(row.date))),
       };
     })
-    .filter((row) => row.available > 0 && (row.sameAmount || row.likely || row.sharedWord))
+    .filter((row) => row.available > 0 && row.likely)
     .sort((a, b) => Number(b.sameAmount) - Number(a.sameAmount) || a.distance - b.distance)
     .slice(0, 5)
     .map((row) => ({
@@ -668,7 +754,7 @@ export async function suggestPayments(user: CoachUser, occurrence: Occurrence, f
  * Called inside the edit's transaction.
  */
 export async function reconcileSettlementsOf(
-  tx: Pick<typeof db, "delete" | "select" | "update">,
+  tx: SettlementWriter,
   user: CoachUser,
   expenseId: number,
 ): Promise<void> {
@@ -682,18 +768,14 @@ export async function reconcileSettlementsOf(
     const recorded = holds && total !== null ? Decimal.min(total, new Decimal(payment.amount).abs()) : new Decimal(0);
     await tx.update(scheduledCashflows).set({ openingRecorded: recorded.toFixed(2) }).where(and(scope(user), eq(scheduledCashflows.id, debt.id)));
   }
-  const allocations = await tx.select({ id: cashflowSettlements.id, amount: cashflowSettlements.amount, schedule: scheduledCashflows }).from(cashflowSettlements)
+  const allocations = await tx.select({ id: cashflowSettlements.id, amount: cashflowSettlements.amount, matchedBy: cashflowSettlements.matchedBy, schedule: scheduledCashflows }).from(cashflowSettlements)
     .innerJoin(scheduledCashflows, and(eq(scheduledCashflows.id, cashflowSettlements.cashflowId), scope(user))).where(and(
     eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, expenseId),
   ));
-  const invalid = allocations.filter((allocation) => !canPayCashflow(toScheduleRow(allocation.schedule), payment));
-  if (invalid.length) await tx.delete(cashflowSettlements).where(and(
-    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.id, invalid.map((allocation) => allocation.id)),
-  ));
+  const invalid = allocations.filter((allocation) => !canPayCashflow(toScheduleRow(allocation.schedule), payment, allocation.matchedBy !== "auto"));
+  if (invalid.length) await dropSettlements(tx, user, inArray(cashflowSettlements.id, invalid.map((allocation) => allocation.id)));
   const remaining = allocations.filter((allocation) => !invalid.includes(allocation)).reduce((sum, allocation) => sum.plus(allocation.amount), new Decimal(0));
-  if (new Decimal(payment.amount).lt(remaining)) await tx.delete(cashflowSettlements).where(and(
-    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), eq(cashflowSettlements.expenseId, expenseId),
-  ));
+  if (new Decimal(payment.amount).lt(remaining)) await dropSettlements(tx, user, eq(cashflowSettlements.expenseId, expenseId));
 }
 
 /**
@@ -701,14 +783,12 @@ export async function reconcileSettlementsOf(
  * by the commitment alone. Called inside the delete's transaction.
  */
 export async function releaseSettlementsOf(
-  tx: Pick<typeof db, "delete" | "update">,
+  tx: SettlementWriter,
   user: CoachUser,
   expenseIds: number[],
 ): Promise<void> {
   if (!expenseIds.length) return;
-  await tx.delete(cashflowSettlements).where(and(
-    eq(cashflowSettlements.userId, user.userId), eq(cashflowSettlements.userType, user.userType), inArray(cashflowSettlements.expenseId, expenseIds),
-  ));
+  await dropSettlements(tx, user, inArray(cashflowSettlements.expenseId, expenseIds));
   await tx.update(scheduledCashflows).set({ originExpenseId: null, openingRecorded: "0.00" })
     .where(and(scope(user), eq(scheduledCashflows.kind, "debt"), inArray(scheduledCashflows.originExpenseId, expenseIds)));
 }

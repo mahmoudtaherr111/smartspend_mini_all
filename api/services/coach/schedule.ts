@@ -8,7 +8,7 @@
  *   in February), and comes back to the 31st the next month. A yearly 29 February is the 28th in other years.
  * - A schedule with no start day has no dated occurrences: its date is unknown, and it is reported as such.
  * - A due date is paid, partly paid, due or overdue from its settlements; an unknown amount is paid by any settlement.
- * - A debt, a dated fee, a fixed plan and a gam3eya owe every date from their first one, also those that had passed when
+ * - A debt, a dated fee, a fixed plan, a gam3eya and a one-off amount owe every date from their first one, also those that had passed when
  *   they were added (`owedFromStart`): the person entered what they owe, and says which of them they paid.
  * - Rent, bills and subscriptions start on the day they were added: the last due date before it (within 45 days) is
  *   `unconfirmed` until the user links a payment or says it was paid. Whether it was paid is unknown, so it is listed,
@@ -84,6 +84,8 @@ export interface SettlementRow {
   dueDay: string;
   amount: string | number;
   expenseId: number | null;
+  /** The person said this payment was all of the date: it comes to what was paid. */
+  closesDue?: boolean;
 }
 
 export type DueStatus = "paid" | "partial" | "due" | "overdue" | "unconfirmed" | "skipped";
@@ -247,12 +249,12 @@ export function directionOf(row: Pick<ScheduleRow, "direction">): "in" | "out" {
 
 /**
  * Whether every date counts from the first one, whenever the commitment was added: a debt, dated fees, a fixed plan, a
- * gam3eya and its payout are amounts the person entered as owed. The rest (rent, bills, income) counts from the day it
+ * gam3eya and its payout, and an amount due once are what the person entered as owed. The rest (rent, bills, income) counts from the day it
  * was added.
  */
-export function owedFromStart(row: Pick<ScheduleRow, "kind"> & Partial<Pick<ScheduleRow, "shape" | "parentId">>): boolean {
+export function owedFromStart(row: Pick<ScheduleRow, "kind" | "recurrence"> & Partial<Pick<ScheduleRow, "shape" | "parentId">>): boolean {
   return row.shape === "fixed" || row.shape === "schedule" || row.shape === "balance" || row.shape === "gam3eya"
-    || row.kind === "debt" || row.parentId != null;
+    || row.recurrence === "once" || row.kind === "debt" || row.parentId != null;
 }
 
 /** A commitment whose dates end: a count, its own dates, one date or an end day. */
@@ -264,11 +266,19 @@ export function hasEnd(row: DueRow): boolean {
 const money = (value: string | number | null | undefined): Decimal | null =>
   value === null || value === undefined || value === "" ? null : new Decimal(value);
 
-const paidPerDate = (settlements: SettlementRow[]): Map<string, Decimal> => {
-  const paidBy = new Map<string, Decimal>();
+interface PaidDate {
+  sum: Decimal;
+  /** One of its payments was said to be all of it. */
+  closed: boolean;
+}
+const NOTHING_PAID: PaidDate = { sum: new Decimal(0), closed: false };
+
+const paidPerDate = (settlements: SettlementRow[]): Map<string, PaidDate> => {
+  const paidBy = new Map<string, PaidDate>();
   for (const settlement of settlements) {
     const id = `${settlement.cashflowId}:${settlement.dueDay}`;
-    paidBy.set(id, (paidBy.get(id) ?? new Decimal(0)).plus(settlement.amount));
+    const { sum, closed } = paidBy.get(id) ?? NOTHING_PAID;
+    paidBy.set(id, { sum: sum.plus(settlement.amount), closed: closed || settlement.closesDue === true });
   }
   return paidBy;
 };
@@ -293,9 +303,9 @@ function debtInstallment(row: ScheduleRow, index: number): Decimal | null {
 function occurrenceAt(
   row: ScheduleRow,
   { day: dueDay, index }: DueEntry,
-  context: { change: ScheduleOverride | undefined; paid: Decimal; today: string; untracked: boolean },
+  context: { change: ScheduleOverride | undefined; paid: PaidDate; today: string; untracked: boolean },
 ): Occurrence {
-  const { change, paid, today, untracked } = context;
+  const { change, paid: { sum: paid, closed }, today, untracked } = context;
   const effectiveDay = effectiveDayOf(dueDay, change);
   const item = row.shape === "schedule" ? (row.items ?? []).find((candidate) => candidate.dueDay === dueDay) : undefined;
   const undated = row.shape === "balance" && !row.startDay;
@@ -312,8 +322,9 @@ function occurrenceAt(
     amount = new Decimal(row.estimatedAmount);
     estimated = true;
   }
-  // What a date came to is what was paid for it: any payment closes an estimate, and a late fee is part of its month.
-  if (amount && paid.gt(0) && !undated && (estimated || paid.gt(amount))) {
+  // What a date came to is what was paid for it: any payment closes an estimate, a payment said to be all of a date
+  // closes it, and a late fee is part of its month.
+  if (amount && paid.gt(0) && !undated && (estimated || closed || paid.gt(amount))) {
     amount = paid;
     estimated = false;
   }
@@ -385,7 +396,7 @@ export function occurrences(
       const paid = paidBy.get(`${row.id}:${entry.day}`);
       const untracked = Boolean(trackedFrom && entry.day < trackedFrom && !paid);
       if (untracked && entry.day !== lastBefore) continue;
-      out.push(occurrenceAt(row, entry, { change, paid: paid ?? new Decimal(0), today, untracked }));
+      out.push(occurrenceAt(row, entry, { change, paid: paid ?? NOTHING_PAID, today, untracked }));
     }
   }
   return sortDates(out);
@@ -398,7 +409,7 @@ export function occurrences(
 export function occurrenceOn(row: ScheduleRow, settlements: SettlementRow[], dueDay: string, today: string): Occurrence | null {
   const [entry] = dueEntries(row, dueDay, dueDay);
   if (!entry) return null;
-  const paid = paidPerDate(settlements.filter((item) => item.cashflowId === row.id)).get(`${row.id}:${dueDay}`) ?? new Decimal(0);
+  const paid = paidPerDate(settlements.filter((item) => item.cashflowId === row.id)).get(`${row.id}:${dueDay}`) ?? NOTHING_PAID;
   return occurrenceAt(row, entry, { change: overridesOf(row).get(dueDay), paid, today, untracked: false });
 }
 

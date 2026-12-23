@@ -7,7 +7,7 @@ import {
   userContacts,
 } from "../../db/schema";
 import { PROFILE_FIELD_KEYS } from "../../contracts/profile-fields";
-import { normalizeRelationship, splitNameAndRelation, isRelationshipTerm } from "../lib/relationship-normalizer";
+import { getRelationshipSuffix, isRelationshipTerm, meansAnother, normalizeRelationship, splitNameAndRelation, withoutPreposition } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { foldName } from "../lib/names/name-key";
 import { createLogger } from "../lib/log";
@@ -842,9 +842,12 @@ const NOBODY = new Set(["الناس", "الناس دول", "حد", "واحد", "
 /** One key for a person's name however it is typed: hamza, ة and ى, and the space in «ابو علي» or «عبد الرحمن». */
 const contactKey = (name: string): string => foldName(name).replace(/\s+/g, "");
 
+/** The name as the person said it, without what the sentence put before it. */
+const givenName = (name: string): string => withoutPreposition(withoutLeadIn(name));
+
 /**
  * The name and relation to keep for a person the user named, or no name when the words name nobody. The name stays as
- * given, every word of it («أبو علي», «الحاج علي»); a relation comes from its own field, or from a word beside the name
+ * given, every word of it («أبو علي», «الحاج علي», «ابن عمي»); a relation comes from its own field, or from a word beside the name
  * that can only be one (`splitNameAndRelation`).
  */
 export function cleanNameAndRelationship(
@@ -852,7 +855,7 @@ export function cleanNameAndRelationship(
   relationship?: string | null,
 ): { name: string | null; relationship: string | null } {
   const nobody = { name: null, relationship: null };
-  const given = withoutLeadIn(name);
+  const given = givenName(name);
   if (!given || NOBODY.has(foldName(given))) return nobody;
 
   const split = splitNameAndRelation(given);
@@ -882,17 +885,36 @@ export function cleanNameAndRelationship(
 }
 
 /**
- * The user's contact with this name, whichever way it is spelled: the exact spelling first, then the listed one, then the
- * one with more transactions. Deleted people who still have loans are found too, so naming them brings them back.
+ * The user's contact with this name, whichever way it is spelled: a listed one first, then the exact spelling, then the one
+ * with more transactions. Deleted people who still have loans are found too, so naming them brings them back.
  */
-async function contactNamed(userId: number, userType: string, name: string): Promise<typeof userContacts.$inferSelect | null> {
+export async function contactNamed(userId: number, userType: string, name: string): Promise<typeof userContacts.$inferSelect | null> {
   const { db } = await import("../queries/connection");
+  const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
+  return pickContact(rows, name);
+}
+
+/** `contactNamed` over rows already read: with a relation said, a contact it cannot be of is another person. */
+function pickContact(rows: Array<typeof userContacts.$inferSelect>, name: string, said?: string | null) {
   const key = contactKey(name);
   if (!key) return null;
-  const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
-  const same = rows.filter((row) => contactKey(row.name) === key);
-  return same.sort((a, b) => Number(b.name === name) - Number(a.name === name) || Number(a.archivedAt !== null) - Number(b.archivedAt !== null)
+  const same = rows.filter((row) => contactKey(row.name) === key && !meansAnother(row.relation, said));
+  return same.sort((a, b) => Number(a.archivedAt !== null) - Number(b.archivedAt !== null) || Number(b.name === name) - Number(a.name === name)
     || (b.transactionCount ?? 0) - (a.transactionCount ?? 0) || a.id - b.id)[0] ?? null;
+}
+
+/**
+ * The contact a name and a relation mean, and the name to add when there is none. Two people of one name are told apart
+ * by how they are related: beside محمد the brother, «محمد صاحبي» is «محمد صاحبك», found by that name from then on.
+ */
+async function personMeant(userId: number, userType: string, given: string, name: string, said: string | null) {
+  const { db } = await import("../queries/connection");
+  const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
+  const told = said ? `${name} ${getRelationshipSuffix(normalizeRelationship(said).normalized)}`.slice(0, 255) : name;
+  // «محمد صاحبك» as a contact's own name comes before «محمد» with a relation beside it.
+  const contact = (given === name ? null : pickContact(rows, given)) ?? pickContact(rows, name, said) ?? pickContact(rows, told);
+  const taken = !contact && rows.some((row) => contactKey(row.name) === contactKey(name));
+  return { contact, name: taken ? told : name };
 }
 
 /** Relations that say little: they never replace a specific one. */
@@ -921,7 +943,7 @@ export async function addDynamicContact(
   const relation = cleaned.relationship ? normalizeRelationship(cleaned.relationship).normalized.slice(0, 100) : null;
   const { db } = await import("../queries/connection");
   try {
-    const existing = await contactNamed(userId, userType, cleaned.name);
+    const { contact: existing, name: newName } = await personMeant(userId, userType, givenName(name), cleaned.name, cleaned.relationship);
     if (existing) {
       const vague = relation !== null && (VAGUE_RELATIONS.has(relation) || VAGUE_RELATIONS.has(cleaned.relationship!));
       const keepsRelation = !relation || (vague && existing.relation !== null && !VAGUE_RELATIONS.has(existing.relation));
@@ -933,13 +955,13 @@ export async function addDynamicContact(
       return { isNew: false, name: existing.name, totalContacts: 0, contactId: existing.id };
     }
     const [created] = await db.insert(userContacts).values({
-      userId, userType, name: cleaned.name, relation, contactType: "personal", isSilenced: false,
+      userId, userType, name: newName, relation, contactType: "personal", isSilenced: false,
     });
     log.info({ event: "contact.saved", userId }, "Saved a new contact");
     const all = await db.select({ id: userContacts.id }).from(userContacts).where(and(
       eq(userContacts.userId, userId), eq(userContacts.userType, userType), isNull(userContacts.archivedAt),
     ));
-    return { isNew: true, name: cleaned.name, totalContacts: all.length, contactId: Number(created.insertId) };
+    return { isNew: true, name: newName, totalContacts: all.length, contactId: Number(created.insertId) };
   } catch (err) {
     log.error({ err, event: "contact.save_failed", userId }, "Could not save a contact");
     return null;
@@ -961,11 +983,11 @@ export async function silenceContact(
     return;
   }
 
-  const cleanName = cleaned.name;
+  const given = givenName(name);
   const { db } = await import("../queries/connection");
 
   try {
-    const existing = await contactNamed(userId, userType, cleanName);
+    const { contact: existing, name: newName } = await personMeant(userId, userType, given, cleaned.name, splitNameAndRelation(given).relation);
 
     if (existing) {
       await db
@@ -976,7 +998,7 @@ export async function silenceContact(
       await db.insert(userContacts).values({
         userId,
         userType,
-        name: cleanName,
+        name: newName,
         relation: "جهة اتصال عامة",
         contactType: "personal",
         isSilenced: true,

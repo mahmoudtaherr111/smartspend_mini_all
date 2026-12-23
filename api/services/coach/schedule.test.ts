@@ -274,6 +274,7 @@ describe("every date of a commitment", () => {
     expect(overdue({ shape: "balance", kind: "debt", amount: "1000.00", totalAmount: "6000.00", occurrenceCount: 6 })).toBe(5);
     expect(overdue({ shape: "gam3eya", kind: "gam3eya", occurrenceCount: 10 })).toBe(5);
     expect(overdue({ shape: "recurring", kind: "gam3eya", parentId: 9, recurrence: "once", direction: "in" })).toBe(1);
+    expect(overdue({ shape: "recurring", kind: "other", recurrence: "once" })).toBe(1);
     expect(overdue({ shape: "recurring" })).toBe(0);
   });
 
@@ -296,5 +297,8 @@ describe("every date of a commitment", () => {
     expect(occurrenceOn(bill, paid("210.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 210, status: "paid" });
     expect(occurrenceOn(row({ startDay: "2026-12-01" }), paid("4200.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 4200, remaining: 0 });
     expect(occurrenceOn(row({ startDay: "2026-12-01" }), paid("3000.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 4000, remaining: 1000, status: "partial" });
+    // The person said this payment was all of it.
+    const whole = paid("3500.00").map((item) => ({ ...item, closesDue: true }));
+    expect(occurrenceOn(row({ startDay: "2026-12-01" }), whole, "2026-12-01", "2026-12-22")).toMatchObject({ amount: 3500, remaining: 0, status: "paid" });
   });
 });

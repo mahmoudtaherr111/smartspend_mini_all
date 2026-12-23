@@ -1125,6 +1125,11 @@ export const cashflowSettlements = mysqlTable(
     source: varchar("source", { length: 20 }).notNull(),
     /** user: a tap; auto: matched with certainty when saved; question: the user picked it when asked; voice | chat. */
     matchedBy: varchar("matched_by", { length: 12 }).notNull().default("user"),
+    /**
+     * The person said this payment was all of its date though it was less than the price: the date comes to what was paid
+     * while the payment stays linked, and to its price again when it goes.
+     */
+    closesDue: boolean("closes_due").notNull().default(false),
     /** The app's key for a payment said to be off the records, so a retried tap is one payment. Null for ledger rows. */
     clientRequestId: varchar("client_request_id", { length: 64 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

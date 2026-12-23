@@ -277,7 +277,7 @@ model {
     }
     cashflow_settlements = table 'cashflow_settlements' {
       #classC #dualOwner
-      description '11 columns, 4 indexes, storage class C.'
+      description '12 columns, 4 indexes, storage class C.'
       metadata {
         export 'cashflowSettlements'
         storageClass 'C'

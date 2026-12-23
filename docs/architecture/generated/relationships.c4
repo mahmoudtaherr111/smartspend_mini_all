@@ -714,6 +714,7 @@ model {
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.arabic-nlp
+  smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.understanding -[imports]-> smartspend.shared.contracts
@@ -1477,7 +1478,7 @@ model {
   smartspend.api.trpc.pro.upgrade -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.profile.addContact -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.addContact -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.confirmPhoneChange -[reads]-> smartspend.mysql.local_users

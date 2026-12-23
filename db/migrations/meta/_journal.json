@@ -484,6 +484,13 @@
       "when": 1797988600020,
       "tag": "0068_people_and_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "5",
+      "when": 1798007700579,
+      "tag": "0069_settlement_closes_due",
+      "breakpoints": true
     }
   ]
 }

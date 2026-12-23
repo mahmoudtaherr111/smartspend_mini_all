@@ -1,0 +1,1 @@
+ALTER TABLE `cashflow_settlements` ADD `closes_due` boolean DEFAULT false NOT NULL;

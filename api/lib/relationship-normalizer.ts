@@ -170,6 +170,10 @@ export function normalizeRelationship(
     }
   }
 
+  // «ابن عمي», «مرات أخويا»: a relative through someone else, not a son or a wife.
+  const phrase = rawRelation.trim().split(/\s+/).map(comparableArabic);
+  if (!normalized && phrase.length > 1 && RELATIVE_OF.has(phrase[0]) && phrase.slice(1).some((word) => isRelationshipTerm(word))) normalized = "قريب";
+
   // Fallback: If it's a multi-word phrase (e.g., "مساعد صاحبي"), try to find any known relationship word inside it
   if (!normalized) {
     const words = rawRelation.trim().split(/\s+/);
@@ -264,15 +268,35 @@ const RELATION_BESIDE_NAME = new Set([
   "اخويا", "اخوي", "اختي", "امي", "ابويا", "ابويه", "والدي", "والدتي", "ماما", "بابا", "مراتي", "زوجتي", "جوزي", "زوجي",
   "ابني", "بنتي", "ولدي", "صاحبي", "صاحبتي", "صحبتي", "صديقي", "صديقتي", "زميلي", "زميلتي", "قريبي", "قريبتي", "قريبتك",
   "قريبك", "خطيبي", "خطيبتي", "عمي", "عمتي", "خالي", "خالتي", "جدي", "جدتي", "جاري", "جارتي", "مديري",
-  ...Object.values(SUFFIX_MAP),
+  ...Object.values(SUFFIX_MAP), "قريب", "حارس", "سائق",
 ].map(comparableArabic));
 /** The same words in front of a name that are how people call that person («عمي حسن», «ماما سعاد»): part of the name. */
 const CALLED_BY = new Set(["ماما", "بابا", "عمي", "عمتي", "خالي", "خالتي", "جدي", "جدتي"].map(comparableArabic));
+/** Someone's relative: the words after one of these say whose («ابن عمي», «مرات أخويا», «محمد أخو صاحبي»). */
+const RELATIVE_OF = new Set([
+  "ابن", "بنت", "ولد", "اولاد", "ولاد", "عيال", "بنات", "مرات", "مراة", "حرم", "زوج", "زوجة", "جوز", "خطيب", "خطيبة", "اخو", "اخ", "اخت",
+  "اخوات", "اخوه", "حما", "حماة", "حمات", "نسيب", "سلف", "سلفة", "عم", "عمة", "خال", "خالة", "جد", "جدة", "قريب", "قريبة", "قرايب", "اهل", "عيلة",
+].map(comparableArabic));
+/** Any other word that takes a person after it: «أم صاحبي», «دكتور ابني», «سواق عمي», «شقة أختي». */
+const BELONGS_TO = new Set([
+  ...RELATIVE_OF,
+  ...["ابو", "ام", "صاحب", "صاحبة", "صاحبت", "اصحاب", "صديق", "صديقة", "زميل", "زميلة", "زمايل", "جار", "جارة", "جيران", "حبيب", "حبيبة", "شريك", "شريكة",
+    "مدير", "مديرة", "موظف", "موظفة", "عامل", "شغال", "شغالة", "سواق", "بواب", "حارس", "دكتور", "دكتورة", "مدرس", "مدرسة", "مدرب", "مدربة", "محامي",
+    "محامية", "مهندس", "محاسب", "سباك", "نقاش", "نجار", "كهربائي", "ترزي", "حلاق", "كوافير", "مربية", "دادة", "ممرض", "ممرضة", "سكرتير", "سكرتيرة",
+    "مساعد", "مساعدة", "شقة", "بيت", "محل", "مكتب", "شركة", "عيادة", "عربية", "شغل", "فرح", "هدية", "عيد", "بتاع", "بتاعت"].map(comparableArabic),
+]);
+/** What follows a relation without naming anyone: «أخويا الكبير», «صاحبي بتاع الموبايلات», «أختي في الشغل». */
+const TITLES = new Set(["الحاج", "الحاجة", "الاستاذ", "الدكتور", "الدكتورة", "الشيخ", "المهندس", "الباشمهندس", "المعلم", "الريس"].map(comparableArabic));
+const namesNobody = (word: string) => (word.startsWith("ال") && !TITLES.has(word))
+  || ["بتاع", "بتاعت", "بتوع", "من", "في", "اللي", "ده", "دي", "و"].includes(word);
+/** «صاحبك», «أختك», «قريب»: how the app itself writes a relation after a name (`buildPersonSubCategory`), so it always ends the name. */
+const SAID_BY_APP = new Set([...Object.values(SUFFIX_MAP), "قريب", "قريبك", "قريبتك", "حارس", "سائق"].map(comparableArabic));
 
 /**
  * A person's name and, only when it is said beside the name as "my" or "your" someone («سلمى أختي», «صاحبي جلال»), how
  * they are related. Everything else stays the name exactly as given: «أبو علي», «أم محمد», «الحاج علي», «مرات أحمد» and
- * «أحمد سمير» are whole names, and taking one word of them would make one person out of several.
+ * «أحمد سمير» are whole names, and so is a person known by someone else's relation («ابن عمي», «مرات أخويا», «محمد ابن
+ * خالي»): taking a part of one of them would make one person out of several.
  */
 export function splitNameAndRelation(text: string): { name: string; relation: string | null } {
   const name = text.trim().replace(/\s+/g, " ");
@@ -281,13 +305,53 @@ export function splitNameAndRelation(text: string): { name: string; relation: st
   if (/^(موظف|شغال|عامل)[هة]?$/.test(words.at(-2)!) && words.at(-1) === "عندي" && words.length > 2) {
     return { name: words.slice(0, -2).join(" "), relation: words.slice(-2).join(" ") };
   }
-  const last = words.at(-1)!;
-  if (RELATION_BESIDE_NAME.has(comparableArabic(last))) return { name: words.slice(0, -1).join(" "), relation: last };
-  const first = comparableArabic(words[0]);
-  if (RELATION_BESIDE_NAME.has(first)) {
-    return CALLED_BY.has(first) ? { name, relation: words[0] } : { name: words.slice(1).join(" "), relation: words[0] };
+  const keys = words.map(comparableArabic);
+  const last = keys.at(-1)!;
+  if (RELATION_BESIDE_NAME.has(last)) {
+    // «مرات أحمد أخويا»: the relation is Ahmed's, and the person is his wife.
+    const someoneElses = BELONGS_TO.has(keys.at(-2)!) || (!SAID_BY_APP.has(last) && RELATIVE_OF.has(keys[0]));
+    return someoneElses ? { name, relation: null } : { name: words.slice(0, -1).join(" "), relation: words.at(-1)! };
+  }
+  if (RELATION_BESIDE_NAME.has(keys[0])) {
+    return CALLED_BY.has(keys[0]) || namesNobody(keys[1]) ? { name, relation: words[0] } : { name: words.slice(1).join(" "), relation: words[0] };
   }
   return { name, relation: null };
+}
+
+/**
+ * Whether a relation said of someone means another person than the contact with that name: «محمد أخويا» is not the محمد
+ * kept as a friend. A friend and a colleague may be one, and a relation that says nothing certain (none, «قريب», or
+ * the word a category stands for when nobody said a relation) never makes a second person.
+ */
+export function meansAnother(kept: string | null | undefined, said: string | null | undefined): boolean {
+  if (!kept || !said || UNSAID.has(said.trim())) return false;
+  const [keptKind, saidKind] = [kept, said].map((relation) => RELATION_KINDS[normalizeRelationship(relation).normalized]);
+  return keptKind !== undefined && saidKind !== undefined && keptKind !== saidKind;
+}
+/** What a person's category says of them by itself. */
+const CATEGORY_RELATIONS: Record<string, string> = { أصدقاء: "صديق", موظفين: "موظف", العائلة: "قريب" };
+const UNSAID = new Set(Object.values(CATEGORY_RELATIONS));
+const RELATION_KINDS: Record<string, string> = Object.fromEntries(Object.entries({
+  sibling: ["أخ", "أخت"], father: ["أب"], mother: ["أم"], child: ["ابن", "ابنة"], partner: ["زوج", "زوجة", "خطيب", "خطيبة"],
+  uncle: ["عم", "عمة"], maternalUncle: ["خال", "خالة"], grandparent: ["جد", "جدة"],
+  friend: ["صديق", "صديقة", "زميل", "زميلة", "جار", "جارة"], work: ["مدير", "موظف", "عامل", "حارس", "سائق"],
+}).flatMap(([kind, relations]) => relations.map((relation) => [relation, kind])));
+
+const BEFORE_NAMES = new Set([...TITLES, ...["ابو", "حاج", "استاذ", "دكتور", "مدام", "مس"].map(comparableArabic)]);
+/** Names that are «و» or «ب» and another name by accident. */
+const WHOLE_NAMES = new Set(["وهبه", "واصف", "بهاني"].map(comparableArabic));
+/**
+ * A name without the preposition or «و» its sentence fused to it: «لأحمد» is أحمد, «وكريم» is كريم, «للحاج علي» is الحاج
+ * علي. Only when the word is no name itself and what is left is one, so «ليلى», «وليد» and «بسمة» keep their letters.
+ */
+export function withoutPreposition(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  const isName = (word: string) => EGYPTIAN_MALE_NAMES.has(comparableArabic(word)) || EGYPTIAN_FEMALE_NAMES.has(comparableArabic(word));
+  if (!first || isName(first) || WHOLE_NAMES.has(comparableArabic(first)) || !/^[لوبف]/.test(first)) return name;
+  const bare = first.startsWith("لل") ? `ال${first.slice(2)}` : first.slice(1);
+  const key = comparableArabic(bare);
+  const names = isName(bare) || (first.startsWith("ل") && (RELATIONSHIP_MAP[key] !== undefined || (rest.length > 0 && BEFORE_NAMES.has(key))));
+  return names ? [bare, ...rest].join(" ") : name;
 }
 
 /**
@@ -301,6 +365,5 @@ export function parseNameAndRelationship(
   const { name, relation } = splitNameAndRelation(subCategory);
   if (relation) return { name, relationship: relation };
   if (name === "موظف عندي" || (!name.includes(" ") && isRelationshipTerm(name))) return { name: "شخص", relationship: name };
-  const known: Record<string, string> = { أصدقاء: "صديق", موظفين: "موظف", العائلة: "قريب" };
-  return { name, relationship: known[category] ?? "شخص معروف" };
+  return { name, relationship: CATEGORY_RELATIONS[category] ?? "شخص معروف" };
 }

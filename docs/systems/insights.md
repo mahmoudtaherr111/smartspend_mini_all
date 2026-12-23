@@ -143,9 +143,10 @@ records, spending and largest category.
   weekdays by the Cairo date (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot, saves the inferred
   attributes (stability, spending behaviour, top categories and days, spikes, change, income ratio) into the profile,
   upserts `monthly_behavior_snapshots` and records a learning event.
-- **Contacts.** `addDynamicContact` keeps a name taken from a message whole and as given («أبو علي», «الحاج علي»; only "my"
+- **Contacts.** `addDynamicContact` keeps a name taken from a message whole and as given («أبو علي», «الحاج علي», «ابن عمي»; only "my"
   or "your" someone said beside it is read as the relationship), matches an
-  existing contact by any Arabic spelling of the whole name without overwriting a specific relationship, and adds or updates
+  existing contact by any Arabic spelling of the whole name without overwriting a specific relationship (a relationship that
+  cannot be theirs means another person, [money](money.md#people)), and adds or updates
   the person in `user_contacts`; a person deleted while loans with them exist (`archived_at`, [money](money.md#people))
   is in no list or prompt until they are named again; `silenceContact` marks a person the user declined to explain so they are not asked
   again. Understanding loads contact names, aliases and relationships from the current account for each reading. [Recording spending](expense-capture.md) calls them.

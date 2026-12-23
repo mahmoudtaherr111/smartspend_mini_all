@@ -12,9 +12,10 @@
  */
 import Decimal from "decimal.js";
 import { financialMovement, movementOf, type MovementRow } from "../../contracts/ledger-movement";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { db } from "../queries/connection";
 import { cashflowSettlements, expenses, scheduledCashflows, userContacts } from "../../db/schema";
+import { businessDateKey } from "../lib/app-time";
 import { economicKindSql } from "./ledger-semantics";
 
 export const LOAN_CATEGORY = "تحويل";
@@ -128,14 +129,14 @@ export function plannedDebtTotal(row: { totalAmount?: string | number | null; am
 /**
  * What a debt adds to the balance beside the ledger: its total, less what the ledger already held of it and what was
  * repaid off the records. Repayments in the ledger are not taken off here, the ledger does that. A stopped debt asks
- * for nothing more, so what was still open of it goes too. Null when the total is unknown.
+ * for nothing more, so what was still open of that part goes too. Null when the total is unknown.
  */
 export function debtOpening(debt: DebtCommitment): Decimal | null {
   if (!debt.total) return null;
-  const opening = debt.total.minus(debt.recorded);
-  if (!debt.ended) return opening.minus(debt.declared);
-  const left = Decimal.max(0, debt.total.minus(debt.linked).minus(debt.declared));
-  return opening.minus(debt.declared).minus(Decimal.max(0, Decimal.min(left, opening)));
+  const beside = debt.total.minus(debt.recorded).minus(debt.declared);
+  if (!debt.ended) return beside;
+  const left = debt.total.minus(debt.linked).minus(debt.declared);
+  return beside.minus(Decimal.max(0, Decimal.min(left, beside)));
 }
 
 /** Pure: per-person balances from loan rows and debt commitments, settled ones (balance 0) left out. */
@@ -220,10 +221,11 @@ export function isLoanRow(row: MovementRow & { status?: string | null; businessI
  * the ledger rows that belong to one: a payment linked to a debt, or the loan it began with, is that person's even when
  * the entry names nobody.
  */
-async function loadDebts(user: Owner, reader: Reader): Promise<{ debts: DebtCommitment[]; personOf: Map<number, { id: number; name: string | null }> }> {
+async function loadDebts(user: Owner, reader: Reader, exceptId?: number): Promise<{ debts: DebtCommitment[]; personOf: Map<number, { id: number; name: string | null }> }> {
   const rows = await reader.select({ debt: scheduledCashflows, contactName: userContacts.name }).from(scheduledCashflows)
     .innerJoin(userContacts, and(eq(userContacts.id, scheduledCashflows.contactId), own(userContacts as never, user)))
-    .where(and(own(scheduledCashflows as never, user), eq(scheduledCashflows.kind, "debt"), isNull(scheduledCashflows.businessId)));
+    .where(and(own(scheduledCashflows as never, user), eq(scheduledCashflows.kind, "debt"), isNull(scheduledCashflows.businessId),
+      ...(exceptId ? [ne(scheduledCashflows.id, exceptId)] : [])));
   const personOf = new Map<number, { id: number; name: string | null }>();
   if (!rows.length) return { debts: [], personOf };
   const paid = await reader.select({ cashflowId: cashflowSettlements.cashflowId, expenseId: cashflowSettlements.expenseId, amount: cashflowSettlements.amount })
@@ -243,44 +245,80 @@ async function loadDebts(user: Owner, reader: Reader): Promise<{ debts: DebtComm
   return { debts, personOf };
 }
 
+/** A repayment in the ledger, with what of it is linked to nothing yet. */
+export interface Repayment {
+  id: number;
+  amount: Decimal;
+}
+
+type LedgerRow = typeof expenses.$inferSelect;
+
+/** The personal, confirmed loans with one person, oldest first. */
+async function loansWith(reader: Reader, user: Owner, contactId: number): Promise<LedgerRow[]> {
+  const rows = await reader.select().from(expenses).where(and(
+    own(expenses, user), eq(expenses.contactId, contactId), isNull(expenses.businessId), eq(expenses.status, "confirmed"),
+  )).orderBy(expenses.date, expenses.id);
+  return rows.filter((row) => isLoanRow(row, "incoming") || isLoanRow(row, "outgoing"));
+}
+
+/** Money that moved to repay a debt of this direction with this person from `day` on, as far as no commitment took it. */
+export async function repaymentsOf(reader: Reader, user: Owner, debt: { contactId: number; direction: "in" | "out" }, day: string, loans?: LedgerRow[]): Promise<Repayment[]> {
+  const rows = (loans ?? await loansWith(reader, user, debt.contactId))
+    .filter((row) => isLoanRow(row, debt.direction === "in" ? "incoming" : "outgoing") && businessDateKey(row.date) >= day);
+  if (!rows.length) return [];
+  const used = await reader.select({ expenseId: cashflowSettlements.expenseId, amount: cashflowSettlements.amount }).from(cashflowSettlements)
+    .where(and(own(cashflowSettlements as never, user), inArray(cashflowSettlements.expenseId, rows.map((row) => row.id))));
+  return rows.map((row) => ({
+    id: row.id,
+    amount: used.filter((item) => item.expenseId === row.id).reduce((left, item) => left.minus(item.amount), new Decimal(row.amount).abs()),
+  })).filter((item) => item.amount.gt(0));
+}
+
 /**
  * How much of a debt being added the ledger already holds, so the person's balance counts it once: all of it when the
- * person's open balance is exactly the debt (or what is left of it), or when an open loan entry is exactly its amount;
- * otherwise none, and the debt is on top of what is recorded. `originExpenseId` names the entry the debt was made from.
+ * person's open balance is exactly the debt (or what is left of it), when a loan entry is exactly its amount, or when
+ * their loans add up to it; otherwise none, and the debt is on top of what is recorded. When less than the debt is open,
+ * the `repayments` since that loan are the debt's own. `originExpenseId` names the entry the debt was made from.
+ * `ownId`: the debt is saved already, and is left out of what is open.
  */
 export async function openingInLedger(reader: Reader, user: Owner, debt: {
   contactId: number; direction: "in" | "out"; total: Decimal | null; paidSoFar: number; originExpenseId: number | null;
-}): Promise<{ recorded: Decimal; originExpenseId: number | null }> {
-  const none = { recorded: new Decimal(0), originExpenseId: debt.originExpenseId };
+}, ownId?: number): Promise<{ recorded: Decimal; originExpenseId: number | null; repayments: Repayment[] }> {
+  const none = { recorded: new Decimal(0), originExpenseId: debt.originExpenseId, repayments: [] };
   if (!debt.total) return none;
+  const total = debt.total;
   const began = debt.direction === "in" ? "outgoing" : "incoming";
-  if (debt.originExpenseId) {
-    const [origin] = await reader.select().from(expenses).where(and(own(expenses, user), eq(expenses.id, debt.originExpenseId))).limit(1);
-    if (!origin || !isLoanRow(origin, began)) return none;
-    return { recorded: Decimal.min(debt.total, new Decimal(origin.amount).abs()), originExpenseId: origin.id };
-  }
-  const { balances } = await getDebtAndGam3eyaStanding(user.userId, user.userType, reader);
+  const { balances } = await getDebtAndGam3eyaStanding(user.userId, user.userType, reader, ownId);
   const balance = new Decimal(balances.find((item) => item.contactId === debt.contactId)?.balance ?? 0);
   // What the other debts kept with this person already account for is theirs: two equal debts are two.
-  const { debts } = await loadDebts(user, reader);
+  const { debts } = await loadDebts(user, reader, ownId);
   const accounted = debts.filter((item) => item.contactId === debt.contactId && !item.ended && item.total)
     .map((item) => Decimal.max(0, item.total!.minus(item.linked).minus(item.declared)).times(item.direction === "in" ? 1 : -1))
     .reduce((sum, value) => sum.plus(value), new Decimal(0));
   const loose = balance.minus(accounted);
   const open = debt.direction === "in" ? loose : loose.negated();
-  const left = debt.total.minus(debt.paidSoFar);
+  const loans = await loansWith(reader, user, debt.contactId);
+  const repaidSince = (row: LedgerRow) => (open.lt(total) ? repaymentsOf(reader, user, debt, businessDateKey(row.date), loans) : Promise.resolve([]));
+  if (debt.originExpenseId) {
+    const [origin] = await reader.select().from(expenses).where(and(own(expenses, user), eq(expenses.id, debt.originExpenseId))).limit(1);
+    if (!origin || !isLoanRow(origin, began)) return none;
+    return { recorded: Decimal.min(total, new Decimal(origin.amount).abs()), originExpenseId: origin.id, repayments: await repaidSince(origin) };
+  }
+  const left = total.minus(debt.paidSoFar);
   if (open.lte(0)) return none;
-  if (open.eq(left)) return { recorded: left, originExpenseId: null };
-  if (open.eq(debt.total)) return { recorded: debt.total, originExpenseId: null };
-  if (open.lt(debt.total)) return none;
-  const loans = await reader.select().from(expenses).where(and(
-    own(expenses, user), eq(expenses.contactId, debt.contactId), isNull(expenses.businessId), eq(expenses.status, "confirmed"),
-    inArray(expenses.amount, [debt.total.toFixed(2), debt.total.negated().toFixed(2)]),
-  )).orderBy(expenses.date);
+  if (open.eq(total)) return { recorded: total, originExpenseId: null, repayments: [] };
   const taken = await reader.select({ id: scheduledCashflows.originExpenseId }).from(scheduledCashflows)
     .where(and(own(scheduledCashflows as never, user), eq(scheduledCashflows.kind, "debt")));
-  const entry = loans.reverse().find((row) => isLoanRow(row, began) && !taken.some((item) => item.id === row.id));
-  return entry ? { recorded: debt.total, originExpenseId: entry.id } : none;
+  const free = loans.filter((row) => isLoanRow(row, began) && !taken.some((item) => item.id === row.id));
+  const entry = free.filter((row) => total.eq(new Decimal(row.amount).abs())).at(-1);
+  const together = free.reduce((sum, row) => sum.plus(new Decimal(row.amount).abs()), new Decimal(0)).eq(total);
+  const first = entry ?? (together && open.lt(total) ? free[0] : undefined);
+  const repayments = first ? await repaidSince(first) : [];
+  // What the person says was repaid explains the open balance better than the entries do.
+  if (open.eq(left) && !repayments.reduce((sum, item) => sum.plus(item.amount), new Decimal(0)).eq(debt.paidSoFar)) {
+    return { recorded: left, originExpenseId: null, repayments: [] };
+  }
+  return first ? { recorded: total, originExpenseId: entry?.id ?? null, repayments } : open.eq(left) ? { recorded: left, originExpenseId: null, repayments: [] } : none;
 }
 
 /**
@@ -291,9 +329,11 @@ export async function getDebtAndGam3eyaStanding(
   userId: number,
   userType: string,
   reader: Reader = db,
+  /** A debt left out, to see what the rest holds. */
+  exceptDebtId?: number,
 ): Promise<{ balances: DebtBalance[]; gam3eya: Gam3eyaStanding }> {
   const user = { userId, userType };
-  const { debts, personOf } = await loadDebts(user, reader);
+  const { debts, personOf } = await loadDebts(user, reader, exceptDebtId);
   const rows = await reader
     .select({
       id: expenses.id,

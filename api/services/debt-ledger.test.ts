@@ -128,6 +128,8 @@ describe("debts kept as commitments", () => {
     expect(balance([loan(500, "outgoing")], [debt({ total: null, linked: new Decimal(500) })])).toBe(0);
     // A loan recorded in the ledger stays owed when only its plan is stopped.
     expect(balance([loan(6000, "incoming")], [debt({ ended: true, recorded: new Decimal(6000) })])).toBe(-6000);
+    expect(balance([loan(4000, "incoming")], [debt({ ended: true, recorded: new Decimal(4000), declared: new Decimal(2000) })])).toBe(-4000);
+    expect(balance([loan(6000, "incoming")], [debt({ ended: true, recorded: new Decimal(6000), declared: new Decimal(1000) })])).toBe(-5000);
   });
 
   it("reads the total from the fields a debt has", () => {

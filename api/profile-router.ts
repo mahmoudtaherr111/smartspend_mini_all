@@ -34,6 +34,7 @@ import {
   updateSmartProfile,
   getUserContacts,
   addDynamicContact,
+  contactNamed,
 } from "./services/user-profile-service";
 import {
   ADAPTIVE_ONBOARDING_QUESTIONS,
@@ -874,18 +875,9 @@ export const profileRouter = router({
       businessId: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const existing = await db
-        .select({ id: userContacts.id, archivedAt: userContacts.archivedAt })
-        .from(userContacts)
-        .where(and(
-          eq(userContacts.userId, ctx.user.id as number),
-          eq(userContacts.userType, ctx.user.type),
-          eq(userContacts.name, input.name),
-        ))
-        .orderBy(sql`${userContacts.archivedAt} IS NOT NULL`)
-        .limit(1);
-
-      if (existing.length > 0 && !existing[0].archivedAt) {
+      // One person however the name is spelled: «احمد» is the أحمد already there, or the one deleted with loans open.
+      const existing = await contactNamed(ctx.user.id as number, ctx.user.type, input.name);
+      if (existing && !existing.archivedAt) {
         throw new TRPCError({ code: "CONFLICT", message: "شخص بنفس الاسم موجود بالفعل" });
       }
 
@@ -904,11 +896,11 @@ export const profileRouter = router({
       }
 
       // Someone deleted while they had loans comes back as themselves, with what was between you.
-      if (existing.length > 0) {
+      if (existing) {
         await db.update(userContacts).set({
-          relation: input.relation || null, contactType: input.contactType, businessId: input.businessId || null, isSilenced: false, archivedAt: null,
-        }).where(and(eq(userContacts.id, existing[0].id), eq(userContacts.userId, ctx.user.id as number), eq(userContacts.userType, ctx.user.type)));
-        return { id: existing[0].id, success: true };
+          name: input.name, relation: input.relation || null, contactType: input.contactType, businessId: input.businessId || null, isSilenced: false, archivedAt: null,
+        }).where(and(eq(userContacts.id, existing.id), eq(userContacts.userId, ctx.user.id as number), eq(userContacts.userType, ctx.user.type)));
+        return { id: existing.id, success: true };
       }
 
       const [result] = await db.insert(userContacts).values({

@@ -20,21 +20,26 @@ month's income.
    (`wholeSchedule`, `progressOf`). No screen or sum works from a window of its dates.
 2. **A person has one balance**: the ledger's loans plus the opening of each debt kept as a commitment, the part no ledger
    row carries (`debtOpening`). The opening is computed and never stored as money. `opening_recorded` remembers how much
-   of a debt the ledger already held when it was added, so it is counted once.
-3. **What a person enters as owed is owed from its first date**, also when it is added late: debts, dated fees, fixed plans
-   and gam3eyas. The app asks once which past dates were paid. Rent, bills and subscriptions still start on the day they
+   of a debt the ledger already held when it was added, so it is counted once, and the repayments already recorded are linked
+   to it then. A repayment by or to the debt's own person counts toward it, whatever its size; stopping a debt never turns the
+   lender into the borrower.
+3. **What a person enters as owed is owed from its first date**, also when it is added late: debts, dated fees, fixed plans, gam3eyas and
+   one-off amounts. The app asks once which past dates were paid. Rent, bills and subscriptions still start on the day they
    are added.
 4. **An estimate is neither a limit nor a fact.** A varying bill takes any amount, and no amount the person did not see and
    confirm is recorded.
 5. **"I paid it" looks before it records.** The payments already in the ledger that could be it come first; recording a new
    one is an explicit choice, on its own day and account. Every screen pays through the same sheet and procedure.
-6. **A name is a whole.** A person's name is kept as given and matched on all of it. Deleting someone with loans or debts
+6. **A name is a whole.** A person's name is kept as given and matched on all of it, «ابن عمي» included. Two people who share
+   a name are told apart by relations that cannot both be. Deleting someone with loans or debts
    archives them, because what was lent and what was repaid only meet under one person.
 
 ## Consequences
 
 - Migration 0068 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
   `cashflow_settlements.client_request_id`, which lets one date take several payments off the records safely.
+- Migration 0069 adds `cashflow_settlements.closes_due`: a payment that is all of its date although less than the price says
+  so itself, so undoing it gives the date its price back.
 - Every reader of `user_contacts` that lists people leaves out archived ones; a reader that names the person of a loan or a
   debt does not.
 - A debt whose exact amount is already open in the ledger, and is not another debt's, is taken as that same debt.

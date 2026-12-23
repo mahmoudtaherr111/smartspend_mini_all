@@ -190,11 +190,17 @@ spending, and delete. The assistant can also create them. The standing of each b
 - the debts kept as [commitments](#commitments-hub-التزاماتي): `debtOpening` adds the part of a debt no ledger row carries
   (its total, less `opening_recorded`, less what was repaid off the records). It is never written to the ledger, where
   borrowed money would count as income. The repayments of a debt are ledger loans like any other, so what is left of the
-  debt and the person's balance move together. A stopped debt asks for nothing more.
+  debt and the person's balance move together. A stopped debt asks for nothing more: what was still open of the part it adds
+  goes, and a repayment typed to its person since it was added and linked to nothing is claimed as the debt's when leaving
+  it out would turn the lender into the borrower (`claimRepayments`), unless the person answered that it is of no
+  commitment.
 
 `openingInLedger` decides, when a debt is added, how much of it the ledger already holds, so it counts once: all of it
-when the person's open balance (less their other debts) is exactly the debt or what is left of it, or when an open loan
-entry is exactly its amount. A loan of that amount and person recorded afterwards for a day not after the one it was added
+when the person's open balance (less their other debts) is exactly the debt or what is left of it, when a loan entry is
+exactly its amount, or when their loans add up to it. When less than the debt is open, the repayments since that loan are
+linked to the debt's first dates as it is saved (`linkRepayments`), so both screens show the same rest, and only the dates
+the records do not show are asked about. The answer to "which of these were paid?" is read the same way as what the person
+says was repaid so far (`recognizeOpening`). A loan of that amount and person recorded afterwards for a day not after the one it was added
 on becomes the debt's origin (`recordsOpening`); deleting that entry leaves the debt standing on the commitment alone. The answer says
 how much of a balance comes from commitments (`fromCommitments`), and the person's sheet in the app says it too.
 
@@ -259,15 +265,16 @@ identify one before preparing a draft. An unknown person's name is retained in t
   fee); an estimate or an unknown amount takes whatever was paid, since a guess is never a limit. A paid date comes to
   what was paid for it. Several payments off the records can pay parts of one date, each under its `clientRequestId`
   (`cashflow_settlements_request_unique`). A due date is `paid`,
-  `partial`, `due`, `overdue`, or `unconfirmed`. A debt, dated fees, a fixed plan, a gam3eya and its payout owe every date
+  `partial`, `due`, `overdue`, or `unconfirmed`. A debt, dated fees, a fixed plan, a gam3eya and its payout, and an amount due once owe every date
   from the first one, whenever they were added (`owedFromStart`). Rent, bills and income start on the day they were added:
   the last due date before it (within 45 days) is
   asked about, never owed or overdue, and earlier ones are not tracked. Deleting a paying expense, or editing it below
   what it paid, releases its settlements inside the same transaction. Edits that change the contact, kind, scope
   or direction also release incompatible links (`releaseSettlementsOf`,
   `reconcileSettlementsOf`, called from `expense.delete`, `expense.update` and the action runtime's undo).
-  A commitment's contact is evidence, not a requirement: a payment with no contact may pay it, a payment naming
-  another contact never does (`canPayCashflow`). A debt repayment must be a loan transfer (`تحويل/دين/سلفة`). An off-record declaration
+  A commitment's contact is evidence, not a requirement: a payment with no contact may pay it, and a payment naming
+  another contact is never linked on its own, only when the person says it is the one («عم حسن» who is «الحاج حسن»), and
+  never to a debt (`canPayCashflow`). A debt repayment must be a loan transfer (`تحويل/دين/سلفة`). An off-record declaration
   writes no ledger row; on a debt it brings the person's balance down like any repayment. Changing a schedule so an existing payment
   no longer fits, reducing it below the paid amount, or moving a paid date is refused until its settlements are unlinked.
   A repeating commitment's new price applies to every unpaid date (past, today and future): `updateCashflow` pins only
@@ -277,7 +284,9 @@ identify one before preparing a draft. An unknown person's name is retained in t
   payouts not yet received follow its amount, months and first day (`alignPayouts`), and stop, pause and come back with
   it. A bill that varies (`amountVaries`) states an estimate until it is paid. A charge the person links by hand is the
   whole of a subscription's or a bill's date, and of any other date when it is within 15% of its amount (`settleInTx`);
-  when that is less than the price, the date is pinned to it (`pinDueAmount`).
+  when that is less than the price, the settlement closes the date (`closes_due`): the date comes to what was paid while it
+  is linked, and asks for its price again once a payment of it is unlinked or deleted (`dropSettlements`), or the amount the
+  person gives it.
   The allocated amounts are read with `FOR UPDATE` after taking the expense lock, so concurrent settlements for
   different schedules cannot reuse the older transaction snapshot and allocate that payment twice.
 - **Free until payday** (`cashPosition`): the wallets as last entered, minus what is due and unpaid before the next
@@ -286,7 +295,8 @@ identify one before preparing a draft. An unknown person's name is retained in t
   throughout.
 - **Suggestions** (`suggestPayments`): eligible payments from ten days before a due date to today (two months after it at most), using the amount still
   free after all allocations, that carry a sign of it: what is owed to the pound, its very person, a word of its title,
-  or the commitment's own filing at close to its amount. Exact amounts come first, then the closest to the date.
+  or the commitment's own filing at close to its amount. A payment that names someone else needs close to the amount and
+  either the word or the filing. Exact amounts come first, then the closest to the date.
   Fully allocated, unconfirmed, business and wrong-direction payments are excluded. Multiple schedules on the same
   day are selected by schedule id; nothing is linked without the user's tap or consent.
 
@@ -334,7 +344,7 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   `coach.addCashflow`), are not protected; duplicates made before it are left as they are. When dates had already passed
   and nobody said what was paid so far, `create` returns them as `past` and the app asks once «أنهي دول اتدفع؟»
   (`PastDatesSheet`): `commitments.settlePast` declares the ticked ones and marks the rest unpaid, so nothing asks about
-  them again. A debt due on one day is not asked about: it is entered because it is still owed.
+  them again. A debt or an amount due on one day is not asked about: it is entered because it is still owed.
 - **Editing** sends a commitment as it is stored, by its shape: the name as typed, the count in all with what was paid
   and what is left beside it, a debt's total and way of repaying, a schedule's own dates. Whom it is with, the direction
   and a gam3eya's turns are set when it is added.
@@ -369,16 +379,15 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
   is confirmed once. The sheet sends one `clientRequestId`: a
   payment sent again under its key returns the one the first try recorded (linked again if that link was undone).
   `record: false` declares it paid off the records. `commitments.link` and `commitments.unlink` link or unlink a
-  recorded payment; unlinking never touches the ledger row.
+  recorded payment; unlinking never touches the ledger row, and a link sent again after a lost answer returns the one made.
 - **Linking what is saved** (`matchSavedExpenses`, called by `expense.create`, `expense.batchCreate` and
   `expense.answerClarification`, which return `commitmentLinks`; `commitments.linksFor` reads the result again for the
   app): `decideMatch` (`api/services/coach/matcher.ts`, no model, no category) links only when one commitment is named strongly (title
   or catalog alias in any script and spelling by the consonant key `sameName` (decision 0065), also read without a fused «و» «ب» «ل» «ف», or said in pieces («دفعت تشات جي بي تي» for ChatGPT, decision 0074); a learned phrase; the payment's
   matching contact; or, for rent, the word «إيجار»), no rival is named too (a commitment whose own amount is known and
   differs is not a rival of one whose amount is exact), the
-  amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; a part of an undated debt repaid by its
-  contact, never above what is left; any amount for a bill that varies; a subscription or bill price that moved by at
-  most 15%, which pins that date's amount and returns `priceChange` for the app to offer the new price),
+  amount is exact (k installments when the sentence says «قسطين» or «2 قسط»; any part of a debt repaid by its contact, however early, over its installments from the nearest and never above what is left; any amount for a bill that varies; a subscription or bill price that moved by at
+  most 15%, which that date takes, and `priceChange` is returned for the app to offer the new price),
   `canPayCashflow` allows it, and the date is open (ten days early, or late). The date paid is the open one nearest
   the payment within ten days either way, else the oldest open one, so one missed month never shifts the next.
   Installment kinds also need «قسط», «اقساط», «قسطين», «تقسيط» or «مقدم» in the sentence. A near match becomes a
@@ -470,11 +479,14 @@ The business types of `business.types` come in the app's language (decision 0088
 
 ## People
 - `profile.listContacts` counts each person's items from `expenses` and filters personal, business or silenced people.
-- `profile.addContact` refuses a duplicate name; `profile.updateContact` changes the name, relation, type, business
+- `profile.addContact` refuses a name already there in any spelling (`contactNamed`); `profile.updateContact` changes the name, relation, type, business
   or silence.
-- A name is kept exactly as given: «أبو علي», «أم محمد» and «الحاج علي» are whole names (`splitNameAndRelation` in
+- A name is kept exactly as given: «أبو علي», «أم محمد» and «الحاج علي» are whole names, and so is someone known by
+  another's relation («ابن عمي», «مرات أخويا», «محمد ابن خالي») (`splitNameAndRelation` in
   `api/lib/relationship-normalizer.ts`); a relation comes from its own field, or from "my" or "your" someone said beside
-  the name («سلمى أختي»). `addDynamicContact` finds a person in any spelling of the whole name.
+  the name («سلمى أختي»). Only a preposition or «و» the sentence fused to the name is taken off («لأحمد», `withoutPreposition`).
+  `addDynamicContact` finds a person in any spelling of the whole name. Two people of one name are told apart by relations
+  that cannot both be (`meansAnother`): beside محمد the brother, «محمد صاحبي» is added as «محمد صاحبك».
 - `profile.deleteContact` removes the name from the profile's older people lists, detaches the person's items and
   deletes the contact. With loans or debts between them the row stays with `archived_at` and keeps those, so what was
   lent and repaid still nets and an open balance stays under the name; the person leaves every list, and naming or adding
@@ -526,7 +538,7 @@ database cases run with
 `src/components/dashboard/NativeTabPanels.test.tsx`. The commitments: `api/services/coach/schedule.test.ts`,
 `api/services/coach/matcher.test.ts` and `api/services/coach/reminders.test.ts` without a database, `tests/commitment-standing.test.ts`
 on MySQL (one balance per person whichever screen recorded the debt, long and late plans, partial, larger and varying
-payments, a payment typed before it was asked about, a deleted person), and `tests/commitments-ecosystem.test.ts` on MySQL
+payments, a payment typed before it was asked about, links undone, relatives and people of one name, a deleted person), and `tests/commitments-ecosystem.test.ts` on MySQL
 (a fridge linked on its own and undone, «دفعت نتفلكس», «دهان الشقة» left alone, two schools and a question, a debt
 repaid in parts, a passed date answered «لسه» then «دفعته», a gam3eya's payout, a reminder sent once, an installment
 plan moved in).
