@@ -403,7 +403,9 @@ model {
   smartspend.api.modules.auth -[reads]-> smartspend.mysql.whatsapp_otp_codes
   smartspend.api.modules.auth -[uses]-> google-oauth
   smartspend.api.modules.auth -[writes]-> smartspend.mysql.local_users
+  smartspend.api.modules.auth -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.auth -[writes]-> smartspend.mysql.sessions
+  smartspend.api.modules.auth -[writes]-> smartspend.mysql.user_credentials
   smartspend.api.modules.auth -[writes]-> smartspend.mysql.users
   smartspend.api.modules.auth -[writes]-> smartspend.mysql.whatsapp_otp_codes
   smartspend.api.modules.billing -[imports]-> smartspend.api.modules.auth
@@ -1560,6 +1562,7 @@ model {
   smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.profile.savePushSubscription -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.savePushSubscription -[writes]-> smartspend.mysql.push_subscriptions
@@ -1697,6 +1700,7 @@ model {
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[reads]-> smartspend.mysql.user_credentials
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[reads]-> smartspend.mysql.users
+  smartspend.api.trpc.webauthn.generateRegistrationOptions -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.webauthn.generateRegistrationOptions -[writes]-> smartspend.mysql.auth_challenges
@@ -1708,9 +1712,11 @@ model {
   smartspend.api.trpc.webauthn.verifyAuthentication -[writes]-> smartspend.mysql.auth_challenges
   smartspend.api.trpc.webauthn.verifyAuthentication -[writes]-> smartspend.mysql.user_credentials
   smartspend.api.trpc.webauthn.verifyRegistration -[reads]-> smartspend.mysql.auth_challenges
+  smartspend.api.trpc.webauthn.verifyRegistration -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.webauthn.verifyRegistration -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.webauthn.verifyRegistration -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.auth_challenges
+  smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.webauthn.verifyRegistration -[writes]-> smartspend.mysql.user_credentials
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.ai-agent
   smartspend.api.trpc.whatsapp.linkCode -[uses]-> smartspend.api.modules.platform

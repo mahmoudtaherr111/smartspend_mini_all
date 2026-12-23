@@ -169,6 +169,46 @@ export async function revokeCaptureDevice(owner: CaptureOwner, deviceId: number)
   return true;
 }
 
+/** Stops the active capture device belonging to one app installation. */
+export async function revokeCaptureDeviceByInstallation(
+  owner: CaptureOwner,
+  installationId: string,
+): Promise<boolean> {
+  const db = getDb();
+  const own = and(
+    eq(captureDevices.userId, owner.userId),
+    eq(captureDevices.userType, owner.userType),
+    eq(captureDevices.installationId, installationId),
+    isNull(captureDevices.revokedAt),
+  );
+  const [row] = await db.select({ id: captureDevices.id, tokenHash: captureDevices.tokenHash }).from(captureDevices).where(own).limit(1);
+  if (!row) return false;
+  await db.update(captureDevices).set({ revokedAt: new Date() }).where(eq(captureDevices.id, row.id));
+  await cacheDel(cacheKey(row.tokenHash));
+  return true;
+}
+
+/**
+ * Stops every capture device of a user except the surviving installation (or all of them when the surviving session
+ * carries no installation id). The caller bumps the auth version so cached device tokens are checked again at once.
+ */
+export async function revokeOtherCaptureDevices(
+  owner: CaptureOwner,
+  keepInstallationId?: string | null,
+): Promise<void> {
+  await getDb()
+    .update(captureDevices)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(captureDevices.userId, owner.userId),
+        eq(captureDevices.userType, owner.userType),
+        isNull(captureDevices.revokedAt),
+        keepInstallationId ? ne(captureDevices.installationId, keepInstallationId) : undefined,
+      ),
+    );
+}
+
 /**
  * Stops every device of a user (sign-out everywhere, a password change). The caller bumps the auth version, which
  * makes every cached token be read again.

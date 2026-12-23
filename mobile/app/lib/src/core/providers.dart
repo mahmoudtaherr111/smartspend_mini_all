@@ -7,6 +7,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../config/app_config.dart';
 import '../features/auth/session_controller.dart';
+import '../features/capture/capture_controller.dart';
 import 'preferences.dart';
 import 'session_store.dart';
 
@@ -33,6 +34,13 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     baseUri: config.apiBaseUri,
     httpClient: ref.watch(httpClientProvider),
     readSessionToken: sessions.readToken,
+    readInstallationId: () async {
+      final prefs = await ref.read(preferencesStoreProvider).read();
+      if (prefs.captureInstallationId != null) {
+        return prefs.captureInstallationId;
+      }
+      return ref.read(captureInstallationIdStoreProvider).read();
+    },
     readLanguage: () => ref.read(languageProvider).code,
     userAgent: config.userAgent,
     // A late answer to the account that left says nothing about the one signed in now.

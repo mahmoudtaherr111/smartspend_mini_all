@@ -21,16 +21,19 @@ import { getDb } from "./queries/connection";
 import {
   userCredentials,
   authChallenges,
+  inAppNotifications,
   localUsers,
   users,
 } from "../db/schema";
 import { eq, and } from "drizzle-orm";
 import {
+  comparePassword,
   generateToken,
   createSession,
   getSessionMetadata,
   sessionCookie,
 } from "./local-auth-utils";
+import { sendPushToUser } from "./notification-engine";
 import { env } from "./lib/env";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import { createOriginPolicy } from "./lib/origin-policy";
@@ -38,6 +41,15 @@ import { createOriginPolicy } from "./lib/origin-policy";
 const rpName = "SmartSpend";
 
 const originPolicy = createOriginPolicy(env);
+
+function assertPasskeysEnabled(): void {
+  if (env.SERVE_WEB_APP !== "true") {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "مفاتيح الدخول مش متاحة دلوقتي.",
+    });
+  }
+}
 
 function getWebAuthnConfig(request?: Parameters<typeof getIncomingHeader>[0]) {
   const requestOrigin = request
@@ -90,8 +102,11 @@ export const webauthnRouter = router({
     return { success: true };
   }),
 
-  // 1. Generate Registration Options (Requires Auth to tie passkey to an existing account)
-  generateRegistrationOptions: authedProcedure.mutation(async ({ ctx }) => {
+  // 1. Generate Registration Options (Requires Auth + password confirmation for phone accounts)
+  generateRegistrationOptions: authedProcedure
+    .input(z.object({ password: z.string().min(1).max(1_024).optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+    assertPasskeysEnabled();
     const db = getDb();
     const { rpID } = getWebAuthnConfig(ctx.req);
     const userId = ctx.user.id;
@@ -102,7 +117,19 @@ export const webauthnRouter = router({
       const u = await db.query.localUsers.findFirst({
         where: eq(localUsers.id, userId),
       });
-      if (u) username = u.phone;
+      if (!u) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الحساب غير موجود" });
+      }
+      if (!input?.password) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.",
+        });
+      }
+      if (!(await comparePassword(input.password, u.password))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الباسورد مش صح." });
+      }
+      username = u.phone;
     } else {
       const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
       if (u && u.email) username = u.email;
@@ -161,6 +188,7 @@ export const webauthnRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      assertPasskeysEnabled();
       const db = getDb();
       const { rpID, origin } = getWebAuthnConfig(ctx.req);
       const userId = ctx.user.id;
@@ -218,6 +246,20 @@ export const webauthnRouter = router({
         .delete(authChallenges)
         .where(eq(authChallenges.id, `reg-${userType}-${userId}`));
 
+      // Notify the account owner whenever a new passkey is added.
+      const noticeTitle = "تم إضافة مفتاح دخول جديد";
+      const noticeBody = "اتضاف مفتاح دخول لحسابك. لو مش إنت، غيّر الباسورد واقفل الأجهزة التانية دلوقتي.";
+      await db
+        .insert(inAppNotifications)
+        .values({ userId, userType, title: noticeTitle, body: noticeBody, actionUrl: "/settings" })
+        .catch(() => undefined);
+      await sendPushToUser(userId, userType, {
+        title: noticeTitle,
+        body: noticeBody,
+        actionUrl: "/settings",
+        type: "general",
+      }).catch(() => undefined);
+
       return { success: true };
     }),
 
@@ -229,6 +271,7 @@ export const webauthnRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      assertPasskeysEnabled();
       const db = getDb();
       const { rpID } = getWebAuthnConfig(ctx.req);
       // For a full implementation, we could look up the user by phoneOrEmail to restrict to their credentials
@@ -259,6 +302,7 @@ export const webauthnRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      assertPasskeysEnabled();
       const db = getDb();
       const { rpID, origin } = getWebAuthnConfig(ctx.req);
       const response = input.response as AuthenticationResponseJSON;

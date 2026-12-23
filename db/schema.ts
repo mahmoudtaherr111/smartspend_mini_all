@@ -371,6 +371,8 @@ export const sessions = mysqlTable(
     userType: varchar("user_type", { length: 50 }).notNull(),
     token: varchar("token", { length: 500 }),
     tokenHash: varchar("token_hash", { length: 64 }),
+    /** App installation that opened this session; links sessions, pushes and capture devices on one phone. */
+    installationId: varchar("installation_id", { length: 64 }),
     ipAddress: varchar("ip_address", { length: 100 }),
     userAgent: text("user_agent"),
     expiresAt: datetime("expires_at").notNull(),
@@ -380,6 +382,7 @@ export const sessions = mysqlTable(
     index("sessions_user_idx").on(t.userId, t.userType),
     uniqueIndex("sessions_token_hash_idx").on(t.tokenHash),
     index("sessions_expires_idx").on(t.expiresAt),
+    index("sessions_installation_idx").on(t.userId, t.userType, t.installationId),
   ],
 );
 
@@ -1827,6 +1830,8 @@ export const pushSubscriptions = mysqlTable(
     deviceType: varchar("device_type", { length: 50 }).default("web"), // web | ios | android
     /** SHA-256 of the FCM token, or of the endpoint: one row per device, found through an index. */
     tokenHash: varchar("token_hash", { length: 64 }),
+    /** App installation that registered this push token; removed when that installation's session is revoked. */
+    installationId: varchar("installation_id", { length: 64 }),
     /** The app build that last registered this device, to reach the people on an old one. */
     appVersion: varchar("app_version", { length: 32 }),
     /** Each registration moves it (the app registers on every start): how Firebase tells a live device from a stale one. */
@@ -1839,6 +1844,7 @@ export const pushSubscriptions = mysqlTable(
   (t) => [
     index("push_subs_user_idx").on(t.userId, t.userType),
     uniqueIndex("push_subs_token_hash_unique").on(t.tokenHash),
+    index("push_subs_installation_idx").on(t.userId, t.userType, t.installationId),
   ],
 );
 

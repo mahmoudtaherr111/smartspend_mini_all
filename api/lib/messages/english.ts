@@ -738,6 +738,8 @@ export const ENGLISH: Record<string, string> = {
   "اختار حساب تاني.": "Choose a different account.",
   // api/webauthn-router.ts
   "مصدر الطلب غير مسموح به": "This request's origin isn't allowed",
+  "مفاتيح الدخول مش متاحة دلوقتي.": "Passkeys aren't available right now.",
+  "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.": "Enter your current password to add a passkey.",
   // api/whatsapp-router.ts
   "الربط بالواتساب مش متاح دلوقتي.": "Linking WhatsApp isn't available right now.",
   // contracts/plan-features.ts

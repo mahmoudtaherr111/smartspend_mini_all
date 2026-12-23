@@ -11,8 +11,8 @@
  * session are the operations in this file, they always invalidate what they must, and
  * `tests/knowledge/architecture.test.ts` refuses a write to `role`, `plan` or `sessions` anywhere else.
  */
-import { and, eq, lt, ne } from "drizzle-orm";
-import { localUsers, sessions, users } from "../../db/schema";
+import { and, eq, isNull, lt, ne, or } from "drizzle-orm";
+import { localUsers, pushSubscriptions, sessions, userCredentials, users } from "../../db/schema";
 import { db } from "../queries/connection";
 
 /** A Drizzle transaction, or the pool itself when the caller has none. */
@@ -20,7 +20,11 @@ type Writer = Pick<typeof db, "update">;
 import { CacheKeys } from "./cache-keys";
 import { cacheDel } from "./redis-client";
 import { bumpAuthVersion, hashSessionToken, type SessionUserType } from "./session-validation";
-import { revokeAllCaptureDevices } from "./capture/devices";
+import {
+  revokeAllCaptureDevices,
+  revokeCaptureDeviceByInstallation,
+  revokeOtherCaptureDevices,
+} from "./capture/devices";
 
 export type UserRole = "user" | "moderator" | "admin";
 export type UserPlan = "free" | "pro" | "ultra";
@@ -117,6 +121,20 @@ export async function revokeSession(input: {
   });
   if (!row) return false;
 
+  const rowUserType = row.userType as SessionUserType;
+  if (row.installationId) {
+    await revokeCaptureDeviceByInstallation({ userId: row.userId, userType: rowUserType }, row.installationId);
+    await db
+      .delete(pushSubscriptions)
+      .where(
+        and(
+          eq(pushSubscriptions.userId, row.userId),
+          eq(pushSubscriptions.userType, rowUserType),
+          eq(pushSubscriptions.installationId, row.installationId),
+        ),
+      );
+  }
+
   await db.delete(sessions).where(eq(sessions.id, row.id));
   const key = sessionCacheKey(row);
   if (key) await cacheDel(key);
@@ -124,16 +142,22 @@ export async function revokeSession(input: {
   return true;
 }
 
-/** Ends every session of one user: account deletion, a password change, "sign out everywhere". */
+/** Ends every session, push registration, passkey and capture device of one user: account deletion, password reset, sign-out everywhere. */
 export async function revokeAllSessions(userType: SessionUserType, userId: number): Promise<number> {
-  // The phones that send captured notifications stop too; the auth version bumped below makes their cached tokens
-  // be read again (api/lib/capture/devices.ts).
+  // The phones that send captured notifications, push registrations and passkeys stop too; the auth version bumped
+  // below makes every cached token be read again (api/lib/capture/devices.ts).
   await revokeAllCaptureDevices({ userId, userType });
+  await db
+    .delete(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.userType, userType)));
+  await db
+    .delete(userCredentials)
+    .where(and(eq(userCredentials.userId, userId), eq(userCredentials.userType, userType)));
   const rows = await db.query.sessions.findMany({
     where: and(eq(sessions.userId, userId), eq(sessions.userType, userType)),
   });
   if (rows.length === 0) {
-    // Still bump: a principal may be cached from a row that has already gone.
+    // Still bump: a principal or capture token may be cached from a row that has already gone.
     await bumpAuthVersion(userType, userId);
     return 0;
   }
@@ -147,12 +171,37 @@ export async function revokeAllSessions(userType: SessionUserType, userId: numbe
   return rows.length;
 }
 
-/** Ends every session of one user except the caller's current token hash. */
+/** Ends every session, push registration, capture device and passkey of one user except the caller's current device. */
 export async function revokeOtherSessions(
   userType: SessionUserType,
   userId: number,
   keepTokenHash: string,
 ): Promise<number> {
+  const current = await db.query.sessions.findFirst({
+    where: and(
+      eq(sessions.userId, userId),
+      eq(sessions.userType, userType),
+      eq(sessions.tokenHash, keepTokenHash),
+    ),
+  });
+  const keepInstallationId = current?.installationId ?? null;
+
+  await revokeOtherCaptureDevices({ userId, userType }, keepInstallationId);
+  await db
+    .delete(pushSubscriptions)
+    .where(
+      keepInstallationId
+        ? and(
+            eq(pushSubscriptions.userId, userId),
+            eq(pushSubscriptions.userType, userType),
+            or(isNull(pushSubscriptions.installationId), ne(pushSubscriptions.installationId, keepInstallationId)),
+          )
+        : and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.userType, userType)),
+    );
+  await db
+    .delete(userCredentials)
+    .where(and(eq(userCredentials.userId, userId), eq(userCredentials.userType, userType)));
+
   const rows = await db.query.sessions.findMany({
     where: and(
       eq(sessions.userId, userId),
@@ -160,20 +209,21 @@ export async function revokeOtherSessions(
       ne(sessions.tokenHash, keepTokenHash),
     ),
   });
-  if (rows.length === 0) return 0;
 
-  await db
-    .delete(sessions)
-    .where(
-      and(
-        eq(sessions.userId, userId),
-        eq(sessions.userType, userType),
-        ne(sessions.tokenHash, keepTokenHash),
-      ),
-    );
-  for (const row of rows) {
-    const key = sessionCacheKey(row);
-    if (key) await cacheDel(key);
+  if (rows.length > 0) {
+    await db
+      .delete(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.userType, userType),
+          ne(sessions.tokenHash, keepTokenHash),
+        ),
+      );
+    for (const row of rows) {
+      const key = sessionCacheKey(row);
+      if (key) await cacheDel(key);
+    }
   }
   await bumpAuthVersion(userType, userId);
   return rows.length;
@@ -182,12 +232,28 @@ export async function revokeOtherSessions(
 /**
  * Signs one device out, and leaves the user's other devices alone.
  *
- * Deliberately no bump: the token is gone from the table and from the cache, so it cannot resolve again, and
- * a person signing out of one browser has not asked to be signed out of their phone.
+ * When the session carries an installation id, also stops that installation's push subscription and capture device.
  */
 export async function revokeSessionByToken(token: string): Promise<void> {
   const { hex } = hashSessionToken(token);
   await cacheDel(CacheKeys.session(hex));
+  const row = await db.query.sessions.findFirst({
+    where: eq(sessions.tokenHash, hex),
+  });
+  if (row?.installationId) {
+    const rowUserType = row.userType as SessionUserType;
+    await revokeCaptureDeviceByInstallation({ userId: row.userId, userType: rowUserType }, row.installationId);
+    await db
+      .delete(pushSubscriptions)
+      .where(
+        and(
+          eq(pushSubscriptions.userId, row.userId),
+          eq(pushSubscriptions.userType, rowUserType),
+          eq(pushSubscriptions.installationId, row.installationId),
+        ),
+      );
+    await bumpAuthVersion(rowUserType, row.userId);
+  }
   await db.delete(sessions).where(eq(sessions.tokenHash, hex));
 }
 

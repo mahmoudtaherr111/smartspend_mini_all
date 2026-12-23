@@ -405,7 +405,7 @@ final class WebauthnProcedures {
   ApiQuery get checkHasPasskey => const ApiQuery('webauthn.checkHasPasskey', builder: 'authedProcedure');
   ApiMutation get deletePasskey => const ApiMutation('webauthn.deletePasskey', builder: 'authedProcedure');
   ApiMutation get generateAuthenticationOptions => const ApiMutation('webauthn.generateAuthenticationOptions', builder: 'strictPublicProcedure', hasInput: true);
-  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure');
+  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure', hasInput: true);
   ApiMutation get verifyAuthentication => const ApiMutation('webauthn.verifyAuthentication', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyRegistration => const ApiMutation('webauthn.verifyRegistration', builder: 'authedProcedure', hasInput: true);
 }

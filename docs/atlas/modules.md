@@ -136,7 +136,7 @@ One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted 
 | `api/taxonomy-router.ts` | `api-core`, `contracts` | — | — | — |
 | `api/voice-router.ts` | `ai-providers`, `api-core`, `contracts`, `database`, `platform`, `security`, `voice` | — | `voice_calls`, `voice_projects`, `voice_user_overrides` | `voice_projects`, `voice_user_overrides` |
 | `api/wallet-router.ts` | `api-core`, `capture-catalog`, `capture-intake`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `platform` | — | `capture_events`, `capture_markers`, `expenses`, `user_wallets` | `capture_events`, `capture_markers`, `expenses`, `user_wallets` |
-| `api/webauthn-router.ts` | `api-core`, `auth`, `database`, `platform`, `security` | — | `auth_challenges`, `local_users`, `user_credentials`, `users` | `auth_challenges`, `user_credentials` |
+| `api/webauthn-router.ts` | `api-core`, `auth`, `database`, `notifications`, `platform`, `security` | — | `auth_challenges`, `local_users`, `user_credentials`, `users` | `auth_challenges`, `in_app_notifications`, `user_credentials` |
 | `api/whatsapp-router.ts` | `ai-agent`, `api-core`, `database`, `platform`, `whatsapp` | — | `local_users`, `whatsapp_contacts` | `whatsapp_contacts` |
 
 ### `auth` — Authentication and sessions
@@ -145,7 +145,7 @@ Password hashing, JWT session creation, session validation, login brute-force pr
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/lib/access-control.ts` | `capture-intake`, `database`, `platform` | — | `sessions` | `local_users`, `sessions`, `users` |
+| `api/lib/access-control.ts` | `capture-intake`, `database`, `platform` | — | `sessions` | `local_users`, `push_subscriptions`, `sessions`, `user_credentials`, `users` |
 | `api/lib/google-id-token.ts` | `platform` | `google-oauth` | — | — |
 | `api/lib/login-protection.ts` | `platform`, `security` | — | — | — |
 | `api/lib/session-validation.ts` | `database`, `platform` | — | `sessions` | `sessions` |

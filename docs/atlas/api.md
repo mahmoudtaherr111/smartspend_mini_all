@@ -464,7 +464,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `profile.mergeContacts` | mutation | `authedProcedure` | yes | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `api/lib/capture/identity-links.ts`, `api/lib/settings-cache.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.refreshInferences` | mutation | `authedProcedure` | yes | `expenses` | `monthly_behavior_snapshots` | `api/lib/app-time.ts`, `api/services/lifestyle-inference-engine.ts`, `api/services/user-profile-service.ts` | — |
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | yes | `local_users` | — | `api/lib/whatsapp/client.ts`, `api/lib/whatsapp/outbox.ts`, `api/lib/whatsapp/templates.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | — |
-| `profile.savePushSubscription` | mutation | `authedProcedure` | yes | `push_subscriptions` | `push_subscriptions` | `api/lib/client-platform.ts`, `api/lib/get-client-ip.ts`, `api/lib/ssrf-guard.ts` | `src/hooks/usePushNotifications.ts` |
+| `profile.savePushSubscription` | mutation | `authedProcedure` | yes | `push_subscriptions` | `push_subscriptions` | `api/lib/client-platform.ts`, `api/lib/get-client-ip.ts`, `api/lib/ssrf-guard.ts`, `api/local-auth-utils.ts` | `src/hooks/usePushNotifications.ts` |
 | `profile.submitOnboardingAnswer` | mutation | `authedProcedure` | yes | — | — | `api/services/adaptive-question-engine.ts`, `api/services/user-profile-service.ts` | `src/components/OnboardingCard.tsx`, `src/components/profile/ProfileScreen.tsx` |
 | `profile.updateContact` | mutation | `authedProcedure` | yes | `user_contacts` | `user_contacts` | `api/lib/ownership-guard.ts` | `src/components/settings/PeopleSettingsView.tsx` |
 | `profile.updateProfile` | mutation | `authedProcedure` | yes | — | `user_profiles` | `api/services/finance-semantic-layer/index.ts`, `api/services/user-profile-service.ts` | — |
@@ -551,9 +551,9 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `webauthn.checkHasPasskey` | query | `authedProcedure` | no | `user_credentials` | — | — | `src/components/auth/PasskeySettings.tsx`, `src/hooks/useBiometricOnboarding.ts`, `src/hooks/usePasskeyEnrolment.ts` |
 | `webauthn.deletePasskey` | mutation | `authedProcedure` | no | — | `user_credentials` | — | `src/components/auth/PasskeySettings.tsx` |
 | `webauthn.generateAuthenticationOptions` | mutation | `strictPublicProcedure` | yes | — | `auth_challenges` | `api/lib/env.ts`, `api/lib/get-client-ip.ts` | `src/pages/Login.tsx` |
-| `webauthn.generateRegistrationOptions` | mutation | `authedProcedure` | no | `local_users`, `user_credentials`, `users` | `auth_challenges` | `api/lib/env.ts`, `api/lib/get-client-ip.ts` | `src/hooks/usePasskeyEnrolment.ts` |
+| `webauthn.generateRegistrationOptions` | mutation | `authedProcedure` | yes | `local_users`, `user_credentials`, `users` | `auth_challenges` | `api/lib/env.ts`, `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | `src/hooks/usePasskeyEnrolment.ts` |
 | `webauthn.verifyAuthentication` | mutation | `strictPublicProcedure` | yes | `auth_challenges`, `user_credentials` | `auth_challenges`, `user_credentials` | `api/lib/env.ts`, `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | `src/pages/Login.tsx` |
-| `webauthn.verifyRegistration` | mutation | `authedProcedure` | yes | `auth_challenges` | `auth_challenges`, `user_credentials` | `api/lib/env.ts`, `api/lib/get-client-ip.ts` | `src/hooks/usePasskeyEnrolment.ts` |
+| `webauthn.verifyRegistration` | mutation | `authedProcedure` | yes | `auth_challenges` | `auth_challenges`, `in_app_notifications`, `user_credentials` | `api/lib/env.ts`, `api/lib/get-client-ip.ts`, `api/notification-engine.ts` | `src/hooks/usePasskeyEnrolment.ts` |
 
 ### `whatsapp` — `api/whatsapp-router.ts`
 

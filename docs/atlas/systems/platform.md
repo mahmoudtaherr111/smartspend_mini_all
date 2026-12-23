@@ -497,7 +497,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `S3_ENDPOINT` | no | `api/services/storage/s3-driver.ts` |
 | `SENTRY_DSN` | yes | `api/lib/error-reporting.ts`, `api/services/server-status.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE` | yes | `api/lib/error-reporting.ts` |
-| `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts` |
+| `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |

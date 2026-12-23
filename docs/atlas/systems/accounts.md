@@ -213,7 +213,9 @@ flowchart LR
   mod_auth --> sys_bank_messages
   mod_auth --> sys_platform
   mod_auth ==> tbl_local_users
+  mod_auth ==> tbl_push_subscriptions
   mod_auth ==> tbl_sessions
+  mod_auth ==> tbl_user_credentials
   mod_auth ==> tbl_users
   mod_auth ==> tbl_whatsapp_otp_codes
   mod_security --> ext_turnstile
@@ -263,10 +265,12 @@ flowchart LR
   router_session ==> tbl_user_analytics
   router_webauthn --> mod_auth
   router_webauthn --> mod_security
+  router_webauthn --> sys_notifications
   router_webauthn --> sys_platform
   router_webauthn -.-> tbl_local_users
   router_webauthn -.-> tbl_users
   router_webauthn ==> tbl_auth_challenges
+  router_webauthn ==> tbl_in_app_notifications
   router_webauthn ==> tbl_user_credentials
   screens_admin --> router_auth
   screens_admin --> router_localAuth
@@ -330,7 +334,7 @@ flowchart LR
 | `webauthn.generateAuthenticationOptions` | mutation | `strictPublicProcedure` | — | `auth_challenges` | `Login` |
 | `webauthn.generateRegistrationOptions` | mutation | `authedProcedure` | `local_users`, `user_credentials`, `users` | `auth_challenges` | `App shell`, `More`, `Settings` |
 | `webauthn.verifyAuthentication` | mutation | `strictPublicProcedure` | `auth_challenges`, `user_credentials` | `auth_challenges`, `user_credentials` | `Login` |
-| `webauthn.verifyRegistration` | mutation | `authedProcedure` | `auth_challenges` | `auth_challenges`, `user_credentials` | `App shell`, `More`, `Settings` |
+| `webauthn.verifyRegistration` | mutation | `authedProcedure` | `auth_challenges` | `auth_challenges`, `in_app_notifications`, `user_credentials` | `App shell`, `More`, `Settings` |
 
 ## HTTP routes, WebSockets and scheduled jobs
 
@@ -388,7 +392,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `accounts` | — |
 | `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
 | `financial_goals` | C | `accounts` | `security` |
-| `in_app_notifications` | D | `accounts`, `localAuth.resetPassword`, `localAuth.verifyOtp` | — |
+| `in_app_notifications` | D | `accounts`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `webauthn.verifyRegistration` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
 | `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
@@ -398,7 +402,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `pending_clarifications` | D | `accounts` | — |
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |
-| `push_subscriptions` | A | `accounts` | `localAuth.resetPassword`, `localAuth.verifyOtp` |
+| `push_subscriptions` | A | `accounts`, `auth` | `localAuth.resetPassword`, `localAuth.verifyOtp` |
 | `recording_requests` | D | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
@@ -411,7 +415,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_businesses` | A | `accounts` | `accounts`, `security` |
 | `user_contacts` | A | `accounts` | `security` |
 | `user_correction_rules` | F | `accounts` | — |
-| `user_credentials` | A | `accounts`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
+| `user_credentials` | A | `accounts`, `auth`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
 | `user_dictionaries` | F | `accounts` | — |
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
 | `user_wallets` | A | `accounts` | `security` |

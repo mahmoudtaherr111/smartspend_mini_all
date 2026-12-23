@@ -11,7 +11,17 @@ type SessionRequest = HonoRequest | Request;
 export type SessionMetadata = {
   ipAddress?: string;
   userAgent?: string;
+  installationId?: string;
 };
+
+const INSTALLATION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** Reads the app's stable installation id header, when present and well-formed. */
+export function readInstallationId(req: SessionRequest | undefined): string | undefined {
+  if (!req) return undefined;
+  const raw = getIncomingHeader(req, "x-installation-id")?.trim();
+  return raw && INSTALLATION_ID_PATTERN.test(raw) ? raw : undefined;
+}
 
 export function getSessionMetadata(
   req: SessionRequest,
@@ -20,6 +30,7 @@ export function getSessionMetadata(
   return {
     ipAddress: resolvedIp || getClientIp(req),
     userAgent: getIncomingHeader(req, "user-agent")?.slice(0, 2_000),
+    installationId: readInstallationId(req),
   };
 }
 
@@ -155,6 +166,7 @@ export async function createSession(
     userType,
     token: null,
     tokenHash,
+    installationId: metadata.installationId || null,
     expiresAt,
     ipAddress: metadata.ipAddress || null,
     userAgent: metadata.userAgent || null,

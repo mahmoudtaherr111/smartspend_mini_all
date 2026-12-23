@@ -10,6 +10,9 @@ import 'server_events.dart';
 /// Reads the session token to send, or null when nobody is signed in.
 typedef SessionTokenReader = FutureOr<String?> Function();
 
+/// Reads this phone's stable installation id, sent as `x-installation-id` so session revocation ends pushes and capture on the same phone.
+typedef InstallationIdReader = FutureOr<String?> Function();
+
 /// Reads the interface language: `ar` or `en`.
 typedef LanguageReader = String Function();
 
@@ -29,6 +32,7 @@ final class TrpcClient {
     required this._baseUri,
     http.Client? httpClient,
     this._readSessionToken,
+    this._readInstallationId,
     this._readLanguage,
     this._userAgent,
     this._onSessionRejected,
@@ -38,6 +42,7 @@ final class TrpcClient {
   final Uri _baseUri;
   final http.Client _http;
   final SessionTokenReader? _readSessionToken;
+  final InstallationIdReader? _readInstallationId;
   final LanguageReader? _readLanguage;
   final String? _userAgent;
 
@@ -98,6 +103,10 @@ final class TrpcClient {
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
+    }
+    final installationId = await _readInstallationId?.call();
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
     }
     if (input != null) request.body = jsonEncode(input);
 
@@ -181,6 +190,10 @@ final class TrpcClient {
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
+    }
+    final installationId = await _readInstallationId?.call();
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
     }
 
     final http.Response response;

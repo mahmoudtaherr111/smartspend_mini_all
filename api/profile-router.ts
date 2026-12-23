@@ -45,7 +45,7 @@ import {
 } from "./services/adaptive-question-engine";
 import { buildBehaviorSnapshot } from "./services/lifestyle-inference-engine";
 import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
-import { cleanPhoneNumber, comparePassword, validatePhone } from "./local-auth-utils";
+import { cleanPhoneNumber, comparePassword, readInstallationId, validatePhone } from "./local-auth-utils";
 import { executeSlidingWindowRateLimit } from "./lib/redis-client";
 import { purgeUserData } from "./services/user-purge-service";
 import { isAccountDeletionConfirmed } from "../contracts/account-deletion";
@@ -657,6 +657,7 @@ export const profileRouter = router({
         auth: z.string().max(512).optional(),
         fcmToken: z.string().max(512).optional(),
         deviceType: z.string().max(32).optional().default("web"),
+        installationId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -664,6 +665,7 @@ export const profileRouter = router({
       const endpoint = input.endpoint?.trim() || undefined;
       const p256dh = input.p256dh?.trim() || undefined;
       const auth = input.auth?.trim() || undefined;
+      const installationId = input.installationId ?? readInstallationId(ctx.req) ?? null;
       if (!fcmToken && !endpoint) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -736,11 +738,12 @@ export const profileRouter = router({
             fcmToken: fcmToken || null,
             deviceType: input.deviceType || "web",
             tokenHash,
+            installationId,
             appVersion: appVersion ?? null,
             lastSeenAt: now,
           })
           // Two registrations of one device racing: the second only says the device is still there.
-          .onDuplicateKeyUpdate({ set: { lastSeenAt: now } });
+          .onDuplicateKeyUpdate({ set: { lastSeenAt: now, ...(installationId ? { installationId } : {}) } });
       } else {
         // Every registration says the device is alive (Firebase's staleness signal); it also moves a phone's token
         // to whoever signed in on it now.
@@ -752,6 +755,7 @@ export const profileRouter = router({
             p256dh: p256dh ?? target.p256dh,
             auth: auth ?? target.auth,
             deviceType: input.deviceType || target.deviceType,
+            installationId: installationId ?? target.installationId,
             appVersion: appVersion ?? target.appVersion,
             lastSeenAt: now,
           })
