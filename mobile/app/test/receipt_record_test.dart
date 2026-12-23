@@ -413,4 +413,57 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'cancelling a slow receipt scan keeps the record screen mounted',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => {'amount': 100.0, 'description': 'فاتورة', 'category': 'عام'},
+      );
+      final held = fakeApi.hold('image.parseReceipt');
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pump();
+
+      // After 10 seconds the cancel button appears.
+      await tester.pump(const Duration(seconds: 11));
+      expect(find.text('إلغاء'), findsOneWidget);
+
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+
+      // The dialog closed once and the record screen stays mounted.
+      expect(find.byType(RecordComposer), findsOneWidget);
+      expect(find.byType(Scaffold), findsWidgets);
+
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecordComposer), findsOneWidget);
+    },
+  );
 }

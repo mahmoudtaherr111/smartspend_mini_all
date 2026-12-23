@@ -116,19 +116,13 @@ Future<SubmitOutcome?> startReceiptIntake({
     parsedReceipt = await showDialog<ReceiptData>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
+      builder: (_) {
         return _ReceiptScanningDialog(
           future: completer.future,
-          onDismissedByBack: () {
-            if (!completer.isCompleted) {
-              completer.complete(null);
-            }
-          },
           onCancel: () {
             if (!completer.isCompleted) {
               completer.complete(null);
             }
-            Navigator.of(dialogContext).pop();
           },
         );
       },
@@ -215,12 +209,10 @@ class _ReceiptScanningDialog extends StatefulWidget {
   const _ReceiptScanningDialog({
     required this.future,
     required this.onCancel,
-    required this.onDismissedByBack,
   });
 
   final Future<ReceiptData?> future;
   final VoidCallback onCancel;
-  final VoidCallback onDismissedByBack;
 
   @override
   State<_ReceiptScanningDialog> createState() => _ReceiptScanningDialogState();
@@ -229,8 +221,15 @@ class _ReceiptScanningDialog extends StatefulWidget {
 class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
   bool _showProgress = false;
   bool _showCancel = false;
+  bool _closed = false;
   Timer? _timer1s;
   Timer? _timer10s;
+
+  void _close([ReceiptData? result]) {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.of(context).pop(result);
+  }
 
   @override
   void initState() {
@@ -242,33 +241,30 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
       if (mounted) setState(() => _showCancel = true);
     });
     widget.future
-        .then((result) {
-          if (mounted) Navigator.of(context).pop(result);
-        })
+        .then((result) => _close(result))
         .catchError((Object error) {
-          if (mounted) {
-            Navigator.of(context).pop(null);
-            final isProErr =
-                error is ApiException &&
-                (error.code == 'FORBIDDEN' || error.message.contains('pro'));
-            if (isProErr) {
-              unawaited(
-                showUpgradePromptSheet(
-                  context: context,
-                  reason: UpgradeLimitReason.receipts,
-                ),
-              );
-            } else {
-              final serverMessage = error is ApiException
-                  ? error.message.trim()
-                  : '';
-              showSmartSpendNotice(
-                context,
-                serverMessage.isNotEmpty
-                    ? serverMessage
-                    : AppLocalizations.of(context).monThePhotoIsnTClear2,
-              );
-            }
+          if (_closed || !mounted) return;
+          _close(null);
+          final isProErr =
+              error is ApiException &&
+              (error.code == 'FORBIDDEN' || error.message.contains('pro'));
+          if (isProErr) {
+            unawaited(
+              showUpgradePromptSheet(
+                context: context,
+                reason: UpgradeLimitReason.receipts,
+              ),
+            );
+          } else {
+            final serverMessage = error is ApiException
+                ? error.message.trim()
+                : '';
+            showSmartSpendNotice(
+              context,
+              serverMessage.isNotEmpty
+                  ? serverMessage
+                  : AppLocalizations.of(context).monThePhotoIsnTClear2,
+            );
           }
         });
   }
@@ -287,7 +283,9 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
     return PopScope(
       canPop: _showCancel,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) widget.onDismissedByBack();
+        if (!didPop) return;
+        _closed = true;
+        widget.onCancel();
       },
       child: Center(
         child: Container(
@@ -327,7 +325,10 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
                 SmartSpendButton(
                   label: AppLocalizations.of(context).monCancel,
                   variant: ButtonVariant.quiet,
-                  onPressed: widget.onCancel,
+                  onPressed: () {
+                    _close(null);
+                    widget.onCancel();
+                  },
                 ),
               ],
             ],
