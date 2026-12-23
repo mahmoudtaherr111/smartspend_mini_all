@@ -69,8 +69,11 @@ void main() {
       expect(listInput['category'], 'أكل وشرب');
       expect(listInput['type'], 'expense');
       expect(listInput['startDate'], '$selectedMonth-01');
-      expect(listInput['endDate'] as String, startsWith(selectedMonth));
-      expect(listInput['endDate'] as String, endsWith('T23:59:59.999'));
+      // A day without a time is that whole day in Cairo on the server.
+      expect(
+        listInput['endDate'],
+        matches(RegExp('^$selectedMonth-(28|29|30|31)\$')),
+      );
 
       expect(find.text('${ltrIsolate('1,680')} ج.م'), findsOneWidget);
       expect(find.text(inlineName('Talabat')), findsOneWidget);
@@ -295,6 +298,91 @@ void main() {
       }
       tester.platformDispatcher.clearPlatformBrightnessTestValue();
       semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'the total of a category leaves a deleted entry out once, with the '
+    'fee that goes with it',
+    (tester) async {
+      final deleted = <int>{};
+      final today = DateTime.now().toUtc().toIso8601String();
+      Map<String, Object?> row(int id, int amount, {int? feeOf}) => {
+        'id': id,
+        'amount': '$amount',
+        'type': 'expense',
+        'category': 'أكل وشرب',
+        'description': 'رقم $id',
+        'date': today,
+        if (feeOf != null)
+          'parsedMetadata': {
+            'capture': {'parentExpenseId': feeOf},
+          },
+      };
+      final rows = [row(9, 180), row(8, 5, feeOf: 9), row(7, 15)];
+      List<Map<String, Object?>> there() => [
+        for (final row in rows)
+          if (!deleted.contains(row['id'])) row,
+      ];
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer(
+          'expense.list',
+          (_) => {
+            'items': there(),
+            'nextCursor': null,
+            'total': there().length,
+          },
+        )
+        ..answer(
+          'expense.getMonthlyStats',
+          (_) => {
+            'totalExpense': 200,
+            'categoryBreakdown': [
+              {
+                'name': 'أكل وشرب',
+                'value': [
+                  for (final row in there())
+                    int.parse(row['amount']! as String),
+                ].fold(0, (sum, amount) => sum + amount),
+                'count': there().length,
+              },
+            ],
+          },
+        )
+        ..answer('expense.delete', (_) {
+          deleted.addAll([9, 8]);
+          return {'success': true};
+        });
+      await _openStats(tester, api);
+      await tester.ensureVisible(find.text('أكل وشرب'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أكل وشرب'));
+      await tester.pumpAndSettle();
+      HeroFigure hero() => tester.widget(find.byType(HeroFigure).last);
+      expect(hero().amount, 200);
+
+      await tester.drag(find.text('رقم 9'), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('رقم 8'), findsNothing);
+      expect((hero().amount, hero().kind), (15, AmountKind.neutral));
+
+      // The server deletes it; first its figures are on their way, then its list is.
+      final figures = api.hold('expense.getMonthlyStats');
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(deleted, {9, 8});
+      expect((hero().amount, hero().kind), (15, AmountKind.neutral));
+      final list = api.hold('expense.list');
+      figures.complete();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect((hero().amount, hero().kind), (15, AmountKind.neutral));
+      list.complete();
+      await tester.pumpAndSettle();
+      expect((hero().amount, hero().kind), (15, AmountKind.neutral));
+      expect(find.text('رقم 7'), findsOneWidget);
     },
   );
 

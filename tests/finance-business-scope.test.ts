@@ -72,11 +72,13 @@ describe("the finance layer's ledger scope", () => {
     ]);
     expect(stats.categoryBreakdown.map(row => [row.name, row.value])).toEqual([["أكل وشرب", 205]]);
     const diningFilter = { kind: "purpose", id: "dining" } as const;
-    const page = await ledger.list({ spendingCategory: diningFilter, limit: 1 });
+    const page = await ledger.list({ spendingCategory: diningFilter, limit: 1, count: true });
     expect(page.total).toBe(2);
     expect(page.items.map(row => Number(row.amount))).toEqual([-20]);
-    const nextPage = await ledger.list({ spendingCategory: diningFilter, cursor: page.items[0].id });
+    expect(page.nextCursor).toBe(page.items[0].id);
+    const nextPage = await ledger.list({ spendingCategory: diningFilter, cursor: page.nextCursor!, count: true });
     expect(nextPage.total).toBe(2);
+    expect(nextPage.nextCursor).toBeNull();
     expect(nextPage.items.map(row => Number(row.amount))).toEqual([120]);
     expect((await ledger.list({ spendingCategory: { kind: "legacy", name: "أكل وشرب" } })).items.map(row => Number(row.amount))).toEqual([35]);
     expect((await ledger.list({ spendingCategory: diningFilter, businessId: 501 })).items.map(row => Number(row.amount))).toEqual([90]);

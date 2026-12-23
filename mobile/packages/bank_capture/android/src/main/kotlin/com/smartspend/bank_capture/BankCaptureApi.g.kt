@@ -234,6 +234,11 @@ data class CaptureStatus (
   val access: CaptureAccess,
   /** The native side holds a device token for the signed-in account (decision 0028). */
   val connected: Boolean,
+  /**
+   * The account that token belongs to, as `CaptureSetup.ownerKey` named it; null while not connected. The app
+   * compares it with who signs in.
+   */
+  val ownerKey: String? = null,
   /** The phone may show the app's notifications (Android 13 asks for it). */
   val notificationsAllowed: Boolean,
   /** Signals captured and not yet sent. */
@@ -265,17 +270,18 @@ data class CaptureStatus (
       val method = pigeonVar_list[0] as CaptureMethod
       val access = pigeonVar_list[1] as CaptureAccess
       val connected = pigeonVar_list[2] as Boolean
-      val notificationsAllowed = pigeonVar_list[3] as Boolean
-      val waiting = pigeonVar_list[4] as Long
-      val lastCaptureAt = pigeonVar_list[5] as Long?
-      val lastUploadAt = pigeonVar_list[6] as Long?
-      val lastError = pigeonVar_list[7] as String?
-      val smsSupported = pigeonVar_list[8] as Boolean?
-      val smsAccess = pigeonVar_list[9] as CaptureAccess?
-      val shortcutRuns = pigeonVar_list[10] as Map<String, Long>?
-      val shortcutVersions = pigeonVar_list[11] as Map<String, Long>?
-      val iosMajorVersion = pigeonVar_list[12] as Long?
-      return CaptureStatus(method, access, connected, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess, shortcutRuns, shortcutVersions, iosMajorVersion)
+      val ownerKey = pigeonVar_list[3] as String?
+      val notificationsAllowed = pigeonVar_list[4] as Boolean
+      val waiting = pigeonVar_list[5] as Long
+      val lastCaptureAt = pigeonVar_list[6] as Long?
+      val lastUploadAt = pigeonVar_list[7] as Long?
+      val lastError = pigeonVar_list[8] as String?
+      val smsSupported = pigeonVar_list[9] as Boolean?
+      val smsAccess = pigeonVar_list[10] as CaptureAccess?
+      val shortcutRuns = pigeonVar_list[11] as Map<String, Long>?
+      val shortcutVersions = pigeonVar_list[12] as Map<String, Long>?
+      val iosMajorVersion = pigeonVar_list[13] as Long?
+      return CaptureStatus(method, access, connected, ownerKey, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess, shortcutRuns, shortcutVersions, iosMajorVersion)
     }
   }
   fun toList(): List<Any?> {
@@ -283,6 +289,7 @@ data class CaptureStatus (
       method,
       access,
       connected,
+      ownerKey,
       notificationsAllowed,
       waiting,
       lastCaptureAt,
@@ -303,7 +310,7 @@ data class CaptureStatus (
       return true
     }
     val other = other as CaptureStatus
-    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutRuns, other.shortcutRuns) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutVersions, other.shortcutVersions) && BankCaptureApiPigeonUtils.deepEquals(this.iosMajorVersion, other.iosMajorVersion)
+    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.ownerKey, other.ownerKey) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutRuns, other.shortcutRuns) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutVersions, other.shortcutVersions) && BankCaptureApiPigeonUtils.deepEquals(this.iosMajorVersion, other.iosMajorVersion)
   }
 
   override fun hashCode(): Int {
@@ -311,6 +318,7 @@ data class CaptureStatus (
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.method)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.access)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.connected)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.ownerKey)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.notificationsAllowed)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.waiting)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.lastCaptureAt)
@@ -324,7 +332,7 @@ data class CaptureStatus (
     return result
   }
   override fun toString(): String {
-    return "CaptureStatus(method=$method, access=$access, connected=$connected, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess, shortcutRuns=$shortcutRuns, shortcutVersions=$shortcutVersions, iosMajorVersion=$iosMajorVersion)"
+    return "CaptureStatus(method=$method, access=$access, connected=$connected, ownerKey=$ownerKey, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess, shortcutRuns=$shortcutRuns, shortcutVersions=$shortcutVersions, iosMajorVersion=$iosMajorVersion)"
   }
 }
 

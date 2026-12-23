@@ -79,7 +79,7 @@ export const SITE_GUIDE_ENGLISH: Record<string, { title: string; steps: string[]
     title: "The calendar and what's available until payday",
     steps: [
       "Open the “Calendar” tab.",
-      "You'll find what's available until payday and the coming dates; tap a date and “Confirm payment” if you've paid it.",
+      "You'll find what's available until payday and the coming dates; tap “Paid it” beside a date you've paid.",
       "To keep it accurate, update your balances in “Wallets and cards” and set your day in “Money preferences”.",
     ],
   },

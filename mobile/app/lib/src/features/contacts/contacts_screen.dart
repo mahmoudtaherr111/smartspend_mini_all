@@ -77,6 +77,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         name: item.name,
         contactId: item.contactId,
         relation: item.relation,
+        fromCommitments: item.fromCommitments,
       ),
     );
   }

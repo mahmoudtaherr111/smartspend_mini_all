@@ -100,7 +100,7 @@ void main() {
         ..setup = CaptureSetup(
           baseUrl: 'https://api.example.test',
           deviceToken: 'cap_device-token',
-          ownerKey: 'local:1',
+          ownerKey: 'local:42',
           language: 'ar',
         );
       await app.pump(tester);

@@ -36,6 +36,8 @@ export interface Draft<Payload = unknown> {
   settledAt?: number;
   /** Written ids once executed, for "undo the last thing". */
   resultIds?: number[];
+  /** How many times its write was started: each start asks for its own permission (`beforeWrite`). */
+  attempts?: number;
   message?: string;
   /** The draft itself changes something that exists (a budget's limit, a goal): "آه غيّرها" agrees with it. */
   edits?: boolean;
@@ -463,6 +465,13 @@ export class DraftBook {
     return entry;
   }
 
+  /** Takes in a record made outside a draft (an entry an undo brought back) as one this conversation carried out. */
+  adopt(record: Pick<Draft, "kind" | "title" | "lines" | "total" | "payload" | "resultIds">): void {
+    const at = this.now();
+    this.drafts.push({ ...record, id: `dr_${randomBytes(6).toString("base64url")}`, createdAt: at, expiresAt: at, status: "executed", settledAt: at });
+    if (this.drafts.length > 30) this.drafts.shift();
+  }
+
   /**
    * The assistant said something after the draft was made. A turn that ends with the tool call that made it (Live
    * closes the turn as the call goes out) has not had the chance to read it out yet.
@@ -480,6 +489,11 @@ export class DraftBook {
     return [...this.drafts]
       .reverse()
       .find((draft) => draft.status === "pending");
+  }
+
+  /** Drafts whose write started and has no answer yet: neither done nor not done until the records are asked. */
+  unanswered(): Draft[] {
+    return this.drafts.filter((draft) => draft.status === "executing");
   }
 
   latestExecuted(kind: Draft["kind"]): Draft | undefined {

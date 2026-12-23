@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../ledger/ledger_providers.dart';
 import '../lock/app_lock.dart';
 import 'commitment_api.dart';
 import 'commitment_models.dart';
@@ -120,16 +119,31 @@ class _DueChecksSheetState extends ConsumerState<DueChecksSheet> {
   String _keyOf(DueDate due) =>
       due.key ?? 'due:${due.cashflowId}:${due.dueDay}';
 
+  /// «دفعته» opens the pay sheet, so what is recorded is what the person saw there: the payment already recorded, or
+  /// the amount, the day and the account of a new one. A bill whose amount is not known goes there too when it was paid
+  /// off the records.
+  Future<void> _pay(DueDate due, {required bool record}) async {
+    final paid = await PaySheet.show(context, due, record: record);
+    if (paid == true && mounted) _done(due);
+  }
+
+  void _done(DueDate due) {
+    setState(() => _open.remove(due));
+    if (_open.isEmpty) Navigator.of(context).pop();
+  }
+
   Future<void> _answer(DueDate due, String answer) async {
+    if (answer == 'paid') return _pay(due, record: true);
+    if (answer == 'paid_off_records' && (due.estimated || due.amount == null)) {
+      return _pay(due, record: false);
+    }
     final key = _keyOf(due);
     setState(() => _busy.add(key));
     try {
       await ref.read(commitmentApiProvider).answer(key, answer);
       if (!mounted) return;
-      setState(() => _open.remove(due));
-      if (answer != 'not_yet') refreshLedger(ref);
       refreshCommitments(ref);
-      if (_open.isEmpty) Navigator.of(context).pop();
+      _done(due);
     } on Object {
       if (mounted) {
         setState(() => _busy.remove(key));
@@ -259,7 +273,12 @@ class _DueCheck extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (amount != null)
+                if (amount != null && due.estimated)
+                  Text(
+                    '${l10n.cmAbout} ${moneyText(context, amount)}',
+                    style: textTheme.titleSmall,
+                  )
+                else if (amount != null)
                   AmountText(amount, style: textTheme.titleSmall),
               ],
             ),

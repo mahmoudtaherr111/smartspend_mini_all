@@ -5,7 +5,9 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const handleWebhookEvents = vi.hoisted(() => vi.fn(async () => undefined));
+const handleWebhookEvents = vi.hoisted(() => vi.fn(async () => ({ missed: 0 })));
+const acceptWhatsAppMessages = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../api/services/agent/channels/whatsapp", () => ({ acceptWhatsAppMessages, sweepWhatsAppInbound: vi.fn() }));
 vi.mock("../../api/lib/whatsapp/outbox", () => ({ handleWebhookEvents, processOutbox: vi.fn() }));
 
 import { app } from "../../api/boot";
@@ -58,6 +60,14 @@ describe("the WhatsApp webhook", () => {
     expect(handleWebhookEvents).toHaveBeenCalledWith([
       { kind: "status", messageId: "wamid.A", status: "read", at: new Date(1761730000 * 1000) },
     ]);
+  });
+
+  it("asks Meta for a message again when it could not be kept", async () => {
+    acceptWhatsAppMessages.mockRejectedValueOnce(new Error("whatsapp_message_not_kept"));
+    expect((await post(body, signature(body))).status).toBe(500);
+    handleWebhookEvents.mockResolvedValueOnce({ missed: 1 });
+    expect((await post(body, signature(body))).status).toBe(500);
+    expect((await post(body, signature(body))).status).toBe(200);
   });
 
   it("refuses an unsigned body, a wrong signature and a body changed after signing", async () => {

@@ -10,6 +10,7 @@ import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
 import '../ledger/category_names.dart';
 import '../ledger/ledger_models.dart';
+import '../ledger/offline/removals.dart';
 import 'calendar_providers.dart';
 
 class DayTransactionsSheet extends ConsumerStatefulWidget {
@@ -60,6 +61,7 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final monthKey = widget.dateStr.length >= 7
         ? widget.dateStr.substring(0, 7)
         : '';
@@ -148,7 +150,10 @@ class _DayTransactionsSheetState extends ConsumerState<DayTransactionsSheet> {
                   );
                 }
 
-                final items = snapshot.data ?? const [];
+                final items = [
+                  for (final item in snapshot.data ?? const <LedgerEntry>[])
+                    if (!item.goneWith(hiddenIds)) item,
+                ];
                 if (items.isEmpty) {
                   return Center(
                     child: Padding(

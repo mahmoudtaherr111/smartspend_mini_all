@@ -134,7 +134,15 @@ class GoalsScreen extends ConsumerWidget {
           final pausedGoals = goals.where((g) => g.isPaused).toList();
 
           return RefreshIndicator(
-            onRefresh: () => ref.read(goalsProvider.notifier).refresh(),
+            onRefresh: () async {
+              final fresh = await ref.read(goalsProvider.notifier).refresh();
+              if (!fresh && context.mounted) {
+                showSmartSpendNotice(
+                  context,
+                  AppLocalizations.of(context).refreshFailedNotice,
+                );
+              }
+            },
             child: ListView(
               padding: const EdgeInsets.all(SmartSpendSpacing.screen),
               children: [

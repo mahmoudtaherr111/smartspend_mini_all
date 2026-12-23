@@ -175,6 +175,7 @@ final class ChatProcedures {
   ApiQuery get getQuickActions => const ApiQuery('chat.getQuickActions', builder: 'authedProcedure');
   ApiQuery get listMemories => const ApiQuery('chat.listMemories', builder: 'authedProcedure');
   ApiMutation get sendMessage => const ApiMutation('chat.sendMessage', builder: 'aiProcedure', hasInput: true);
+  ApiQuery get turnStatus => const ApiQuery('chat.turnStatus', builder: 'authedProcedure', hasInput: true);
   ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiProcedure', hasInput: true);
 }
 
@@ -189,16 +190,16 @@ final class ClientReportProcedures {
 final class CoachProcedures {
   const CoachProcedures._();
 
-  ApiMutation get addCashflow => const ApiMutation('coach.addCashflow', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get addCashflow => const ApiMutation('coach.addCashflow', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get cancelReminder => const ApiMutation('coach.cancelReminder', builder: 'authedProcedure', hasInput: true);
   ApiMutation get endPlan => const ApiMutation('coach.endPlan', builder: 'authedProcedure', hasInput: true);
   ApiQuery get overview => const ApiQuery('coach.overview', builder: 'authedProcedure');
-  ApiQuery get paymentSuggestions => const ApiQuery('coach.paymentSuggestions', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get paymentSuggestions => const ApiQuery('coach.paymentSuggestions', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get setReminder => const ApiMutation('coach.setReminder', builder: 'authedProcedure', hasInput: true);
   ApiMutation get setStepStatus => const ApiMutation('coach.setStepStatus', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get settle => const ApiMutation('coach.settle', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get unsettle => const ApiMutation('coach.unsettle', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get updateCashflow => const ApiMutation('coach.updateCashflow', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get settle => const ApiMutation('coach.settle', builder: 'commitmentsProcedure', hasInput: true);
+  ApiMutation get unsettle => const ApiMutation('coach.unsettle', builder: 'commitmentsProcedure', hasInput: true);
+  ApiMutation get updateCashflow => const ApiMutation('coach.updateCashflow', builder: 'commitmentsProcedure', hasInput: true);
 }
 
 /// The `commitments` router, `api/commitments-router.ts`.
@@ -215,10 +216,12 @@ final class CommitmentsProcedures {
   ApiQuery get month => const ApiQuery('commitments.month', builder: 'commitmentsProcedure', hasInput: true);
   ApiQuery get overview => const ApiQuery('commitments.overview', builder: 'commitmentsProcedure');
   ApiMutation get pay => const ApiMutation('commitments.pay', builder: 'commitmentsProcedure', hasInput: true);
+  ApiQuery get paymentsFor => const ApiQuery('commitments.paymentsFor', builder: 'commitmentsProcedure', hasInput: true);
   ApiQuery get questions => const ApiQuery('commitments.questions', builder: 'commitmentsProcedure');
   ApiMutation get replaceItems => const ApiMutation('commitments.replaceItems', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get setOverride => const ApiMutation('commitments.setOverride', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get setStatus => const ApiMutation('commitments.setStatus', builder: 'commitmentsProcedure', hasInput: true);
+  ApiMutation get settlePast => const ApiMutation('commitments.settlePast', builder: 'commitmentsProcedure', hasInput: true);
   ApiQuery get subscriptions => const ApiQuery('commitments.subscriptions', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get unlink => const ApiMutation('commitments.unlink', builder: 'commitmentsProcedure', hasInput: true);
   ApiMutation get update => const ApiMutation('commitments.update', builder: 'commitmentsProcedure', hasInput: true);
@@ -269,6 +272,7 @@ final class GoalsProcedures {
   ApiMutation get delete => const ApiMutation('goals.delete', builder: 'authedProcedure', hasInput: true);
   ApiQuery get list => const ApiQuery('goals.list', builder: 'authedProcedure');
   ApiMutation get setStatus => const ApiMutation('goals.setStatus', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get update => const ApiMutation('goals.update', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `image` router, `api/image-router.ts`.

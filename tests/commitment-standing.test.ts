@@ -1,0 +1,406 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { db } from "../api/queries/connection";
+import {
+  cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentScheduleItems, expenseDailyRollups,
+  expenses, localUsers, scheduledCashflows, userContacts, userWallets,
+} from "../db/schema";
+import { commitmentsRouter } from "../api/commitments-router";
+import { coachRouter } from "../api/coach-router";
+import { expenseRouter } from "../api/expense-router";
+import { profileRouter } from "../api/profile-router";
+import { addDays } from "../api/services/coach/schedule";
+import { businessDateKey } from "../api/lib/app-time";
+
+// Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
+const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
+
+const user = { userId: 88_971, userType: "local" };
+const context = { user: { id: user.userId, type: "local", role: "user", plan: "free", name: "Standing Test", email: null } } as never;
+const commitments = commitmentsRouter.createCaller(context);
+const coach = coachRouter.createCaller(context);
+const ledger = expenseRouter.createCaller(context);
+const profile = profileRouter.createCaller(context);
+const today = businessDateKey();
+const ago = (days: number) => addDays(today, -days);
+
+async function clean() {
+  if (process.env.RUN_DB_INTEGRATION !== "1") return;
+  for (const table of [cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentScheduleItems,
+    scheduledCashflows, expenses, userContacts, expenseDailyRollups, userWallets] as const) {
+    await db.delete(table).where(and(eq(table.userId, user.userId), eq(table.userType, user.userType)));
+  }
+  await db.delete(localUsers).where(eq(localUsers.id, user.userId));
+}
+beforeEach(async () => {
+  await clean();
+  if (process.env.RUN_DB_INTEGRATION !== "1") return;
+  await db.insert(localUsers).values({ id: user.userId, phone: "syn-standing", name: "Synthetic", password: "synthetic" });
+});
+afterAll(clean);
+
+const rows = () => db.select().from(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType))).orderBy(expenses.id);
+const loan = (amount: number, direction: "incoming" | "outgoing", over: Record<string, unknown> = {}) => ledger.create({
+  type: "transfer", category: "تحويل", subCategory: "دين/سلفة", amount, direction, description: "سلفة", rawText: "سلفة", source: "manual", ...over,
+} as never);
+const spend = (description: string, amount: number, day: string, category = "سكن", subCategory = "إيجار") => ledger.create({
+  description, rawText: description, amount, category, subCategory, type: "expense", source: "manual", date: `${day}T10:00:00Z`,
+} as never);
+const people = async () => {
+  const { balances, owedToYou, youOwe } = await ledger.getDebtBalances();
+  return { owedToYou, youOwe, rows: Object.fromEntries(balances.map((item) => [item.name, item.balance])) };
+};
+const progress = async (id: number) => (await commitments.detail({ id })).commitment.progress;
+
+describe("what a person owes is one figure, whichever screen recorded it", () => {
+  itWithDatabase("counts a debt entered as a commitment, and its repayments bring it down", async () => {
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 6000, repayment: "installments", amount: 1000, occurrenceCount: 6, startDay: today });
+    expect(await people()).toEqual({ owedToYou: 0, youOwe: 6000, rows: { "أحمد": -6000 } });
+    await commitments.pay({ cashflowId: id, dueDay: today });
+    await commitments.pay({ cashflowId: id, dueDay: (await commitments.detail({ id })).dates[1].dueDay });
+    expect(await people()).toEqual({ owedToYou: 0, youOwe: 4000, rows: { "أحمد": -4000 } });
+    // Nothing was written as income or spending for the money borrowed before.
+    expect(await rows()).toHaveLength(2);
+  });
+
+  itWithDatabase("counts money owed to the person the same way, and what was repaid off the records", async () => {
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "in", contactName: "منى", totalAmount: 3000, paidSoFar: 1000, repayment: "flexible" });
+    expect((await people()).rows).toEqual({ "منى": 2000 });
+    const [due] = (await commitments.detail({ id })).dates;
+    await commitments.pay({ cashflowId: id, dueDay: due.dueDay, amount: 500 });
+    expect((await people()).rows).toEqual({ "منى": 1500 });
+    expect((await progress(id)).remainingAmount).toBe(1500);
+  });
+
+  itWithDatabase("does not count a loan twice when its entry is already in the ledger, before or after", async () => {
+    await loan(1000, "incoming", { personName: "سامح" });
+    await loan(500, "incoming", { personName: "سامح" });
+    await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "سامح", totalAmount: 1500, repayment: "flexible" });
+    expect((await people()).rows).toEqual({ "سامح": -1500 });
+    // Another debt of the same amount is another debt.
+    const second = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "سامح", totalAmount: 1500, repayment: "once", startDay: today });
+    expect((await people()).rows).toEqual({ "سامح": -3000 });
+    await commitments.setStatus({ id: second.id, status: "ended" });
+
+    await commitments.create({ shape: "balance", kind: "debt", direction: "in", contactName: "هدى", totalAmount: 700, repayment: "flexible" });
+    const typed = await loan(700, "outgoing", { personName: "هدى" });
+    expect((await people()).rows).toMatchObject({ "هدى": 700 });
+    // The entry the debt began with is gone: the debt itself still stands.
+    await ledger.delete({ id: typed.id! });
+    expect((await people()).rows).toMatchObject({ "هدى": 700 });
+  });
+
+  itWithDatabase("closes what is left when the debt is stopped", async () => {
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 6000, repayment: "flexible" });
+    await commitments.pay({ cashflowId: id, dueDay: today, amount: 2000 });
+    await commitments.setStatus({ id, status: "ended" });
+    expect(await people()).toEqual({ owedToYou: 0, youOwe: 0, rows: {} });
+  });
+
+  itWithDatabase("keeps a settled person settled after they are deleted, and an open balance under their name", async () => {
+    const { id: karim } = await profile.addContact({ name: "كريم" });
+    const { id: nadia } = await profile.addContact({ name: "نادية" });
+    const { id: shop } = await profile.addContact({ name: "حسن" });
+    for (const amount of [100, 200, 300]) {
+      await loan(amount, "outgoing", { contactId: karim });
+      await loan(amount, "incoming", { contactId: karim });
+    }
+    await loan(400, "outgoing", { contactId: nadia });
+    const lunch = await spend("غدا", 90, today, "أكل وشرب", "مطاعم");
+    await ledger.update({ id: lunch.id!, contactId: shop } as never);
+    for (const id of [karim, nadia, shop]) await profile.deleteContact({ id });
+    expect(await people()).toEqual({ owedToYou: 400, youOwe: 0, rows: { "نادية": 400 } });
+    const { contacts } = await profile.listContacts({});
+    expect(contacts).toEqual([]);
+    // Nobody with no loans is kept.
+    const kept = await db.select({ name: userContacts.name }).from(userContacts).where(eq(userContacts.userId, user.userId));
+    expect(kept.map((item) => item.name).sort()).toEqual(["كريم", "نادية"].sort());
+    // Naming them again brings back the same person.
+    await loan(400, "incoming", { personName: "نادية" });
+    expect((await people()).rows).toEqual({});
+    expect((await profile.listContacts({})).contacts.map((item) => item.name)).toEqual(["نادية"]);
+  });
+
+  itWithDatabase("keeps «أبو علي», «أبو أحمد», «محمد» and «أم محمد» four people", async () => {
+    await loan(500, "outgoing", { personName: "أبو علي" });
+    await loan(500, "incoming", { personName: "أبو أحمد" });
+    await loan(100, "outgoing", { personName: "محمد" });
+    await loan(300, "incoming", { personName: "أم محمد" });
+    expect((await people()).rows).toEqual({ "أبو علي": 500, "أبو أحمد": -500, "محمد": 100, "أم محمد": -300 });
+    // The same person spelled without hamza, or added by hand first, is the same person.
+    await loan(200, "incoming", { personName: "ابو علي" });
+    expect((await people()).rows).toMatchObject({ "أبو علي": 300 });
+  });
+
+  itWithDatabase("keeps relatives known by whose they are apart, and two people of one name", async () => {
+    const lent: Array<[string, number]> = [["ابن عمي", 500], ["ابن خالي", -500], ["مرات أخويا", 300], ["مرات ابني", -300], ["محمد أخويا", 200], ["محمد صاحبي", -200]];
+    for (const [personName, amount] of lent) await loan(Math.abs(amount), amount > 0 ? "outgoing" : "incoming", { personName });
+    const named = { "ابن عمي": 500, "ابن خالي": -500, "مرات أخويا": 300, "مرات ابني": -300, "محمد": 200, "محمد صاحبك": -200 };
+    expect(await people()).toEqual({ owedToYou: 1000, youOwe: 1000, rows: named });
+    // Said again, by the sentence or as a reading gives it, each is the same person.
+    await loan(50, "outgoing", { personName: "محمد صاحبي" });
+    await loan(50, "outgoing", { personName: "محمد", personRelationship: "صاحب" });
+    await loan(50, "outgoing", { personName: "محمد" });
+    expect((await people()).rows).toEqual({ ...named, "محمد": 250, "محمد صاحبك": -100 });
+  });
+
+  itWithDatabase("reads a name with its preposition as the name", async () => {
+    await loan(500, "outgoing", { personName: "أحمد" });
+    await loan(100, "incoming", { personName: "لأحمد" });
+    await loan(40, "outgoing", { personName: "ليلى" });
+    expect((await people()).rows).toEqual({ "أحمد": 400, "ليلى": 40 });
+  });
+
+  itWithDatabase("brings back a deleted person added again by hand with another spelling", async () => {
+    const lent = await loan(500, "outgoing", { personName: "أحمد" });
+    const [{ contactId }] = (await rows()).filter((row) => row.id === lent.id);
+    await profile.deleteContact({ id: contactId! });
+    expect(await profile.addContact({ name: "احمد" })).toMatchObject({ id: contactId });
+    await loan(500, "incoming", { personName: "احمد" });
+    expect(await people()).toEqual({ owedToYou: 0, youOwe: 0, rows: {} });
+    await expect(profile.addContact({ name: "أحمد" })).rejects.toThrow("موجود بالفعل");
+  });
+
+  itWithDatabase("counts a typed repayment of any size toward the debt, and ends at nothing owed when it is stopped", async () => {
+    for (const [name, amount] of [["أحمد", 1200], ["سامح", 2500], ["كريم", 6000]] as const) {
+      const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: name, totalAmount: 6000, repayment: "installments", amount: 1000, occurrenceCount: 6, startDay: addDays(today, 20) });
+      const typed = await loan(amount, "outgoing", { personName: name });
+      expect(typed.commitmentLinks?.[0]).toMatchObject({ status: "linked", remainingAmount: 6000 - amount });
+      expect((await progress(id)).remainingAmount).toBe(6000 - amount);
+      expect((await people()).youOwe).toBe(6000 - amount);
+      await commitments.setStatus({ id, status: "ended" });
+      expect(await people()).toEqual({ owedToYou: 0, youOwe: 0, rows: {} });
+    }
+  });
+
+  itWithDatabase("takes an unlinked repayment as the stopped debt's, but never a loan from before it or one said to be apart", async () => {
+    await loan(300, "outgoing", { personName: "أحمد", date: `${ago(30)}T10:00:00Z` });
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 6000, repayment: "flexible" });
+    // More than the debt: the app asks, and nobody answered.
+    await loan(6500, "outgoing", { personName: "أحمد" });
+    await commitments.setStatus({ id, status: "ended" });
+    expect((await people()).rows).toEqual({ "أحمد": 800 });
+    expect((await progress(id)).remainingAmount).toBe(0);
+
+    const other = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "منى", totalAmount: 1000, repayment: "flexible" });
+    const apart = await loan(1500, "outgoing", { personName: "منى" });
+    await commitments.answer({ key: `link:${apart.id}`, answer: "none" });
+    await commitments.setStatus({ id: other.id, status: "ended" });
+    expect((await people()).rows).toMatchObject({ "منى": 1500 });
+  });
+
+  itWithDatabase("counts a loan already typed and partly repaid once when it is added as a debt", async () => {
+    await loan(6000, "incoming", { personName: "أحمد", date: `${ago(130)}T10:00:00Z` });
+    await loan(1000, "outgoing", { personName: "أحمد", date: `${ago(100)}T10:00:00Z` });
+    await loan(1000, "outgoing", { personName: "أحمد", date: `${ago(70)}T10:00:00Z` });
+    const made = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 6000, repayment: "installments", amount: 1000, occurrenceCount: 6, startDay: ago(125) });
+    expect((await people()).rows).toEqual({ "أحمد": -4000 });
+    expect(await progress(made.id)).toMatchObject({ paidCount: 2, remainingAmount: 4000 });
+    // Only what the records do not show is asked about, and what is said to be paid beside them comes off.
+    expect(made.past.map((due) => due.dueDay)).not.toContain(ago(125));
+    await commitments.settlePast({ id: made.id, paid: [{ cashflowId: made.id, dueDay: made.past[0].dueDay }] });
+    expect((await people()).rows).toEqual({ "أحمد": -3000 });
+    expect((await progress(made.id)).remainingAmount).toBe(3000);
+
+    // Two loans that add up to the debt, with what was repaid given too.
+    await loan(2000, "outgoing", { personName: "منى", date: `${ago(60)}T10:00:00Z` });
+    await loan(1000, "outgoing", { personName: "منى", date: `${ago(50)}T10:00:00Z` });
+    await loan(1000, "incoming", { personName: "منى", date: `${ago(40)}T10:00:00Z` });
+    const owed = await commitments.create({ shape: "balance", kind: "debt", direction: "in", contactName: "منى", totalAmount: 3000, paidSoFar: 1000, repayment: "flexible" });
+    expect((await people()).rows).toMatchObject({ "منى": 2000 });
+    expect((await progress(owed.id)).remainingAmount).toBe(2000);
+    await commitments.setStatus({ id: owed.id, status: "ended" });
+    expect((await people()).rows).toMatchObject({ "منى": 2000 });
+  });
+
+  itWithDatabase("recognizes the loan in the ledger once the person says which dates were paid", async () => {
+    await loan(4000, "incoming", { personName: "أحمد" });
+    const made = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 6000, repayment: "installments", amount: 1000, occurrenceCount: 6, startDay: ago(125) });
+    await commitments.settlePast({ id: made.id, paid: made.past.slice(0, 2).map((due) => ({ cashflowId: made.id, dueDay: due.dueDay })) });
+    expect((await people()).rows).toEqual({ "أحمد": -4000 });
+    expect((await progress(made.id)).remainingAmount).toBe(4000);
+    await commitments.setStatus({ id: made.id, status: "ended" });
+    expect((await people()).rows).toEqual({ "أحمد": -4000 });
+  });
+});
+
+describe("what is due, what was paid and what is left", () => {
+  itWithDatabase("counts every installment of a long plan, and every one paid years ago", async () => {
+    const flat = await commitments.create({ shape: "fixed", kind: "property", title: "شقة", amount: 10000, startDay: addDays(today, 10), remainingCount: 96, occurrenceCount: 96 });
+    expect((await progress(flat.id)).remainingAmount).toBe(960000);
+    expect((await commitments.overview()).summary.installmentsLeft).toBe(960000);
+
+    const car = await commitments.create({ shape: "fixed", kind: "installment", title: "العربية", amount: 3000, startDay: "2022-01-10", remainingCount: 48, occurrenceCount: 48 });
+    const paid = Array.from({ length: 36 }, (_, index) => `${2022 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-10`);
+    await db.insert(cashflowSettlements).values(paid.map((dueDay) => ({ ...user, cashflowId: car.id, dueDay, amount: "3000.00", source: "declared" })));
+    expect(await progress(car.id)).toMatchObject({ paidCount: 36, totalCount: 48, paidAmount: 108000, remainingAmount: 36000 });
+  });
+
+  itWithDatabase("pays a debt with no date in parts, on the records and off them", async () => {
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "سامح", totalAmount: 3000, repayment: "flexible" });
+    // A debt added a while ago keeps its day.
+    await db.update(scheduledCashflows).set({ createdAt: new Date(`${ago(500)}T10:00:00Z`) }).where(eq(scheduledCashflows.id, id));
+    const [due] = (await commitments.detail({ id })).dates;
+    await commitments.pay({ cashflowId: id, dueDay: due.dueDay, amount: 1000 });
+    await commitments.pay({ cashflowId: id, dueDay: due.dueDay, amount: 500, record: false });
+    expect(await progress(id)).toMatchObject({ paidAmount: 1500, remainingAmount: 1500 });
+    // A repayment typed to that person counts too, however old the debt is.
+    const typed = await loan(700, "outgoing", { personName: "سامح" });
+    expect(typed.commitmentLinks?.[0]).toMatchObject({ status: "linked", remainingAmount: 800 });
+    expect((await people()).rows).toEqual({ "سامح": -800 });
+  });
+
+  itWithDatabase("keeps what was already late when a debt, a fee or a gam3eya is added", async () => {
+    const once = await commitments.create({ shape: "balance", kind: "debt", direction: "in", contactName: "كريم", totalAmount: 6000, repayment: "once", startDay: ago(80) });
+    expect(await progress(once.id)).toMatchObject({ remainingAmount: 6000, overdue: 1 });
+    expect(once.past).toEqual([]);
+    const partly = await commitments.create({ shape: "balance", kind: "debt", direction: "in", contactName: "علي", totalAmount: 6000, repayment: "once", startDay: ago(80), paidSoFar: 2000 });
+    expect((await progress(partly.id)).remainingAmount).toBe(4000);
+    const six = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "سامح", totalAmount: 6000, repayment: "installments", amount: 1000, occurrenceCount: 6, startDay: ago(130) });
+    expect((await progress(six.id)).remainingAmount).toBe(6000);
+    const school = await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", items: [{ dueDay: ago(100), amount: 10000 }, { dueDay: addDays(today, 30), amount: 10000 }] });
+    const detail = await commitments.detail({ id: school.id });
+    expect(detail.commitment.progress).toMatchObject({ remainingAmount: 20000, overdue: 1 });
+    // Saving the dates the edit form was given keeps both.
+    await commitments.replaceItems({ id: school.id, items: detail.dates.map((due) => ({ dueDay: due.dueDay, amount: due.amount!, label: due.label })) });
+    expect((await progress(school.id)).remainingAmount).toBe(20000);
+    // Rent added today still owes nothing from before.
+    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "الإيجار", amount: 4000, startDay: ago(100) });
+    expect((await progress(rent.id)).overdue).toBe(0);
+    // A one-off amount is owed whenever it is added.
+    const fee = await commitments.create({ shape: "recurring", recurrence: "once", kind: "other", title: "رسوم", amount: 5000, startDay: ago(80) });
+    expect(await progress(fee.id)).toMatchObject({ remainingAmount: 5000, overdue: 1 });
+  });
+
+  itWithDatabase("asks once which past dates were paid, and takes the rest as unpaid", async () => {
+    const made = await commitments.create({ shape: "gam3eya", kind: "gam3eya", title: "جمعية", amount: 1000, occurrenceCount: 10, gam3eyaTurn: 2, startDay: ago(100) });
+    expect(made.past.length).toBeGreaterThanOrEqual(4);
+    const payout = made.past.find((due) => due.direction === "in")!;
+    const months = made.past.filter((due) => due.direction === "out");
+    await commitments.settlePast({ id: made.id, paid: [payout, ...months.slice(0, 2)].map((due) => ({ cashflowId: due.cashflowId, dueDay: due.dueDay })) });
+    expect(await progress(made.id)).toMatchObject({ paidCount: 2, totalCount: 10, remainingAmount: 8000 });
+    expect((await commitments.overview()).items[0].payout).toMatchObject({ status: "paid" });
+    expect((await commitments.questions()).dueChecks).toEqual([]);
+    expect(await rows()).toHaveLength(0);
+    // A stranger's commitment is not theirs to settle.
+    await expect(commitments.settlePast({ id: made.id, paid: [{ cashflowId: made.id + 9999, dueDay: today }] })).rejects.toThrow();
+  });
+
+  itWithDatabase("files a varying bill at what it came to, never at its guess", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "bill", title: "الكهربا", amount: 300, amountVaries: true, startDay: today });
+    await expect(commitments.pay({ cashflowId: id, dueDay: today })).rejects.toThrow("اكتب دفعت كام");
+    await expect(commitments.answer({ key: `due:${id}:${today}`, answer: "paid_off_records" })).rejects.toThrow("اكتب دفعت كام");
+    expect(await rows()).toHaveLength(0);
+    await commitments.pay({ cashflowId: id, dueDay: today, amount: 512 });
+    expect((await rows()).map((row) => Number(row.amount))).toEqual([512]);
+    expect((await commitments.detail({ id })).dates[0]).toMatchObject({ status: "paid", amount: 512, paid: 512 });
+    const water = await commitments.create({ shape: "recurring", kind: "bill", title: "المياه", amount: null, amountVaries: true, startDay: today });
+    await commitments.pay({ cashflowId: water.id, dueDay: today, amount: 90, record: false });
+    expect((await commitments.detail({ id: water.id })).dates[0]).toMatchObject({ status: "paid", paid: 90 });
+  });
+
+  itWithDatabase("takes more than a fixed amount only when the person says so", async () => {
+    const { id } = await commitments.create({ shape: "recurring", kind: "rent", title: "الإيجار", amount: 4000, startDay: today });
+    await expect(commitments.pay({ cashflowId: id, dueDay: today, amount: 4200 })).rejects.toThrow("أكبر من المطلوب");
+    expect(await rows()).toHaveLength(0);
+    await commitments.pay({ cashflowId: id, dueDay: today, amount: 4200, acceptMore: true });
+    expect((await commitments.detail({ id })).dates[0]).toMatchObject({ status: "paid", amount: 4200, paid: 4200 });
+    expect((await rows()).map((row) => Number(row.amount))).toEqual([4200]);
+
+    // On a debt the extra pays the next installments: what is left stays the debt minus what was paid.
+    const debt = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "أحمد", totalAmount: 3000, repayment: "installments", amount: 1000, occurrenceCount: 3, startDay: today });
+    await commitments.pay({ cashflowId: debt.id, dueDay: today, amount: 1500, acceptMore: true });
+    expect(await progress(debt.id)).toMatchObject({ paidCount: 1, remainingAmount: 1500 });
+    expect((await people()).rows).toEqual({ "أحمد": -1500 });
+  });
+
+  itWithDatabase("files a late payment on its own day and account", async () => {
+    const [bank] = await db.insert(userWallets).values({ ...user, name: "البنك", provider: "bank" } as never);
+    const { id } = await commitments.create({ shape: "schedule", kind: "school", title: "مدرسة", items: [{ dueDay: ago(40), amount: 900 }] });
+    await commitments.pay({ cashflowId: id, dueDay: ago(40), date: ago(40), walletId: Number(bank.insertId) });
+    const [row] = await rows();
+    expect([businessDateKey(row.date), row.walletId]).toEqual([ago(40), Number(bank.insertId)]);
+    const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "الإيجار", amount: 100, startDay: today });
+    await expect(commitments.pay({ cashflowId: rent.id, dueDay: today, date: addDays(today, 2) })).rejects.toThrow();
+  });
+});
+
+describe("a payment already typed is offered, never recorded again", () => {
+  const rent = () => commitments.create({ shape: "recurring", kind: "rent", title: "الإيجار", amount: 4000, startDay: ago(20), contactName: "الحاج علي" });
+
+  itWithDatabase("shows the payments that could be this date's, from ten days before it to today", async () => {
+    const { id } = await rent();
+    const same = await spend("حولت لصاحب البيت", 4000, ago(9));
+    const near = await spend("تحويل السكن", 4200, ago(3));
+    await spend("سوبر ماركت", 350, ago(8), "أكل وشرب", "سوبر ماركت");
+    await spend("إيجار عربية", 4000, ago(60));
+    const found = await commitments.paymentsFor({ cashflowId: id, dueDay: ago(20) });
+    expect(found.map((item) => item.id).sort()).toEqual([same.id, near.id].sort());
+    await commitments.link({ expenseId: near.id!, cashflowId: id, dueDay: ago(20) });
+    expect((await commitments.detail({ id })).dates.find((due) => due.dueDay === ago(20))).toMatchObject({ status: "paid", amount: 4200 });
+    expect(await rows()).toHaveLength(4);
+    await expect(commitments.answer({ key: `due:${id}:${ago(20)}`, answer: "paid" })).rejects.toThrow();
+  });
+
+  itWithDatabase("gives the date its price back when a payment linked by mistake is unlinked or deleted", async () => {
+    const { id } = await rent();
+    const due = async () => (await commitments.detail({ id })).dates.find((date) => date.dueDay === ago(20))!;
+    for (const undo of ["unlink", "delete"] as const) {
+      const wrong = await spend("تحويل السكن", 3500, ago(18));
+      const link = { expenseId: wrong.id!, cashflowId: id, dueDay: ago(20) };
+      const { id: settlementId } = await commitments.link(link);
+      expect(await due()).toMatchObject({ status: "paid", amount: 3500 });
+      // Sent again after a lost answer: the same link, not an error.
+      expect(await commitments.link(link)).toMatchObject({ id: settlementId });
+      if (undo === "unlink") await commitments.unlink({ settlementId });
+      else await ledger.delete({ id: wrong.id! });
+      expect(await due()).toMatchObject({ amount: 4000, paid: 0, remaining: 4000 });
+    }
+    // The amount the person gives the date stands over what the payment closed.
+    const less = await spend("تحويل السكن", 3600, ago(18));
+    await commitments.link({ expenseId: less.id!, cashflowId: id, dueDay: ago(20) });
+    await commitments.setOverride({ id, dueDay: ago(20), action: "amount", amount: 3900 });
+    expect(await due()).toMatchObject({ status: "partial", amount: 3900, remaining: 300 });
+  });
+
+  itWithDatabase("offers the rent typed with the landlord's other name, and links it when the person says so", async () => {
+    const { id } = await rent();
+    const typed = await spend("الإيجار لعم علي", 4000, ago(19));
+    await ledger.update({ id: typed.id!, contactId: (await profile.addContact({ name: "عم علي" })).id } as never);
+    const lunch = await spend("غدا", 4000, ago(19), "أكل وشرب", "مطاعم");
+    await ledger.update({ id: lunch.id!, contactId: (await profile.addContact({ name: "سامح" })).id } as never);
+    expect((await commitments.paymentsFor({ cashflowId: id, dueDay: ago(20) })).map((item) => item.id)).toEqual([typed.id]);
+    await commitments.link({ expenseId: typed.id!, cashflowId: id, dueDay: ago(20) });
+    // Editing its words keeps what the person linked.
+    await ledger.update({ id: typed.id!, description: "ايجار الشهر" } as never);
+    expect((await commitments.detail({ id })).dates.find((date) => date.dueDay === ago(20))).toMatchObject({ status: "paid" });
+  });
+
+  itWithDatabase("does not ask «اتدفعت؟» about a date an open question already names", async () => {
+    const { id } = await rent();
+    const typed = await spend("ايجار الشقة", 4300, ago(18));
+    expect(typed.commitmentLinks?.[0]?.status).toBe("ask");
+    const asked = await commitments.questions();
+    expect(asked.links).toHaveLength(1);
+    expect(asked.dueChecks).toEqual([]);
+    await commitments.answer({ key: asked.links[0].key, answer: `${id}:${ago(20)}` });
+    expect((await commitments.detail({ id })).dates.find((due) => due.dueDay === ago(20))).toMatchObject({ status: "paid" });
+    expect((await commitments.questions()).links).toEqual([]);
+  });
+});
+
+describe("changing or stopping a gam3eya keeps its payout in line", () => {
+  itWithDatabase("moves the payout with the amount and the months, and ends with it from either screen", async () => {
+    const { id } = await commitments.create({ shape: "gam3eya", kind: "gam3eya", title: "جمعية", amount: 1000, occurrenceCount: 10, gam3eyaTurn: 8, startDay: today });
+    await commitments.pay({ cashflowId: id, dueDay: today });
+    await commitments.update({ id, title: "جمعية المكتب", amount: 1000, occurrenceCount: 10, startDay: today });
+    expect(await progress(id)).toMatchObject({ paidCount: 1, totalCount: 10, remainingAmount: 9000 });
+    await commitments.update({ id, amount: 1500, occurrenceCount: 12 });
+    expect(await progress(id)).toMatchObject({ paidCount: 1, totalCount: 12, remainingAmount: 16500 });
+    expect((await commitments.overview()).items[0].payout).toMatchObject({ amount: 18000 });
+    await expect(commitments.update({ id, occurrenceCount: 6 })).rejects.toThrow();
+    await coach.updateCashflow({ id, status: "ended" });
+    const kept = await db.select({ status: scheduledCashflows.status }).from(scheduledCashflows).where(eq(scheduledCashflows.userId, user.userId));
+    expect(kept.map((row) => row.status)).toEqual(["ended", "ended"]);
+  });
+});

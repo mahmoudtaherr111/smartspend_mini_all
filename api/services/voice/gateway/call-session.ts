@@ -167,6 +167,15 @@ export interface CallBrain {
     identity: CallIdentity,
     beforeWrite?: (draftId: string) => Promise<boolean>,
   ): Promise<{ card: VoiceCard; note: string } | null>;
+  /**
+   * Settles writes that started and never answered (the connection to the records dropped, or the server stopped
+   * during one): the records are asked, and what is missing is written again under the same keys, with `beforeWrite`'s
+   * permission. Null for `beforeWrite` only asks. `left` counts those still unknown.
+   */
+  settleWrites?(
+    identity: CallIdentity,
+    beforeWrite: ((draftId: string) => Promise<boolean>) | null,
+  ): Promise<{ settled: Array<{ card: VoiceCard; note: string }>; left: number }>;
   /** True while a draft waits for the user's answer: the call is not cut off in the middle of it. */
   awaitingConfirmation?(): boolean;
   /** What the end card lists. */
@@ -313,6 +322,8 @@ export class CallSession {
   private providerWorking = false;
   private taskTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingWrites = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
+  private settleTries = 0;
   private connectionGeneration = 0;
   private readonly pendingEngines = new Set<VoiceEngine>();
   private readonly heldModels = new Set<string>();
@@ -552,6 +563,8 @@ export class CallSession {
     );
     this.startTicker();
     await this.persistState();
+    // A write this call was making when it broke: what happened to it is found out now.
+    if (resumed) void this.settleWrites();
     // The app may have gone while the engine was connecting: then the call waits for it like any dropped call.
     if (!channel.open) this.detach(channel);
   }
@@ -849,6 +862,7 @@ export class CallSession {
         }
         if (!outcome) return;
         this.send({ type: "card", card: outcome.card });
+        if (outcome.card.kind === "draft" && outcome.card.status === "executing") this.settleLater();
         // A card tap that executed a write moved the ledger just like the confirm tool: refresh CALL FACTS and the
         // fact ledger before telling the model, so it never speaks or gets checked against stale pre-write totals.
         if (
@@ -1569,6 +1583,7 @@ export class CallSession {
       if (outcome.card?.kind === "draft" && outcome.card.status === "pending")
         this.previewGuard?.toolCalled();
       if (outcome.card) this.send({ type: "card", card: outcome.card });
+      if (outcome.response.error === "unsure") this.settleLater();
       // The tool, how long it took and whether it answered; never its arguments or its answer (golden rule 10).
       // A tool's refusal is a short code ("missing_search"), which the logger keeps; on success there is none.
       const code =
@@ -1629,6 +1644,8 @@ export class CallSession {
   private lateWriteOutcome(outcome: ToolRunOutcome | null): void {
     if (this.status === "ended") return;
     if (outcome?.card) this.send({ type: "card", card: outcome.card });
+    // Still unknown: the model was told it is being checked, and hears the outcome once the records answer.
+    if (outcome?.response.error === "unsure") return this.settleLater();
     const done = outcome?.response.ok === true;
     const what =
       typeof outcome?.response.done === "string"
@@ -1641,6 +1658,39 @@ export class CallSession {
           ? "(ملاحظة من التطبيق: مش مؤكد إن العملية اللي كانت لسه بتتنفذ اتحفظت. قول للمستخدم يبص على سجله قبل ما يعيدها.)"
           : "(ملاحظة من التطبيق: العملية اللي كانت لسه بتتنفذ ماتمتش. قول كده بوضوح واعرض تحاول تاني.)",
     );
+  }
+
+  /** Asks again after 3, 10 and 30 seconds about a write nobody knows the outcome of. */
+  private settleLater(): void {
+    const delay = [3_000, 10_000, 30_000][this.settleTries];
+    if (this.settleTimer || delay === undefined || !this.deps.brain.settleWrites) return;
+    this.settleTries += 1;
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = null;
+      void this.settleWrites();
+    }, delay);
+    this.settleTimer.unref?.();
+  }
+
+  private async settleWrites(): Promise<void> {
+    if (this.status !== "live" || !this.deps.brain.settleWrites) return;
+    this.pendingWrites += 1;
+    try {
+      const { settled, left } = await this.deps.brain.settleWrites(this.identity, (id) => this.beforeWrite(id));
+      for (const { card, note } of settled) {
+        this.send({ type: "card", card });
+        if (card.kind === "draft" && card.status === "executed") await this.refreshContextBounded();
+        this.sendNote(note);
+      }
+      if (settled.length) await this.persistState();
+      if (left) this.settleLater();
+      else this.settleTries = 0;
+    } catch (error) {
+      log.warn({ event: "voice.settle_failed", callId: this.callId, err: error }, "A write's outcome was not found out");
+      this.settleLater();
+    } finally {
+      this.pendingWrites = Math.max(0, this.pendingWrites - 1);
+    }
   }
 
   // ─── Meter, limits and state ──────────────────────────────────────
@@ -1937,6 +1987,8 @@ export class CallSession {
     this.status = "ended";
     if (this.taskTimer) clearTimeout(this.taskTimer);
     this.taskTimer = null;
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = null;
     this.stopTicker();
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.closeEngine();
@@ -1975,6 +2027,8 @@ export class CallSession {
       await this.deps.seat?.release(model).catch(() => undefined);
     this.heldModels.clear();
 
+    // The end card says what happened: a write still unknown is looked up once more, and nothing new is written.
+    await this.deps.brain.settleWrites?.(this.identity, null).catch(() => undefined);
     const summary = this.deps.brain.summary?.() ?? { done: [], notDone: [] };
     this.send({
       type: "ended",

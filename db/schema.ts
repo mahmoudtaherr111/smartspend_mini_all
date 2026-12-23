@@ -218,6 +218,11 @@ export const userContacts = mysqlTable(
     businessId: int("business_id"),
     isSilenced: boolean("is_silenced").default(false),
     transactionCount: int("transaction_count").default(0),
+    /**
+     * When the person was deleted while loans or debts with them exist: they leave every list, and the row stays so
+     * what was lent and what was repaid still meet under their name (`api/services/debt-ledger.ts`). Null: listed.
+     */
+    archivedAt: datetime("archived_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: datetime("updated_at").default(
       sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`,
@@ -942,6 +947,11 @@ export const scheduledCashflows = mysqlTable(
     paidBeforeCount: int("paid_before_count").notNull().default(0),
     /** Balance: what the debt is in all; null for the other shapes. */
     totalAmount: decimal("total_amount", { precision: 12, scale: 2 }),
+    /**
+     * Debt with a person: how much of it the ledger's loans already held when it was added. The rest is the debt's
+     * opening, which no ledger row carries (`debtOpening` in `api/services/debt-ledger.ts`).
+     */
+    openingRecorded: decimal("opening_recorded", { precision: 12, scale: 2 }).notNull().default("0.00"),
     /** The amount changes from time to time (bills): a due date's amount is an estimate. */
     amountVaries: boolean("amount_varies").notNull().default(false),
     /** cash | app | auto_debit | salary | card: how it is usually paid. */
@@ -1116,12 +1126,20 @@ export const cashflowSettlements = mysqlTable(
     source: varchar("source", { length: 20 }).notNull(),
     /** user: a tap; auto: matched with certainty when saved; question: the user picked it when asked; voice | chat. */
     matchedBy: varchar("matched_by", { length: 12 }).notNull().default("user"),
+    /**
+     * The person said this payment was all of its date though it was less than the price: the date comes to what was paid
+     * while the payment stays linked, and to its price again when it goes.
+     */
+    closesDue: boolean("closes_due").notNull().default(false),
+    /** The app's key for a payment said to be off the records, so a retried tap is one payment. Null for ledger rows. */
+    clientRequestId: varchar("client_request_id", { length: 64 }),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("cashflow_settlements_user_idx").on(t.userId, t.userType, t.cashflowId, t.dueDay),
     index("cashflow_settlements_expense_idx").on(t.expenseId),
     uniqueIndex("cashflow_settlements_once").on(t.cashflowId, t.dueDay, t.expenseId),
+    uniqueIndex("cashflow_settlements_request_unique").on(t.userId, t.userType, t.clientRequestId),
   ],
 );
 
@@ -1729,9 +1747,16 @@ export const whatsappInbound = mysqlTable(
     contextId: varchar("context_id", { length: 128 }),
     /** A button's own id (what it does), never shown to the person. */
     payload: varchar("payload", { length: 200 }),
-    /** pending, processing, done, ignored, failed. */
+    /** pending, processing, answering (handled, its answer not all sent yet), done, ignored, failed. */
     status: varchar("status", { length: 16 }).notNull().default("pending"),
+    /** How many times it was tried: handling it, then sending its answer. */
     attempts: int("attempts").notNull().default(0),
+    /** The last row of the batch it was handled with: a batch tried again is the same rows, never more. */
+    batchId: int("batch_id"),
+    /** When a failed try is made again. */
+    nextAttemptAt: datetime("next_attempt_at"),
+    /** What is still to be sent for its batch (on the batch's last row); cleared once sent. */
+    answer: json("answer"),
     receivedAt: datetime("received_at").notNull(),
     processedAt: datetime("processed_at"),
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

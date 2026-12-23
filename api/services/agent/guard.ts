@@ -12,7 +12,7 @@
  */
 import type { AppLanguage } from "../../../contracts/app-language";
 import type { CallFact, FactLedger } from "../voice/brain/facts";
-import { extractSpokenNumbers } from "../voice/brain/validator";
+import { saidNumbers } from "../voice/brain/said-numbers";
 
 /** Figures the way the app writes them: Western digits, thousands apart, piasters only when there are some. */
 export function formatAmount(value: number): string {
@@ -408,10 +408,7 @@ export class NumberGuard {
 export function noteUserNumbers(ledger: FactLedger, text: string): number[] {
   const values = [
     ...writtenNumbers(text).map((number) => number.value),
-    ...[...westernDigits(text).matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|million)\b/gi)].map(
-      (match) => Number(match[1].replace(/,/g, "")) * (/^(?:k|t)/i.test(match[2]) ? 1_000 : 1_000_000),
-    ),
-    ...extractSpokenNumbers(text).map((number) => number.value),
+    ...saidNumbers(text),
   ];
   for (const value of values) ledger.noteUserValue(value);
   return values;

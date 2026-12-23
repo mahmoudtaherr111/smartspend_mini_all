@@ -1,9 +1,10 @@
 /**
  * `POST /api/chat/stream`: one chat turn whose answer reaches the app as it is written (server-sent events). Events:
- * `status` (what the assistant is doing), `delta` (checked text), `block` (a card), `notice`, then `done` with the
+ * `accepted` (the message is stored, in this conversation), `status` (what the assistant is doing), `delta` (checked text), `block` (a card), `notice`, then `done` with the
  * stored message, or `error`. Signed in like tRPC (`createContext`: the Bearer token or the cookie), limited like
  * `aiProcedure`. A dropped connection does not stop the turn: what it records is kept, the answer is stored, and the
- * app's retry with the same `clientTurnId` gets the same answer instead of a second turn.
+ * app asks for it (`chat.turnStatus`), or sends again with the same `clientTurnId`, which gets the same answer instead
+ * of a second turn. A `ping` every 15 seconds tells a quiet connection from a dead one.
  */
 import type { Context as HonoContext } from "hono";
 import { streamSSE } from "hono/streaming";

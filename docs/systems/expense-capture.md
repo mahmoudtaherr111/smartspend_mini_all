@@ -17,7 +17,8 @@ when it is unsure, and the writes that put items in the ledger.
 - The model returns events with purpose ids. The server checks the evidence and chooses save, review or ask.
   The default is review. Installed clients can continue to use `expense.previewCategory`, which returns null
   without loading user context or calling a model. Manual filing and offline submission remain available.
-- Receipt images (`image.parseReceipt` in `api/image-router.ts`) run through Receipt Engine v2
+- Receipt images (`image.parseReceipt` in `api/image-router.ts`; a caller that saves may name the photo with
+  `clientRequestId`, and the same photo is then one entry) run through Receipt Engine v2
   (`api/lib/receipts/engine.ts#readReceipt`, [decision 0082](../decisions/0082-receipt-engine-v2.md)): a single
   multimodal call through `api/lib/llm-router.ts` (compact short-key schema in `api/lib/receipts/contract.ts`, static
   taxonomy-v2 prompt in `api/lib/receipts/prompt.ts`) with no second Understanding call. Routes come from
@@ -191,7 +192,7 @@ text/voice classification decisions or the explicit review of manually entered d
 On a fresh configuration, recording starts in review mode. Automated saving requires an explicit understanding_auto_save=true. The evaluation harness enables that policy for measurement. Under the understanding engine, amount evidence belongs to the quoted event. Unit prices, totals, contradicted dates, dropped events, repaired subcategories and incomplete personal context can require review. An explicitly foreign-currency reading asks for a restatement in Egyptian pounds before producing ledger items. The authenticated taxonomy.get query returns the versioned purpose labels. Flutter review receives these labels alongside the filing used by the ledger, the direction, date and reasons for review. Typed retries and transcribed voice drafts use the outbox.
 The reading schema requires the person, their role and stated relationship, with empty values when nobody was named, and every event's quote and doubt. The prompt's examples are written with every required key, and a test holds the examples, the keys the prompt marks (always) and the schema's required list together. A proposed name missing from the sentence requires a fresh statement, except a name the model wrote in the other
 script whose every word sounds like a word the user typed («طه» for "ta7a", `nameSaidInOtherScript`): that one is
-shown first as a doubt about the person (`model_doubt:person`). Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment.
+shown first as a doubt about the person (`model_doubt:person`). Contact matching uses full names and aliases. A first name shared by multiple contacts cannot choose one contact for a payment. A contact whose saved relation cannot be the one the sentence states is not the person named: «محمد صاحبي» is not محمد the brother (`meansAnother`).
 
 ### Choosing a spending purpose
 
@@ -237,7 +238,8 @@ row; older clients and other channels keep the default behavior. On the Flutter 
 open an immediate recovery sheet (showing the heard transcript in memory only, with record-again, edit-words, or
 dismiss), typed restatements stay in the composer for in-place editing, and waiting outbox items and server
 clarifications unify into at most one compact card on the home screen (collapsing two or more entries into a sheet)
-with undoable dismissal synced to `expense.dismissClarification`. Receipt Engine v2 verifies the printed total,
+with undoable dismissal: a waiting sentence leaves the outbox at once, so nothing sends it while the undo shows, and
+`expense.dismissClarification` is sent when the undo ends, even after the app was closed (`RemovalQueue`). Receipt Engine v2 verifies the printed total,
 tax/service/discount breakdown, and written Arabic total (`تفقيط`) deterministically; when items do not reconcile
 cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the

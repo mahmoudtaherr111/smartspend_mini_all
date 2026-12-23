@@ -304,41 +304,69 @@ class _DetailBody extends ConsumerWidget {
         ),
         if (open.isNotEmpty) ...[
           SectionHeader(l10n.cmOpenDates),
-          GroupedCard(
-            child: Column(
-              children: [
-                for (final due in open)
-                  DueRow(
-                    key: ValueKey('date-${due.dueDay}'),
-                    due: due,
-                    onTap: () =>
-                        DateActionsSheet.show(context, item, due, detail.today),
-                  ),
-              ],
-            ),
-          ),
+          _DateList(item: item, dates: open, today: detail.today),
         ],
         if (done.isNotEmpty) ...[
           SectionHeader(l10n.cmDoneDates),
-          GroupedCard(
-            child: Column(
-              children: [
-                for (final due in done) ...[
-                  DueRow(
-                    key: ValueKey('date-${due.dueDay}'),
-                    due: due,
-                    showPay: false,
-                    onTap: () =>
-                        DateActionsSheet.show(context, item, due, detail.today),
-                  ),
-                  for (final payment in due.settlements)
-                    _PaymentLine(payment: payment),
-                ],
-              ],
-            ),
-          ),
+          _DateList(item: item, dates: done, today: detail.today, done: true),
         ],
       ],
+    );
+  }
+}
+
+/// The dates of one section, a year of them at a time: a flat's plan or ten years of rent has hundreds.
+class _DateList extends StatefulWidget {
+  const _DateList({
+    required this.item,
+    required this.dates,
+    required this.today,
+    this.done = false,
+  });
+
+  static const page = 12;
+
+  final Commitment item;
+  final List<DueDate> dates;
+  final String today;
+  final bool done;
+
+  @override
+  State<_DateList> createState() => _DateListState();
+}
+
+class _DateListState extends State<_DateList> {
+  int _shown = _DateList.page;
+
+  @override
+  Widget build(BuildContext context) {
+    final rest = widget.dates.length - _shown;
+    return GroupedCard(
+      child: Column(
+        children: [
+          for (final due in widget.dates.take(_shown)) ...[
+            DueRow(
+              key: ValueKey('date-${due.dueDay}'),
+              due: due,
+              showPay: !widget.done,
+              onTap: () => DateActionsSheet.show(
+                context,
+                widget.item,
+                due,
+                widget.today,
+              ),
+            ),
+            for (final payment in due.settlements)
+              if (widget.done) _PaymentLine(payment: payment),
+          ],
+          if (rest > 0)
+            TextButton(
+              key: ValueKey(widget.done ? 'more-done-dates' : 'more-dates'),
+              onPressed: () => setState(() => _shown += _DateList.page * 2),
+              child: Text(AppLocalizations.of(context).cmShowMoreDates(rest)),
+            ),
+        ],
+      ),
     );
   }
 }

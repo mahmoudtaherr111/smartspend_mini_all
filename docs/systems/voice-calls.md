@@ -392,6 +392,16 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   still wins; a yes with more than three other words is asked again. User words after the assistant spoke are a new
   utterance, never the tail of an earlier one. Passing the gate claims the draft (`executing`), so a tap and a yes
   arriving together run it once; a claim whose write never started (the call stopped it) is released.
+- **A write with no answer.** An error after the write was sent does not mean it was not written.
+  `executeDraft` (`api/services/voice/brain/tools/record.ts`) reports a failure only when the app itself refused the
+  write or the records show it is not there (`api/services/voice/brain/tools/write-outcome.ts#fateOfWrite`: entries and
+  commitments by their request keys, budgets, accounts and payments by what the draft made, runtime actions by their
+  row). Found, the draft is `executed`; missing, the same draft is written once more under the same keys; and while the
+  records cannot be asked it stays `executing`, the tool answers `unsure`, and the model says it is checking. The next
+  `confirm`, tap, `record_draft` or `change_draft` settles it first, and a recording that repeats one found this way
+  answers `already_saved`. The call asks again by itself after 3, 10 and 30 seconds and on resume
+  (`CallSession#settleWrites`, `CallBrain#settleWrites`), then shows the card and tells the model; at the end of the
+  call the records are asked once more, only to read, so the end card is true.
 - **Out-of-date figures.** A number said that the call knows only from facts read before the records changed is recorded
   as a `stale_number` incident (not corrected: it was true when read, and the model was told the records changed).
 - **The app's notes.** Every note the app sends the model is tagged with the call's own mark
@@ -561,7 +571,13 @@ month's latest report in whichever language it was written.
 
 ## The same tools in text channels
 The chat and WhatsApp agent (decision 0077, [AI Center](ai-center.md)) runs these tools with `ToolContext.channel`
-set to `chat` or `whatsapp`. There, `record_draft` saves at once when the reader decides `auto_save` and answers
+set to `chat` or `whatsapp`. There, an amount must come from the person: with no number in their words of the last 30
+minutes the model's own amount is not taken (`needs: "amount"`, the assistant asks how much), unless the words it passes
+are the person's own, which only the reader can price («بأستك»). Their numbers are read by `saidNumbers`
+(`api/services/voice/brain/said-numbers.ts`): digits, Arabic and English number words, «بجنيه» and «بجنيهين», "5k". They
+are asked once (`ToolContext.amountAsked`): an answer with no number it can read becomes a draft that waits for their
+yes. `record_draft` saves at once when the reader decides
+`auto_save`, under keys made from the message (`ToolContext#message`), and answers
 `saved` with each item's fact ref (the call still reads every draft back), unless a line repeats one the same
 conversation saved in the last 30 minutes (`repeatsOfSaved` in `api/services/voice/brain/tools/record.ts`: same line,
 same amount): then nothing is saved, the draft waits for a yes and the answer lists `repeats_saved` and tells the model
@@ -713,7 +729,7 @@ Checked against the code; each one names where it lives.
 - The first PCM of a new spoken request advances its epoch; the old read carries `earlier_request` even before speech ends. A spoken yes is not usable while the user speaks or for 500 ms after their last transcription; a draft must actually have its amounts read back. A tap remains an explicit confirmation.
 - The 8/16-second post-tool wait never sends an interrupting nudge while a thinking session reports IN_PROGRESS. A separate 90-second deadline covers reasoning before tools; it gives a clear notice and ends an unanswered request, while a write already started remains an unknown outcome until its result.
 - Connection generations close engines opened after cancellation; a re-attach on the same server closes the old engine and bills the time before the new one opens.
-- Redis call state uses owner/epoch/revision comparisons and a content-free tombstone after ending. A stale owner cannot overwrite a takeover. Every confirmed draft claims durable one-time write permission in `voice_calls.metrics.writeClaims` before execution; checkpoints preserve those claims. An unknown write must be inspected in the app, never blindly retried.
+- Redis call state uses owner/epoch/revision comparisons and a content-free tombstone after ending. A stale owner cannot overwrite a takeover. Every try of a confirmed draft claims its own durable one-time write permission in `voice_calls.metrics.writeClaims` before execution (`<draft>`, then `<draft>-2`); checkpoints preserve those claims. A refused permission means another server may hold the write, so its outcome is looked up, never assumed.
 - Model segments carry the effective model, thinking level, time, provider tokens and tool cost through resumption. The AI cost ledger gets one row per segment (`<callId>:<n>`), and a call no server holds is closed by the `voice-abandoned-calls` job with its checkpointed cost.
 - Capacity: one seat pool per Live model and Google project (decision 0086): up to `max_calls` a project (5, under Google's 7 open sessions measured 2026-12-20), no new call once a project's new input this minute nears 80% of its limit, and with no project the old rule on the settings key (80% of input TPM divided by the per-call reservation: two seats by default). The meter undercounts after the window trims and after a session continues a call with its history; the headroom covers it. Call rows are written only while the call is open (`starting`, `live`, `reconnecting`); finalize runs once.
 - Claim checks recognize explicit technical failures instead of a bare «عطل». Number checks bind explicit financial nouns to the fact metric and reject stale facts as correction targets: a fact of another metric (a salary for a spending claim) never backs a number, while a fact whose label names no metric (a category total labelled «أكل وشرب») still can, since silence about the subject is not a different subject. A number the user said is always theirs to hear back:

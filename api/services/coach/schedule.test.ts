@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashPosition, dueDays, isCalendarDay, nextPayday, occurrences, planRepriceOverrides, type ScheduleRow } from "./schedule";
+import { cashPosition, dueDays, isCalendarDay, nextPayday, occurrenceOn, occurrences, planRepriceOverrides, wholeSchedule, type ScheduleRow } from "./schedule";
 
 const row = (over: Partial<ScheduleRow>): ScheduleRow => ({
   id: 1, kind: "rent", direction: "out", title: "إيجار", amount: "4000.00", recurrence: "monthly",
@@ -257,5 +257,48 @@ describe("planRepriceOverrides", () => {
     expect(plan.pinDays).toEqual([]);
     expect([...plan.pinnedSettledDays]).toEqual(["2026-11-16"]);
     expect(plan.clearOverrideIds).toEqual([11]);
+  });
+});
+
+describe("every date of a commitment", () => {
+  const plan = row({ shape: "fixed", kind: "property", startDay: "2024-01-10", amount: "10000.00", occurrenceCount: 96, trackedFrom: "2026-09-01" });
+
+  it("lists a counted plan from its first installment to its last, however far either is", () => {
+    const list = wholeSchedule(plan, [{ cashflowId: 1, dueDay: "2024-01-10", amount: "10000.00", expenseId: null }], "2026-12-22");
+    expect([list.length, list[0].status, list[1].status, list.at(-1)!.dueDay]).toEqual([96, "paid", "overdue", "2031-12-10"]);
+  });
+
+  it("owes the past dates of a debt, a fee and a gam3eya, and not those of a rent", () => {
+    const late = { startDay: "2026-08-10", trackedFrom: "2026-12-22" };
+    const overdue = (over: Partial<ScheduleRow>) => wholeSchedule(row({ ...late, ...over }), [], "2026-12-22").filter((o) => o.status === "overdue").length;
+    expect(overdue({ shape: "balance", kind: "debt", amount: "1000.00", totalAmount: "6000.00", occurrenceCount: 6 })).toBe(5);
+    expect(overdue({ shape: "gam3eya", kind: "gam3eya", occurrenceCount: 10 })).toBe(5);
+    expect(overdue({ shape: "recurring", kind: "gam3eya", parentId: 9, recurrence: "once", direction: "in" })).toBe(1);
+    expect(overdue({ shape: "recurring", kind: "other", recurrence: "once" })).toBe(1);
+    expect(overdue({ shape: "recurring" })).toBe(0);
+  });
+
+  it("makes the last installment of a debt what is left of it", () => {
+    const debt = row({ shape: "balance", kind: "debt", startDay: "2026-08-10", amount: "1000.00", totalAmount: "5500.00", occurrenceCount: 6 });
+    expect(wholeSchedule(debt, [], "2026-08-01").map((o) => o.amount)).toEqual([1000, 1000, 1000, 1000, 1000, 500]);
+  });
+
+  it("finds one date by its key after it was moved, or from before a rent was tracked", () => {
+    const rent = row({ startDay: "2026-08-01", trackedFrom: "2026-12-22", overrides: [{ dueDay: "2026-12-01", action: "move", newDay: "2026-12-10" }] });
+    expect(occurrenceOn(rent, [], "2026-12-01", "2026-12-22")).toMatchObject({ dueDay: "2026-12-01", effectiveDay: "2026-12-10", remaining: 4000 });
+    expect(occurrenceOn(rent, [], "2026-08-01", "2026-12-22")).toMatchObject({ remaining: 4000 });
+    expect(occurrenceOn(rent, [], "2026-12-10", "2026-12-22")).toBeNull();
+  });
+
+  it("says a paid date came to what was paid: a bill's guess gives way, and a late fee is part of the month", () => {
+    const paid = (amount: string) => [{ cashflowId: 1, dueDay: "2026-12-01", amount, expenseId: 3 }];
+    const bill = row({ kind: "bill", amount: "300.00", amountVaries: true, startDay: "2026-12-01" });
+    expect(occurrenceOn(bill, paid("512.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 512, estimated: false, status: "paid" });
+    expect(occurrenceOn(bill, paid("210.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 210, status: "paid" });
+    expect(occurrenceOn(row({ startDay: "2026-12-01" }), paid("4200.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 4200, remaining: 0 });
+    expect(occurrenceOn(row({ startDay: "2026-12-01" }), paid("3000.00"), "2026-12-01", "2026-12-22")).toMatchObject({ amount: 4000, remaining: 1000, status: "partial" });
+    // The person said this payment was all of it.
+    const whole = paid("3500.00").map((item) => ({ ...item, closesDue: true }));
+    expect(occurrenceOn(row({ startDay: "2026-12-01" }), whole, "2026-12-01", "2026-12-22")).toMatchObject({ amount: 3500, remaining: 0, status: "paid" });
   });
 });

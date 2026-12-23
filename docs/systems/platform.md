@@ -24,7 +24,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Cache | `api/lib/redis-client.ts`, `api/lib/cache-keys.ts` | Redis with an in-process fallback, the key shapes, counters and the sliding-window rate limiter |
 | Settings | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` (with the `understanding_*` recording policy of decisions 0052 and 0055, `ai_kernel_enabled`, the model trip times `llm_timeout_ms` and `llm_trip_deadline_ms`, the embedding keys, the `memory_*` caps and nightly-pass settings of the AI memory, the assistants' `persona_*` switches and voices (decision 0085), `usd_to_egp_rate`, the mobile store gateway switches `store_google_play_enabled` and `store_app_store_enabled`, the WhatsApp switches `whatsapp_otp_enabled`, `whatsapp_reports_enabled` and `whatsapp_marketing_paused`, the reader's prompt cache `understanding_prompt_cache` and `understanding_prompt_cache_min_per_hour`, the focused context `understanding_context_focus` and the weight of a cached token in the recording allowance `recording_cached_token_weight`, the bank-message model's `sms_ai_enabled` and `capture_ai_daily_cost_cap_usd`, and the ready-made iPhone shortcuts `capture_ios_shortcuts`) | `system_settings` behind one cached read, and the registry of keys, defaults and secrets |
 | App language | `contracts/app-language.ts`, `api/context.ts`, `api/middleware.ts`, `api/lib/messages/`, `api/lib/app-language-choice.ts` | The app names its language in `x-app-language` (decision 0088). Messages are written in Arabic where they happen; for an app in English the builders' base procedure translates an answer's top-level `message` and `errorFormatter` an error's, from `api/lib/messages/english.ts`, where `{}` stands for a value and only values of ours (a category, a month, a count, an amount) are translated. A text with no entry stays Arabic, whole. No header means Arabic. The last language is saved in `user_profiles.preferences.language` for what is sent without a request |
-| Business time | `api/lib/app-time.ts` | The day and month boundaries of the ledger (and `previousBusinessMonth` for the month that just ended), in `APP_TIMEZONE` (Cairo) rather than the server's clock, and `parseBusinessInstant`, which reads a date the client wrote without a time zone as Cairo wall-clock time |
+| Business time | `api/lib/app-time.ts` | The day and month boundaries of the ledger (and `previousBusinessMonth` for the month that just ended), in `APP_TIMEZONE` (Cairo) rather than the server's clock, and `parseBusinessInstant`, which reads a date the client wrote without a time zone as Cairo wall-clock time, and `businessRangeEnd`, which makes a range that ends on a day include that whole day |
 | Job lock | `api/services/scheduler-lock.ts` | A MySQL advisory lock so a job registered on every replica runs on one, held on a connection from its own pool |
 | Job runs | `api/services/job-runs.ts`, table `scheduled_job_runs` | Every run that took the lock, with its duration and, on failure, the error's class; the console's «التشغيل» shows each job's last run, last success, failures and whether it is late |
 | Retention | `api/jobs/data-retention-job.ts` | Rolls up and prunes telemetry, conversation and ephemeral tables |
@@ -128,7 +128,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 - `deleteCacheByPattern` deletes every key matching a pattern, one SCAN page at a time; a page with no match is
   skipped (before, an empty page made the whole delete fail on a busy server, and the cached entries stayed).
 - Shared state is not cache: `stateSet`, `stateGet`, `stateTake` (read and delete in one step), `stateClaim` (mark a
-  value used, true only for the first caller: `SET NX`) and `stateDel` keep what every replica must see and nobody can
+  value used, true only for the first caller: `SET NX`), `stateLease` (a lock its holder renews while it lives and only
+  its holder frees, so it expires soon after a process stops) and `stateDel` keep what every replica must see and nobody can
   recompute — the phone-change codes and the spent Google sign-in nonces of [accounts](accounts.md). Redis holds it; without Redis it stays in the process's
   memory even in production, because one process without Redis is a supported deployment.
 - A per-process copy of shared data reloads on a Redis generation through `api/lib/shared-generation.ts#watchGeneration`: the settings
@@ -279,3 +280,7 @@ account erasure clears the job. Apply both additive migrations before serving tr
 The commitment matching scheduler consumes the durable ledger queue for both typed and captured payments.
 The capture-specific plan feature is checked when bank jobs run. A recent scan covers rows written by an
 older build before they were added to the queue at ledger commit time.
+
+Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
+`cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
+(decision 0093).

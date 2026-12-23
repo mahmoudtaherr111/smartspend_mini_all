@@ -902,6 +902,16 @@
       }
     }
   },
+  "signOutPendingRemovalsWarning": "{count, plural, =1{مسحت عملية بدون نت ولسه ما اتمسحتش من حسابك. لو خرجت دلوقتي هترجع.} few{مسحت {count} عمليات بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} many{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} other{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.}}",
+  "@signOutPendingRemovalsWarning": {
+    "description": "Warning shown before sign-out when transactions deleted offline have not been deleted on the server yet.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "signOutConfirmAnyway": "اخرج على أي حال",
   "signOutCancel": "استنى",
   "refreshFailedNotice": "ماقدرناش نحدّث البيانات دلوقتي. البيانات المعروضة هي آخر نسخة محفوظة.",
@@ -1109,10 +1119,6 @@
   "calCommitmentsAndExpectedIncome": "الالتزامات والدخل المتوقع",
   "calAdd": "ضيف",
   "calNoCommitmentsThisMonthAdd": "مفيش التزامات الشهر ده.\nضيف فواتيرك وأقساطك علشان تعرف اللي هيفضل لحد القبض.",
-  "calPaid": "اتدفع",
-  "calPartlyPaid": "اتدفع جزء منه",
-  "calOverdue": "فات ميعاده",
-  "calDue": "مستحق",
   "calDueOnDayP0": "ميعاده يوم {p0}",
   "@calDueOnDayP0": {
     "placeholders": {
@@ -1121,9 +1127,7 @@
       }
     }
   },
-  "calSettle": "ادفع",
   "calPaidTapToUndo": "اتدفع (دوس للإلغاء)",
-  "calPaidOrNot": "اتدفع ولا لأ؟",
   "calWeCouldnTUndoIt": "ماقدرناش نلغي الدفع. جرّب تاني.",
   "calMoreOptions": "اختيارات تانية",
   "calStopThisCommitment": "وقّف الالتزام ده",
@@ -1160,7 +1164,6 @@
   "calEveryYear": "كل سنة",
   "calOnce": "مرة واحدة",
   "calEnterAName": "اكتب اسم",
-  "calEnterAValidAmount": "اكتب مبلغ صحيح",
   "calWeCouldnTAddIt": "ما عرفناش نضيفه. جرّب تاني.",
   "calAddACommitmentOrExpected": "ضيف التزام أو دخل متوقع",
   "calCommitment": "التزام / مصروف",
@@ -1171,27 +1174,6 @@
   "calDueDay": "يوم الميعاد",
   "calRepeats": "التكرار",
   "calSave": "احفظ",
-  "calWeCouldnTRecordThe": "ما عرفناش نسجل الدفع. جرّب تاني.",
-  "calSettleP0": "دفع: {p0}",
-  "@calSettleP0": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      }
-    }
-  },
-  "calAmountDueP0": "المبلغ المستحق: {p0}",
-  "@calAmountDueP0": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      }
-    }
-  },
-  "calAmountPaidPartOfIt": "المبلغ اللي دفعته (ينفع جزء منه)",
-  "calMatchingTransactions": "عمليات ممكن تكون هي:",
-  "calNoRecentMatchingTransactionYou": "مفيش عملية قريبة شبهها. تقدر تسجل المبلغ مباشرة.",
-  "calConfirmPayment": "أكد الدفع",
   "calClose": "اقفل",
   "calWeCouldnTLoadThis": "ما عرفناش نجيب عمليات اليوم ده.",
   "calNothingRecordedOnThisDay": "مفيش حاجة متسجلة في اليوم ده.",
@@ -1669,6 +1651,10 @@
   "aiYearlyReport": "السنة",
   "aiWeNeedInternetToAnswer": "محتاجين نت علشان نرد عليك. اللي كتبته محفوظ.",
   "aiNoAnswer": "المساعد ما ردّش المرة دي. جرّب تاني.",
+  "aiConnectionLostChecking": "الاتصال قطع. بنجيب باقي الرد...",
+  "aiAnswerUnfinished": "الاتصال قطع قبل ما الرد يكمل. رسالتك وصلت، والرد هيظهر هنا أول ما النت يرجع.",
+  "aiStillAnswering": "المساعد لسه بيرد على رسالتك اللي قبلها. كلامك محفوظ.",
+  "aiEarlierMessageArrived": "رسالتك اللي قبلها كانت وصلت، وردها ظاهر دلوقتي. كلامك الجديد لسه ما اتبعتش.",
   "aiYouReOfflineYourDraft": "إنت من غير نت. اللي كتبته محفوظ، وابعته لما النت يرجع.",
   "aiUpgradeToPro": "اشترك في Pro",
   "aiWeCanTLoadYour": "مش قادرين نجيب رسايلك.",
@@ -1984,7 +1970,7 @@
       }
     }
   },
-  "aiTheirRecordedTransactionsStayOnly": "العمليات المسجلة معاه هتفضل، والشخص بس اللي هيتمسح.",
+  "aiTheirRecordedTransactionsStayOnly": "العمليات المسجلة معاه هتفضل. ولو بينكم حساب لسه مفتوح، هيفضل ظاهر باسمه لحد ما يتقفل.",
   "aiDeleting": "بنمسح...",
   "aiDelete2": "امسح",
   "aiMergeDuplicates": "ادمج المكررين",
@@ -2598,6 +2584,79 @@
   "cmRecordInSpending": "سجّله في مصاريفي",
   "cmRecordInSpendingHint": "هيتسجل في مكانه ويتحسب على الميعاد ده.",
   "cmOffRecordsHint": "حد تاني دفعه أو اتسجل قبل كده: هيتعلّم إنه اتدفع من غير ما يتسجل تاني.",
+  "cmPaidAlready": "مسجلة عندك قبل كده؟",
+  "cmPaidAlreadyHint": "لو الدفعة واحدة من دول اختارها، ومش هتتسجل مرتين.",
+  "cmRecordNew": "لأ، سجّلها دلوقتي",
+  "cmThisIsIt": "هي دي",
+  "cmPaidWhen": "اتدفعت يوم",
+  "cmReceivedWhen": "اتقبضت يوم",
+  "cmPaidFrom": "من أنهي حساب؟",
+  "cmReceivedIn": "على أنهي حساب؟",
+  "cmNoAccount": "مش محدد",
+  "cmAboutAmount": "المتوقع حوالي {p0}. اكتب اللي اتدفع فعلًا.",
+  "@cmAboutAmount": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cmMoreTitle": "المبلغ أكبر من المطلوب",
+  "cmMoreBody": "المطلوب {p0}، وانت كاتب {p1}.",
+  "@cmMoreBody": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "cmMoreConfirm": "أيوه، صح",
+  "cmMoreFix": "أعدّل المبلغ",
+  "cmPastTitle": "أنهي دول اتدفع؟",
+  "cmPastBody": "المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.",
+  "cmPastAll": "اتدفعوا كلهم",
+  "cmShowMoreDates": "{count, plural, =1{كمان ميعاد} =2{كمان ميعادين} few{كمان {count} مواعيد} other{كمان {count} ميعاد}}",
+  "@cmShowMoreDates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cfName": "الاسم",
+  "cfAllInstallments": "الأقساط كلها كام",
+  "cfDates": "المواعيد والمبالغ",
+  "cfPaidAndLeft": "اتدفع {p0}، وفاضل {p1}",
+  "@cfPaidAndLeft": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "cfNeedAllCount": "اكتب العدد كله كام.",
+  "cfNeedCountAbovePaid": "العدد كله مينفعش يقل عن اللي اتدفع ({p0}).",
+  "@cfNeedCountAbovePaid": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "personFromCommitments": "منهم {p0} من التزاماتك، مش من عمليات متسجلة.",
+  "@personFromCommitments": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
   "cmLeftAmount": "فاضل {p0}",
   "@cmLeftAmount": {
     "placeholders": {

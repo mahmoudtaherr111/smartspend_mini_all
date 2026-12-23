@@ -3,6 +3,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 import '../ledger/ledger_models.dart';
 import 'calendar_models.dart';
 
+/// The cash position, the plan and its steps, and one day's transactions. Commitments are paid, unlinked and stopped
+/// through `CommitmentApi` only, from here as from their own screens.
 final class CalendarApi {
   const CalendarApi(this._client);
 
@@ -19,98 +21,6 @@ final class CalendarApi {
       );
     }
     return CoachOverviewData.fromJson(data);
-  }
-
-  /// Adds a commitment or expected income (`coach.addCashflow`). [amount] and [startDay] are sent even when null:
-  /// the server takes null as "not known" and refuses a request without them. [startDay] is the first (or only)
-  /// due date as a Cairo day key ("2026-11-01"); for a monthly one its day is the day of every month.
-  Future<void> addCashflow({
-    required String title,
-    required String kind,
-    required String direction,
-    required num? amount,
-    required String? startDay,
-    String recurrence = 'monthly',
-    int? contactId,
-  }) async {
-    await _client.mutate(
-      Procedures.coach.addCashflow,
-      input: {
-        'title': title,
-        'kind': kind,
-        'direction': direction,
-        'amount': amount,
-        'startDay': startDay,
-        'recurrence': recurrence,
-        'contactId': ?contactId,
-      },
-    );
-  }
-
-  /// Changes a commitment (`coach.updateCashflow`); [status] 'ended' stops it, keeping what was paid.
-  Future<void> updateCashflow({
-    required int id,
-    String? title,
-    String? kind,
-    num? amount,
-    String? startDay,
-    String? recurrence,
-    String? status,
-  }) async {
-    await _client.mutate(
-      Procedures.coach.updateCashflow,
-      input: {
-        'id': id,
-        'title': ?title,
-        'kind': ?kind,
-        'amount': ?amount,
-        'startDay': ?startDay,
-        'recurrence': ?recurrence,
-        'status': ?status,
-      },
-    );
-  }
-
-  /// Records that a due date was paid (`coach.settle`): by a recorded payment ([expenseId]), or, without one, as
-  /// paid off the records. [amount] null lets the server take what is owed (or what is left of the payment).
-  Future<void> settle({
-    required int cashflowId,
-    required String dueDay,
-    int? expenseId,
-    num? amount,
-  }) async {
-    await _client.mutate(
-      Procedures.coach.settle,
-      input: {
-        'cashflowId': cashflowId,
-        'dueDay': dueDay,
-        'expenseId': ?expenseId,
-        'amount': ?amount,
-      },
-    );
-  }
-
-  Future<void> unsettle(int settlementId) async {
-    await _client.mutate(
-      Procedures.coach.unsettle,
-      input: {'settlementId': settlementId},
-    );
-  }
-
-  /// Recorded payments that may have paid this due date, for the user to pick; nothing is linked here.
-  Future<List<PaymentSuggestionItem>> getPaymentSuggestions({
-    required int cashflowId,
-    required String dueDay,
-  }) async {
-    final data = await _client.query(
-      Procedures.coach.paymentSuggestions,
-      input: {'cashflowId': cashflowId, 'dueDay': dueDay},
-    );
-    if (data is! List<Object?>) return const [];
-    return [
-      for (final raw in data)
-        if (raw is Map<String, Object?>) PaymentSuggestionItem.fromJson(raw),
-    ];
   }
 
   Future<void> setStepStatus({

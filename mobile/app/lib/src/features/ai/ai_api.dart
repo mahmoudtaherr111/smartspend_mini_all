@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' as convert;
 import 'dart:io' show Platform;
 
@@ -42,21 +43,79 @@ final class AiApi {
     return res is Map && res['engine'] == 'agent';
   }
 
-  /// The new assistant's answer as it is written: `status`, `delta`, `block`, `notice`, then `done` or `error`
-  /// (decision 0077). Retrying with the same [clientTurnId] gets the stored answer, never a second turn.
+  /// How long an answer's connection may say nothing before it counts as gone: the server sends a `ping` every 15
+  /// seconds while it works, so a silent one no longer delivers.
+  static const silenceLimit = Duration(seconds: 45);
+
+  /// The new assistant's answer as it is written: `accepted` (the message is stored, in this conversation), `status`,
+  /// `delta`, `block`, `notice`, then `done` or `error` (decision 0077). It ends without `done` when the connection
+  /// drops or goes silent; [turnStatus] says what became of the message. Retrying with the same [clientTurnId] gets the
+  /// stored answer, never a second turn.
   Stream<ServerEvent> streamMessage({
     required String message,
     int? conversationId,
     String? clientTurnId,
   }) {
-    return _client.stream(
-      ServerRoutes.chatStream,
-      input: {
-        'message': message,
-        'conversationId': ?conversationId,
-        'clientTurnId': ?clientTurnId,
-      },
+    return _untilSilent(
+      _client.stream(
+        ServerRoutes.chatStream,
+        input: {
+          'message': message,
+          'conversationId': ?conversationId,
+          'clientTurnId': ?clientTurnId,
+        },
+      ),
     );
+  }
+
+  /// [events] up to [silenceLimit] with none, when it ends. `Stream.timeout` would end only once the connection is
+  /// cancelled, and cancelling waits for the next bytes, which are not coming; here nothing waits for that.
+  static Stream<ServerEvent> _untilSilent(Stream<ServerEvent> events) {
+    late final StreamController<ServerEvent> out;
+    StreamSubscription<ServerEvent>? source;
+    Timer? silence;
+    void end() {
+      silence?.cancel();
+      unawaited(source?.cancel());
+      unawaited(out.close());
+    }
+
+    void heard() {
+      silence?.cancel();
+      silence = Timer(silenceLimit, end);
+    }
+
+    out = StreamController<ServerEvent>(
+      onListen: () {
+        heard();
+        source = events.listen(
+          (event) {
+            heard();
+            out.add(event);
+          },
+          onError: (Object error, StackTrace stack) {
+            out.addError(error, stack);
+            end();
+          },
+          onDone: end,
+        );
+      },
+      onCancel: end,
+    );
+    return out.stream;
+  }
+
+  /// What became of a message whose answer did not arrive: `{state: done, answer}`, `running`, `stopped` (sending it
+  /// again with the same [clientTurnId] finishes it) or `none` (nothing was done with it). It only reads.
+  Future<Map<Object?, Object?>> turnStatus({
+    required String clientTurnId,
+    int? conversationId,
+  }) async {
+    final res = await _client.query(
+      Procedures.chat.turnStatus,
+      input: {'clientTurnId': clientTurnId, 'conversationId': ?conversationId},
+    );
+    return res is Map ? res : const {};
   }
 
   /// A tap on a draft card of the new assistant: confirm runs it, cancel drops it.
@@ -76,14 +135,19 @@ final class AiApi {
     return res is Map<String, Object?> ? res : const {};
   }
 
-  /// Undoes what a receipt recorded, while its undo still works.
+  /// Undoes what a card says, while its undo still works: the entries it recorded, or with [deleted] their deletion.
   Future<Map<String, Object?>> undoReceipt({
     required int conversationId,
     required List<int> expenseIds,
+    required bool deleted,
   }) async {
     final res = await _client.mutate(
       Procedures.chat.undoReceipt,
-      input: {'conversationId': conversationId, 'expenseIds': expenseIds},
+      input: {
+        'conversationId': conversationId,
+        'expenseIds': expenseIds,
+        'deleted': deleted,
+      },
     );
     return res is Map<String, Object?> ? res : const {};
   }

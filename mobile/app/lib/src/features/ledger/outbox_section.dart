@@ -10,7 +10,9 @@ import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/ledger_store.dart';
 import 'offline/outbox.dart';
+import 'offline/removals.dart';
 import 'record_flow.dart';
+import 'removal_notice.dart';
 
 /// Unified pending entry shown on the Record tab: either a local outbox item or a server-only
 /// pending clarification (e.g. from partial booking, another device, or an earlier session).
@@ -49,17 +51,13 @@ final class _ServerClarificationEntry extends _PendingEntry {
 
 List<_PendingEntry> _collectPendingEntries(WidgetRef ref) {
   final outboxItems = ref.watch(outboxProvider).value?.items ?? const [];
-  final hiddenOutbox = ref.watch(hiddenOutboxIdsProvider);
   final hiddenClarifications = ref.watch(hiddenClarificationIdsProvider);
   final clarifications =
       ref.watch(pendingClarificationsProvider).value ?? const [];
 
   final visibleOutbox = [
     for (final item in outboxItems.reversed)
-      if (!hiddenOutbox.contains(item.id) &&
-          (item.parse?.clarificationId == null ||
-              !hiddenClarifications.contains(item.parse!.clarificationId)))
-        item,
+      if (!hiddenClarifications.contains(item.parse?.clarificationId)) item,
   ];
 
   final outboxClarificationIds = <int>{
@@ -117,9 +115,9 @@ Future<void> _openEntry(
 void _dismissEntry(BuildContext context, WidgetRef ref, _PendingEntry entry) {
   switch (entry) {
     case _OutboxEntry(:final item):
-      dismissOutboxWithUndo(context, ref, item);
+      dismissOutboxWithUndo(context, item);
     case _ServerClarificationEntry(:final item):
-      dismissClarificationWithUndo(context, ref, item);
+      dismissClarificationWithUndo(context, item);
   }
 }
 
@@ -346,7 +344,7 @@ class _PendingTraySheet extends ConsumerWidget {
       showSmartSpendNotice(
         hostContext,
         l10n.pendingTrayClearedNotice,
-        messenger: recordScaffoldMessengerKey.currentState,
+        messenger: ref.read(recordMessengerKeyProvider).currentState,
       );
     }
   }
@@ -675,7 +673,7 @@ class _OutboxActions extends ConsumerWidget {
             onPressed: () {
               Navigator.pop(context);
               if (hostContext.mounted) {
-                dismissOutboxWithUndo(hostContext, ref, item);
+                dismissOutboxWithUndo(hostContext, item);
               }
             },
           ),

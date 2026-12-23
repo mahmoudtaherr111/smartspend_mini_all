@@ -20,7 +20,7 @@ model {
     ai-agent = module 'AI assistant agent (chat and WhatsApp)' {
       description 'Answers a chat or WhatsApp message with the voice call’s tools: one streamed model step at a time on the admin’s chat routes (Anthropic, OpenAI-shaped, Gemini) with prompt caching, a loop that runs the tools, a number guard that writes figures from fact refs and holds back unbacked ones, cards and receipts from tool answers, and the chat channel’s limits, monthly budget, per-user turn lock, replay and SSE route.'
       metadata {
-        files '30'
+        files '31'
         paths 'api/services/agent/**'
       }
     }
@@ -158,10 +158,10 @@ model {
       }
     }
     ledger = module 'Ledger writer and aggregates' {
-      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and reconciliation against the ledger), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), and Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer).'
+      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and reconciliation against the ledger), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
       metadata {
-        files '12'
-        paths 'api/services/ledger-writer.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
+        files '13'
+        paths 'api/services/ledger-writer.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
       }
     }
     market-data = module 'Market data' {
@@ -230,7 +230,7 @@ model {
     voice = module 'Voice' {
       description 'Live voice calls in api/services/voice: the ticket and the /api/voice/v2 gateway, the Gemini Live engine, the brain with its tools and the checks on what is said, Egyptian number speech, the post-call memory and the admin dashboard’s figures. api/services/entitlements/voice.ts decides who may call, for how long and on which model, counting the Cairo month.'
       metadata {
-        files '48'
+        files '50'
         paths 'api/services/voice/**, api/services/entitlements/**'
       }
     }

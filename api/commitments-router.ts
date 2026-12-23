@@ -22,10 +22,12 @@ import {
   linkExpense,
   linksForExpenses,
   payDue,
+  paymentsFor,
   pendingQuestions,
   replaceScheduleItems,
   setCommitmentStatus,
   setOverride,
+  settlePast,
   subscriptionChoices,
   unlinkSettlement,
   updateCommitment,
@@ -108,6 +110,20 @@ export const commitmentsRouter = router({
 
   create: commitmentsProcedure.input(fields).mutation(({ ctx, input }) => createCommitment(me(ctx), input, ctx.user.plan)),
 
+  /**
+   * After adding a commitment whose dates had begun (`create` returns them as `past`): the ones already paid. They are
+   * paid off the records, and the others stay unpaid without being asked about again.
+   */
+  settlePast: commitmentsProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      paid: z.array(z.object({ cashflowId: z.number().int().positive(), dueDay: day })).max(600),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await settlePast(me(ctx), input.id, input.paid);
+      return { success: true };
+    }),
+
   update: commitmentsProcedure
     .input(z.object({
       id: z.number().int().positive(),
@@ -161,7 +177,15 @@ export const commitmentsRouter = router({
       return { success: true };
     }),
 
-  /** "دفعته": records the payment where the commitment files it and links it; `record` false: paid off the records. */
+  /** The payments already recorded that may be this date's, shown before recording one: "was it one of these?". */
+  paymentsFor: commitmentsProcedure
+    .input(z.object({ cashflowId: z.number().int().positive(), dueDay: day }))
+    .query(({ ctx, input }) => paymentsFor(me(ctx), input)),
+
+  /**
+   * "دفعته": records the payment where the commitment files it and links it; `record` false: paid off the records.
+   * `date` is the day it was paid, `acceptMore` the person's word that it came to more than the date asks.
+   */
   pay: commitmentsProcedure
     .input(z.object({
       cashflowId: z.number().int().positive(),
@@ -171,6 +195,7 @@ export const commitmentsRouter = router({
       walletId: z.number().int().positive().nullable().optional(),
       date: day.nullable().optional(),
       clientRequestId: z.string().min(1).max(64).nullable().optional(),
+      acceptMore: z.boolean().optional(),
     }))
     .mutation(({ ctx, input }) => payDue(me(ctx), input)),
 
@@ -190,7 +215,7 @@ export const commitmentsRouter = router({
   questions: commitmentsProcedure.query(({ ctx }) => pendingQuestions(me(ctx))),
 
   answer: commitmentsProcedure
-    .input(z.object({ key: z.string().min(3).max(80), answer: z.string().min(2).max(40), amount: amount.nullable().optional() }))
+    .input(z.object({ key: z.string().min(3).max(80), answer: z.string().min(2).max(40) }))
     .mutation(({ ctx, input }) => answerQuestion(me(ctx), input)),
 
   /** After a save: which commitment each payment paid, or the question to ask about it. */

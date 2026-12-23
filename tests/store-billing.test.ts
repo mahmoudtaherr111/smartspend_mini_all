@@ -183,6 +183,7 @@ describe("App Store signatures", () => {
     return `${head}.${signature}`;
   }
 
+  // A dozen runs of openssl: seconds each on a busy machine.
   beforeAll(() => {
     const dir = mkdtempSync(join(tmpdir(), "apple-chain-"));
     const openssl = (...args: string[]) => execFileSync("openssl", args, { cwd: dir, stdio: "pipe" });
@@ -210,7 +211,7 @@ describe("App Store signatures", () => {
     rootPem = trusted.root;
     leafKeyPem = trusted.key;
     foreignX5c = makeChain("b-", true).chain;
-  });
+  }, 60_000);
 
   const transaction = {
     transactionId: "t1",

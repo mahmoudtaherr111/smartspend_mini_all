@@ -76,9 +76,13 @@ final class MonthStats {
     this.automatedExpense = 0,
     this.automatedIncome = 0,
     this.netFlow = 0,
+    this.withoutEntries = const {},
   });
 
-  factory MonthStats.fromJson(Map<String, Object?> json) {
+  factory MonthStats.fromJson(
+    Map<String, Object?> json, {
+    Set<int> withoutEntries = const {},
+  }) {
     final insights = _object(json['behavioralInsights']);
     final previous = _object(
       _object(json['comparativeAnalysis'])['previousMonth'],
@@ -149,8 +153,13 @@ final class MonthStats {
       automatedExpense: readAmount(json['automatedExpense']) ?? 0,
       automatedIncome: readAmount(json['automatedIncome']) ?? 0,
       netFlow: readAmount(json['netFlow']) ?? 0,
+      withoutEntries: withoutEntries,
     );
   }
+
+  /// Entries the server had deleted before it was asked for these figures, so they leave them out. Known only while
+  /// the app is open, like the rows it hides.
+  final Set<int> withoutEntries;
 
   final num expense;
   final num income;

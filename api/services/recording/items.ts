@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { Understanding, UnderstoodEvent } from "../../lib/understanding/engine";
 import { foldForMatch, normalizeNumbersForMatching, numberMentions } from "../../lib/understanding/numbers";
 import { TAXONOMY_VERSION } from "../../../contracts/taxonomy";
+import { meansAnother } from "../../lib/relationship-normalizer";
 import { personResolver } from "../../lib/understanding/reading-context";
 import type { PromptPerson } from "../../lib/understanding/prompt";
 import { purposeLabelsFor } from "./saved-reading";
@@ -69,7 +70,9 @@ export function toParsedItem(event: UnderstoodEvent, ctx: ItemContext, sentenceR
   // The day the sentence named, at noon UTC of that Cairo day, as the manual sheet sends a date.
   if (event.date) item.date = `${event.date}T12:00:00.000Z`;
 
-  const known = event.person ? personResolver(ctx.people)(event.person) : undefined;
+  const found = event.person ? personResolver(ctx.people)(event.person) : undefined;
+  // «محمد صاحبي» is not the محمد kept as a brother: what the sentence says stands.
+  const known = found && meansAnother(found.relation, event.personRelation) ? undefined : found;
   const name = (known?.name ?? event.person).trim().slice(0, PERSON_NAME_MAX);
   const relation = (known?.relation ?? event.personRelation ?? "").trim().slice(0, PERSON_RELATION_MAX);
   if (name) item.person_mentioned = name;

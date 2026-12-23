@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "12c5dc62-7798-4dab-8b31-bfe669411b62",
+  "id": "7ccc3efa-05d8-4d23-b440-59dd296aeb4a",
   "prevId": "7181b183-083e-4cdb-8f25-1da4d923eba9",
   "tables": {
     "ad_clicks": {
@@ -7833,37 +7833,6 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-    "readiness_probes": {
-      "name": "readiness_probes",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "tinyint",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "readiness_probes_id": {
-          "name": "readiness_probes_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
     "recording_requests": {
       "name": "recording_requests",
       "columns": {
@@ -11625,6 +11594,27 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answer": {
+          "name": "answer",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "received_at": {
           "name": "received_at",

@@ -10,13 +10,14 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import 'app.dart';
 import 'config/app_config.dart';
+import 'core/account_scope.dart';
 import 'core/crash_reporter.dart';
 import 'core/preferences.dart';
 import 'core/providers.dart';
 import 'routing/app_router.dart';
 
 /// Starts the app: reads this build's configuration and the phone's preferences (the interface language must be
-/// known before the first frame), then runs [SmartSpendApp] inside Riverpod.
+/// known before the first frame), then runs [SmartSpendApp] inside the providers of one account ([AccountScope]).
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   final version = await PackageInfo.fromPlatform()
@@ -24,17 +25,16 @@ Future<void> bootstrap() async {
       .catchError((Object _) => '');
   final config = AppConfig.fromEnvironment(appVersion: version);
   final preferences = await FilePreferencesStore().read();
-  final container = ProviderContainer(
-    overrides: [
-      appConfigProvider.overrideWithValue(config),
-      initialPreferencesProvider.overrideWithValue(preferences),
-    ],
-  );
-  crashReporterFor(container, appVersion: version).listen();
+  ProviderContainer? current;
+  _crashReporter(() => current, appVersion: version).listen();
   runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const SmartSpendApp(),
+    AccountScope(
+      preferences: preferences,
+      overrides: [appConfigProvider.overrideWithValue(config)],
+      child: _CurrentContainer(
+        onContainer: (container) => current = container,
+        child: const SmartSpendApp(),
+      ),
     ),
   );
   unawaited(_keepFilesOutOfBackup());
@@ -44,18 +44,43 @@ Future<void> bootstrap() async {
 CrashReporter crashReporterFor(
   ProviderContainer container, {
   required String appVersion,
+}) => _crashReporter(() => container, appVersion: appVersion);
+
+CrashReporter _crashReporter(
+  ProviderContainer? Function() container, {
+  required String appVersion,
 }) => CrashReporter(
-  send: (report) => container
-      .read(trpcClientProvider)
-      .mutate(Procedures.clientReport.crash, input: report),
+  send: (report) async {
+    final active = container();
+    if (active == null) return;
+    await active
+        .read(trpcClientProvider)
+        .mutate(Procedures.clientReport.crash, input: report);
+  },
   appVersion: appVersion,
   platform: Platform.isIOS ? 'ios' : 'android',
-  screen: () => container
-      .read(routerProvider)
-      .routerDelegate
-      .currentConfiguration
-      .fullPath,
+  screen: () =>
+      container()
+          ?.read(routerProvider)
+          .routerDelegate
+          .currentConfiguration
+          .fullPath ??
+      '',
 );
+
+/// Hands the active account's [ProviderContainer] to [bootstrap] whenever [AccountScope] starts afresh.
+class _CurrentContainer extends StatelessWidget {
+  const _CurrentContainer({required this.onContainer, required this.child});
+
+  final void Function(ProviderContainer container) onContainer;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    onContainer(ProviderScope.containerOf(context, listen: false));
+    return child;
+  }
+}
 
 /// The offline copy of the ledger, the outbox, the phone's preferences (Application Support) and exported files
 /// (Documents) stay on this phone: iOS would copy them to iCloud, while Android allows no backup of the app at all

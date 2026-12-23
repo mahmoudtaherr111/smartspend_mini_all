@@ -364,6 +364,7 @@ export async function listPersonNames(ctx: FinanceContext, limit = 20): Promise<
       eq(userContacts.userId, ctx.userId),
       eq(userContacts.userType, ctx.userType),
       eq(userContacts.isSilenced, false),
+      isNull(userContacts.archivedAt),
     ))
     .limit(limit);
   return contacts.map((contact) => contact.name).filter(Boolean);
@@ -385,6 +386,7 @@ export async function getPersonTotal(
       eq(userContacts.userId, ctx.userId),
       eq(userContacts.userType, ctx.userType),
       eq(userContacts.isSilenced, false),
+      isNull(userContacts.archivedAt),
     ));
 
   const contact = contacts

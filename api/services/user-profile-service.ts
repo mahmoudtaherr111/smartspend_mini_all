@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   localUsers,
   profileLearningEvents,
@@ -7,7 +7,7 @@ import {
   userContacts,
 } from "../../db/schema";
 import { PROFILE_FIELD_KEYS } from "../../contracts/profile-fields";
-import { normalizeRelationship, parseNameAndRelationship, isRelationshipTerm } from "../lib/relationship-normalizer";
+import { getRelationshipSuffix, isRelationshipTerm, meansAnother, normalizeRelationship, splitNameAndRelation, withoutPreposition } from "../lib/relationship-normalizer";
 import { extractExplicitPeopleContext, cleanPersonName } from "../lib/person-resolver";
 import { foldName } from "../lib/names/name-key";
 import { createLogger } from "../lib/log";
@@ -478,7 +478,7 @@ export async function getSmartProfile(
         businessId: userContacts.businessId,
       })
       .from(userContacts)
-      .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)))
+      .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType), isNull(userContacts.archivedAt)))
       .limit(100);
       
     result.aiInferredAttributes.knownPeople = contacts as any;
@@ -829,143 +829,100 @@ export async function recordProfileLearningEvent(input: {
     .catch(() => {});
 }
 
+/** What a clarification answer can put before a name («دول», «التوضيح:», «هو»), none of it part of one. */
+const ANSWER_LEAD_IN = /^(?:الناس(?:\s+دول)?|دول|ال[اأ]شخاص|التوضيح\s*:|التوضيح|توضيح|مين|يا|هو|هي|هم|احنا|يكون|تكون|بيقولي|بيقول\s+لي|بيقول)\s+/;
+const withoutLeadIn = (text: string): string => {
+  let rest = text.trim().replace(/\s+/g, " ");
+  while (ANSWER_LEAD_IN.test(rest)) rest = rest.replace(ANSWER_LEAD_IN, "");
+  return rest;
+};
+/** Words that stand for nobody in particular. */
+const NOBODY = new Set(["الناس", "الناس دول", "حد", "واحد", "واحده", "شخص", "شخص معروف", "عام", "من غير اسم"].map(foldName));
+
+/** One key for a person's name however it is typed: hamza, ة and ى, and the space in «ابو علي» or «عبد الرحمن». */
+const contactKey = (name: string): string => foldName(name).replace(/\s+/g, "");
+
+/** The name as the person said it, without what the sentence put before it. */
+const givenName = (name: string): string => withoutPreposition(withoutLeadIn(name));
+
 /**
- * Helper to clean and parse candidate dynamic contact name and relationship.
- * Strips clarification prefixes, resolves suffixes, decouples compound answers,
- * and validates the name and relationship to avoid database profile corruption.
+ * The name and relation to keep for a person the user named, or no name when the words name nobody. The name stays as
+ * given, every word of it («أبو علي», «الحاج علي», «ابن عمي»); a relation comes from its own field, or from a word beside the name
+ * that can only be one (`splitNameAndRelation`).
  */
 export function cleanNameAndRelationship(
   name: string,
   relationship?: string | null,
 ): { name: string | null; relationship: string | null } {
-  let cleanName = name.trim();
-  let cleanRel = (relationship ?? "").trim();
+  const nobody = { name: null, relationship: null };
+  const given = givenName(name);
+  if (!given || NOBODY.has(foldName(given))) return nobody;
 
-  // Strip common clarification/introductory prefixes from both name and relationship
-  const prefixesToStrip = [
-    /^الناس\s+دول\s+/,
-    /^الناس\s+/,
-    /^دول\s+/,
-    /^الاشخاص\s+/,
-    /^الأشخاص\s+/,
-    /^التوضيح\s*:\s*/,
-    /^التوضيح\s+/,
-    /^توضيح\s+/,
-    /^مين\s+/,
-    /^يا\s+عم\s+/,
-    /^يا\s+/,
-    /^هو\s+/,
-    /^هي\s+/,
-    /^هم\s+/,
-    /^احنا\s+/,
-    /^يكون\s+/,
-    /^تكون\s+/,
-    /^بيقولي\s+/,
-    /^بيقول\s+لي\s+/,
-    /^بيقول\s+/,
-  ];
-
-  for (const regex of prefixesToStrip) {
-    cleanName = cleanName.replace(regex, "");
-    cleanRel = cleanRel.replace(regex, "");
+  const split = splitNameAndRelation(given);
+  const cleanName = split.name;
+  // A category path stored as a relation ("أصدقاء/علي صاحبك"), or the name repeated in it, leaves only the relation.
+  let cleanRel = withoutLeadIn(relationship ?? "").split("/").at(-1)!.trim();
+  if (cleanRel !== cleanName && cleanRel.includes(cleanName)) cleanRel = cleanRel.replace(cleanName, "").trim();
+  const vague = ["", "شخص", "شخص معروف", "قريب"].includes(cleanRel);
+  if (vague && split.relation) cleanRel = split.relation;
+  // «أمي» or «صاحبي» alone: the name people use for them, and the relation too.
+  else if (!cleanName.includes(" ") && isRelationshipTerm(cleanName) && (vague || cleanRel === cleanName)) {
+    cleanRel = normalizeRelationship(cleanName).normalized;
   }
-
-  cleanName = cleanName.trim();
-  cleanRel = cleanRel.trim();
-
-  // Strip category paths if the AI/Fallback returned them as relationships (e.g., 'أصدقاء/علي صاحبك' -> 'علي صاحبك')
-  if (cleanRel.includes("/")) {
-    const parts = cleanRel.split("/");
-    cleanRel = parts[parts.length - 1].trim();
-  }
-
-  // Strip the name itself from the relationship if it's mixed in (e.g., name='علي', rel='علي صاحبك' -> rel='صاحبك')
-  if (cleanName && cleanRel.includes(cleanName) && cleanRel !== cleanName) {
-    cleanRel = cleanRel.replace(cleanName, "").trim();
-  }
-
-  // If the cleanName itself is a relationship term, reject it as a person name!
-  const compName = cleanName
-    .replace(/[إأآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .toLowerCase();
-
-  const relationWords = [
-    "صاحبي", "صاحبتي", "صحبتي", "صديقي", "صديقتي",
-    "اخويا", "أخويا", "اختي", "أختي", "امي", "أمي",
-    "ابويا", "أبويا", "بابا", "ماما", "مراتي", "جوزي",
-    "بنتي", "ابني", "سواق", "بواب", "شغال", "شغالة",
-    "سواقين", "موظف", "مدير", "زميل", "زميلي", "زميلتي",
-    "صاحب", "صديق", "اخ", "أخ", "اخت", "أخت", "اب", "أب",
-    "ام", "أم", "ابن", "بنت", "زوج", "زوجة", "جوز", "مرات"
-  ];
-
-  const noisyNames = [
-    "الناس", "الناس دول", "حد", "واحد", "واحدة", "واحده", "شخص", "شخص معروف", "عام", "من غير اسم"
-  ];
-
-  if (noisyNames.includes(compName) || noisyNames.includes(cleanName.toLowerCase().trim())) {
-    return { name: null, relationship: null };
-  }
-
-  // If the cleanName itself is a relationship term (e.g. "أمي", "صاحبي"), users often use this as the actual name.
-  if (relationWords.includes(compName) || isRelationshipTerm(compName)) {
-    const { normalized } = normalizeRelationship(cleanName);
-    if (!cleanRel || cleanRel === "شخص" || cleanRel === "شخص معروف" || cleanRel === cleanName) {
-       cleanRel = normalized;
-    }
-  }
-
-  // If cleanName contains a relationship suffix (e.g. "سلمى أختي"), parse it
-  const parsed = parseNameAndRelationship(cleanName, cleanRel || "تحويلات");
-  if (parsed.name && parsed.name !== "شخص" && parsed.relationship !== "شخص معروف") {
-    cleanName = parsed.name;
-    if (!cleanRel || cleanRel === "شخص معروف" || cleanRel === "قريب" || cleanRel === "شخص") {
-      cleanRel = parsed.relationship;
-    }
-  }
-
-  // If the relationship is compound/lists multiple people, parse specific relationship for cleanName
-  if (
-    cleanRel.includes("،") ||
-    cleanRel.includes(",") ||
-    cleanRel.includes(";") ||
-    cleanRel.includes("؛") ||
-    cleanRel.includes(" و ")
-  ) {
-    // Wrap inside parentheses to leverage extractExplicitPeopleContext
-    const parenthesized = `(${cleanRel})`;
-    const parsedPeople = extractExplicitPeopleContext(parenthesized);
-    
-    // Normalize cleanName for robust matching (ignore spaces & standard letters)
-    const normClean = cleanName.replace(/\s+/g, "").replace(/[إأآٱ]/g, "ا").replace(/[ىي]/g, "ي").replace(/ة/g, "ه").toLowerCase().trim();
-    
-    // Find if cleanName is in the parsed people
-    const match = parsedPeople.find((p) => {
-      if (!p.name) return false;
-      const normPName = p.name.replace(/\s+/g, "").replace(/[إأآٱ]/g, "ا").replace(/[ىي]/g, "ي").replace(/ة/g, "ه").toLowerCase().trim();
-      return normPName.includes(normClean) || normClean.includes(normPName);
+  // An answer that lists several people says this one's relation beside their name.
+  if (/[،,;؛]|\sو\s/.test(cleanRel)) {
+    const key = contactKey(cleanName);
+    const match = extractExplicitPeopleContext(`(${cleanRel})`).find((person) => {
+      const other = contactKey(person.name ?? "");
+      return other !== "" && (other.includes(key) || key.includes(other));
     });
-    if (match && match.relationship) {
-      cleanRel = match.relationship;
-    }
+    if (match?.relationship) cleanRel = match.relationship;
   }
 
-  // Double check name validity
-  const finalName = cleanPersonName(cleanName);
-  if (!finalName || finalName === "شخص" || finalName === "عام") {
-    return { name: null, relationship: null };
-  }
-
-  return { name: finalName, relationship: cleanRel || null };
+  // Used only to refuse what is no person («السباك», «فلوس»): its spelling is for comparing, never for keeping.
+  if (!cleanPersonName(cleanName)) return nobody;
+  return { name: cleanName.slice(0, 255), relationship: cleanRel || null };
 }
 
 /**
- * Add a dynamic contact to the user's contacts.
- * Writes ONLY to user_contacts table (Single Source of Truth).
- * getSmartProfile() injects user_contacts into the profile at read time,
- * so buildPersonalContext() always sees fresh data.
+ * The user's contact with this name, whichever way it is spelled: a listed one first, then the exact spelling, then the one
+ * with more transactions. Deleted people who still have loans are found too, so naming them brings them back.
+ */
+export async function contactNamed(userId: number, userType: string, name: string): Promise<typeof userContacts.$inferSelect | null> {
+  const { db } = await import("../queries/connection");
+  const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
+  return pickContact(rows, name);
+}
+
+/** `contactNamed` over rows already read: with a relation said, a contact it cannot be of is another person. */
+function pickContact(rows: Array<typeof userContacts.$inferSelect>, name: string, said?: string | null) {
+  const key = contactKey(name);
+  if (!key) return null;
+  const same = rows.filter((row) => contactKey(row.name) === key && !meansAnother(row.relation, said));
+  return same.sort((a, b) => Number(a.archivedAt !== null) - Number(b.archivedAt !== null) || Number(b.name === name) - Number(a.name === name)
+    || (b.transactionCount ?? 0) - (a.transactionCount ?? 0) || a.id - b.id)[0] ?? null;
+}
+
+/**
+ * The contact a name and a relation mean, and the name to add when there is none. Two people of one name are told apart
+ * by how they are related: beside محمد the brother, «محمد صاحبي» is «محمد صاحبك», found by that name from then on.
+ */
+async function personMeant(userId: number, userType: string, given: string, name: string, said: string | null) {
+  const { db } = await import("../queries/connection");
+  const rows = await db.select().from(userContacts).where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
+  const told = said ? `${name} ${getRelationshipSuffix(normalizeRelationship(said).normalized)}`.slice(0, 255) : name;
+  // «محمد صاحبك» as a contact's own name comes before «محمد» with a relation beside it.
+  const contact = (given === name ? null : pickContact(rows, given)) ?? pickContact(rows, name, said) ?? pickContact(rows, told);
+  const taken = !contact && rows.some((row) => contactKey(row.name) === contactKey(name));
+  return { contact, name: taken ? told : name };
+}
+
+/** Relations that say little: they never replace a specific one. */
+const VAGUE_RELATIONS = new Set(["قريب", "صديق", "موظف", "شخص معروف", "شخص", "قريبتك", "صاحبك", "زميل"]);
+
+/**
+ * Finds or adds the person the user named, in `user_contacts` only: getSmartProfile() reads that table, so the next
+ * sentence knows them.
  */
 export async function addDynamicContact(
   userId: number,
@@ -983,90 +940,28 @@ export async function addDynamicContact(
     log.info({ event: "contact.rejected", userId }, "A contact name was rejected as noise");
     return null;
   }
-
-  const cleanName = cleaned.name;
-  const cleanRel = cleaned.relationship;
-  const normalized = cleanRel ? normalizeRelationship(cleanRel).normalized : null;
-
+  const relation = cleaned.relationship ? normalizeRelationship(cleaned.relationship).normalized.slice(0, 100) : null;
   const { db } = await import("../queries/connection");
-  const genericTerms = [
-    "قريب", "صديق", "موظف", "شخص معروف", "شخص", "قريبتك", "صاحبك", "زميل",
-  ];
-
   try {
-    const existing = await db
-      .select()
-      .from(userContacts)
-      .where(and(
-        eq(userContacts.userId, userId),
-        eq(userContacts.userType, userType),
-        eq(userContacts.name, cleanName),
-      ))
-      .limit(1);
-
-    let matchedRow = existing[0] ?? null;
-
-    if (!matchedRow) {
-      const targetKey = foldName(cleanName);
-      if (targetKey) {
-        const candidates = await db
-          .select()
-          .from(userContacts)
-          .where(and(
-            eq(userContacts.userId, userId),
-            eq(userContacts.userType, userType),
-          ));
-        const foldedMatches = candidates.filter((candidate) => foldName(candidate.name) === targetKey);
-        if (foldedMatches.length === 1) {
-          matchedRow = foldedMatches[0];
-        }
+    const { contact: existing, name: newName } = await personMeant(userId, userType, givenName(name), cleaned.name, cleaned.relationship);
+    if (existing) {
+      const vague = relation !== null && (VAGUE_RELATIONS.has(relation) || VAGUE_RELATIONS.has(cleaned.relationship!));
+      const keepsRelation = !relation || (vague && existing.relation !== null && !VAGUE_RELATIONS.has(existing.relation));
+      if (!keepsRelation || existing.archivedAt) {
+        await db.update(userContacts).set({ ...(keepsRelation ? {} : { relation }), archivedAt: null }).where(and(
+          eq(userContacts.id, existing.id), eq(userContacts.userId, userId), eq(userContacts.userType, userType),
+        ));
       }
+      return { isNew: false, name: existing.name, totalContacts: 0, contactId: existing.id };
     }
-
-    if (matchedRow) {
-      if (normalized) {
-        const hasSpecific = matchedRow.relation && !genericTerms.includes(matchedRow.relation);
-        const isNewGeneric = (cleanRel !== null && genericTerms.includes(cleanRel)) || genericTerms.includes(normalized);
-
-        if (!hasSpecific || !isNewGeneric) {
-          await db
-            .update(userContacts)
-            .set({ relation: normalized })
-            .where(eq(userContacts.id, matchedRow.id));
-        }
-      }
-      return { isNew: false, name: matchedRow.name, totalContacts: 0, contactId: matchedRow.id };
-    } else {
-      await db.insert(userContacts).values({
-        userId,
-        userType,
-        name: cleanName,
-        relation: normalized,
-        contactType: "personal",
-        isSilenced: false,
-      });
-      const all = await db
-        .select({ id: userContacts.id })
-        .from(userContacts)
-        .where(and(eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
-      log.info({ event: "contact.saved", userId }, "Saved a new contact");
-      const [created] = await db
-        .select({ id: userContacts.id })
-        .from(userContacts)
-        .where(and(
-          eq(userContacts.userId, userId),
-          eq(userContacts.userType, userType),
-          eq(userContacts.name, cleanName),
-        ))
-        .orderBy(userContacts.id)
-        .limit(1);
-      return {
-        isNew: true,
-        name: cleanName,
-        totalContacts: all.length,
-        contactId: created?.id,
-      };
-    }
+    const [created] = await db.insert(userContacts).values({
+      userId, userType, name: newName, relation, contactType: "personal", isSilenced: false,
+    });
+    log.info({ event: "contact.saved", userId }, "Saved a new contact");
+    const all = await db.select({ id: userContacts.id }).from(userContacts).where(and(
+      eq(userContacts.userId, userId), eq(userContacts.userType, userType), isNull(userContacts.archivedAt),
+    ));
+    return { isNew: true, name: newName, totalContacts: all.length, contactId: Number(created.insertId) };
   } catch (err) {
     log.error({ err, event: "contact.save_failed", userId }, "Could not save a contact");
     return null;
@@ -1088,30 +983,22 @@ export async function silenceContact(
     return;
   }
 
-  const cleanName = cleaned.name;
+  const given = givenName(name);
   const { db } = await import("../queries/connection");
 
   try {
-    const existing = await db
-      .select()
-      .from(userContacts)
-      .where(and(
-        eq(userContacts.userId, userId),
-        eq(userContacts.userType, userType),
-        eq(userContacts.name, cleanName),
-      ))
-      .limit(1);
+    const { contact: existing, name: newName } = await personMeant(userId, userType, given, cleaned.name, splitNameAndRelation(given).relation);
 
-    if (existing.length > 0) {
+    if (existing) {
       await db
         .update(userContacts)
         .set({ isSilenced: true, relation: "جهة اتصال عامة" })
-        .where(eq(userContacts.id, existing[0].id));
+        .where(and(eq(userContacts.id, existing.id), eq(userContacts.userId, userId), eq(userContacts.userType, userType)));
     } else {
       await db.insert(userContacts).values({
         userId,
         userType,
-        name: cleanName,
+        name: newName,
         relation: "جهة اتصال عامة",
         contactType: "personal",
         isSilenced: true,
@@ -1155,6 +1042,7 @@ export async function getUserContacts(
       .where(and(
         eq(userContacts.userId, userId),
         eq(userContacts.userType, userType),
+        isNull(userContacts.archivedAt),
       ));
     return rows.map((r) => ({
       ...r,

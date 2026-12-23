@@ -7,13 +7,14 @@ import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../ledger/ledger_providers.dart';
-import '../ledger/offline/outbox.dart';
 import 'agent_blocks.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
-import 'assistant/assistant_providers.dart';
+import 'chat_turns.dart';
 import 'voice/voice_models.dart';
 import 'voice/voice_protocol.dart';
+
+export 'chat_turns.dart' show ChatSendFailure, ChatSendFailureKind;
 
 final aiApiProvider = Provider<AiApi>(
   (ref) => AiApi(ref.watch(trpcClientProvider)),
@@ -29,26 +30,6 @@ final chatUsesAgentProvider = FutureProvider<bool>((ref) async {
     return false;
   }
 });
-
-/// Holds the freshly-streamed thread for a conversation that was just created on its first turn, so selecting its new
-/// id in [activeConversationIdProvider] does not flash a loading spinner over the answer already on screen.
-class _SeededThreadBox {
-  ({int id, List<ChatMessage> messages})? _pending;
-
-  void set(int id, List<ChatMessage> messages) =>
-      _pending = (id: id, messages: messages);
-
-  ({int id, List<ChatMessage> messages})? take(int id) {
-    final current = _pending;
-    if (current == null || current.id != id) return null;
-    _pending = null;
-    return current;
-  }
-}
-
-final _seededThreadProvider = Provider<_SeededThreadBox>(
-  (ref) => _SeededThreadBox(),
-);
 
 /// Currently active conversation ID (null means a fresh conversation) (AI-03).
 class ActiveConversationIdNotifier extends Notifier<int?> {
@@ -90,331 +71,59 @@ final dailyLimitErrorProvider =
       DailyLimitErrorNotifier.new,
     );
 
-/// Indicates if the assistant is currently generating a response (AI-01).
-class IsAssistantTypingNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void set(bool typing) => state = typing;
-}
-
-final isAssistantTypingProvider =
-    NotifierProvider<IsAssistantTypingNotifier, bool>(
-      IsAssistantTypingNotifier.new,
-    );
-
-/// Why a chat message got no answer (AI-01). The text goes back into the composer in every case.
-final class ChatSendFailure {
-  const ChatSendFailure.empty()
-    : kind = ChatSendFailureKind.empty,
-      message = null;
-  const ChatSendFailure.offline()
-    : kind = ChatSendFailureKind.offline,
-      message = null;
-  const ChatSendFailure.dailyLimit()
-    : kind = ChatSendFailureKind.dailyLimit,
-      message = null;
-
-  /// The server refused or failed; [message] is its text in the interface language, safe to show, when it gave one.
-  const ChatSendFailure.server(this.message)
-    : kind = ChatSendFailureKind.server;
-
-  final ChatSendFailureKind kind;
-  final String? message;
-}
-
-enum ChatSendFailureKind { empty, offline, dailyLimit, server }
-
-/// Messages in the active conversation thread (AI-01).
+/// Messages in the active conversation thread (AI-01). A message on its way to its answer is drawn here by [ChatTurns],
+/// only while the conversation it belongs to is the open one.
 class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
-  ({String text, int? conversationId, String id})? _retryTurn;
-
   @override
   AsyncValue<List<ChatMessage>> build() {
+    final turns = ref.read(chatTurnsProvider);
     // The open thread's cards are the server's words: read again in the new language, never in the middle of an answer.
     ref.listen(languageProvider, (_, _) {
       final open = ref.read(activeConversationIdProvider);
-      if (open == null || ref.read(isAssistantTypingProvider)) return;
+      if (open == null || turns.running != null) return;
       unawaited(loadConversation(open));
     });
     final convId = ref.watch(activeConversationIdProvider);
-    if (convId == null) {
-      return const AsyncValue.data([]);
-    }
-    final seeded = ref.read(_seededThreadProvider).take(convId);
-    if (seeded != null) {
-      return AsyncValue.data(seeded.messages);
-    }
+    final underway = turns.opened(convId);
+    if (underway != null) return AsyncValue.data(underway);
+    if (convId == null) return const AsyncValue.data([]);
 
     // Load existing messages asynchronously
     Future.microtask(() => loadConversation(convId));
     return const AsyncValue.loading();
   }
 
-  Future<void> loadConversation(int conversationId) async {
-    state = const AsyncValue.loading();
+  /// Draws a thread as [ChatTurns] has it.
+  void show(List<ChatMessage> messages) => state = AsyncValue.data(messages);
+
+  /// Reads a thread from the server. [inPlace] keeps what shows until the new one is here, and when it cannot be read:
+  /// an earlier card of the open thread changed there (a corrected or deleted entry).
+  Future<void> loadConversation(
+    int conversationId, {
+    bool inPlace = false,
+  }) async {
+    final turns = ref.read(chatTurnsProvider);
+    final thread = turns.openThread;
+    // Another thread was opened, or a message was sent in this one, while it was read: what shows now is newer.
+    bool stale() =>
+        !ref.mounted ||
+        turns.openThread != thread ||
+        turns.running?.thread == thread;
+    if (!inPlace) state = const AsyncValue.loading();
     try {
       final messages = await ref
           .read(aiApiProvider)
           .getConversation(conversationId);
-      state = AsyncValue.data(messages);
+      if (!stale()) state = AsyncValue.data(messages);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (!stale() && !inPlace) state = AsyncValue.error(e, st);
     }
   }
 
-  /// Sends a message, adding it optimistically, displaying typing indicator,
-  /// and handling daily limit / offline cases (AI-01). Null when the answer arrived; otherwise why it did not, so
-  /// the screen can say so instead of silently putting the text back.
-  Future<ChatSendFailure?> sendMessage(String text) async {
-    final cleanText = text.trim();
-    if (cleanText.isEmpty) return const ChatSendFailure.empty();
-
-    // Check connectivity
-    final isOnline = ref.read(connectivityProvider).asData?.value ?? true;
-    if (!isOnline) {
-      ref.read(chatDraftProvider.notifier).set(cleanText);
-      return const ChatSendFailure.offline();
-    }
-
-    final currentMessages = state.value ?? [];
-    final tempUserMessage = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch,
-      role: 'user',
-      content: cleanText,
-      createdAt: DateTime.now(),
-    );
-
-    // Optimistically append user message and start typing indicator
-    state = AsyncValue.data([...currentMessages, tempUserMessage]);
-    ref.read(isAssistantTypingProvider.notifier).set(true);
-    ref.read(dailyLimitErrorProvider.notifier).clear();
-
-    final activeConvId = ref.read(activeConversationIdProvider);
-    final retryTurn = _retryTurn;
-    final turnId =
-        retryTurn?.text == cleanText &&
-            retryTurn?.conversationId == activeConvId
-        ? retryTurn!.id
-        : ref.read(ledgerApiProvider).newRequestId();
-    _retryTurn = (text: cleanText, conversationId: activeConvId, id: turnId);
-
-    final useAgent =
-        ref.read(chatUsesAgentProvider).value ??
-        await ref.read(chatUsesAgentProvider.future).catchError((_) => false);
-
-    try {
-      if (useAgent) {
-        return await _sendStreamed(
-          cleanText: cleanText,
-          currentMessages: currentMessages,
-          tempUserMessage: tempUserMessage,
-          activeConvId: activeConvId,
-          turnId: turnId,
-        );
-      }
-
-      final res = await ref
-          .read(aiApiProvider)
-          .sendMessage(
-            message: cleanText,
-            conversationId: activeConvId,
-            clientTurnId: turnId,
-          );
-
-      final newConvId = (res['conversationId'] as num?)?.toInt();
-      final responseText = (res['response'] as String?) ?? '';
-      if (res['ledgerChanged'] == true ||
-          ((res['recordedExpenseIds'] as List?)?.isNotEmpty ?? false)) {
-        refreshLedgerViews(ref);
-      }
-      _followAssistant(ref, res['persona']);
-      AiActionDraft? actionDraft;
-      AiClarification? clarification;
-
-      final structured = res['structured'] as Map<String, Object?>?;
-      if (structured != null) {
-        final actionData = chatActionData(structured);
-        if (actionData != null) {
-          actionDraft = AiActionDraft.fromJson(actionData);
-        }
-        final clarificationData =
-            structured['clarification'] as Map<String, Object?>?;
-        if (clarificationData != null) {
-          clarification = AiClarification.fromJson(clarificationData);
-        }
-      }
-
-      final assistantMessage = ChatMessage(
-        id:
-            (res['messageId'] as num?)?.toInt() ??
-            DateTime.now().millisecondsSinceEpoch + 1,
-        role: 'assistant',
-        content: responseText,
-        createdAt: DateTime.now(),
-        actionDraft: actionDraft,
-        clarification: clarification,
-        agent: AgentPayload.fromJson(res['agent']),
-      );
-
-      final updated = [...currentMessages, tempUserMessage, assistantMessage];
-      if (newConvId != null && activeConvId == null) {
-        ref.read(_seededThreadProvider).set(newConvId, updated);
-        ref.read(activeConversationIdProvider.notifier).select(newConvId);
-        ref.invalidate(chatConversationsProvider);
-      } else {
-        state = AsyncValue.data(updated);
-      }
-      _retryTurn = null;
-      ref.read(chatDraftProvider.notifier).clear();
-      ref.read(isAssistantTypingProvider.notifier).set(false);
-      return null;
-    } on ApiException catch (e) {
-      ref.read(isAssistantTypingProvider.notifier).set(false);
-      // Roll back optimistic user bubble so no stuck bubble or duplicate send occurs
-      state = AsyncValue.data(currentMessages);
-      ref.read(chatDraftProvider.notifier).set(cleanText);
-      if (e.code == 'TOO_MANY_REQUESTS') {
-        // Daily limit reached: keep draft and show server's message + upgrade path
-        ref.read(dailyLimitErrorProvider.notifier).set(e.message);
-        return const ChatSendFailure.dailyLimit();
-      }
-      return ChatSendFailure.server(e.message);
-    } on ApiNetworkException {
-      ref.read(isAssistantTypingProvider.notifier).set(false);
-      state = AsyncValue.data(currentMessages);
-      ref.read(chatDraftProvider.notifier).set(cleanText);
-      return const ChatSendFailure.offline();
-    } catch (_) {
-      ref.read(isAssistantTypingProvider.notifier).set(false);
-      // Roll back optimistic user bubble
-      state = AsyncValue.data(currentMessages);
-      ref.read(chatDraftProvider.notifier).set(cleanText);
-      return const ChatSendFailure.server(null);
-    }
-  }
-
-  Future<ChatSendFailure?> _sendStreamed({
-    required String cleanText,
-    required List<ChatMessage> currentMessages,
-    required ChatMessage tempUserMessage,
-    required int? activeConvId,
-    required String turnId,
-  }) async {
-    final tempAssistantId = DateTime.now().millisecondsSinceEpoch + 1;
-    var pending = ChatMessage(
-      id: tempAssistantId,
-      role: 'assistant',
-      content: '',
-      createdAt: DateTime.now(),
-      isPending: true,
-      status: 'thinking',
-    );
-    state = AsyncValue.data([...currentMessages, tempUserMessage, pending]);
-
-    var finished = false;
-    await for (final event
-        in ref
-            .read(aiApiProvider)
-            .streamMessage(
-              message: cleanText,
-              conversationId: activeConvId,
-              clientTurnId: turnId,
-            )) {
-      final data = event.data is Map
-          ? event.data! as Map
-          : const <String, Object?>{};
-      switch (event.event) {
-        case 'status':
-          final status = data['status'] as String?;
-          if (status != null && status.isNotEmpty) {
-            pending = pending.copyWith(status: status);
-            state = AsyncValue.data([
-              ...currentMessages,
-              tempUserMessage,
-              pending,
-            ]);
-          }
-        case 'delta':
-          final delta = data['text'] as String? ?? '';
-          if (delta.isNotEmpty) {
-            pending = pending.copyWith(
-              content: '${pending.content}$delta',
-              clearStatus: true,
-            );
-            state = AsyncValue.data([
-              ...currentMessages,
-              tempUserMessage,
-              pending,
-            ]);
-          }
-        case 'block':
-          final nextAgent = (pending.agent ?? const AgentPayload()).withBlock(
-            data['block'],
-          );
-          pending = pending.copyWith(agent: nextAgent);
-          state = AsyncValue.data([
-            ...currentMessages,
-            tempUserMessage,
-            pending,
-          ]);
-        case 'error':
-          final code = (data['code'] as String?) ?? 'INTERNAL_SERVER_ERROR';
-          final message = (data['message'] as String?) ?? '';
-          throw ApiException(
-            code: code,
-            message: message,
-            httpStatus: code == 'TOO_MANY_REQUESTS' ? 429 : 500,
-          );
-        case 'done':
-          finished = true;
-          final newConvId = (data['conversationId'] as num?)?.toInt();
-          final responseText = (data['response'] as String?) ?? pending.content;
-          final payload =
-              AgentPayload.fromJson(data['agent'] ?? data['payload']) ??
-              pending.agent;
-          if (data['ledgerChanged'] == true ||
-              ((data['recordedExpenseIds'] as List?)?.isNotEmpty ?? false) ||
-              (payload?.ledgerChanged ?? false) ||
-              (payload?.recordedExpenseIds.isNotEmpty ?? false)) {
-            refreshLedgerViews(ref);
-          }
-          _followAssistant(ref, data['persona']);
-          final finalAssistant = pending.copyWith(
-            id: (data['messageId'] as num?)?.toInt() ?? tempAssistantId,
-            content: responseText,
-            agent: payload,
-            isPending: false,
-            clearStatus: true,
-          );
-          final finalList = [
-            ...currentMessages,
-            tempUserMessage,
-            finalAssistant,
-          ];
-          if (newConvId != null && activeConvId == null) {
-            ref.read(_seededThreadProvider).set(newConvId, finalList);
-            ref.read(activeConversationIdProvider.notifier).select(newConvId);
-            ref.invalidate(chatConversationsProvider);
-          } else {
-            state = AsyncValue.data(finalList);
-          }
-      }
-    }
-
-    if (!finished) {
-      // Connection ended without `done`: keep `_retryTurn` with the same `turnId` so retry replays cleanly.
-      throw ApiNetworkException(
-        'Stream ended before done',
-        language: ref.read(languageProvider).code,
-      );
-    }
-
-    _retryTurn = null;
-    ref.read(chatDraftProvider.notifier).clear();
-    ref.read(isAssistantTypingProvider.notifier).set(false);
-    return null;
-  }
+  /// Sends a message (AI-01). Null when it has its answer; otherwise why it does not, so the screen can say so instead
+  /// of silently putting the text back.
+  Future<ChatSendFailure?> sendMessage(String text) =>
+      ref.read(chatTurnsProvider).send(text);
 
   /// Confirms or cancels a draft card produced by the new assistant (`chat.draftAction`).
   /// Returns an error message on failure, or null on success.
@@ -435,8 +144,12 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
           );
       final ok = res['ok'] == true;
       final message = res['message'] as String?;
+      final block = res['block'];
       final status = ok
           ? (confirm ? VoiceDraftStatus.executed : VoiceDraftStatus.cancelled)
+          // Nobody knows yet whether it was done: tapping it again finds out, and never does it twice.
+          : block is Map && block['status'] == 'executing'
+          ? VoiceDraftStatus.pending
           : VoiceDraftStatus.failed;
       _setDraftCardStatus(draftId, status, message: message);
       if (ok && confirm) {
@@ -452,20 +165,29 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
     }
   }
 
-  /// Undoes expenses recorded by a receipt block (`chat.undoReceipt`).
+  /// Undoes a receipt block (`chat.undoReceipt`): the entries it recorded are deleted, or the one it deleted comes back.
   /// Returns an error message on failure, or null on success.
-  Future<String?> undoReceipt(List<int> expenseIds) async {
+  Future<String?> undoReceipt(AgentReceipt receipt) async {
     final convId = ref.read(activeConversationIdProvider);
+    final expenseIds = receipt.expenseIds;
     if (convId == null || expenseIds.isEmpty) return '';
     try {
       final res = await ref
           .read(aiApiProvider)
-          .undoReceipt(conversationId: convId, expenseIds: expenseIds);
+          .undoReceipt(
+            conversationId: convId,
+            expenseIds: expenseIds,
+            deleted: receipt.deleted,
+          );
       if (res['ok'] == false) {
         return (res['message'] as String?) ?? '';
       }
-      _markReceiptUndone(expenseIds);
+      _markReceiptUndone(receipt);
       refreshLedgerViews(ref);
+      // The entry is back, and so is its line in the receipt that recorded it.
+      if (receipt.deleted) {
+        unawaited(loadConversation(convId, inPlace: true));
+      }
       return null;
     } on ApiException catch (e) {
       return e.message;
@@ -502,17 +224,19 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
     state = AsyncValue.data(updated);
   }
 
-  void _markReceiptUndone(List<int> expenseIds) {
+  void _markReceiptUndone(AgentReceipt undone) {
     final list = state.value;
     if (list == null) return;
-    final target = expenseIds.toSet();
+    final target = undone.expenseIds.toSet();
     final updated = list.map((msg) {
       final agent = msg.agent;
       if (agent == null || agent.receipts.isEmpty) return msg;
       var changed = false;
       final nextReceipts = [
         for (final receipt in agent.receipts)
-          if (!receipt.undone && receipt.expenseIds.any(target.contains))
+          if (!receipt.undone &&
+              receipt.deleted == undone.deleted &&
+              receipt.expenseIds.any(target.contains))
             (() {
               changed = true;
               return receipt.asUndone();
@@ -574,6 +298,7 @@ class ChatMessagesNotifier extends Notifier<AsyncValue<List<ChatMessage>>> {
   }
 
   void clearLocal() {
+    ref.read(chatTurnsProvider).opened(null);
     state = const AsyncValue.data([]);
     // A new conversation gets its own suggestions, also when the opening was already showing.
     ref.invalidate(quickQuestionsProvider);
@@ -691,11 +416,3 @@ void refreshLedgerViews(Ref ref) => invalidateLedgerContainer(ref.container);
 
 /// The same as [refreshLedgerViews] from a widget.
 void refreshLedgerViewsFromWidget(WidgetRef ref) => refreshLedger(ref);
-
-/// The assistant that answered (decision 0085): «عايز أكلم حازم» switched it on the server, and the chat's header and
-/// the next call follow.
-void _followAssistant(Ref ref, Object? persona) {
-  if (persona is String) {
-    ref.read(assistantChoiceProvider.notifier).answeredBy(persona);
-  }
-}

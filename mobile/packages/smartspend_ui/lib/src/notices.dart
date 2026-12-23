@@ -3,9 +3,16 @@ import 'package:flutter/material.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
+/// How long an undo is offered: long enough to read the notice and reach the button, and longer for someone who
+/// moves through the screen with a screen reader or a switch.
+Duration undoNoticeTime(BuildContext context) =>
+    MediaQuery.accessibleNavigationOf(context)
+    ? const Duration(seconds: 30)
+    : const Duration(seconds: 8);
+
 /// Shows a short notice at the bottom of the screen. With [undoLabel] and [onUndo] it offers to take the action
 /// back, which is how reversible actions are confirmed (rule 7.5 of docs/guides/mobile-design.md); a notice with an
-/// undo stays until it is used or dismissed, since people need time to read and reach it (Apple, accessibility).
+/// undo stays for [undoNoticeTime] and then leaves on its own, or earlier when it is used, closed or replaced.
 ///
 /// [messenger] shows it on a given messenger instead of the nearest one above [context]: a screen with its own notice
 /// area (the record tab) is reached this way from code above it. A messenger's own key gives a context above the
@@ -51,11 +58,12 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showSmartSpendNotice(
         side: BorderSide(color: colors.border),
       ),
       duration: canUndo
-          ? const Duration(seconds: 8)
+          ? undoNoticeTime(context)
           : leads
           ? const Duration(seconds: 6)
           : const Duration(seconds: 4),
-      persist: canUndo,
+      // Without this a snack bar with an action never leaves.
+      persist: false,
       showCloseIcon: canUndo,
       closeIconColor: colors.mutedForeground,
       action: canUndo

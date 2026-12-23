@@ -10,6 +10,7 @@ import '../account/money_preferences_screen.dart';
 import '../commitments/add_commitment_screen.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
+import '../commitments/commitment_ui.dart' hide dayKeyOf;
 import '../commitments/commitments_screen.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
@@ -19,7 +20,6 @@ import '../wallets/wallets_screen.dart';
 import 'calendar_grid.dart';
 import 'calendar_models.dart';
 import 'calendar_providers.dart';
-import 'commitment_sheets.dart';
 import 'payday_tip.dart';
 
 /// The Calendar & Payday Planning screen (CAL-01..CAL-06, STA-12).
@@ -614,7 +614,7 @@ class _CalendarSection extends StatelessWidget {
 class _CommitmentsSection extends ConsumerWidget {
   const _CommitmentsSection({required this.due});
 
-  final List<CashflowItem> due;
+  final List<DueDate> due;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -671,28 +671,20 @@ class _CommitmentsSection extends ConsumerWidget {
   }
 }
 
-/// «16 أكتوبر» for a Cairo day key; the key itself when it is not one.
-String _dueDayLabel(BuildContext context, String dayKey) {
-  final match = RegExp(r'^\d{4}-(\d{2})-(\d{2})$').firstMatch(dayKey);
-  if (match == null) return dayKey;
-  final month = int.parse(match.group(1)!);
-  final day = int.parse(match.group(2)!);
-  if (month < 1 || month > 12) return dayKey;
-  return '$day ${DateWords.of(context).months[month - 1]}';
-}
-
+/// One due date on the calendar. What can be done with it is what its own page does: `PaySheet` pays or links it, and
+/// the commitment is unlinked and stopped through `CommitmentApi`.
 class _CommitmentCard extends ConsumerWidget {
   const _CommitmentCard({super.key, required this.item});
 
-  final CashflowItem item;
+  final DueDate item;
 
   /// Unlinks every payment of this due date; the recorded payments themselves stay as they are.
   Future<void> _undoPaid(BuildContext context, WidgetRef ref) async {
     final failed = AppLocalizations.of(context).calWeCouldnTUndoIt;
     try {
-      final api = ref.read(calendarApiProvider);
+      final api = ref.read(commitmentApiProvider);
       for (final settlement in item.settlements) {
-        await api.unsettle(settlement.id);
+        await api.unlink(settlement.id);
       }
     } on Object {
       if (context.mounted) showSmartSpendNotice(context, failed);
@@ -725,9 +717,7 @@ class _CommitmentCard extends ConsumerWidget {
     );
     if (confirmed != true) return;
     try {
-      await ref
-          .read(calendarApiProvider)
-          .updateCashflow(id: item.cashflowId, status: 'ended');
+      await ref.read(commitmentApiProvider).setStatus(item.cashflowId, 'ended');
     } on Object {
       if (context.mounted) {
         showSmartSpendNotice(context, l10n.calWeCouldnTStopIt);
@@ -742,24 +732,7 @@ class _CommitmentCard extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context);
 
-    Color statusColor;
-    String statusLabel;
-    if (item.isPaid) {
-      statusColor = colors.accent;
-      statusLabel = l10n.calPaid;
-    } else if (item.isPartial) {
-      statusColor = colors.warning;
-      statusLabel = l10n.calPartlyPaid;
-    } else if (item.isOverdue) {
-      statusColor = colors.danger;
-      statusLabel = l10n.calOverdue;
-    } else if (item.isUnconfirmed) {
-      statusColor = colors.mutedForeground;
-      statusLabel = l10n.calPaidOrNot;
-    } else {
-      statusColor = colors.mutedForeground;
-      statusLabel = l10n.calDue;
-    }
+    final (statusLabel, statusColor) = dueStatusLook(context, item);
 
     return Container(
       margin: const EdgeInsets.only(bottom: SmartSpendSpacing.sm),
@@ -798,7 +771,7 @@ class _CommitmentCard extends ConsumerWidget {
                     Text(
                       item.amount == null
                           ? '—'
-                          : moneyText(context, item.amount!),
+                          : '${item.estimated ? '${l10n.cmAbout} ' : ''}${moneyText(context, item.amount!)}',
                       style: textTheme.titleSmall?.copyWith(
                         color: colors.foreground,
                       ),
@@ -812,7 +785,7 @@ class _CommitmentCard extends ConsumerWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      l10n.calDueOnDayP0(_dueDayLabel(context, item.dueDay)),
+                      l10n.calDueOnDayP0(commitmentDayLabel(context, item.day)),
                       style: textTheme.labelSmall?.copyWith(
                         color: colors.mutedForeground,
                       ),
@@ -833,7 +806,7 @@ class _CommitmentCard extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (item.isPartial && item.remaining != null)
+                    if (item.status == 'partial' && item.remaining != null)
                       Text(
                         l10n.appP0Left(moneyText(context, item.remaining!)),
                         style: textTheme.labelSmall?.copyWith(
@@ -854,8 +827,8 @@ class _CommitmentCard extends ConsumerWidget {
                   horizontal: SmartSpendSpacing.md,
                 ),
               ),
-              onPressed: () => SettleCommitmentSheet.show(context, item: item),
-              child: Text(l10n.calSettle),
+              onPressed: () => PaySheet.show(context, item),
+              child: Text(item.isIncome ? l10n.cmGotIt : l10n.cmPaidIt),
             )
           else
             IconButton(

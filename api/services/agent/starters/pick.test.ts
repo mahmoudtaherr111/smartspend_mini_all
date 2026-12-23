@@ -41,11 +41,12 @@ describe("the four of the opening", () => {
   });
 
   it("remembers what was used today", async () => {
-    const user = { userId: 424242, userType: "local" as const };
+    // A person of this run alone: with a real Redis the answer of an earlier run is still there.
+    const user = { userId: 1_000_000 + Math.floor(Math.random() * 1_000_000_000), userType: "local" as const };
     expect(await startersUsedToday(user)).toEqual([]);
     await markStarterUsed(user, "compare");
     await markStarterUsed(user, "compare");
     expect(await startersUsedToday(user)).toEqual(["compare"]);
-    expect(await startersUsedToday({ userId: 424242, userType: "oauth" })).toEqual([]);
+    expect(await startersUsedToday({ ...user, userType: "oauth" })).toEqual([]);
   });
 });

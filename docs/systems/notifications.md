@@ -183,28 +183,39 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **Kept, then handled.** `POST /api/webhooks/whatsapp` hands the events to the outbox (statuses, opt-outs) and then
   to `api/services/agent/channels/whatsapp.ts#acceptWhatsAppMessages`, which writes each message to `whatsapp_inbound`
   (one row per Meta id; a stop word alone stays the outbox's) and drains the sender's messages after
-  `whatsapp_debounce_ms`. `drain` claims the sender in Redis, marks the batch `processing`, handles it, and marks it
-  `done` or `ignored` with its words, number and button payload cleared; a failure puts it back for the `whatsapp-inbound` job (every
-  minute, `sweepWhatsAppInbound`), and the third failure gives up. Retention removes rows after 30 days.
+  `whatsapp_debounce_ms`. When a message or a stop word cannot be kept the webhook answers 500, Meta delivers it again,
+  and what was kept already is the same row. Retention removes rows after 30 days.
+- **Handled once, sent until it arrives.** `drain` holds the sender's lease in Redis and ties a batch's rows together
+  (`batch_id`) before anything runs, so a batch tried again is exactly the same messages under the same keys and never
+  takes a newer one with it. `handleBatch` sends nothing: it returns what there is to say, which is kept on the batch's
+  last row (`answer`, status `answering`) in the write that clears the words, number and button payload of all of them
+  and marks the rest `done` or `ignored`. From then on only the sending is retried (`deliver`), each message until Meta
+  takes it or refuses it for good. A failed try, of handling or of sending, is made again after 1, 5 and 30 minutes
+  (`next_attempt_at`, by the `whatsapp-inbound` job every minute, `sweepWhatsAppInbound`), and waiting answers go out as
+  soon as Meta takes a newer one (a push does not go through Meta and says nothing about it); such an early try that
+  fails uses up none of the three. When handling fails every time the person is told to send the message again. A row
+  still `processing` when the lease is free was left by a server that stopped, and is picked up first.
 - **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): Meta's user id in `whatsapp_contacts`, then a linked
   number (`wa_number`), then a phone account's own number. Linking: `whatsapp.linkCode` stores a six-character code for
   ten minutes and returns a `wa.me` link to `whatsapp_business_number` with «اربط حسابي: CODE» typed in; the WhatsApp that
   sends it is linked (and unlinked from any other account) and welcomed once, with up to three questions to tap. «إلغاء الربط» or `whatsapp.unlink`
   unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
-  `undo:<conversation>:<ids>`) through `actOnDraft` and `undoReceipt` with no model, while a question button
+  `undo:<conversation>:<ids>` for a recording, `restore:<conversation>:<ids>` for a deletion) through `actOnDraft` and `undoReceipt` with no model, while a question button
   (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's
   `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
   `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
-  (the plan's `receipts`; a clear one is saved by the reader, an unsure one goes to the agent as words). The words go
-  to `runChatTurn` with channel `whatsapp` on the account's conversation (`whatsapp_contacts.conversation_id`).
+  (the plan's `receipts`; a clear one is saved by the reader under a key made from Meta's message id, `photoKey`, and is
+  not read again once saved; an unsure one goes to the agent as words). The words go to `runChatTurn` with channel
+  `whatsapp` on the account's conversation (`whatsapp_contacts.conversation_id`), under the batch's own key. A download
+  or a server failure, and a turn still running, put the batch back; a plan's limit is the answer.
 - **The answer.** Read at once with the typing indicator (renewed every 20 seconds). A batch that only recorded gets
   ✅ on the person's last message and a push (`expense_receipt`, opens the conversation) when the account has a push
   subscription and `whatsapp_ack_mode` is not `text`; otherwise one message, after `whatsapp_typing_*` by its length,
-  with confirm and cancel buttons for a waiting draft, an undo button for a recording, else up to three next questions
+  with confirm and cancel buttons for a waiting draft, an undo button for a recording and one that brings back what was deleted, else up to three next questions
   ([suggested questions](ai-center.md#suggested-questions-decision-0091); a title holds 20 characters, so a button shows
   the short form). Our own words (welcome, limits, buttons) are in the language last used in the app
-  (`savedAppLanguage`, decision 0091). Each reply and reaction is a
+  (`savedAppLanguage`, decision 0091), with their English in `api/lib/messages/english.ts`. Each reply and reaction is a
   `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`. A receipt
   push (`expense_receipt`) carries an Android tag and an iOS collapse id, so each one replaces the one before it.
 - **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether
@@ -231,7 +242,9 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 ## Tests
 `api/lib/whatsapp/client.test.ts` (requests, numbers, which refusals are retried),
 `api/lib/whatsapp/webhook.test.ts` (subscription, signature, statuses, messages with and without a visible number,
-stop words), `api/lib/whatsapp/outbox.test.ts` (retry delays, status order) and `tests/security/whatsapp-webhook.test.ts` (the route refuses anything unsigned) cover the Cloud API.
+stop words), `api/lib/whatsapp/outbox.test.ts` (retry delays, status order) and `tests/security/whatsapp-webhook.test.ts` (the route refuses anything unsigned, and asks again for what it could not keep) cover the Cloud API.
+`tests/whatsapp-agent.test.ts` (`npm run test:db`) covers the assistant: linking, one answer per batch, and a send, a
+download, a turn or a server that fails on the way.
 
 ## Known issues
 Checked against the code; each one names where it lives.

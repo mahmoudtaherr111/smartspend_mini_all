@@ -8,7 +8,7 @@ import type { VoiceDraftCard, VoiceFactCard, VoiceGuideCard, VoicePriceCard } fr
 
 export const AGENT_BLOCKS_VERSION = 1;
 
-/** What was just recorded, with the undo the receipt offers until `undoUntil`. */
+/** What was just recorded, or deleted (`deleted`), with the undo it offers until `undoUntil`. */
 export interface AgentReceiptBlock {
   kind: "receipt";
   title: string;
@@ -16,8 +16,12 @@ export interface AgentReceiptBlock {
   expenseIds: number[];
   /** Instant (ISO) until which a tap undoes it without a phrase; absent when it can no longer be undone here. */
   undoUntil?: string;
+  /** The entry was deleted: its undo brings it back. */
+  deleted?: boolean;
   /** Set once undone. */
   undone?: boolean;
+  /** Lines whose entry was deleted later, with the place each one had: undoing the deletion puts it back there. */
+  removed?: Array<{ expenseId: number; at: number; item: AgentReceiptBlock["items"][number] }>;
 }
 
 export interface AgentTableBlock {

@@ -437,6 +437,11 @@ export async function coachDraft(action: string, fields: Record<string, unknown>
   }
 }
 
+/** The key a commitment is kept under: its draft's, so confirming the same draft again saves it once. */
+export function commitmentRequestId(draft: Draft, ctx: Pick<ToolContext, "identity">): string {
+  return `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64);
+}
+
 /** Runs a confirmed coach draft; its message is what the call says was done. */
 export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise<string> {
   const user = { userId: ctx.identity.userId, userType: ctx.identity.userType };
@@ -463,7 +468,7 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
       if (!debtToPerson && !c.startDay) {
         // A commitment whose date the user does not know yet: the screen's form needs a date, so it is kept as an
         // undated schedule row (listed, never counted) until they give one.
-        await createCashflow(user, { ...c, clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64) });
+        await createCashflow(user, { ...c, clientRequestId: commitmentRequestId(draft, ctx) });
         return `اتسجل ${c.direction === "in" ? "الدخل الجاي" : "الالتزام"}: ${c.title}`;
       }
       await ctx.app.createCommitment(ctx.identity, {
@@ -472,7 +477,7 @@ export async function executeCoachDraft(draft: Draft, ctx: ToolContext): Promise
         title: c.title,
         contactId: c.contactId ?? null,
         catalogSlug: c.catalogSlug ?? null,
-        clientRequestId: `vc:${ctx.identity.callId}:${draft.id}`.slice(0, 64),
+        clientRequestId: commitmentRequestId(draft, ctx),
         ...(debtToPerson
           ? { shape: "balance", totalAmount: c.amount, repayment: c.startDay ? "once" : "flexible", startDay: c.startDay }
           : { shape: "recurring", amount: c.amount, amountVaries: !c.amount, recurrence: c.recurrence, startDay: c.startDay, endDay: c.endDay ?? null }),

@@ -320,13 +320,15 @@ describe("dated debt links stay consistent with the ledger", () => {
     expect((await upcoming(user, dueDay, dueDay))[0].paid).toBe(0);
   });
 
-  itWithDatabase("refuses incompatible schedule edits and never turns an off-record settlement into a loan", async () => {
+  itWithDatabase("refuses incompatible schedule edits, and a repayment off the records pays the debt without a ledger row", async () => {
     const khaled = await person("خالد"); const ali = await person("علي");
     await loan(khaled, "incoming"); // The user owes 800.
     const cashflowId = await debt(khaled);
-    const before = await caller.getDebtBalances();
+    // The debt is the loan already recorded, counted once.
+    expect(await caller.getDebtBalances()).toMatchObject({ owedToYou: 0, youOwe: 800 });
     await settle(user, { cashflowId, dueDay });
-    expect(await caller.getDebtBalances()).toEqual(before);
+    expect(await caller.getDebtBalances()).toMatchObject({ owedToYou: 0, youOwe: 0, balances: [] });
+    expect((await caller.list({ limit: 10 })).items).toHaveLength(1);
     await expect(updateCashflow(user, cashflowId, { startDay: "2026-11-16" })).rejects.toThrow("فكّ ربطه");
     await expect(updateCashflow(user, cashflowId, { amount: 700 })).rejects.toThrow("أقل من السداد");
     const linkedId = await debt(khaled);
@@ -335,21 +337,25 @@ describe("dated debt links stay consistent with the ledger", () => {
     await expect(updateCashflow(user, linkedId, { contactId: ali })).rejects.toThrow("مش متوافق");
     await expect(updateCashflow(user, linkedId, { direction: "in" })).rejects.toThrow("مش متوافق");
     const balanceBeforeUnlink = await caller.getDebtBalances();
+    expect(balanceBeforeUnlink).toMatchObject({ owedToYou: 0, youOwe: 0 });
     await coach.unsettle({ settlementId: linked.id });
     expect((await upcoming(user, dueDay, dueDay)).find((row) => row.cashflowId === linkedId)?.paid).toBe(0);
     expect(await caller.getById({ id: expenseId })).not.toBeNull();
     expect(await caller.getDebtBalances()).toEqual(balanceBeforeUnlink);
   });
 
-  itWithDatabase("moves schedule links on a contact merge and clears them on deletion, with account types isolated", async () => {
+  itWithDatabase("moves schedule links on a contact merge, and a deleted person keeps only their debts, with account types isolated", async () => {
     const primaryId = await person("خالد"); const secondaryId = await person("خالد القديم");
     const foreignId = await person("خالد", other);
     const mine = await debt(secondaryId);
+    const { id: rent } = await createCashflow(user, { kind: "rent", direction: "out", title: "إيجار", contactId: secondaryId, beneficiaryContactId: secondaryId, amount: 900, recurrence: "once", startDay: dueDay, certainty: "confirmed", source: "user" });
     const foreign = await createCashflow(other, { kind: "debt", direction: "out", title: "خالد", contactId: foreignId, amount: 800, recurrence: "once", startDay: dueDay, certainty: "confirmed", source: "user" });
     await profile.mergeContacts({ primaryId, secondaryId });
     expect((await upcoming(user, dueDay, dueDay)).find((row) => row.cashflowId === mine)).toMatchObject({ contactId: primaryId, contactName: "خالد" });
     await profile.deleteContact({ id: primaryId });
-    expect((await upcoming(user, dueDay, dueDay)).find((row) => row.cashflowId === mine)).toMatchObject({ contactId: null, contactName: null });
+    expect((await upcoming(user, dueDay, dueDay)).find((row) => row.cashflowId === mine)).toMatchObject({ contactId: primaryId, contactName: "خالد" });
+    expect((await db.select().from(scheduledCashflows).where(eq(scheduledCashflows.id, rent)))[0]).toMatchObject({ contactId: null, beneficiaryContactId: null });
+    expect((await profile.listContacts({})).contacts).toEqual([]);
     expect((await db.select().from(scheduledCashflows).where(eq(scheduledCashflows.id, foreign.id)))[0].contactId).toBe(foreignId);
   });
 

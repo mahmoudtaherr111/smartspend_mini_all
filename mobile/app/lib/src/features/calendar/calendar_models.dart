@@ -1,3 +1,4 @@
+import '../commitments/commitment_models.dart';
 import '../ledger/ledger_models.dart' show readAmount;
 
 /// Day cell model for the calendar month grid (CAL-01).
@@ -31,114 +32,6 @@ final class CalendarDayCell {
   final bool isPayday;
   final bool isEmpty;
   final double intensity; // 0.0 to 1.0 relative to month max daily spend
-}
-
-/// One payment linked to one due date (`cashflow_settlements`), as `coach.overview` lists it under `settlements`.
-final class CashflowSettlement {
-  const CashflowSettlement({
-    required this.id,
-    required this.cashflowId,
-    required this.dueDay,
-    required this.amount,
-    this.expenseId,
-    this.source = 'linked',
-  });
-
-  factory CashflowSettlement.fromJson(Map<String, Object?> json) {
-    return CashflowSettlement(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      cashflowId: (json['cashflowId'] as num?)?.toInt() ?? 0,
-      dueDay: json['dueDay'] as String? ?? '',
-      amount: readAmount(json['amount']) ?? 0,
-      expenseId: (json['expenseId'] as num?)?.toInt(),
-      source: json['source'] as String? ?? 'linked',
-    );
-  }
-
-  final int id;
-  final int cashflowId;
-
-  /// The Cairo day key of the due date it pays: "2026-11-01".
-  final String dueDay;
-  final num amount;
-
-  /// The recorded payment; null when the user said it was paid without recording it.
-  final int? expenseId;
-
-  /// 'linked' (a recorded payment) | 'declared' (paid off the records).
-  final String source;
-}
-
-/// One due date of a commitment or expected income, as `coach.overview` lists it under `due` (CAL-03, CAL-04).
-/// The server decides its status and what is left; the app only shows them (mobile rule 8).
-final class CashflowItem {
-  const CashflowItem({
-    required this.cashflowId,
-    required this.dueDay,
-    required this.kind,
-    required this.title,
-    this.amount,
-    this.paid = 0,
-    this.remaining,
-    this.direction = 'out',
-    this.certainty = 'confirmed',
-    this.status = 'due',
-    this.contactName,
-    this.contactId,
-    this.settlements = const [],
-  });
-
-  factory CashflowItem.fromJson(
-    Map<String, Object?> json, {
-    List<CashflowSettlement> settlements = const [],
-  }) {
-    return CashflowItem(
-      cashflowId: (json['cashflowId'] as num?)?.toInt() ?? 0,
-      dueDay: json['dueDay'] as String? ?? '',
-      kind: json['kind'] as String? ?? 'other',
-      title: json['title'] as String? ?? '',
-      amount: readAmount(json['amount']),
-      paid: readAmount(json['paid']) ?? 0,
-      remaining: readAmount(json['remaining']),
-      direction: json['direction'] as String? ?? 'out',
-      certainty: json['certainty'] as String? ?? 'confirmed',
-      status: json['status'] as String? ?? 'due',
-      contactName: json['contactName'] as String?,
-      contactId: (json['contactId'] as num?)?.toInt(),
-      settlements: settlements,
-    );
-  }
-
-  /// The commitment (`scheduled_cashflows.id`) this due date belongs to.
-  final int cashflowId;
-
-  /// The Cairo day key of the due date: "2026-11-01".
-  final String dueDay;
-  final String kind;
-  final String title;
-
-  /// What is due on this date; null when the amount is not known.
-  final num? amount;
-  final num paid;
-
-  /// What is still owed on this date; null when the amount is not known.
-  final num? remaining;
-  final String direction; // 'in' | 'out'
-  final String certainty; // 'confirmed' | 'estimated'
-  final String status; // 'paid' | 'partial' | 'due' | 'overdue' | 'unconfirmed'
-  final String? contactName;
-  final int? contactId;
-
-  /// The payments linked to this due date.
-  final List<CashflowSettlement> settlements;
-
-  bool get isOverdue => status == 'overdue';
-  bool get isPaid => status == 'paid';
-  bool get isPartial => status == 'partial';
-
-  /// A date before the commitment was added: the app asks whether it was paid; it is never owed.
-  bool get isUnconfirmed => status == 'unconfirmed';
-  bool get isIncome => direction == 'in';
 }
 
 /// One step in the user's active financial plan (CAL-06).
@@ -285,26 +178,23 @@ final class CoachOverviewData {
     final settlementsRaw = json['settlements'] as List<Object?>? ?? const [];
     final planRaw = json['plan'] as Map<String, Object?>?;
 
-    final settlements = [
-      for (final item in settlementsRaw)
-        if (item is Map<String, Object?>) CashflowSettlement.fromJson(item),
-    ];
+    // The server lists what paid the dates apart; each date carries its own payments here, as on its own page.
+    final settlements = settlementsRaw.whereType<Map<String, Object?>>();
     return CoachOverviewData(
       position: CashPosition.fromJson(posRaw),
       today: json['today'] as String?,
       due: [
         for (final item in dueRaw)
           if (item is Map<String, Object?>)
-            CashflowItem.fromJson(
-              item,
-              settlements: [
+            DueDate.fromJson({
+              ...item,
+              'settlements': [
                 for (final settlement in settlements)
-                  if (settlement.cashflowId ==
-                          (item['cashflowId'] as num?)?.toInt() &&
-                      settlement.dueDay == item['dueDay'])
+                  if (settlement['cashflowId'] == item['cashflowId'] &&
+                      settlement['dueDay'] == item['dueDay'])
                     settlement,
               ],
-            ),
+            }),
       ],
       plan: planRaw != null ? ActivePlan.fromJson(planRaw) : null,
     );
@@ -316,40 +206,8 @@ final class CoachOverviewData {
   final String? today;
 
   /// Due dates in the server's order (by date).
-  final List<CashflowItem> due;
+  final List<DueDate> due;
   final ActivePlan? plan;
-}
-
-/// A transaction suggestion for settling a commitment (CAL-04).
-final class PaymentSuggestionItem {
-  const PaymentSuggestionItem({
-    required this.id,
-    required this.amount,
-    required this.category,
-    this.description,
-    required this.date,
-    num? available,
-  }) : available = available ?? amount;
-
-  factory PaymentSuggestionItem.fromJson(Map<String, Object?> json) {
-    return PaymentSuggestionItem(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      amount: readAmount(json['amount']) ?? 0,
-      available: readAmount(json['available']),
-      category: json['category'] as String? ?? '',
-      description: json['description'] as String?,
-      date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
-    );
-  }
-
-  final int id;
-  final num amount;
-
-  /// What is left of the payment after its links to other due dates.
-  final num available;
-  final String category;
-  final String? description;
-  final DateTime date;
 }
 
 /// The Cairo day key [days] after [dayKey] ("2026-11-06" → "2026-11-07"), counted on UTC dates so no
