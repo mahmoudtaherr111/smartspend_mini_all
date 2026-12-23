@@ -25,6 +25,7 @@ import 'package:smartspend_app/src/features/capture/capture_controller.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
+import 'package:smartspend_app/src/features/ledger/voice/pending_voice_store.dart';
 import 'package:smartspend_app/src/features/ledger/voice/voice_providers.dart';
 import 'package:smartspend_app/src/features/lock/app_lock.dart';
 import 'package:smartspend_app/src/features/lock/lock_store.dart';
@@ -349,7 +350,9 @@ final class TestApp {
     this.overrides = const <Override>[],
     FakeAudioRecorderService? recorder,
     MemoryLedgerStore? ledgerStore,
+    MemoryPendingVoiceStore? voiceStore,
   }) : ledgerStore = ledgerStore ?? MemoryLedgerStore(),
+       voiceStore = voiceStore ?? MemoryPendingVoiceStore(),
        recorder = recorder ?? FakeAudioRecorderService(),
        store = MemorySessionStore(token),
        api = api ?? FakeApi(),
@@ -365,6 +368,9 @@ final class TestApp {
   /// The outbox and the offline copy of the ledger. Given to another [TestApp], it is what the phone kept through
   /// closing the app.
   final MemoryLedgerStore ledgerStore;
+
+  /// Temporary audio files waiting for their voice request to finish.
+  final MemoryPendingVoiceStore voiceStore;
 
   /// The app lock as kept on the phone, and the phone's side of it.
   final lockStore = MemoryLockStore();
@@ -418,6 +424,7 @@ final class TestApp {
           googleIdentityProvider.overrideWithValue(google),
           humanCheckProvider.overrideWithValue(humanCheck),
           audioRecorderServiceProvider.overrideWithValue(recorder),
+          pendingVoiceStoreProvider.overrideWithValue(voiceStore),
           bankCaptureProvider.overrideWithValue(bankCapture),
           pushNotificationServiceProvider.overrideWithValue(push),
           ledgerStoreProvider.overrideWithValue(ledgerStore),

@@ -1,20 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
 import '../notifications/push_permission_offer.dart';
 import '../plans/plan_providers.dart';
 import 'category_names.dart';
 import 'category_style.dart';
-import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/offline_rules.dart';
 import 'offline/outbox.dart';
@@ -276,64 +274,34 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     final l10n = _l10n;
     final recorder = ref.read(audioRecorderServiceProvider);
-    final api = ref.read(ledgerApiProvider);
     final outbox = ref.read(outboxProvider.notifier);
     final outboxReady = ref.read(outboxProvider.future);
-    UpgradeLimitReason? upgradeReason;
     String? errorMessage;
 
     final outcome = await _working(() async {
-      final ParseResult parse;
+      final RecordingResult? result;
       try {
-        final result = await recorder.stopRecording();
-        if (result == null || result.audioBase64.trim().isEmpty) {
-          return const SubmitEmpty();
-        }
-        final isBiz = ref.read(isBusinessModeActiveProvider);
-        final requestId = api.newRequestId();
-        Future<ParseResult> send() => api.parseVoice(
-          audioBase64: result.audioBase64,
-          mimeType: result.mimeType,
-          durationSeconds: duration,
-          businessMode: isBiz ? true : null,
-          requestId: requestId,
-        );
-        ParseResult received;
-        try {
-          received = await send();
-        } on ApiNetworkException {
-          received = await send();
-        }
-        parse = received;
-      } on ApiException catch (e) {
-        final isPro = ref.read(isProUserProvider);
-        final isVoiceSecondsLimit =
-            e.limitKind == 'voice_seconds' ||
-            (e.limitKind == null &&
-                e.code == 'FORBIDDEN' &&
-                (e.message.contains(l10n.monSeconds) ||
-                    e.message.toLowerCase().contains('voice')));
-        if (isVoiceSecondsLimit && !isPro) {
-          upgradeReason = UpgradeLimitReason.voiceSeconds;
-        } else {
-          errorMessage = e.message;
-        }
-        return null;
+        result = await recorder.stopRecording();
       } on Object {
         errorMessage = l10n.monWeCouldnTProcessThe;
         return null;
       }
+      if (result == null || result.audioBase64.trim().isEmpty) {
+        return const SubmitEmpty();
+      }
+      final bytes = base64Decode(result.audioBase64.trim());
+      if (bytes.isEmpty) return const SubmitEmpty();
       await outboxReady;
       if (!mounted) return null;
-      return outbox.submitVoice(l10n.monVoiceRecording, parse);
+      return outbox.submitVoiceAudio(
+        label: l10n.monVoiceRecording,
+        audioBytes: bytes,
+        mimeType: result.mimeType,
+        durationSeconds: duration,
+      );
     });
 
     if (!mounted) return;
-
-    if (upgradeReason != null) {
-      await showUpgradePromptSheet(context: context, reason: upgradeReason!);
-      return;
-    }
 
     if (errorMessage != null) {
       _tell(errorMessage!);
@@ -459,7 +427,23 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           (_, final int limit) => l10n.offlineFull(limit),
           _ => l10n.offlineNoAmount,
         });
-      case SubmitFailed(:final message, :final kept):
+      case SubmitFailed(:final message, :final kept, :final code, :final limitKind):
+        if (isVoice) {
+          final isPro = ref.read(isProUserProvider);
+          final isVoiceSecondsLimit =
+              limitKind == 'voice_seconds' ||
+              (limitKind == null &&
+                  code == 'FORBIDDEN' &&
+                  (message.contains(l10n.monSeconds) ||
+                      message.toLowerCase().contains('voice')));
+          if (isVoiceSecondsLimit && !isPro) {
+            await showUpgradePromptSheet(
+              context: context,
+              reason: UpgradeLimitReason.voiceSeconds,
+            );
+            break;
+          }
+        }
         if (kept && !isVoice) _text.clear();
         _tell(message);
       case SubmitEmpty():

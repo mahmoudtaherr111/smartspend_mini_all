@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -11,8 +13,13 @@ import '../../business/business_providers.dart';
 import '../ledger_api.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
+import '../voice/pending_voice_store.dart';
+import '../voice/voice_providers.dart';
 import 'ledger_store.dart';
 import 'offline_rules.dart';
+
+/// How long an unsent voice recording may stay on the phone before it is deleted automatically.
+const _voiceAudioMaxAge = Duration(hours: 24);
 
 /// Whether the phone has a network at all. It cannot promise the internet works (a café's login page), so a
 /// failed call still counts as offline; it only says when to try again.
@@ -120,9 +127,16 @@ final class SubmitRefused extends SubmitOutcome {
 
 /// The server refused it; the sentence stays in the outbox if [kept], otherwise in the composer.
 final class SubmitFailed extends SubmitOutcome {
-  const SubmitFailed(this.message, {this.kept = false});
+  const SubmitFailed(
+    this.message, {
+    this.kept = false,
+    this.code,
+    this.limitKind,
+  });
   final String message;
   final bool kept;
+  final String? code;
+  final String? limitKind;
 }
 
 /// The read was fine but held nothing to save.
@@ -166,6 +180,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
   AppLifecycleListener? _lifecycle;
 
   LocalLedger get _local => ref.read(localLedgerProvider);
+  PendingVoiceStore get _voiceStore => ref.read(pendingVoiceStoreProvider);
 
   @override
   Future<OutboxView> build() async {
@@ -179,6 +194,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
       if (connected.value == true) unawaited(flush());
     });
     await _follow(ref.read(sessionProvider));
+    await _pruneExpiredVoiceAudio();
     // How many sentences may wait offline, known before the network is ever lost.
     if (ref.read(sessionProvider) is SignedIn) {
       unawaited(_rememberOfflineLimit());
@@ -190,16 +206,40 @@ class Outbox extends AsyncNotifier<OutboxView> {
     return OutboxView(items: ledger.outbox);
   }
 
+  Future<void> _pruneExpiredVoiceAudio() async {
+    final cutoff = clock.now().subtract(_voiceAudioMaxAge);
+    final ledger = await _local.snapshot();
+    final expired = [
+      for (final item in ledger.outbox)
+        if (item.voiceAudio != null && item.createdAt.isBefore(cutoff)) item,
+    ];
+    for (final item in expired) {
+      await _voiceStore.delete(item.id);
+    }
+    if (expired.isNotEmpty) {
+      final expiredIds = {for (final item in expired) item.id};
+      await _change(
+        (items) => [
+          for (final entry in items)
+            if (!expiredIds.contains(entry.id)) entry,
+        ],
+      );
+    }
+    await _voiceStore.pruneOlderThan(cutoff);
+  }
+
   /// Keeps the outbox to the account signed in now.
   Future<void> _follow(SessionState session) async {
     switch (session) {
       case SignedOut(expired: false):
+        await _voiceStore.clearAll();
         await _local.wipe();
         _publish(const []);
       case SignedIn(:final user?):
         final key = accountKeyOf(user);
         final ledger = await _local.snapshot();
         if (ledger.accountKey != null && ledger.accountKey != key) {
+          await _voiceStore.clearAll();
           await _local.wipe();
           _publish(const []);
         }
@@ -239,6 +279,36 @@ class Outbox extends AsyncNotifier<OutboxView> {
     return waiting == null || waiting.parse != null
         ? outcome
         : _keepOffline(waiting);
+  }
+
+  /// Persists a finished voice recording under a stable request id before sending, keeping the audio file until the
+  /// server answers (or at most 24 hours) so a network blink, 409, or app kill never throws the note away.
+  Future<SubmitOutcome> submitVoiceAudio({
+    required String label,
+    required Uint8List audioBytes,
+    required String mimeType,
+    required int durationSeconds,
+  }) async {
+    final id = ref.read(ledgerApiProvider).newRequestId();
+    await _voiceStore.write(id, audioBytes);
+    final item = OutboxItem(
+      id: id,
+      text: label,
+      createdAt: clock.now(),
+      state: OutboxState.sending,
+      isVoice: true,
+      voiceAudio: VoiceAudioMeta(
+        mimeType: mimeType,
+        durationSeconds: durationSeconds,
+      ),
+    );
+    await _change((items) => [...items, item]);
+    await flush();
+    if (_offline || _paused || ref.read(connectivityProvider).value == false) {
+      await _replace(item.copyWith(state: OutboxState.queued));
+      return const SubmitQueued();
+    }
+    return _process(item, interactive: true);
   }
 
   /// Keeps only the returned transactions or question from a voice recording.
@@ -616,7 +686,10 @@ class Outbox extends AsyncNotifier<OutboxView> {
   }
 
   /// Takes [item] out of the outbox without saving it.
-  Future<void> discard(OutboxItem item) => _remove(item.id);
+  Future<void> discard(OutboxItem item) async {
+    if (item.voiceAudio != null) await _voiceStore.delete(item.id);
+    await _remove(item.id);
+  }
 
   /// Puts a discarded [item] back in its place, after an undo. One that was waiting to be sent goes on waiting.
   Future<void> restore(OutboxItem item) async {
@@ -645,19 +718,44 @@ class Outbox extends AsyncNotifier<OutboxView> {
     var pending = item;
     try {
       final isBiz = ref.read(isBusinessModeActiveProvider);
-      final rawParse =
-          item.parse ??
-          await api.parse(
-            item.text,
-            businessMode: isBiz ? true : null,
-            requestId: item.id,
-          );
+      final ParseResult rawParse;
+      if (item.parse != null) {
+        rawParse = item.parse!;
+      } else if (item.voiceAudio != null) {
+        final cutoff = clock.now().subtract(_voiceAudioMaxAge);
+        if (item.createdAt.isBefore(cutoff)) {
+          await _voiceStore.delete(item.id);
+          await _remove(item.id);
+          return const SubmitEmpty();
+        }
+        final bytes = await _voiceStore.read(item.id);
+        if (bytes == null || bytes.isEmpty) {
+          await _remove(item.id);
+          return const SubmitEmpty();
+        }
+        rawParse = await api.parseVoice(
+          audioBase64: base64Encode(bytes),
+          mimeType: item.voiceAudio!.mimeType,
+          durationSeconds: item.voiceAudio!.durationSeconds,
+          businessMode: isBiz ? true : null,
+          requestId: item.id,
+        );
+        // The server answered: delete the audio file immediately so nothing stays on the phone.
+        await _voiceStore.delete(item.id);
+        pending = pending.copyWith(clearVoiceAudio: true);
+      } else {
+        rawParse = await api.parse(
+          item.text,
+          businessMode: isBiz ? true : null,
+          requestId: item.id,
+        );
+      }
       final parse = _stampRequestIds(item.id, rawParse);
       if (item.parse == null) _online();
       if (parse.partialReady) {
         // Persist the server's plan before the write. A lost reply retries the
         // same plan ID without reading the sentence or recording voice again.
-        pending = item.copyWith(state: OutboxState.sending, parse: parse);
+        pending = pending.copyWith(state: OutboxState.sending, parse: parse);
         await _replace(pending);
         final logId = parse.classificationLogId;
         if (logId == null ||
@@ -692,7 +790,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
               entry.clientRequestId ??
                   (items.length == 1 ? item.id : '${item.id}:$index'),
           }.toList();
-          pending = item.copyWith(
+          pending = pending.copyWith(
             state: OutboxState.sending,
             parse: parse,
             attemptedRequestIds: attemptedKeys,
@@ -716,7 +814,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
             await _remove(item.id);
             return const SubmitEmpty();
           }
-          final waiting = item.copyWith(
+          final waiting = pending.copyWith(
             state: OutboxState.needsYou,
             parse: parse,
           );
@@ -741,14 +839,14 @@ class Outbox extends AsyncNotifier<OutboxView> {
               return const SubmitEmpty();
             }
             await _replace(
-              item.copyWith(
+              pending.copyWith(
                 state: OutboxState.failed,
                 message: parse.clarificationQuestion,
               ),
             );
             return SubmitFailed(parse.clarificationQuestion ?? '', kept: true);
           }
-          final waiting = item.copyWith(
+          final waiting = pending.copyWith(
             state: OutboxState.needsYou,
             parse: parse,
           );
@@ -760,6 +858,24 @@ class Outbox extends AsyncNotifier<OutboxView> {
       _wentOffline();
       return const SubmitQueued();
     } on ApiException catch (error) {
+      final isHardVoiceLimit =
+          pending.voiceAudio != null &&
+          const {
+            'voice_seconds',
+            'voice_duration',
+            'feature_parse',
+            'feature_disabled',
+          }.contains(error.limitKind);
+      if (isHardVoiceLimit) {
+        await _voiceStore.delete(item.id);
+        await _remove(item.id);
+        return SubmitFailed(
+          error.message,
+          kept: false,
+          code: error.code,
+          limitKind: error.limitKind,
+        );
+      }
       if (isTransientOutboxError(error)) {
         final captivePortal = error.code == 'MALFORMED_RESPONSE';
         await _replace(
@@ -782,17 +898,31 @@ class Outbox extends AsyncNotifier<OutboxView> {
         }
         return SubmitQueued(message: error.message, fromServer: true);
       }
+      if (pending.voiceAudio != null) {
+        await _voiceStore.delete(item.id);
+      }
       final kept =
-          !interactive || item.isVoice || pending.parse?.partialReady == true;
+          !interactive ||
+          (item.isVoice && pending.voiceAudio == null) ||
+          pending.parse?.partialReady == true;
       if (!kept) {
         // The person can fix a refusal while the sentence is still in the composer.
         await _remove(item.id);
       } else {
         await _replace(
-          pending.copyWith(state: OutboxState.failed, message: error.message),
+          pending.copyWith(
+            state: OutboxState.failed,
+            message: error.message,
+            clearVoiceAudio: true,
+          ),
         );
       }
-      return SubmitFailed(error.message, kept: kept);
+      return SubmitFailed(
+        error.message,
+        kept: kept,
+        code: error.code,
+        limitKind: error.limitKind,
+      );
     }
   }
 

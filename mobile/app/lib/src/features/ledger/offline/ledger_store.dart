@@ -20,6 +20,24 @@ enum OutboxState {
   failed,
 }
 
+/// Metadata for a voice recording whose audio waits in `PendingVoiceStore` under the outbox item's id.
+final class VoiceAudioMeta {
+  const VoiceAudioMeta({required this.mimeType, required this.durationSeconds});
+
+  factory VoiceAudioMeta.fromJson(Map<String, Object?> json) => VoiceAudioMeta(
+    mimeType: json['mimeType'] as String? ?? 'audio/mp4',
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 1,
+  );
+
+  final String mimeType;
+  final int durationSeconds;
+
+  Map<String, Object?> toJson() => {
+    'mimeType': mimeType,
+    'durationSeconds': durationSeconds,
+  };
+}
+
 /// A sentence the person recorded that is not in the ledger yet.
 final class OutboxItem {
   const OutboxItem({
@@ -31,6 +49,7 @@ final class OutboxItem {
     this.parse,
     this.isVoice = false,
     this.attemptedRequestIds = const [],
+    this.voiceAudio,
   });
 
   factory OutboxItem.fromJson(Map<String, Object?> json) => OutboxItem(
@@ -53,6 +72,10 @@ final class OutboxItem {
       for (final key in json['attemptedRequestIds'] as List<Object?>? ?? const [])
         if (key is String && key.isNotEmpty) key,
     ],
+    voiceAudio: switch (json['voiceAudio']) {
+      final Map<String, Object?> meta => VoiceAudioMeta.fromJson(meta),
+      _ => null,
+    },
   );
 
   /// The request id its save carries, so a save retried after a lost answer is not saved twice.
@@ -93,11 +116,16 @@ final class OutboxItem {
     return keys.toList();
   }
 
+  /// Metadata for an unsent voice recording whose bytes live in `PendingVoiceStore` (never in `ledger.json`).
+  final VoiceAudioMeta? voiceAudio;
+
   OutboxItem copyWith({
     OutboxState? state,
     String? message,
     ParseResult? parse,
     List<String>? attemptedRequestIds,
+    VoiceAudioMeta? voiceAudio,
+    bool clearVoiceAudio = false,
   }) => OutboxItem(
     id: id,
     text: text,
@@ -107,6 +135,7 @@ final class OutboxItem {
     parse: parse ?? this.parse,
     isVoice: isVoice,
     attemptedRequestIds: attemptedRequestIds ?? this.attemptedRequestIds,
+    voiceAudio: clearVoiceAudio ? null : (voiceAudio ?? this.voiceAudio),
   );
 
   Map<String, Object?> toJson() => {
@@ -119,6 +148,7 @@ final class OutboxItem {
     if (isVoice) 'isVoice': true,
     if (attemptedRequestIds.isNotEmpty)
       'attemptedRequestIds': attemptedRequestIds,
+    if (voiceAudio != null) 'voiceAudio': voiceAudio!.toJson(),
   };
 }
 

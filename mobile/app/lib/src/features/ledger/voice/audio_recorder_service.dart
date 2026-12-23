@@ -50,8 +50,8 @@ abstract interface class AudioRecorderService {
   Future<void> dispose();
 }
 
-/// The phone's microphone, recording compressed mono audio to a temporary file that is deleted once read: no
-/// recording stays on the phone (owner decision: no transcripts or voice are stored).
+/// The phone's microphone, recording compressed mono audio to a temporary file that is handed off to the outbox's
+/// pending voice store (which deletes it as soon as the server answers or after 24 hours at most).
 class DeviceAudioRecorderService implements AudioRecorderService {
   final _recorder = AudioRecorder();
   String? _path;

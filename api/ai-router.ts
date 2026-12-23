@@ -878,20 +878,6 @@ export const aiRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "لم نتمكن من سماع شيء. حاول مرة أخرى." });
       }
 
-      // Track voice usage
-      try {
-        await db.insert(voiceUsage).values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          // The duration the gate CHARGED, not the one the client claimed — enforcing
-          // the quota on one number and consuming it with another is how a client
-          // sending 0 transcribed for free indefinitely.
-          durationSeconds: voiceVerdict.billableSeconds,
-          month: voiceMonth(),
-          source: "gemini_stt",
-        });
-      } catch (e) {}
-
       const sttProvider = isGroqModel(sttResult.modelUsed) ? "groq" : "gemini";
       void recordAICostMetric({
         userId: ctx.user.id,
@@ -910,7 +896,7 @@ export const aiRouter = router({
         metadata: { durationSeconds: voiceVerdict.billableSeconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: sttProvider },
       });
       // The same logical request now reserves the reading stage.
-      return readSentence({
+      const parsed = await readSentence({
         user: ctx.user,
         text: transcribedText,
         channel: "voice",
@@ -923,6 +909,22 @@ export const aiRouter = router({
         gateChecked: true,
         reservation: speechLease,
       });
+
+      // Charge monthly voice seconds only once the reading succeeded (retries of the completed key replay above).
+      try {
+        await db.insert(voiceUsage).values({
+          userId: ctx.user.id,
+          userType: ctx.user.type,
+          // The duration the gate CHARGED, not the one the client claimed — enforcing
+          // the quota on one number and consuming it with another is how a client
+          // sending 0 transcribed for free indefinitely.
+          durationSeconds: voiceVerdict.billableSeconds,
+          month: voiceMonth(),
+          source: "gemini_stt",
+        });
+      } catch (e) {}
+
+      return parsed;
     }),
 
   // ─── Financial Copilot: Personal Learning ───
