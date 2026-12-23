@@ -59,6 +59,7 @@ import {
   type PhoneChallenge,
 } from "./services/phone-challenge";
 import { createRateLimiter } from "./lib/rate-limit";
+import { verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
 import { stateDel, stateGet, stateSet } from "./lib/redis-client";
@@ -360,17 +361,41 @@ export const localAuthRouter = router({
       z.object({
         phone: z.string().min(1).max(64),
         password: z.string().min(1).max(1_024),
+        turnstileToken: z.string().max(2_048).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
       const cleanPhone = cleanPhoneNumber(input.phone);
-      const attempt = await beginLoginAttempt({
+      const attemptInput = {
         ip: ctx.ip,
         accountIdentifier: cleanPhone,
         requestId: loginRequestId(ctx.req),
         userAgent: getIncomingHeader(ctx.req, "user-agent")?.slice(0, 512),
-      });
+      };
+      let attempt = await beginLoginAttempt(attemptInput);
       setLoginRateLimitHeaders(ctx.resHeaders, attempt);
+
+      if (!attempt.allowed && attempt.challengeRequired) {
+        if (!input.turnstileToken) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.",
+            cause: {
+              challengeRequired: true,
+              retryAfterSeconds: Math.max(1, Math.ceil(attempt.retryAfterMs / 1_000)),
+            },
+          });
+        }
+        const check = await verifyTurnstileToken(input.turnstileToken, ctx.ip);
+        if (!check.success) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "التحقق إنك مش روبوت ماعدّاش. جرّب تاني.",
+          });
+        }
+        attempt = await beginLoginAttempt({ ...attemptInput, humanCheckPassed: true });
+        setLoginRateLimitHeaders(ctx.resHeaders, attempt);
+      }
 
       if (!attempt.allowed) {
         throw loginRateLimitError(attempt.retryAfterMs);

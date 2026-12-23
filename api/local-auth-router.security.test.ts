@@ -209,4 +209,51 @@ describe("local password login security boundary", () => {
     expect(mocks.recordLoginFailure).not.toHaveBeenCalled();
     expect(mocks.createSession).toHaveBeenCalledTimes(1);
   });
+
+  it("asks for a Turnstile check on a shared-IP burst and lets a valid password pass once verified", async () => {
+    mocks.beginLoginAttempt.mockResolvedValueOnce({
+      ...allowedAttempt,
+      allowed: false,
+      challengeRequired: true,
+      remaining: 0,
+      retryAfterMs: 60_000,
+      reason: "ip_burst_limit",
+    });
+
+    await expect(
+      localAuthRouter.createCaller(context()).login({
+        phone: "01022223333",
+        password: "correct-password",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+
+    // With a Turnstile token, login re-checks with humanCheckPassed: true and lets the valid password in.
+    mocks.beginLoginAttempt
+      .mockResolvedValueOnce({
+        ...allowedAttempt,
+        allowed: false,
+        challengeRequired: true,
+        remaining: 0,
+        retryAfterMs: 60_000,
+        reason: "ip_burst_limit",
+      })
+      .mockResolvedValueOnce({ ...allowedAttempt });
+    mocks.findLocalUser.mockResolvedValue({
+      id: 22,
+      phone: "01022223333",
+      password: "$scrypt$16384$8$1$00112233445566778899aabbccddeeff$00",
+      name: "Shared IP user",
+      role: "user",
+      plan: "free",
+    });
+    mocks.comparePassword.mockResolvedValue(true);
+
+    await expect(
+      localAuthRouter.createCaller(context()).login({
+        phone: "01022223333",
+        password: "correct-password",
+        turnstileToken: "1x0000000000000000000000000000000AA",
+      } as never),
+    ).resolves.toMatchObject({ success: true, user: { id: 22 } });
+  });
 });

@@ -18,12 +18,17 @@ const t = initTRPC.context<Context>().create({
       error.cause && typeof (error.cause as any).retryAfterSeconds === "number"
         ? (error.cause as any).retryAfterSeconds
         : undefined;
+    const challengeRequired =
+      error.cause && (error.cause as any).challengeRequired === true
+        ? true
+        : undefined;
 
     return {
       ...shape,
       data: {
         ...shape.data,
         retryAfterSeconds,
+        challengeRequired,
         stack: isProduction ? undefined : shape.data.stack,
       },
       // Written in Arabic where it happens, read in the app's language (decision 0088).

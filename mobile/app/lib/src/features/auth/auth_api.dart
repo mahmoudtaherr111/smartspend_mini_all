@@ -113,10 +113,15 @@ final class AuthApi {
   Future<SignedInAnswer> signInWithPhone({
     required String phone,
     required String password,
+    String? turnstileToken,
   }) async {
     final data = await _client.mutate(
       Procedures.localAuth.login,
-      input: {'phone': phone, 'password': password},
+      input: {
+        'phone': phone,
+        'password': password,
+        'turnstileToken': ?turnstileToken,
+      },
     );
     return _signedIn(data, AccountKind.phone);
   }

@@ -423,7 +423,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `localAuth.getStats` | query | `adminProcedure` | no | `expenses`, `local_users` | — | — | — |
 | `localAuth.getVerificationSettings` | query | `publicProcedure` | no | — | — | `api/lib/settings-cache.ts` | `src/pages/Login.tsx` |
 | `localAuth.listUsers` | query | `adminProcedure` | no | `expenses`, `local_users` | — | — | — |
-| `localAuth.login` | mutation | `publicProcedure` | yes | `local_users` | `local_users` | `api/lib/get-client-ip.ts`, `api/lib/login-protection.ts`, `api/local-auth-utils.ts` | `src/pages/Login.tsx` |
+| `localAuth.login` | mutation | `publicProcedure` | yes | `local_users` | `local_users` | `api/lib/get-client-ip.ts`, `api/lib/login-protection.ts`, `api/local-auth-utils.ts`, `api/services/turnstile-service.ts` | `src/pages/Login.tsx` |
 | `localAuth.logout` | mutation | `publicProcedure` | no | — | — | `api/lib/get-client-ip.ts`, `api/local-auth-utils.ts` | `src/hooks/useAuth.ts` |
 | `localAuth.me` | query | `publicProcedure` | no | `local_users` | — | — | `src/components/profile/ProfileScreen.tsx`, `src/hooks/useAuth.ts` |
 | `localAuth.register` | mutation | `strictPublicProcedure` | yes | `local_users` | `local_users`, `whatsapp_contacts` | `api/lib/access-control.ts`, `api/lib/settings-cache.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` | `src/pages/Login.tsx` |

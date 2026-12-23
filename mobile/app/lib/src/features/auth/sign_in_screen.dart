@@ -13,6 +13,7 @@ import 'auth_api.dart';
 import 'auth_widgets.dart';
 import 'forgot_password_sheet.dart';
 import 'google_identity.dart';
+import 'human_check.dart';
 import 'register_screen.dart';
 import 'session_controller.dart';
 
@@ -32,6 +33,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+  bool _needsHumanCheck = false;
+  String? _humanToken;
+  int _humanReset = 0;
 
   /// Login protection asked this phone to wait (`retryAfterSeconds`); the button stays off until then.
   DateTime? _retryAt;
@@ -62,10 +66,30 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       );
       return;
     }
+    final humanCheck = ref.read(humanCheckProvider);
+    final turnstileToken = _humanToken;
+    if (_needsHumanCheck &&
+        humanCheck != null &&
+        (turnstileToken == null || turnstileToken.isEmpty)) {
+      setState(
+        () => _error = AppLocalizations.of(context).humanCheckPending,
+      );
+      return;
+    }
+    if (_needsHumanCheck && humanCheck != null) {
+      setState(() {
+        _humanToken = null;
+        _humanReset++;
+      });
+    }
     await _run(
       () => ref
           .read(authApiProvider)
-          .signInWithPhone(phone: phone, password: password),
+          .signInWithPhone(
+            phone: phone,
+            password: password,
+            turnstileToken: _needsHumanCheck ? turnstileToken : null,
+          ),
     );
   }
 
@@ -101,7 +125,18 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         await ref.read(sessionProvider.notifier).signIn(answer);
       }
     } on ApiException catch (error) {
-      _showError(error.message, retryAfter: error.retryAfter);
+      if (error.code == 'PRECONDITION_FAILED') {
+        if (mounted) {
+          setState(() {
+            _needsHumanCheck = true;
+            _humanToken = null;
+            _humanReset++;
+          });
+        }
+        _showError(error.message);
+      } else {
+        _showError(error.message, retryAfter: error.retryAfter);
+      }
     } on ApiNetworkException catch (error) {
       _showError(error.message);
     } on _Shown catch (error) {
@@ -134,6 +169,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final textTheme = Theme.of(context).textTheme;
     final session = ref.watch(sessionProvider);
     final google = ref.watch(googleIdentityProvider);
+    final humanCheck = ref.watch(humanCheckProvider);
     final wait = _secondsToWait;
     final error = _error;
 
@@ -172,6 +208,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   child: Text(l10n.forgotPassword),
                 ),
               ),
+              if (_needsHumanCheck && humanCheck != null) ...[
+                const SizedBox(height: SmartSpendSpacing.md),
+                humanCheck(
+                  (token) => setState(() => _humanToken = token),
+                  _humanReset,
+                ),
+              ],
             ],
           ),
         ),

@@ -79,8 +79,41 @@ describe("login account protection", () => {
     const blocked = await begin("203.0.113.20", "01199999999");
     expect(blocked).toMatchObject({
       allowed: false,
+      challengeRequired: true,
       reason: "ip_burst_limit",
     });
+
+    // After completing Turnstile, another account on the same shared IP can proceed.
+    const verified = await beginLoginAttempt({
+      ip: "203.0.113.20",
+      accountIdentifier: "01199999999",
+      requestId: "security-test-request",
+      userAgent: "test-agent",
+      humanCheckPassed: true,
+    } as never);
+    expect(verified.allowed).toBe(true);
+    await releaseLoginAttempt(verified);
+  });
+
+  it("keeps an account's own hard stop even when a human check passed on a shared IP", async () => {
+    for (let index = 0; index < 5; index++) {
+      const attempt = await begin("203.0.113.21", "01055551111");
+      expect(attempt.allowed).toBe(true);
+      await recordLoginFailure(attempt);
+    }
+
+    const stillBlocked = await beginLoginAttempt({
+      ip: "203.0.113.21",
+      accountIdentifier: "01055551111",
+      requestId: "security-test-request",
+      userAgent: "test-agent",
+      humanCheckPassed: true,
+    } as never);
+    expect(stillBlocked).toMatchObject({
+      allowed: false,
+      reason: "account_backoff",
+    });
+    expect((stillBlocked as Record<string, unknown>).challengeRequired).not.toBe(true);
   });
 
   it("caps concurrent bcrypt work for one account", async () => {
