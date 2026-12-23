@@ -61,12 +61,16 @@ final class TrpcClient {
     return _send(procedure, http.Request('GET', uri));
   }
 
-  /// Runs a mutation and returns its data.
-  Future<Object?> mutate(ApiMutation procedure, {Object? input}) async {
+  /// Runs a mutation and returns its data. [timeout] is for one that takes the server longer than most.
+  Future<Object?> mutate(
+    ApiMutation procedure, {
+    Object? input,
+    Duration? timeout,
+  }) async {
     final request = http.Request('POST', _uriFor(procedure));
     request.headers['content-type'] = 'application/json';
     if (input != null) request.body = jsonEncode(input);
-    return _send(procedure, request);
+    return _send(procedure, request, timeout: timeout);
   }
 
   /// Posts to one of the API's streamed routes (server-sent events), such as [ServerRoutes.chatStream], and yields
@@ -157,7 +161,12 @@ final class TrpcClient {
     );
   }
 
-  Future<Object?> _send(ApiProcedure procedure, http.Request request) async {
+  Future<Object?> _send(
+    ApiProcedure procedure,
+    http.Request request, {
+    Duration? timeout,
+  }) async {
+    final wait = timeout ?? this.timeout;
     request.headers['accept'] = 'application/json';
     final userAgent = _userAgent;
     if (userAgent != null) request.headers['user-agent'] = userAgent;
@@ -170,8 +179,8 @@ final class TrpcClient {
 
     final http.Response response;
     try {
-      final streamed = await _http.send(request).timeout(timeout);
-      response = await http.Response.fromStream(streamed).timeout(timeout);
+      final streamed = await _http.send(request).timeout(wait);
+      response = await http.Response.fromStream(streamed).timeout(wait);
     } on TimeoutException catch (error) {
       throw ApiNetworkException(error, language: language);
     } on http.ClientException catch (error) {

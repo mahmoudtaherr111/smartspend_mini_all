@@ -38,6 +38,7 @@ class CaptureStatus {
     required this.method,
     required this.access,
     required this.connected,
+    this.ownerKey,
     required this.notificationsAllowed,
     required this.waiting,
   });
@@ -47,6 +48,10 @@ class CaptureStatus {
 
   /// The native side holds a device token for the signed-in account (decision 0028).
   bool connected;
+
+  /// The account that token belongs to, as `CaptureSetup.ownerKey` named it; null while not connected. The app
+  /// compares it with who signs in.
+  String? ownerKey;
 
   /// The phone may show the app's notifications (Android 13 asks for it).
   bool notificationsAllowed;

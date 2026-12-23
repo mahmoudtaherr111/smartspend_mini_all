@@ -91,12 +91,20 @@ final class OutboxItem {
   };
 }
 
-/// Everything the app keeps on the phone for one signed-in account: the outbox, and the last answers it showed,
+/// What a person can remove with an undo: an entry of the ledger, or a question the server keeps about a sentence.
+enum RemovalKind { entry, question }
+
+/// One removal, by the server's id.
+typedef Removal = ({RemovalKind kind, int id});
+
+/// Everything the app keeps on the phone for one signed-in account: the outbox, the removals the server has not heard
+/// of yet, and the last answers it showed,
 /// so the record tab, statistics and wallets list have something to show without a network.
 final class StoredLedger {
   const StoredLedger({
     this.accountKey,
     this.outbox = const [],
+    this.removals = const [],
     this.recent,
     this.summaryMonth,
     this.summary,
@@ -110,6 +118,12 @@ final class StoredLedger {
     outbox: [
       for (final item in json['outbox'] as List<Object?>? ?? const [])
         if (item is Map<String, Object?>) OutboxItem.fromJson(item),
+    ],
+    removals: [
+      for (final item in json['removals'] as List<Object?>? ?? const [])
+        if (item case {'kind': final String kind, 'id': final int id})
+          if (RemovalKind.values.asNameMap()[kind] case final RemovalKind known)
+            (kind: known, id: id),
     ],
     recent: switch (json['recent']) {
       final Map<String, Object?> page => LedgerPage.fromJson(page),
@@ -140,6 +154,9 @@ final class StoredLedger {
   /// Whose data this is ("phone:42"); a different account signing in on the phone starts from nothing.
   final String? accountKey;
   final List<OutboxItem> outbox;
+
+  /// What the person removed and the server has not been told yet (`RemovalQueue`).
+  final List<Removal> removals;
   final LedgerPage? recent;
   final String? summaryMonth;
   final MonthSummary? summary;
@@ -152,6 +169,7 @@ final class StoredLedger {
   StoredLedger copyWith({
     String? accountKey,
     List<OutboxItem>? outbox,
+    List<Removal>? removals,
     LedgerPage? recent,
     String? summaryMonth,
     MonthSummary? summary,
@@ -161,6 +179,7 @@ final class StoredLedger {
   }) => StoredLedger(
     accountKey: accountKey ?? this.accountKey,
     outbox: outbox ?? this.outbox,
+    removals: removals ?? this.removals,
     recent: recent ?? this.recent,
     summaryMonth: summaryMonth ?? this.summaryMonth,
     summary: summary ?? this.summary,
@@ -173,6 +192,9 @@ final class StoredLedger {
     'version': 1,
     'accountKey': accountKey,
     'outbox': [for (final item in outbox) item.toJson()],
+    'removals': [
+      for (final (:kind, :id) in removals) {'kind': kind.name, 'id': id},
+    ],
     'recent': recent?.toJson(),
     'summaryMonth': summaryMonth,
     'summary': summary?.toJson(),
@@ -267,6 +289,11 @@ class LocalLedger {
   final LedgerStore _store;
   StoredLedger? _current;
   Future<void> _tail = Future.value();
+  bool _closed = false;
+
+  /// The account's providers are going: what a late answer still wants to keep is no longer written, so it cannot
+  /// land in the file of the account that signs in next.
+  void close() => _closed = true;
 
   /// The ledger as stored now.
   Future<StoredLedger> snapshot() => _serialized(() async => _load());
@@ -275,6 +302,7 @@ class LocalLedger {
   Future<StoredLedger> update(StoredLedger Function(StoredLedger) change) =>
       _serialized(() async {
         final next = change(await _load());
+        if (_closed) return next;
         await _store.write(next);
         return _current = next;
       });

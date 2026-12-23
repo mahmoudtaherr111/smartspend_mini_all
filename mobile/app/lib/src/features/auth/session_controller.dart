@@ -5,9 +5,12 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/install_marker.dart';
+import '../../core/preferences.dart';
 import '../../core/providers.dart';
+import '../capture/capture_controller.dart';
 import '../capture/shared_text_receiver.dart';
 import '../ledger/ledger_providers.dart';
+import '../ledger/offline/removals.dart';
 import '../lock/app_lock.dart';
 import '../notifications/push_notification_service.dart';
 import 'auth_api.dart';
@@ -24,10 +27,13 @@ final class SessionRestoring extends SessionState {
 }
 
 final class SignedOut extends SessionState {
-  const SignedOut({this.expired = false});
+  const SignedOut({this.expired = false, this.accountDeleted = false});
 
   /// The server refused the stored token: the sign-in screen says the session ended.
   final bool expired;
+
+  /// The person deleted the account: the sign-in screen says it is gone.
+  final bool accountDeleted;
 }
 
 final class SignedIn extends SessionState {
@@ -36,6 +42,16 @@ final class SignedIn extends SessionState {
   /// Who is signed in; null until the server has answered, for example when the app opens without a network.
   final AppUser? user;
 }
+
+/// The account as the phone writes it beside what it keeps for one person ("phone:42"). Ids repeat between Google and
+/// phone users, so the kind is part of it (golden rule 1).
+String accountKeyOf(AppUser user) => '${user.kind.name}:${user.id}';
+
+/// What the session is when this scope of providers starts: read from the phone at launch, or handed over by
+/// `AccountScope` when the scope before it ended.
+final initialSessionProvider = Provider<SessionState>(
+  (ref) => const SessionRestoring(),
+);
 
 final authApiProvider = Provider<AuthApi>(
   (ref) => AuthApi(ref.watch(trpcClientProvider)),
@@ -51,10 +67,21 @@ final sessionProvider = NotifierProvider<SessionController, SessionState>(
 /// session only when the server resolves the token to nobody (`auth.me` and `localAuth.me` both answer null) or
 /// refuses it on a call (`TrpcClient`'s `onSessionRejected`).
 class SessionController extends Notifier<SessionState> {
+  /// Signing out is under way: a call the server refuses meanwhile must not end the session half-way through
+  /// forgetting what the account left on this phone.
+  bool _signingOut = false;
+
   @override
   SessionState build() {
-    unawaited(_restore());
-    return const SessionRestoring();
+    final session = ref.read(initialSessionProvider);
+    switch (session) {
+      case SessionRestoring():
+        unawaited(_restore());
+      case SignedIn():
+        unawaited(Future.microtask(refresh));
+      case SignedOut():
+    }
+    return session;
   }
 
   Future<void> _restore() async {
@@ -95,7 +122,7 @@ class SessionController extends Notifier<SessionState> {
 
   /// Asks the server who the stored token belongs to. Without an answer the session stays as it is.
   Future<void> refresh() async {
-    if (state is! SignedIn) return;
+    if (!ref.mounted || state is! SignedIn) return;
     final AppUser? user;
     try {
       user = await ref.read(authApiProvider).me();
@@ -104,36 +131,77 @@ class SessionController extends Notifier<SessionState> {
     } on ApiException {
       return;
     }
-    if (state is! SignedIn) return;
-    if (user == null) {
-      await expire();
-    } else {
-      state = SignedIn(user);
+    if (!ref.mounted) return;
+    final SignedIn session;
+    switch (state) {
+      case final SignedIn now:
+        session = now;
+      default:
+        return;
     }
+    if (user == null) return expire();
+    // Not known until now when the app opened on a stored token.
+    if (session.user == null) await _keepCaptureTo(user);
+    if (!ref.mounted || state is! SignedIn) return;
+    state = SignedIn(user);
   }
 
   /// Keeps the token of a session the server just opened.
   Future<void> signIn(SignedInAnswer answer) async {
     StaggeredReveal.resetSession();
     await ref.read(sessionStoreProvider).writeToken(answer.token);
+    // An expired session leaves these on the phone for the same person coming back; nobody else gets them.
+    await _keepCaptureTo(answer.user);
+    if (!ref.mounted) return;
+    await _forgetSupportDraft(keepFor: accountKeyOf(answer.user));
+    if (!ref.mounted) return;
     state = SignedIn(answer.user);
     // A sign-in answer leaves out some fields (email, photo); `me` has them all.
     unawaited(refresh());
   }
 
+  /// Bank message capture outlives a session that expired, for the same person coming back (decision 0028). When
+  /// someone else signs in, it stops: the phone forgets the first account's device token and what waits to be sent,
+  /// and the new account is offered capture as on a new phone.
+  Future<void> _keepCaptureTo(AppUser user) async {
+    final bankCapture = ref.read(bankCaptureProvider);
+    try {
+      final owner = (await bankCapture.status()).ownerKey;
+      if (owner == null || owner == CaptureConnector.ownerKey(user)) return;
+      await bankCapture.disconnect();
+      if (ref.mounted) ref.invalidate(captureStatusProvider);
+    } on Object {
+      // A phone without the native side has no capture to stop.
+    }
+  }
+
   /// The server no longer accepts the stored token: forget it and show sign-in.
   Future<void> expire() async {
-    if (state is! SignedIn) return;
-    StaggeredReveal.resetSession();
-    state = const SignedOut(expired: true);
-    await ref.read(sessionStoreProvider).clear();
+    if (!ref.mounted || _signingOut || state is! SignedIn) return;
+    // Read before the state changes: these providers go with the account's scope (`AccountScope`).
+    final sessions = ref.read(sessionStoreProvider);
     // The session may have been ended from another device, a lost phone's for example: its pushes stop too.
     unawaited(_forgetPush());
+    StaggeredReveal.resetSession();
+    state = const SignedOut(expired: true);
+    await sessions.clear();
   }
 
   /// Ends the session on the server, then on this phone. The token is forgotten even when the server cannot be
   /// reached; it then expires on its own within seven days.
-  Future<void> signOut() async {
+  Future<void> signOut({bool accountDeleted = false}) async {
+    _signingOut = true;
+    // What the person deleted a moment ago is deleted before the session that may delete it ends.
+    // Read from the container: these two follow the session themselves, which `ref.read` takes for a circle.
+    final providers = ref.container;
+    try {
+      await providers
+          .read(removalQueueProvider.notifier)
+          .sendNow()
+          .timeout(const Duration(seconds: 5));
+    } on Object {
+      // Signing out does not wait for the network; a deletion never sent leaves the entry in the ledger.
+    }
     try {
       await ref
           .read(authApiProvider)
@@ -160,14 +228,30 @@ class SessionController extends Notifier<SessionState> {
     } on Object {
       // Best-effort local wipe.
     }
+    // What was typed for the support team and never sent is the account's too.
+    await _forgetSupportDraft();
     try {
-      await ref.read(appLockProvider.notifier).wipe();
+      await providers.read(appLockProvider.notifier).wipe();
     } on Object {
       // Best-effort lock wipe.
     }
     StaggeredReveal.resetSession();
-    state = const SignedOut();
     unawaited(ref.read(googleIdentityProvider).signOut());
+    state = SignedOut(accountDeleted: accountDeleted);
+  }
+
+  /// Removes the message to the support team typed and not sent, unless it is [keepFor]'s.
+  Future<void> _forgetSupportDraft({String? keepFor}) async {
+    final store = ref.read(preferencesStoreProvider);
+    try {
+      final stored = await store.read();
+      final draft = stored.supportDraft;
+      if (draft.isEmpty) return;
+      if (keepFor != null && draft.accountKey == keepFor) return;
+      await store.write(stored.copyWith(supportDraft: const SupportDraft()));
+    } on Object {
+      // The draft names its account, and the help screen shows it to no other one.
+    }
   }
 
   Future<void> _forgetPush() async {

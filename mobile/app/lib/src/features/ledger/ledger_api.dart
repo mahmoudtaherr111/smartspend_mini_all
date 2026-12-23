@@ -263,6 +263,7 @@ class LedgerApi {
     String? type,
     String? startDate,
     String? endDate,
+    bool count = false,
   }) async {
     final data = await _client.query(
       Procedures.expense.list,
@@ -275,6 +276,7 @@ class LedgerApi {
         'type': ?type,
         'startDate': ?startDate,
         'endDate': ?endDate,
+        if (count) 'count': true,
       },
     );
     return LedgerPage.fromJson(_object(data));

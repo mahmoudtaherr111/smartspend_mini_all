@@ -5,9 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'ledger_widgets.dart';
+import 'offline/removals.dart';
+import 'removal_notice.dart';
 
 /// Transaction search screen (REC-11): search transactions by name, category, note or merchant.
 /// Supports Arabic letter normalization (ا/أ/إ, ه/ة, ي/ى), offline cache search, and detailed empty states.
@@ -58,34 +59,6 @@ class _TransactionSearchScreenState
     _controller.clear();
     setState(() => _activeQuery = '');
     _focusNode.requestFocus();
-  }
-
-  void _delete(BuildContext context, LedgerEntry entry) {
-    final l10n = AppLocalizations.of(context);
-    ref.read(hiddenEntryIdsProvider.notifier).hide(entry.id);
-    var undone = false;
-    unawaited(SmartSpendHaptics.impact());
-    showSmartSpendNotice(
-      context,
-      l10n.entryDeleted,
-      undoLabel: l10n.undo,
-      onUndo: () {
-        undone = true;
-        ref.read(hiddenEntryIdsProvider.notifier).restore(entry.id);
-      },
-    ).closed.then((_) async {
-      if (undone) return;
-      try {
-        await ref.read(ledgerApiProvider).delete(entry.id);
-        refreshLedger(ref);
-      } on Object {
-        ref.read(hiddenEntryIdsProvider.notifier).restore(entry.id);
-        if (context.mounted) {
-          unawaited(SmartSpendHaptics.error());
-          showSmartSpendNotice(context, l10n.deleteFailed);
-        }
-      }
-    });
   }
 
   @override
@@ -179,7 +152,7 @@ class _TransactionSearchScreenState
           ),
           data: (result) {
             final visible = result.entries
-                .where((e) => !hiddenIds.contains(e.id))
+                .where((e) => !e.goneWith(hiddenIds))
                 .toList();
 
             return Column(
@@ -209,7 +182,8 @@ class _TransactionSearchScreenState
                           children: [
                             LedgerDayList(
                               entries: visible,
-                              onDelete: (entry) => _delete(context, entry),
+                              onDelete: (entry) =>
+                                  deleteEntryWithUndo(context, entry),
                             ),
                           ],
                         ),

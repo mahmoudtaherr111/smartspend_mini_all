@@ -262,6 +262,7 @@ final class GoalsProcedures {
   ApiMutation get delete => const ApiMutation('goals.delete', builder: 'authedProcedure', hasInput: true);
   ApiQuery get list => const ApiQuery('goals.list', builder: 'authedProcedure');
   ApiMutation get setStatus => const ApiMutation('goals.setStatus', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get update => const ApiMutation('goals.update', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `image` router, `api/image-router.ts`.

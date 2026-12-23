@@ -5,6 +5,8 @@ import 'package:smartspend_app/src/features/calendar/calendar_models.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_screen.dart';
 import 'package:smartspend_app/src/features/calendar/day_transactions_sheet.dart';
 import 'package:smartspend_app/src/features/commitments/add_commitment_screen.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
+import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/sample_calendar.dart';
@@ -375,6 +377,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DayTransactionsSheet), findsOneWidget);
+  });
+
+  testWidgets('an entry being deleted is not in its day', (tester) async {
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final app = await _openCalendar(tester, FakeApi());
+    Finder uber() => find.descendant(
+      of: find.byType(DayTransactionsSheet),
+      matching: find.textContaining('UBER'),
+    );
+    await tester.tap(find.text('15').first);
+    await tester.pumpAndSettle();
+    expect(uber(), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
+
+    final queue = app.container.read(removalQueueProvider.notifier);
+    const removal = (kind: RemovalKind.entry, id: 8);
+    queue.add(removal, undoFor: const Duration(minutes: 1));
+    await tester.tap(find.text('15').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(DayTransactionsSheet), findsOneWidget);
+    expect(uber(), findsNothing);
+    queue.undo(removal);
+    await tester.pumpAndSettle();
+    expect(uber(), findsOneWidget);
   });
 
   testWidgets(

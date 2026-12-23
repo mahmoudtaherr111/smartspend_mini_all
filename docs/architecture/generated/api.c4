@@ -2344,7 +2344,7 @@ model {
       }
     }
     goals = router 'goals' {
-      description 'api/goals-router.ts — 5 procedures.'
+      description 'api/goals-router.ts — 6 procedures.'
       metadata {
         file 'api/goals-router.ts'
       }
@@ -2389,6 +2389,16 @@ model {
         }
       }
       setStatus = procedure 'goals.setStatus' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/goals-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      update = procedure 'goals.update' {
         #mutation #authed #uncalled
         technology 'authedProcedure'
         description 'mutation · authedProcedure · no caller in src/'

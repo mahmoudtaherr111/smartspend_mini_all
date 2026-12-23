@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../account/profile_screen.dart';
 import '../auth/session_controller.dart';
 import '../ledger/offline/outbox.dart';
+import '../ledger/offline/removals.dart';
 
 /// Who is signed in on this phone; it opens their profile.
 class AccountCard extends ConsumerWidget {
@@ -84,14 +85,24 @@ class _SignOutButtonState extends ConsumerState<SignOutButton> {
   bool _signingOut = false;
 
   Future<void> _signOut() async {
+    final l10n = AppLocalizations.of(context);
     final outbox = ref.read(outboxProvider).value;
     final unsent = outbox?.items.length ?? 0;
+    setState(() => _signingOut = true);
+    final removals = await ref.read(removalQueueProvider.notifier).unsent();
+    if (!mounted) return;
+    setState(() => _signingOut = false);
 
-    if (unsent > 0 && mounted) {
+    if (unsent > 0 || removals > 0) {
       final proceed = await showSmartSpendSheet<bool>(
         context: context,
         scrollable: true,
-        builder: (ctx) => _SignOutWarningSheet(unsentCount: unsent),
+        builder: (ctx) => _SignOutWarningSheet(
+          warnings: [
+            if (unsent > 0) l10n.signOutPendingOutboxWarning(unsent),
+            if (removals > 0) l10n.signOutPendingRemovalsWarning(removals),
+          ],
+        ),
       );
       if (proceed != true) return;
     }
@@ -115,9 +126,10 @@ class _SignOutButtonState extends ConsumerState<SignOutButton> {
 }
 
 class _SignOutWarningSheet extends StatelessWidget {
-  const _SignOutWarningSheet({required this.unsentCount});
+  const _SignOutWarningSheet({required this.warnings});
 
-  final int unsentCount;
+  /// What signing out now would lose.
+  final List<String> warnings;
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +164,7 @@ class _SignOutWarningSheet extends StatelessWidget {
           ),
           const SizedBox(height: SmartSpendSpacing.md),
           Text(
-            l10n.signOutPendingOutboxWarning(unsentCount),
+            warnings.join('\n'),
             style: textTheme.bodyMedium?.copyWith(
               color: colors.mutedForeground,
             ),

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
@@ -11,6 +9,8 @@ import '../ledger/category_style.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/ledger_widgets.dart';
+import '../ledger/offline/removals.dart';
+import '../ledger/removal_notice.dart';
 import 'stats_providers.dart';
 import 'stats_screen.dart';
 
@@ -55,51 +55,6 @@ class CategoryTransactionsScreen extends ConsumerStatefulWidget {
 
 class _CategoryTransactionsScreenState
     extends ConsumerState<CategoryTransactionsScreen> {
-  /// Signed amount of rows currently hidden while their undo notice is still open.
-  num _hiddenDelta = 0;
-
-  void _delete(
-    BuildContext context,
-    CategoryMonthQuery query,
-    LedgerEntry entry,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final notifier = ref.read(categoryTransactionsProvider(query).notifier)
-      ..hide(entry);
-    setState(() => _hiddenDelta += entry.amount);
-    var undone = false;
-    SmartSpendHaptics.impact();
-    showSmartSpendNotice(
-      context,
-      l10n.entryDeleted,
-      undoLabel: l10n.undo,
-      onUndo: () {
-        undone = true;
-        if (mounted) setState(() => _hiddenDelta -= entry.amount);
-        notifier.restore(entry);
-      },
-    ).closed.then((_) async {
-      if (undone) return;
-      try {
-        await ref.read(ledgerApiProvider).delete(entry.id);
-        if (mounted) setState(() => _hiddenDelta -= entry.amount);
-        ref
-          ..invalidate(monthStatsByMonthProvider(query.month))
-          ..invalidate(monthStatsProvider)
-          ..invalidate(monthSummaryProvider)
-          ..invalidate(recentEntriesProvider)
-          ..invalidate(allEntriesProvider);
-      } on Object {
-        if (mounted) setState(() => _hiddenDelta -= entry.amount);
-        notifier.restore(entry);
-        if (context.mounted) {
-          unawaited(SmartSpendHaptics.error());
-          showSmartSpendNotice(context, l10n.deleteFailed);
-        }
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -123,6 +78,7 @@ class _CategoryTransactionsScreenState
       legacyCategory: widget.legacyCategory,
     );
     final list = ref.watch(categoryTransactionsProvider(query));
+    final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final stats = ref.watch(monthStatsByMonthProvider(resolvedMonth)).value;
     final fromStats = stats?.categories
         .where(
@@ -170,7 +126,11 @@ class _CategoryTransactionsScreenState
                 child: () {
                   final LedgerListState? value = list.value;
                   if (value != null) {
-                    if (value.entries.isEmpty) {
+                    final hidden = value.entries.where(
+                      (entry) => entry.goneWith(hiddenIds),
+                    );
+                    if (value.entries.length == hidden.length &&
+                        !value.hasMore) {
                       return _Scrolling(
                         children: [
                           EmptyState(
@@ -188,11 +148,18 @@ class _CategoryTransactionsScreenState
                       children: [
                         StaggeredReveal(
                           children: [
-                            _buildHero(l10n, monthLabel, value, fromStats),
+                            _buildHero(
+                              l10n,
+                              monthLabel,
+                              value,
+                              hidden,
+                              fromStats,
+                              stats?.withoutEntries ?? const {},
+                            ),
                             LedgerDayList(
                               entries: value.entries,
                               onDelete: (entry) =>
-                                  _delete(context, query, entry),
+                                  deleteEntryWithUndo(context, entry),
                             ),
                             if (value.loadingMore)
                               const LedgerSkeleton(rows: 2),
@@ -231,13 +198,18 @@ class _CategoryTransactionsScreenState
     AppLocalizations l10n,
     String monthLabel,
     LedgerListState value,
+    Iterable<LedgerEntry> hidden,
     num? fromStats,
+    Set<int> leftOutOfStats,
   ) {
-    final summed = value.entries.fold<num>(
-      0,
-      (sum, entry) => sum + entry.amount,
-    );
-    final net = fromStats != null ? (fromStats - _hiddenDelta) : summed;
+    num sumOf(Iterable<LedgerEntry> entries) =>
+        entries.fold(0, (sum, entry) => sum + entry.amount);
+    // What the person deleted leaves the total with its row, before the server has counted again. Figures the server
+    // counted after the deletion leave it out already.
+    final net = fromStats == null
+        ? sumOf(value.entries) - sumOf(hidden)
+        : fromStats -
+              sumOf(hidden.where((entry) => !entry.goneWith(leftOutOfStats)));
     final refund = net < 0;
     return HeroFigure(
       label: refund
@@ -245,7 +217,9 @@ class _CategoryTransactionsScreenState
           : l10n.statsCategoryInMonth(monthLabel),
       amount: net.abs(),
       kind: refund ? AmountKind.income : AmountKind.neutral,
-      story: l10n.summaryCount(value.total),
+      story: l10n.summaryCount(
+        (value.total ?? value.entries.length) - hidden.length,
+      ),
       wash: true,
     );
   }

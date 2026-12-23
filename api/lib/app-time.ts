@@ -103,6 +103,18 @@ export function businessWeekday(value = new Date(), timeZone = env.APP_TIMEZONE)
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
+/**
+ * The first instant after a range that ends at `value`, for a `<` comparison. A day without a time
+ * ("2026-12-22") is that whole day in the business timezone, so what was recorded today is inside a range that ends
+ * today; a value with a time ends the range at that time, itself included.
+ */
+export function businessRangeEnd(value: string, timeZone = env.APP_TIMEZONE): Date {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!day) return new Date(parseBusinessInstant(value, timeZone).getTime() + 1);
+  const next = new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]) + 1));
+  return parseBusinessInstant(next.toISOString().slice(0, 10), timeZone);
+}
+
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/;
 
 /**

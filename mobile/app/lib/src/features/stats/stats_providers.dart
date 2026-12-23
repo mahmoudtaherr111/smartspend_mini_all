@@ -17,7 +17,11 @@ final class StatsRepository {
 
   final TrpcClient _client;
 
-  Future<MonthStats> month(String month, {int? salaryDay}) async {
+  Future<MonthStats> month(
+    String month, {
+    int? salaryDay,
+    Set<int> withoutEntries = const {},
+  }) async {
     final data = await _client.query(
       Procedures.expense.getMonthlyStats,
       input: {'month': month, 'salaryDay': ?salaryDay},
@@ -30,7 +34,7 @@ final class StatsRepository {
         path: Procedures.expense.getMonthlyStats.path,
       );
     }
-    return MonthStats.fromJson(data);
+    return MonthStats.fromJson(data, withoutEntries: withoutEntries);
   }
 }
 
@@ -45,7 +49,7 @@ final _statsSessionScopeProvider =
       (ref) => switch (ref.watch(sessionProvider)) {
         SignedIn(:final user?) => (
           signedIn: true,
-          accountKey: '${user.kind.name}:${user.id}',
+          accountKey: accountKeyOf(user),
         ),
         SignedIn() => (signedIn: true, accountKey: null),
         _ => (signedIn: false, accountKey: null),
@@ -93,7 +97,11 @@ final monthStatsByMonthProvider = FutureProvider.family<MonthStats, String>((
   try {
     final stats = await ref
         .watch(statsRepositoryProvider)
-        .month(month, salaryDay: salaryDay);
+        .month(
+          month,
+          salaryDay: salaryDay,
+          withoutEntries: ref.read(deletedEntryIdsProvider),
+        );
     ref.read(networkStatusProvider.notifier).reached();
     unawaited(
       local.update(
@@ -131,8 +139,7 @@ typedef CategoryMonthQuery = ({
   String? legacyCategory,
 });
 
-/// One category's expense rows in one month (`expense.list`), a page at a time, with optimistic hide/restore for
-/// undoable deletion.
+/// One category's expense rows in one month (`expense.list`), a page at a time.
 final categoryTransactionsProvider =
     AsyncNotifierProvider.family<
       CategoryTransactions,
@@ -175,6 +182,18 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
     if (!scope.signedIn) {
       return const LedgerListState(entries: [], total: 0);
     }
+    // A deleted row this list shows is hidden where it is. One it never showed may be in its count: it asks again.
+    final leftOut = ref.read(deletedEntryIdsProvider);
+    ref.listen(deletedEntryIdsProvider, (_, deleted) async {
+      await null;
+      if (!ref.mounted) return;
+      final shown = {...?state.value?.entries.map((entry) => entry.id)};
+      if (!shown.containsAll(deleted.difference(leftOut))) {
+        ref.invalidateSelf();
+      } else if (shown.difference(deleted).length < pageSize) {
+        await loadMore();
+      }
+    });
     final salaryDay = await ref.watch(salaryDayProvider.future);
     final range = financialMonthDayRange(query.month, salaryDay: salaryDay);
     try {
@@ -186,10 +205,15 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
             spendingCategory: _spendingCategory,
             type: 'expense',
             startDate: range.startDay,
-            endDate: '${range.endDay}T23:59:59.999',
+            endDate: range.endDay,
+            count: true,
           );
       ref.read(networkStatusProvider.notifier).reached();
-      return LedgerListState(entries: page.entries, total: page.total);
+      return LedgerListState(
+        entries: page.entries,
+        nextCursor: page.nextCursor,
+        total: page.total,
+      );
     } on ApiNetworkException {
       ref.read(networkStatusProvider.notifier).unreachable();
       final stored = await ref.read(localLedgerProvider).snapshot();
@@ -228,7 +252,7 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
-    state = AsyncData(current.copyWith(loadingMore: true));
+    state = AsyncData(current.loading(true));
     try {
       final salaryDay = await ref.read(salaryDayProvider.future);
       final range = financialMonthDayRange(query.month, salaryDay: salaryDay);
@@ -236,51 +260,17 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
           .read(ledgerApiProvider)
           .list(
             limit: pageSize,
-            before: current.entries.last.id,
+            before: current.nextCursor,
             category: _spendingCategory == null ? query.category : null,
             spendingCategory: _spendingCategory,
             type: 'expense',
             startDate: range.startDay,
-            endDate: '${range.endDay}T23:59:59.999',
+            endDate: range.endDay,
           );
-      state = AsyncData(
-        current.copyWith(
-          entries: [...current.entries, ...page.entries],
-          total: page.total,
-          loadingMore: false,
-        ),
-      );
+      state = AsyncData(current.followedBy(page));
     } on Object {
-      state = AsyncData(current.copyWith(loadingMore: false));
+      if (ref.mounted) state = AsyncData(current.loading(false));
     }
-  }
-
-  /// Takes [entry] off the list while its deletion can still be undone.
-  void hide(LedgerEntry entry) {
-    final current = state.value;
-    if (current == null) return;
-    state = AsyncData(
-      current.copyWith(
-        entries: [
-          for (final shown in current.entries)
-            if (shown.id != entry.id) shown,
-        ],
-        total: current.total > 0 ? current.total - 1 : 0,
-      ),
-    );
-  }
-
-  /// Puts [entry] back where it belongs, newest first, after an undo or a failed deletion.
-  void restore(LedgerEntry entry) {
-    final current = state.value;
-    if (current == null || current.entries.any((e) => e.id == entry.id)) {
-      return;
-    }
-    final entries = [...current.entries, entry]
-      ..sort((a, b) => b.id.compareTo(a.id));
-    state = AsyncData(
-      current.copyWith(entries: entries, total: current.total + 1),
-    );
   }
 }
 

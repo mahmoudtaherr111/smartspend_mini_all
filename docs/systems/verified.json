@@ -69,14 +69,14 @@
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
-        "api/export-router.ts#rest-of-file": "8b31c19d91d2",
+        "api/export-router.ts#rest-of-file": "71dbf2375e36",
         "api/seo-router.ts": "34739ab2bc7e",
         "api/support-router.ts": "2edae8dfe837",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-22 020cee9e",
+      "checked": "2026-12-23 8d779205",
       "arabic": "af89787ee3a5",
-      "arabicChecked": "2026-12-22 020cee9e"
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "ai-center": {
       "files": {
@@ -258,9 +258,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-22 950656e2",
-      "arabic": "28eca2892507",
-      "arabicChecked": "2026-12-22 950656e2"
+      "checked": "2026-12-23 8d779205",
+      "arabic": "865c64b2eb6a",
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "billing": {
       "files": {
@@ -300,7 +300,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "f83e5a72198b",
+        "api/expense-router.ts#rest-of-file": "6090de9d0f0d",
         "api/image-router.ts": "ef18d3cdac92",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -400,7 +400,7 @@
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
         "api/export-router.ts#export.monthlyReportHtml": "335e0925b0ca",
-        "api/export-router.ts#rest-of-file": "8b31c19d91d2",
+        "api/export-router.ts#rest-of-file": "71dbf2375e36",
         "api/jobs/monthly-behavior-job.ts": "09dbf0046bb6",
         "api/jobs/monthly-report-job.ts": "0da52afe56a9",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
@@ -423,9 +423,9 @@
         "api/services/user-profile-service.ts": "f1815a38517b",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-22 020cee9e",
+      "checked": "2026-12-23 8d779205",
       "arabic": "3ee0aa828fad",
-      "arabicChecked": "2026-12-22 020cee9e"
+      "arabicChecked": "2026-12-23 8d779205"
     },
     "money": {
       "files": {
@@ -447,18 +447,19 @@
         "api/expense-router.ts#expense.getMonthlyStats": "0fe326207af7",
         "api/expense-router.ts#expense.getSeasonSpending": "f319d9e81c51",
         "api/expense-router.ts#expense.getYearlyStats": "6d543ca15ce5",
-        "api/expense-router.ts#expense.list": "44c7c025b93f",
+        "api/expense-router.ts#expense.list": "aefa2836fcfb",
         "api/expense-router.ts#expense.listInstallmentPlans": "115b08de9c7a",
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "f83e5a72198b",
-        "api/export-router.ts#export.myExpenses": "468905af1048",
-        "api/export-router.ts#rest-of-file": "8b31c19d91d2",
-        "api/goals-router.ts": "49003869c097",
+        "api/expense-router.ts#rest-of-file": "6090de9d0f0d",
+        "api/export-router.ts#export.myExpenses": "f41dbd995a7e",
+        "api/export-router.ts#rest-of-file": "71dbf2375e36",
+        "api/goals-router.ts": "3eeea3f5a30c",
         "api/jobs/rollup-reconciliation-job.ts": "07b3be75e8b0",
         "api/jobs/taxonomy-migration-job.ts": "3365e4b06894",
         "api/lib/seasons.ts": "205240329d13",
+        "api/lib/xlsx-writer.ts": "56c3ef91c624",
         "api/profile-router.ts#profile.addContact": "00967741f3e6",
         "api/profile-router.ts#profile.deleteContact": "289cbc96991f",
         "api/profile-router.ts#profile.listContacts": "90da0645d250",
@@ -480,14 +481,14 @@
         "api/services/financial-month.ts": "b9b532b0dd06",
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "8cd52af73dc3",
-        "api/services/ledger-semantics.ts": "285af0b3e4f8",
+        "api/services/ledger-semantics.ts": "64bde67197d5",
         "api/services/ledger-writer.ts": "cf92b766b8e3",
         "api/services/wallet-balance-now.ts": "02028c84c347",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
         "api/wallet-router.ts": "c2fd71cd8ec6",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
         "src/components/dashboard/BehaviorInsights.tsx": "47729e6b7532",
-        "src/components/dashboard/ExpenseChart.tsx": "460702c8e92d",
+        "src/components/dashboard/ExpenseChart.tsx": "6a5d285658ee",
         "src/components/dashboard/GlobalSearch.tsx": "4bc9913b8a0a",
         "src/components/dashboard/HomeHeader.tsx": "5925ad849a4f",
         "src/components/dashboard/HomeSummaryCards.tsx": "054ebc48bc66",
@@ -497,9 +498,9 @@
         "src/components/dashboard/StreakCounter.tsx": "86c3f654ff1d",
         "src/components/debts/DebtsPanel.tsx": "77a2bd04b79d",
         "src/components/expenses/EditExpenseDialog.tsx": "2d4621f68c52",
-        "src/components/expenses/ExportExpensesCard.tsx": "706afb6113c1",
+        "src/components/expenses/ExportExpensesCard.tsx": "fcf4a9887198",
         "src/components/expenses/PendingQuestionsCard.tsx": "5bad05726b40",
-        "src/components/expenses/RecentExpenses.tsx": "2663f9149b64",
+        "src/components/expenses/RecentExpenses.tsx": "6eddc93a796b",
         "src/components/goals/FinancialGoalsPanel.tsx": "16aa1a2726aa",
         "src/components/installments/InstallmentsPanel.tsx": "a23758827f16",
         "src/components/seasons/SeasonsPanel.tsx": "4c118a1dc96e",
@@ -557,7 +558,7 @@
         "api/context.ts": "95ac9c13fb99",
         "api/jobs/data-retention-job.ts": "e2b0a7b2c1d3",
         "api/lib/app-language-choice.ts": "670bb2d45342",
-        "api/lib/app-time.ts": "7eaf4ab8fae6",
+        "api/lib/app-time.ts": "f9828421f664",
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "fe6ce60846a0",
         "api/lib/env.ts": "6d546f693504",

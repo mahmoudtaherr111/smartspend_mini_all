@@ -902,6 +902,16 @@
       }
     }
   },
+  "signOutPendingRemovalsWarning": "{count, plural, =1{مسحت عملية بدون نت ولسه ما اتمسحتش من حسابك. لو خرجت دلوقتي هترجع.} few{مسحت {count} عمليات بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} many{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} other{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.}}",
+  "@signOutPendingRemovalsWarning": {
+    "description": "Warning shown before sign-out when transactions deleted offline have not been deleted on the server yet.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "signOutConfirmAnyway": "اخرج على أي حال",
   "signOutCancel": "استنى",
   "refreshFailedNotice": "ماقدرناش نحدّث البيانات دلوقتي. البيانات المعروضة هي آخر نسخة محفوظة.",

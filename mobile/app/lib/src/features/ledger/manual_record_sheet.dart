@@ -309,7 +309,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
   }
 
   void _showNoticeOnRecordScaffold(String message) {
-    final recordCtx = recordScaffoldMessengerKey.currentContext;
+    final recordCtx = ref.read(recordMessengerKeyProvider).currentContext;
     final hostCtx = widget.hostContext;
     final targetContext = (recordCtx != null && recordCtx.mounted)
         ? recordCtx
@@ -319,7 +319,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
       showSmartSpendNotice(
         targetContext,
         message,
-        messenger: recordScaffoldMessengerKey.currentState,
+        messenger: ref.read(recordMessengerKeyProvider).currentState,
       );
     }
   }

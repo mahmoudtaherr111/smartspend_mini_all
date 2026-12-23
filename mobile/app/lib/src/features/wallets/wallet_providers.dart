@@ -160,7 +160,7 @@ final _walletSessionScopeProvider =
       (ref) => switch (ref.watch(sessionProvider)) {
         SignedIn(:final user?) => (
           signedIn: true,
-          accountKey: '${user.kind.name}:${user.id}',
+          accountKey: accountKeyOf(user),
         ),
         SignedIn() => (signedIn: true, accountKey: null),
         _ => (signedIn: false, accountKey: null),

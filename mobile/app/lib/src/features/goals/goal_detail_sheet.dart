@@ -33,7 +33,6 @@ class GoalDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
-  late int _goalId = widget.goal.id;
   bool _analyzing = false;
   String? _error;
 
@@ -41,7 +40,7 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
     final list = ref.watch(goalsProvider).value?.goals;
     if (list != null) {
       for (final g in list) {
-        if (g.id == _goalId) return g;
+        if (g.id == widget.goal.id) return g;
       }
     }
     return widget.goal;
@@ -88,13 +87,6 @@ class _GoalDetailSheetState extends ConsumerState<GoalDetailSheet> {
     final l10n = AppLocalizations.of(context);
     final updated = await GoalFormSheet.show(context, existing: goal);
     if (updated == true && mounted) {
-      final latest = ref.read(goalsProvider).value?.goals;
-      if (latest != null && latest.isNotEmpty) {
-        final match = latest.where((g) => g.title == goal.title).firstOrNull;
-        setState(() {
-          _goalId = (match ?? latest.first).id;
-        });
-      }
       showSmartSpendNotice(context, l10n.goalUpdatedNotice);
     }
   }

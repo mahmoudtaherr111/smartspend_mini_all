@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bank_capture/bank_capture.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -33,7 +35,10 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     readSessionToken: sessions.readToken,
     readLanguage: () => ref.read(languageProvider).code,
     userAgent: config.userAgent,
-    onSessionRejected: (_) => ref.read(sessionProvider.notifier).expire(),
+    // A late answer to the account that left says nothing about the one signed in now.
+    onSessionRejected: (_) {
+      if (ref.mounted) unawaited(ref.read(sessionProvider.notifier).expire());
+    },
   );
 });
 

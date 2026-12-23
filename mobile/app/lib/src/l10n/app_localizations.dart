@@ -2714,6 +2714,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{عندك عملية واحدة متسجلة بدون نت ولسه ماتحفظتش. لو خرجت دلوقتي هتروح.} few{عندك {count} عمليات متسجلة بدون نت ولسه ماتحفظتش. لو خرجت دلوقتي هيروحوا.} many{عندك {count} عملية متسجلة بدون نت ولسه ماتحفظتش. لو خرجت دلوقتي هيروحوا.} other{عندك {count} عملية متسجلة بدون نت ولسه ماتحفظتش. لو خرجت دلوقتي هيروحوا.}}'**
   String signOutPendingOutboxWarning(int count);
 
+  /// Warning shown before sign-out when transactions deleted offline have not been deleted on the server yet.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =1{مسحت عملية بدون نت ولسه ما اتمسحتش من حسابك. لو خرجت دلوقتي هترجع.} few{مسحت {count} عمليات بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} many{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.} other{مسحت {count} عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.}}'**
+  String signOutPendingRemovalsWarning(int count);
+
   /// No description provided for @signOutConfirmAnyway.
   ///
   /// In ar, this message translates to:

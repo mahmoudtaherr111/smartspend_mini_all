@@ -1,7 +1,16 @@
 /** SQL view of the shared financial bucket, for direct queries that do not use daily rollups. */
-import { inArray, sql } from "drizzle-orm";
+import { gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { expenses } from "../../db/schema";
+import { businessRangeEnd, parseBusinessInstant } from "../lib/app-time";
 import { MOVEMENT_KINDS, type MovementKind } from "../../contracts/ledger-movement";
+
+/** The entries from `startDate` to `endDate`, both as a client writes them; a day without a time is the whole Cairo day. */
+export function ledgerDateRange(range: { startDate?: string; endDate?: string } | undefined): SQL[] {
+  return [
+    ...(range?.startDate ? [gte(expenses.date, parseBusinessInstant(range.startDate))] : []),
+    ...(range?.endDate ? [lt(expenses.date, businessRangeEnd(range.endDate))] : []),
+  ];
+}
 
 const validFinancialSql = sql`(JSON_TYPE(JSON_EXTRACT(${expenses.parsedMetadata}, '$.financial.version')) IN ('INTEGER','DOUBLE','DECIMAL')
   AND JSON_EXTRACT(${expenses.parsedMetadata}, '$.financial.version') = 1

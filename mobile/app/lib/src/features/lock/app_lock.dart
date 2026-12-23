@@ -156,7 +156,7 @@ class AppLock extends Notifier<LockView> {
           _unlock();
         }
         if (user == null) return;
-        final key = '${user.kind.name}:${user.id}';
+        final key = accountKeyOf(user);
         final owner = state.record.accountKey;
         if (owner != null && owner != key) {
           await wipe();

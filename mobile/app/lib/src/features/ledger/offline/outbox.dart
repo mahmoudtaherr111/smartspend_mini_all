@@ -168,7 +168,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
         await _local.wipe();
         _publish(const []);
       case SignedIn(:final user?):
-        final key = '${user.kind.name}:${user.id}';
+        final key = accountKeyOf(user);
         final ledger = await _local.snapshot();
         if (ledger.accountKey != null && ledger.accountKey != key) {
           await _local.wipe();
@@ -417,6 +417,18 @@ class Outbox extends AsyncNotifier<OutboxView> {
 
   /// Takes [item] out of the outbox without saving it.
   Future<void> discard(OutboxItem item) => _remove(item.id);
+
+  /// Puts a discarded [item] back in its place, after an undo. One that was waiting to be sent goes on waiting.
+  Future<void> restore(OutboxItem item) async {
+    await _change(
+      (items) => [
+        for (final entry in items)
+          if (entry.id != item.id) entry,
+        item,
+      ]..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+    );
+    if (item.state == OutboxState.queued) await flush();
+  }
 
   /// Sends a refused sentence again.
   Future<void> retry(OutboxItem item) async {

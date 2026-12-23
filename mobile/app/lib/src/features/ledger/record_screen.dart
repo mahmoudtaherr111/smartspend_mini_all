@@ -16,6 +16,7 @@ import 'ledger_providers.dart';
 import 'ledger_widgets.dart';
 import 'manual_record_sheet.dart';
 import 'offline/outbox.dart';
+import 'offline/removals.dart';
 import 'outbox_section.dart';
 import 'record_composer.dart';
 import 'transaction_search_screen.dart';
@@ -60,7 +61,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     // Its own messenger: notices raised here show on this scaffold, above the sentence box, instead of on the tab
     // shell's, where they would float over the box's send button.
     return ScaffoldMessenger(
-      key: recordScaffoldMessengerKey,
+      key: ref.read(recordMessengerKeyProvider),
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.navRecord),
@@ -149,8 +150,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                               if (value != null) {
                                 if (value.entries
                                     .where(
-                                      (LedgerEntry e) =>
-                                          !hiddenIds.contains(e.id),
+                                      (LedgerEntry e) => !e.goneWith(hiddenIds),
                                     )
                                     .isEmpty) {
                                   return EmptyState(

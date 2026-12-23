@@ -14,6 +14,9 @@ Map<String, Object?> _object(Object? value) =>
 class ExportApi {
   const ExportApi(this._client, {this.documentsDirectoryResolver});
 
+  /// Years of entries in one file take the server seconds and a slow network longer to bring.
+  static const _patience = Duration(minutes: 3);
+
   final TrpcClient _client;
   final Future<Directory> Function()? documentsDirectoryResolver;
 
@@ -33,7 +36,11 @@ class ExportApi {
     };
 
     final response = _object(
-      await _client.mutate(Procedures.export.myExpenses, input: input),
+      await _client.mutate(
+        Procedures.export.myExpenses,
+        input: input,
+        timeout: _patience,
+      ),
     );
     final result = ExportResult.fromJson(response);
 

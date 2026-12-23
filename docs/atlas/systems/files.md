@@ -215,6 +215,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/whatsapp/outbox.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/templates.ts` | [notifications](notifications.md) |
 | `api/lib/whatsapp/webhook.ts` | [notifications](notifications.md) |
+| `api/lib/xlsx-writer.ts` | [money](money.md) |
 | `api/local-auth-router.ts` | [accounts](accounts.md) |
 | `api/local-auth-utils.ts` | [accounts](accounts.md) |
 | `api/middleware.ts` | [platform](platform.md) |

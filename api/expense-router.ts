@@ -1,7 +1,7 @@
 import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
-import { spendingRowSql, ledgerBucketSql } from "./services/ledger-semantics";
+import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -29,7 +29,7 @@ import { recordCorrection } from "./lib/correction-rules";
 import { cacheGet, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
 import { toDayString } from "./services/expense-rollups";
-import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
+import { businessDateKey } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
@@ -1407,6 +1407,8 @@ export const expenseRouter = router({
           cursor: z.number().optional(),
           offset: z.number().min(0).optional(),
           groupLinkedFees: z.boolean().default(false),
+          /** Asks for `total`, how many entries match across every page. */
+          count: z.boolean().default(false),
         })
         .optional(),
     )
@@ -1419,13 +1421,8 @@ export const expenseRouter = router({
         const conditions = [
           eq(expenses.userId, userId),
           eq(expenses.userType, userType),
+          ...ledgerDateRange(input),
         ];
-
-        // The calendar sends a day's bounds without a time zone; they are Cairo's day (golden rule 6).
-        if (input?.startDate)
-          conditions.push(gte(expenses.date, parseBusinessInstant(input.startDate)));
-        if (input?.endDate)
-          conditions.push(lte(expenses.date, parseBusinessInstant(input.endDate)));
         if (input?.category)
           conditions.push(eq(expenses.category, input.category));
         if (input?.spendingCategory) {
@@ -1438,23 +1435,27 @@ export const expenseRouter = router({
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
         const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;
 
-        const items = await db
+        const limit = input?.limit || 50;
+        // One entry more than the page tells whether another page follows.
+        const found = await db
           .select(ledgerBundleColumns)
           .from(expenses)
           .leftJoin(linkedLedgerFee, ledgerBundleJoin)
           .where(and(...pageConditions))
           .orderBy(desc(expenses.id))
-          .limit(input?.limit || 50)
+          .limit(limit + 1)
           .offset(input?.offset || 0);
+        const items = found.slice(0, limit);
 
-        const countResult = await db
-          .select({ count: sql`count(*)` })
-          .from(expenses)
-          .where(and(...(input?.spendingCategory ? conditions : pageConditions)));
+        const [counted] = input?.count
+          ? await db.select({ count: sql`count(*)` }).from(expenses).where(and(...conditions))
+          : [];
 
         return {
           items: items.map(({ entry, fee }) => input?.groupLinkedFees ? ledgerBundle(entry, fee) : ({ ...ledgerEntryWithPurpose(entry), bundle: null })),
-          total: Number(countResult[0].count),
+          /** The `cursor` of the next page, or null when this one ends the list. */
+          nextCursor: found.length > limit ? items[items.length - 1].entry.id : null,
+          total: counted ? Number(counted.count) : null,
         };
       } catch (err) {
         console.error("Expense list error:", err);

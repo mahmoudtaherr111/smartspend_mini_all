@@ -51,7 +51,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    so the app sends it (`BankCapturePlugin.sendNow`) when it starts, comes back
    to the foreground (`SmartSpendApp` and the plugin's `didBecomeActive`) and after capture is connected. Both
    platforms send their build's version in `X-Client-Version`, drop a batch the server refuses as a whole (400, 413)
-   instead of sending it forever, and forget the token and the queue when the person signs out. When the app starts
+   instead of sending it forever, and forget the token and the queue when the person signs out. They also say which account the token belongs to
+   (`CaptureStatus.ownerKey`): capture goes on through a session that expired, for the same person coming back, and the
+   app stops it when someone else signs in (`SessionController`). When the app starts
    or comes back, it tells the native side the API's current address (`updateBaseUrl`), so a test server whose host
    changed is followed, and on Android it also fetches any notice not shown yet.
 2. **Admission** (`admitSignal`). An app notification must come from an app the catalog lists; an SMS, or one an

@@ -39,7 +39,9 @@ Why it exists and what is decided: `docs/decisions/0022-flutter-mobile-app.md`. 
     `app/lib/src/features/ledger/offline/outbox.dart`), never by calling `ai.parseExpense` from a screen, and every
     save of it carries the outbox item's id as its `clientRequestId`, so a save repeated after a lost answer is stored
     once. Signing out empties the outbox, and another account never sends the previous one's sentences.
-    (`app/test/offline_test.dart`)
+    (`app/test/offline_test.dart`) What the person deletes with an undo goes through `RemovalQueue`
+    (`app/lib/src/features/ledger/offline/removals.dart`) by way of `removal_notice.dart`, never through a call that
+    waits for a notice to close. (`app/test/removals_test.dart`)
 14. The app lock is `AppLock` in `app/lib/src/features/lock/app_lock.dart` (decision 0023): no other code reads or
     writes its record or the `device_lock` keys, a PIN is never stored or logged, and every PIN check, including the
     one before changing the lock, goes through `AppLock.checkPin` so wrong PINs are always counted. Amounts follow
@@ -50,3 +52,7 @@ Why it exists and what is decided: `docs/decisions/0022-flutter-mobile-app.md`. 
     Everything the app itself writes follows it (decision 0088). Stored data keeps one form: a category is stored and
     sent by its Arabic name and drawn through `mobile/app/lib/src/features/ledger/category_names.dart`; what the person typed or named is
     never translated. (`app/test/language_test.dart`, `app/test/category_names_test.dart`)
+16. Providers live for one account: `AccountScope` (`app/lib/src/core/account_scope.dart`, decision 0092) starts new ones
+    when the account changes. State kept outside providers (a static field, a global key, a file) does not go with
+    them, so a person's data there needs its account's key and an end in `SessionController.signOut`.
+    (`app/test/account_switch_test.dart`)

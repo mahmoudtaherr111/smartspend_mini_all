@@ -62,6 +62,7 @@ class BankCapturePlugin : FlutterPlugin, ActivityAware, BankCaptureHostApi, Plug
             method = CaptureMethod.NOTIFICATION_LISTENER,
             access = if (listenerGranted(context)) CaptureAccess.GRANTED else CaptureAccess.NOT_GRANTED,
             connected = settings.connected,
+            ownerKey = settings.ownerKey,
             notificationsAllowed = CaptureNotifier.canNotify(context),
             waiting = waiting,
             lastCaptureAt = settings.lastCaptureAt,

@@ -156,7 +156,9 @@ void main() {
     },
   );
 
-  testWidgets('a notice with an undo stays until it is used', (tester) async {
+  testWidgets('a notice with an undo can be used, and leaves on its own', (
+    tester,
+  ) async {
     var undone = 0;
     await tester.pumpWidget(
       _app(
@@ -176,13 +178,20 @@ void main() {
 
     await tester.tap(find.text('امسح'));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 6));
     expect(find.text('اتمسح المصروف.'), findsOneWidget);
 
     await tester.tap(find.text('تراجع'));
     await tester.pumpAndSettle();
     expect(undone, 1);
     expect(find.text('اتمسح المصروف.'), findsNothing);
+
+    await tester.tap(find.text('امسح'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.text('اتمسح المصروف.'), findsNothing);
+    expect(undone, 1);
   });
 
   testWidgets('a notice can go to a given messenger below the caller', (

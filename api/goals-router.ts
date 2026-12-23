@@ -29,6 +29,14 @@ import { executeLlmChain, LlmChainError } from "./lib/llm-router";
 import { spendingRowSql } from "./services/ledger-semantics";
 
 const FREE_DESCRIPTION_MAX = 120;
+/** The assistant saves longer notes than the form writes: editing such a goal keeps its note. */
+const STORED_DESCRIPTION_MAX = 2_000;
+
+type GoalOwner = { id: number; type: "oauth" | "local" };
+const ownGoal = (user: GoalOwner, goalId: number) =>
+  and(eq(financialGoals.id, goalId), eq(financialGoals.userId, user.id), eq(financialGoals.userType, user.type));
+
+const goalNotFound = () => new TRPCError({ code: "NOT_FOUND", message: "الهدف غير موجود" });
 
 /** Whether the plan gets the AI goal analysis, which is what the upsell is about. */
 async function hasGoalAnalysis(user: { plan?: string | null; role?: string | null }): Promise<boolean> {
@@ -156,6 +164,37 @@ export const goalsRouter = router({
       };
     }),
 
+  /** Changes a goal in place: its id, status, analysis, creation date and the budgets linked to it stay as they are. */
+  update: authedProcedure
+    .input(
+      z.object({
+        goalId: z.number().int().positive(),
+        title: z.string().trim().min(1).max(200),
+        description: z.string().max(STORED_DESCRIPTION_MAX).nullable(),
+        targetAmount: z.number().positive().max(ExpenseInputLimits.amountMax).nullable(),
+        targetDate: z.string().or(z.date()).nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const goal = await db.transaction(async (tx) => {
+        const [found] = await tx.select({ id: financialGoals.id }).from(financialGoals).where(ownGoal(ctx.user, input.goalId)).limit(1).for("update");
+        if (!found) throw goalNotFound();
+        await tx
+          .update(financialGoals)
+          .set({
+            title: input.title,
+            description: input.description?.trim() || null,
+            targetAmount: input.targetAmount === null ? null : String(input.targetAmount),
+            targetDate: input.targetDate === null ? null : new Date(input.targetDate),
+          })
+          .where(ownGoal(ctx.user, input.goalId));
+        const [changed] = await tx.select().from(financialGoals).where(ownGoal(ctx.user, input.goalId)).limit(1);
+        return changed;
+      });
+      await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
+      return { success: true, goal };
+    }),
+
   analyze: goalAnalysisProcedure
     .input(z.object({ goalId: z.number() }))
     .mutation(async ({ ctx, input }) => {
@@ -171,12 +210,7 @@ export const goalsRouter = router({
         )
         .limit(1);
 
-      if (!goal) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "الهدف غير موجود",
-        });
-      }
+      if (!goal) throw goalNotFound();
 
       const profile = await getSmartProfile(ctx.user.id, ctx.user.type);
       const monthRange = businessMonthRange();
@@ -268,16 +302,9 @@ export const goalsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await db
-        .update(financialGoals)
-        .set({ status: input.status })
-        .where(
-          and(
-            eq(financialGoals.id, input.goalId),
-            eq(financialGoals.userId, ctx.user.id),
-            eq(financialGoals.userType, ctx.user.type),
-          ),
-        );
+      const [goal] = await db.select({ id: financialGoals.id }).from(financialGoals).where(ownGoal(ctx.user, input.goalId)).limit(1);
+      if (!goal) throw goalNotFound();
+      await db.update(financialGoals).set({ status: input.status }).where(ownGoal(ctx.user, input.goalId));
       await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
       return { success: true };
     }),
@@ -296,15 +323,8 @@ export const goalsRouter = router({
               eq(userBudgets.userType, ctx.user.type),
             ),
           );
-        await tx
-          .delete(financialGoals)
-          .where(
-            and(
-              eq(financialGoals.id, input.goalId),
-              eq(financialGoals.userId, ctx.user.id),
-              eq(financialGoals.userType, ctx.user.type),
-            ),
-          );
+        const [removed] = await tx.delete(financialGoals).where(ownGoal(ctx.user, input.goalId));
+        if (removed.affectedRows === 0) throw goalNotFound();
       });
       await invalidateFinanceUserCache(ctx.user.id, ctx.user.type);
       return { success: true };

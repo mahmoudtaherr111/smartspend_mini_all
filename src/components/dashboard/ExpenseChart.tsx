@@ -85,8 +85,7 @@ export function ExpenseChart({
     ...purposePeriod,
   }, {
     enabled: isModalOpen && usesPurposeDrilldown,
-    getNextPageParam: (page, pages) => pages.reduce((count, next) => count + next.items.length, 0) < page.total
-      ? page.items.at(-1)?.id : undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
 
   // New Wallet States

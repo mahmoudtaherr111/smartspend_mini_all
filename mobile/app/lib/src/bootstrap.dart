@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:device_lock/device_lock.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'config/app_config.dart';
+import 'core/account_scope.dart';
 import 'core/preferences.dart';
 import 'core/providers.dart';
 
 /// Starts the app: reads this build's configuration and the phone's preferences (the interface language must be
-/// known before the first frame), then runs [SmartSpendApp] inside Riverpod.
+/// known before the first frame), then runs [SmartSpendApp] inside the providers of one account ([AccountScope]).
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   final version = await PackageInfo.fromPlatform()
@@ -21,11 +21,9 @@ Future<void> bootstrap() async {
   final config = AppConfig.fromEnvironment(appVersion: version);
   final preferences = await FilePreferencesStore().read();
   runApp(
-    ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(config),
-        initialPreferencesProvider.overrideWithValue(preferences),
-      ],
+    AccountScope(
+      preferences: preferences,
+      overrides: [appConfigProvider.overrideWithValue(config)],
       child: const SmartSpendApp(),
     ),
   );

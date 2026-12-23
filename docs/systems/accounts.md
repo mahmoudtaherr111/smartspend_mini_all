@@ -165,6 +165,13 @@ push keys never offers an unusable permission prompt after sign-in.
   as `UNAUTHORIZED` (`TrpcClient`'s `onSessionRejected`), it forgets the token and the router shows sign-in with
   «الجلسة خلصت». The router (`sessionRedirect`) lets a signed-out person reach only the sign-in screens. Sign-out calls
   `localAuth.logout`, which revokes the Bearer token's session of either kind, then clears the token.
+- **One account at a time on the phone.** Everything the mobile app holds in memory lives in one scope of providers
+  (`AccountScope` in `mobile/app/lib/src/core/account_scope.dart`,
+  [decision 0092](../decisions/0092-the-app-starts-afresh-for-each-account.md)): when a session ends or another account
+  takes over, the scope is dropped whole and a new one starts, keeping only the phone's own choices such as the
+  language. On disk, signing out removes the ledger copy, the app lock, bank message capture and a message to support
+  that was typed and not sent. A session that merely expired leaves them for the same person coming back; when someone
+  else signs in instead, each is dropped (`mobile/app/test/account_switch_test.dart`).
 - **App lock.** Settings can turn on a lock screen for this device (`src/providers/BiometricLockProvider.tsx`,
   `src/lib/biometricAuth.ts`): biometrics (using native `LAContext` Face ID / Touch ID via
   `src/lib/native-ios-bridge.ts` and `ios/App/App/Plugins/SmartSpendNativePlugin.swift` on Capacitor iOS, and WebAuthn

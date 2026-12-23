@@ -1595,6 +1595,22 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String signOutPendingRemovalsWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'مسحت $count عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.',
+      many:
+          'مسحت $count عملية بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.',
+      few:
+          'مسحت $count عمليات بدون نت ولسه ما اتمسحوش من حسابك. لو خرجت دلوقتي هيرجعوا.',
+      one: 'مسحت عملية بدون نت ولسه ما اتمسحتش من حسابك. لو خرجت دلوقتي هترجع.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get signOutConfirmAnyway => 'اخرج على أي حال';
 
   @override

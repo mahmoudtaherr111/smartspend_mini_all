@@ -9,11 +9,11 @@ import {
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
 import { db } from "./queries/connection";
 import { expenses, users, localUsers } from "../db/schema";
-import { eq, and, desc, gte, lte, isNull, or } from "drizzle-orm";
-import { businessDateKey, parseBusinessInstant } from "./lib/app-time";
-import ExcelJS from "exceljs";
+import { eq, and, desc, isNull, lt, lte, or, type SQL } from "drizzle-orm";
+import { businessDateKey } from "./lib/app-time";
+import { XlsxWriter } from "./lib/xlsx-writer";
 import { financialBucket } from "../contracts/ledger-movement";
-import { ledgerBucketSql } from "./services/ledger-semantics";
+import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { labelsFromColumns, type PurposeColumns } from "./services/recording/saved-reading";
 
 export const FORMULA_TRIGGERS = ["=", "+", "-", "@", "\t", "\r"];
@@ -41,65 +41,33 @@ export function sanitizeSpreadsheetField<T>(value: T): T | string {
  * Helper: Generate CSV string with RFC 4180 escaping and formula sanitization.
  */
 export function generateCsv(rows: Record<string, unknown>[]): string {
-  if (rows.length === 0) return "";
-  const headers = Object.keys(rows[0]);
-  const headerLine = headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(",");
-  const lines = rows.map((row) =>
-    headers
-      .map((header) => {
-        const val = sanitizeSpreadsheetField(row[header]);
-        const str = val === null || val === undefined ? "" : String(val);
-        return `"${str.replace(/"/g, '""')}"`;
-      })
-      .join(",")
-  );
-  return [headerLine, ...lines].join("\r\n");
+  return rows.length === 0 ? "" : csvLines(Object.keys(rows[0]), rows, true);
 }
 
-/**
- * Helper: Build ExcelJS Workbook buffer with native Arabic RTL support and formula sanitization.
- */
+function csvLines(headers: readonly string[], rows: Record<string, unknown>[], withHeader: boolean): string {
+  const quoted = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  const lines = rows.map((row) =>
+    headers.map((header) => quoted(String(sanitizeSpreadsheetField(row[header]) ?? ""))).join(","),
+  );
+  return [...(withHeader ? [headers.map(quoted).join(",")] : []), ...lines].join("\r\n");
+}
+
+/** Column names and rows as an Excel sheet writes them, with formulas neutralized. */
+const sheetCells = (headers: readonly string[], row: Record<string, unknown>) =>
+  headers.map((header) => {
+    const value = sanitizeSpreadsheetField(row[header]);
+    return typeof value === "number" || value === null || value === undefined ? value : String(value);
+  });
+
+/** A right-to-left Excel file of `rows`, as base64. */
 export async function generateExcelBuffer(
   sheetName: string,
   rows: Record<string, unknown>[],
 ): Promise<string> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "SmartSpend AI";
-  workbook.created = new Date();
-
-  const worksheet = workbook.addWorksheet(sheetName, {
-    views: [{ rightToLeft: true }],
-  });
-
-  if (rows.length > 0) {
-    const headers = Object.keys(rows[0]);
-    worksheet.columns = headers.map((header) => ({
-      header,
-      key: header,
-      width: Math.max(header.length * 3, 16),
-    }));
-
-    // Style header row
-    const headerRow = worksheet.getRow(1);
-    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    headerRow.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF1E293B" },
-    };
-    headerRow.alignment = { horizontal: "center", vertical: "middle" };
-
-    for (const row of rows) {
-      const sanitizedRow: Record<string, unknown> = {};
-      for (const key of headers) {
-        sanitizedRow[key] = sanitizeSpreadsheetField(row[key]);
-      }
-      worksheet.addRow(sanitizedRow);
-    }
-  }
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(buffer).toString("base64");
+  const headers = Object.keys(rows[0] ?? {});
+  const sheet = new XlsxWriter(sheetName, headers);
+  await sheet.addRows(rows.map((row) => sheetCells(headers, row)));
+  return (await sheet.finish()).toString("base64");
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -117,6 +85,10 @@ const SOURCE_LABELS: Record<string, string> = {
   sms: "رسالة بنك",
 };
 
+/** The columns of the file, in order. */
+const EXPORT_HEADERS = ["التاريخ", "النوع", "المبلغ", "الفئة", "الفئة الفرعية", "الوصف", "المصدر"] as const;
+type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
+
 /**
  * One exported row. The day is Cairo's (golden rule 6), a transfer or an investment is named as such rather than as
  * spending, a refund (an expense saved negative, decision 0010) is named مرتجع with its signed amount so a column sum
@@ -131,7 +103,7 @@ export function exportRow(e: PurposeColumns & {
   subCategory?: string | null;
   description?: string | null;
   source?: string | null;
-}): Record<string, string | number> {
+}): ExportedRow {
   const amount = Number(e.amount);
   const purpose = labelsFromColumns(e);
   return {
@@ -143,6 +115,62 @@ export function exportRow(e: PurposeColumns & {
     الوصف: e.description || "",
     المصدر: SOURCE_LABELS[e.source ?? "manual"] ?? e.source ?? "",
   };
+}
+
+const EXPORT_COLUMNS = {
+  id: expenses.id,
+  date: expenses.date,
+  type: expenses.type,
+  amount: expenses.amount,
+  category: expenses.category,
+  subCategory: expenses.subCategory,
+  description: expenses.description,
+  source: expenses.source,
+  parsedMetadata: expenses.parsedMetadata,
+  purposeCategoryId: expenses.purposeCategoryId,
+  purposeSubId: expenses.purposeSubId,
+  purposeVersion: expenses.purposeVersion,
+};
+
+/** How many entries one query reads: ten years of a busy ledger is a few dozen of these. */
+const EXPORT_PAGE = 1_000;
+
+/** Every matching entry, newest first, a page at a time until none is left. Nothing caps it: a file is all or an error. */
+async function* exportPages(conditions: SQL[]) {
+  let last: { id: number; date: Date } | undefined;
+  while (true) {
+    const page = await db
+      .select(EXPORT_COLUMNS)
+      .from(expenses)
+      .where(and(
+        ...conditions,
+        // The first of the two bounds is implied by the second, and lets the owner's date index start there.
+        ...(last ? [lte(expenses.date, last.date), or(lt(expenses.date, last.date), lt(expenses.id, last.id))!] : []),
+      ))
+      .orderBy(desc(expenses.date), desc(expenses.id))
+      .limit(EXPORT_PAGE);
+    if (page.length) yield page.map(exportRow);
+    if (page.length < EXPORT_PAGE) return;
+    last = page[page.length - 1];
+  }
+}
+
+/** Files being prepared in this process: each holds its text in memory, so the others wait their turn. */
+const EXPORTS_AT_ONCE = 3;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= EXPORTS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  else running += 1;
+  try {
+    return await work();
+  } finally {
+    // The place goes to the next in line, or is free again.
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
+  }
 }
 
 export const exportRouter = router({
@@ -158,49 +186,35 @@ export const exportRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const conditions = [
+      const conditions: SQL[] = [
         eq(expenses.userId, ctx.user.id),
         eq(expenses.userType, ctx.user.type),
+        ...ledgerDateRange(input),
       ];
-
-      if (input.startDate)
-        conditions.push(gte(expenses.date, parseBusinessInstant(input.startDate)));
-      if (input.endDate)
-        conditions.push(lte(expenses.date, parseBusinessInstant(input.endDate)));
       if (input.type !== "all") conditions.push(eq(ledgerBucketSql, input.type));
       if (input.businessId === null) conditions.push(or(isNull(expenses.businessId), eq(expenses.businessId, 0))!);
       else if (input.businessId !== undefined) conditions.push(eq(expenses.businessId, input.businessId));
 
-      const data = await db
-        .select()
-        .from(expenses)
-        .where(and(...conditions))
-        .orderBy(desc(expenses.date))
-        .limit(10000);
-      const formatted = data.map(exportRow);
+      const filename = `expenses_${ctx.user.id}.${input.format}`;
+      return inTurn(async () => {
+        if (input.format === "json") {
+          const data: ExportedRow[] = [];
+          for await (const rows of exportPages(conditions)) for (const row of rows) data.push(row);
+          return { format: "json" as const, data, filename };
+        }
 
-      if (input.format === "json") {
-        return {
-          format: "json" as const,
-          data: formatted,
-          filename: `expenses_${ctx.user.id}.json`,
-        };
-      }
+        if (input.format === "csv") {
+          const parts = [csvLines(EXPORT_HEADERS, [], true)];
+          for await (const rows of exportPages(conditions)) parts.push(csvLines(EXPORT_HEADERS, rows, false));
+          return { format: "csv" as const, data: parts.join("\r\n"), filename };
+        }
 
-      if (input.format === "csv") {
-        return {
-          format: "csv" as const,
-          data: generateCsv(formatted),
-          filename: `expenses_${ctx.user.id}.csv`,
-        };
-      }
-
-      const base64Data = await generateExcelBuffer("المصاريف", formatted);
-      return {
-        format: "xlsx" as const,
-        data: base64Data,
-        filename: `expenses_${ctx.user.id}.xlsx`,
-      };
+        const sheet = new XlsxWriter("المصاريف", [...EXPORT_HEADERS]);
+        for await (const rows of exportPages(conditions)) {
+          await sheet.addRows(rows.map((row) => sheetCells(EXPORT_HEADERS, row)));
+        }
+        return { format: "xlsx" as const, data: (await sheet.finish()).toString("base64"), filename };
+      });
     }),
 
   monthlyReportHtml: proReportProcedure
