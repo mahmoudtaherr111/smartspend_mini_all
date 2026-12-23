@@ -29,6 +29,7 @@ vi.mock("./queries/connection", () => ({
 vi.mock("./local-auth-utils", () => ({
   hashPassword: vi.fn(),
   comparePassword: mocks.comparePassword,
+  needsPasswordRehash: vi.fn(() => false),
   generateToken: vi.fn(async () => "signed-test-token"),
   createSession: mocks.createSession,
   validatePhone: vi.fn(() => ({ valid: true })),
@@ -149,7 +150,7 @@ describe("local password login security boundary", () => {
 
     expect(mocks.comparePassword).toHaveBeenLastCalledWith(
       "wrong-password",
-      expect.stringMatching(/^\$2b\$12\$/),
+      expect.stringMatching(/^\$scrypt\$16384\$8\$1\$/),
     );
     expect(mocks.recordLoginFailure).toHaveBeenCalledTimes(1);
 

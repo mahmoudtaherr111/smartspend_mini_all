@@ -17,6 +17,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { hasValidSignature, parseWebhook, subscriptionChallenge } from "./lib/whatsapp/webhook";
 import { grantProSubscription } from "./lib/subscription-service";
 import { buildGoogleAuthorizationUrl, createOAuthState } from "./auth-router";
+import { SESSION_SECONDS } from "./local-auth-utils";
 import {
   getBillingPlan,
   hasExactPlanAmount,
@@ -546,7 +547,7 @@ app.get("/api/auth/google/callback", async (c) => {
     // Set cookie and redirect to frontend
     c.header(
       "Set-Cookie",
-      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secureCookieSuffix(redirectUriCookie)}`,
+      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookieSuffix(redirectUriCookie)}`,
     );
     c.header(
       "Set-Cookie",

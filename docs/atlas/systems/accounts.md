@@ -126,6 +126,7 @@ flowchart LR
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
+  http__api_auth --> mod_auth
   http__api_auth --> sys_platform
   job_daily_auth_cleanup --> mod_auth
   job_daily_auth_cleanup ==> tbl_auth_challenges

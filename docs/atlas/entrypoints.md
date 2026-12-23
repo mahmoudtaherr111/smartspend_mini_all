@@ -27,7 +27,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/admin` | http | `api/boot.ts` | — | — | — |
-| GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/router.ts` | — | — |
+| GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/local-auth-utils.ts`, `api/router.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
 | POST | `/api/chat/stream` | http | `api/boot.ts` | `api/context.ts`, `api/lib/messages/translate.ts`, `api/services/agent/channels/chat-stream.ts` | — | — |

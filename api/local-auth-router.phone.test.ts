@@ -86,6 +86,7 @@ vi.mock("./lib/whatsapp/outbox", () => ({ sendMessageNow: mocks.sendMessageNow }
 vi.mock("./local-auth-utils", () => ({
   hashPassword: vi.fn(async () => "hashed"),
   comparePassword: vi.fn(),
+  needsPasswordRehash: vi.fn(() => false),
   generateToken: vi.fn(async () => "signed-test-token"),
   createSession: mocks.createSession,
   validatePhone: vi.fn(() => ({ valid: true })),

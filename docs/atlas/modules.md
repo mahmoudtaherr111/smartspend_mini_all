@@ -148,7 +148,7 @@ Password hashing, JWT session creation, session validation, login brute-force pr
 | `api/lib/access-control.ts` | `capture-intake`, `database`, `platform` | — | `sessions` | `local_users`, `sessions`, `users` |
 | `api/lib/google-id-token.ts` | `platform` | `google-oauth` | — | — |
 | `api/lib/login-protection.ts` | `platform`, `security` | — | — | — |
-| `api/lib/session-validation.ts` | `database`, `platform` | — | `sessions` | — |
+| `api/lib/session-validation.ts` | `database`, `platform` | — | `sessions` | `sessions` |
 | `api/local-auth-utils.ts` | `database`, `platform`, `security` | — | — | `sessions` |
 | `api/services/phone-challenge.ts` | `database`, `platform` | — | `whatsapp_otp_codes` | `whatsapp_otp_codes` |
 

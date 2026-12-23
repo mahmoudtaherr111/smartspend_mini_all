@@ -38,6 +38,7 @@ import { eq, count, sum, sql, like, desc, and, gt, isNull } from "drizzle-orm";
 import {
   hashPassword,
   comparePassword,
+  needsPasswordRehash,
   generateToken,
   createSession,
   validatePhone,
@@ -76,10 +77,10 @@ import {
 } from "./lib/login-protection";
 import { invalidatePrincipal, setRole, revokeAllSessions } from "./lib/access-control";
 
-// A fixed cost-12 hash keeps nonexistent-account failures on the same bcrypt
-// path as incorrect passwords without deriving a hash during each request.
+// A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
+// verification path as incorrect passwords without deriving a hash during each request.
 const INVALID_ACCOUNT_PASSWORD_HASH =
-  "$2b$12$0cGyfKa.Hcq3FAwq/CUhju/iICgm1cM2vbhjNwwRs.yfpJyoek6ya";
+  "$scrypt$16384$8$1$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const INVALID_LOGIN_MESSAGE = "رقم التليفون أو الباسورد غلط";
 const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عبر واتساب أولاً";
 
@@ -424,10 +425,14 @@ export const localAuthRouter = router({
           retryAfterMs: 0,
         });
 
-        // Update last sign in only after the credential has been verified.
+        // Update last sign in (and upgrade legacy bcrypt hashes to scrypt) only after the credential has been verified.
+        const upgradedPassword =
+          typeof needsPasswordRehash === "function" && needsPasswordRehash(user.password)
+            ? await hashPassword(input.password)
+            : undefined;
         await db
           .update(localUsers)
-          .set({ lastSignInAt: new Date() })
+          .set({ lastSignInAt: new Date(), ...(upgradedPassword ? { password: upgradedPassword } : {}) })
           .where(eq(localUsers.id, user.id));
 
         const token = await generateToken(user.id, "local");

@@ -3,7 +3,7 @@ import { db } from "./queries/connection";
 import { sessions } from "../db/schema";
 import { env } from "./lib/env";
 import { getClientIp, getIncomingHeader } from "./lib/get-client-ip";
-import { createHash, randomBytes, randomUUID } from "crypto";
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "crypto";
 import type { HonoRequest } from "hono";
 
 type SessionRequest = HonoRequest | Request;
@@ -23,21 +23,86 @@ export function getSessionMetadata(
   };
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const bcrypt = await import("bcryptjs");
-  return bcrypt.hash(password, 12);
+const SCRYPT_N = 16_384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+
+function scryptAsync(
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: { N: number; r: number; p: number; maxmem?: number },
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keylen, options, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
 }
 
+/**
+ * Hashes a password with Node's native libuv-backed scrypt (off the main event loop).
+ * Format: `$scrypt$<N>$<r>$<p>$<saltHex>$<derivedHex>`.
+ */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const derived = await scryptAsync(password, salt, SCRYPT_KEYLEN, {
+    N: SCRYPT_N,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+    maxmem: 64 * 1024 * 1024,
+  });
+  return `$scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString("hex")}$${derived.toString("hex")}`;
+}
+
+/** Whether a stored password hash uses an older format that should be re-hashed on next sign-in. */
+export function needsPasswordRehash(hash: string): boolean {
+  return !hash.startsWith("$scrypt$");
+}
+
+/**
+ * Verifies a password against a stored `$scrypt$` hash off the main thread, or falls back to
+ * bcryptjs for legacy `$2a$`/`$2b$`/`$2y$` hashes so existing accounts keep signing in.
+ */
 export async function comparePassword(
   password: string,
   hash: string,
 ): Promise<boolean> {
-  const bcrypt = await import("bcryptjs");
-  return bcrypt.compare(password, hash);
+  if (hash.startsWith("$scrypt$")) {
+    const parts = hash.split("$");
+    // ["", "scrypt", N, r, p, saltHex, keyHex]
+    if (parts.length !== 7) return false;
+    const N = Number(parts[2]);
+    const r = Number(parts[3]);
+    const p = Number(parts[4]);
+    const salt = Buffer.from(parts[5], "hex");
+    const expected = Buffer.from(parts[6], "hex");
+    if (!Number.isSafeInteger(N) || N < 1024 || !Number.isSafeInteger(r) || r < 1 || !Number.isSafeInteger(p) || p < 1) {
+      return false;
+    }
+    if (salt.length < 8 || expected.length < 16) return false;
+    const derived = await scryptAsync(password, salt, expected.length, {
+      N,
+      r,
+      p,
+      maxmem: 128 * 1024 * 1024,
+    });
+    return derived.length === expected.length && timingSafeEqual(derived, expected);
+  }
+  if (hash.startsWith("$2a$") || hash.startsWith("$2b$") || hash.startsWith("$2y$")) {
+    const bcrypt = await import("bcryptjs");
+    return bcrypt.compare(password, hash);
+  }
+  return false;
 }
 
-/** How long a session lives: the token's `exp`, the session row and the browser's cookie end together. */
-const SESSION_SECONDS = 60 * 60 * 24 * 7;
+/** How long an idle session lives (90 days), extended automatically while the person keeps using the app. */
+export const SESSION_SECONDS = 60 * 60 * 24 * 90;
+
+/** Upper bound on a signed JWT's lifetime (365 days) so sliding session renewal works across months. */
+const TOKEN_MAX_SECONDS = 60 * 60 * 24 * 365;
 
 export async function generateToken(
   userId: number,
@@ -48,7 +113,7 @@ export async function generateToken(
       userId,
       userType,
       jti: randomUUID(),
-      exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS,
+      exp: Math.floor(Date.now() / 1000) + TOKEN_MAX_SECONDS,
     },
     env.JWT_SECRET,
   );
@@ -81,8 +146,7 @@ export async function createSession(
   token: string,
   metadata: SessionMetadata = {},
 ) {
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7);
+  const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
 
   const tokenHash = createHash("sha256").update(token).digest("hex");
 
