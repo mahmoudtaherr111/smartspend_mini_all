@@ -393,11 +393,15 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   utterance, never the tail of an earlier one. Passing the gate claims the draft (`executing`), so a tap and a yes
   arriving together run it once; a claim whose write never started (the call stopped it) is released.
 - **A write with no answer.** An error after the write was sent does not mean it was not written.
-  `executeDraft` (`api/services/voice/brain/tools/record.ts`) reports a failure only when the app itself refused the
-  write or the records show it is not there (`api/services/voice/brain/tools/write-outcome.ts#fateOfWrite`: entries and
-  commitments by their request keys, budgets, accounts and payments by what the draft made, runtime actions by their
-  row). Found, the draft is `executed`; missing, the same draft is written once more under the same keys; and while the
-  records cannot be asked it stays `executing`, the tool answers `unsure`, and the model says it is checking. The next
+  When the database stopped answering a write (`isDatabaseBusy`), `executeDraft` (`api/services/voice/brain/tools/record.ts`)
+  neither retries blindly nor reports it as unsaved (reads can still answer empty while MySQL holds the write): it
+  returns `unknown` (`unknown_outcome`) and asks the person to check their records before trying again (including after
+  a screen tap in `CallBrain#onCardAction`). For any other error after the write was sent, `executeDraft` reports a
+  failure only when the app itself refused the write or the records show it is not there
+  (`api/services/voice/brain/tools/write-outcome.ts#fateOfWrite`: entries and commitments by their request keys,
+  budgets, accounts and payments by what the draft made, runtime actions by their row). Found, the draft is `executed`;
+  missing, the same draft is written once more under the same keys; and while the records cannot be asked it stays
+  `executing`, the tool answers `unsure`, and the model says it is checking. The next
   `confirm`, tap, `record_draft` or `change_draft` settles it first, and a recording that repeats one found this way
   answers `already_saved`. The call asks again by itself after 3, 10 and 30 seconds and on resume
   (`CallSession#settleWrites`, `CallBrain#settleWrites`), then shows the card and tells the model; at the end of the

@@ -283,4 +283,4 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093).
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check.
