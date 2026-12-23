@@ -6,6 +6,7 @@
 #   restore.sh --backup <name>              a named full backup
 #   restore.sh --from-remote ...            fetch from BACKUP_REMOTE first (a new machine)
 #   restore.sh --drill ...                  load and check the copy, then drop it; nothing is stopped or switched
+#   restore.sh --accept-fewer-rows ...      take a copy with fewer rows than were counted, after you checked why
 #
 # The copy is loaded into an empty database beside the live one while the app and the jobs are stopped, checked, and
 # only then switched in, in one step. What was live is kept in <database>_before_<time> until you drop it.
@@ -18,13 +19,14 @@ APP_CONTAINERS="${APP_CONTAINERS-smartspend-app smartspend-worker smartspend-ops
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/ready}"
 MYSQLBINLOG="${MYSQLBINLOG:-mysqlbinlog}"
 
-stamp="" until="" from_remote=false drill=false assume_yes=false
+stamp="" until="" from_remote=false drill=false assume_yes=false accept_fewer=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --backup) stamp="${2:?--backup needs a name}" && shift 2 ;;
     --until) until="${2:?--until needs a time}" && shift 2 ;;
     --from-remote) from_remote=true && shift ;;
     --drill) drill=true && shift ;;
+    --accept-fewer-rows) accept_fewer=true && shift ;;
     -y | --yes | -f | --force) assume_yes=true && shift ;;
     *) fail "unknown argument: $1" ;;
   esac
@@ -46,10 +48,14 @@ fi
 if $from_remote; then
   require BACKUP_REMOTE
   if [ -z "$stamp" ]; then
-    limit="99999999T999999Z"
-    [ -z "$until_epoch" ] || limit="$(date -u -d "@$until_epoch" +%Y%m%dT%H%M%SZ)"
-    for name in $(rclone lsf -R --files-only "--filter=+ */manifest" "--filter=- **" "$BACKUP_REMOTE/full" | sed 's|/manifest$||' | sort); do
-      [[ "$name" > "$limit" ]] || stamp="$name"
+    # Newest first; a full's name is when it began, and what counts is when it ended.
+    for name in $(rclone lsf -R --files-only "--filter=+ */manifest" "--filter=- **" "$BACKUP_REMOTE/full" | sed 's|/manifest$||' | sort -r); do
+      if [ -n "$until_epoch" ]; then
+        ended="$(rclone cat "$BACKUP_REMOTE/full/$name/manifest" | sed -n 's/^created_epoch=//p')"
+        [ -n "$ended" ] && [ "$ended" -le "$until_epoch" ] || continue
+      fi
+      stamp="$name"
+      break
     done
     [ -n "$stamp" ] || fail "no whole full backup at $BACKUP_REMOTE${until:+ from before $until}"
   fi
@@ -126,7 +132,8 @@ container_exists() { docker ps -a --format '{{.Names}}' | grep -qx "$1"; }
 # Nothing may write while the database is replaced. When a step fails they stay stopped, because what the database
 # holds then is not known; nginx tells the phone app the server is being worked on.
 if ! $drill; then
-  trap 'echo "ERROR: the restore stopped half way; the app and the jobs were not started again." >&2' ERR
+  # On any way out, an ERROR line or a command that failed: set -e and `fail` both end here.
+  trap 'status=$?; [ "$status" = 0 ] || echo "The restore stopped part way. The app and the jobs are stopped: once you know what the database holds, start them with: docker start $APP_CONTAINERS" >&2' EXIT
   for container in $APP_CONTAINERS; do
     if container_exists "$container"; then
       log "Stopping $container"
@@ -149,7 +156,10 @@ while IFS='=' read -r name expected; do
   got="$(printf '%s\n' "$restored" | sed -n "s/^count\.$table=//p")"
   [ -n "$got" ] || fail "table $table is missing from the restored copy"
   slack=$((expected / 100 > 20 ? expected / 100 : 20))
-  [ "$got" -ge "$((expected - slack))" ] || fail "table $table came back with $got rows, the backup counted $expected"
+  if [ "$got" -lt "$((expected - slack))" ]; then
+    $accept_fewer || fail "table $table came back with $got rows, the backup counted $expected (--accept-fewer-rows takes it as it is)"
+    log "Table $table has $got rows, the backup counted $expected: taken as it is"
+  fi
   tables=$((tables + 1)) rows=$((rows + got))
 done < <(grep '^count\.' "$manifest")
 log "The copy is whole: $tables tables, $rows rows"
@@ -193,6 +203,7 @@ date +%s >"$BACKUP_DIR/status/restored_epoch"
 touch "$BACKUP_DIR/.work/full-now"
 log "Switched. What was there before is in $old; drop it once you are sure: DROP DATABASE \`$old\`"
 
+trap - EXIT
 healthy=true
 for container in $APP_CONTAINERS; do
   if container_exists "$container"; then docker start "$container" >/dev/null; fi

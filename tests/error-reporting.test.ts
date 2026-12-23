@@ -1,5 +1,6 @@
 // What breaks on the server or in the phone app reaches the error reporter: a request that throws, a line logged as an
 // error (a failing job logs one), and a Dart error the app sends, none of them with content.
+import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sentry = vi.hoisted(() => {
@@ -16,7 +17,9 @@ vi.mock("@sentry/profiling-node", () => ({ nodeProfilingIntegration: () => ({}) 
 import { trpcServer } from "@hono/trpc-server";
 import { TRPCError } from "@trpc/server";
 import { Hono } from "hono";
+import { sign } from "hono/jwt";
 import { clientReportRouter } from "../api/client-report-router";
+import { env } from "../api/lib/env";
 import { initErrorReporting } from "../api/lib/error-reporting";
 import { createLogger } from "../api/lib/log";
 import { reportRequestError } from "../api/lib/request-errors";
@@ -40,6 +43,9 @@ app.use(
       stuck: publicProcedure.query(() => {
         // As Drizzle wraps what the connection throws.
         throw new Error("Failed query: update `expenses`", { cause: new DatabaseBusyError("statement") });
+      }),
+      stuckSave: publicProcedure.mutation(() => {
+        throw new Error("Failed query: insert into `goals`", { cause: new DatabaseBusyError("statement") });
       }),
     }),
     createContext: async (opts) =>
@@ -69,6 +75,20 @@ describe("a request that fails on the server", () => {
       expect(await response.json()).toMatchObject({ error: { message, data: { code: "SERVICE_UNAVAILABLE" } } });
     }
     expect(sentry.captureException.mock.calls.map((call) => call[1].tags.event)).toContain("database.busy");
+  });
+
+  it("never tells a change the database is still holding as not made", async () => {
+    for (const [language, message] of [
+      ["ar", "السيرفر اتأخر في الرد. بص الأول لو التغيير اتحفظ قبل ما تعيده."],
+      ["en", "The server took too long to answer. Check whether the change was saved before you try again."],
+    ]) {
+      const response = await app.request("/api/trpc/stuckSave", {
+        method: "POST",
+        headers: { "x-app-language": language, "content-type": "application/json" },
+      });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ error: { message } });
+    }
   });
 
   it("says nothing about a refusal the server meant", async () => {
@@ -113,6 +133,11 @@ describe("an error the phone app sends", () => {
     expect(context.tags).toMatchObject({ screen: "/wallets/:id", appVersion: "1.4.0", platform: "android" });
   });
 
+  it("is declared to the store, since it is tied to the person", () => {
+    const manifest = readFileSync("mobile/app/ios/Runner/PrivacyInfo.xcprivacy", "utf8");
+    expect(manifest).toContain("NSPrivacyCollectedDataTypeCrashData");
+  });
+
   it("refuses an address with values, or a message in place of the class", async () => {
     await expect(caller.crash({ ...report, screen: "/wallets/12" })).rejects.toThrow();
     await expect(caller.crash({ ...report, error: "Exception: balance is 500.00" })).rejects.toThrow();
@@ -122,6 +147,38 @@ describe("an error the phone app sends", () => {
     const loop = clientReportRouter.createCaller({ user: null, ip: "10.0.0.3" } as never);
     for (let sent = 0; sent < 30; sent++) await loop.crash(report);
     await expect(loop.crash(report)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
+});
+
+describe("a signed-in request while the database cannot be reached", () => {
+  // Nothing listens on the port the tests' DATABASE_URL names here.
+  const token = () =>
+    sign({ userId: 7, userType: "local", exp: Math.floor(Date.now() / 1000) + 600 }, env.JWT_SECRET, "HS256");
+
+  it("is told to try again, never that it is signed out", { timeout: 30_000 }, async () => {
+    const { app: server } = await import("../api/boot");
+    const headers = { authorization: `Bearer ${await token()}`, "x-app-language": "en" };
+    for (const procedure of ["localAuth.me", "auth.me", "expense.list"]) {
+      const response = await server.request(`http://localhost:5173/api/trpc/${procedure}`, { headers });
+      expect(response.status, procedure).toBe(503);
+      expect(await response.json()).toMatchObject({
+        error: { message: "The server can't finish this right now. Try again shortly.", data: { code: "SERVICE_UNAVAILABLE" } },
+      });
+    }
+    const chat = await server.request("http://localhost:5173/api/chat/stream", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json", origin: "http://localhost:5173" },
+      body: JSON.stringify({ message: "x" }),
+    });
+    expect(chat.status).toBe(503);
+    expect(await chat.json()).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE" } });
+    expect(sentry.captureException.mock.calls.map((call) => call[1].tags.event)).toContain("auth.session_lookup_failed");
+  });
+
+  it("is signed out by a token that was never one, without asking the database", async () => {
+    const { createContext } = await import("../api/context");
+    const context = await createContext(new Request("http://localhost/x", { headers: { authorization: "Bearer not-a-token" } }));
+    expect(context.user).toBeNull();
   });
 });
 

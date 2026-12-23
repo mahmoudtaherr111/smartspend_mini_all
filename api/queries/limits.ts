@@ -5,7 +5,10 @@
  * connection. Without a limit every connection of the pool ends up held and every screen hangs behind them. Here a
  * statement is given up on after `statementMs` and a caller waits `waitMs` for a connection, and only `writers` of the
  * pool's connections may be busy writing, so reads go on while writes are stuck. A connection given up on goes back to
- * the pool when the database at last finishes with it, rolled back.
+ * the pool when the database at last finishes with it, and an open transaction is rolled back then.
+ *
+ * Giving up does not cancel: a write of one statement, or a COMMIT, that the database holds still happens when it can.
+ * So a change that ends in this error is told to the person as "check before trying again", never as "not saved".
  */
 export class DatabaseBusyError extends Error {
   readonly code = "DB_BUSY";

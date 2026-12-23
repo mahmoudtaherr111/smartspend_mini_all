@@ -54,7 +54,8 @@ storage, the contracts shared with the web app, and the retention job that prune
 4. Errors leave as `TRPCError`; in production an internal error is replaced by one Arabic sentence and the
    stack is dropped. Before that, `onError` of the endpoint logs each internal error with the procedure, the person's
    id and type and a request id (Nginx's `X-Request-ID` when there is one), which is what reaches Sentry. A database
-   that did not answer in time leaves as 503 with its own sentence.
+   that did not answer in time leaves as 503 with its own sentence. A session that cannot be looked up, because the
+   database is busy or cannot be reached, also leaves as 503 from `createContext`, never as "not signed in".
 5. Outside tRPC, `POST /api/chat/stream` (the chat's streamed answers, decision 0077) builds the same context with
    `createContext`, applies the same AI limit (`aiRateLimiter`, exported by `api/middleware.ts`) and answers with
    server-sent events; compression leaves event streams alone, and the route sends `Cache-Control: no-transform`
@@ -68,8 +69,10 @@ storage, the contracts shared with the web app, and the retention job that prune
   query timed — anything over `SLOW_QUERY_THRESHOLD_MS` is logged.
 - **A database that does not finish is answered** (`api/queries/limits.ts`). A caller waits `DB_POOL_WAIT_MS` for a
   connection and `DB_STATEMENT_TIMEOUT_MS` for a statement, and at most two thirds of the pool can be writing, so
-  reads go on while writes are stuck. A connection given up on returns to the pool, rolled back, when MySQL finishes
-  with it. tRPC answers 503 with a plain sentence, so the app keeps what was typed and sends it again.
+  reads go on while writes are stuck. A connection given up on returns to the pool when MySQL finishes with it, and
+  an open transaction is rolled back then; a single write or a `COMMIT` MySQL is holding still happens. So tRPC answers
+  503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
+  the assistant's writes say the same.
   `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs

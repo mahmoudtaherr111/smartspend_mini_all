@@ -27,16 +27,31 @@ fulls() {
   return 0
 }
 
+# The dump is written, then its sealed copy beside it: a full that has no room for both is not started, because it
+# would fill the disk the database lives on. The last full says how large this one is; before there is one, the data.
+room_for_full() {
+  local last need total free
+  last="$(fulls | tail -n 1)"
+  if [ -n "$last" ]; then
+    need=$(($(manifest_value "$last/manifest" bytes) * 12 / 5))
+  else
+    need="$(query "SELECT COALESCE(SUM(data_length), 0) DIV 2 FROM information_schema.tables WHERE table_schema = '$DB_NAME'")"
+  fi
+  read -r total free < <(df -Pk "$BACKUP_DIR" | awk 'NR==2 {print $2, $4}')
+  [ $((free - need / 1024)) -ge $((total * (100 - ${DISK_FULL_PERCENT:-95}) / 100)) ] ||
+    fail "no room for a full backup: about $((need / 1048576)) MB more would take the disk past ${DISK_FULL_PERCENT:-95}%"
+}
+
 take_full() {
-  local stamp work closing position created
+  local stamp work closing position ended
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   work="$BACKUP_DIR/.work/$stamp"
   [ ! -e "$BACKUP_DIR/full/$stamp" ] || fail "a full backup named $stamp exists"
+  room_for_full
   mkdir -p "$work"
   # Not local: the trap runs after this function is gone.
   UNFINISHED="$work"
   trap 'rm -rf -- "${UNFINISHED:?}"' EXIT
-  created="$(date +%s)"
 
   log "Full backup of $DB_NAME"
   table_counts "$DB_NAME" >"$work/counts"
@@ -47,6 +62,9 @@ take_full() {
   run_mysqldump --single-transaction --quick --routines --triggers --events --hex-blob --no-tablespaces \
     --set-gtid-purged=OFF --source-data=2 --default-character-set=utf8mb4 \
     --init-command="SET SESSION lock_wait_timeout = 60" "$DB_NAME" | gzip -6 >"$work/db.sql.gz"
+  # The copy holds the database as it was at some moment before now. A restore to a moment picks a full that ended by
+  # then, so never one that already holds what came after it.
+  ended="$(date +%s)"
 
   closing="$(gzip -dc "$work/db.sql.gz" | tail -n 3)"
   case "$closing" in
@@ -60,7 +78,7 @@ take_full() {
   rm -- "${work:?}/db.sql.gz"
   {
     echo "stamp=$stamp"
-    echo "created_epoch=$created"
+    echo "created_epoch=$ended"
     echo "database=$DB_NAME"
     echo "server_uuid=$(query 'SELECT @@server_uuid')"
     echo "binlog_file=$(printf '%s' "$position" | sed -E "s/.*SOURCE_LOG_FILE='([^']+)'.*/\1/")"

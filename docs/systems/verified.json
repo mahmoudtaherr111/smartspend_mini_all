@@ -22,7 +22,7 @@
         "api/lib/rate-limit.ts": "347538d282a7",
         "api/lib/security-headers.ts": "0d5120745607",
         "api/lib/security-logger.ts": "23e02f6971e7",
-        "api/lib/session-validation.ts": "ac2005332694",
+        "api/lib/session-validation.ts": "3e29bb6922e4",
         "api/lib/ssrf-guard.ts": "d32d1992bee4",
         "api/local-auth-router.ts": "494c6a750527",
         "api/local-auth-utils.ts": "f17d28e30127",
@@ -56,9 +56,9 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-22 8d779205",
-      "arabic": "4e859410673f",
-      "arabicChecked": "2026-12-22 8d779205"
+      "checked": "2026-12-23 ec12d188",
+      "arabic": "6089fa459573",
+      "arabicChecked": "2026-12-23 ec12d188"
     },
     "admin": {
       "files": {
@@ -97,9 +97,9 @@
         "api/services/agent/amend-receipt.ts": "8f86a8012ec4",
         "api/services/agent/app.ts": "29dcc2b50114",
         "api/services/agent/channels/chat-stream.ts": "c28ff92d60f7",
-        "api/services/agent/channels/chat.ts": "f181cf032058",
+        "api/services/agent/channels/chat.ts": "45b93fc6e107",
         "api/services/agent/channels/whatsapp-buttons.ts": "ec4c001e72ec",
-        "api/services/agent/channels/whatsapp.ts": "6927d76e011e",
+        "api/services/agent/channels/whatsapp.ts": "8b3f467bbc16",
         "api/services/agent/chat-memory.ts": "93474731f0f4",
         "api/services/agent/explore-entries.ts": "e4b2ce5334a9",
         "api/services/agent/guard.ts": "41f23af78a25",
@@ -171,9 +171,9 @@
         "src/components/ai/AIMonthlyReport.tsx": "a241a3b3ae67",
         "src/pages/AICenter.tsx": "20df602d84d7"
       },
-      "checked": "2026-12-22 bfd8243d",
-      "arabic": "db1c52a2a1e5",
-      "arabicChecked": "2026-12-22 bfd8243d"
+      "checked": "2026-12-23 ec12d188",
+      "arabic": "271acd86bf50",
+      "arabicChecked": "2026-12-23 ec12d188"
     },
     "ai-platform": {
       "files": {
@@ -552,9 +552,9 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "2361e99082d4",
+        "api/boot.ts#rest-of-file": "7a0742e3ab36",
         "api/client-report-router.ts": "9b3df0d2e7ea",
-        "api/context.ts": "95ac9c13fb99",
+        "api/context.ts": "ae73084edc96",
         "api/jobs/data-retention-job.ts": "e2b0a7b2c1d3",
         "api/lib/app-language-choice.ts": "670bb2d45342",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
@@ -565,7 +565,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "7191b1a3a303",
+        "api/lib/messages/english.ts": "2fd29b9e7803",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "9da06247ceae",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -573,9 +573,9 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "573a3d18d793",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "316aa6ed60e6",
+        "api/middleware.ts": "f5011f681a33",
         "api/queries/connection.ts": "7423a9cdc9fe",
-        "api/queries/limits.ts": "f1d00570c690",
+        "api/queries/limits.ts": "8bbed6e5fb66",
         "api/router.ts": "9a924c0ee273",
         "api/server.ts#rest-of-file": "5d6e0e0ad2fe",
         "api/services/admin-alerts.ts": "0a80f4cf6c4b",
@@ -618,9 +618,9 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "8bcc8d742882"
       },
-      "checked": "2026-12-23 51c27c2f",
-      "arabic": "50de832ab6ee",
-      "arabicChecked": "2026-12-23 51c27c2f"
+      "checked": "2026-12-23 ec12d188",
+      "arabic": "e10cf3fbb199",
+      "arabicChecked": "2026-12-23 ec12d188"
     },
     "voice-calls": {
       "files": {
@@ -653,7 +653,7 @@
         "api/services/voice/brain/drafts.ts": "ff5af54e1ea0",
         "api/services/voice/brain/facts.ts": "4c2f6d44d379",
         "api/services/voice/brain/honorific.ts": "451551920217",
-        "api/services/voice/brain/index.ts": "c503fd0d11ac",
+        "api/services/voice/brain/index.ts": "fb67cf3540dd",
         "api/services/voice/brain/instructions.ts": "6eb4e4b75f3d",
         "api/services/voice/brain/never-kept.ts": "977be210350d",
         "api/services/voice/brain/profile-questions.ts": "5a25e3ec2e4a",
@@ -668,7 +668,7 @@
         "api/services/voice/brain/tools/market.ts": "4f23fcc61f94",
         "api/services/voice/brain/tools/memory.ts": "ebea7cc8706e",
         "api/services/voice/brain/tools/money-query.ts": "46a7163292d5",
-        "api/services/voice/brain/tools/record.ts": "4177ebb884de",
+        "api/services/voice/brain/tools/record.ts": "ed4607bb5689",
         "api/services/voice/brain/tools/reports.ts": "f03a25c09d80",
         "api/services/voice/brain/tools/types.ts": "e9ea8946f488",
         "api/services/voice/brain/validator.ts": "06827fc856cd",
@@ -676,7 +676,7 @@
         "api/services/voice/engine/gemini-live.ts": "db3e7edfd73f",
         "api/services/voice/engine/types.ts": "f97b8c214023",
         "api/services/voice/gateway/admission.ts": "e8d85aa496af",
-        "api/services/voice/gateway/call-session.ts": "e3c5e9f09ea1",
+        "api/services/voice/gateway/call-session.ts": "33cb3b010f7c",
         "api/services/voice/gateway/context-window.ts": "0541bc45feb8",
         "api/services/voice/gateway/index.ts": "acd85a1723ee",
         "api/services/voice/gateway/line-stats.ts": "86e061d90ac2",
@@ -694,9 +694,9 @@
         "api/voice-router.ts": "509e6a5b715a",
         "scripts/vite-voice.ts": "89c5e96a6493"
       },
-      "checked": "2026-12-23 8d779205",
-      "arabic": "43154573bece",
-      "arabicChecked": "2026-12-23 8d779205"
+      "checked": "2026-12-23 ec12d188",
+      "arabic": "63926adadf09",
+      "arabicChecked": "2026-12-23 ec12d188"
     },
     "web-app": {
       "files": {

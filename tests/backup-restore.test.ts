@@ -92,6 +92,8 @@ describe.skipIf(!process.env.RUN_BACKUP_INTEGRATION)("backups", () => {
       BACKUP_PRIVATE_KEY_FILE: slashes(path.join(root, "backup-private.pem")),
       // The containers of a real installation on this machine are none of the test's business.
       APP_CONTAINERS: "",
+      // Nor is how full this machine's disk is.
+      DISK_FULL_PERCENT: "101",
     };
     sql(`DROP DATABASE IF EXISTS \`${database}\`; CREATE DATABASE \`${database}\``, "mysql");
     sql(

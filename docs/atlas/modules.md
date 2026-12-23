@@ -92,7 +92,7 @@ Hono app and server entry points, request context, tRPC procedure builders and t
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | `api/boot.ts` | `ai-agent`, `ai-memory`, `ai-providers`, `api-routers`, `auth`, `billing`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `jobs`, `notifications`, `platform`, `security`, `storage`, `voice`, `whatsapp` | — | — | `auth_challenges` |
-| `api/context.ts` | `auth`, `contracts`, `database`, `security` | — | `local_users`, `users` | — |
+| `api/context.ts` | `auth`, `contracts`, `database`, `platform`, `security` | — | `local_users`, `users` | — |
 | `api/lib/http-server.ts` | `contracts`, `platform` | — | — | — |
 | `api/middleware.ts` | `contracts`, `database`, `platform`, `security` | — | — | — |
 | `api/router.ts` | `api-routers` | — | — | — |

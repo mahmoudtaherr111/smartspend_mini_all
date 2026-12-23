@@ -83,7 +83,8 @@ services:
       retries: 5
       start_period: 10s
 
-  # Brings the database to this build's schema before the app starts; when it fails, the app that is running stays.
+  # Brings the database to this build's schema before the app starts. scripts/vps/update.sh runs it on its own first,
+  # while the app that is running goes on answering; `up` alone removes that app before this step starts.
   migrate:
     image: smartspend-api:latest
     container_name: smartspend-migrate

@@ -53,6 +53,8 @@ describe.skipIf(!process.env.RUN_DB_INTEGRATION)("limits on a database that does
 
     await other.query("ROLLBACK");
     await new Promise((resolve) => setTimeout(resolve, 500));
+    // Giving up did not cancel: the two that had reached the database still happened, so none is told as "not saved".
+    expect([await value(1), await value(2)]).toEqual([1, 1]);
     await expect(pool.query("UPDATE `limit_probe_rows` SET `value` = 7 WHERE `id` = 2")).resolves.toBeDefined();
     expect(await value(2)).toBe(7);
   });

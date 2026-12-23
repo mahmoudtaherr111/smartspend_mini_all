@@ -10,8 +10,8 @@ backups are taken. Review the actual host, domain, secrets and release before us
 2. Check out a reviewed release, not a development branch. Point the domain's DNS record at the server.
 3. Write `.env` and `backup-remote.env` ([deploy](deploy.md#what-the-owner-sets-up-once)), copy `backup.pub` to the
    path in `BACKUP_PUBLIC_KEY_FILE`, and `chmod 600` the two environment files.
-4. `docker compose -f docker-compose.prod.yml up -d --build`. The migrations run before the app starts. The proxy
-   starts with a certificate of its own making and takes Let's Encrypt's a minute or two later.
+4. `bash scripts/vps/update.sh`. The migrations run before the app starts. The proxy starts with a certificate of its
+   own making and takes Let's Encrypt's a minute or two later.
 5. Check: `docker compose -f docker-compose.prod.yml ps`, `https://<domain>/ready`, the console at `/admin/`, and
    `docker logs smartspend-certbot` for the certificate.
 6. Within half an hour there must be a first backup off the server:
@@ -19,8 +19,9 @@ backups are taken. Review the actual host, domain, secrets and release before us
 
 ## Updating and going back
 
-Update: check out the release and run `up -d --build` again. Migrations only add, so going back is the earlier code on
-the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
+Update: check out the release and run `bash scripts/vps/update.sh` again. It migrates while the running release goes on
+answering, then replaces the containers; `up -d --build` would remove them first. Migrations only add, so going back is
+the earlier code on the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
 that MySQL answers, that the copies off the server are recent and that the schema matches the running build.
 
 ## Restore
@@ -35,7 +36,7 @@ set -a; . ./backup-remote.env; set +a
 docker compose -f docker-compose.prod.yml up -d mysql           # on an empty machine
 bash scripts/vps/restore.sh --from-remote                       # the newest full
 bash scripts/vps/restore.sh --from-remote --until "2026-12-30 14:05:00"   # or to a minute, in UTC
-docker compose -f docker-compose.prod.yml up -d --build
+bash scripts/vps/update.sh
 ```
 
 - While it loads, the app and the jobs are stopped and the phone app is told the server is being worked on.

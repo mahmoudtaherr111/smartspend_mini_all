@@ -99,3 +99,17 @@ send() {
   printf '{"text":"SmartSpend: %s"}' "$1" |
     curl -fsS -m 10 -H 'content-type: application/json; charset=utf-8' --data-binary @- "$ALERT_WEBHOOK_URL" >/dev/null
 }
+
+# ring <name> <message>: sends it, at most once an hour for one name. The hour of quiet starts only once the message
+# was taken.
+ring() {
+  local notes="$BACKUP_DIR/.work/watch" now last
+  mkdir -p "$notes"
+  now="$(date +%s)"
+  log "ALERT $1: $2"
+  last="$(cat "$notes/$1" 2>/dev/null || echo 0)"
+  [ $((now - last)) -lt 3600 ] && return 0
+  if send "$2"; then
+    echo "$now" >"$notes/$1"
+  fi
+}

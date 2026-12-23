@@ -577,4 +577,19 @@ describe("a call's turns", () => {
     app.send({ type: "end" });
     await app.waitFor("ended");
   });
+
+  it("never says a late write failed when the database stopped answering it", async () => {
+    tools = { confirm: { ms: 400, outcome: { response: { ok: false, error: "unknown_outcome" } } } };
+    const { app, live } = await startCall();
+    live.sendToolCall([{ id: "c1", name: "confirm" }]);
+    await live.waitFor((m) => Boolean(m.toolResponse));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    live.sendAudio(Buffer.from([1]));
+    live.sendTurnComplete();
+    await live.waitFor((m) =>
+      (m.clientContent?.turns?.[0]?.parts?.[0]?.text ?? "").includes("مش مؤكد إن العملية"),
+    );
+    app.send({ type: "end" });
+    await app.waitFor("ended");
+  });
 });

@@ -139,7 +139,8 @@ follow-up from the last call, payday or a commitment due this week) as a questio
    Each tool call is logged with its name, how long it took, whether it answered and a refusal's short code
    (`voice.tool`), never its arguments or its answer. A tool that outlasts 12 seconds (22 seconds for `analyze`) is stopped and answers an error,
    except a write (`confirm`, `CallBrain#writes`): its write may still land, so the model hears `still_running` and
-   the outcome follows as a note once known (`tool_slow_write` incident). When a pre-tool line ended while several tools
+   the outcome follows as a note once known (`tool_slow_write` incident). A write the database stopped answering is neither done nor failed (`unknown_outcome`, from `executeDraft`): it may
+   still happen, so the model asks the person to check the records before repeating it. When a pre-tool line ended while several tools
    ran in parallel, only the first result sent carries `INTERRUPT`, so a second tool finishing moments later never cuts
    off the first tool's reply.
    Notes from the app to the model (a tap on a card, the time warning, a write's late outcome) are complete user

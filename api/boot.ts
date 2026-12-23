@@ -4,6 +4,7 @@ import { Hono, type Context as HonoContext } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
+import { TRPCError } from "@trpc/server";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
 import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
@@ -395,6 +396,10 @@ applyOriginSecurity(app, originPolicy);
 // Error handling
 app.onError((err, c) => {
   if (err instanceof HTTPException) return err.getResponse();
+  // Signing a request in outside tRPC (the streamed chat) could not reach the database: the same "try again".
+  if (err instanceof TRPCError && err.code === "SERVICE_UNAVAILABLE") {
+    return c.json({ error: { code: err.code, message: err.message } }, 503);
+  }
   // Through the logger, which writes an error without the values it carries (golden rule 10).
   createLogger("http").error({ err, event: "http.unhandled_error", method: c.req.method, path: c.req.path }, "Unhandled route error");
   const isProd = env.NODE_ENV === "production";

@@ -71,9 +71,11 @@ Local services for development: `docker compose up -d mysql redis`. The whole st
 | ops | MySQL 8.4 (for its client and openssl) | none | Takes the backups and watches the server ("Backups and alerts") |
 | backup-offsite | rclone | none | Copies the backups to `BACKUP_REMOTE`, checks them and prunes old ones |
 
-Start or update: `docker compose -f docker-compose.prod.yml up -d --build`. A failed migration stops the update and
-leaves the running app as it was. A `docker compose` command on this file stops with the missing name when a required
-setting is absent. The first install and the recovery drill: [VPS Move Plan](vps-move-plan.md).
+Start or update: `bash scripts/vps/update.sh`. It builds the image, runs `migrate` on its own while the running app
+goes on answering, and replaces the containers only after it succeeded; a failed migration leaves the running release
+in place. Do not update with `up -d --build`: Compose removes the old containers before the migration step runs. A
+`docker compose` command on this file stops with the missing name when a required setting is absent. The first install
+and the recovery drill: [VPS Move Plan](vps-move-plan.md).
 
 ### What the owner sets up once
 In `.env` (see `.env.example`), besides the server's own variables:
@@ -95,7 +97,7 @@ database.
 The schema is `db/schema.ts`. `npm run db:generate` writes SQL migrations to `db/migrations` (configured in
 `drizzle.config.ts`); review them, then `npm run db:migrate` (`scripts/db-migrate.ts`) applies them to `DATABASE_URL`
 and records them as drizzle-kit does. In production the `migrate` service runs the same program from the image
-(`node dist/migrate.js`) on every `up`; to run it alone: `docker compose -f docker-compose.prod.yml run --rm migrate`.
+(`node dist/migrate.js`), from `scripts/vps/update.sh` and on every `up`; to run it alone: `docker compose -f docker-compose.prod.yml run --rm migrate`.
 `npm run db:push` is only for a throwaway local database.
 
 The program is written for a database in use. A change waits five seconds for the reads that are running, steps aside
@@ -116,10 +118,12 @@ the doctor lists the differences to bring in line first. `0027_reconcile_schema.
 The `ops` service seals every copy with the public key and `backup-offsite` takes it off the server:
 
 - a full logical dump every day at `BACKUP_FULL_HOUR_UTC`, in `BACKUP_DIR/full/<time>/`, moved into place only after
-  the dump's closing line was found, with a manifest holding its checksum, its place in the binary log and each
-  table's row count;
+  the dump's closing line was found, with a manifest holding its checksum, when the dump ended, its place in the binary
+  log and each table's row count. It is not started when the disk has no room for it, and one that fails is tried again
+  an hour later, with an alert;
 - the binary logs, closed and copied every five minutes, so the data can be brought back to a chosen minute;
-- locally the newest three fulls (`BACKUP_LOCAL_KEEP`), off the server `BACKUP_KEEP_DAYS` days (30).
+- locally the newest three fulls (`BACKUP_LOCAL_KEEP`), off the server `BACKUP_KEEP_DAYS` days (30). Each file is
+  compared with what arrived once, when it is copied.
 
 `scripts/vps/watch.sh` runs every minute and sends to `ALERT_WEBHOOK_URL`, at most once an hour each: no copy off the
 server, the newest full older than 26 hours or the newest changes older than 30 minutes, a disk past 70%, the app or
@@ -130,7 +134,9 @@ the worker not ready, no scheduled job for 15 minutes, a certificate with under 
 Restore with `scripts/vps/restore.sh` (run it with `sudo`; [VPS Move Plan](vps-move-plan.md#restore)). It accepts only
 a full with a manifest whose checksum matches and whose dump ends properly, loads it into an empty database while the
 app and the jobs are stopped, compares the row counts, replays the binary logs up to `--until` when asked, and switches
-the two databases in one `RENAME TABLE`. `--drill` does everything but the switch, and drops the copy.
+the two databases in one `RENAME TABLE`. A restore that stops part way leaves the app stopped and prints how to start
+it. A table with far fewer rows than were counted is refused; `--accept-fewer-rows` takes the copy after you checked
+why. `--drill` does everything but the switch, and drops the copy.
 
 ## Releases
 `.github/workflows/android-release.yml` and `.github/workflows/ios-release.yml` build against `https://<SMARTSPEND_DOMAIN>`, read from

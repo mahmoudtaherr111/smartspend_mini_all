@@ -192,6 +192,10 @@ confirmation):
    (the voice call, which has no card to show that draft on);
 5. on failure marks it `failed`. `cancelAction` marks it `cancelled`.
 
+A draft the assistant or the call runs whose save the database stopped answering is told as "check before trying
+again", never as "not saved" (`executeDraft`): the database may still write it. On WhatsApp a turn that fails is
+answered with the server's own refusal when it has one, and otherwise with one plain sentence.
+
 `action.undo` looks at the most recent executed actions (newest first, the id breaking a tie in the same second) and
 reverses the newest one that can be undone: creating, changing or stopping a goal, recording an expense, recategorizing
 an expense, creating a budget, creating or changing a wallet, or a profile change. The undone action is marked `undone`

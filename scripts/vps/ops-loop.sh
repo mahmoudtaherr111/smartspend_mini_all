@@ -14,8 +14,17 @@ for leftover in "${BACKUP_DIR:?}"/.work/2* "${BACKUP_DIR:?}"/.work/*.gz.enc*; do
   [ -e "$leftover" ] && rm -rf -- "${leftover:?}"
 done
 
+# A full that failed is tried again after a pause, not a minute later: what stopped it (no room, no key) is still there,
+# and each try reads the whole database.
+failed="$BACKUP_DIR/.work/full-failed"
+retry="${BACKUP_RETRY_SECONDS:-3600}"
+
 full_due() {
   [ -f "$BACKUP_DIR/.work/full-now" ] && return 0
+  if [ -f "$failed" ]; then
+    [ $(($(date +%s) - $(cat "$failed"))) -ge "$retry" ]
+    return
+  fi
   local newest
   newest="$(for m in "$BACKUP_DIR"/full/*/manifest; do [ -f "$m" ] && basename "$(dirname "$m")"; done | tail -n 1)"
   [ -z "$newest" ] && return 0
@@ -27,7 +36,14 @@ shipped=0
 while :; do
   if { [ -z "$full_pid" ] || ! kill -0 "$full_pid" 2>/dev/null; } && full_due; then
     rm -f -- "${BACKUP_DIR:?}/.work/full-now"
-    (bash "$here/backup.sh" full || send "النسخة الاحتياطية الكاملة فشلت.") &
+    (
+      if bash "$here/backup.sh" full; then
+        rm -f -- "${failed:?}"
+      else
+        date +%s >"$failed"
+        ring backup-run "النسخة الاحتياطية الكاملة فشلت."
+      fi
+    ) &
     full_pid=$!
   fi
   if [ $(($(date +%s) - shipped)) -ge 290 ]; then

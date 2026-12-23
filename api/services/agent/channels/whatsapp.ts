@@ -14,6 +14,7 @@
  * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
  * the language of the person's app. Every message we send is recorded with what Meta billed for it.
  */
+import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
@@ -557,7 +558,8 @@ async function handleBatch(rows: Row[]): Promise<"done" | "ignored"> {
       });
     }
   } catch (error) {
-    notes.push(error instanceof Error && "code" in error ? error.message : "حصلت مشكلة وأنا بجهز الرد. ابعتلي تاني كمان شوية.");
+    // Only a refusal the server worded: a database or provider error carries a `code` and an English message.
+    notes.push(error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR" ? error.message : "حصلت مشكلة وأنا بجهز الرد. ابعتلي تاني كمان شوية.");
   } finally {
     if (typing) clearInterval(typing);
   }

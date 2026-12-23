@@ -12,14 +12,20 @@ listed() {
 }
 
 # Never the unfinished work, this server's own notes, or the reserve. The data goes first and what marks it whole
-# last, so the remote never shows a copy that is not all there.
+# last, so the remote never shows a copy that is not all there. Each file is compared with what arrived once: comparing
+# reads it from start to end, and reading every copy each minute would keep the database's disk busy all day.
 copy_off() {
+  seen="$BACKUP_DIR/status/offsite.checked"
+  touch "$seen"
+  # Listed before copying: what appears meanwhile is the next pass's.
+  (cd "$BACKUP_DIR" && find full binlog -type f 2>/dev/null) | sort >"$seen.now"
+  grep -vxF -f "$seen" "$seen.now" >"$seen.new"
   rclone copy "$BACKUP_DIR" "$BACKUP_REMOTE" --immutable "--filter=- /.work/**" "--filter=- /status/**" \
     "--filter=- /disk.reserve" "--filter=- manifest" "--filter=- *.sha256" &&
     rclone copy "$BACKUP_DIR" "$BACKUP_REMOTE" --immutable "--filter=- /.work/**" "--filter=+ manifest" \
       "--filter=+ *.sha256" "--filter=- **" &&
-    rclone check "$BACKUP_DIR" "$BACKUP_REMOTE" --one-way "--filter=- /.work/**" "--filter=- /status/**" \
-      "--filter=- /disk.reserve"
+    { [ ! -s "$seen.new" ] || rclone check "$BACKUP_DIR" "$BACKUP_REMOTE" --one-way --files-from "$seen.new"; } &&
+    mv "$seen.now" "$seen"
 }
 
 once() {

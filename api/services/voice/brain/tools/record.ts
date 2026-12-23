@@ -9,6 +9,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { aiActionMemory } from "../../../../../db/schema";
 import { db } from "../../../../queries/connection";
+import { isDatabaseBusy } from "../../../../queries/limits";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import {
   actionSummary,
@@ -516,7 +517,13 @@ async function recordDraft(
       }
       return {
         ...parseCost,
-        response: { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
+        response: result.unknown
+          ? {
+              ok: false,
+              error: "unknown_outcome",
+              say: "قول إنك مش متأكد إنه اتحفظ، وإنه يبص على سجله قبل ما يعيده. متقولش إنه ماتسجلش.",
+            }
+          : { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
         card: ctx.drafts.card(settled),
       };
     }
@@ -980,7 +987,7 @@ export async function recordsChanged(ctx: ToolContext): Promise<void> {
 export async function executeDraft(
   draft: Draft,
   ctx: ToolContext,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; unknown?: boolean }> {
   try {
     if (ctx.beforeWrite && !(await ctx.beforeWrite(draft.id))) {
       // A previous owner may already have committed it. Never turn an unknown outcome into permission to retry.
@@ -991,9 +998,12 @@ export async function executeDraft(
     }
     ctx.signal.throwIfAborted();
     return await execute(draft, ctx);
-  } catch {
-    ctx.drafts.settle(draft.id, "failed", { message: "ماتمش" });
-    return { ok: false, message: "ماتمش" };
+  } catch (error) {
+    // The database stopped answering part way: it may still write, so this is neither "done" nor "failed".
+    const unknown = isDatabaseBusy(error);
+    const message = unknown ? "مش متأكد إنه اتحفظ. بص على سجلك قبل ما تعيده." : "ماتمش";
+    ctx.drafts.settle(draft.id, "failed", { message });
+    return { ok: false, message, ...(unknown ? { unknown } : {}) };
   }
 }
 
@@ -1057,11 +1067,17 @@ async function confirm(
           records_changed: RECORDS_CHANGED_SAY,
           say: "قول إن ده اتعمل بجملة قصيرة.",
         }
-      : {
-          ok: false,
-          error: "write_failed",
-          say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
-        },
+      : result.unknown
+        ? {
+            ok: false,
+            error: "unknown_outcome",
+            say: "قول إنك مش متأكد إنه اتحفظ، وإنه يبص على سجله قبل ما يعيده. متقولش إنه ماتسجلش.",
+          }
+        : {
+            ok: false,
+            error: "write_failed",
+            say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
+          },
     card: ctx.drafts.card(draft),
   };
 }

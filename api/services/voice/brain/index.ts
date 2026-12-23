@@ -267,7 +267,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
         if (!runContext.signal.aborted)
           failures.toolAnswered(
             outcome.response.ok !== false ||
-              !/^tool_|unavailable|failed/.test(
+              !/^tool_|unavailable|failed|unknown_outcome/.test(
                 String(outcome.response.error ?? ""),
               ),
           );

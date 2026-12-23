@@ -17,16 +17,10 @@ PROBLEMS=0
 : "${DISK_PATH=${BINLOG_DIR:-$BACKUP_DIR}}"
 RESERVE="$BACKUP_DIR/disk.reserve"
 
-# alert <name> <message>. The hour of quiet starts only once the message was taken.
+# alert <name> <message>: a problem found by this look.
 alert() {
   PROBLEMS=$((PROBLEMS + 1))
-  log "ALERT $1: $2"
-  local last
-  last="$(cat "$NOTES/$1" 2>/dev/null || echo 0)"
-  [ $((NOW - last)) -lt 3600 ] && return 0
-  if send "$2"; then
-    echo "$NOW" >"$NOTES/$1"
-  fi
+  ring "$@"
 }
 
 backups() {
