@@ -233,10 +233,11 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
         .catchError((Object error) {
           if (_closed || !mounted) return;
           _close(null);
-          final isProErr =
+          final isReceiptsPlanGate =
               error is ApiException &&
-              (error.code == 'FORBIDDEN' || error.message.contains('pro'));
-          if (isProErr) {
+              (error.limitKind == 'feature_receipts' ||
+                  error.limitKind == 'plan_pro');
+          if (isReceiptsPlanGate) {
             unawaited(
               showUpgradePromptSheet(
                 context: context,

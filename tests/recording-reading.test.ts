@@ -233,6 +233,23 @@ describe("atomic recording admission in MySQL", () => {
     const b3 = await reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 11 * 60_000));
     expect(b3.lease?.attempt).toBe(3);
   });
+
+  itWithDatabase("names the limit kind on FORBIDDEN admission errors so clients do not confuse daily or token caps with voice seconds", async () => {
+    const now = new Date("2026-12-10T18:00:00.000Z");
+    const dailyCfg = { ...limits, free_daily_limit: "1", recording_monthly_request_limit_free: "10", recording_monthly_token_limit_free: "1000" };
+    const first = await reserveRecording(owner, recordingKey("typed", "d1"), dailyCfg, tokens(10), now);
+    await settleRecording(first.lease!, 10);
+    await expect(reserveRecording(owner, recordingKey("typed", "d2"), dailyCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "daily_recordings" } });
+
+    const monthlyCfg = { ...limits, free_daily_limit: "10", recording_monthly_request_limit_free: "1", recording_monthly_token_limit_free: "1000" };
+    await expect(reserveRecording(owner, recordingKey("typed", "m2"), monthlyCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "monthly_recordings" } });
+
+    const tokenCfg = { ...limits, free_daily_limit: "10", recording_monthly_request_limit_free: "10", recording_monthly_token_limit_free: "15" };
+    await expect(reserveRecording(owner, recordingKey("typed", "t2"), tokenCfg, tokens(10), now))
+      .rejects.toMatchObject({ code: "FORBIDDEN", cause: { limitKind: "recording_tokens" } });
+  });
 });
 
 describe("chat recording writes", () => {

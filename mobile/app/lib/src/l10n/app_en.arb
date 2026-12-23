@@ -2352,5 +2352,19 @@
     }
   },
   "assistantChatChange": "Change",
-  "assistantDefaultName": "Loji"
+  "assistantDefaultName": "Loji",
+  "recordingDailyLimitReached": "You've reached today's smart recording limit ({limit}). It resets tomorrow.",
+  "@recordingDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingMonthlyLimitReached": "You've reached this month's smart recording limit ({limit}). It resets on the first of next month.",
+  "@recordingMonthlyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingTokensLimitReached": "You've reached this month's smart recording usage limit. It resets on the first of next month.",
+  "voiceSecondsMonthExhausted": "You've used this month's voice minutes. You can still type normally."
 }

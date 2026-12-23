@@ -102,9 +102,13 @@ async function requestsWithoutReservation(tx: Tx, owner: Owner, now: Date) {
 
 export function assertRecordingTokens(limit: number, remaining: number, required: number) {
   if (limit > 0 && remaining >= required) return;
-  throw new TRPCError({ code: "FORBIDDEN", message: limit === 0
-    ? "التسجيل الذكي مش متاح في باقتك دلوقتي."
-    : "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي." });
+  throw new TRPCError({
+    code: "FORBIDDEN",
+    message: limit === 0
+      ? "التسجيل الذكي مش متاح في باقتك دلوقتي."
+      : "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
+    cause: { limitKind: limit === 0 ? "feature_parse" : "recording_tokens" },
+  });
 }
 
 async function replayResponse(tx: Tx | ReturnType<typeof getDb>, row: RequestRow, payload: RecordingPayload): Promise<ParseResponse> {
@@ -157,10 +161,18 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
     if (!existing) {
       const dailyUsage = usage.daily + await requestsWithoutReservation(tx, owner, now);
       if (limits.daily > 0 && dailyUsage >= limits.daily) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.` });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.`,
+          cause: { limitKind: "daily_recordings" },
+        });
       }
       if (limits.monthly > 0 && usage.requests >= limits.monthly) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية الشهر ده (${limits.monthly}). الحد بيتجدد أول الشهر الجاي.` });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `وصلت لحد التسجيلات الذكية الشهر ده (${limits.monthly}). الحد بيتجدد أول الشهر الجاي.`,
+          cause: { limitKind: "monthly_recordings" },
+        });
       }
     }
     const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens;

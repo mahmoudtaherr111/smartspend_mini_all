@@ -7536,4 +7536,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'Loji';
+
+  @override
+  String recordingDailyLimitReached(int limit) {
+    return 'You\'ve reached today\'s smart recording limit ($limit). It resets tomorrow.';
+  }
+
+  @override
+  String recordingMonthlyLimitReached(int limit) {
+    return 'You\'ve reached this month\'s smart recording limit ($limit). It resets on the first of next month.';
+  }
+
+  @override
+  String get recordingTokensLimitReached =>
+      'You\'ve reached this month\'s smart recording usage limit. It resets on the first of next month.';
+
+  @override
+  String get voiceSecondsMonthExhausted =>
+      'You\'ve used this month\'s voice minutes. You can still type normally.';
 }

@@ -7488,4 +7488,22 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'لوجي';
+
+  @override
+  String recordingDailyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية بتاعة النهارده ($limit). الحد بيتجدد بكرة.';
+  }
+
+  @override
+  String recordingMonthlyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية الشهر ده ($limit). الحد بيتجدد أول الشهر الجاي.';
+  }
+
+  @override
+  String get recordingTokensLimitReached =>
+      'وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.';
+
+  @override
+  String get voiceSecondsMonthExhausted =>
+      'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.';
 }

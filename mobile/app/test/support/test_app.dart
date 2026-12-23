@@ -41,12 +41,14 @@ final class TrpcFailure implements Exception {
     this.status,
     this.message, {
     this.retryAfterSeconds,
+    this.limitKind,
   });
 
   final String code;
   final int status;
   final String message;
   final int? retryAfterSeconds;
+  final String? limitKind;
 }
 
 /// The API as the app sees it: answers each procedure by its path the way `api/` does, and records what was
@@ -64,6 +66,7 @@ final class FakeApi {
       (_) => {'financialInfo': <String, Object?>{}},
     );
     answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
+    answer('expense.byClientRequestIds', (_) => <Object?>[]);
     answer(
       'ai.getUserLimits',
       (_) => {
@@ -140,6 +143,7 @@ final class FakeApi {
             'httpStatus': failure.status,
             'path': path,
             'retryAfterSeconds': ?failure.retryAfterSeconds,
+            'limitKind': ?failure.limitKind,
           },
         },
       }, failure.status);

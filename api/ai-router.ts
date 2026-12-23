@@ -637,6 +637,12 @@ export const aiRouter = router({
       });
 
       if (!voiceVerdict.allowed) {
+        const limitKind =
+          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
+            ? "voice_seconds"
+            : voiceVerdict.reason === "per_request_limit"
+              ? "voice_duration"
+              : undefined;
         throw new TRPCError({
           code:
             voiceVerdict.reason === "payload_too_large" ||
@@ -644,6 +650,7 @@ export const aiRouter = router({
               ? "BAD_REQUEST"
               : "FORBIDDEN",
           message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
+          ...(limitKind ? { cause: { limitKind } } : {}),
         });
       }
 
@@ -787,6 +794,12 @@ export const aiRouter = router({
       });
 
       if (!voiceVerdict.allowed) {
+        const limitKind =
+          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
+            ? "voice_seconds"
+            : voiceVerdict.reason === "per_request_limit"
+              ? "voice_duration"
+              : undefined;
         throw new TRPCError({
           code:
             voiceVerdict.reason === "payload_too_large" ||
@@ -794,6 +807,7 @@ export const aiRouter = router({
               ? "BAD_REQUEST"
               : "FORBIDDEN",
           message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
+          ...(limitKind ? { cause: { limitKind } } : {}),
         });
       }
 

@@ -3975,5 +3975,19 @@
     }
   },
   "assistantChatChange": "غيّر",
-  "assistantDefaultName": "لوجي"
+  "assistantDefaultName": "لوجي",
+  "recordingDailyLimitReached": "وصلت لحد التسجيلات الذكية بتاعة النهارده ({limit}). الحد بيتجدد بكرة.",
+  "@recordingDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingMonthlyLimitReached": "وصلت لحد التسجيلات الذكية الشهر ده ({limit}). الحد بيتجدد أول الشهر الجاي.",
+  "@recordingMonthlyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingTokensLimitReached": "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
+  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي."
 }

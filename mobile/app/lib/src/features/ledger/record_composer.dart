@@ -11,6 +11,7 @@ import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
 import '../notifications/push_permission_offer.dart';
+import '../plans/plan_providers.dart';
 import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
@@ -134,16 +135,37 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       return;
     }
 
-    // The plan's voice seconds, known before anything is recorded: a month used up says so before the person speaks.
-    final voice = ref.read(userLimitsProvider).value?.voice;
+    // Check both recording counts and voice seconds before opening the microphone.
+    final limits = ref.read(userLimitsProvider).value;
     unawaited(
       ref.read(userLimitsProvider.future).then((_) {}, onError: (_) {}),
     );
+    final recording = limits?.recording;
+    if (recording != null) {
+      if (recording.dailyExhausted) {
+        _tell(_l10n.recordingDailyLimitReached(recording.dailyLimit));
+        return;
+      }
+      if (recording.monthlyExhausted) {
+        _tell(_l10n.recordingMonthlyLimitReached(recording.monthlyLimit));
+        return;
+      }
+      if (recording.tokensExhausted) {
+        _tell(_l10n.recordingTokensLimitReached);
+        return;
+      }
+    }
+    final voice = limits?.voice;
     if (voice != null && voice.isExhausted) {
-      await showUpgradePromptSheet(
-        context: context,
-        reason: UpgradeLimitReason.voiceSeconds,
-      );
+      final isPro = ref.read(isProUserProvider);
+      if (!isPro) {
+        await showUpgradePromptSheet(
+          context: context,
+          reason: UpgradeLimitReason.voiceSeconds,
+        );
+      } else {
+        _tell(_l10n.voiceSecondsMonthExhausted);
+      }
       return;
     }
     _maxSeconds = voice == null || voice.maxPerRequest <= 0
@@ -284,12 +306,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         }
         parse = received;
       } on ApiException catch (e) {
-        final msg = e.message.toLowerCase();
-        if (e.code == 'FORBIDDEN' ||
-            msg.contains('voice') ||
-            msg.contains(l10n.monBalance) ||
-            msg.contains(l10n.monSeconds) ||
-            msg.contains(l10n.monPlan)) {
+        final isPro = ref.read(isProUserProvider);
+        final isVoiceSecondsLimit =
+            e.limitKind == 'voice_seconds' ||
+            (e.limitKind == null &&
+                e.code == 'FORBIDDEN' &&
+                (e.message.contains(l10n.monSeconds) ||
+                    e.message.toLowerCase().contains('voice')));
+        if (isVoiceSecondsLimit && !isPro) {
           upgradeReason = UpgradeLimitReason.voiceSeconds;
         } else {
           errorMessage = e.message;

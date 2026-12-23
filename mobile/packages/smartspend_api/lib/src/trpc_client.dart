@@ -249,6 +249,7 @@ final class TrpcClient {
         retryAfter: retryAfterSeconds is num
             ? Duration(milliseconds: (retryAfterSeconds * 1000).round())
             : null,
+        limitKind: details['limitKind'] as String?,
       );
     }
     return ApiException(

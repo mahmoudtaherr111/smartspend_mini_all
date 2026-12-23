@@ -16,12 +16,17 @@ const t = initTRPC.context<Context>().create({
       error.cause && typeof (error.cause as any).retryAfterSeconds === "number"
         ? (error.cause as any).retryAfterSeconds
         : undefined;
+    const limitKind =
+      error.cause && typeof (error.cause as any).limitKind === "string"
+        ? (error.cause as any).limitKind
+        : undefined;
 
     return {
       ...shape,
       data: {
         ...shape.data,
         retryAfterSeconds,
+        limitKind,
         stack: isProduction ? undefined : shape.data.stack,
       },
       // Written in Arabic where it happens, read in the app's language (decision 0088).
@@ -147,6 +152,7 @@ export const proProcedure = authedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "هذه الميزة متاحة فقط لمشتركي باقة برو أو ألترا",
+      cause: { limitKind: "plan_pro" },
     });
   }
 
@@ -171,6 +177,7 @@ export const ultraProcedure = authedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "هذه الميزة متاحة فقط لمشتركي باقة ألترا",
+      cause: { limitKind: "plan_ultra" },
     });
   }
 
@@ -190,6 +197,7 @@ function planFeatureProcedure(feature: PlanFeature) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "الميزة دي مش متاحة في باقتك الحالية. تقدر تشوف الباقات من صفحة الاشتراك.",
+          cause: { limitKind: `feature_${feature}` },
         });
       }
     }

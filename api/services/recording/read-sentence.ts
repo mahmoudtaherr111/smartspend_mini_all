@@ -167,7 +167,11 @@ export function budgetReading(text: string, context: ReadingContext, settings: R
 /** Voice checks this switch before it pays for transcription. Count limits are checked while reserving. */
 export function assertSentenceAllowed(user: SentenceUser, settings: Record<string, string>): void {
   if (settings[`${planOf(user)}_ai_parse`] === "false") {
-    throw new TRPCError({ code: "FORBIDDEN", message: PARSE_OFF_MESSAGE });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: PARSE_OFF_MESSAGE,
+      cause: { limitKind: "feature_parse" },
+    });
   }
 }
 
@@ -362,7 +366,11 @@ async function readWithReservation(
   if (!input.gateChecked) assertSentenceAllowed(user, settings);
   const limits = recordingLimits(settings, user);
   if (input.captureContinuation && await countDailyAiRequests(user, "parse") >= limits.daily) {
-    throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.` });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.`,
+      cause: { limitKind: "daily_recordings" },
+    });
   }
   const budget = await assertAiBudget(user as AiUsageUser, "parse", estimateTokensFromText(text), settings, {
     recordingQuality: true, ...(input.captureContinuation ? {} : { recordingBudget: { limit: limits.tokens, used: 0 } }),

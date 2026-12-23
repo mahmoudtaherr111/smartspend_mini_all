@@ -579,4 +579,49 @@ void main() {
       expect(savedByKey.keys, [key]);
     },
   );
+
+  testWidgets(
+    'Pro user hitting token limit on receipt scan sees server message, not Pro receipts offer',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => throw const TrpcFailure(
+          'FORBIDDEN',
+          403,
+          'استهلكت حد الذكاء الاصطناعي المتاح (500,000 توكن). الترقية إلى Ultra تفتح حدًا أعلى.',
+          limitKind: 'ai_tokens',
+        ),
+      );
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(find.textContaining('استهلكت حد الذكاء الاصطناعي'), findsOneWidget);
+    },
+  );
 }

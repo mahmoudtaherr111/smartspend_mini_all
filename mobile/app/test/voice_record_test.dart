@@ -556,6 +556,7 @@ void main() {
         'FORBIDDEN',
         403,
         'استهلكت كل ثواني الصوت لهذا الشهر',
+        limitKind: 'voice_seconds',
       );
     });
 
@@ -570,6 +571,70 @@ void main() {
     expect(find.text('تسجيل صوتي بلا حدود مع برو'), findsOneWidget);
     expect(find.textContaining('استهلكت كل ثواني الصوت'), findsOneWidget);
   });
+
+  testWidgets(
+    'daily recording limit FORBIDDEN shows the server message with no voice-seconds Pro offer',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.parseVoiceExpense',
+          (_) => throw const TrpcFailure(
+            'FORBIDDEN',
+            403,
+            'وصلت لحد التسجيلات الذكية بتاعة النهارده (10). الحد بيتجدد بكرة.',
+            limitKind: 'daily_recordings',
+          ),
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+
+      await _recordVoice(tester);
+
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(find.textContaining('الحد بيتجدد بكرة'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'exhausted daily recordings in userLimits stops the mic before recording starts',
+    (tester) async {
+      final fakeApi = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'ai.getUserLimits',
+          (_) => {
+            'voice': {
+              'limit': 300,
+              'used': 20,
+              'remaining': 280,
+              'maxPerRequest': 60,
+            },
+            'recording': {
+              'daily': 10,
+              'requests': 10,
+              'chargedTokens': 5000,
+              'reservedTokens': 0,
+              'limits': {'daily': 10, 'monthly': 300, 'tokens': 50000},
+            },
+            'offline': {'limit': 3},
+          },
+        );
+      answerSampleMonth(fakeApi);
+      final app = TestApp(token: 'stored-token', api: fakeApi);
+      await app.pump(tester);
+      await app.container.read(userLimitsProvider.future);
+
+      await tester.tap(find.byKey(const Key('voice-mic-button')));
+      await tester.pumpAndSettle();
+
+      expect(app.recorder.isRecording, isFalse);
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(find.textContaining('الحد بيتجدد بكرة'), findsOneWidget);
+      expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
+    },
+  );
 
   testWidgets(
     'unclear voice restatement shows immediate recovery sheet and leaves nothing in outbox',
