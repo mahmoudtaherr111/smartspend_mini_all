@@ -7,6 +7,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../business/business_providers.dart';
 import 'export_api.dart';
 import 'export_models.dart';
 
@@ -54,10 +55,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     try {
       final api = ref.read(exportApiProvider);
+      final businessId = ref.read(activeBusinessIdProvider);
       final file = await api.exportExpenses(
         format: _format,
         startDate: startDate,
         endDate: endDate,
+        businessId: businessId,
+        personalOnly: businessId == null,
       );
       if (!mounted) return;
       setState(() {

@@ -260,6 +260,8 @@ class LedgerApi {
     int? before,
     String? category,
     Map<String, String>? spendingCategory,
+    int? businessId,
+    bool personalOnly = false,
     int? contactId,
     bool unlinkedContact = false,
     String? type,
@@ -275,6 +277,10 @@ class LedgerApi {
         'cursor': ?before,
         'category': ?category,
         'spendingCategory': ?spendingCategory,
+        if (businessId != null)
+          'businessId': businessId
+        else if (personalOnly)
+          'businessId': null,
         if (unlinkedContact) 'contactId': null else 'contactId': ?contactId,
         'type': ?type,
         'startDate': ?startDate,
@@ -353,12 +359,20 @@ class LedgerApi {
     ];
   }
 
-  /// The totals of [month] ("2026-10"), counted from [salaryDay] when the person's month starts on payday:
-  /// `expense.getMonthSummary`.
-  Future<MonthSummary> monthSummary(String month, {int? salaryDay}) async {
+  /// The totals of [month] ("2026-10"), counted from [salaryDay] when the person's month starts on payday, and scoped
+  /// to [businessId] when Work Mode is on: `expense.getMonthSummary`.
+  Future<MonthSummary> monthSummary(
+    String month, {
+    int? salaryDay,
+    int? businessId,
+  }) async {
     final data = await _client.query(
       Procedures.expense.getMonthSummary,
-      input: {'month': month, 'salaryDay': ?salaryDay},
+      input: {
+        'month': month,
+        'salaryDay': ?salaryDay,
+        'businessId': ?businessId,
+      },
     );
     return MonthSummary.fromJson(_object(data));
   }

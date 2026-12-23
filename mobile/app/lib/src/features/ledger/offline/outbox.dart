@@ -274,8 +274,11 @@ class Outbox extends AsyncNotifier<OutboxView> {
     String? personRelationship,
     DateTime? date,
     int? walletId,
+    int? businessId,
   }) async {
     final api = ref.read(ledgerApiProvider);
+    final effectiveBusinessId =
+        businessId ?? ref.read(activeBusinessIdProvider);
     final rawText = (description ?? '').trim().isNotEmpty
         ? description!.trim()
         : '$category ${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
@@ -311,6 +314,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
             personRelationship: personRelationship,
             date: dateIso,
             walletId: walletId,
+            businessId: effectiveBusinessId,
             source: 'manual',
           ),
         ],

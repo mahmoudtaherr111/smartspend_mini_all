@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/business/business_models.dart';
 import 'package:smartspend_app/src/features/business/business_providers.dart';
 import 'package:smartspend_app/src/features/business/business_screen.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
+import 'package:smartspend_app/src/features/stats/stats_providers.dart';
 import 'package:smartspend_app/src/routing/app_router.dart';
 
 import 'support/test_app.dart';
@@ -204,5 +206,85 @@ void main() {
       expect(find.text('كتب وأدوات'), findsOneWidget);
       expect(find.byType(Switch), findsOneWidget);
     });
+
+    testWidgets(
+      'work mode passes active businessId to home summary, list, monthly and yearly stats',
+      (tester) async {
+        final api = FakeApi();
+        api.answer('localAuth.me', (_) => phoneUser());
+        api.answer(
+          'business.get',
+          (_) => {
+            'business': {
+              'id': 42,
+              'name': 'محل النور',
+              'type': 'retail',
+              'typeLabel': 'محل تجاري',
+              'isActive': true,
+            },
+            'categories': <Map<String, Object?>>[],
+            'contactCount': 0,
+          },
+        );
+        api.answer('expense.getMonthSummary', (input) {
+          final map = input as Map<String, Object?>?;
+          final biz = map?['businessId'];
+          return biz == 42
+              ? {'totalIncome': 9000, 'totalExpense': 5000, 'count': 2}
+              : {'totalIncome': 0, 'totalExpense': 1000, 'count': 1};
+        });
+        api.answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
+        api.answer('expense.getMonthlyStats', (input) {
+          final map = input as Map<String, Object?>?;
+          final biz = map?['businessId'];
+          return biz == 42
+              ? {'totalIncome': 9000, 'totalExpense': 5000, 'totalTxnCount': 2}
+              : {'totalIncome': 0, 'totalExpense': 1000, 'totalTxnCount': 1};
+        });
+        api.answer('expense.getYearlyStats', (_) => {'count': 0});
+
+        final app = TestApp(token: 'token', api: api);
+        await app.pump(tester);
+
+        await app.container.read(businessDashboardProvider.future);
+
+        // Personal mode: no businessId on summary/stats, explicit null on list
+        final personalSummary = await app.container.read(
+          monthSummaryProvider.future,
+        );
+        expect(personalSummary.income, 0);
+        expect(personalSummary.expense, 1000);
+        await app.container.read(recentEntriesProvider.future);
+        expect(api.lastInput('expense.list'), {
+          'limit': 10,
+          'groupLinkedFees': true,
+          'businessId': null,
+        });
+
+        // Switch to Work Mode: summary, list, monthly stats, and yearly stats all scope to business 42
+        app.container.read(isBusinessModeActiveProvider.notifier).set(true);
+        await tester.pumpAndSettle();
+
+        final bizSummary = await app.container.read(
+          monthSummaryProvider.future,
+        );
+        expect(bizSummary.income, 9000);
+        expect(bizSummary.expense, 5000);
+        expect(api.lastInput('expense.getMonthSummary')?['businessId'], 42);
+
+        await app.container.read(recentEntriesProvider.future);
+        expect(api.lastInput('expense.list')?['businessId'], 42);
+
+        final bizStats = await app.container.read(
+          monthStatsByMonthProvider('2026-10').future,
+        );
+        expect(bizStats.income, 9000);
+        expect(bizStats.expense, 5000);
+        expect(api.lastInput('expense.getMonthlyStats')?['businessId'], 42);
+
+        await app.container.read(yearlyStatsProvider('2026').future);
+        expect(api.lastInput('expense.getYearlyStats')?['businessId'], 42);
+      },
+    );
   });
 }

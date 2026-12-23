@@ -4,6 +4,7 @@ import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
+import '../calendar/calendar_providers.dart';
 import '../goals/goals_providers.dart';
 import '../ledger/ledger_providers.dart';
 import '../stats/stats_providers.dart';
@@ -56,6 +57,7 @@ class BusinessModeActiveNotifier extends Notifier<bool> {
       ..invalidate(monthStatsProvider)
       ..invalidate(monthStatsByMonthProvider)
       ..invalidate(yearlyStatsProvider)
+      ..invalidate(calendarMonthStatsProvider)
       ..invalidate(categoryTransactionsProvider)
       ..invalidate(budgetsProvider)
       ..invalidate(goalsProvider);
@@ -66,3 +68,10 @@ final isBusinessModeActiveProvider =
     NotifierProvider<BusinessModeActiveNotifier, bool>(
       BusinessModeActiveNotifier.new,
     );
+
+/// The active business id when Work Mode is on and the account has an active business; null in personal mode.
+final activeBusinessIdProvider = Provider<int?>((ref) {
+  if (!ref.watch(isBusinessModeActiveProvider)) return null;
+  final business = ref.watch(businessDashboardProvider).value?.business;
+  return business != null && business.isActive ? business.id : null;
+});

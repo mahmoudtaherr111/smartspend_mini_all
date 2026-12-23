@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
+import '../business/business_providers.dart';
 import '../calendar/calendar_providers.dart';
 import '../commitments/commitment_api.dart';
 import '../contacts/contacts_providers.dart';
@@ -110,23 +111,28 @@ final currentMonthProvider = FutureProvider<String>((ref) async {
 final monthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
   final month = await ref.watch(currentMonthProvider.future);
   final salaryDay = await ref.watch(salaryDayProvider.future);
+  final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
   try {
     final summary = await ref
         .watch(ledgerApiProvider)
-        .monthSummary(month, salaryDay: salaryDay);
+        .monthSummary(month, salaryDay: salaryDay, businessId: businessId);
     ref.read(networkStatusProvider.notifier).reached();
-    unawaited(
-      local.update(
-        (stored) => stored.copyWith(summaryMonth: month, summary: summary),
-      ),
-    );
+    if (businessId == null) {
+      unawaited(
+        local.update(
+          (stored) => stored.copyWith(summaryMonth: month, summary: summary),
+        ),
+      );
+    }
     return summary;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
-    final stored = await local.snapshot();
-    if (stored.summaryMonth == month && stored.summary != null) {
-      return stored.summary!;
+    if (businessId == null) {
+      final stored = await local.snapshot();
+      if (stored.summaryMonth == month && stored.summary != null) {
+        return stored.summary!;
+      }
     }
     rethrow;
   }
@@ -134,16 +140,27 @@ final monthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
 
 /// The latest transactions on the record tab; without a network, the last ones seen.
 final recentEntriesProvider = FutureProvider<LedgerPage>((ref) async {
+  final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
   try {
-    final page = await ref.watch(ledgerApiProvider).list(limit: 10);
+    final page = await ref
+        .watch(ledgerApiProvider)
+        .list(
+          limit: 10,
+          businessId: businessId,
+          personalOnly: businessId == null,
+        );
     ref.read(networkStatusProvider.notifier).reached();
-    unawaited(local.update((stored) => stored.copyWith(recent: page)));
+    if (businessId == null) {
+      unawaited(local.update((stored) => stored.copyWith(recent: page)));
+    }
     return page;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
-    final cached = (await local.snapshot()).recent;
-    if (cached != null) return cached;
+    if (businessId == null) {
+      final cached = (await local.snapshot()).recent;
+      if (cached != null) return cached;
+    }
     rethrow;
   }
 });
@@ -315,6 +332,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   @override
   Future<LedgerListState> build() async {
+    final businessId = ref.watch(activeBusinessIdProvider);
     // The rows someone clears leave room for older ones: the list goes on before it runs short.
     // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
     ref.listen(deletedEntryIdsProvider, (_, deleted) async {
@@ -324,18 +342,26 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       if (shown != null && shown.length < pageSize) await loadMore();
     });
     try {
-      final page = await ref.watch(ledgerApiProvider).list(limit: pageSize);
+      final page = await ref
+          .watch(ledgerApiProvider)
+          .list(
+            limit: pageSize,
+            businessId: businessId,
+            personalOnly: businessId == null,
+          );
       return LedgerListState(
         entries: page.entries,
         nextCursor: page.nextCursor,
       );
     } on ApiNetworkException {
-      final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
-      if (cached != null && cached.entries.isNotEmpty) {
-        return LedgerListState(
-          entries: cached.entries,
-          nextCursor: cached.nextCursor,
-        );
+      if (businessId == null) {
+        final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
+        if (cached != null && cached.entries.isNotEmpty) {
+          return LedgerListState(
+            entries: cached.entries,
+            nextCursor: cached.nextCursor,
+          );
+        }
       }
       rethrow;
     }
@@ -345,11 +371,17 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final businessId = ref.read(activeBusinessIdProvider);
     state = AsyncData(current.loading(true));
     try {
       final page = await ref
           .read(ledgerApiProvider)
-          .list(limit: pageSize, before: current.nextCursor);
+          .list(
+            limit: pageSize,
+            before: current.nextCursor,
+            businessId: businessId,
+            personalOnly: businessId == null,
+          );
       state = AsyncData(current.followedBy(page));
     } on Object {
       if (ref.mounted) state = AsyncData(current.loading(false));

@@ -1401,7 +1401,7 @@ export const expenseRouter = router({
           endDate: z.string().optional(),
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
-          businessId: z.number().int().positive().optional(),
+          businessId: z.number().int().positive().nullable().optional(),
           contactId: z.number().int().positive().nullable().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
@@ -1426,11 +1426,16 @@ export const expenseRouter = router({
         ];
         if (input?.category)
           conditions.push(eq(expenses.category, input.category));
+        if (input?.businessId === null) {
+          conditions.push(or(isNull(expenses.businessId), eq(expenses.businessId, 0))!);
+        } else if (typeof input?.businessId === "number") {
+          conditions.push(eq(expenses.businessId, input.businessId));
+        }
         if (input?.spendingCategory) {
-          const scope = input.businessId
-            ? eq(expenses.businessId, input.businessId)
-            : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
-          conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
+          if (input.businessId === undefined) {
+            conditions.push(sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`);
+          }
+          conditions.push(confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
         }
         if (input?.contactId === null)
           conditions.push(isNull(expenses.contactId));
