@@ -82,6 +82,11 @@ views {
     include *
   }
 
+  view router_clientReport of smartspend.api.trpc.clientReport {
+    title 'tRPC router · clientReport'
+    include *
+  }
+
   view router_coach of smartspend.api.trpc.coach {
     title 'tRPC router · coach'
     include *

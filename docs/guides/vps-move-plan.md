@@ -1,70 +1,57 @@
 # VPS deployment and recovery
 
 This page describes the configuration and helper scripts in this repository, not the state of any deployed server.
-Read [deployment](deploy.md) for build, database and environment details. Review the actual host, domains, secrets,
-backups and release before using these commands.
+Read [deployment](deploy.md) for the build, the services, the settings the owner sets up once, migrations and how
+backups are taken. Review the actual host, domain, secrets and release before using these commands.
 
-## Stack
+## First install
 
-`docker-compose.prod.yml` runs MySQL 8.4, Redis 7.4, the app, Nginx and Certbot. The app, MySQL and Redis publish
-ports 3000, 3308 and 6379 on loopback; Nginx publishes 80 and 443. The app serves the API and admin console, not the
-parked website. The compose file enables cron jobs and sets proxy trust for the app. MySQL has a 3 GB InnoDB buffer
-pool; Redis uses a 1 GB limit, `volatile-lru` and AOF. Under memory pressure only keys with an expiry are candidates
-for eviction; writes can fail if Redis cannot evict enough memory. Size the host for its actual workload.
+1. Install Docker and Compose, and open only SSH, 80 and 443.
+2. Check out a reviewed release, not a development branch. Point the domain's DNS record at the server.
+3. Write `.env` and `backup-remote.env` ([deploy](deploy.md#what-the-owner-sets-up-once)), copy `backup.pub` to the
+   path in `BACKUP_PUBLIC_KEY_FILE`, and `chmod 600` the two environment files.
+4. `docker compose -f docker-compose.prod.yml up -d --build`. The migrations run before the app starts. The proxy
+   starts with a certificate of its own making and takes Let's Encrypt's a minute or two later.
+5. Check: `docker compose -f docker-compose.prod.yml ps`, `https://<domain>/ready`, the console at `/admin/`, and
+   `docker logs smartspend-certbot` for the certificate.
+6. Within half an hour there must be a first backup off the server:
+   `cat <BACKUP_DIR>/status/offsite`. Run a drill on another machine (below) before opening to people.
 
-`docker/nginx/conf.d/smartspend.conf` names `smartspend.ai` and `www.smartspend.ai` and expects certificate files under
-`/etc/letsencrypt/live/smartspend.ai/`. Adapt the configuration to the actual domains before deployment. It forwards
-the voice WebSocket and disables buffering for the admin event stream.
+## Updating and going back
 
-## Prepare and deploy
+Update: check out the release and run `up -d --build` again. Migrations only add, so going back is the earlier code on
+the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
+that MySQL answers, that the copies off the server are recent and that the schema matches the running build.
 
-1. Install Docker and Compose on the host, restrict access to SSH and public web ports, and protect the `.env` file.
-   Use a reviewed release or commit, not a development branch. Configure the variables in [deployment](deploy.md#environment)
-   and `docker-compose.prod.yml`; production compose overrides `DATABASE_URL`, `REDIS_URL`, cron and proxy settings
-   for the app container. The host-side database tools need their own `DATABASE_URL` pointing to the loopback port.
-2. Provision a certificate for the configured domains **before** starting the supplied TLS Nginx configuration: it
-   references certificate files on startup. The included Certbot service runs `renew`, not initial issuance. A webroot
-   challenge requires an HTTP server actually serving the shared challenge volume; choose and verify a bootstrap
-   method for the host and DNS. The renewal loop does not reload Nginx, and `restart: "no"` does not restart it after
-   a container or host stop; arrange and test renewal, reload and monitoring separately.
-3. Start MySQL and Redis with `docker compose -f docker-compose.prod.yml up -d mysql redis`. From a checkout with
-   Node and dependencies installed, check `npm run db:doctor`, then apply reviewed migrations with `npm run db:migrate`.
-   Follow the baseline instructions in [deployment](deploy.md#database) for an existing unjournaled database.
-4. Run `docker compose -f docker-compose.prod.yml up -d --build`, inspect `docker compose -f docker-compose.prod.yml ps`
-   and the logs, and check `GET /health` locally and through the public proxy. Compose defines healthchecks for MySQL,
-   Redis and the app; it does not define one for Nginx or Certbot. A health response alone does not verify application
-   journeys, backups or certificate renewal.
+## Restore
 
-## Backups and restoration
+The machine that restores needs the checkout, `.env`, `backup-remote.env`, the private key, and on the host
+`rclone` (to fetch) and `mysqlbinlog` (only for `--until`; MySQL's `mysql-client` package has it, the MySQL image does
+not). Then, as root:
 
-`scripts/vps/backup.sh` dumps MySQL with `--single-transaction` to `backups/smartspend_db_<timestamp>.sql.gz`, tests
-gzip integrity and writes SHA-256 metadata. It tries Redis `BGSAVE`, waits two seconds and copies `dump.rdb`, but
-ignores failures and does not wait for completion; the Redis file may be missing or old. It removes MySQL archives
-over 30 days old while keeping at least three; Redis snapshots are not rotated by that loop. The metadata's table list
-is fixed and contains no row counts. Schedule and monitor backups separately, store copies off-host and test restoration of the actual archives. `scripts/ops/backup-restore-check.sh` creates
-a fresh dump and restores it to a scratch database to compare row counts; it does not validate an existing archive. A cron time in UTC does not stay at a fixed
-Cairo local hour across daylight-saving changes.
+```bash
+export BACKUP_PRIVATE_KEY_FILE=/root/backup-private.pem
+set -a; . ./backup-remote.env; set +a
+docker compose -f docker-compose.prod.yml up -d mysql           # on an empty machine
+bash scripts/vps/restore.sh --from-remote                       # the newest full
+bash scripts/vps/restore.sh --from-remote --until "2026-12-30 14:05:00"   # or to a minute, in UTC
+docker compose -f docker-compose.prod.yml up -d --build
+```
 
-`scripts/vps/restore.sh <archive.sql.gz>` checks gzip and compares SHA-256 only when matching metadata exists. It asks
-for confirmation unless `--force` is supplied. It attempts a pre-restore dump but ignores failure, streams the archive
-into the configured MySQL database, then restarts the app and checks `/health` if the app container exists. It does not
-restore Redis, stop writes before restoring, or guarantee no data loss. Arrange a maintenance window, independently
-verify a current backup and understand the writes that will be lost before restoring.
+- While it loads, the app and the jobs are stopped and the phone app is told the server is being worked on.
+- What was live stays in `<database>_before_<time>`; drop it once the restored data is confirmed.
+- After a restore the history starts again from a new full, which `ops` takes on its own.
+- Remove the private key from the machine afterwards.
 
-`scripts/vps/rollback.sh --git-ref <ref> --db-snapshot <archive.sql.gz>` optionally restores the database first,
-checks out the ref, rebuilds the app and polls health. Either argument may be omitted. A snapshot restore can discard
-later writes; test compatibility of the code and schema and retain a verified current backup. The scripts do not provide
-a zero-loss guarantee.
-
-`scripts/vps/preflight.sh` checks that MySQL responds, that a `*.sql.gz` file chosen by reverse filename order is less
-than 15 minutes old, and that `npm run db:doctor -- --strict` passes. It checks neither the archive's contents nor its
-restorability; the strict schema check may also report a mismatch when reviewed migrations are pending.
+**Drill, monthly, on a second machine:** `bash scripts/vps/restore.sh --from-remote --drill` (add `--until` to drill
+the replay). It loads the copy into a scratch database, checks it and drops it; note how long it took.
 
 ## Investigating a failure
 
-- Inspect `docker compose -f docker-compose.prod.yml ps` and `docker compose -f docker-compose.prod.yml logs --tail=100 app`.
-- Check MySQL with `docker exec smartspend-mysql mysqladmin ping --protocol=socket` and Redis with
-  `docker exec smartspend-redis redis-cli info memory`. The compose file enables MySQL's slow query log but does not
-  set a custom log filename; query the server's `slow_query_log_file` setting before looking for it.
-- The health endpoint only reports whether the app responds. Investigate failing dependencies and the affected journey
-  before treating a restart as a fix.
+- `docker compose -f docker-compose.prod.yml ps` and `logs --tail=100 app`, `ops`, `backup-offsite`.
+- MySQL: `docker exec smartspend-mysql mysqladmin ping --protocol=socket`; Redis:
+  `docker exec smartspend-redis redis-cli info memory`. The compose file enables MySQL's slow query log; ask the
+  server's `slow_query_log_file` setting for its path.
+- A full disk: MySQL holds writes instead of refusing them. Delete `<BACKUP_DIR>/disk.reserve` if it is still there,
+  then enlarge the disk.
+- `/health` only says the process answers; `/ready` says the database stores and Redis answers.

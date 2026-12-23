@@ -15,3 +15,8 @@ playwright-report
 whatsapp_auth_info
 scratch
 *.log
+backups
+*.env
+*.sql.gz
+*.enc
+*.rdb

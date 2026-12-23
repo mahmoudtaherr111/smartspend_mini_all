@@ -169,7 +169,7 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   costs in a Cairo day (`ai_daily_cost_cap_usd`, 50 USD when the admin never saved a value, read at most once a minute
   per process): `api/lib/feature-switches.ts`. The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince`, which
   leaves out bank messages and the live call (they have daily caps of their own). Past the ceiling AI stops until
-  midnight; a failed reading lets the call through.
+  midnight; a failed reading lets the call through. The first refusal of the day alerts the admins (`notifyAdmins`).
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
   used up. Callers then shrink the output with `clampOutputTokens`.

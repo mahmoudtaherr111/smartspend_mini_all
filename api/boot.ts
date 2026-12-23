@@ -35,6 +35,7 @@ import { purgeExpiredPhoneChallenges } from "./services/phone-challenge";
 import { purgeExpiredSessions } from "./lib/access-control";
 import { createLogger } from "./lib/log";
 import { initErrorReporting } from "./lib/error-reporting";
+import { reportRequestError } from "./lib/request-errors";
 import { startHttpServer } from "./lib/http-server";
 import {
   processScheduledNotifications,
@@ -73,6 +74,7 @@ registerAgentApp(createAppCallsForAgent(appRouter), async (identity) =>
 const paymobLog = createLogger("paymob-webhook");
 const whatsappWebhookLog = createLogger("whatsapp-webhook");
 const storeBillingLog = createLogger("store-billing");
+const jobLog = createLogger("jobs");
 
 const cronsEnabled = env.ENABLE_CRONS === "true";
 
@@ -89,8 +91,8 @@ function scheduleProtectedJob(
   cron.schedule(
     expression,
     () =>
-      withScheduledJobLock(jobName, task).catch((error) => {
-        console.error(`[Cron] ${jobName} failed:`, error);
+      withScheduledJobLock(jobName, task).catch((err) => {
+        jobLog.error({ err, event: "job.failed", jobName }, "A scheduled job failed");
       }),
     { timezone: env.APP_TIMEZONE, name: jobName },
   );
@@ -570,6 +572,7 @@ app.use(
     router: appRouter,
     createContext: async (opts, c) =>
       createContext({ ...opts, directIp: directPeerAddress(c) }),
+    onError: reportRequestError,
   }),
 );
 

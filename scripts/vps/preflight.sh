@@ -8,9 +8,8 @@ set -eo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-BACKUP_DIR="${BACKUP_DIR:-${PROJECT_ROOT}/backups}"
-MYSQL_CONTAINER="${MYSQL_CONTAINER:-smartspend-mysql}"
-MAX_BACKUP_AGE_SECONDS=900 # 15 minutes
+# shellcheck source=lib.sh
+. "${SCRIPT_DIR}/lib.sh"
 
 echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Starting migration preflight verification..."
 
@@ -24,34 +23,25 @@ else
   exit 1
 fi
 
-# Gate 2: backupSnapshotTaken (within last 15 minutes)
-echo -n "Checking recent backup snapshot (<15 mins)... "
-LATEST_BACKUP=$(find "${BACKUP_DIR}" -maxdepth 1 -name "*.sql.gz" 2>/dev/null | sort -r | head -n 1)
-
-if [ -z "${LATEST_BACKUP}" ]; then
-  echo "FAILED! No backup found in ${BACKUP_DIR}."
-  echo "ERROR: PREFLIGHT_FAIL_NO_BACKUP_SNAPSHOT" >&2
-  exit 1
-fi
-
+# Gate 2: a copy off the server that can bring the data back to a few minutes ago (status written by offsite.sh)
+echo -n "Checking the backups off the server... "
+STATUS="${BACKUP_DIR}/status/offsite"
 NOW_SEC=$(date +%s)
-BACKUP_SEC=$(stat -c %Y "${LATEST_BACKUP}" 2>/dev/null || stat -f %m "${LATEST_BACKUP}" 2>/dev/null || echo 0)
-AGE_SEC=$((NOW_SEC - BACKUP_SEC))
-
-if [ "${AGE_SEC}" -gt "${MAX_BACKUP_AGE_SECONDS}" ]; then
-  echo "FAILED! Latest backup is ${AGE_SEC}s old (max allowed: ${MAX_BACKUP_AGE_SECONDS}s)."
-  echo "ERROR: PREFLIGHT_FAIL_NO_BACKUP_SNAPSHOT" >&2
+FULL_AT=$(manifest_value "${STATUS}" full_epoch 2>/dev/null || true)
+BINLOG_AT=$(manifest_value "${STATUS}" binlog_epoch 2>/dev/null || true)
+if [ $((NOW_SEC - ${FULL_AT:-0})) -gt 93600 ] || [ $((NOW_SEC - ${BINLOG_AT:-0})) -gt 900 ]; then
+  echo "FAILED!"
+  echo "ERROR: PREFLIGHT_FAIL_NO_BACKUP_SNAPSHOT (a full within 26 hours and changes within 15 minutes are needed)" >&2
   exit 1
 fi
-echo "OK (${LATEST_BACKUP}, age: ${AGE_SEC}s)"
+echo "OK"
 
-# Gate 3: journalValid (db-doctor check)
+# Gate 3: journalValid (db-doctor, run from this build inside the database's network)
 echo -n "Checking migration journal status... "
 cd "${PROJECT_ROOT}"
-if npm run db:doctor -- --strict >/dev/null 2>&1; then
+if docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node dist/db-doctor.js --strict >/dev/null 2>&1; then
   echo "OK (journal is synchronized and valid)"
 else
-  # If npm run db:doctor strictly failed
   echo "FAILED! Journal desync detected."
   echo "ERROR: PREFLIGHT_FAIL_JOURNAL_DESYNC" >&2
   exit 1

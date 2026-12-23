@@ -1,149 +1,148 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# SmartSpend AI — Transactional Database & State Backup Script
-# Requirements: OPS-01, GAP-37, DEBT-23, DEBT-24
-# ==============================================================================
+# Takes one kind of copy into BACKUP_DIR, sealed with BACKUP_PUBLIC_KEY_FILE:
+#
+#   backup.sh full      the whole database, read from one snapshot, in full/<time>/
+#   backup.sh binlogs   every binary log MySQL has closed since the oldest full kept, in binlog/<server>/
+#
+# A copy appears only when it is whole. A full is built aside, checked for the dump's closing line, and moved into
+# place with its manifest; a binary log is written and then marked by its checksum file. offsite.sh takes them off
+# the server, and restore.sh accepts nothing without the manifest or the mark.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
-set -eo pipefail
+require BACKUP_PUBLIC_KEY_FILE MYSQL_PWD
+[ -f "$BACKUP_PUBLIC_KEY_FILE" ] || fail "BACKUP_PUBLIC_KEY_FILE does not exist: $BACKUP_PUBLIC_KEY_FILE"
+umask 077
+mkdir -p "$BACKUP_DIR/full" "$BACKUP_DIR/binlog" "$BACKUP_DIR/.work" "$BACKUP_DIR/status"
+# The status folder holds no data and is read by others.
+chmod 755 "$BACKUP_DIR/status"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-BACKUP_DIR="${BACKUP_DIR:-${PROJECT_ROOT}/backups}"
-MYSQL_CONTAINER="${MYSQL_CONTAINER:-smartspend-mysql}"
-REDIS_CONTAINER="${REDIS_CONTAINER:-smartspend-redis}"
-
-# Load environment securely if available without leaking credentials
-if [ -f "${PROJECT_ROOT}/.env" ]; then
-  # Read variables while suppressing terminal echo
-  set +o allexport
-  while IFS='=' read -r key val || [ -n "$key" ]; do
-    # Strip comments and trim whitespace
-    key=$(echo "$key" | tr -d ' ' | tr -d '\r')
-    if [[ "$key" =~ ^# ]] || [[ -z "$key" ]]; then
-      continue
-    fi
-    # Only export expected database keys if not already provided
-    if [[ "$key" == "MYSQL_DATABASE" || "$key" == "MYSQL_USER" || "$key" == "MYSQL_PASSWORD" || "$key" == "MYSQL_ROOT_PASSWORD" ]]; then
-      val=$(echo "$val" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" | tr -d '\r')
-      export "${key}=${val}"
-    fi
-  done < "${PROJECT_ROOT}/.env"
-fi
-
-DB_NAME="${MYSQL_DATABASE:-smartspend}"
-DB_USER="${MYSQL_USER:-smartspend}"
-DB_PASS="${MYSQL_PASSWORD}"
-
-mkdir -p "${BACKUP_DIR}"
-
-TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
-BACKUP_ID="bkp_${TIMESTAMP}"
-ARCHIVE_FILENAME="smartspend_db_${TIMESTAMP}.sql.gz"
-ARCHIVE_PATH="${BACKUP_DIR}/${ARCHIVE_FILENAME}"
-META_PATH="${BACKUP_DIR}/smartspend_db_${TIMESTAMP}.json"
-REDIS_ARCHIVE="${BACKUP_DIR}/smartspend_redis_${TIMESTAMP}.rdb"
-
-echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Starting transactional backup: ${BACKUP_ID}"
-
-# 1. Verify MySQL Container is running and healthy
-if ! docker ps --filter "name=${MYSQL_CONTAINER}" --filter "status=running" | grep -q "${MYSQL_CONTAINER}"; then
-  echo "ERROR: Database container ${MYSQL_CONTAINER} is not running." >&2
-  exit 1
-fi
-
-# 2. Perform Single-Transaction MySQL Dump with compression
-echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Executing mysqldump for database '${DB_NAME}'..."
-
-if [ -n "${DB_PASS}" ]; then
-  docker exec -i -e MYSQL_PWD="${DB_PASS}" "${MYSQL_CONTAINER}" mysqldump \
-    -u"${DB_USER}" \
-    --single-transaction \
-    --quick \
-    --routines \
-    --triggers \
-    --events \
-    --hex-blob \
-    --default-character-set=utf8mb4 \
-    "${DB_NAME}" | gzip -9 > "${ARCHIVE_PATH}"
-else
-  docker exec -i "${MYSQL_CONTAINER}" mysqldump \
-    -u"${DB_USER}" \
-    --single-transaction \
-    --quick \
-    --routines \
-    --triggers \
-    --events \
-    --hex-blob \
-    --default-character-set=utf8mb4 \
-    "${DB_NAME}" | gzip -9 > "${ARCHIVE_PATH}"
-fi
-
-# Test Gzip Archive Integrity immediately
-if ! gzip -t "${ARCHIVE_PATH}"; then
-  echo "ERROR: Generated backup archive corrupted or empty." >&2
-  rm -f "${ARCHIVE_PATH}"
-  exit 1
-fi
-
-# 3. Redis Snapshot
-if docker ps --filter "name=${REDIS_CONTAINER}" --filter "status=running" | grep -q "${REDIS_CONTAINER}"; then
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Triggering Redis background save..."
-  docker exec "${REDIS_CONTAINER}" redis-cli bgsave >/dev/null 2>&1 || true
-  # Give Redis a moment to write dump.rdb
-  sleep 2
-  docker cp "${REDIS_CONTAINER}:/data/dump.rdb" "${REDIS_ARCHIVE}" 2>/dev/null || true
-fi
-
-# 4. Generate Verifiable SHA-256 Checksum and Metadata
-CHECKSUM=$(sha256sum "${ARCHIVE_PATH}" | awk '{print $1}')
-SIZE_BYTES=$(wc -c < "${ARCHIVE_PATH}" | tr -d ' ')
-ISO_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
-cat <<EOF > "${META_PATH}"
-{
-  "backupId": "${BACKUP_ID}",
-  "filename": "${ARCHIVE_FILENAME}",
-  "format": "sql.gz",
-  "storageClass": "cold_archive",
-  "exportedTables": [
-    "users",
-    "local_users",
-    "expenses",
-    "expense_daily_rollups",
-    "sessions",
-    "system_settings",
-    "pro_subscriptions",
-    "user_wallets",
-    "admin_audit_logs",
-    "store_purchases",
-    "support_tickets",
-    "ads"
-  ],
-  "checksumSha256": "${CHECKSUM}",
-  "sizeBytes": ${SIZE_BYTES},
-  "createdAt": "${ISO_TIME}"
+# Newest last; the names are UTC times.
+fulls() {
+  local manifest
+  for manifest in "$BACKUP_DIR"/full/*/manifest; do
+    [ -f "$manifest" ] && dirname "$manifest"
+  done
+  return 0
 }
-EOF
 
-echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Backup completed successfully."
-echo "  Archive:  ${ARCHIVE_PATH}"
-echo "  Metadata: ${META_PATH}"
-echo "  Checksum: ${CHECKSUM}"
-echo "  Size:     ${SIZE_BYTES} bytes"
+take_full() {
+  local stamp work closing position created
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  work="$BACKUP_DIR/.work/$stamp"
+  [ ! -e "$BACKUP_DIR/full/$stamp" ] || fail "a full backup named $stamp exists"
+  mkdir -p "$work"
+  # Not local: the trap runs after this function is gone.
+  UNFINISHED="$work"
+  trap 'rm -rf -- "${UNFINISHED:?}"' EXIT
+  created="$(date +%s)"
 
-# 5. Archive Rotation (Prune older than 30 days, retain at least 3 historical snapshots)
-TOTAL_BACKUPS=$(find "${BACKUP_DIR}" -maxdepth 1 -name "smartspend_db_*.sql.gz" | wc -l)
-if [ "${TOTAL_BACKUPS}" -gt 3 ]; then
-  echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Evaluating 30-day retention rotation policy..."
-  find "${BACKUP_DIR}" -maxdepth 1 -name "smartspend_db_*.sql.gz" -mtime +30 | while read -r old_archive; do
-    CURRENT_TOTAL=$(find "${BACKUP_DIR}" -maxdepth 1 -name "smartspend_db_*.sql.gz" | wc -l)
-    if [ "${CURRENT_TOTAL}" -gt 3 ]; then
-      old_meta="${old_archive%.sql.gz}.json"
-      echo "  Pruning expired archive (>30d): ${old_archive}"
-      rm -f "${old_archive}" "${old_meta}"
+  log "Full backup of $DB_NAME"
+  table_counts "$DB_NAME" >"$work/counts"
+  [ -s "$work/counts" ] || fail "$DB_NAME has no tables to back up"
+
+  # --source-data writes where the snapshot sits in the binary log; the short lock it takes for that gives up after a
+  # minute instead of holding every save behind a long read.
+  run_mysqldump --single-transaction --quick --routines --triggers --events --hex-blob --no-tablespaces \
+    --set-gtid-purged=OFF --source-data=2 --default-character-set=utf8mb4 \
+    --init-command="SET SESSION lock_wait_timeout = 60" "$DB_NAME" | gzip -6 >"$work/db.sql.gz"
+
+  closing="$(gzip -dc "$work/db.sql.gz" | tail -n 3)"
+  case "$closing" in
+    *"-- Dump completed"*) ;;
+    *) fail "the dump has no closing line: it did not finish" ;;
+  esac
+  position="$( (gzip -dc "$work/db.sql.gz" 2>/dev/null || true) | head -n 200 | grep -m 1 'SOURCE_LOG_FILE=' || true)"
+  [ -n "$position" ] || fail "the dump does not say where it sits in the binary log"
+
+  seal "$work/db.sql.gz.enc" <"$work/db.sql.gz"
+  rm -- "${work:?}/db.sql.gz"
+  {
+    echo "stamp=$stamp"
+    echo "created_epoch=$created"
+    echo "database=$DB_NAME"
+    echo "server_uuid=$(query 'SELECT @@server_uuid')"
+    echo "binlog_file=$(printf '%s' "$position" | sed -E "s/.*SOURCE_LOG_FILE='([^']+)'.*/\1/")"
+    echo "binlog_pos=$(printf '%s' "$position" | sed -E 's/.*SOURCE_LOG_POS=([0-9]+).*/\1/')"
+    echo "sha256=$(checksum "$work/db.sql.gz.enc")"
+    echo "bytes=$(wc -c <"$work/db.sql.gz.enc" | tr -d ' ')"
+    cat "$work/counts"
+  } >"$work/manifest"
+  rm -- "${work:?}/counts"
+  mv "$work" "$BACKUP_DIR/full/$stamp"
+  trap - EXIT
+  log "Full backup $stamp is whole"
+  prune
+}
+
+# This server keeps the newest few: offsite.sh holds the rest of the history elsewhere.
+prune() {
+  local keep="${BACKUP_LOCAL_KEEP:-3}" all count oldest uuid first file name old
+  all="$(fulls)"
+  count="$(printf '%s\n' "$all" | grep -c . || true)"
+  if [ "$count" -gt "$keep" ]; then
+    printf '%s\n' "$all" | head -n "$((count - keep))" | while read -r old; do
+      rm -rf -- "${old:?}"
+    done
+  fi
+  oldest="$(fulls | head -n 1)"
+  [ -n "$oldest" ] || return 0
+  uuid="$(manifest_value "$oldest/manifest" server_uuid)"
+  first="$(manifest_value "$oldest/manifest" binlog_file)"
+  for file in "$BACKUP_DIR/binlog/$uuid"/*.gz.enc; do
+    [ -f "$file" ] || continue
+    name="$(basename "$file" .gz.enc)"
+    if [[ "$name" < "$first" ]]; then
+      rm -f -- "${file:?}" "${file:?}.key" "${file%.gz.enc}.sha256"
     fi
   done
-fi
+}
 
-echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Backup workflow finished."
-exit 0
+read_binlog() {
+  if [ -n "${BINLOG_DIR:-}" ]; then
+    cat "$BINLOG_DIR/$1"
+  else
+    MSYS_NO_PATHCONV=1 docker exec "$MYSQL_CONTAINER" cat "/var/lib/mysql/$1"
+  fi
+}
+
+ship_binlogs() {
+  local oldest="" uuid first names active name target work full
+  uuid="$(query 'SELECT @@server_uuid')"
+  for full in $(fulls); do
+    if [ "$(manifest_value "$full/manifest" server_uuid)" = "$uuid" ]; then
+      oldest="$full"
+      break
+    fi
+  done
+  if [ -z "$oldest" ]; then
+    log "No full backup of this server yet: binary logs wait for one"
+    return 0
+  fi
+  first="$(manifest_value "$oldest/manifest" binlog_file)"
+  mkdir -p "$BACKUP_DIR/binlog/$uuid"
+  # Closes the log being written, so what was saved until now is in a file that can be copied.
+  statement "FLUSH BINARY LOGS"
+  names="$(query 'SHOW BINARY LOGS' | awk '{print $1}')"
+  active="$(printf '%s\n' "$names" | tail -n 1)"
+  for name in $names; do
+    [ "$name" = "$active" ] && continue
+    [[ "$name" < "$first" ]] && continue
+    target="$BACKUP_DIR/binlog/$uuid/$name"
+    [ -f "$target.sha256" ] && continue
+    work="$BACKUP_DIR/.work/$name"
+    read_binlog "$name" | gzip -6 | seal "$work.gz.enc"
+    mv "$work.gz.enc" "$target.gz.enc"
+    mv "$work.gz.enc.key" "$target.gz.enc.key"
+    echo "$(date +%s) $(checksum "$target.gz.enc")" >"$work.sha256"
+    mv "$work.sha256" "$target.sha256"
+    log "Binary log $name copied"
+  done
+}
+
+case "${1:-}" in
+  full) take_full ;;
+  binlogs) ship_binlogs ;;
+  *) fail "say what to copy: backup.sh full | backup.sh binlogs" ;;
+esac

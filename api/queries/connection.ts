@@ -5,15 +5,18 @@ import * as relations from "../../db/relations";
 import { withPasswordSignIn } from "../../db/sign-in";
 import { env } from "../lib/env";
 import { hideQueryValuesFromConsole } from "../lib/log";
+import { limitPool } from "./limits";
 
 // A failed query carries every value it was writing; printing one must not print them (golden rule 10).
 hideQueryValuesFromConsole();
+
+const CONNECTIONS = env.NODE_ENV === "production" ? 30 : 10;
 
 export const mysqlPool = mysql.createPool({
   uri: withPasswordSignIn(env.DATABASE_URL),
   charset: "utf8mb4",
   waitForConnections: true,
-  connectionLimit: env.NODE_ENV === "production" ? 30 : 10,
+  connectionLimit: CONNECTIONS,
   queueLimit: 0,
   connectTimeout: 10000,
   enableKeepAlive: true,
@@ -27,6 +30,12 @@ if (env.DB_READ_TIMEOUT_MS > 0) {
     connection.query(`SET SESSION max_execution_time = ${env.DB_READ_TIMEOUT_MS}`);
   });
 }
+
+limitPool(mysqlPool as unknown as Parameters<typeof limitPool>[0], {
+  writers: Math.ceil((CONNECTIONS * 2) / 3),
+  waitMs: env.DB_POOL_WAIT_MS,
+  statementMs: env.DB_STATEMENT_TIMEOUT_MS,
+});
 
 let jobLockPool: mysql.Pool | undefined;
 
@@ -129,16 +138,27 @@ export function getDb() {
   return db;
 }
 
-/** Whether the database answers within two seconds. */
+let probe: Promise<boolean> | null = null;
+
+/**
+ * Whether the database stores a row within two seconds. A read is not enough: with a full disk the database still
+ * answers every read while no write ever finishes. One probe at a time, so a stuck one is not joined by more.
+ */
 export async function databaseAnswers(): Promise<boolean> {
+  probe ??= mysqlPool
+    .query("INSERT INTO `readiness_probes` (`id`, `checked_at`) VALUES (1, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE `checked_at` = UTC_TIMESTAMP()")
+    .then(() => true, () => false)
+    .finally(() => {
+      probe = null;
+    });
   const limit = new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000).unref());
-  return Promise.race([mysqlPool.query("SELECT 1").then(() => true, () => false), limit]);
+  return Promise.race([probe, limit]);
 }
 
 export function getPoolMetrics() {
   const p = (mysqlPool as any).pool;
   return {
-    connectionLimit: env.NODE_ENV === "production" ? 30 : 10,
+    connectionLimit: CONNECTIONS,
     allConnections: p?._allConnections?.length ?? 0,
     freeConnections: p?._freeConnections?.length ?? 0,
     queuedRequests: p?._connectionQueue?.length ?? 0,

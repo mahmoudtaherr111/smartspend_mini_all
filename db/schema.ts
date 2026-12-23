@@ -5,6 +5,7 @@ import {
   varchar,
   text,
   datetime,
+  tinyint,
   boolean,
   json,
   decimal,
@@ -2513,4 +2514,8 @@ export const adminAuditLogs = mysqlTable(
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect;
 export type NewAdminAuditLog = typeof adminAuditLogs.$inferInsert;
 
-
+/** One row the readiness check writes, to know the database can still store something (`api/queries/connection.ts`). */
+export const readinessProbes = mysqlTable("readiness_probes", {
+  id: tinyint("id").primaryKey(),
+  checkedAt: datetime("checked_at").notNull(),
+});

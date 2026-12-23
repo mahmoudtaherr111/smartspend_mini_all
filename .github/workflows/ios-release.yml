@@ -18,7 +18,7 @@ on:
           - unsigned-sideload
           - app-store-testflight
       api_url:
-        description: "Production HTTPS API URL for SMARTSPEND_API_URL (leave empty to use repo variable SMARTSPEND_API_URL / VITE_API_URL)"
+        description: "Server for a sideload test build (leave empty to use https://<repository variable SMARTSPEND_DOMAIN>)"
         required: false
         type: string
         default: ""
@@ -132,8 +132,7 @@ jobs:
           INPUT_MODE: ${{ inputs.distribution_mode }}
           HAS_CERT: ${{ (secrets.APPLE_CERT_BASE64 != '' || secrets.IOS_CERTIFICATE_BASE64 != '') && 'yes' || 'no' }}
           INPUT_API_URL: ${{ inputs.api_url }}
-          VAR_SMARTSPEND_API_URL: ${{ vars.SMARTSPEND_API_URL }}
-          VAR_VITE_API_URL: ${{ vars.VITE_API_URL }}
+          SMARTSPEND_DOMAIN: ${{ vars.SMARTSPEND_DOMAIN }}
           INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
           INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -149,14 +148,17 @@ jobs:
             MODE="unsigned-sideload"
           fi
 
-          RAW_API_URL="${INPUT_API_URL:-${VAR_SMARTSPEND_API_URL:-$VAR_VITE_API_URL}}"
-          if [ -z "$RAW_API_URL" ] && [ "$EVENT_NAME" = "push" ]; then
-            RAW_API_URL="https://api.smartspend.app"
-          fi
+          # One setting names the server: the same SMARTSPEND_DOMAIN its proxy and certificate are made for. A sideload
+          # test build may name another.
+          STORE_RUN=false
+          if [ "$EVENT_NAME" = "push" ] || [ "$MODE" = "app-store-testflight" ]; then STORE_RUN=true; fi
+          RAW_API_URL=""
+          if [ -n "$SMARTSPEND_DOMAIN" ]; then RAW_API_URL="https://${SMARTSPEND_DOMAIN}"; fi
+          if [ "$STORE_RUN" != "true" ] && [ -n "$INPUT_API_URL" ]; then RAW_API_URL="$INPUT_API_URL"; fi
           API_URL="${RAW_API_URL%/}"
 
           if [ -z "$API_URL" ]; then
-            echo "::error::SMARTSPEND_API_URL is required for iOS builds. Pass the 'api_url' workflow input or configure repository variable SMARTSPEND_API_URL (or VITE_API_URL)."
+            echo "::error::Set the repository variable SMARTSPEND_DOMAIN, or give the api_url input for a sideload build."
             exit 1
           fi
 
@@ -173,7 +175,14 @@ jobs:
           MARKETING_VERSION="${INPUT_MARKETING_VERSION:-${TAG_VERSION:-$PUBSPEC_VERSION}}"
           BUILD_NUMBER="${INPUT_BUILD_NUMBER:-$RUN_NUMBER}"
 
+          # The app built here must be able to reach this address: asked before the long build, with its certificate.
+          if [ "$STORE_RUN" = "true" ]; then
+            curl -fsS --retry 3 --max-time 20 "$API_URL/health" >/dev/null ||
+              { echo "::error::$API_URL/health does not answer."; exit 1; }
+          fi
+
           echo "mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "store_run=${STORE_RUN}" >> "$GITHUB_OUTPUT"
           echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
           echo "marketing_version=${MARKETING_VERSION}" >> "$GITHUB_OUTPUT"
           echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -184,6 +193,23 @@ jobs:
           echo "  API URL:           $API_URL"
           echo "  Marketing Version: $MARKETING_VERSION"
           echo "  Build Number:      $BUILD_NUMBER"
+
+      - name: Require the release settings
+        shell: bash
+        env:
+          STORE_RUN: ${{ steps.config.outputs.store_run }}
+          SMARTSPEND_DOMAIN: ${{ vars.SMARTSPEND_DOMAIN }}
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+          APPLE_CERT_BASE64: ${{ secrets.APPLE_CERT_BASE64 || secrets.IOS_CERTIFICATE_BASE64 }}
+        run: |
+          set -euo pipefail
+          NAMES=(SMARTSPEND_DOMAIN GOOGLE_SERVER_CLIENT_ID GOOGLE_IOS_CLIENT_ID TURNSTILE_SITE_KEY GOOGLE_SERVICE_INFO_PLIST_B64)
+          # A tag is a release: without a certificate it would quietly become a sideload build.
+          if [ "${{ github.event_name }}" = "push" ]; then NAMES+=(APPLE_CERT_BASE64); fi
+          bash scripts/release/require-settings.sh "$STORE_RUN" "${NAMES[@]}"
 
       - name: Configure iOS Google Sign-In & optional Firebase plist
         shell: bash

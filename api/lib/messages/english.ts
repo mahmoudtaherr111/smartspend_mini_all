@@ -200,6 +200,7 @@ export const ENGLISH: Record<string, string> = {
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
   // api/middleware.ts
   "حصلت مشكلة عندنا. جرّب تاني.": "Something went wrong on our side. Try again.",
+  "السيرفر مش قادر يكمّل الطلب دلوقتي. جرّب تاني بعد شوية.": "The server can't finish this right now. Try again shortly.",
   "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.": "Too many requests from the same network. Try again in a minute.",
   "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.": "Too many sign-in or sign-up attempts from the same network. Wait a little and try again.",
   "يجب تسجيل الدخول أولاً": "You need to sign in first",

@@ -188,7 +188,7 @@
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
-        "api/lib/feature-switches.ts": "071303b18449",
+        "api/lib/feature-switches.ts": "e9c1c9af87f1",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
@@ -201,9 +201,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-22 020cee9e",
-      "arabic": "5383c3310f90",
-      "arabicChecked": "2026-12-22 7cb7ed7c"
+      "checked": "2026-12-23 51c27c2f",
+      "arabic": "2a068cfcdd1d",
+      "arabicChecked": "2026-12-23 51c27c2f"
     },
     "bank-messages": {
       "files": {
@@ -543,7 +543,7 @@
     "platform": {
       "files": {
         "api/app-config-router.ts": "498371446b25",
-        "api/boot.ts#ALL /api/trpc/*": "9b75025af2c4",
+        "api/boot.ts#ALL /api/trpc/*": "df263570b172",
         "api/boot.ts#GET /": "613133d48b50",
         "api/boot.ts#GET /health": "c7c09b6177c9",
         "api/boot.ts#GET /ready": "3f6366b147f2",
@@ -552,30 +552,33 @@
         "api/boot.ts#GET /sw.js": "0fa9eece4af6",
         "api/boot.ts#job:data-retention-lifecycle": "de699d131b58",
         "api/boot.ts#job:ops-watch": "4d611e8ca1ca",
-        "api/boot.ts#rest-of-file": "532b6e41cac3",
+        "api/boot.ts#rest-of-file": "2361e99082d4",
+        "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "95ac9c13fb99",
         "api/jobs/data-retention-job.ts": "e2b0a7b2c1d3",
         "api/lib/app-language-choice.ts": "670bb2d45342",
         "api/lib/app-time.ts": "7eaf4ab8fae6",
         "api/lib/cache-keys.ts": "89dc693d0c12",
         "api/lib/client-platform.ts": "fe6ce60846a0",
-        "api/lib/env.ts": "6d546f693504",
+        "api/lib/env.ts": "077fa28585a5",
         "api/lib/error-logger.ts": "46a236162924",
-        "api/lib/error-reporting.ts": "9891f7185094",
+        "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
-        "api/lib/log.ts": "65a6302d6f7d",
-        "api/lib/messages/english.ts": "3c75ea82f2d0",
+        "api/lib/log.ts": "178db6a12ef2",
+        "api/lib/messages/english.ts": "7191b1a3a303",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "9da06247ceae",
+        "api/lib/request-errors.ts": "95d26950b8cc",
         "api/lib/settings-cache.ts": "638342805d05",
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "573a3d18d793",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "295e01f6f2f6",
-        "api/queries/connection.ts": "739d28e571bc",
-        "api/router.ts": "811f12f25cf4",
+        "api/middleware.ts": "316aa6ed60e6",
+        "api/queries/connection.ts": "7423a9cdc9fe",
+        "api/queries/limits.ts": "f1d00570c690",
+        "api/router.ts": "9a924c0ee273",
         "api/server.ts#rest-of-file": "5d6e0e0ad2fe",
-        "api/services/admin-alerts.ts": "2d6b7a7f2a2d",
+        "api/services/admin-alerts.ts": "0a80f4cf6c4b",
         "api/services/job-runs.ts": "3c081129871f",
         "api/services/scheduler-lock.ts": "de6c5dc957ca",
         "api/services/server-status.ts": "5c632b59847e",
@@ -610,14 +613,14 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/relations.ts": "a2951c95c0d0",
-        "db/schema.ts": "e280f7ce3868",
+        "db/schema.ts": "94fd7ecb27be",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
-        "db/table-classes.ts": "f5bf7d6ac4e4"
+        "db/table-classes.ts": "8bcc8d742882"
       },
-      "checked": "2026-12-23 8d779205",
-      "arabic": "733a026bad8b",
-      "arabicChecked": "2026-12-23 8d779205"
+      "checked": "2026-12-23 51c27c2f",
+      "arabic": "50de832ab6ee",
+      "arabicChecked": "2026-12-23 51c27c2f"
     },
     "voice-calls": {
       "files": {
