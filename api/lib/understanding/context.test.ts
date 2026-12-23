@@ -299,7 +299,7 @@ describe("loading a context from the database", () => {
       user_wallets: [{ id: 7, name: "CIB Visa" }],
       user_correction_rules: [{ pattern: "اوبر", category: "مواصلات", subCategory: "أوبر/كريم", createdAt: new Date("2026-10-01") }],
       user_dictionaries: [{ word: "الجيم", category: "ترفيه", subCategory: "رياضة وجيم", createdAt: new Date("2026-09-01") }],
-      expenses: [{ category: "فواتير", subCategory: "إنترنت" }, { category: "فواتير", subCategory: "إنترنت" }],
+      user_purpose_counts: [{ category: "bills", sub: "internet_landline", count: 2 }],
       user_businesses: [{ id: 3 }],
       business_categories: [{ name: "Fabric", nameAr: "قماش" }],
     };
@@ -327,9 +327,10 @@ describe("loading a context from the database", () => {
     // The schedule engine's own detail reads (items, overrides) are outside this file; everything else is bounded.
     const own = fake.queries.filter((query) => !["commitment_schedule_items", "commitment_overrides"].includes(query.table));
     expect(own.map((query) => query.table).sort()).toEqual([
-      "cashflow_settlements", "expenses", "scheduled_cashflows", "user_contacts", "user_contacts",
-      "user_correction_rules", "user_dictionaries", "user_wallets",
+      "cashflow_settlements", "scheduled_cashflows", "user_contacts", "user_contacts",
+      "user_correction_rules", "user_dictionaries", "user_purpose_counts", "user_wallets",
     ]);
+    expect(fake.queries.some((query) => query.table === "expenses")).toBe(false);
     for (const query of fake.queries) {
       const { sql, params } = rendered(query);
       expect(sql, query.table).toContain("`user_id` = ?");
@@ -338,8 +339,11 @@ describe("loading a context from the database", () => {
     }
     for (const query of own) expect(query.limit, query.table).toBeGreaterThan(0);
 
-    const personal = own.filter((query) => ["scheduled_cashflows", "expenses"].includes(query.table));
-    for (const query of personal) expect(rendered(query).sql, query.table).toContain("`business_id` is null");
+    const cashflows = own.find((query) => query.table === "scheduled_cashflows")!;
+    expect(rendered(cashflows).sql).toContain("`business_id` is null");
+    const purposeCounts = own.find((query) => query.table === "user_purpose_counts")!;
+    expect(rendered(purposeCounts).sql).toContain("`scope` = ?");
+    expect(rendered(purposeCounts).params).toContain("personal");
   });
 
   it("adds the business's categories in business mode and stops leaving business rows out", async () => {

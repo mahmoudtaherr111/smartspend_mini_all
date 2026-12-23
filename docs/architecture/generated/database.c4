@@ -389,7 +389,7 @@ model {
     }
     expenses = table 'expenses' {
       #classB #dualOwner
-      description '25 columns, 12 indexes, storage class B.'
+      description '26 columns, 9 indexes, storage class B.'
       metadata {
         export 'expenses'
         storageClass 'B'
@@ -509,10 +509,18 @@ model {
     }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
-      description '15 columns, 3 indexes, storage class D.'
+      description '15 columns, 4 indexes, storage class D.'
       metadata {
         export 'recordingRequests'
         storageClass 'D'
+      }
+    }
+    recording_usage_monthly = table 'recording_usage_monthly' {
+      #classC #dualOwner
+      description '9 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'recordingUsageMonthly'
+        storageClass 'C'
       }
     }
     referrals = table 'referrals' {
@@ -667,6 +675,14 @@ model {
         storageClass 'A'
       }
     }
+    user_purpose_counts = table 'user_purpose_counts' {
+      #classC #dualOwner
+      description '7 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'userPurposeCounts'
+        storageClass 'C'
+      }
+    }
     user_wallets = table 'user_wallets' {
       #classA #dualOwner
       description '11 columns, 1 indexes, storage class A.'
@@ -701,7 +717,7 @@ model {
     }
     voice_line_stats = table 'voice_line_stats' {
       #classE
-      description '4 columns, 0 indexes, storage class E.'
+      description '4 columns, 1 indexes, storage class E.'
       metadata {
         export 'voiceLineStats'
         storageClass 'E'

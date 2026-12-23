@@ -24,8 +24,8 @@ Facts about SmartSpend extracted from the source code by `scripts/atlas`. Nothin
 
 | Fact | Count |
 | --- | --- |
-| Tables | 96 |
-| Tables with relations | 78 |
+| Tables | 98 |
+| Tables with relations | 80 |
 | Foreign-key constraints | 0 |
 | tRPC routers | 33 |
 | tRPC procedures | 328 |

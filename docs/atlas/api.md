@@ -114,7 +114,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.aiCalls` | query | `adminProcedure` | yes | `ai_token_ledgers`, `local_users`, `users` | — | `api/lib/app-time.ts` | — |
 | `adminConsole.alerts` | query | `adminProcedure` | no | — | — | `api/services/admin-alerts.ts` | — |
 | `adminConsole.classifications` | query | `adminProcedure` | yes | `classification_logs`, `local_users`, `users` | — | `api/lib/ai-pricing.ts`, `api/lib/app-time.ts` | — |
-| `adminConsole.growth` | query | `adminProcedure` | yes | `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | `api/lib/app-time.ts` | — |
+| `adminConsole.growth` | query | `adminProcedure` | yes | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | `api/lib/app-time.ts` | — |
 | `adminConsole.jobs` | query | `adminProcedure` | no | — | — | `api/services/job-runs.ts` | — |
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | no | — | — | `api/services/admin-alerts.ts` | — |
 | `adminConsole.money` | query | `adminProcedure` | no | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | `api/lib/app-time.ts`, `api/lib/store-billing/index.ts`, `contracts/plans.ts` | — |
@@ -127,7 +127,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | no | — | — | `api/lib/system-settings-registry.ts` | — |
 | `adminConsole.status` | query | `adminProcedure` | no | — | — | `api/services/server-status.ts` | — |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | no | `local_users`, `support_assignments`, `users` | — | — | — |
-| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `expenses`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts` | — |
+| `adminConsole.today` | query | `adminProcedure` | no | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | `api/lib/ai-ledger.ts`, `api/lib/app-time.ts`, `api/lib/feature-switches.ts`, `api/lib/redis-client.ts`, `api/lib/settings-cache.ts` | — |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | yes | `classification_logs` | — | `api/lib/app-time.ts` | — |
 
 ### `adminWhatsapp` — `api/admin-whatsapp-router.ts`
@@ -192,7 +192,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | Procedure | Kind | Builder | Input | Reads | Writes | Depends on | Called from src/ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `analytics.getAllUserStats` | query | `adminProcedure` | yes | `expenses`, `local_users`, `users` | — | `api/services/ledger-semantics.ts` | — |
-| `analytics.getDashboardStats` | query | `adminProcedure` | no | `expenses`, `local_users`, `users` | — | `api/lib/app-time.ts`, `api/services/ledger-semantics.ts` | — |
+| `analytics.getDashboardStats` | query | `adminProcedure` | no | `expense_daily_rollups`, `local_users`, `users` | — | `api/lib/app-time.ts` | — |
 | `analytics.getMyAnalytics` | query | `authedProcedure` | no | `user_analytics` | — | — | — |
 | `analytics.trackEvent` | mutation | `authedProcedure` | yes | — | `user_analytics` | — | `src/hooks/useSessionTracker.ts` |
 
@@ -377,7 +377,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `expense.list` | query | `authedProcedure` | yes | `expenses` | — | `api/services/ledger-bundles.ts`, `api/services/ledger-semantics.ts`, `contracts/constants.ts`, `contracts/taxonomy.ts` | `src/components/dashboard/ExpenseChart.tsx`, `src/components/dashboard/MonthlyCalendar.tsx`, `src/components/expenses/ExpenseForm.tsx`, `src/components/expenses/RecentExpenses.tsx` |
 | `expense.listInstallmentPlans` | query | `authedProcedure` | no | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `api/lib/normalizer-v2.ts`, `api/services/installments.ts`, `api/services/ledger-semantics.ts` | `src/components/installments/InstallmentsPanel.tsx` |
 | `expense.previewCategory` | query | `authedProcedure` | yes | — | — | `contracts/constants.ts` | `src/components/expenses/ExpenseForm.tsx` |
-| `expense.searchTransactions` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/unified-normalizer.ts`, `api/services/ledger-bundles.ts` | `src/components/dashboard/GlobalSearch.tsx` |
+| `expense.searchTransactions` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts`, `api/lib/redis-client.ts`, `api/lib/unified-normalizer.ts`, `api/services/ledger-bundles.ts` | `src/components/dashboard/GlobalSearch.tsx` |
 | `expense.update` | mutation | `authedProcedure` | yes | `classification_logs` | `classification_logs` | `api/lib/category-registry.ts`, `api/lib/correction-rules.ts`, `api/lib/ownership-guard.ts`, `api/lib/relationship-normalizer.ts`, `api/lib/understanding/bridge.ts`, `api/services/ledger-writer.ts`, `api/services/recording/saved-reading.ts`, `api/services/user-profile-service.ts`, `contracts/constants.ts`, `contracts/ledger-movement.ts`, `contracts/taxonomy.ts` | `src/components/expenses/EditExpenseDialog.tsx` |
 
 ### `export` — `api/export-router.ts`

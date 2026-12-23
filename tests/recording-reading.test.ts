@@ -6,7 +6,7 @@ import {
   aiActionAuditLogs, aiActionMemory, aiPendingActions, chatConversations, chatMessages,
   cashflowSettlements, classificationLogs, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentReminders,
   commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, ledgerCommitmentJobs, localUsers, pendingClarifications, scheduledCashflows,
-  recordingRequests, systemSettings, userContacts, users,
+  recordingRequests, recordingUsageMonthly, systemSettings, userContacts, userPurposeCounts, users,
 } from "../db/schema";
 import { commitmentsRouter } from "../api/commitments-router";
 import { adminConsoleRouter } from "../api/admin-console-router";
@@ -57,7 +57,7 @@ async function clean() {
     await db.delete(table).where(scope(table as never));
   }
   for (const table of [cashflowSettlements, commitmentHints, commitmentOverrides, commitmentQuestions, commitmentReminders, commitmentScheduleItems,
-    scheduledCashflows, installmentPlans, inAppNotifications, ledgerCommitmentJobs, expenses, userContacts, expenseDailyRollups, classificationLogs, pendingClarifications, recordingRequests] as const) {
+    scheduledCashflows, installmentPlans, inAppNotifications, ledgerCommitmentJobs, userPurposeCounts, expenses, userContacts, expenseDailyRollups, classificationLogs, pendingClarifications, recordingUsageMonthly, recordingRequests] as const) {
     await db.delete(table).where(scope(table as never));
   }
   await db.delete(localUsers).where(eq(localUsers.id, user.userId));

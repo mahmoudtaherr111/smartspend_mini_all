@@ -92,6 +92,7 @@ flowchart LR
     tbl_profile_learning_events[("profile_learning_events")]
     tbl_push_subscriptions[("push_subscriptions")]
     tbl_recording_requests[("recording_requests")]
+    tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_referrals[("referrals")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_sessions[("sessions")]
@@ -106,6 +107,7 @@ flowchart LR
     tbl_user_credentials[("user_credentials")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_user_profiles[("user_profiles")]
+    tbl_user_purpose_counts[("user_purpose_counts")]
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
@@ -183,6 +185,7 @@ flowchart LR
   mod_accounts ==> tbl_profile_learning_events
   mod_accounts ==> tbl_push_subscriptions
   mod_accounts ==> tbl_recording_requests
+  mod_accounts ==> tbl_recording_usage_monthly
   mod_accounts ==> tbl_referrals
   mod_accounts ==> tbl_scheduled_cashflows
   mod_accounts ==> tbl_sessions
@@ -197,6 +200,7 @@ flowchart LR
   mod_accounts ==> tbl_user_credentials
   mod_accounts ==> tbl_user_dictionaries
   mod_accounts ==> tbl_user_profiles
+  mod_accounts ==> tbl_user_purpose_counts
   mod_accounts ==> tbl_user_wallets
   mod_accounts ==> tbl_users
   mod_accounts ==> tbl_voice_call_incidents
@@ -394,6 +398,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `profile_learning_events` | E | `accounts` | — |
 | `push_subscriptions` | A | `accounts` | — |
 | `recording_requests` | D | `accounts` | — |
+| `recording_usage_monthly` | C | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
 | `sessions` | D | `accounts`, `auth` | `auth`, `session.listAll`, `session.listMine`, `session.stats` |
@@ -408,6 +413,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_credentials` | A | `accounts`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
 | `user_dictionaries` | F | `accounts` | — |
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
+| `user_purpose_counts` | C | `accounts` | — |
 | `user_wallets` | A | `accounts` | `security` |
 | `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |

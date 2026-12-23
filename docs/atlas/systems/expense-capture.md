@@ -32,9 +32,10 @@ flowchart LR
   subgraph g_tables["MySQL tables"]
     tbl_classification_logs[("classification_logs")]
     tbl_expense_categories[("expense_categories")]
-    tbl_more[("9 tables it only reads, listed under Data")]
+    tbl_more[("10 tables it only reads, listed under Data")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_recording_requests[("recording_requests")]
+    tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_user_correction_rules[("user_correction_rules")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_voice_usage[("voice_usage")]
@@ -72,6 +73,7 @@ flowchart LR
   mod_understanding ==> tbl_classification_logs
   mod_understanding ==> tbl_pending_clarifications
   mod_understanding ==> tbl_recording_requests
+  mod_understanding ==> tbl_recording_usage_monthly
   mod_web_capture --> sys_platform
   mod_web_capture --> sys_web_app
   router_ai --> mod_classification
@@ -185,15 +187,17 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `cashflow_settlements` | C | — | `understanding` |
 | `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `expense_categories` | A | `expense.createCategory` | `expense.getCategoryList` |
-| `expenses` | B | — | `classification`, `expense.batchCreate`, `understanding` |
+| `expenses` | B | — | `classification`, `expense.batchCreate` |
 | `local_users` | A | — | `understanding` |
 | `pending_clarifications` | D | `expense.answerClarification`, `expense.commitPartialReading`, `expense.dismissClarification`, `understanding` | `expense.answerClarification`, `expense.commitPartialReading`, `expense.getPendingClarifications` |
 | `recording_requests` | D | `understanding` | `understanding` |
+| `recording_usage_monthly` | C | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
 | `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |
 | `user_dictionaries` | F | `ai.learnWord` | `understanding` |
+| `user_purpose_counts` | C | — | `understanding` |
 | `user_wallets` | A | — | `understanding` |
 | `users` | A | — | `understanding` |
 | `voice_usage` | E | `ai.parseVoiceExpense`, `ai.speechToText` | `ai.parseVoiceExpense`, `ai.speechToText` |

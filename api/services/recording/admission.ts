@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
-import { classificationLogs, localUsers, recordingRequests, users } from "../../../db/schema";
+import { classificationLogs, localUsers, recordingRequests, recordingUsageMonthly, users } from "../../../db/schema";
 import { asPlan, parseSafeInt, resolvePlanTokenLimit } from "../../lib/ai-usage-policy";
 import { businessDateKey, businessDayRange } from "../../lib/app-time";
 import { getDb } from "../../queries/connection";
@@ -53,18 +53,62 @@ async function lockOwner(tx: Tx, owner: Owner) {
 }
 
 async function monthUsage(db: Tx | ReturnType<typeof getDb>, owner: Owner, month: string, day: string) {
-  const [row] = await db.select({
-    requests: sql<number>`COUNT(*)`,
-    daily: sql<number>`COALESCE(SUM(${recordingRequests.day} = ${day}), 0)`,
-    chargedTokens: sql<number>`COALESCE(SUM(${recordingRequests.chargedTokens}), 0)`,
-    reservedTokens: sql<number>`COALESCE(SUM(${recordingRequests.reservedTokens}), 0)`,
-  }).from(recordingRequests).where(and(ownerScope(owner), eq(recordingRequests.month, month)));
+  const [row] = await db
+    .select({
+      requests: recordingUsageMonthly.requests,
+      chargedTokens: recordingUsageMonthly.chargedTokens,
+      reservedTokens: recordingUsageMonthly.reservedTokens,
+      currentDay: recordingUsageMonthly.currentDay,
+      dailyRequests: recordingUsageMonthly.dailyRequests,
+    })
+    .from(recordingUsageMonthly)
+    .where(
+      and(
+        eq(recordingUsageMonthly.userId, owner.id),
+        eq(recordingUsageMonthly.userType, owner.type),
+        eq(recordingUsageMonthly.month, month),
+      ),
+    )
+    .limit(1);
+  if (!row) {
+    return { requests: 0, daily: 0, chargedTokens: 0, reservedTokens: 0 };
+  }
+  let daily = row.currentDay === day ? Number(row.dailyRequests) : 0;
+  if (row.currentDay > day) {
+    const [dayRow] = await db
+      .select({ daily: sql<number>`COUNT(*)` })
+      .from(recordingRequests)
+      .where(and(ownerScope(owner), eq(recordingRequests.month, month), eq(recordingRequests.day, day)));
+    daily = Number(dayRow?.daily ?? 0);
+  }
   return {
-    requests: Number(row?.requests ?? 0),
-    daily: Number(row?.daily ?? 0),
-    chargedTokens: Number(row?.chargedTokens ?? 0),
-    reservedTokens: Number(row?.reservedTokens ?? 0),
+    requests: Number(row.requests),
+    daily,
+    chargedTokens: Number(row.chargedTokens),
+    reservedTokens: Number(row.reservedTokens),
   };
+}
+
+async function adjustMonthlyCounters(
+  tx: Tx,
+  owner: Owner,
+  month: string,
+  chargedDelta: number,
+  reservedDelta: number,
+) {
+  await tx
+    .update(recordingUsageMonthly)
+    .set({
+      chargedTokens: sql`${recordingUsageMonthly.chargedTokens} + ${chargedDelta}`,
+      reservedTokens: sql`GREATEST(${recordingUsageMonthly.reservedTokens} + ${reservedDelta}, 0)`,
+    })
+    .where(
+      and(
+        eq(recordingUsageMonthly.userId, owner.id),
+        eq(recordingUsageMonthly.userType, owner.type),
+        eq(recordingUsageMonthly.month, month),
+      ),
+    );
 }
 
 /**
@@ -176,6 +220,7 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
         payloadDigest: existing.payloadDigest ?? payload.digest,
         chargedTokens: existing.chargedTokens + existing.reservedTokens,
       }).where(and(ownerScope(owner), eq(recordingRequests.id, existing.id)));
+      await adjustMonthlyCounters(tx, owner, existing.month, existing.reservedTokens, reservedTokens - existing.reservedTokens);
       return { lease: { owner, id: existing.id, attempt }, plan } as const;
     }
     const [insert] = await tx.insert(recordingRequests).values({
@@ -183,6 +228,24 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
       payloadDigest: payload.digest,
       day, month, status: "pending", reservedTokens, leaseUntil,
     });
+    await tx.execute(sql`
+      INSERT INTO recording_usage_monthly
+        (user_id, user_type, month, requests, charged_tokens, reserved_tokens, current_day, daily_requests)
+      VALUES
+        (${owner.id}, ${owner.type}, ${month}, 1, 0, ${reservedTokens}, ${day}, 1)
+      ON DUPLICATE KEY UPDATE
+        requests = requests + 1,
+        reserved_tokens = reserved_tokens + VALUES(reserved_tokens),
+        daily_requests = CASE
+          WHEN current_day = VALUES(current_day) THEN daily_requests + 1
+          WHEN VALUES(current_day) > current_day THEN 1
+          ELSE daily_requests
+        END,
+        current_day = CASE
+          WHEN VALUES(current_day) > current_day THEN VALUES(current_day)
+          ELSE current_day
+        END
+    `);
     return { lease: { owner, id: Number(insert.insertId), attempt: 1 }, plan } as const;
   });
 }
@@ -204,6 +267,7 @@ export async function advanceRecording<T>(lease: RecordingLease, settings: Recor
     assertRecordingTokens(limits.tokens, remaining, reservedTokens);
     await tx.update(recordingRequests)
       .set({ reservedTokens, chargedTokens: row.chargedTokens + stageTokens }).where(leaseScope(lease));
+    await adjustMonthlyCounters(tx, lease.owner, row.month, stageTokens, reservedTokens - row.reservedTokens);
     return plan;
   });
 }
@@ -216,13 +280,21 @@ export async function settleRecording(lease: RecordingLease, tokens: number | nu
 }
 
 async function writeSettlement(tx: Tx, lease: RecordingLease, tokens: number | null, response?: ParseResponse) {
+  const [active] = await tx
+    .select({ month: recordingRequests.month, reservedTokens: recordingRequests.reservedTokens })
+    .from(recordingRequests)
+    .where(leaseScope(lease))
+    .limit(1);
+  if (!active) return;
+  const chargedDelta = tokens === null ? active.reservedTokens : tokens;
   // A provider may still bill the reserved amount after an uncertain failure.
   await tx.update(recordingRequests).set({
     status: response ? "done" : "failed", reservedTokens: 0,
-    chargedTokens: sql`${recordingRequests.chargedTokens} + ${tokens === null ? recordingRequests.reservedTokens : tokens}`,
+    chargedTokens: sql`${recordingRequests.chargedTokens} + ${chargedDelta}`,
     classificationLogId: response?.classificationLogId,
     reply: response ? { ...response, text: undefined } : null,
   }).where(leaseScope(lease));
+  await adjustMonthlyCounters(tx, lease.owner, active.month, chargedDelta, -active.reservedTokens);
 }
 
 /** Publish the reading, any question, and the replay response together under the current lease. */
