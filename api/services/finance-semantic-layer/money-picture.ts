@@ -23,9 +23,9 @@ import {
   getFinanceBreakdown,
   getFinanceSummary,
   getFinanceTransactions,
-  getGoalProgress,
   getProfileSnapshot,
   getWalletSummary,
+  loadGoals,
 } from "./resolvers";
 import type { FinanceContext } from "./types";
 
@@ -232,14 +232,14 @@ export async function getMoneyPicture(
 ): Promise<MoneyPicture> {
   const today = businessDateKey(now);
   const profile = await getProfileSnapshot(user);
-  const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay };
+  const ctx: FinanceContext = { ...user, salaryDay: profile.salaryDay, referenceDate: now };
   const cycleInput = { period: "salary_cycle" as const };
   const [cycle, breakdown, previous, wallets, goals, cashflows, first, fixedRows] = await Promise.all([
     getFinanceSummary(ctx, cycleInput),
     getFinanceBreakdown(ctx, { ...cycleInput, granularity: "category", limit: 40 }),
     getFinanceSummary(ctx, { period: "previous_month" }),
     getWalletSummary(ctx).catch(() => null),
-    getGoalProgress(ctx).catch(() => null),
+    loadGoals(ctx).catch(() => null),
     listCashflows(user).catch(() => null),
     firstRecordedDay(ctx).catch(() => null),
     getFinanceTransactions(ctx, { ...cycleInput, categories: [...FIXED_CATEGORIES], limit: 30 }).catch(() => null),
@@ -276,7 +276,7 @@ export async function getMoneyPicture(
       owedCredit: wallet.creditMeaning === "owed" || wallet.creditMeaning === "available",
       observedDay: wallet.observedDay,
     })),
-    goals: (goals?.goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: goal.targetAmount })),
+    goals: (goals ?? []).filter((goal) => goal.status === "active").map((goal) => ({ title: goal.title, target: Number(goal.targetAmount) || 0 })),
     repeatedCharges: repeatedFixedCharges(fixedRows?.transactions ?? []),
     previous: { start: businessDateKey(new Date(previous.period.startDate)), totalExpense: previous.totalExpense },
     firstRecordedDay: first,
