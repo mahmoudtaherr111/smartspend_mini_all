@@ -187,7 +187,7 @@ export const walletRouter = router({
             ...(input.groupLinkedFees ? [standaloneLedgerRowSql] : []),
           ),
         )
-        .orderBy(desc(expenses.date))
+        .orderBy(desc(expenses.date), desc(expenses.id))
         .limit(input.limit)
         .offset(input.offset);
 

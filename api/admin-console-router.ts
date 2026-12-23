@@ -7,6 +7,7 @@ import {
   apiKeyErrors,
   captureDevices,
   classificationLogs,
+  expenseDailyRollups,
   expenses,
   localUsers,
   proSubscriptions,
@@ -50,7 +51,7 @@ async function countOrNull(run: () => Promise<{ count?: number | string | null }
   }
 }
 
-const distinctRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenses.userType}, ':', ${expenses.userId}))`;
+const distinctRollupRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}))`;
 
 function classificationWindow(days: number) {
   const { start: today, endExclusive } = businessDayRange();
@@ -78,12 +79,24 @@ export const adminConsoleRouter = router({
     const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     const settings = await getSystemSettings();
 
-    const recorders = (from: Date, to?: Date) =>
+    const todayDay = businessDateKey(today);
+    const yesterdayDay = businessDateKey(yesterday);
+    const weekAgoDay = businessDateKey(weekAgo);
+    const twoWeeksAgoDay = businessDateKey(twoWeeksAgo);
+
+    const recorders = (fromDay: string, toDay?: string) =>
       countOrNull(() =>
         db
-          .select({ count: distinctRecorders })
-          .from(expenses)
-          .where(to ? and(gte(expenses.date, from), lt(expenses.date, to)) : gte(expenses.date, from)),
+          .select({ count: distinctRollupRecorders })
+          .from(expenseDailyRollups)
+          .where(
+            and(
+              gt(expenseDailyRollups.txnCount, 0),
+              toDay
+                ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
+                : gte(expenseDailyRollups.day, fromDay),
+            ),
+          ),
       );
     const signups = async (from: Date) => {
       const [g, l] = await Promise.all([
@@ -94,21 +107,21 @@ export const adminConsoleRouter = router({
     };
 
     const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
-      recorders(today),
-      recorders(yesterday, today),
-      recorders(weekAgo),
+      recorders(todayDay),
+      recorders(yesterdayDay, todayDay),
+      recorders(weekAgoDay),
       signups(weekAgo),
-      recorders(twoWeeksAgo, weekAgo),
+      recorders(twoWeeksAgoDay, weekAgoDay),
       countOrNull(() =>
         db
-          .select({ count: distinctRecorders })
-          .from(expenses)
+          .select({ count: distinctRollupRecorders })
+          .from(expenseDailyRollups)
           .where(
             and(
-              gte(expenses.date, twoWeeksAgo),
-              lt(expenses.date, weekAgo),
-              // The outer columns are named in full: inside the subquery a bare `user_id` would mean the subquery's own row.
-              sql`EXISTS (SELECT 1 FROM expenses later WHERE later.user_id = expenses.user_id AND later.user_type = expenses.user_type AND later.date >= ${weekAgo})`,
+              gt(expenseDailyRollups.txnCount, 0),
+              gte(expenseDailyRollups.day, twoWeeksAgoDay),
+              lt(expenseDailyRollups.day, weekAgoDay),
+              sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
             ),
           ),
       ),
@@ -628,16 +641,21 @@ export const adminConsoleRouter = router({
       );
       const from = starts[0];
 
-      const perDay = (column: unknown, distinct: boolean) =>
-        starts.map(
-          (start, index) =>
-            distinct
-              ? sql<number>`COUNT(DISTINCT CASE WHEN ${column} >= ${start} AND ${column} < ${ends[index]} THEN CONCAT(${expenses.userType}, ':', ${expenses.userId}) END)`
-              : sql<number>`COALESCE(SUM(CASE WHEN ${column} >= ${start} AND ${column} < ${ends[index]} THEN 1 ELSE 0 END), 0)`,
-        );
+      const dayKeys = starts.map((start) => businessDateKey(start));
+      const fromDay = dayKeys[0];
       const toRecord = (values: unknown[]) => Object.fromEntries(values.map((value, index) => [`d${index}`, value])) as Record<string, ReturnType<typeof sql<number>>>;
 
-      const [recorders] = await db.select(toRecord(perDay(expenses.date, true))).from(expenses).where(gte(expenses.date, from));
+      const [recorders] = await db
+        .select(
+          toRecord(
+            dayKeys.map(
+              (dayKey) =>
+                sql<number>`COUNT(DISTINCT CASE WHEN ${expenseDailyRollups.day} = ${dayKey} THEN CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}) END)`,
+            ),
+          ),
+        )
+        .from(expenseDailyRollups)
+        .where(and(gte(expenseDailyRollups.day, fromDay), gt(expenseDailyRollups.txnCount, 0)));
       const signupsPerDay = async (table: typeof users | typeof localUsers) => {
         const [row] = await db
           .select(toRecord(starts.map((start, index) => sql<number>`COALESCE(SUM(CASE WHEN ${table.createdAt} >= ${start} AND ${table.createdAt} < ${ends[index]} THEN 1 ELSE 0 END), 0)`)))

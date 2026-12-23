@@ -98,7 +98,7 @@ export const localUsers = mysqlTable(
 export const expenses = mysqlTable(
   "expenses",
   {
-    id: int("id").primaryKey().autoincrement(),
+    id: int("id").autoincrement().notNull(),
     userId: int("user_id").notNull(),
     userType: varchar("user_type", { length: 50 }).notNull(), // oauth | local
     type: varchar("type", { length: 50 }).notNull().default("expense"), // income | expense
@@ -120,6 +120,7 @@ export const expenses = mysqlTable(
     classificationLogId: int("classification_log_id"),
     businessId: int("business_id"), // null = personal, non-null = business expense
     walletId: int("wallet_id"), // FK to userWallets — replaces LIKE-based wallet matching
+    parentExpenseId: int("parent_expense_id"), // Linked bank fee points to its principal entry
     clientRequestId: varchar("client_request_id", { length: 64 }), // Idempotency key for retry safety
     date: datetime("date").notNull(),
     status: varchar("status", { length: 50 }).notNull().default("confirmed"), // confirmed | pending_clarification
@@ -129,31 +130,41 @@ export const expenses = mysqlTable(
     ),
   },
   (t) => [
-    index("expenses_date_idx").on(t.date),
-    index("expenses_user_date_idx").on(t.userId, t.userType, t.date),
-    index("expenses_type_idx").on(t.type),
-    index("expenses_category_idx").on(t.category),
-    index("expenses_owner_purpose_idx").on(t.userId, t.userType, t.purposeCategoryId, t.date),
-    index("expenses_status_idx").on(t.status),
-    index("expenses_business_idx").on(t.businessId),
-    index("expenses_contact_idx").on(t.contactId),
-    index("expenses_classification_log_idx").on(t.classificationLogId),
-    index("expenses_wallet_idx").on(t.walletId),
+    primaryKey({ name: "expenses_pk", columns: [t.userId, t.userType, t.date, t.id] }),
+    uniqueIndex("expenses_id_unique").on(t.id),
     uniqueIndex("expenses_user_client_request_unique").on(
       t.userId,
       t.userType,
       t.clientRequestId,
     ),
-    index("expenses_covering_rollup_idx").on(
-      t.userId,
-      t.userType,
-      t.businessId,
-      t.date,
-      t.type,
-      t.category,
-      t.subCategory,
-      t.amount,
+    index("expenses_owner_parent_idx").on(t.userId, t.userType, t.parentExpenseId),
+    index("expenses_owner_purpose_idx").on(t.userId, t.userType, t.purposeCategoryId, t.date),
+    index("expenses_owner_wallet_idx").on(t.userId, t.userType, t.walletId, t.date),
+    index("expenses_owner_contact_idx").on(t.userId, t.userType, t.contactId, t.date),
+    index("expenses_owner_business_date_idx").on(t.userId, t.userType, t.businessId, t.date),
+    index("expenses_owner_cls_log_idx").on(t.userId, t.userType, t.classificationLogId),
+  ],
+);
+
+/** Per-owner counts of saved spending purposes, maintained by the ledger writer so recording reads one compact set. */
+export const userPurposeCounts = mysqlTable(
+  "user_purpose_counts",
+  {
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    scope: varchar("scope", { length: 16 }).notNull(), // personal | business
+    purposeCategoryId: varchar("purpose_category_id", { length: 64 }).notNull(),
+    purposeSubId: varchar("purpose_sub_id", { length: 64 }).notNull(),
+    saveCount: int("save_count").notNull().default(0),
+    updatedAt: timestamp("updated_at").default(
+      sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`,
     ),
+  },
+  (t) => [
+    primaryKey({
+      name: "user_purpose_counts_pk",
+      columns: [t.userId, t.userType, t.scope, t.purposeCategoryId, t.purposeSubId],
+    }),
   ],
 );
 
@@ -257,8 +268,30 @@ export const recordingRequests = mysqlTable("recording_requests", {
 }, (t) => [
   uniqueIndex("recording_requests_owner_key").on(t.userId, t.userType, t.requestKey),
   index("recording_requests_owner_month").on(t.userId, t.userType, t.month, t.day),
+  index("recording_requests_owner_cls_log").on(t.userId, t.userType, t.classificationLogId),
   index("recording_requests_created").on(t.createdAt),
 ]);
+
+/** Per-owner monthly and current-day recording counters, updated alongside `recording_requests` under the owner lock. */
+export const recordingUsageMonthly = mysqlTable(
+  "recording_usage_monthly",
+  {
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).$type<"oauth" | "local">().notNull(),
+    month: varchar("month", { length: 7 }).notNull(), // YYYY-MM
+    requests: int("requests").notNull().default(0),
+    chargedTokens: int("charged_tokens").notNull().default(0),
+    reservedTokens: int("reserved_tokens").notNull().default(0),
+    currentDay: varchar("current_day", { length: 10 }).notNull(), // YYYY-MM-DD
+    dailyRequests: int("daily_requests").notNull().default(0),
+    updatedAt: timestamp("updated_at").default(
+      sql`CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`,
+    ),
+  },
+  (t) => [
+    primaryKey({ name: "recording_usage_monthly_pk", columns: [t.userId, t.userType, t.month] }),
+  ],
+);
 
 /** Commitment matching saved with a ledger entry and cleared after its effects have been handled. */
 export const ledgerCommitmentJobs = mysqlTable("ledger_commitment_jobs", {
@@ -795,7 +828,7 @@ export const classificationLogs = mysqlTable(
     createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
-    index("cls_log_user_idx").on(t.userId, t.userType),
+    index("cls_log_user_created_idx").on(t.userId, t.userType, t.createdAt),
     index("cls_log_parsed_idx").on(t.parsedBy),
     index("cls_log_date_idx").on(t.createdAt),
   ],

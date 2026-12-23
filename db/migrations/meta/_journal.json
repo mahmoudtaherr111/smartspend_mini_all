@@ -491,6 +491,13 @@
       "when": 1798010127603,
       "tag": "0069_people_and_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "5",
+      "when": 1798012664864,
+      "tag": "0070_ledger_layout_and_scale",
+      "breakpoints": true
     }
   ]
 }

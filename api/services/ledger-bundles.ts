@@ -1,5 +1,5 @@
 /** Display a fee bundle from one SQL snapshot, keeping the stored principal and fee separate. */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import Decimal from "decimal.js";
 import { expenses } from "../../db/schema";
@@ -9,15 +9,14 @@ import { labelsFromColumns, savedPurposeLabels, type PurposeColumns } from "./re
 
 export const linkedLedgerFee = alias(expenses, "linked_ledger_fee");
 export const ledgerBundleColumns = { entry: expenses, fee: { id: linkedLedgerFee.id, amount: linkedLedgerFee.amount, walletId: linkedLedgerFee.walletId } };
-export const ledgerBundleJoin = and(eq(linkedLedgerFee.userId, expenses.userId), eq(linkedLedgerFee.userType, expenses.userType),
-  eq(linkedLedgerFee.clientRequestId, sql`CONCAT('cap:e', JSON_UNQUOTE(JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.eventId')), ':fee')`),
-  sql`JSON_EXTRACT(${linkedLedgerFee.parsedMetadata}, '$.capture.parentExpenseId') = ${expenses.id}`);
+export const ledgerBundleJoin = and(
+  eq(linkedLedgerFee.userId, expenses.userId),
+  eq(linkedLedgerFee.userType, expenses.userType),
+  eq(linkedLedgerFee.parentExpenseId, expenses.id),
+);
 
-/** Orphan fees stay visible: an owner-scoped parent and exact server linkage are required for grouping. */
-export const standaloneLedgerRowSql = sql`NOT EXISTS (SELECT 1 FROM expenses AS bundle_parent
-  WHERE bundle_parent.user_id = ${expenses.userId} AND bundle_parent.user_type = ${expenses.userType}
-  AND bundle_parent.id = JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.parentExpenseId')
-  AND ${expenses.clientRequestId} = CONCAT('cap:e', JSON_UNQUOTE(JSON_EXTRACT(bundle_parent.parsed_metadata, '$.capture.eventId')), ':fee'))`;
+/** Linked fee rows carry `parent_expense_id` pointing to their principal entry; standalone rows leave it null. */
+export const standaloneLedgerRowSql = isNull(expenses.parentExpenseId);
 
 /**
  * A row as the apps list it: its purpose ids and labels when the stored filing agrees with them, and `needsPurpose`

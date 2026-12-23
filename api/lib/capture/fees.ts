@@ -141,6 +141,7 @@ export async function adoptEarlierFee(
   await tx
     .update(expenses)
     .set({
+      parentExpenseId,
       clientRequestId: `cap:e${parent.id}:fee`,
       parsedMetadata: {
         ...metadata,

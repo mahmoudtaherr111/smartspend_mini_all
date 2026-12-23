@@ -258,6 +258,9 @@ export const ENGLISH: Record<string, string> = {
   "تم إلغاء العملية.": "Cancelled.",
   // api/services/agent/amend-receipt.ts
   "{} (قبل التعديل)": "{} (before the change)",
+  // api/expense-router.ts (search & paging)
+  "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.": "You're searching a little fast. Wait a few seconds and try again.",
+  "مؤشر الصفحة مش صحيح.": "The page cursor isn't valid.",
   // api/services/agent/channels/chat-stream.ts
   "الرسالة مش مفهومة.": "We couldn't read that message.",
   "استنى شوية.": "Wait a little.",

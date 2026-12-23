@@ -1,7 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { SQL } from "drizzle-orm";
-import { clarifiedItemDate, expenseRouter, namedPersonOf, reviewCorrection, reviewedFiling } from "./expense-router";
+import {
+  clarifiedItemDate,
+  encodeExpenseCursor,
+  expenseRouter,
+  namedPersonOf,
+  parseExpenseCursor,
+  resolveSearchDateWindow,
+  reviewCorrection,
+  reviewedFiling,
+} from "./expense-router";
 import { expandArabicSearchVariants } from "./lib/unified-normalizer";
 import { db } from "./queries/connection";
 import { expenses } from "../db/schema";
@@ -54,19 +63,14 @@ describe("Expense Router", () => {
     expect(expenseRouter._def.procedures.delete).toBeDefined();
   });
 
-  it("should return paginated list of expenses", async () => {
-    // This is a basic integration test mock to ensure the endpoints execute
-    const caller = expenseRouter.createCaller({
-      user: { id: 1, type: "oauth", email: "test@example.com", name: "Test" },
-    });
-
-    const result = await caller.list({ limit: 10 });
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0].id).toBe(1);
-  });
-
-  it("keeps the search's text matches inside the user filter", async () => {
+  it("should return paginated list of expenses ordered by date then id with a two-part cursor", async () => {
+    let orderCols: SQL[] = [];
     let where: SQL | undefined;
+    const sampleDate = new Date("2026-12-20T12:00:00.000Z");
+    const sampleRows = [
+      { entry: { id: 10, amount: "100", date: sampleDate, type: "expense", category: "أكل وشرب" }, fee: null },
+      { entry: { id: 9, amount: "50", date: new Date("2026-12-19T12:00:00.000Z"), type: "expense", category: "أكل وشرب" }, fee: null },
+    ];
     dbMock.select.mockImplementationOnce(() => {
       const chain: QueryChain = {
         from: vi.fn(() => chain),
@@ -75,7 +79,47 @@ describe("Expense Router", () => {
           where = condition;
           return chain;
         }),
-        orderBy: vi.fn(() => chain),
+        orderBy: vi.fn((...cols: SQL[]) => {
+          orderCols = cols;
+          return chain;
+        }),
+        limit: vi.fn(() => chain),
+        offset: vi.fn(() => Promise.resolve(sampleRows)),
+      };
+      return chain;
+    });
+
+    const caller = expenseRouter.createCaller({
+      user: { id: 1, type: "oauth", email: "test@example.com", name: "Test" },
+    });
+
+    const result = await caller.list({ limit: 1 });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe(10);
+    expect(result.nextCursor).toBe(`${sampleDate.toISOString()}|10`);
+
+    const dialect = new MySqlDialect();
+    const orderSql = orderCols.map((c) => dialect.sqlToQuery(c).sql).join(", ");
+    expect(orderSql).toContain("`expenses`.`date` desc");
+    expect(orderSql).toContain("`expenses`.`id` desc");
+    expect(dialect.sqlToQuery(where!).sql).toContain("`expenses`.`user_id` = ?");
+  });
+
+  it("bounds search to a date window by default and accepts explicit date filters", async () => {
+    let where: SQL | undefined;
+    let orderCols: SQL[] = [];
+    dbMock.select.mockImplementationOnce(() => {
+      const chain: QueryChain = {
+        from: vi.fn(() => chain),
+        leftJoin: vi.fn(() => chain),
+        where: vi.fn((condition: SQL) => {
+          where = condition;
+          return chain;
+        }),
+        orderBy: vi.fn((...cols: SQL[]) => {
+          orderCols = cols;
+          return chain;
+        }),
         limit: vi.fn(() => Promise.resolve([])),
       };
       return chain;
@@ -88,11 +132,37 @@ describe("Expense Router", () => {
 
     // and() does not parenthesize its arguments, so the alternatives need their own group:
     // `user = ? and a like ? or b like ?` matches every user's rows through b (api/AGENTS.md rule 3).
-    const query = new MySqlDialect().sqlToQuery(where!);
-    expect(query.sql).toMatch(
-      /^\(`expenses`\.`user_id` = \? and `expenses`\.`user_type` = \? and \(.+ or .+\)\)$/,
-    );
+    const dialect = new MySqlDialect();
+    const query = dialect.sqlToQuery(where!);
+    expect(query.sql).toContain("`expenses`.`user_id` = ? and `expenses`.`user_type` = ?");
+    expect(query.sql).toContain("`expenses`.`date` >=");
+    expect(query.sql).toMatch(/and \([^)]+ or [^)]+\)/);
     expect(query.params.slice(0, 2)).toEqual([7, "local"]);
+
+    const orderSql = orderCols.map((c) => dialect.sqlToQuery(c).sql).join(", ");
+    expect(orderSql).toContain("`expenses`.`date` desc");
+    expect(orderSql).toContain("`expenses`.`id` desc");
+  });
+
+  it("parses two-part (date, id) cursors and rejects malformed values", () => {
+    const at = new Date("2026-12-20T12:00:00.000Z");
+    const encoded = encodeExpenseCursor(at, 42);
+    expect(encoded).toBe("2026-12-20T12:00:00.000Z|42");
+    expect(parseExpenseCursor(encoded)).toEqual({ date: at, id: 42 });
+    expect(() => parseExpenseCursor("not-a-cursor")).toThrow();
+    expect(() => parseExpenseCursor("2026-12-20T12:00:00.000Z|0")).toThrow();
+    expect(() => parseExpenseCursor("invalid-date|5")).toThrow();
+  });
+
+  it("caps explicit search date spans to one year and defaults to 180 days", () => {
+    const now = new Date("2026-12-23T10:00:00.000Z");
+    const def = resolveSearchDateWindow(undefined, undefined, now);
+    expect(def.endExclusive).toBeUndefined();
+    expect(Math.round((now.getTime() - def.start.getTime()) / 86_400_000)).toBe(180);
+
+    const clamped = resolveSearchDateWindow("2016-01-01", "2026-12-23", now);
+    expect(clamped.endExclusive).toBeDefined();
+    expect(Math.round((clamped.endExclusive!.getTime() - clamped.start.getTime()) / 86_400_000)).toBe(366);
   });
 
   it("expands Arabic letter variants so alternative spellings match", () => {

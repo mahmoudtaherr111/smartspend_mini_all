@@ -1,10 +1,10 @@
-import { spendingRowSql, incomeRowSql, ledgerBucketSql } from "./services/ledger-semantics";
+import { ledgerBucketSql } from "./services/ledger-semantics";
 import { z } from "zod";
 import { router, authedProcedure, adminProcedure } from "./middleware";
 import { getDb } from "./queries/connection";
-import { userAnalytics, expenses, localUsers, users } from "../db/schema";
-import { eq, and, gte, sql, desc, or, inArray } from "drizzle-orm";
-import { businessDayRange } from "./lib/app-time";
+import { userAnalytics, expenses, expenseDailyRollups, localUsers, users } from "../db/schema";
+import { eq, and, sql, desc, or, inArray } from "drizzle-orm";
+import { businessDateKey } from "./lib/app-time";
 
 /** Usage events the web app may record about its own user. */
 const CLIENT_ANALYTICS_EVENTS = ["session_duration"] as const;
@@ -171,15 +171,13 @@ export const analyticsRouter = router({
   getDashboardStats: adminProcedure.query(async () => {
     const db = getDb();
 
-    const today = businessDayRange().start;
+    const todayDay = businessDateKey();
 
     const [
       totalLocalUsers,
       totalOAuthUsers,
-      totalExpenses,
-      totalAmount,
-      totalIncome,
-      todayExpenses,
+      rollupTotals,
+      todayRollup,
       adminCount,
       moderatorCount,
       proCount,
@@ -189,10 +187,17 @@ export const analyticsRouter = router({
     ] = await Promise.all([
       db.select({ count: sql`count(*)` }).from(localUsers),
       db.select({ count: sql`count(*)` }).from(users),
-      db.select({ count: sql`count(*)` }).from(expenses),
-      db.select({ total: sql`COALESCE(SUM(${expenses.amount}), 0)` }).from(expenses).where(spendingRowSql),
-      db.select({ total: sql`COALESCE(SUM(${expenses.amount}), 0)` }).from(expenses).where(incomeRowSql),
-      db.select({ count: sql`count(*)` }).from(expenses).where(and(gte(expenses.createdAt, today), spendingRowSql)),
+      db
+        .select({
+          totalExpenses: sql`COALESCE(SUM(${expenseDailyRollups.txnCount}), 0)`,
+          totalAmount: sql`COALESCE(SUM(${expenseDailyRollups.expense}), 0)`,
+          totalIncome: sql`COALESCE(SUM(${expenseDailyRollups.income}), 0)`,
+        })
+        .from(expenseDailyRollups),
+      db
+        .select({ count: sql`COALESCE(SUM(${expenseDailyRollups.txnCount}), 0)` })
+        .from(expenseDailyRollups)
+        .where(eq(expenseDailyRollups.day, todayDay)),
       db.select({ count: sql`count(*)` }).from(localUsers).where(eq(localUsers.role, "admin")),
       db.select({ count: sql`count(*)` }).from(localUsers).where(eq(localUsers.role, "moderator")),
       db.select({ count: sql`count(*)` }).from(localUsers).where(inArray(localUsers.plan, ["pro", "ultra"])),
@@ -207,10 +212,10 @@ export const analyticsRouter = router({
         Number(totalOAuthUsers[0]?.count || 0),
       totalLocalUsers: Number(totalLocalUsers[0]?.count || 0),
       totalOAuthUsers: Number(totalOAuthUsers[0]?.count || 0),
-      totalExpenses: Number(totalExpenses[0]?.count || 0),
-      totalAmount: Number(totalAmount[0]?.total || 0),
-      totalIncome: Number(totalIncome[0]?.total || 0),
-      todayExpenses: Number(todayExpenses[0]?.count || 0),
+      totalExpenses: Number(rollupTotals[0]?.totalExpenses || 0),
+      totalAmount: Number(rollupTotals[0]?.totalAmount || 0),
+      totalIncome: Number(rollupTotals[0]?.totalIncome || 0),
+      todayExpenses: Number(todayRollup[0]?.count || 0),
       adminCount: Number(adminCount[0]?.count || 0) + Number(oauthAdminCount[0]?.count || 0),
       moderatorCount: Number(moderatorCount[0]?.count || 0) + Number(oauthModeratorCount[0]?.count || 0),
       proCount: Number(proCount[0]?.count || 0) + Number(oauthProCount[0]?.count || 0),

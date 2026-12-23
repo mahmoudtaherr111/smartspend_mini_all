@@ -22,14 +22,14 @@ import {
 } from "../db/schema";
 import { getSystemSettings } from "./lib/settings-cache";
 import { parseNameAndRelationship } from "./lib/relationship-normalizer";
-import { eq, and, or, like, gte, lte, desc, sql, lt, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, withCache } from "./lib/redis-client";
+import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
 import { toDayString } from "./services/expense-rollups";
-import { businessDateKey } from "./lib/app-time";
+import { businessDateKey, businessRangeEnd, parseBusinessInstant } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
@@ -673,6 +673,67 @@ function normalizeStatsCategory(value: unknown): string {
   const raw = String(value ?? "").trim();
   if (!raw) return "غير مصنف";
   return statsCategoryDisplayNames[raw.toLowerCase()] ?? raw;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEARCH_DEFAULT_DAYS = 180;
+const SEARCH_MAX_SPAN_DAYS = 366;
+
+/** Encodes a keyset cursor for `(date DESC, id DESC)` paging over the owner's clustered ledger. */
+export function encodeExpenseCursor(date: Date | string, id: number): string {
+  const instant = date instanceof Date ? date : new Date(date);
+  return `${instant.toISOString()}|${id}`;
+}
+
+/** Parses a keyset cursor ("<iso>|<id>") returned by `expense.list`. */
+export function parseExpenseCursor(raw: string): { date: Date; id: number } {
+  const sep = raw.lastIndexOf("|");
+  if (sep <= 0 || sep >= raw.length - 1) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  const datePart = raw.slice(0, sep);
+  const idPart = raw.slice(sep + 1);
+  if (!/^\d+$/.test(idPart)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  const id = Number(idPart);
+  const date = new Date(datePart);
+  if (!Number.isSafeInteger(id) || id <= 0 || Number.isNaN(date.getTime())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  return { date, id };
+}
+
+/** Bounds a search to at most one year (defaulting to the latest 180 days) so no search scans a whole history. */
+export function resolveSearchDateWindow(
+  startDate?: string,
+  endDate?: string,
+  now = new Date(),
+): { start: Date; endExclusive?: Date } {
+  if (!startDate && !endDate) {
+    return { start: new Date(now.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS) };
+  }
+  if (endDate && !startDate) {
+    const endExclusive = businessRangeEnd(endDate);
+    return {
+      start: new Date(endExclusive.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS),
+      endExclusive,
+    };
+  }
+  if (startDate && !endDate) {
+    const start = parseBusinessInstant(startDate);
+    return {
+      start,
+      endExclusive: new Date(start.getTime() + SEARCH_MAX_SPAN_DAYS * DAY_MS),
+    };
+  }
+  const endExclusive = businessRangeEnd(endDate!);
+  const parsedStart = parseBusinessInstant(startDate!);
+  const earliestAllowed = new Date(endExclusive.getTime() - SEARCH_MAX_SPAN_DAYS * DAY_MS);
+  return {
+    start: parsedStart < earliestAllowed ? earliestAllowed : parsedStart,
+    endExclusive,
+  };
 }
 
 const statsPurposeColumns = {
@@ -1404,7 +1465,7 @@ export const expenseRouter = router({
           businessId: z.number().int().positive().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
-          cursor: z.number().optional(),
+          cursor: z.string().min(3).max(64).optional(),
           offset: z.number().min(0).optional(),
           groupLinkedFees: z.boolean().default(false),
           /** Asks for `total`, how many entries match across every page. */
@@ -1428,12 +1489,22 @@ export const expenseRouter = router({
         if (input?.spendingCategory) {
           const scope = input.businessId
             ? eq(expenses.businessId, input.businessId)
-            : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
+            : isNull(expenses.businessId);
           conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
+        } else if (input?.businessId) {
+          conditions.push(eq(expenses.businessId, input.businessId));
         }
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
-        const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;
+
+        const parsedCursor = input?.cursor ? parseExpenseCursor(input.cursor) : null;
+        const pageConditions = parsedCursor
+          ? [
+              ...conditions,
+              lte(expenses.date, parsedCursor.date),
+              or(lt(expenses.date, parsedCursor.date), lt(expenses.id, parsedCursor.id))!,
+            ]
+          : conditions;
 
         const limit = input?.limit || 50;
         // One entry more than the page tells whether another page follows.
@@ -1442,7 +1513,7 @@ export const expenseRouter = router({
           .from(expenses)
           .leftJoin(linkedLedgerFee, ledgerBundleJoin)
           .where(and(...pageConditions))
-          .orderBy(desc(expenses.id))
+          .orderBy(desc(expenses.date), desc(expenses.id))
           .limit(limit + 1)
           .offset(input?.offset || 0);
         const items = found.slice(0, limit);
@@ -1451,10 +1522,11 @@ export const expenseRouter = router({
           ? await db.select({ count: sql`count(*)` }).from(expenses).where(and(...conditions))
           : [];
 
+        const lastEntry = items.length > 0 ? items[items.length - 1].entry : null;
         return {
           items: items.map(({ entry, fee }) => input?.groupLinkedFees ? ledgerBundle(entry, fee) : ({ ...ledgerEntryWithPurpose(entry), bundle: null })),
-          /** The `cursor` of the next page, or null when this one ends the list. */
-          nextCursor: found.length > limit ? items[items.length - 1].entry.id : null,
+          /** The `cursor` ("<iso>|<id>") of the next page, or null when this one ends the list. */
+          nextCursor: found.length > limit && lastEntry ? encodeExpenseCursor(lastEntry.date, lastEntry.id) : null,
           total: counted ? Number(counted.count) : null,
         };
       } catch (err) {
@@ -1464,13 +1536,30 @@ export const expenseRouter = router({
     }),
 
   searchTransactions: authedProcedure
-    .input(z.object({ query: z.string().min(2).max(100) }))
+    .input(
+      z.object({
+        query: z.string().min(2).max(100),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
 
-      // Search across category, subCategory, description, and rawText.
+      const rate = await executeSlidingWindowRateLimit(`rl:search:${userType}:${userId}`, 30, 60_000);
+      if (!rate.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.",
+        });
+      }
+
+      const { start, endExclusive } = resolveSearchDateWindow(input.startDate, input.endDate);
+
+      // Search across category, subCategory, description, and rawText within a bounded date window
+      // over the owner's clustered (user_id, user_type, date, id) primary key.
       //
       // The text matches go through or(), which parenthesizes them. and() does not wrap a
       // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
@@ -1488,6 +1577,9 @@ export const expenseRouter = router({
       const conditions = and(
         eq(expenses.userId, userId),
         eq(expenses.userType, userType),
+        gte(expenses.date, start),
+        ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
+        standaloneLedgerRowSql,
         or(...textConditions),
       );
 
@@ -1496,7 +1588,7 @@ export const expenseRouter = router({
         .from(expenses)
         .leftJoin(linkedLedgerFee, ledgerBundleJoin)
         .where(conditions)
-        .orderBy(desc(expenses.date))
+        .orderBy(desc(expenses.date), desc(expenses.id))
         .limit(20);
 
       return items.map(({ entry, fee }) => ledgerBundle(entry, fee));
@@ -1984,7 +2076,7 @@ export const expenseRouter = router({
         const startDate = currentPeriod.startUtc;
         const endDate = currentPeriod.endUtc;
 
-        // Get user's first expense ever for date-aware analytics
+        // Get user's first expense ever for date-aware analytics (uses expenses_owner_business_date_idx)
         const firstExpense = await db
           .select({ date: expenses.date })
           .from(expenses)
@@ -1993,13 +2085,16 @@ export const expenseRouter = router({
               eq(expenses.userId, userId),
               eq(expenses.userType, userType),
               bizFilter === null
-                ? sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`
+                ? isNull(expenses.businessId)
                 : eq(expenses.businessId, bizFilter),
             ),
           )
-          .orderBy(expenses.date)
+          .orderBy(asc(expenses.date))
           .limit(1);
 
+        const firstEntryMonth = firstExpense[0]?.date
+          ? businessDateKey(firstExpense[0].date).slice(0, 7)
+          : null;
         const userStartDate = safeDate(firstExpense[0]?.date, currentPeriod.startUtc);
 
         const startDay = currentPeriod.startDay;
@@ -2522,6 +2617,7 @@ export const expenseRouter = router({
         totalTxnCount,
         count: items.length,
         dailyAverage,
+        firstEntryMonth,
         categoryBreakdown: sortedCategories,
         purposeBreakdown: spendingPurposeBreakdown(categoryRows, prevCategoryRows),
         purposePeriod: {

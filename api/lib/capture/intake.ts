@@ -1351,7 +1351,7 @@ async function recordEventInTx(
     if (!earlier.adopted) {
       const fees = taxonomyNames("installments", "bank_fees");
       await insertLedgerEntriesInTx(tx, owner, [{ type: "expense", amount: fee, category: fees.category, subCategory: fees.subCategory,
-        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, clientRequestId: `cap:e${event.id}:fee`,
+        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
         parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug } } }]);
     }
   }

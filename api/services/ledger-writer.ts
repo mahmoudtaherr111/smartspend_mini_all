@@ -14,8 +14,9 @@
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, users, userWallets } from "../../db/schema";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
+import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
 import { businessDayRange } from "../lib/app-time";
 import { CacheKeys } from "../lib/cache-keys";
@@ -70,6 +71,8 @@ export interface NewLedgerEntry {
   matchCommitments?: boolean;
   businessId?: number | null;
   walletId?: number | null;
+  /** Principal entry id when this row is a linked bank fee. */
+  parentExpenseId?: number | null;
   /** The caller's idempotency key, unique per user (`expenses_user_client_request_unique`). */
   clientRequestId?: string | null;
   /** Stored as given; without it a direction is kept as `{ direction }`. */
@@ -209,6 +212,7 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
     classificationLogId: entry.classificationLogId ?? null,
     businessId: entry.businessId || null,
     walletId: entry.walletId || null,
+    parentExpenseId: entry.parentExpenseId ?? null,
     clientRequestId: entry.clientRequestId || null,
     date: entry.date,
   }));
@@ -252,7 +256,67 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
       .where(and(eq(userContacts.id, contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
   }
 
+  await applyPurposeCountDeltas(tx, owner, values.map((value) => ({ row: value, delta: 1 as const })));
+
   return ids;
+}
+
+type PurposeCountInput = {
+  category: string;
+  subCategory?: string | null;
+  businessId?: number | null;
+  purposeCategoryId?: string | null;
+  purposeSubId?: string | null;
+  purposeVersion?: string | null;
+};
+
+/** Maintains per-owner familiar purpose counts inside the ledger transaction so recording avoids scanning `expenses`. */
+async function applyPurposeCountDeltas(
+  tx: LedgerTx,
+  owner: LedgerOwner,
+  changes: Array<{ row: PurposeCountInput; delta: 1 | -1 }>,
+): Promise<void> {
+  const aggregated = new Map<string, { scope: "personal" | "business"; category: string; sub: string; delta: number }>();
+  for (const { row, delta } of changes) {
+    const resolved = resolveStoredPurposePair({
+      category: row.category,
+      subCategory: row.subCategory ?? null,
+      purpose: {
+        category: row.purposeCategoryId ?? null,
+        sub: row.purposeSubId ?? null,
+        version: row.purposeVersion ?? null,
+      },
+    });
+    if (!resolved) continue;
+    const scope = row.businessId ? "business" : "personal";
+    const key = `${scope}\0${resolved.category}\0${resolved.sub}`;
+    const existing = aggregated.get(key);
+    if (existing) existing.delta += delta;
+    else aggregated.set(key, { scope, category: resolved.category, sub: resolved.sub, delta });
+  }
+  for (const item of aggregated.values()) {
+    if (item.delta > 0) {
+      await tx.execute(sql`
+        INSERT INTO user_purpose_counts (user_id, user_type, scope, purpose_category_id, purpose_sub_id, save_count)
+        VALUES (${owner.userId}, ${owner.userType}, ${item.scope}, ${item.category}, ${item.sub}, ${item.delta})
+        ON DUPLICATE KEY UPDATE save_count = save_count + VALUES(save_count)
+      `);
+    } else if (item.delta < 0) {
+      const dec = Math.abs(item.delta);
+      await tx
+        .update(userPurposeCounts)
+        .set({ saveCount: sql`GREATEST(${userPurposeCounts.saveCount} - ${dec}, 0)` })
+        .where(
+          and(
+            eq(userPurposeCounts.userId, owner.userId),
+            eq(userPurposeCounts.userType, owner.userType),
+            eq(userPurposeCounts.scope, item.scope),
+            eq(userPurposeCounts.purposeCategoryId, item.category),
+            eq(userPurposeCounts.purposeSubId, item.sub),
+          ),
+        );
+    }
+  }
 }
 
 /**
@@ -468,6 +532,7 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     type: set.type ?? row.type,
   };
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
+  await applyPurposeCountDeltas(tx, owner, [{ row, delta: -1 }, { row: after, delta: 1 }]);
 
   // A row recorded from a bank message that the user files elsewhere teaches where that merchant goes next time
   // (decision 0030).
@@ -549,6 +614,7 @@ async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: Ledger
     const sub = main.subcategories.find((item) => item.id === "bank_fees")!;
     await insertLedgerEntriesInTx(tx, owner, [{ type: "expense", amount: change.linkedFeeAmount, category: main.name_ar, subCategory: sub.name_ar,
       description: sub.name_ar, source: "sms", date: change.date ?? row.date, walletId: change.walletId === undefined ? row.walletId : change.walletId,
+      parentExpenseId: row.id,
       clientRequestId: `cap:e${capture.eventId}:fee`, parsedMetadata: { capture: { feeOfEventId: capture.eventId, parentExpenseId: row.id } } }]);
   }
 }
@@ -580,12 +646,15 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   // A row recorded from a bank message leaves its event as a tombstone, so a late signal of the same payment does
   // not bring it back (decision 0029).
   const captured = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
+  const childFilter = typeof captured === "number"
+    ? or(eq(expenses.parentExpenseId, row.id), eq(expenses.clientRequestId, `cap:e${captured}:fee`))
+    : eq(expenses.parentExpenseId, row.id);
+  const children = await tx.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), childFilter)).for("update");
+  for (const child of children) {
+    await deleteLedgerEntryInTx(tx, owner, child.id);
+  }
   if (typeof captured === "number") {
     await tx.update(captureAiJobs).set({ notice: null }).where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.eventId, captured), isNull(captureAiJobs.noticeDeliveredAt)));
-    const children = await tx.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.clientRequestId, `cap:e${captured}:fee`))).for("update");
-    for (const child of children) {
-      await deleteLedgerEntryInTx(tx, owner, child.id);
-    }
     await tx
       .update(captureEvents)
       .set({ status: "deleted", expenseId: null, resolvedAt: new Date() })
@@ -596,6 +665,7 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     eq(ledgerCommitmentJobs.userId, owner.userId), eq(ledgerCommitmentJobs.userType, owner.userType)));
   await releaseSettlementsOf(tx, owner, [row.id]);
   await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
+  await applyPurposeCountDeltas(tx, owner, [{ row, delta: -1 }]);
 
   if (row.contactId) {
     await tx
