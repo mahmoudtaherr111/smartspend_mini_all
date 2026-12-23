@@ -25,7 +25,8 @@ import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or, inArray } from 
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { readClient } from "./lib/client-platform";
 import { getIncomingHeader } from "./lib/get-client-ip";
-import { businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
+import { businessDateKey, businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
+import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
 
 import {
   getSmartProfile,
@@ -159,7 +160,7 @@ export async function refreshMonthlyInferences(
   const currentRange = businessMonthKeyRange(month);
   const previousRange = businessMonthKeyRange(shiftMonthKey(month, -1));
 
-  const [items, previousItems] = await Promise.all([
+  const [items, previousItems, firstDay] = await Promise.all([
     db
       .select()
       .from(expenses)
@@ -167,6 +168,8 @@ export async function refreshMonthlyInferences(
         and(
           eq(expenses.userId, userId),
           eq(expenses.userType, userType),
+          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          eq(expenses.status, "confirmed"),
           gte(expenses.date, currentRange.start),
           lt(expenses.date, currentRange.endExclusive),
         ),
@@ -178,13 +181,18 @@ export async function refreshMonthlyInferences(
         and(
           eq(expenses.userId, userId),
           eq(expenses.userType, userType),
+          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          eq(expenses.status, "confirmed"),
           gte(expenses.date, previousRange.start),
           lt(expenses.date, previousRange.endExclusive),
         ),
       ),
+    firstRecordedDay({ userId, userType }),
   ]);
 
-  const snapshot = buildBehaviorSnapshot(items, previousItems, profile);
+  const previousStartDay = businessDateKey(previousRange.start);
+  const comparePrevious = Boolean(firstDay && firstDay <= previousStartDay);
+  const snapshot = buildBehaviorSnapshot(items, previousItems, profile, { comparePrevious });
   const previousAttributes = profile.aiInferredAttributes;
   const nextProfile = {
     ...profile,

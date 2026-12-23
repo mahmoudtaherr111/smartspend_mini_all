@@ -214,6 +214,7 @@ class MonthSwitcher extends StatelessWidget {
   const MonthSwitcher({
     super.key,
     required this.label,
+    this.subtitle,
     required this.onPrevious,
     required this.onNext,
     required this.previousTooltip,
@@ -221,6 +222,7 @@ class MonthSwitcher extends StatelessWidget {
   });
 
   final String label;
+  final String? subtitle;
   final VoidCallback? onPrevious;
 
   /// Null on the current month.
@@ -231,6 +233,7 @@ class MonthSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
     void tap(VoidCallback? action) {
       if (action == null) return;
       SmartSpendHaptics.selection();
@@ -245,10 +248,23 @@ class MonthSwitcher extends StatelessWidget {
           icon: const Icon(Icons.chevron_left_rounded),
         ),
         Expanded(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: textTheme.titleMedium,
+              ),
+              if (subtitle case final String sub when sub.isNotEmpty)
+                Text(
+                  sub,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+            ],
           ),
         ),
         IconButton(

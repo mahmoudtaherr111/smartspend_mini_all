@@ -8,9 +8,10 @@ import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../infrastructure/remote_config.dart';
 import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
+import '../ledger/ledger_api.dart';
+import '../ledger/ledger_providers.dart';
 import '../plans/plan_providers.dart';
 import '../stats/stats_providers.dart';
 import 'ai_chat_view.dart';
@@ -90,7 +91,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final current = ref.watch(serverMonthProvider);
+    final current = ref.watch(currentMonthProvider);
+    final salaryDay = ref.watch(salaryDayProvider).value;
     final monthsBack = ref.watch(reportMonthsBackProvider);
     final months = ref.read(reportMonthsBackProvider.notifier);
 
@@ -100,12 +102,22 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
         child: ErrorState(
           message: l10n.aiWeCanTLoadThe2,
           retryLabel: l10n.retry,
-          onRetry: () => ref.invalidate(serverMonthProvider),
+          onRetry: () => ref.invalidate(currentMonthProvider),
         ),
       ),
       data: (currentMonth) {
         final month = monthBefore(currentMonth, monthsBack);
         final report = ref.watch(monthlyReportFamily(month));
+        final words = DateWords.of(context);
+        final cycleSubtitle = salaryDay != null && salaryDay > 1
+            ? (() {
+                final range = financialMonthDayRange(
+                  month,
+                  salaryDay: salaryDay,
+                );
+                return words.cycleRange(range.startDay, range.endDay);
+              })()
+            : null;
         return ListView(
           padding: const EdgeInsets.symmetric(
             horizontal: SmartSpendSpacing.screen,
@@ -113,7 +125,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
           ),
           children: [
             MonthSwitcher(
-              label: DateWords.of(context).month(month),
+              label: words.month(month),
+              subtitle: cycleSubtitle,
               onPrevious: months.previous,
               onNext: monthsBack == 0 ? null : months.next,
               previousTooltip: l10n.aiPreviousMonth,

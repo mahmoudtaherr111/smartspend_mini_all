@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../infrastructure/remote_config.dart';
+import '../ledger/ledger_providers.dart';
 import 'ai_chat_view.dart';
 import 'ai_providers.dart';
 
@@ -23,7 +23,7 @@ class _AiYearlyInsightsViewState extends ConsumerState<AiYearlyInsightsView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ref
-        .watch(serverMonthProvider)
+        .watch(currentMonthProvider)
         .when(
           loading: () => const Padding(
             padding: EdgeInsets.all(SmartSpendSpacing.screen),
@@ -33,7 +33,7 @@ class _AiYearlyInsightsViewState extends ConsumerState<AiYearlyInsightsView> {
             child: ErrorState(
               message: l10n.aiWeCanTRunThe,
               retryLabel: l10n.retry,
-              onRetry: () => ref.invalidate(serverMonthProvider),
+              onRetry: () => ref.invalidate(currentMonthProvider),
             ),
           ),
           data: (month) {

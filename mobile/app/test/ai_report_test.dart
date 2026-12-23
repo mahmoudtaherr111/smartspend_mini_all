@@ -12,6 +12,7 @@ import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/ai/ai_report_view.dart';
 import 'package:smartspend_app/src/features/ai/ai_yearly_insights_view.dart';
 import 'package:smartspend_app/src/features/infrastructure/remote_config.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/l10n/app_localizations.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
@@ -30,7 +31,8 @@ List<Override> _testOverrides(
     aiApiProvider.overrideWithValue(AiApi(trpc)),
     installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
     sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
-    serverMonthProvider.overrideWith((ref) async => '2026-10'),
+    todayProvider.overrideWith((ref) async => DateTime(2026, 10, 15)),
+    salaryDayProvider.overrideWith((ref) async => null),
     ...extra,
   ];
 }
@@ -310,6 +312,100 @@ void main() {
         find.textContaining('ملخص 2026: حققت التزاماً بميزانياتك'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('Salary-day cycle and report export contract', () {
+    testWidgets(
+      'report and comparison open on the running salary-day cycle and show its dates',
+      (tester) async {
+        final fakeApi = FakeApi();
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {'exists': false, 'insights': null},
+        );
+        fakeApi.answer('ai.compareMonths', (input) {
+          final months = input! as Map<String, Object?>;
+          return {
+            'comparison': 'مقارنة',
+            'data': {
+              'month1': {
+                'totalExpense': 9600,
+                'totalIncome': 15000,
+                'netFlow': 5400,
+                'transactionCount': 12,
+              },
+              'month2': {
+                'totalExpense': 9000,
+                'totalIncome': 15000,
+                'netFlow': 6000,
+                'transactionCount': 10,
+              },
+              'expenseDifference': 600,
+            },
+          };
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: _testOverrides(fakeApi, [
+              todayProvider.overrideWith((ref) async => DateTime(2026, 12, 22)),
+              salaryDayProvider.overrideWith((ref) async => 25),
+            ]),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeApi.lastInput('ai.getCachedMonthlyInsights'), {
+          'month': '2026-11',
+        });
+        expect(find.text('25 نوفمبر – 24 ديسمبر'), findsOneWidget);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: _testOverrides(fakeApi, [
+              todayProvider.overrideWith((ref) async => DateTime(2026, 12, 22)),
+              salaryDayProvider.overrideWith((ref) async => 25),
+            ]),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiCompareView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeApi.lastInput('ai.compareMonths'), {
+          'month1': '2026-11',
+          'month2': '2026-10',
+        });
+      },
+    );
+
+    test('exportMonthlyReportHtml reads HTML from the server data field', () async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('export.monthlyReportHtml', (input) {
+        expect(input, {'month': '2026-11'});
+        return {
+          'format': 'html',
+          'filename': 'smartspend-report-2026-11.html',
+          'data': '<html><body>Report</body></html>',
+        };
+      });
+      final trpc = TrpcClient(
+        baseUri: Uri.parse('http://localhost'),
+        httpClient: fakeApi.client,
+      );
+      final html = await AiApi(trpc).exportMonthlyReportHtml('2026-11');
+      expect(html, '<html><body>Report</body></html>');
     });
   });
 }

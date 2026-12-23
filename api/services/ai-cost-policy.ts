@@ -813,6 +813,129 @@ export function validateNumbersAgainstFacts(
   };
 }
 
+export interface ReportNumberSanitization {
+  text: string;
+  replaced: boolean;
+  droppedSentences: number;
+  unsupportedNumbers: string[];
+}
+
+const LIST_PREFIX_RE = /^(?:[-•*]\s*)?\(?\d{1,2}\)?[.):\-]\s*/;
+const SECTION_LABEL_BEFORE_RE = /(?:القسم|قسم|النقطة|نقطة|الخطوة|خطوة|بند|البند|رقم|section|step|part|tip|point)\s*$/i;
+const CURRENCY_OR_PERCENT_AFTER_RE = /^\s*(?:%|في المية|بالمية|percent|ج\.م\.?|جنيه|جنية|جنيهاً|جنيها|ج(?=\s|$|[.,،؛!؟])|egp|le\b)/i;
+const CURRENCY_BEFORE_RE = /(?:egp|le|ج\.م\.?)\s*$/i;
+
+function addFactNumberVariants(raw: string, target: Set<string>): void {
+  target.add(raw);
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return;
+  target.add(String(Math.abs(parsed)));
+  if (!Number.isInteger(parsed)) {
+    target.add(String(Math.round(parsed)));
+    target.add(String(Math.round(Math.abs(parsed))));
+  }
+}
+
+function collectReportFactNumbers(
+  facts: ResolvedFact[] | Record<string, unknown> | string,
+): Set<string> {
+  const rawSet = new Set<string>();
+  collectNumbersFromFacts(facts, rawSet);
+  const expanded = new Set<string>();
+  for (const num of rawSet) addFactNumberVariants(num, expanded);
+  return expanded;
+}
+
+function sentenceUnsupportedNumbers(
+  sentence: string,
+  factNumbers: Set<string>,
+): string[] {
+  const normalized = normalizeNumericText(sentence);
+  const listPrefixMatch = normalized.trimStart().match(LIST_PREFIX_RE);
+  const listPrefixEnd = listPrefixMatch
+    ? normalized.indexOf(listPrefixMatch[0]) + listPrefixMatch[0].length
+    : 0;
+
+  const missing: string[] = [];
+  const regex = /-?\d+(?:[,.]\d+)*/g;
+  for (const match of normalized.matchAll(regex)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (start < listPrefixEnd) continue;
+
+    const canonical = canonicalNumber(match[0]);
+    if (!canonical) continue;
+    const parsed = Number(canonical);
+    if (!Number.isFinite(parsed)) continue;
+
+    const before = normalized.slice(Math.max(0, start - 24), start);
+    const after = normalized.slice(end, Math.min(normalized.length, end + 24));
+
+    if (SECTION_LABEL_BEFORE_RE.test(before)) continue;
+
+    const hasUnit = CURRENCY_OR_PERCENT_AFTER_RE.test(after) || CURRENCY_BEFORE_RE.test(before);
+    // Small whole-number counts without currency or percent (e.g. "3 نصائح", "5 فئات") are prose structure, not ledger figures.
+    if (!hasUnit && Number.isInteger(parsed) && Math.abs(parsed) >= 1 && Math.abs(parsed) <= 12) {
+      continue;
+    }
+
+    if (factNumbers.has(canonical) || factNumbers.has(String(Math.abs(parsed)))) continue;
+    missing.push(canonical);
+  }
+  return missing;
+}
+
+/**
+ * Verifies an AI-written monthly report sentence by sentence against server-computed facts.
+ * List numbers, section headings, and small unitless counts pass; only sentences carrying
+ * unsupported figures are dropped. Sets `replaced: true` only when nothing meaningful remains.
+ */
+export function sanitizeReportTextAgainstFacts(
+  responseText: string,
+  facts: ResolvedFact[] | Record<string, unknown> | string,
+): ReportNumberSanitization {
+  const factNumbers = collectReportFactNumbers(facts);
+  const paragraphs = responseText.split(/\n{2,}/);
+  const keptParagraphs: string[] = [];
+  let droppedSentences = 0;
+  const unsupportedNumbers: string[] = [];
+
+  for (const paragraph of paragraphs) {
+    const lines = paragraph.split("\n");
+    const keptLines: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      // Split sentences on Arabic/Latin sentence terminators followed by space, without splitting decimal numbers or list markers like "1. ".
+      const parts = trimmed
+        .split(/(?<=[.!؟?])(?<!^\s*\d{1,2}\.)\s+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const keptParts: string[] = [];
+      for (const part of parts) {
+        const bad = sentenceUnsupportedNumbers(part, factNumbers);
+        if (bad.length > 0) {
+          droppedSentences += 1;
+          unsupportedNumbers.push(...bad);
+        } else {
+          keptParts.push(part);
+        }
+      }
+      if (keptParts.length > 0) keptLines.push(keptParts.join(" "));
+    }
+    if (keptLines.length > 0) keptParagraphs.push(keptLines.join("\n"));
+  }
+
+  const text = keptParagraphs.join("\n\n").trim();
+  const replaced = droppedSentences > 0 && text.replace(/\s+/g, "").length < 20;
+  return {
+    text,
+    replaced,
+    droppedSentences,
+    unsupportedNumbers: [...new Set(unsupportedNumbers)],
+  };
+}
+
 function candidateSource(
   candidate: RetrievalEvalCandidate,
 ): string | undefined {

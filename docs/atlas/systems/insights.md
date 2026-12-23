@@ -70,6 +70,8 @@ flowchart LR
   router_ai ==> tbl_ai_summaries
   router_ai ==> tbl_monthly_behavior_snapshots
   router_export --> mod_ai_insights
+  router_export --> sys_platform
+  router_export -.-> tbl_ai_summaries
   router_profile --> mod_ai_insights
   router_profile --> sys_ai_center
   router_profile --> sys_platform
@@ -99,7 +101,7 @@ flowchart LR
 | `ai.generateMonthlyInsights` | mutation | `aiProcedure` | `ai_summaries`, `expenses` | `ai_summaries`, `monthly_behavior_snapshots` | `AICenter` |
 | `ai.generateYearlyInsights` | mutation | `aiProcedure` | — | — | — |
 | `ai.getCachedMonthlyInsights` | query | `authedProcedure` | `ai_summaries` | — | `AICenter` |
-| `export.monthlyReportHtml` | mutation | `proReportProcedure` | — | — | `AICenter` |
+| `export.monthlyReportHtml` | mutation | `proReportProcedure` | `ai_summaries` | — | `AICenter` |
 | `profile.dismissOnboarding` | mutation | `authedProcedure` | — | `user_profiles` | `Home` |
 | `profile.getNextOnboardingQuestion` | query | `authedProcedure` | `user_profiles` | — | `Home`, `More`, `Settings` |
 | `profile.getQuestions` | query | `authedProcedure` | `onboarding_questions` | — | — |
@@ -122,7 +124,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
-| `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights` |
+| `ai_summaries` | C | `ai.generateMonthlyInsights` | `ai.generateMonthlyInsights`, `ai.getCachedMonthlyInsights`, `export.monthlyReportHtml` |
 | `expenses` | B | — | `ai-insights`, `ai.generateMonthlyInsights`, `profile.refreshInferences` |
 | `local_users` | A | — | `ai-insights` |
 | `monthly_behavior_snapshots` | C | `ai.generateMonthlyInsights`, `profile.refreshInferences` | — |

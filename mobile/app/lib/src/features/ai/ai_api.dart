@@ -345,8 +345,8 @@ final class AiApi {
       Procedures.export.monthlyReportHtml,
       input: {'month': month},
     );
-    if (res is Map<String, Object?> && res['html'] is String) {
-      return res['html'] as String;
+    if (res is Map<String, Object?> && res['data'] is String) {
+      return res['data'] as String;
     }
     if (res is String) return res;
     return '';
