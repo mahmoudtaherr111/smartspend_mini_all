@@ -116,16 +116,16 @@ describe("contact-scoped transaction listing", () => {
     const caller = makeCaller();
 
     // 1. Ali's list contains only his linked entry, never "قهوة على الصبح"
-    const aliPage = await caller.list({ contactId: aliId, limit: 50 } as any);
+    const aliPage = await caller.list({ contactId: aliId, limit: 50 });
     expect(aliPage.items).toHaveLength(1);
     expect(aliPage.items[0].contactId).toBe(aliId);
     expect(aliPage.items[0].description).toBe("سلفة لعلي");
 
     // 2. Mahmoud's list finds both June loans across pages despite 110 newer rows, matching his 300 balance
-    const page1 = await caller.list({ contactId: mahmoudId, limit: 1 } as any);
+    const page1 = await caller.list({ contactId: mahmoudId, limit: 1 });
     expect(page1.items).toHaveLength(1);
     expect(page1.nextCursor).not.toBeNull();
-    const page2 = await caller.list({ contactId: mahmoudId, limit: 1, cursor: page1.nextCursor ?? undefined } as any);
+    const page2 = await caller.list({ contactId: mahmoudId, limit: 1, cursor: page1.nextCursor ?? undefined });
     expect(page2.items).toHaveLength(1);
     expect(page2.nextCursor).toBeNull();
 
@@ -143,7 +143,7 @@ describe("contact-scoped transaction listing", () => {
     expect(netFromRows).toBe(mahmoudDebt?.balance);
 
     // 3. contactId: null returns only unlinked rows
-    const unlinkedPage = await caller.list({ contactId: null, limit: 20 } as any);
+    const unlinkedPage = await caller.list({ contactId: null, limit: 20 });
     expect(unlinkedPage.items.length).toBe(20);
     expect(unlinkedPage.items.every((r) => r.contactId === null)).toBe(true);
   });

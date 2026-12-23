@@ -358,7 +358,7 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       }),
     });
 
-    const exported = await makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" } as any);
+    const exported = await makeExportCaller({ plan: "pro" }).monthlyReportHtml({ month: "2026-11" });
     expect(exported.format).toBe("html");
     expect(exported.filename).toBe("smartspend-report-2026-11.html");
     expect(exported.data).toContain("3,000");

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
+import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
 import { expenseDailyRollups, expenses, localUsers, userBusinesses, userBudgets } from "../db/schema";
 import { getCategoryTotal, getFinanceBreakdown, getFinanceSummary, getTextSpendingTotal } from "../api/services/finance-semantic-layer/resolvers";
@@ -8,6 +9,7 @@ import { expenseRouter } from "../api/expense-router";
 import { exportRouter } from "../api/export-router";
 import { budgetRouter } from "../api/budget-router";
 import { listBudgetStatuses } from "../api/services/budget-status";
+import { invalidateLedgerCaches } from "../api/services/ledger-writer";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
 const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
@@ -21,6 +23,7 @@ async function clean() {
   for (const who of [user, stranger, otherIdentity]) {
     await db.delete(expenses).where(and(eq(expenses.userId, who.userId), eq(expenses.userType, who.userType)));
     await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, who.userId), eq(expenseDailyRollups.userType, who.userType)));
+    await invalidateLedgerCaches(who.userId, who.userType);
   }
   await db.delete(userBudgets).where(and(eq(userBudgets.userId, user.userId), eq(userBudgets.userType, user.userType)));
   await db.delete(userBusinesses).where(and(eq(userBusinesses.userId, user.userId), eq(userBusinesses.userType, user.userType)));
@@ -130,18 +133,18 @@ describe("the finance layer's ledger scope", () => {
       req: new Request("http://localhost/api/trpc/expense.create"),
       resHeaders: new Headers(),
       ip: "127.0.0.1",
-    } as any);
+    } as unknown as Context);
 
     await ledger.create({ amount: 9000, type: "income", category: "مبيعات", rawText: "مبيعات 9000", date: "2026-09-12T12:00:00Z", businessId: bizId });
     await ledger.create({ amount: 5000, type: "expense", category: "بضاعة", rawText: "بضاعة 5000", date: "2026-09-12T12:00:00Z", businessId: bizId });
     await ledger.create({ amount: 1000, type: "expense", category: "أكل وشرب", rawText: "بقالة 1000", date: "2026-09-12T12:00:00Z" });
 
     // Personal list excludes business rows; business list returns only business rows
-    const personalList = await ledger.list({ businessId: null, limit: 50 } as any);
+    const personalList = await ledger.list({ businessId: null, limit: 50 });
     expect(personalList.items).toHaveLength(1);
     expect(Number(personalList.items[0].amount)).toBe(1000);
 
-    const bizList = await ledger.list({ businessId: bizId, limit: 50 } as any);
+    const bizList = await ledger.list({ businessId: bizId, limit: 50 });
     expect(bizList.items).toHaveLength(2);
     expect(bizList.items.every((item) => item.businessId === bizId)).toBe(true);
 

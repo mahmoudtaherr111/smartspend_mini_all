@@ -21,7 +21,7 @@ import {
 } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
-import { eq, sql, desc, count, and, gte, inArray, isNull, lt, or, sum } from "drizzle-orm";
+import { eq, sql, count, and, gte, isNull, lt, or, sum } from "drizzle-orm";
 import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";

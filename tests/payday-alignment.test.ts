@@ -161,7 +161,7 @@ describe("payday alignment in budgets, commitments, and yearly stats", () => {
 
     const octStats = await expCaller.getMonthlyStats({ month: "2026-10", salaryDay: 25 });
     const novStats = await expCaller.getMonthlyStats({ month: "2026-11", salaryDay: 25 });
-    const yearly = await expCaller.getYearlyStats({ year: "2026", salaryDay: 25 } as any);
+    const yearly = await expCaller.getYearlyStats({ year: "2026", salaryDay: 25 });
 
     const octPoint = yearly.monthlyData.find((m) => m.monthKey === "2026-10");
     const novPoint = yearly.monthlyData.find((m) => m.monthKey === "2026-11");

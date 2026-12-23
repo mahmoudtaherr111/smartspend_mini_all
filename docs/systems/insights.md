@@ -27,20 +27,25 @@ spending, and the people they deal with. Classification prompts read the same pr
    app's language, if any: each language has its own row (`monthly` or `monthly:en`,
    `api/services/report-language.ts`, decision 0088). The wait below counts reports in both.
    "Analyze" and "Refresh" both call `ai.generateMonthlyInsights` with `forceRefresh`.
-2. **Waiting period.** When the user already has a monthly report, a new one — a refresh of a month included — needs
-   `report_limit_<plan>` days since the last one was generated (`reportWaitDays` in `api/lib/report-wait.ts`: 30, 14
-   and 1 when the setting is empty or not a number; 0 means no wait). The refusal says how many days are left.
+2. **Waiting period.** One report per closed month is free of the wait (including when an earlier draft was made while
+   the month was still running), and switching language or upgrading to a higher plan is free too. The wait
+   (`report_limit_<plan>` days via `reportWaitDays` in `api/lib/report-wait.ts`: 30, 14 and 1 by default; 0 means no
+   wait) applies only when remaking a month that already has a paid report in that language at the same or higher plan.
+   Fallback reports (when the AI is unavailable, turned off, or out of allowance) and replaced reports are never stored
+   in `ai_summaries`, so they never consume the wait.
 3. **Facts.** The salary day comes from the smart profile. `buildMonthlyReportFactsPack` resolves the period's
    income, spending, net flow, transaction count, daily average, top categories and active goals, plus a category
-   chart; it is cached for ten minutes unless the call is a refresh. The procedure also loads the month's and the
-   previous period's rows, both as Cairo days from `reportPeriod` in `api/services/financial-month.ts` (golden rule
-   6): from payday to the day before the next payday when the salary day is after the 1st, the calendar month
-   otherwise. A month without rows returns a fixed "nothing recorded yet" answer that is not saved.
-4. **Server-side analysis.** From the rows it computes the behaviour snapshot, category and subcategory totals and
-   their change from the previous period, a personality (balanced, impulsive, conservative or stressed, from the share
-   of discretionary categories, `DISCRETIONARY_CATEGORIES` in `contracts/categories.ts`, and the monthly change), alerts (one dominant category, a large rise or fall, spending close
-   to or far below income), bills that were paid last period but not yet this one, and a month-end forecast while the
-   period is still running, from the Cairo days that passed since it began.
+   chart; it is cached for ten minutes unless the call is a refresh. The procedure loads only confirmed personal rows
+   for the month and previous period, both as Cairo days from `reportPeriod` in `api/services/financial-month.ts`
+   (golden rule 6): from payday to the day before the next payday when the salary day is after the 1st, the calendar
+   month otherwise. A month without rows returns a fixed "nothing recorded yet" answer that is not saved.
+4. **Server-side analysis.** Spending and income are classified with the shared `financialBucket` from
+   `contracts/ledger-movement.ts` (so card repayments, own transfers, cash withdrawals, investments, business rows and
+   unconfirmed rows are never counted as personal spending). For a running month, the comparison uses the same number
+   of elapsed days of the previous period; when recording began inside the previous period (`firstRecordedDay`),
+   month-over-month comparisons are omitted. From these numbers it computes the behaviour snapshot, category and
+   subcategory totals, personality (`DISCRETIONARY_CATEGORIES` in `contracts/categories.ts`), alerts, unpaid recurring
+   bills, a month-end forecast, and derived percentages passed to both the model and the number verifier.
 5. **Model settings.** `getAiClient("report", plan)` in `api/ai-router.ts` refuses the request when
    `<plan>_ai_analysis` is `false` (checked from the settings too when no client can be built), and picks the provider and model (`report_provider_<plan>`,
    `report_model_<plan>`, through `mapModelName`; Ultra uses Pro's settings), the target words and the plan's token
@@ -59,16 +64,20 @@ spending, and the people they deal with. Classification prompts read the same pr
    (`api/services/report-personalization-engine.ts#buildBackendPersonalizedInsights`) and the top categories. Its note
    says the user's AI allowance ran out only when that is the reason; otherwise it says the AI is not available right
    now. A provider's error goes to the log, never into the text.
-8. **Checks and storage.** Numbers in the text are measured against the facts (`ai_trace.numericAccuracy`, with a
-   hallucination risk). The inferred attributes are saved to the smart profile, the snapshot to
-   `monthly_behavior_snapshots`, a `report_generation` learning event is recorded, and the report is saved in
-   `ai_summaries`.
+8. **Checks and storage.** AI-written text is checked sentence by sentence against the facts and server-computed
+   percentages (`sanitizeReportTextAgainstFacts` in `api/services/ai-cost-policy.ts`): list markers and small unitless
+   counts pass, only sentences carrying unbacked figures are dropped, and the full fallback summary replaces the text
+   only when nothing meaningful remains (in which case it is not stored in `ai_summaries`). The inferred attributes
+   are saved to the smart profile, the snapshot to `monthly_behavior_snapshots`, a `report_generation` learning event
+   is recorded, and paid, non-fallback reports are saved in `ai_summaries` (recording the plan in `ai_trace`).
 
 The screen shows the text, alerts, the personalised cards and the personality (the technical trace — route, tools,
 tokens, model — only in a development build), with a share button (sharing the text and, when `getPublicOrigin()` in
 `src/lib/api-url.ts` is an HTTP(S) origin, the app URL so Capacitor shells never share `capacitor://localhost`) and, for Pro,
-Ultra and admins, "export Pro report": `export.monthlyReportHtml` wraps the report the screen holds in an escaped,
-printable HTML file that the browser downloads.
+Ultra and admins, "export Pro report": `export.monthlyReportHtml` takes `{ month }`, loads the stored report for that
+account, month and language from `ai_summaries`, and returns `{ format, filename, data }` as an escaped, printable HTML
+file. The mobile report, comparison and yearly tabs open on the running salary-day month (`currentMonthProvider`) and
+display the cycle dates when a payday is set.
 
 ## Comparing months and the yearly summary
 - `ai.compareMonths` checks `<plan>_ai_analysis`, takes both months from the finance layer and writes the comparison
@@ -139,10 +148,11 @@ records, spending and largest category.
   (`src/components/profile/ProfileScreen.tsx`) shows and edits the same fields with the same control.
 - **Inferences.** On the 1st at 01:00, `monthly-behavior-snapshots` runs `refreshMonthlyInferences` for the Cairo month
   that just ended (`previousBusinessMonth` in `api/lib/app-time.ts`) for every user with spending that month or a
-  profile. It reads that month and the one before it as Cairo months (`businessMonthKeyRange`), groups days and
-  weekdays by the Cairo date (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot, saves the inferred
-  attributes (stability, spending behaviour, top categories and days, spikes, change, income ratio) into the profile,
-  upserts `monthly_behavior_snapshots` and records a learning event.
+  profile. It reads confirmed personal rows of that month and the one before it as Cairo months
+  (`businessMonthKeyRange`), skips month-over-month comparison when recording began inside the previous month, groups
+  days and weekdays by the Cairo date (`businessDateKey`, `businessWeekday`), builds the behaviour snapshot via
+  `financialBucket`, saves the inferred attributes into the profile, upserts `monthly_behavior_snapshots` and records
+  a learning event.
 - **Contacts.** `addDynamicContact` keeps a name taken from a message whole and as given («أبو علي», «الحاج علي», «ابن عمي»; only "my"
   or "your" someone said beside it is read as the relationship), matches an
   existing contact by any Arabic spelling of the whole name without overwriting a specific relationship (a relationship that
@@ -197,14 +207,12 @@ Checked against the code; each one names where it lives.
 3. **Bug.** With a facts pack, the report prompt ignores the admin's report settings and never includes the personal and
    family context `generateMonthlyInsights` builds; the model sees the facts, the name, the salary day and the
    financial month only.
-4. **Bug.** Numbers in a model-written report are measured against the facts but not enforced: unlike the chat, a report with
-   unsupported numbers is shown as it is.
-5. **Debt.** `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns
+4. **Debt.** `saveSmartProfile` never writes `last_ai_refresh_at`, and `getSmartProfile` adds missing `user_profiles` columns
    with `ALTER TABLE` when a read fails, outside the migrations in `db/`.
-6. **Debt.** The behaviour snapshots are written but not read: `getProactiveInsights` in
+5. **Debt.** The behaviour snapshots are written but not read: `getProactiveInsights` in
    `api/services/finance-semantic-layer/proactive-insights.ts` has no caller, and no caller asks the facts pack to
    prefer a snapshot.
-7. **Debt.** Unused code: `buildProReportPrompt` and
+6. **Debt.** Unused code: `buildProReportPrompt` and
    `analyzeAndLogBehavior` have no caller; `profile.getQuestions` and the `onboarding_questions` table it reads are
    not part of the question flow; `profile.refreshInferences` is called
    by no screen.

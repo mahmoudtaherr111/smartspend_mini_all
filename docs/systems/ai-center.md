@@ -321,7 +321,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   once with the same amount and on which days (possibly one payment recorded twice, never called a double charge), and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
   (read figures `snapshot`, worked-out ones `computed` and record-backed, so the guard says them rounded) and lines.
   The chat and WhatsApp open with it (`loadCallSnapshot` in text mode, in place of the average of all spending a day),
-  `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», and `analyze` hands it to the analyst. Before
+  `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», `analyze` hands it to the analyst, and
+  `getGoalProgress` and `getGoalFeasibility` read its `monthlyCapacity` (keeping deficits negative and rating them
+  `challenging` instead of treating raw cash left early in the month as a monthly surplus). Before
   it the analyst projected a cycle's bills over every remaining day (21,874 for a 13,000 cycle) and read November for
   «الشهر ده».
 - Periods (`api/services/finance-semantic-layer/period-resolver.ts#resolveFinancePeriod`): today, yesterday, this

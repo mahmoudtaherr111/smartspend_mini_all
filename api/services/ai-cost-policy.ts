@@ -820,7 +820,7 @@ export interface ReportNumberSanitization {
   unsupportedNumbers: string[];
 }
 
-const LIST_PREFIX_RE = /^(?:[-•*]\s*)?\(?\d{1,2}\)?[.):\-]\s*/;
+const LIST_PREFIX_RE = /^(?:[-•*]\s*)?\(?\d{1,2}\)?[.):-]\s*/;
 const SECTION_LABEL_BEFORE_RE = /(?:القسم|قسم|النقطة|نقطة|الخطوة|خطوة|بند|البند|رقم|section|step|part|tip|point)\s*$/i;
 const CURRENCY_OR_PERCENT_AFTER_RE = /^\s*(?:%|في المية|بالمية|percent|ج\.م\.?|جنيه|جنية|جنيهاً|جنيها|ج(?=\s|$|[.,،؛!؟])|egp|le\b)/i;
 const CURRENCY_BEFORE_RE = /(?:egp|le|ج\.م\.?)\s*$/i;
