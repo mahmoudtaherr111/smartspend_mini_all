@@ -97,9 +97,15 @@ final class SubmitNeedsRestatement extends SubmitOutcome {
   final String? transcript;
 }
 
-/// Kept on the phone until the network returns.
+/// Kept on the phone until the server can take it (no network, a busy server, or a temporary limit).
 final class SubmitQueued extends SubmitOutcome {
-  const SubmitQueued();
+  const SubmitQueued({this.message, this.fromServer = false});
+
+  /// Why it waits when the server answered with a temporary refusal; null when offline.
+  final String? message;
+
+  /// True when the server answered with a temporary refusal, so offline-only sentence filters do not drop it.
+  final bool fromServer;
 }
 
 /// Not kept: offline and not a sentence worth keeping, or the outbox is full.
@@ -123,6 +129,27 @@ final class SubmitEmpty extends SubmitOutcome {
   const SubmitEmpty();
 }
 
+/// Whether an API error is temporary so a waiting outbox item should stay queued and retry later instead of turning
+/// failed: 5xx, 408, 409, 429, 401, 403 (plan limits reset on their own), and non-JSON captive-portal pages.
+bool isTransientOutboxError(ApiException error) {
+  if (error.code == 'MALFORMED_RESPONSE') return true;
+  if (error.isUnauthorized) return true;
+  if (error.httpStatus >= 500 ||
+      error.code == 'INTERNAL_SERVER_ERROR' ||
+      error.code == 'SERVICE_UNAVAILABLE' ||
+      error.code == 'BAD_GATEWAY' ||
+      error.code == 'GATEWAY_TIMEOUT') {
+    return true;
+  }
+  return switch (error.httpStatus) {
+    403 || 408 || 409 || 429 => true,
+    _ => switch (error.code) {
+      'FORBIDDEN' || 'TIMEOUT' || 'CONFLICT' || 'TOO_MANY_REQUESTS' => true,
+      _ => false,
+    },
+  };
+}
+
 /// Every sentence goes through the outbox (docs/decisions/0022-flutter-mobile-app.md, point 6): it is stored on the
 /// phone first, then read and saved in the order it was written. Without a network it waits and is sent when the
 /// network returns, the app comes back to the foreground, or a retry timer fires; its save always carries the
@@ -132,6 +159,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// The send in progress, which every caller of [flush] shares, so sentences go out one at a time.
   Future<void>? _flushing;
   bool _offline = false;
+  bool _paused = false;
   int _failures = 0;
   Timer? _retry;
   AppLifecycleListener? _lifecycle;
@@ -198,11 +226,11 @@ class Outbox extends AsyncNotifier<OutboxView> {
     await _change((items) => [...items, item]);
     // Older sentences go first.
     await flush();
-    if (_offline || ref.read(connectivityProvider).value == false) {
+    if (_offline || _paused || ref.read(connectivityProvider).value == false) {
       return _keepOffline(item);
     }
     final outcome = await _process(item, interactive: true);
-    if (outcome is! SubmitQueued) return outcome;
+    if (outcome is! SubmitQueued || outcome.fromServer) return outcome;
     final waiting = (await _local.snapshot()).outbox
         .where((entry) => entry.id == item.id)
         .firstOrNull;
@@ -316,15 +344,15 @@ class Outbox extends AsyncNotifier<OutboxView> {
     await flush();
     if ((item.parse?.decision == ParseDecision.autoSave ||
             item.parse?.partialReady == true) &&
-        (_offline || ref.read(connectivityProvider).value == false)) {
+        (_offline || _paused || ref.read(connectivityProvider).value == false)) {
       await _replace(item.copyWith(state: OutboxState.queued));
       return const SubmitQueued();
     }
     return _process(item, interactive: true);
   }
 
-  /// Sends what waits in the outbox, oldest first, until the network fails. A call while a send is in progress
-  /// waits for that send instead of starting a second one.
+  /// Sends what waits in the outbox, oldest first, until the network fails or the server asks to wait. A call while a
+  /// send is in progress waits for that send instead of starting a second one.
   Future<void> flush() {
     if (ref.read(sessionProvider) is! SignedIn) return Future.value();
     return _flushing ??= _drain().whenComplete(() => _flushing = null);
@@ -332,6 +360,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
 
   Future<void> _drain() async {
     _offline = false;
+    _paused = false;
     while (true) {
       final ledger = await _local.snapshot();
       final next = ledger.outbox
@@ -549,11 +578,30 @@ class Outbox extends AsyncNotifier<OutboxView> {
       _wentOffline();
       return const SubmitQueued();
     } on ApiException catch (error) {
+      if (isTransientOutboxError(error)) {
+        final captivePortal = error.code == 'MALFORMED_RESPONSE';
+        await _replace(
+          pending.copyWith(
+            state: OutboxState.queued,
+            message: captivePortal ? null : error.message,
+          ),
+        );
+        if (captivePortal) {
+          _wentOffline();
+          return const SubmitQueued();
+        }
+        _paused = true;
+        final isAuthOrPlanLimit =
+            error.isUnauthorized ||
+            error.httpStatus == 403 ||
+            error.code == 'FORBIDDEN';
+        if (!isAuthOrPlanLimit) {
+          _scheduleRetry(retryAfter: error.retryAfter);
+        }
+        return SubmitQueued(message: error.message, fromServer: true);
+      }
       final kept =
-          !interactive ||
-          item.isVoice ||
-          pending.parse?.partialReady == true ||
-          error.httpStatus >= 500;
+          !interactive || item.isVoice || pending.parse?.partialReady == true;
       if (!kept) {
         // The person can fix a refusal while the sentence is still in the composer.
         await _remove(item.id);
@@ -592,6 +640,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
     _failures = 0;
     _retry?.cancel();
     _offline = false;
+    _paused = false;
     ref.read(networkStatusProvider.notifier).reached();
     unawaited(_rememberOfflineLimit());
   }
@@ -599,14 +648,22 @@ class Outbox extends AsyncNotifier<OutboxView> {
   void _wentOffline() {
     _offline = true;
     ref.read(networkStatusProvider.notifier).unreachable();
+    _scheduleRetry();
+  }
+
+  void _scheduleRetry({Duration? retryAfter}) {
     final delays = ref.read(outboxRetryDelaysProvider);
-    if (delays.isEmpty) return;
-    _retry?.cancel();
-    _retry = Timer(
-      delays[_failures.clamp(0, delays.length - 1)],
-      () => unawaited(flush()),
-    );
+    Duration? delay;
+    if (delays.isNotEmpty) {
+      delay = delays[_failures.clamp(0, delays.length - 1)];
+    }
+    if (retryAfter != null && retryAfter > Duration.zero) {
+      delay = delay == null || retryAfter > delay ? retryAfter : delay;
+    }
     _failures++;
+    if (delay == null) return;
+    _retry?.cancel();
+    _retry = Timer(delay, () => unawaited(flush()));
   }
 
   bool _limitAsked = false;

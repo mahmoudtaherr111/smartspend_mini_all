@@ -101,7 +101,7 @@ void main() {
   });
 
   group('recording without internet', () {
-    testWidgets('keeps a sentence when a provider is unavailable', (
+    testWidgets('keeps a sentence queued when a provider is unavailable and flushes it on recovery', (
       tester,
     ) async {
       var unavailable = true;
@@ -118,7 +118,8 @@ void main() {
 
       final waiting = app.ledgerStore.ledger.outbox.single;
       expect(waiting.text, 'قهوة 50');
-      expect(waiting.state, OutboxState.failed);
+      expect(waiting.state, OutboxState.queued);
+      expect(waiting.message, 'جرّب تاني');
       expect(
         find.byType(TextField).evaluate().single.widget,
         isA<TextField>().having(
@@ -130,15 +131,151 @@ void main() {
       expect(api.paths, isNot(contains('expense.create')));
 
       unavailable = false;
-      final retry = app.container.read(outboxProvider.notifier).retry(waiting);
+      app.connection.add(true);
       await tester.pumpAndSettle();
-      await retry;
       expect(
         api.lastInput('expense.create'),
         containsPair('clientRequestId', waiting.id),
       );
       expect(app.ledgerStore.ledger.outbox, isEmpty);
     });
+
+    testWidgets(
+      'transient server errors stop draining, keep every waiting entry queued, and flush them automatically on recovery',
+      (tester) async {
+        for (final failure in const [
+          TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني'),
+          TrpcFailure(
+            'TOO_MANY_REQUESTS',
+            429,
+            'طلبات كتير.',
+            retryAfterSeconds: 30,
+          ),
+          TrpcFailure('CONFLICT', 409, 'لسه بنقرا التسجيل.'),
+          TrpcFailure('FORBIDDEN', 403, 'وصلت لحد التسجيلات النهارده.'),
+          TrpcFailure('MALFORMED_RESPONSE', 200, 'صفحة دخول'),
+        ]) {
+          var failing = true;
+          final saved = <String>[];
+          final api = FakeApi()
+            ..answer('ai.parseExpense', (input) {
+              if (failing) throw failure;
+              final text = (input! as Map)['text'] as String;
+              return _parsed('auto_save', [_item(50, text)]);
+            })
+            ..answer('expense.create', (input) {
+              saved.add((input! as Map)['rawText'] as String);
+              return {'id': saved.length};
+            });
+          final app = await _signedIn(tester, api);
+
+          api.offline = true;
+          await _send(tester, 'قهوة 50');
+          await _send(tester, 'أوبر 120');
+          await _send(tester, 'عيش 10');
+          expect(app.ledgerStore.ledger.outbox, hasLength(3));
+
+          api.offline = false;
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+
+          // Stopped at the first transient failure instead of spending all three entries.
+          expect(
+            api.paths.where((p) => p == 'ai.parseExpense'),
+            hasLength(1),
+            reason: 'should stop drain on ${failure.code}',
+          );
+          expect(
+            app.ledgerStore.ledger.outbox.every(
+              (item) => item.state == OutboxState.queued,
+            ),
+            isTrue,
+            reason: 'all items stay queued on ${failure.code}',
+          );
+
+          // Once healthy, reconnect flushes all three with no tap.
+          failing = false;
+          app.connection.add(true);
+          await tester.pumpAndSettle();
+
+          expect(app.ledgerStore.ledger.outbox, isEmpty);
+          expect(saved, ['قهوة 50', 'أوبر 120', 'عيش 10']);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+        }
+      },
+    );
+
+    testWidgets(
+      'a 400 content refusal marks only that waiting entry failed and continues draining the rest',
+      (tester) async {
+        final saved = <String>[];
+        final api = FakeApi()
+          ..answer('ai.parseExpense', (input) {
+            final text = (input! as Map)['text'] as String;
+            if (text == 'جملة غلط 50') {
+              throw const TrpcFailure('BAD_REQUEST', 400, 'الجملة مش مفهومة.');
+            }
+            return _parsed('auto_save', [_item(120, 'مواصلات')]);
+          })
+          ..answer('expense.create', (input) {
+            saved.add((input! as Map)['rawText'] as String);
+            return {'id': saved.length};
+          });
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await _send(tester, 'جملة غلط 50');
+        await _send(tester, 'أوبر 120');
+
+        api.offline = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+
+        expect(saved, ['أوبر 120']);
+        expect(app.ledgerStore.ledger.outbox, hasLength(1));
+        expect(app.ledgerStore.ledger.outbox.single.state, OutboxState.failed);
+        expect(
+          app.ledgerStore.ledger.outbox.single.message,
+          'الجملة مش مفهومة.',
+        );
+      },
+    );
+
+    testWidgets(
+      'a 401 session expiry stops draining and leaves every waiting entry queued',
+      (tester) async {
+        final api = FakeApi()
+          ..answer(
+            'ai.parseExpense',
+            (_) => throw const TrpcFailure(
+              'UNAUTHORIZED',
+              401,
+              'الجلسة خلصت. سجّل دخولك تاني.',
+            ),
+          );
+        final app = await _signedIn(tester, api);
+
+        api.offline = true;
+        await _send(tester, 'قهوة 50');
+        await _send(tester, 'أوبر 120');
+        expect(app.ledgerStore.ledger.outbox, hasLength(2));
+
+        api.offline = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+
+        expect(api.paths.where((p) => p == 'ai.parseExpense'), hasLength(1));
+        expect(app.ledgerStore.ledger.outbox, hasLength(2));
+        expect(
+          app.ledgerStore.ledger.outbox.every(
+            (item) => item.state == OutboxState.queued,
+          ),
+          isTrue,
+        );
+      },
+    );
 
     testWidgets(
       'keeps the same reading and request ids after a lost save reply',

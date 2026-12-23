@@ -486,7 +486,7 @@ class _PendingEntryRow extends StatelessWidget {
           OutboxState.queued => (
             Icons.schedule_rounded,
             colors.warning,
-            l10n.outboxQueued,
+            item.message ?? l10n.outboxQueued,
           ),
           OutboxState.sending => (
             Icons.sync_rounded,

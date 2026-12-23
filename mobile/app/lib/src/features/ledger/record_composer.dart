@@ -424,9 +424,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           _focusNode.requestFocus();
           _tell(question ?? l10n.clarifyDefault);
         }
-      case SubmitQueued():
+      case SubmitQueued(:final message):
         if (!isVoice) _text.clear();
-        _tell(l10n.queuedOffline);
+        _tell(message ?? l10n.queuedOffline);
       case SubmitRefused(:final reason, :final fullAt):
         _tell(switch ((reason, fullAt)) {
           (OfflineRefusal.tooShort, _) => l10n.offlineTooShort,
