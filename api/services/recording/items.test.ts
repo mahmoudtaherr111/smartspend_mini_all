@@ -57,6 +57,9 @@ describe("toParsedItem", () => {
     expect(known).toMatchObject({ person_mentioned: "أحمد سامي", person_relationship: "أخ" });
     const stranger = toParsedItem(event({ person: "كريم", personRelation: "صاحبي" }), ctx);
     expect(stranger).toMatchObject({ person_mentioned: "كريم", person_relationship: "صاحبي" });
+    // «أحمد صاحبي» is not the أحمد who is a brother.
+    const another = toParsedItem(event({ person: "أحمد", personRelation: "صاحب" }), ctx);
+    expect(another).toMatchObject({ person_mentioned: "أحمد", person_relationship: "صاحب" });
     const noRelation = toParsedItem(event({ person: "كريم" }), ctx);
     expect(noRelation.person_mentioned).toBe("كريم");
     expect(noRelation.person_relationship).toBeUndefined();

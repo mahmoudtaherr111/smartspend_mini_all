@@ -125,8 +125,7 @@ describe("the commitments ecosystem (docs/decisions/0051-commitments-ecosystem.m
     const { dueChecks } = await commitments.questions();
     expect(dueChecks.map((item) => item.cashflowId).sort()).toEqual([rent.id, gym.id].sort());
     await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "not_yet" });
-    const paid = await commitments.answer({ key: `due:${gym.id}:${today}`, answer: "paid" });
-    expect(paid).toMatchObject({ status: "recorded" });
+    const paid = await commitments.pay({ cashflowId: gym.id, dueDay: today });
     const [row] = await db.select().from(expenses).where(eq(expenses.id, paid.expenseId!));
     expect([row.category, row.subCategory, Math.abs(Number(row.amount))]).toEqual(["اشتراكات", "عام", 500]);
     expect((await commitments.questions()).dueChecks).toEqual([]);
@@ -254,13 +253,14 @@ describe("paying a date records one payment, or none when the date refuses it", 
     expect(await payments()).toHaveLength(1);
   });
 
-  itWithDatabase("answers «دفعته» and «اتدفع بره التسجيل» sent twice with the same result", async () => {
-    const gym = await commitments.create({ shape: "recurring", kind: "subscription", title: "الجيم", amount: 500, startDay: today });
-    const key = `due:${gym.id}:${today}`;
-    const first = await commitments.answer({ key, answer: "paid" });
-    const second = await commitments.answer({ key, answer: "paid" });
-    expect(second).toMatchObject({ expenseId: first.expenseId, settlementId: first.settlementId });
-    expect(await payments()).toHaveLength(1);
+  itWithDatabase("answers «اتدفع بره التسجيل» sent twice with the same result, and takes a second part of a debt", async () => {
+    const debt = await commitments.create({ shape: "balance", kind: "debt", contactName: "سامح", totalAmount: 3000, paidSoFar: 1000, repayment: "flexible" });
+    const part = { cashflowId: debt.id, dueDay: today, amount: 500, record: false, clientRequestId: "test-off-records-01" };
+    const first = await commitments.pay(part);
+    expect(await commitments.pay(part)).toEqual(first);
+    await commitments.pay({ ...part, clientRequestId: "test-off-records-02" });
+    expect((await commitments.detail({ id: debt.id })).commitment.progress.remainingAmount).toBe(1000);
+    expect(await payments()).toHaveLength(0);
 
     const rent = await commitments.create({ shape: "recurring", kind: "rent", title: "إيجار", amount: 4000, startDay: today });
     const declared = await commitments.answer({ key: `due:${rent.id}:${today}`, answer: "paid_off_records" });

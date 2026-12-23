@@ -17,6 +17,7 @@ class PersonTransactionsSheet extends ConsumerWidget {
     required this.name,
     this.contactId,
     this.relation,
+    this.fromCommitments = 0,
     super.key,
   });
 
@@ -30,6 +31,9 @@ class PersonTransactionsSheet extends ConsumerWidget {
   final String name;
   final int? contactId;
   final String? relation;
+
+  /// The part of the balance with them that no transaction below shows: debts kept as commitments.
+  final num fromCommitments;
 
   Future<void> _editContact(BuildContext context) async {
     if (contactId == null) return;
@@ -102,6 +106,15 @@ class PersonTransactionsSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: SmartSpendSpacing.md),
+          if (fromCommitments != 0) ...[
+            InlineMessage(
+              l10n.personFromCommitments(
+                moneyText(context, fromCommitments.abs()),
+              ),
+              tone: MessageTone.info,
+            ),
+            const SizedBox(height: SmartSpendSpacing.md),
+          ],
           switch (entries) {
             AsyncData(:final value) when value.isEmpty => Padding(
               padding: const EdgeInsets.symmetric(

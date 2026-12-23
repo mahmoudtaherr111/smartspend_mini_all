@@ -5,6 +5,7 @@ import 'package:smartspend_app/src/features/calendar/calendar_models.dart';
 import 'package:smartspend_app/src/features/calendar/calendar_screen.dart';
 import 'package:smartspend_app/src/features/calendar/day_transactions_sheet.dart';
 import 'package:smartspend_app/src/features/commitments/add_commitment_screen.dart';
+import 'package:smartspend_app/src/features/commitments/commitment_ui.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/removals.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -93,7 +94,7 @@ void main() {
       expect(find.text('الالتزامات والدخل المتوقع'), findsOneWidget);
       expect(find.text('إيجار الشقة'), findsOneWidget);
       expect(find.text('2,500 ج.م'), findsOneWidget);
-      expect(find.text('ادفع'), findsOneWidget);
+      expect(find.text('دفعته'), findsOneWidget);
       expect(find.text('فاتورة الكهرباء'), findsOneWidget);
       expect(find.text('اتدفع'), findsOneWidget);
 
@@ -108,7 +109,7 @@ void main() {
     },
   );
 
-  testWidgets('Tapping settle opens SettleCommitmentSheet with suggestions', (
+  testWidgets('Paying from the calendar records the payment, like the hub', (
     tester,
   ) async {
     addTearDown(() {
@@ -116,37 +117,30 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     final api = FakeApi();
+    answerSampleCommitments(api);
     await _openCalendar(tester, api);
-
-    // Drag slightly so settle button is well above the bottom navigation bar
     await tester.drag(_calendarScroll(tester), const Offset(0, -200));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('ادفع').first);
+    await tester.tap(find.text('دفعته').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(PaySheet), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pay-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('دفع: إيجار الشقة'), findsOneWidget);
-    expect(find.textContaining('عمليات ممكن تكون هي:'), findsOneWidget);
-    expect(find.text('أكد الدفع'), findsOneWidget);
-
-    // The suggestions are asked for this due date.
-    expect(api.lastInput('coach.paymentSuggestions'), {
-      'cashflowId': 101,
-      'dueDay': '2026-11-01',
-    });
-
-    // Tap confirm settle: paid off the records, for what is owed on that date.
-    await tester.tap(find.text('أكد الدفع'));
-    await tester.pumpAndSettle();
-
-    expect(api.lastInput('coach.settle'), {
+    // The rent was due on the 1st and today is the 9th: it is filed on its own day.
+    final input = api.lastInput('commitments.pay')! as Map<String, Object?>;
+    expect(input, {
       'cashflowId': 101,
       'dueDay': '2026-11-01',
       'amount': 2500,
+      'record': true,
+      'date': '2026-11-01',
+      'clientRequestId': input['clientRequestId'],
     });
   });
 
-  testWidgets('Picking a suggestion links that payment to the due date', (
+  testWidgets('The grid asks for the calendar month, whatever the payday is', (
     tester,
   ) async {
     addTearDown(() {
@@ -154,23 +148,13 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     final api = FakeApi();
-    await _openCalendar(tester, api);
-    await tester.drag(_calendarScroll(tester), const Offset(0, -200));
-    await tester.pumpAndSettle();
+    await _openCalendar(tester, api, salaryDay: 25);
 
-    await tester.tap(find.text('ادفع').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('تحويل إيجار الشقة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('أكد الدفع'));
-    await tester.pumpAndSettle();
-
-    expect(api.lastInput('coach.settle'), {
-      'cashflowId': 101,
-      'dueDay': '2026-11-01',
-      'expenseId': 501,
-      'amount': 2500,
-    });
+    final asked = [
+      for (final call in api.calls)
+        if (call.path == 'expense.getMonthlyStats') call.input,
+    ];
+    expect(asked, contains(equals({'month': '2026-11'})));
   });
 
   testWidgets(
@@ -266,6 +250,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     final api = FakeApi();
+    answerSampleCommitments(api);
     await _openCalendar(tester, api);
     await tester.drag(_calendarScroll(tester), const Offset(0, -200));
     await tester.pumpAndSettle();
@@ -273,7 +258,7 @@ void main() {
     await tester.tap(find.byTooltip('اتدفع (دوس للإلغاء)'));
     await tester.pumpAndSettle();
 
-    expect(api.lastInput('coach.unsettle'), {'settlementId': 77});
+    expect(api.lastInput('commitments.unlink'), {'settlementId': 77});
   });
 
   testWidgets('Stopping a commitment ends it after the user confirms', (
@@ -284,6 +269,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     final api = FakeApi();
+    answerSampleCommitments(api);
     await _openCalendar(tester, api);
     await tester.drag(_calendarScroll(tester), const Offset(0, -200));
     await tester.pumpAndSettle();
@@ -296,7 +282,7 @@ void main() {
     await tester.tap(find.text('وقّف'));
     await tester.pumpAndSettle();
 
-    expect(api.lastInput('coach.updateCashflow'), {
+    expect(api.lastInput('commitments.setStatus'), {
       'id': 101,
       'status': 'ended',
     });

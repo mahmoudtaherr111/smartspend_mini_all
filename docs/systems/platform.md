@@ -267,3 +267,7 @@ account erasure clears the job. Apply both additive migrations before serving tr
 The commitment matching scheduler consumes the durable ledger queue for both typed and captured payments.
 The capture-specific plan feature is checked when bank jobs run. A recent scan covers rows written by an
 older build before they were added to the queue at ledger commit time.
+
+Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
+`cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
+(decision 0093).

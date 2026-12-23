@@ -471,7 +471,27 @@ void answerSampleCommitments(FakeApi api, {bool withQuestions = false}) {
   );
   api.answer('commitments.create', (input) {
     commitmentsInput(input, required: {'shape', 'kind'}, optional: createKeys);
-    return {'id': 10, 'payoutId': null};
+    return {'id': 10, 'payoutId': null, 'past': <Object?>[]};
+  });
+  api.answer('commitments.settlePast', (input) {
+    commitmentsInput(input, required: {'id', 'paid'});
+    return {'success': true};
+  });
+  api.answer('commitments.replaceItems', (input) {
+    commitmentsInput(input, required: {'id', 'items'});
+    return {'success': true};
+  });
+  api.answer('commitments.paymentsFor', (input) {
+    commitmentsInput(input, required: {'cashflowId', 'dueDay'});
+    return <Object?>[];
+  });
+  api.answer('commitments.link', (input) {
+    commitmentsInput(
+      input,
+      required: {'expenseId', 'cashflowId', 'dueDay'},
+      optional: {'amount'},
+    );
+    return {'id': 41, 'amount': 0};
   });
   api.answer('commitments.update', (input) {
     commitmentsInput(
@@ -515,7 +535,7 @@ void answerSampleCommitments(FakeApi api, {bool withQuestions = false}) {
     commitmentsInput(
       input,
       required: {'cashflowId', 'dueDay', 'record'},
-      optional: {'amount', 'walletId', 'date', 'clientRequestId'},
+      optional: {'amount', 'walletId', 'date', 'clientRequestId', 'acceptMore'},
     );
     return {'expenseId': 950, 'settlementId': 40};
   });
@@ -524,7 +544,7 @@ void answerSampleCommitments(FakeApi api, {bool withQuestions = false}) {
     return {'success': true};
   });
   api.answer('commitments.answer', (input) {
-    commitmentsInput(input, required: {'key', 'answer'}, optional: {'amount'});
+    commitmentsInput(input, required: {'key', 'answer'});
     return {'success': true};
   });
   api.answer('commitments.linksFor', (input) {

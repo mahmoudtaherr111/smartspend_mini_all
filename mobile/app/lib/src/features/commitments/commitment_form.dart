@@ -180,67 +180,44 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
       _amount.text = _plainNumber(prefill.amount);
       _day = prefill.day;
     }
-    final existing = widget.existing;
-    if (existing != null) {
-      _title.text = existing.title;
-      _provider.text = existing.provider ?? '';
-      _amount.text = _plainNumber(existing.amount ?? existing.estimatedAmount);
-      _total.text = _plainNumber(existing.totalAmount);
-      _person.text = existing.beneficiaryName ?? existing.contactName ?? '';
-      _day = existing.startDay ?? existing.progress.next?.dueDay;
-      _endDay = existing.endDay;
-      if (existing.paymentMethod != null) {
-        _auto =
-            existing.paymentMethod == 'card' ||
-            existing.paymentMethod == 'auto_debit' ||
-            existing.paymentMethod == 'app';
-      } else if (_type == CommitmentType.loan) {
-        _auto = false;
-      }
-      _every = existing.recurrence == 'weekly'
-          ? 0
-          : existing.recurrence == 'yearly'
-          ? 12
-          : existing.intervalCount;
-      _once = existing.recurrence == 'once';
-      _varies = existing.amountVaries;
-      _university = existing.kind == 'university';
-      _owedToMe = existing.isIncome;
-      _incoming = existing.isIncome;
-      _remindDays = existing.remindDaysBefore;
-      if (existing.occurrenceCount != null) {
-        _totalCount.text = '${existing.occurrenceCount}';
-        final remaining =
-            existing.occurrenceCount! - (existing.progress.paidCount ?? 0);
-        _count.text =
-            '${remaining > 0 ? remaining : existing.occurrenceCount!}';
-      }
-      if (existing.gam3eyaTurn != null) {
-        _turn.text = '${existing.gam3eyaTurn}';
-      }
-      if (_type == CommitmentType.debt &&
-          existing.occurrenceCount != null &&
-          existing.occurrenceCount! > 1) {
-        _repayment = 'installments';
-      } else if (_type == CommitmentType.debt && _day != null) {
-        _repayment = 'once';
-      }
-      if (_type == CommitmentType.school) {
-        final scheduleDates = widget.existingDates
-            .where((d) => d.cashflowId == existing.id)
-            .toList();
-        if (scheduleDates.isNotEmpty) {
-          for (final due in scheduleDates) {
-            final row = _Item(TextEditingController(text: due.label ?? ''))
-              ..day = due.dueDay
-              ..amount.text = _plainNumber(due.amount);
-            _items.add(row);
-          }
-        } else {
-          for (var index = 0; index < 2; index++) {
-            _items.add(_Item(TextEditingController()));
-          }
-        }
+    if (widget.existing case final Commitment existing) _fillFrom(existing);
+  }
+
+  /// Fills the edit form with the commitment as it is stored: its whole name, and its counts in all, never what is left.
+  void _fillFrom(Commitment existing) {
+    _title.text = existing.title;
+    _provider.text = existing.provider ?? '';
+    _amount.text = _plainNumber(existing.amount);
+    _total.text = _plainNumber(existing.totalAmount);
+    if (existing.occurrenceCount case final int all) _count.text = '$all';
+    // A debt with no date is keyed by the day it was added, which is not a day to repay it.
+    _day = existing.shape == CommitmentShape.balance
+        ? existing.startDay
+        : existing.startDay ?? existing.progress.next?.dueDay;
+    _endDay = existing.endDay;
+    _auto = _isAutomatic(existing);
+    _every = existing.recurrence == 'weekly'
+        ? 0
+        : existing.recurrence == 'yearly'
+        ? 12
+        : existing.intervalCount;
+    _once = existing.recurrence == 'once';
+    _varies = existing.amountVaries;
+    _remindDays = existing.remindDaysBefore;
+    _repayment = existing.occurrenceCount != null
+        ? 'installments'
+        : _day != null
+        ? 'once'
+        : 'flexible';
+    if (existing.shape == CommitmentShape.schedule) {
+      _items.clear();
+      for (final due in widget.existingDates) {
+        if (due.cashflowId != existing.id) continue;
+        _items.add(
+          _Item(TextEditingController(text: due.label ?? ''))
+            ..day = due.dueDay
+            ..amount.text = _plainNumber(due.amount),
+        );
       }
     }
   }
@@ -601,25 +578,110 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     return null;
   }
 
-  static const _allowedUpdateKeys = {
-    'title',
-    'amount',
-    'amountVaries',
-    'startDay',
-    'endDay',
-    'recurrence',
-    'intervalCount',
-    'occurrenceCount',
-    'paidBeforeCount',
-    'totalAmount',
-    'provider',
-    'paymentMethod',
-    'category',
-    'subCategory',
-    'remindDaysBefore',
-    'remindHour',
-    'remindersEnabled',
-  };
+  /// Whether it is taken from a card or an account on its own.
+  static bool _isAutomatic(Commitment item) =>
+      const {'card', 'auto_debit', 'app'}.contains(item.paymentMethod);
+
+  bool _autoChanged(Commitment item) => _auto != _isAutomatic(item);
+
+  /// What `commitments.update` takes from the edit form, and a schedule's dates; or what is missing. Each shape sends
+  /// its own fields as they are stored: the name as typed, the count in all.
+  (Map<String, Object?>?, List<Map<String, Object?>>?, String?) _changes(
+    AppLocalizations l10n,
+    Commitment item,
+  ) {
+    final title = _text(_title);
+    final amount = _money(_amount);
+    final all = _int(_count);
+    final paid = item.progress.paidCount ?? 0;
+    final needsAmount = amount == null || amount <= 0;
+    String? problem;
+    void need(bool missing, String message) {
+      if (missing) problem ??= message;
+    }
+
+    need(title == null || title.length < 2, l10n.cmNeedTitle);
+    final patch = <String, Object?>{
+      'title': title,
+      if (_remindDays != item.remindDaysBefore) 'remindDaysBefore': _remindDays,
+    };
+    List<Map<String, Object?>>? items;
+    void count() {
+      need(all == null || all < 1, l10n.cfNeedAllCount);
+      need(all != null && all < paid, l10n.cfNeedCountAbovePaid('$paid'));
+      patch['occurrenceCount'] = all;
+    }
+
+    switch (item.shape) {
+      case CommitmentShape.fixed:
+        need(needsAmount, l10n.cmNeedAmount);
+        count();
+        need(_day == null, l10n.cmNeedDay);
+        patch.addAll({
+          'provider': _text(_provider),
+          'amount': amount,
+          'startDay': _day,
+          if (_type == CommitmentType.property) ..._recurrence,
+          if (_type != CommitmentType.property && _autoChanged(item))
+            'paymentMethod': _auto ? 'auto_debit' : null,
+        });
+      case CommitmentShape.gam3eya:
+        need(needsAmount, l10n.cmNeedAmount);
+        count();
+        need(_day == null, l10n.cmNeedDay);
+        patch.addAll({'amount': amount, 'startDay': _day});
+      case CommitmentShape.balance:
+        final total = _money(_total);
+        need(total == null || total <= 0, l10n.cmNeedAmount);
+        need(_repayment != 'flexible' && _day == null, l10n.cmNeedDay);
+        if (_repayment == 'installments') {
+          need(needsAmount || all == null || all < 1, l10n.cmNeedInstallments);
+          count();
+        } else {
+          patch['occurrenceCount'] = null;
+        }
+        patch.addAll({
+          'totalAmount': total,
+          'recurrence': _repayment == 'installments' ? 'monthly' : 'once',
+          'startDay': _repayment == 'flexible' ? null : _day,
+          'amount': switch (_repayment) {
+            'installments' => amount,
+            'once' => total,
+            _ => null,
+          },
+        });
+      case CommitmentShape.schedule:
+        items = [
+          for (final row in _items)
+            if (row.day != null && (_money(row.amount) ?? 0) > 0)
+              {
+                'dueDay': row.day,
+                'amount': _money(row.amount),
+                'label': _text(row.label),
+              },
+        ];
+        need(items.isEmpty, l10n.cmNeedItems);
+      case CommitmentShape.recurring:
+        need(!_varies && needsAmount, l10n.cmNeedAmount);
+        need(_day == null, l10n.cmNeedDay);
+        need(
+          _endDay != null && _day != null && _endDay!.compareTo(_day!) < 0,
+          l10n.cfNeedEndAfterStart,
+        );
+        patch.addAll({
+          'amount': needsAmount ? null : amount,
+          'amountVaries': _varies,
+          ...(_once ? {'recurrence': 'once'} : _recurrence),
+          'startDay': _day,
+          'endDay': _endDay,
+          if (_autoChanged(item))
+            'paymentMethod': _type == CommitmentType.subscription
+                ? (_auto ? 'card' : 'cash')
+                : (_auto ? 'auto_debit' : null),
+        });
+    }
+    return problem == null ? (patch, items, null) : (null, null, problem);
+  }
 
   Future<void> _handleBack() async {
     if (_confirmingDiscard) return;
@@ -653,37 +715,21 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
   Future<void> _save() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context);
-    final (list, problem) = _fields(l10n);
-    if (list == null) {
-      setState(() => _error = problem);
-      return;
-    }
     final editing = widget.existing;
     if (editing != null) {
+      final (patch, items, missing) = _changes(l10n, editing);
+      if (patch == null) {
+        setState(() => _error = missing);
+        return;
+      }
       setState(() {
         _busy = true;
         _error = null;
       });
       try {
         final api = ref.read(commitmentApiProvider);
-        final first = list.first;
-        final patch = <String, Object?>{
-          for (final entry in first.entries)
-            if (_allowedUpdateKeys.contains(entry.key)) entry.key: entry.value,
-        };
-        if (first['remainingCount'] is int &&
-            patch['occurrenceCount'] == null) {
-          patch['occurrenceCount'] =
-              (editing.progress.paidCount ?? 0) +
-              (first['remainingCount']! as int);
-        }
         await api.update(editing.id, patch);
-        if (first['items'] is List) {
-          await api.replaceItems(
-            editing.id,
-            (first['items']! as List).cast<Map<String, Object?>>(),
-          );
-        }
+        if (items != null) await api.replaceItems(editing.id, items);
         refreshCommitments(ref);
         if (!mounted) return;
         setState(() => _dirty = false);
@@ -708,6 +754,11 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
           });
         }
       }
+      return;
+    }
+    final (list, problem) = _fields(l10n);
+    if (list == null) {
+      setState(() => _error = problem);
       return;
     }
     final existing = _existing(list.first);
@@ -744,17 +795,27 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     });
     try {
       final api = ref.read(commitmentApiProvider);
-      final id = await api.create({...list.first, 'clientRequestId': _saveKey});
-      var part = 0;
-      for (final more in list.skip(1)) {
-        part += 1;
-        await api.create({...more, 'clientRequestId': '$_saveKey:$part'});
+      final made = [
+        await api.create({...list.first, 'clientRequestId': _saveKey}),
+      ];
+      for (final (index, more) in list.skip(1).indexed) {
+        final key = '$_saveKey:${index + 1}';
+        made.add(await api.create({...more, 'clientRequestId': key}));
       }
       refreshCommitments(ref);
       if (!mounted) return;
-      setState(() => _dirty = false);
+      setState(() {
+        _dirty = false;
+        _busy = false;
+      });
       showSmartSpendNotice(context, l10n.cmAdded);
-      context.pushReplacement(CommitmentDetailScreen.pathOf(id));
+      // Dates that had passed before it was added: only the person knows which of them were paid.
+      for (final commitment in made) {
+        if (commitment.past.isEmpty) continue;
+        await PastDatesSheet.show(context, commitment.id, commitment.past);
+        if (!mounted) return;
+      }
+      context.pushReplacement(CommitmentDetailScreen.pathOf(made.first.id));
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1026,6 +1087,161 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
       ],
     ],
   );
+
+  // ─── Editing ───
+
+  /// What can be changed on a commitment, by its shape. Whom it is with, which way the money goes and a gam3eya's turns
+  /// were set when it was added.
+  List<Widget> _editing(AppLocalizations l10n, Commitment item) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final monthly = item.recurrence == 'monthly' || item.recurrence == 'yearly';
+    final paid = item.progress.paidCount ?? 0;
+    final all = _int(_count);
+    final standing = all != null && all >= paid
+        ? Text(
+            l10n.cfPaidAndLeft('$paid', '${all - paid}'),
+            key: const ValueKey('edit-left'),
+            style: small,
+          )
+        : const SizedBox.shrink();
+    Widget amount(String label) =>
+        _field(_amount, label, money: true, key: 'field-amount');
+    Widget count(String label) =>
+        _field(_count, label, number: true, key: 'field-count');
+    Widget day(String label) => _dayField(
+      label,
+      value: _day,
+      onPick: (value) => setState(() => _day = value),
+    );
+    return [
+      _field(_title, l10n.cfName, key: 'field-title'),
+      _gap(),
+      ...switch (item.shape) {
+        CommitmentShape.fixed => [
+          _field(
+            _provider,
+            _type == CommitmentType.loan
+                ? l10n.cfWhichBank
+                : _type == CommitmentType.property
+                ? l10n.cfDeveloper
+                : l10n.cfFinancedBy,
+            key: 'field-provider',
+          ),
+          _gap(),
+          amount(l10n.cmInstallmentAmount),
+          _gap(),
+          count(l10n.cfAllInstallments),
+          standing,
+          _gap(),
+          if (_type == CommitmentType.property) ...[
+            _chips(
+              l10n.cfPaidEvery,
+              _everyChoices(l10n, const [1, 3, 6, 12]),
+              _every,
+              (value) => _every = value,
+            ),
+            _gap(),
+          ],
+          day(l10n.cmFirstInstallmentDay),
+          if (_type != CommitmentType.property)
+            _switch(
+              _type == CommitmentType.loan
+                  ? l10n.cfAutoFromAccount
+                  : l10n.cfAutoFromCard,
+              _auto,
+              (value) => _auto = value,
+            ),
+        ],
+        CommitmentShape.gam3eya => [
+          amount(l10n.cmMonthlyShare),
+          _gap(),
+          count(l10n.cmMonthsCount),
+          standing,
+          _gap(),
+          day(l10n.cmFirstPaymentDay),
+        ],
+        CommitmentShape.balance => [
+          _field(_total, l10n.cmDebtTotal, money: true, key: 'field-total'),
+          _gap(),
+          _chips(
+            l10n.cmHowRepaid,
+            [
+              ('flexible', l10n.cmRepayFlexible),
+              ('once', l10n.cmRepayOnce),
+              ('installments', l10n.cmRepayInstallments),
+            ],
+            _repayment,
+            (value) => _repayment = value,
+          ),
+          if (_repayment != 'flexible') ...[
+            _gap(),
+            day(
+              _repayment == 'once'
+                  ? l10n.cmRepayDay
+                  : l10n.cmFirstInstallmentDay,
+            ),
+          ],
+          if (_repayment == 'installments') ...[
+            _gap(),
+            amount(l10n.cmInstallmentAmount),
+            _gap(),
+            count(l10n.cfAllInstallments),
+            standing,
+          ],
+        ],
+        CommitmentShape.schedule => [
+          Text(l10n.cfDates, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: SmartSpendSpacing.sm),
+          _itemRows(_items, l10n, 'item', labelled: true),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add_rounded),
+              label: Text(l10n.cmAddItem),
+              onPressed: () =>
+                  setState(() => _items.add(_Item(TextEditingController()))),
+            ),
+          ),
+        ],
+        CommitmentShape.recurring => [
+          if (_type != CommitmentType.subscription)
+            _switch(
+              l10n.cmAmountVariesSwitch,
+              _varies,
+              (value) => _varies = value,
+            ),
+          amount(_varies ? l10n.cfAboutHowMuch : l10n.cmAmount),
+          _gap(),
+          day(l10n.cmNextDay),
+          if (monthly || item.recurrence == 'weekly') ...[
+            _gap(),
+            _chips(
+              l10n.cfRepeats,
+              _everyChoices(l10n, ({0, 1, 2, 3, 12, _every}.toList()..sort())),
+              _every,
+              (value) => _every = value,
+            ),
+          ],
+          if (_type == CommitmentType.rent ||
+              _type == CommitmentType.lessons) ...[
+            _gap(),
+            _dayField(
+              _type == CommitmentType.rent
+                  ? l10n.cfContractEnds
+                  : l10n.cfLessonsEnd,
+              value: _endDay,
+              key: 'field-end-day',
+              onPick: (value) => setState(() => _endDay = value),
+            ),
+          ],
+          if (_type == CommitmentType.subscription ||
+              _type == CommitmentType.bill ||
+              _type == CommitmentType.card)
+            _switch(l10n.cfAutoDebit, _auto, (value) => _auto = value),
+        ],
+      },
+    ];
+  }
 
   // ─── Each type ───
 
@@ -1718,20 +1934,28 @@ class _CommitmentFormState extends ConsumerState<CommitmentForm> {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final defaults = ref.watch(commitmentDefaultsProvider).value;
-    final remind = _remindDays ?? _suggestedDays ?? defaults?.days ?? 3;
+    final editing = widget.existing;
+    final remind =
+        _remindDays ??
+        (editing == null ? _suggestedDays : null) ??
+        defaults?.days ??
+        3;
     final body = ListView(
       padding: const EdgeInsets.all(SmartSpendSpacing.screen),
       children: [
-        ...switch (_type) {
-          CommitmentType.subscription => _subscription(l10n),
-          CommitmentType.installment ||
-          CommitmentType.loan ||
-          CommitmentType.property => _installment(l10n),
-          CommitmentType.school => _school(l10n),
-          CommitmentType.debt => _debt(l10n),
-          CommitmentType.gam3eya => _gam3eya(l10n),
-          _ => _recurring(l10n),
-        },
+        if (editing != null)
+          ..._editing(l10n, editing)
+        else
+          ...switch (_type) {
+            CommitmentType.subscription => _subscription(l10n),
+            CommitmentType.installment ||
+            CommitmentType.loan ||
+            CommitmentType.property => _installment(l10n),
+            CommitmentType.school => _school(l10n),
+            CommitmentType.debt => _debt(l10n),
+            CommitmentType.gam3eya => _gam3eya(l10n),
+            _ => _recurring(l10n),
+          },
         const SizedBox(height: SmartSpendSpacing.lg),
         DropdownButtonFormField<int>(
           key: const ValueKey('field-remind'),

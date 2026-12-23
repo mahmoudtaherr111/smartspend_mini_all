@@ -627,9 +627,11 @@ model {
   smartspend.api.modules.ledger -[imports]-> smartspend.shared.contracts
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.capture_events
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.capture_markers
+  smartspend.api.modules.ledger -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.local_users
+  smartspend.api.modules.ledger -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.system_settings
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ledger -[reads]-> smartspend.mysql.user_contacts
@@ -714,6 +716,7 @@ model {
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.arabic-nlp
+  smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.understanding -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.understanding -[imports]-> smartspend.shared.contracts
@@ -1291,10 +1294,12 @@ model {
   smartspend.api.trpc.commitments.month -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.overview -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.pay -[uses]-> smartspend.api.modules.coaching
+  smartspend.api.trpc.commitments.paymentsFor -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.questions -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.replaceItems -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.setOverride -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.setStatus -[uses]-> smartspend.api.modules.coaching
+  smartspend.api.trpc.commitments.settlePast -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.subscriptions -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.commitments.subscriptions -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.commitments.unlink -[uses]-> smartspend.api.modules.coaching
@@ -1485,12 +1490,14 @@ model {
   smartspend.api.trpc.pro.upgrade -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.billing
   smartspend.api.trpc.pro.verifyStorePurchase -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.profile.addContact -[reads]-> smartspend.mysql.user_contacts
+  smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.profile.addContact -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.profile.addContact -[writes]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.confirmPhoneChange -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.profile.confirmPhoneChange -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.confirmPhoneChange -[writes]-> smartspend.mysql.local_users
+  smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.profile.deleteContact -[reads]-> smartspend.mysql.user_profiles
   smartspend.api.trpc.profile.deleteContact -[uses]-> smartspend.api.modules.capture-intake

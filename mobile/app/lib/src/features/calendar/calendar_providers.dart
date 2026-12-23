@@ -71,7 +71,9 @@ class CalendarMonthOffset extends Notifier<int> {
   void reset() => state = 0;
 }
 
-/// Statistics for the calendar tab's selected month (including `dayTrend` for the calendar grid).
+/// Statistics for the calendar tab's selected month, with `dayTrend` for its grid. The grid draws the days of a
+/// calendar month, so its statistics are asked for without the payday: with it the server answers for the financial
+/// month, which begins on the payday.
 final calendarMonthStatsProvider = FutureProvider<MonthStats>((ref) async {
   final session = ref.watch(sessionProvider);
   if (session is! SignedIn) {
@@ -86,7 +88,6 @@ final calendarMonthStatsProvider = FutureProvider<MonthStats>((ref) async {
   }
 
   final offset = ref.watch(calendarMonthOffsetProvider);
-  final salaryDay = ref.watch(salaryDayProvider).value;
 
   final monthKey = calendarMonthKey(
     await ref.watch(serverMonthProvider.future),
@@ -94,9 +95,7 @@ final calendarMonthStatsProvider = FutureProvider<MonthStats>((ref) async {
   );
 
   try {
-    final stats = await ref
-        .watch(statsRepositoryProvider)
-        .month(monthKey, salaryDay: salaryDay);
+    final stats = await ref.watch(statsRepositoryProvider).month(monthKey);
     ref.read(networkStatusProvider.notifier).reached();
     return stats;
   } on ApiNetworkException {

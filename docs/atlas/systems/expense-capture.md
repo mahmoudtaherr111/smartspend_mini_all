@@ -62,6 +62,7 @@ flowchart LR
   mod_receipt_parsing --> sys_ai_platform
   mod_receipt_parsing --> sys_platform
   mod_understanding --> mod_arabic_nlp
+  mod_understanding --> mod_classification
   mod_understanding --> sys_ai_platform
   mod_understanding --> sys_money
   mod_understanding --> sys_platform

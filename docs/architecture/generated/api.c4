@@ -1805,12 +1805,12 @@ model {
         file 'api/coach-router.ts'
       }
       addCashflow = procedure 'coach.addCashflow' {
-        #mutation #authed
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure'
+        #mutation #commitments
+        technology 'commitmentsProcedure'
+        description 'mutation · commitmentsProcedure'
         metadata {
           file 'api/coach-router.ts'
-          builder 'authedProcedure'
+          builder 'commitmentsProcedure'
           procedureKind 'mutation'
         }
       }
@@ -1845,12 +1845,12 @@ model {
         }
       }
       paymentSuggestions = procedure 'coach.paymentSuggestions' {
-        #query #authed
-        technology 'authedProcedure'
-        description 'query · authedProcedure'
+        #query #commitments
+        technology 'commitmentsProcedure'
+        description 'query · commitmentsProcedure'
         metadata {
           file 'api/coach-router.ts'
-          builder 'authedProcedure'
+          builder 'commitmentsProcedure'
           procedureKind 'query'
         }
       }
@@ -1875,38 +1875,38 @@ model {
         }
       }
       settle = procedure 'coach.settle' {
-        #mutation #authed
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure'
+        #mutation #commitments
+        technology 'commitmentsProcedure'
+        description 'mutation · commitmentsProcedure'
         metadata {
           file 'api/coach-router.ts'
-          builder 'authedProcedure'
+          builder 'commitmentsProcedure'
           procedureKind 'mutation'
         }
       }
       unsettle = procedure 'coach.unsettle' {
-        #mutation #authed
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure'
+        #mutation #commitments
+        technology 'commitmentsProcedure'
+        description 'mutation · commitmentsProcedure'
         metadata {
           file 'api/coach-router.ts'
-          builder 'authedProcedure'
+          builder 'commitmentsProcedure'
           procedureKind 'mutation'
         }
       }
       updateCashflow = procedure 'coach.updateCashflow' {
-        #mutation #authed #uncalled
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure · no caller in src/'
+        #mutation #commitments #uncalled
+        technology 'commitmentsProcedure'
+        description 'mutation · commitmentsProcedure · no caller in src/'
         metadata {
           file 'api/coach-router.ts'
-          builder 'authedProcedure'
+          builder 'commitmentsProcedure'
           procedureKind 'mutation'
         }
       }
     }
     commitments = router 'commitments' {
-      description 'api/commitments-router.ts — 17 procedures.'
+      description 'api/commitments-router.ts — 19 procedures.'
       metadata {
         file 'api/commitments-router.ts'
       }
@@ -2010,6 +2010,16 @@ model {
           procedureKind 'mutation'
         }
       }
+      paymentsFor = procedure 'commitments.paymentsFor' {
+        #query #commitments #uncalled
+        technology 'commitmentsProcedure'
+        description 'query · commitmentsProcedure · no caller in src/'
+        metadata {
+          file 'api/commitments-router.ts'
+          builder 'commitmentsProcedure'
+          procedureKind 'query'
+        }
+      }
       questions = procedure 'commitments.questions' {
         #query #commitments #uncalled
         technology 'commitmentsProcedure'
@@ -2041,6 +2051,16 @@ model {
         }
       }
       setStatus = procedure 'commitments.setStatus' {
+        #mutation #commitments #uncalled
+        technology 'commitmentsProcedure'
+        description 'mutation · commitmentsProcedure · no caller in src/'
+        metadata {
+          file 'api/commitments-router.ts'
+          builder 'commitmentsProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      settlePast = procedure 'commitments.settlePast' {
         #mutation #commitments #uncalled
         technology 'commitmentsProcedure'
         description 'mutation · commitmentsProcedure · no caller in src/'

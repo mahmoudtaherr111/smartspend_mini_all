@@ -332,6 +332,8 @@ export const ENGLISH: Record<string, string> = {
   "قول دفعت كام.": "Enter how much you paid.",
   "المبلغ لازم يكون أكبر من صفر.": "The amount has to be more than zero.",
   "المبلغ أكبر من المطلوب في الموعد ده.": "The amount is more than what's due on this date.",
+  "القسط في عدد المرات أكبر من المبلغ كله. قلّل القسط أو عدد المرات.": "The installments add up to more than the full amount. Lower the installment or how many there are.",
+  "دورك في القبض رقم {}. عدد الشهور لازم يوصله.": "Your payout turn is number {}. The months have to reach it.",
   // api/services/coach/commitments.ts
   "باقتك فيها {} التزامات شغالة. وقّف واحد أو رقّي باقتك.": "Your plan includes {} active commitments. Pause one or upgrade your plan.",
   "اكتب القسط كام.": "Enter the installment amount.",
@@ -360,6 +362,7 @@ export const ENGLISH: Record<string, string> = {
   "الالتزام ده مش جدول دفعات.": "This commitment isn't a payment schedule.",
   "الشهر بالشكل 2026-11.": "Write the month like 2026-11.",
   "اكتب دفعت كام.": "Enter how much you paid.",
+  "اختار يوم الدفع: النهارده أو يوم فات.": "Choose the payment day: today or an earlier day.",
   "ماقدرناش نسجل الدفعة. جرّب تاني.": "We couldn't record the payment. Try again.",
   "الإجابة دي مش معروفة.": "We don't recognize this answer.",
   "اختار واحد من الاختيارات.": "Choose one of the options.",

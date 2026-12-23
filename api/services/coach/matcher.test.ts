@@ -162,6 +162,20 @@ describe("people and shared words", () => {
     });
     expect(decideMatch(payment({ text: "رجعتلي", amount: 1400, contactId: 7 }), [farida]).status).toBe("ask");
   });
+  it("spreads a repayment of a debt in installments over them, from the nearest, however early it comes", () => {
+    const ahmed: MatchCommitment = { id: 31, title: "سلفة أحمد", kind: "debt", contactId: 7, hints: [],
+      open: ["2026-12-05", "2027-01-05", "2027-02-05"].map((day) => ({ dueDay: day, effectiveDay: day, remaining: 1000 })) };
+    expect(decideMatch(payment({ text: "سددت أحمد", amount: 1200, contactId: 7, day: "2026-11-04" }), [ahmed])).toEqual({
+      status: "linked", cashflowId: 31,
+      allocations: [{ cashflowId: 31, dueDay: "2026-12-05", amount: 1000 }, { cashflowId: 31, dueDay: "2027-01-05", amount: 200 }],
+    });
+    expect(decideMatch(payment({ text: "سددت أحمد", amount: 3000, contactId: 7, day: "2027-02-06" }), [ahmed])).toMatchObject({
+      status: "linked", allocations: [{ dueDay: "2027-02-05" }, { dueDay: "2027-01-05" }, { dueDay: "2026-12-05" }],
+    });
+    expect(decideMatch(payment({ text: "سددت أحمد", amount: 3500, contactId: 7, day: "2026-12-05" }), [ahmed]).status).toBe("ask");
+    // Two debts with him: which one is asked.
+    expect(decideMatch(payment({ text: "سددت أحمد", amount: 1200, contactId: 7, day: "2026-12-05" }), [ahmed, { ...ahmed, id: 32 }]).status).toBe("ask");
+  });
   it("does not let a word two schools share stop naming one of them", () => {
     const malak = school({ id: 11, title: "مدرسة ملك", beneficiaryName: "ملك", open: [{ dueDay: "2026-11-01", effectiveDay: "2026-11-01", remaining: 4000 }] });
     expect(decideMatch(payment({ text: "دفعت 5000 مصاريف مدرسة محمد ابني" }), [school(), malak]).status).toBe("linked");

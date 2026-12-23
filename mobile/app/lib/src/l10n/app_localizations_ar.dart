@@ -2055,30 +2055,12 @@ class AppLocalizationsAr extends AppLocalizations {
       'مفيش التزامات الشهر ده.\nضيف فواتيرك وأقساطك علشان تعرف اللي هيفضل لحد القبض.';
 
   @override
-  String get calPaid => 'اتدفع';
-
-  @override
-  String get calPartlyPaid => 'اتدفع جزء منه';
-
-  @override
-  String get calOverdue => 'فات ميعاده';
-
-  @override
-  String get calDue => 'مستحق';
-
-  @override
   String calDueOnDayP0(String p0) {
     return 'ميعاده يوم $p0';
   }
 
   @override
-  String get calSettle => 'ادفع';
-
-  @override
   String get calPaidTapToUndo => 'اتدفع (دوس للإلغاء)';
-
-  @override
-  String get calPaidOrNot => 'اتدفع ولا لأ؟';
 
   @override
   String get calWeCouldnTUndoIt => 'ماقدرناش نلغي الدفع. جرّب تاني.';
@@ -2170,9 +2152,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get calEnterAName => 'اكتب اسم';
 
   @override
-  String get calEnterAValidAmount => 'اكتب مبلغ صحيح';
-
-  @override
   String get calWeCouldnTAddIt => 'ما عرفناش نضيفه. جرّب تاني.';
 
   @override
@@ -2201,32 +2180,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get calSave => 'احفظ';
-
-  @override
-  String get calWeCouldnTRecordThe => 'ما عرفناش نسجل الدفع. جرّب تاني.';
-
-  @override
-  String calSettleP0(String p0) {
-    return 'دفع: $p0';
-  }
-
-  @override
-  String calAmountDueP0(String p0) {
-    return 'المبلغ المستحق: $p0';
-  }
-
-  @override
-  String get calAmountPaidPartOfIt => 'المبلغ اللي دفعته (ينفع جزء منه)';
-
-  @override
-  String get calMatchingTransactions => 'عمليات ممكن تكون هي:';
-
-  @override
-  String get calNoRecentMatchingTransactionYou =>
-      'مفيش عملية قريبة شبهها. تقدر تسجل المبلغ مباشرة.';
-
-  @override
-  String get calConfirmPayment => 'أكد الدفع';
 
   @override
   String get calClose => 'اقفل';
@@ -3674,7 +3627,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get aiTheirRecordedTransactionsStayOnly =>
-      'العمليات المسجلة معاه هتفضل، والشخص بس اللي هيتمسح.';
+      'العمليات المسجلة معاه هتفضل. ولو بينكم حساب لسه مفتوح، هيفضل ظاهر باسمه لحد ما يتقفل.';
 
   @override
   String get aiDeleting => 'بنمسح...';
@@ -4615,6 +4568,103 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get cmOffRecordsHint =>
       'حد تاني دفعه أو اتسجل قبل كده: هيتعلّم إنه اتدفع من غير ما يتسجل تاني.';
+
+  @override
+  String get cmPaidAlready => 'مسجلة عندك قبل كده؟';
+
+  @override
+  String get cmPaidAlreadyHint =>
+      'لو الدفعة واحدة من دول اختارها، ومش هتتسجل مرتين.';
+
+  @override
+  String get cmRecordNew => 'لأ، سجّلها دلوقتي';
+
+  @override
+  String get cmThisIsIt => 'هي دي';
+
+  @override
+  String get cmPaidWhen => 'اتدفعت يوم';
+
+  @override
+  String get cmReceivedWhen => 'اتقبضت يوم';
+
+  @override
+  String get cmPaidFrom => 'من أنهي حساب؟';
+
+  @override
+  String get cmReceivedIn => 'على أنهي حساب؟';
+
+  @override
+  String get cmNoAccount => 'مش محدد';
+
+  @override
+  String cmAboutAmount(String p0) {
+    return 'المتوقع حوالي $p0. اكتب اللي اتدفع فعلًا.';
+  }
+
+  @override
+  String get cmMoreTitle => 'المبلغ أكبر من المطلوب';
+
+  @override
+  String cmMoreBody(String p0, String p1) {
+    return 'المطلوب $p0، وانت كاتب $p1.';
+  }
+
+  @override
+  String get cmMoreConfirm => 'أيوه، صح';
+
+  @override
+  String get cmMoreFix => 'أعدّل المبلغ';
+
+  @override
+  String get cmPastTitle => 'أنهي دول اتدفع؟';
+
+  @override
+  String get cmPastBody =>
+      'المواعيد دي عدّت قبل ما تضيف الالتزام. علّم على اللي اتدفع، والباقي هيفضل مفتوح.';
+
+  @override
+  String get cmPastAll => 'اتدفعوا كلهم';
+
+  @override
+  String cmShowMoreDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'كمان $count ميعاد',
+      few: 'كمان $count مواعيد',
+      two: 'كمان ميعادين',
+      one: 'كمان ميعاد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cfName => 'الاسم';
+
+  @override
+  String get cfAllInstallments => 'الأقساط كلها كام';
+
+  @override
+  String get cfDates => 'المواعيد والمبالغ';
+
+  @override
+  String cfPaidAndLeft(String p0, String p1) {
+    return 'اتدفع $p0، وفاضل $p1';
+  }
+
+  @override
+  String get cfNeedAllCount => 'اكتب العدد كله كام.';
+
+  @override
+  String cfNeedCountAbovePaid(String p0) {
+    return 'العدد كله مينفعش يقل عن اللي اتدفع ($p0).';
+  }
+
+  @override
+  String personFromCommitments(String p0) {
+    return 'منهم $p0 من التزاماتك، مش من عمليات متسجلة.';
+  }
 
   @override
   String cmLeftAmount(String p0) {

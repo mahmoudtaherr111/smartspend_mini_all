@@ -6,6 +6,7 @@ import {
   storedSpendingBehavior,
   summarizeProfileForAI,
 } from "./user-profile-service";
+import { meansAnother, normalizeRelationship, parseNameAndRelationship } from "../lib/relationship-normalizer";
 
 describe("user profile service helpers", () => {
   it("creates a smart profile from legacy fields", () => {
@@ -70,15 +71,57 @@ describe("the spending behaviour and the learning events", () => {
 });
 
 describe("dynamic contact cleaning", () => {
-  it("keeps a named person even when no relationship was stated", () => {
-    expect(cleanNameAndRelationship("أحمد")).toEqual({ name: "احمد", relationship: null });
-    expect(cleanNameAndRelationship("أحمد", "")).toEqual({ name: "احمد", relationship: null });
-    expect(cleanNameAndRelationship("أحمد", "صاحبي")).toEqual({ name: "احمد", relationship: "صاحبي" });
+  it("keeps a name exactly as given, with or without a relationship", () => {
+    expect(cleanNameAndRelationship("أحمد")).toEqual({ name: "أحمد", relationship: null });
+    expect(cleanNameAndRelationship(" أحمد ", "")).toEqual({ name: "أحمد", relationship: null });
+    expect(cleanNameAndRelationship("أحمد", "صاحبي")).toEqual({ name: "أحمد", relationship: "صاحبي" });
   });
 
-  it("still splits embedded relationships and recognizes kinship terms", () => {
-    expect(cleanNameAndRelationship("سلمى أختي")).toEqual({ name: "سلمي", relationship: "أختي" });
-    expect(cleanNameAndRelationship("أمي")).toEqual({ name: "امي", relationship: "أم" });
+  it("never takes one word of a kunya, a title or a full name for the person", () => {
+    for (const name of ["أبو علي", "أم محمد", "الحاج علي", "عم سيد", "مس هبة", "دكتور سامي", "مرات أحمد", "أحمد سمير", "محل أبو أحمد", "أحمد السواق"]) {
+      expect(cleanNameAndRelationship(name, "شخص معروف"), name).toEqual({ name, relationship: "شخص معروف" });
+      expect(parseNameAndRelationship(name, "أصدقاء"), name).toEqual({ name, relationship: "صديق" });
+    }
+  });
+
+  it("keeps someone known by another's relation whole", () => {
+    for (const name of ["ابن عمي", "ابن خالي", "مرات أخويا", "مرات ابني", "جوز أختي", "بنت خالتي", "أم صاحبي", "محمد ابن عمي", "مرات أحمد أخويا", "دكتور ابني"]) {
+      expect(cleanNameAndRelationship(name, "شخص معروف"), name).toEqual({ name, relationship: "شخص معروف" });
+      expect(parseNameAndRelationship(name, "العائلة"), name).toEqual({ name, relationship: "قريب" });
+    }
+    expect(cleanNameAndRelationship("أخويا الكبير")).toEqual({ name: "أخويا الكبير", relationship: "أخويا" });
+    // What the app writes after a name is taken off it again.
+    expect(parseNameAndRelationship("ابن عمي قريب", "العائلة")).toEqual({ name: "ابن عمي", relationship: "قريب" });
+    expect(normalizeRelationship("ابن عمي").normalized).toBe("قريب");
+  });
+
+  it("takes off a preposition, never a letter of the name", () => {
+    const given = { "لأحمد": "أحمد", "وكريم": "كريم", "للحاج علي": "الحاج علي", "لعم حسن": "عم حسن", "لأبو علي": "أبو علي" };
+    for (const [said, name] of Object.entries(given)) expect(cleanNameAndRelationship(said).name, said).toBe(name);
+    for (const name of ["ليلى", "لبنى", "لطيفة", "وليد", "وائل", "وهبة", "بسمة", "بلال", "فاطمة", "فريدة", "لوجي"]) expect(cleanNameAndRelationship(name).name).toBe(name);
+  });
+
+  it("tells two people of one name apart only by relations that cannot both be", () => {
+    expect(meansAnother("أخ", "صاحبي")).toBe(true);
+    expect(meansAnother("خال", "عمي")).toBe(true);
+    expect(meansAnother("صديق", "زميلي")).toBe(false);
+    expect(meansAnother("أخ", "أختي")).toBe(false);
+    // The word a category stands for was said by nobody.
+    expect(meansAnother("أخ", "صديق")).toBe(false);
+    expect(meansAnother(null, "أخويا")).toBe(false);
+    expect(meansAnother("قريب", "أخويا")).toBe(false);
+  });
+
+  it("reads a relation said beside the name, and recognizes kinship terms", () => {
+    expect(cleanNameAndRelationship("سلمى أختي")).toEqual({ name: "سلمى", relationship: "أختي" });
+    expect(cleanNameAndRelationship("أم محمد صاحبتي", "شخص معروف")).toEqual({ name: "أم محمد", relationship: "صاحبتي" });
+    expect(cleanNameAndRelationship("التوضيح: علي", "أصدقاء/علي صاحبك")).toEqual({ name: "علي", relationship: "صاحبك" });
+    expect(cleanNameAndRelationship("أمي")).toEqual({ name: "أمي", relationship: "أم" });
+    expect(parseNameAndRelationship("صاحبي جلال", "أصدقاء")).toEqual({ name: "جلال", relationship: "صاحبي" });
+    expect(parseNameAndRelationship("ماما والدتك", "العائلة")).toEqual({ name: "ماما", relationship: "والدتك" });
+    expect(parseNameAndRelationship("عمي حسن", "العائلة")).toEqual({ name: "عمي حسن", relationship: "عمي" });
+    expect(parseNameAndRelationship("محمود موظف عندي", "موظفين")).toEqual({ name: "محمود", relationship: "موظف عندي" });
+    expect(parseNameAndRelationship("أخويا", "العائلة")).toEqual({ name: "شخص", relationship: "أخويا" });
   });
 
   it("rejects noisy or placeholder names", () => {

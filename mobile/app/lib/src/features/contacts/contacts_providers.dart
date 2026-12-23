@@ -5,6 +5,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
+import '../commitments/commitment_api.dart';
 import '../ledger/ledger_providers.dart';
 import 'contact_models.dart';
 import 'contacts_api.dart';
@@ -77,6 +78,7 @@ final peopleDebtsDataProvider = FutureProvider<PeopleDebtsData>((ref) async {
         name: c.name,
         relation: c.relation,
         balance: balance,
+        fromCommitments: debt?.fromCommitments ?? 0,
         transactionCount: c.transactionCount,
       );
 
@@ -99,6 +101,7 @@ final peopleDebtsDataProvider = FutureProvider<PeopleDebtsData>((ref) async {
             note: b.note,
             expenseId: b.expenseId,
             balance: b.balance,
+            fromCommitments: b.fromCommitments,
             transactionCount: b.count,
           ),
         );
@@ -138,5 +141,7 @@ void invalidateContactsAndDebts(WidgetRef ref) {
     ..invalidate(peopleDebtsDataProvider)
     ..invalidate(debtsSummaryProvider)
     ..invalidate(contactsProvider);
+  // The commitments show the person's name too.
+  refreshCommitments(ref);
   refreshLedger(ref);
 }

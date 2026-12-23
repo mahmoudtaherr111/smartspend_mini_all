@@ -7,11 +7,12 @@
  *   2. a strong identifier names it: the commitment's own name in any script and spelling (`sameName`), a phrase the
  *      user confirmed before, the very person it is with, or for rent the word «إيجار» itself (the landlord's name is
  *      rarely in the message);
- *   3. the amount is what is due, exactly (or a whole number of installments the sentence says); a bill whose
+ *   3. the amount is what is due, exactly (or a whole number of installments the sentence says); a repayment of a debt
+ *      by its very person may be any part of what is left, over its installments in order; a bill whose
  *      amount varies takes any amount, and a subscription or bill whose price moved by at most 15% takes the new
  *      price (`pin`: that date's amount becomes what was paid, and the caller says the price changed);
  *   4. the direction and kind fit (the caller filters with `canPayCashflow`);
- *   5. the due date is open: up to ten days before it, or any time after while unpaid. The date paid is the open one
+ *   5. the due date is open: up to ten days before it (any time for a debt repaid by its person), or any time after while unpaid. The date paid is the open one
  *      nearest the payment within ten days either way, so one missed month never shifts the months after it; with
  *      none that near, the oldest open one (a late payment).
  * Anything short of that with some sign of a commitment is a question with buttons; no sign at all is silence.
@@ -220,7 +221,8 @@ function nearestOpen(eligible: OpenDue[], day: string): OpenDue | undefined {
 function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<string>): Scored {
   // Rule 5: open, up to ten days early or any time late; an undated debt is always open.
   const latest = addDays(payment.day, 10);
-  const eligible = commitment.open.filter((due) => due.undated || due.effectiveDay <= latest);
+  const byPerson = commitment.kind === "debt" && commitmentPersonMatched(commitment, payment);
+  const eligible = commitment.open.filter((due) => due.undated || byPerson || due.effectiveDay <= latest);
   let strong = false;
   let total = 0;
   if (commitment.contactId != null && payment.contactId === commitment.contactId) {
@@ -260,6 +262,20 @@ function score(commitment: MatchCommitment, payment: MatchPayment, words: Set<st
   return { commitment, strong, score: total, suggested, eligible };
 }
 
+/** One repayment over a debt's open dates: the nearest first, the ones after it, then the ones before; null when it is more than what is left. */
+function repaidOver(debt: MatchCommitment, nearest: OpenDue, amount: Decimal): Allocation[] | null {
+  const at = debt.open.indexOf(nearest);
+  const parts: Allocation[] = [];
+  let left = amount;
+  for (const due of [...debt.open.slice(at), ...debt.open.slice(0, at).reverse()]) {
+    if (left.lte(0) || due.remaining == null) break;
+    const part = Decimal.min(left, cents(due.remaining));
+    parts.push({ cashflowId: debt.id, dueDay: due.dueDay, amount: part.toNumber() });
+    left = left.minus(part);
+  }
+  return left.lte(0) ? parts : null;
+}
+
 /**
  * The decision for one payment among the commitments the caller already filtered by direction and kind.
  */
@@ -284,9 +300,9 @@ export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[
   const due = count > 1 ? top.commitment.open.slice(firstOpen, firstOpen + count) : [top.nearest];
   const allKnown = due.length === count && due.every((item) => item.remaining != null);
   const exact = allKnown && due.reduce((sum, item) => sum.plus(item.remaining!), new Decimal(0)).toDecimalPlaces(2).eq(amount);
-  // A debt with no date is repaid in parts: with its very person named, any part up to what is left is certain.
-  const debtPart = count === 1 && due[0]?.undated === true && commitmentPersonMatched(top.commitment, payment)
-    && due[0].remaining != null && amount.lte(cents(due[0].remaining));
+  // A debt is repaid in parts: with its very person named, any part up to what is left is certain.
+  const debtParts = !exact && top.commitment.kind === "debt" && commitmentPersonMatched(top.commitment, payment)
+    ? repaidOver(top.commitment, top.nearest, amount) : null;
   // A bill that varies is paid by whatever it came to this time.
   const varies = count === 1 && due[0]?.estimated === true && !due[0].undated;
   // A subscription or bill whose price moved a little: the same thing at its new price.
@@ -297,14 +313,14 @@ export function decideMatch(payment: MatchPayment, commitments: MatchCommitment[
   // commitment whose own amount is known and differs does not compete with an exact one.
   const rivals = signed.slice(1).filter((item) => (item.strong || item.score >= 2)
     && !(exact && item.nearest.remaining != null && !fits(item.nearest)));
-  if (!rivals.length && top.strong && (exact || debtPart || varies || moved)) {
+  if (!rivals.length && top.strong && (exact || debtParts || varies || moved)) {
     const repinned = varies || moved;
     return {
       status: "linked",
       cashflowId: top.commitment.id,
-      allocations: debtPart || repinned
+      allocations: debtParts ?? (repinned
         ? [{ cashflowId: top.commitment.id, dueDay: due[0].dueDay, amount: amount.toNumber() }]
-        : due.map((item) => ({ cashflowId: top.commitment.id, dueDay: item.dueDay, amount: item.remaining! })),
+        : due.map((item) => ({ cashflowId: top.commitment.id, dueDay: item.dueDay, amount: item.remaining! }))),
       ...(repinned ? { pin: { dueDay: due[0].dueDay, amount: amount.toNumber() } } : {}),
       ...(moved ? { priceChange: { from: owed!.toNumber(), to: amount.toNumber() } } : {}),
     };

@@ -484,6 +484,13 @@
       "when": 1797988709290,
       "tag": "0068_whatsapp_batches",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "5",
+      "when": 1798010127603,
+      "tag": "0069_people_and_debts",
+      "breakpoints": true
     }
   ]
 }

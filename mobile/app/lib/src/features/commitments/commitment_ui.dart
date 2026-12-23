@@ -8,7 +8,10 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
+import '../wallets/wallet_models.dart';
+import '../wallets/wallet_providers.dart';
 import 'commitment_api.dart';
 import 'commitment_models.dart';
 import 'subscription_brands.dart';
@@ -270,33 +273,54 @@ class DueRow extends ConsumerWidget {
   }
 }
 
-/// «دفعته»: the amount still owed on the date, recorded in the ledger where the commitment files it, or said to be
-/// paid off the records (someone else paid it).
+/// Says a date was paid, from every screen that can: the hub, a commitment's page, the calendar and the question asked
+/// when the app opens. When payments already recorded could be it, they come first, and the person says it is one of
+/// them (it is linked, nothing is recorded) or that it is new. A new one is recorded with the amount, the day and the
+/// account shown here, or said to be paid off the records (someone else paid it).
 class PaySheet extends ConsumerStatefulWidget {
-  const PaySheet({super.key, required this.due});
+  const PaySheet({super.key, required this.due, this.record = true});
 
   final DueDate due;
 
-  static Future<bool?> show(BuildContext context, DueDate due) =>
-      showSmartSpendSheet<bool>(
-        context: context,
-        scrollable: true,
-        builder: (_) => PaySheet(due: due),
-      );
+  /// Whether the switch starts on "record it in my spending".
+  final bool record;
+
+  /// True when the date was paid.
+  static Future<bool?> show(
+    BuildContext context,
+    DueDate due, {
+    bool record = true,
+  }) => showSmartSpendSheet<bool>(
+    context: context,
+    scrollable: true,
+    builder: (_) => PaySheet(due: due, record: record),
+  );
 
   @override
   ConsumerState<PaySheet> createState() => _PaySheetState();
 }
 
 class _PaySheetState extends ConsumerState<PaySheet> {
+  /// Only an amount that is known fills itself in: a bill's guess is shown beside the field, never as what was paid.
   late final _amount = TextEditingController(
-    text: _plain(widget.due.remaining ?? widget.due.amount),
+    text: widget.due.estimated ? '' : _plain(widget.due.remaining),
   );
   final _amountFocus = FocusNode();
 
   /// One key for this sheet's payment, sent on every tap: a tap again after a lost answer is recorded once.
   final String _payKey = newCommitmentRequestKey('pay');
-  bool _record = true;
+  late bool _record = widget.record;
+
+  /// The payments that could be this date's; null while they are asked for.
+  List<PossiblePayment>? _possible;
+
+  /// The one the person said it is, and whether they said it is none of them.
+  int? _linked;
+  bool _isNew = false;
+
+  /// The day it was paid; null for the suggested one ([_suggestedDay]).
+  String? _day;
+  int? _walletId;
   bool _busy = false;
   String? _error;
 
@@ -308,71 +332,264 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_findRecorded());
+  }
+
+  Future<void> _findRecorded() async {
+    var found = const <PossiblePayment>[];
+    try {
+      found = await ref
+          .read(commitmentApiProvider)
+          .paymentsFor(widget.due.cashflowId, widget.due.dueDay);
+    } on Object {
+      // Without an answer the payment can still be recorded.
+    }
+    if (mounted) setState(() => _possible = found);
+  }
+
+  @override
   void dispose() {
     _amountFocus.dispose();
     _amount.dispose();
     super.dispose();
   }
 
+  String get _today => formatCairoIsoDate(ref.read(cairoTodayProvider));
+
+  /// A date that has passed was most likely paid then, so its month keeps its own spending; any other, today.
+  String get _suggestedDay {
+    final due = widget.due;
+    return !due.undated && due.day.compareTo(_today) < 0 ? due.day : _today;
+  }
+
+  Future<void> _pickDay() async {
+    final today = dateOfKey(_today)!;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await showSmartSpendDatePicker(
+      context: context,
+      doneLabel: AppLocalizations.of(context).keyboardDone,
+      initialDate: dateOfKey(_day ?? _suggestedDay) ?? today,
+      firstDate: DateTime(today.year - 10),
+      lastDate: today,
+    );
+    if (picked != null && mounted) setState(() => _day = dayKeyOf(picked));
+  }
+
   Future<void> _save() async {
     final l10n = AppLocalizations.of(context);
+    final due = widget.due;
+    final linked = _linked;
+    if (linked != null) {
+      final payment = _possible!.firstWhere((item) => item.id == linked);
+      await _send(
+        (api) => api.link(linked, due.cashflowId, due.dueDay),
+        payment.amount,
+      );
+      return;
+    }
     final amount = parseAmount(_amount.text);
     if (amount == null || amount <= 0) {
       setState(() => _error = l10n.cmEnterAmount);
       return;
     }
+    final asked = due.estimated ? null : due.remaining;
+    final more = asked != null && amount > asked;
+    if (more) {
+      final sure = await confirmInSheet(
+        context: context,
+        title: l10n.cmMoreTitle,
+        message: l10n.cmMoreBody(
+          moneyText(context, asked),
+          moneyText(context, amount),
+        ),
+        confirmLabel: l10n.cmMoreConfirm,
+        cancelLabel: l10n.cmMoreFix,
+        destructive: false,
+      );
+      if (!sure || !mounted) return;
+    }
+    await _send(
+      (api) => api.pay(
+        due.cashflowId,
+        due.dueDay,
+        amount: amount,
+        record: _record,
+        date: _record ? _day ?? _suggestedDay : null,
+        walletId: _record ? _walletId : null,
+        acceptMore: more,
+        clientRequestId: _payKey,
+      ),
+      amount,
+    );
+  }
+
+  Future<void> _send(
+    Future<void> Function(CommitmentApi api) action,
+    num amount,
+  ) async {
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
+    String? problem;
     try {
-      await ref
-          .read(commitmentApiProvider)
-          .pay(
-            widget.due.cashflowId,
-            widget.due.dueDay,
-            amount: amount,
-            record: _record,
-            clientRequestId: _payKey,
-          );
-      refreshCommitments(ref);
-      refreshLedger(ref);
-      if (!mounted) return;
-      showSmartSpendNotice(
-        context,
-        l10n.cmPayDone(moneyText(context, amount), widget.due.title),
-      );
-      Navigator.of(context).pop(true);
+      await action(ref.read(commitmentApiProvider));
     } on ApiException catch (error) {
       // The server says why it refused (more than the date owes, already paid), in the guide's words.
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error =
-              (error.code == 'BAD_REQUEST' || error.code == 'CONFLICT') &&
-                  error.message.isNotEmpty
-              ? error.message
-              : l10n.cmPayFailed;
-        });
-      }
+      problem =
+          (error.code == 'BAD_REQUEST' || error.code == 'CONFLICT') &&
+              error.message.isNotEmpty
+          ? error.message
+          : l10n.cmPayFailed;
     } on ApiNetworkException {
       // The payment may have been recorded. Its key makes another tap safe, so say so instead of "try again".
+      problem = l10n.cmPayUnsure;
       refreshCommitments(ref);
       refreshLedger(ref);
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = l10n.cmPayUnsure;
-        });
-      }
     } on Object {
+      problem = l10n.cmPayFailed;
+    }
+    if (problem != null) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = l10n.cmPayFailed;
+          _error = problem;
         });
       }
+      return;
     }
+    refreshCommitments(ref);
+    refreshLedger(ref);
+    if (!mounted) return;
+    showSmartSpendNotice(
+      context,
+      l10n.cmPayDone(moneyText(context, amount), widget.due.title),
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  Widget _choice({
+    required Key key,
+    required String title,
+    String? subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => ListTile(
+    key: key,
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(
+      selected
+          ? Icons.radio_button_checked_rounded
+          : Icons.radio_button_off_rounded,
+      color: selected
+          ? context.smartSpendColors.accent
+          : context.smartSpendColors.mutedForeground,
+    ),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    selected: selected,
+    onTap: _busy ? null : onTap,
+  );
+
+  /// «مسجل عندك قبل كده؟»: the payments that could be it, and «لأ، سجّلها دلوقتي».
+  List<Widget> _recorded(AppLocalizations l10n, List<PossiblePayment> list) => [
+    Text(l10n.cmPaidAlready, style: Theme.of(context).textTheme.titleSmall),
+    const SizedBox(height: SmartSpendSpacing.xs),
+    Text(l10n.cmPaidAlreadyHint, style: Theme.of(context).textTheme.bodySmall),
+    for (final payment in list)
+      _choice(
+        key: ValueKey('pay-recorded-${payment.id}'),
+        title:
+            '${moneyText(context, payment.amount)} · ${payment.description ?? context.categoryText(payment.category)}',
+        subtitle: payment.date == null
+            ? null
+            : commitmentDayLabel(context, dayKeyOf(payment.date!)),
+        selected: _linked == payment.id,
+        onTap: () => setState(() {
+          _linked = payment.id;
+          _isNew = false;
+          _error = null;
+        }),
+      ),
+    _choice(
+      key: const ValueKey('pay-as-new'),
+      title: l10n.cmRecordNew,
+      selected: _isNew,
+      onTap: () => setState(() {
+        _linked = null;
+        _isNew = true;
+        _error = null;
+      }),
+    ),
+    const SizedBox(height: SmartSpendSpacing.sm),
+  ];
+
+  List<Widget> _newPayment(AppLocalizations l10n) {
+    final due = widget.due;
+    final guess = due.estimated ? due.amount : null;
+    final wallets = ref.watch(walletsProvider).value ?? const <Wallet>[];
+    return [
+      TextField(
+        key: const ValueKey('pay-amount'),
+        controller: _amount,
+        focusNode: _amountFocus,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: l10n.cmAmountPaid,
+          helperText: guess == null
+              ? null
+              : l10n.cmAboutAmount(moneyText(context, guess)),
+          suffixText: MoneyLocale.of(context).symbol,
+        ),
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        value: _record,
+        onChanged: (value) => setState(() => _record = value),
+        title: Text(l10n.cmRecordInSpending),
+        subtitle: Text(
+          _record ? l10n.cmRecordInSpendingHint : l10n.cmOffRecordsHint,
+        ),
+      ),
+      if (_record) ...[
+        InkWell(
+          key: const ValueKey('pay-day'),
+          borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
+          onTap: _busy ? null : _pickDay,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: due.isIncome ? l10n.cmReceivedWhen : l10n.cmPaidWhen,
+              suffixIcon: const Icon(Icons.event_outlined),
+            ),
+            child: Text(commitmentDayLabel(context, _day ?? _suggestedDay)),
+          ),
+        ),
+        const SizedBox(height: SmartSpendSpacing.md),
+        if (wallets.isNotEmpty) ...[
+          DropdownButtonFormField<int?>(
+            key: const ValueKey('pay-wallet'),
+            initialValue: _walletId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: due.isIncome ? l10n.cmReceivedIn : l10n.cmPaidFrom,
+            ),
+            items: [
+              DropdownMenuItem<int?>(child: Text(l10n.cmNoAccount)),
+              for (final wallet in wallets)
+                DropdownMenuItem<int?>(
+                  value: wallet.id,
+                  child: Text(wallet.name, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy ? null : (id) => setState(() => _walletId = id),
+          ),
+          const SizedBox(height: SmartSpendSpacing.md),
+        ],
+      ],
+    ];
   }
 
   @override
@@ -381,6 +598,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     final textTheme = Theme.of(context).textTheme;
     final colors = context.smartSpendColors;
     final due = widget.due;
+    final possible = _possible;
+    final asks = possible != null && possible.isNotEmpty;
+    final chosen = !asks || _isNew || _linked != null;
     return SmartSpendKeyboardAccessory(
       focusNodes: [_amountFocus],
       doneLabel: l10n.keyboardDone,
@@ -411,38 +631,138 @@ class _PaySheetState extends ConsumerState<PaySheet> {
               ),
             ),
             const SizedBox(height: SmartSpendSpacing.md),
-            TextField(
-              key: const ValueKey('pay-amount'),
-              controller: _amount,
-              focusNode: _amountFocus,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: l10n.cmAmountPaid,
-                suffixText: MoneyLocale.of(context).symbol,
-              ),
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _record,
-              onChanged: (value) => setState(() => _record = value),
-              title: Text(l10n.cmRecordInSpending),
-              subtitle: Text(
-                _record ? l10n.cmRecordInSpendingHint : l10n.cmOffRecordsHint,
-              ),
-            ),
+            if (asks) ..._recorded(l10n, possible),
+            if (!asks || _isNew) ..._newPayment(l10n),
             if (_error != null) ...[
               InlineMessage(_error!, tone: MessageTone.warning),
               const SizedBox(height: SmartSpendSpacing.sm),
             ],
             SmartSpendButton(
-              label: due.isIncome ? l10n.cmGotIt : l10n.cmPaidIt,
+              key: const ValueKey('pay-save'),
+              label: _linked != null
+                  ? l10n.cmThisIsIt
+                  : due.isIncome
+                  ? l10n.cmGotIt
+                  : l10n.cmPaidIt,
               busy: _busy,
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || possible == null || !chosen ? null : _save,
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// «أنهي دول اتدفع؟»: asked once, right after adding a commitment whose dates had begun. The ticked ones are said to be
+/// paid; the rest stay open and nothing asks about them again. Closed without saving, the app asks when it opens.
+class PastDatesSheet extends ConsumerStatefulWidget {
+  const PastDatesSheet({super.key, required this.id, required this.past});
+
+  final int id;
+  final List<DueDate> past;
+
+  static Future<void> show(BuildContext context, int id, List<DueDate> past) =>
+      showSmartSpendSheet<void>(
+        context: context,
+        scrollable: true,
+        builder: (_) => PastDatesSheet(id: id, past: past),
+      );
+
+  @override
+  ConsumerState<PastDatesSheet> createState() => _PastDatesSheetState();
+}
+
+class _PastDatesSheetState extends ConsumerState<PastDatesSheet> {
+  final _paid = <DueDate>{};
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(commitmentApiProvider)
+          .settlePast(widget.id, _paid.toList());
+      refreshCommitments(ref);
+      if (mounted) Navigator.of(context).pop();
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = AppLocalizations.of(context).cmChangeFailed;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SmartSpendSpacing.screen,
+        0,
+        SmartSpendSpacing.screen,
+        SmartSpendSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.cmPastTitle, style: textTheme.titleLarge),
+          const SizedBox(height: SmartSpendSpacing.xs),
+          Text(l10n.cmPastBody, style: textTheme.bodySmall),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('past-all'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _paid.addAll(widget.past)),
+              child: Text(l10n.cmPastAll),
+            ),
+          ),
+          for (final due in widget.past)
+            CheckboxListTile(
+              key: ValueKey('past-${due.cashflowId}-${due.dueDay}'),
+              contentPadding: EdgeInsets.zero,
+              value: _paid.contains(due),
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() {
+                      if (value ?? false) {
+                        _paid.add(due);
+                      } else {
+                        _paid.remove(due);
+                      }
+                    }),
+              title: Text(
+                '${commitmentDayLabel(context, due.day)} ${due.day.substring(0, 4)}',
+              ),
+              subtitle: Text(
+                [
+                  if (due.isIncome) due.title else ?due.label,
+                  if (due.amount != null) moneyText(context, due.amount!),
+                ].join(' · '),
+              ),
+            ),
+          if (_error != null) ...[
+            InlineMessage(_error!, tone: MessageTone.warning),
+            const SizedBox(height: SmartSpendSpacing.sm),
+          ],
+          const SizedBox(height: SmartSpendSpacing.sm),
+          SmartSpendButton(
+            key: const ValueKey('past-save'),
+            label: l10n.cmSave,
+            busy: _busy,
+            onPressed: _busy ? null : _save,
+          ),
+        ],
       ),
     );
   }
