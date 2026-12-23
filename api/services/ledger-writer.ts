@@ -160,7 +160,10 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
   await assertWalletsInTx(tx, owner, entries.flatMap((entry) => [entry.walletId, entry.counterWalletId, financialMovement(entry)?.counterWalletId]));
   const financialEnabled = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version === "cashflow-v1";
   const normalized = entries.map((input) => {
-    const entry = input.purpose ? { ...input, ...selectPurpose(input.purpose, input, input.movementKind) } : input;
+    const metadataDirection = input.parsedMetadata?.direction;
+    const direction = input.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : input.type === "investment" ? "outgoing" : undefined);
+    const withDirection = direction ? { ...input, direction } : input;
+    const entry = withDirection.purpose ? { ...withDirection, ...selectPurpose(withDirection.purpose, withDirection, withDirection.movementKind) } : withDirection;
     if (!financialEnabled) {
       if (entry.counterWalletId) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "التحويل بين المحافظ لسه بيتجهز." });
       const metadata = { ...entry.parsedMetadata };
@@ -169,8 +172,6 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
       delete metadata.financial;
       return { ...entry, parsedMetadata: entry.parsedMetadata ? metadata : null };
     }
-    const metadataDirection = entry.parsedMetadata?.direction;
-    const direction = entry.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : entry.type === "investment" ? "outgoing" : undefined);
     const financial = normalizeFinancialMovement({ ...entry, direction }, entry.movementKind);
     if (!financial) throw new TRPCError({ code: "BAD_REQUEST", message: "حدد حركة الفلوس داخلة ولا خارجة." });
     if (entry.counterWalletId && financial.financial.excluded) financial.financial.counterWalletId = entry.counterWalletId;

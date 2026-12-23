@@ -240,4 +240,94 @@ void main() {
       expect(find.byType(ManualRecordSheet), findsNothing);
     },
   );
+
+  testWidgets(
+    'each of the five manual tabs sends a valid payload with direction for transfer, investment and refund',
+    (tester) async {
+      final sent = <Map<String, Object?>>[];
+      final api = FakeApi();
+      api.answer('expense.create', (input) {
+        if (input is Map) sent.add(Map<String, Object?>.from(input));
+        return {'id': 2000 + sent.length};
+      });
+      api.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(api);
+
+      await TestApp(
+        token: 'stored-token',
+        api: api,
+        overrides: [
+          taxonomyCatalogProvider.overrideWith(
+            (ref) async => const [
+              TaxonomyPurpose(
+                id: 'groceries',
+                name: 'بقالة',
+                group: 'spending',
+                kinds: ['spending'],
+                subs: [(id: 'supermarket', name: 'سوبرماركت')],
+              ),
+              TaxonomyPurpose(
+                id: 'salary',
+                name: 'مرتب',
+                group: 'income',
+                kinds: ['income'],
+                subs: [(id: 'base', name: 'مرتب أساسي')],
+              ),
+              TaxonomyPurpose(
+                id: 'investment',
+                name: 'استثمار',
+                group: 'movement',
+                kinds: ['investment'],
+                subs: [(id: 'gold', name: 'دهب')],
+              ),
+            ],
+          ),
+        ],
+      ).pump(tester);
+
+      Future<void> recordTab(String tabLabel, {String? directionLabel}) async {
+        final context = tester.element(find.byType(Scaffold).first);
+        unawaited(showManualRecordSheet(context));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(tabLabel));
+        await tester.pumpAndSettle();
+        if (directionLabel != null) {
+          await tester.tap(find.text(directionLabel));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.widgetWithText(InkWell, '5'));
+        await tester.tap(find.widgetWithText(InkWell, '0'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('حفظ العملية'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ManualRecordSheet), findsNothing);
+      }
+
+      await recordTab('مصروف');
+      await recordTab('دخل');
+      await recordTab('تحويل');
+      await recordTab('تحويل', directionLabel: 'فلوس داخلة');
+      await recordTab('استثمار');
+      await recordTab('استثمار', directionLabel: 'فلوس داخلة');
+      await recordTab('مرتجع');
+
+      expect(sent, hasLength(7));
+      expect(sent[0]['type'], 'expense');
+      expect(sent[0].containsKey('direction'), isFalse);
+      expect(sent[1]['type'], 'income');
+      expect(sent[1].containsKey('direction'), isFalse);
+      expect(sent[2]['type'], 'transfer');
+      expect(sent[2]['direction'], 'outgoing');
+      expect(sent[3]['type'], 'transfer');
+      expect(sent[3]['direction'], 'incoming');
+      expect(sent[4]['type'], 'investment');
+      expect(sent[4]['direction'], 'outgoing');
+      expect(sent[4]['purpose'], {'category': 'investment', 'sub': 'gold'});
+      expect(sent[5]['type'], 'investment');
+      expect(sent[5]['direction'], 'incoming');
+      expect(sent[5]['purpose'], {'category': 'investment', 'sub': 'gold'});
+      expect(sent[6]['type'], 'expense');
+      expect(sent[6]['direction'], 'incoming');
+    },
+  );
 }
