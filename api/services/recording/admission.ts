@@ -147,7 +147,8 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
     if (existing?.status === "pending" && existing.leaseUntil > now) {
       throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية." });
     }
-    if (existing && existing.attempt >= 2) {
+    const billedTokens = existing ? existing.chargedTokens + existing.reservedTokens : 0;
+    if (existing && existing.attempt >= 2 && billedTokens > 0 && existing.leaseUntil > now) {
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: RECORDING_UNAVAILABLE });
     }
 

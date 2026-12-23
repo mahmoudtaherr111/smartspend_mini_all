@@ -200,6 +200,39 @@ describe("atomic recording admission in MySQL", () => {
     expect(await getRecordingUsage(owner, priorMonth)).toMatchObject({ requests: 1 });
     expect(await getRecordingUsage(owner, newMonth)).toMatchObject({ requests: 1, reservedTokens: 100 });
   });
+
+  itWithDatabase("allows retries of the same request key after unbilled provider outages and after the window passes", async () => {
+    const key = recordingKey("typed", "outage-retry");
+    const now = new Date("2026-12-10T18:00:00.000Z");
+
+    // Two unbilled provider outages (e.g. 503 with 0 charged tokens) must not lock out attempt 3.
+    const try1 = await reserveRecording(owner, key, limits, tokens(20), now);
+    await settleRecording(try1.lease!, 0);
+    const try2 = await reserveRecording(owner, key, limits, tokens(20), new Date(now.getTime() + 1_000));
+    await settleRecording(try2.lease!, 0);
+    const try3 = await reserveRecording(owner, key, limits, tokens(20), new Date(now.getTime() + 2_000));
+    expect(try3.lease?.attempt).toBe(3);
+
+    const response = {
+      text: "تاكسي ٦٠", items: [], model: "test", parsedBy: "ai" as const,
+      decision: "auto_save" as const, overallConfidence: 95, processingTimeMs: 10,
+      classificationLogId: await readingLog("تاكسي ٦٠", []),
+    };
+    await settleRecording(try3.lease!, 12, response);
+    const replay = await reserveRecording(owner, key, limits, () => { throw new Error("Replay re-admitted"); }, new Date(now.getTime() + 3_000));
+    expect(replay.reply).toEqual(response);
+
+    // Billed failures still pause inside the short window, then allow a retry once the window ends.
+    const billedKey = recordingKey("typed", "billed-retry");
+    const b1 = await reserveRecording(owner, billedKey, limits, tokens(20), now);
+    await settleRecording(b1.lease!, 10);
+    const b2 = await reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 1_000));
+    await settleRecording(b2.lease!, 10);
+    await expect(reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 2_000)))
+      .rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    const b3 = await reserveRecording(owner, billedKey, limits, tokens(20), new Date(now.getTime() + 11 * 60_000));
+    expect(b3.lease?.attempt).toBe(3);
+  });
 });
 
 describe("chat recording writes", () => {
