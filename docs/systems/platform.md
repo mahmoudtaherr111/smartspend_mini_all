@@ -271,3 +271,9 @@ older build before they were added to the queue at ledger commit time.
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
 (decision 0093).
+
+The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
+responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days
+in the past and 5 minutes ahead of server time. In the Flutter app, `AccountScope` configures a root Riverpod retry
+policy (`appProviderRetry`) that never retries server answers (`ApiException`) and caps lost-connection retries at two
+with jitter.

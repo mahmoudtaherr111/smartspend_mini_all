@@ -244,3 +244,23 @@ tax/service/discount breakdown, and written Arabic total (`تفقيط`) determin
 cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the
 prompt, taxonomy and model contract in each new reading.
+
+### Outbox durability, retries and offline timestamps
+
+- Recording admission (`api/services/recording/admission.ts`) only pauses a third retry of the same request key while
+  billed attempts are still inside the active lease window; unbilled provider outages (such as 503) and retries after
+  the window pass through under the same key.
+- `expense.create` and `expense.batchCreate` reject a repeated `clientRequestId` whose content differs from the saved
+  row with `CONFLICT`, and `expense.byClientRequestIds` returns the owner's saved rows for a set of keys so the phone
+  can reconcile an uncertain save before editing, deleting, or re-saving.
+- `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.create` and `expense.batchCreate` accept an optional `recordedAt`
+  timestamp (clamped to 30 days in the past and 5 minutes ahead by `resolveRecordedAt` in `api/lib/app-time.ts`) so
+  entries queued offline use the time they were written for relative days ("today", "yesterday") and default dates.
+- Voice seconds are recorded in `voice_usage` only once `readSentence` succeeds; retries of a completed voice key replay
+  the stored reading before charging again.
+- In the Flutter app, each parsed item receives its own persistent `clientRequestId`, confirmed receipts go through the
+  same outbox queue as typed entries, transient errors (5xx, 408, 409, 429, 401, 403 limits, non-JSON captive portals)
+  stop draining and leave items queued for automatic retry, and finished voice audio is kept in a private
+  `PendingVoiceStore` until the server answers (deleted immediately, or pruned after 24 hours and on sign-out).
+- The manual record form includes an outgoing/incoming direction selector for transfers and investments, and
+  `selectPurpose` defaults an investment without an explicit direction to outgoing before validating the purpose.
