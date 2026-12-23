@@ -399,6 +399,7 @@ model {
   smartspend.api.modules.auth -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.auth -[imports]-> smartspend.api.modules.platform
   smartspend.api.modules.auth -[imports]-> smartspend.api.modules.security
+  smartspend.api.modules.auth -[imports]-> smartspend.api.modules.whatsapp
   smartspend.api.modules.auth -[reads]-> smartspend.mysql.sessions
   smartspend.api.modules.auth -[reads]-> smartspend.mysql.whatsapp_otp_codes
   smartspend.api.modules.auth -[uses]-> google-oauth
@@ -1440,13 +1441,22 @@ model {
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.receipt-parsing
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.localAuth.changePassword -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.localAuth.changePassword -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.localAuth.changePassword -[uses]-> smartspend.api.modules.notifications
+  smartspend.api.trpc.localAuth.changePassword -[uses]-> smartspend.api.modules.security
+  smartspend.api.trpc.localAuth.changePassword -[writes]-> smartspend.mysql.in_app_notifications
+  smartspend.api.trpc.localAuth.changePassword -[writes]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.confirmVerificationCode -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.accounts
   smartspend.api.trpc.localAuth.deleteUser -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.localAuth.generateVerificationCode -[reads]-> smartspend.mysql.local_users
+  smartspend.api.trpc.localAuth.generateVerificationCode -[reads]-> smartspend.mysql.push_subscriptions
+  smartspend.api.trpc.localAuth.generateVerificationCode -[reads]-> smartspend.mysql.sessions
   smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.auth
+  smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.notifications
   smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.security
-  smartspend.api.trpc.localAuth.generateVerificationCode -[uses]-> smartspend.api.modules.whatsapp
+  smartspend.api.trpc.localAuth.generateVerificationCode -[writes]-> smartspend.mysql.in_app_notifications
   smartspend.api.trpc.localAuth.getStats -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.localAuth.getStats -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.localAuth.getVerificationSettings -[uses]-> smartspend.api.modules.platform
@@ -1560,7 +1570,6 @@ model {
   smartspend.api.trpc.profile.refreshInferences -[writes]-> smartspend.mysql.monthly_behavior_snapshots
   smartspend.api.trpc.profile.requestPhoneChange -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.auth
-  smartspend.api.trpc.profile.requestPhoneChange -[uses]-> smartspend.api.modules.whatsapp
   smartspend.api.trpc.profile.savePushSubscription -[reads]-> smartspend.mysql.push_subscriptions
   smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.auth
   smartspend.api.trpc.profile.savePushSubscription -[uses]-> smartspend.api.modules.platform

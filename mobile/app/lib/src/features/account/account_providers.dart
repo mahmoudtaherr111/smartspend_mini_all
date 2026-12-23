@@ -209,10 +209,13 @@ final class AccountRepository {
     );
   }
 
-  Future<Map<String, Object?>> requestPhoneChange(String newPhone) async {
+  Future<Map<String, Object?>> requestPhoneChange(
+    String newPhone, {
+    String? turnstileToken,
+  }) async {
     final res = await _client.mutate(
       Procedures.profile.requestPhoneChange,
-      input: {'newPhone': newPhone},
+      input: {'newPhone': newPhone, 'turnstileToken': ?turnstileToken},
     );
     return res is Map<String, Object?> ? res : const {};
   }

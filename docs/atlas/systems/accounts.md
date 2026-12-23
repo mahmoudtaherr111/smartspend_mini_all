@@ -26,7 +26,7 @@ flowchart LR
     http__api_auth["HTTP /api/auth/… · 2 routes"]
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
     router_auth["auth API · 5 procedures"]
-    router_localAuth["localAuth API · 13 procedures"]
+    router_localAuth["localAuth API · 14 procedures"]
     router_profile["profile API · 6 procedures"]
     router_session["session API · 6 procedures"]
     router_webauthn["webauthn API · 6 procedures"]
@@ -211,6 +211,7 @@ flowchart LR
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
   mod_auth --> sys_bank_messages
+  mod_auth --> sys_notifications
   mod_auth --> sys_platform
   mod_auth ==> tbl_local_users
   mod_auth ==> tbl_push_subscriptions
@@ -253,7 +254,6 @@ flowchart LR
   router_profile --> mod_auth
   router_profile --> sys_ai_center
   router_profile --> sys_insights
-  router_profile --> sys_notifications
   router_profile --> sys_platform
   router_profile ==> tbl_local_users
   router_profile ==> tbl_user_profiles
@@ -304,9 +304,10 @@ flowchart LR
 | `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `users` | `users` | — |
+| `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `in_app_notifications`, `local_users` | — |
 | `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
 | `localAuth.deleteUser` | mutation | `adminProcedure` | — | — | — |
-| `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
+| `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | `local_users`, `push_subscriptions`, `sessions` | `in_app_notifications` | `Login` |
 | `localAuth.getStats` | query | `adminProcedure` | `expenses`, `local_users` | — | — |
 | `localAuth.getVerificationSettings` | query | `publicProcedure` | — | — | `Login` |
 | `localAuth.listUsers` | query | `adminProcedure` | `expenses`, `local_users` | — | — |
@@ -392,21 +393,21 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `accounts` | — |
 | `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
 | `financial_goals` | C | `accounts` | `security` |
-| `in_app_notifications` | D | `accounts`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `webauthn.verifyRegistration` | — |
+| `in_app_notifications` | D | `accounts`, `localAuth.changePassword`, `localAuth.generateVerificationCode`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `webauthn.verifyRegistration` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.changePassword`, `localAuth.generateVerificationCode`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
 | `pending_clarifications` | D | `accounts` | — |
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |
-| `push_subscriptions` | A | `accounts`, `auth` | `localAuth.resetPassword`, `localAuth.verifyOtp` |
+| `push_subscriptions` | A | `accounts`, `auth` | `localAuth.generateVerificationCode`, `localAuth.resetPassword`, `localAuth.verifyOtp` |
 | `recording_requests` | D | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
-| `sessions` | D | `accounts`, `auth` | `auth`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `session.listAll`, `session.listMine`, `session.stats` |
+| `sessions` | D | `accounts`, `auth` | `auth`, `localAuth.generateVerificationCode`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `session.listAll`, `session.listMine`, `session.stats` |
 | `store_purchases` | A | `accounts` | — |
 | `support_assignments` | A | `accounts` | — |
 | `support_tickets` | A | `accounts` | `accounts` |

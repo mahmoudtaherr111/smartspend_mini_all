@@ -185,6 +185,8 @@ export const ENGLISH: Record<string, string> = {
   "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.": "We can't send a WhatsApp code right now. Try again shortly.",
   "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.": "Too many codes were requested from this device. Try again shortly.",
   "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.": "Wait a minute before asking for a new code for the same number.",
+  "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.": "This number has reached the daily verification code limit. Try again tomorrow.",
+  "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.": "You've reached the daily verification code limit. Try again tomorrow.",
   "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني.": "This number isn't on WhatsApp. Check it and try again.",
   "الكود غلط. فاضل محاولة واحدة.": "Wrong code. One try left.",
   "الكود غلط. فاضل {} محاولات.": "Wrong code. {} tries left.",

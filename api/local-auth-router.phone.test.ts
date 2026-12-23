@@ -67,13 +67,17 @@ vi.mock("./queries/connection", () => {
   };
 });
 
-vi.mock("./services/phone-challenge", () => ({
-  PHONE_CHALLENGE_TTL_MS: 600_000,
-  readPhoneChallenge: mocks.readPhoneChallenge,
-  consumePhoneChallenge: mocks.consumePhoneChallenge,
-  startPhoneChallenge: mocks.startPhoneChallenge,
-  confirmPhoneChallenge: mocks.confirmPhoneChallenge,
-}));
+vi.mock("./services/phone-challenge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./services/phone-challenge")>();
+  return {
+    ...actual,
+    PHONE_CHALLENGE_TTL_MS: 600_000,
+    readPhoneChallenge: mocks.readPhoneChallenge,
+    consumePhoneChallenge: mocks.consumePhoneChallenge,
+    startPhoneChallenge: mocks.startPhoneChallenge,
+    confirmPhoneChallenge: mocks.confirmPhoneChallenge,
+  };
+});
 
 vi.mock("./lib/whatsapp/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/whatsapp/client")>();

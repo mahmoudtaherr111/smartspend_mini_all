@@ -402,6 +402,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "capture_ai_concurrency", default: "64" },
   // Off until WhatsApp Cloud is set up: on without it, every phone sign-up fails.
   { key: "whatsapp_otp_enabled", default: "false" },
+  // Daily cap on verification codes sent across all users; alerts admins at half and at full capacity. 0 means no cap.
+  { key: "whatsapp_otp_daily_global_cap", default: "1000" },
   // Seconds to wait after notifying a signed-in device before completing a code-based password reset.
   { key: "password_reset_notify_wait_seconds", default: "60" },
   { key: "whatsapp_reports_enabled", default: "true" },

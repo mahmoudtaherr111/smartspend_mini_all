@@ -14,14 +14,38 @@
  *   any state ── ten minutes ──▶ expired (the nightly cleanup deletes it)
  */
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { TRPCError } from "@trpc/server";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { whatsappOtpCodes } from "../../db/schema";
+import { businessDateKey } from "../lib/app-time";
 import { env } from "../lib/env";
+import { createRateLimiter } from "../lib/rate-limit";
+import { executeSlidingWindowRateLimit, stateClaim } from "../lib/redis-client";
+import { getSystemSettings } from "../lib/settings-cache";
+import { WhatsAppApiError, whatsAppConfig } from "../lib/whatsapp/client";
+import { sendMessageNow, type MessageOwner } from "../lib/whatsapp/outbox";
+import { verificationMessage } from "../lib/whatsapp/templates";
 import { db } from "../queries/connection";
+import { guardOtpGeneration } from "./turnstile-service";
 
 export const PHONE_CHALLENGE_TTL_MS = 10 * 60 * 1000;
 /** Wrong codes a challenge accepts before it closes. */
 export const PHONE_CHALLENGE_MAX_ATTEMPTS = 5;
+/** Seconds a screen waits before asking for another code for the same number. */
+export const PHONE_CHALLENGE_RESEND_SECONDS = 60;
+
+/** Meta's error code for a number that has no WhatsApp account. */
+const NOT_ON_WHATSAPP = 131026;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Unified rate limits shared by sign-up, password reset, login-by-code and phone-change OTP requests.
+// Per-IP allows 25 codes per 10 minutes so mobile carrier NAT behind one address does not block legitimate users,
+// while strict per-recipient and per-account limits prevent SMS/WhatsApp bombing.
+const otpIpLimiter = createRateLimiter(25, 10 * 60 * 1000);
+const otpPhoneMinuteLimiter = createRateLimiter(1, 60 * 1000);
+const otpPhoneDayLimiter = createRateLimiter(5, DAY_MS);
+const otpAccountMinuteLimiter = createRateLimiter(1, 60 * 1000);
+const otpAccountDayLimiter = createRateLimiter(5, DAY_MS);
 
 type Writer = Pick<typeof db, "delete">;
 
@@ -157,6 +181,120 @@ export async function consumePhoneChallenge(
 /** Nightly: challenges nobody finished. */
 export async function purgeExpiredPhoneChallenges(now = new Date()): Promise<void> {
   await db.delete(whatsappOtpCodes).where(lt(whatsappOtpCodes.expiresAt, now));
+}
+
+export interface SendVerificationCodeInput {
+  phone: string;
+  clientIp: string;
+  owner?: MessageOwner;
+  turnstileToken?: string;
+  /** Optional override for tests that stub challenge creation. */
+  startChallenge?: typeof startPhoneChallenge;
+}
+
+/**
+ * Single sender for every WhatsApp verification code (sign-up, password reset, login by code, and phone change).
+ * Enforces Turnstile, WhatsApp availability, per-recipient (1/min, 5/day), per-account (1/min, 5/day),
+ * carrier-friendly per-IP (25/10min), and a global daily ceiling that alerts admins at half and full capacity.
+ */
+export async function sendPhoneVerificationCode(
+  input: SendVerificationCodeInput,
+): Promise<{ ticket: string; expiresInSeconds: number; resendInSeconds: number }> {
+  await guardOtpGeneration(input.turnstileToken, input.clientIp);
+
+  const whatsapp = whatsAppConfig();
+  if (!whatsapp) {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
+    });
+  }
+
+  await otpPhoneMinuteLimiter.hit(
+    `otp-phone-min:${input.phone}`,
+    "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.",
+  );
+  await otpPhoneDayLimiter.hit(
+    `otp-phone-day:${input.phone}`,
+    "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.",
+  );
+  if (input.owner) {
+    await otpAccountMinuteLimiter.hit(
+      `otp-acct-min:${input.owner.userType}:${input.owner.userId}`,
+      "استنى دقيقة قبل ما تطلب كود جديد.",
+    );
+    await otpAccountDayLimiter.hit(
+      `otp-acct-day:${input.owner.userType}:${input.owner.userId}`,
+      "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.",
+    );
+  }
+  await otpIpLimiter.hit(
+    `otp-ip-10m:${input.clientIp}`,
+    "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.",
+  );
+
+  const settings = await getSystemSettings();
+  const globalCap = Math.max(0, Number.parseInt(settings["whatsapp_otp_daily_global_cap"] ?? "1000", 10) || 0);
+  if (globalCap > 0) {
+    const dayKey = businessDateKey(new Date());
+    const globalCheck = await executeSlidingWindowRateLimit(`otp-global-day:${dayKey}`, globalCap, DAY_MS);
+    const used = globalCap - globalCheck.remaining;
+    if (used >= Math.ceil(globalCap / 2) && (await stateClaim(`otp-global-half:${dayKey}`, 24 * 3600))) {
+      const { notifyAdmins } = await import("./admin-alerts");
+      void notifyAdmins(
+        "أكواد واتساب وصلت نص الحد اليومي",
+        `اتبعَت ${used} كود توثيق النهارده من أصل سقف ${globalCap} (whatsapp_otp_daily_global_cap).`,
+        `otp-global-half:${dayKey}`,
+        24 * 3600,
+      ).catch(() => undefined);
+    }
+    if (!globalCheck.allowed) {
+      if (await stateClaim(`otp-global-cap:${dayKey}`, 24 * 3600)) {
+        const { notifyAdmins } = await import("./admin-alerts");
+        void notifyAdmins(
+          "أكواد واتساب وصلت الحد اليومي",
+          `أكواد التوثيق على واتساب وصلت للسقف اليومي (${globalCap}) ووقفت لحد بكره.`,
+          `otp-global-cap:${dayKey}`,
+          24 * 3600,
+        ).catch(() => undefined);
+      }
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
+      });
+    }
+  }
+
+  const start = input.startChallenge ?? startPhoneChallenge;
+  const challenge = await start(input.phone);
+  try {
+    await sendMessageNow(
+      {
+        ...(input.owner ? { owner: input.owner } : {}),
+        to: input.phone,
+        purpose: "verification",
+        message: verificationMessage(challenge.code),
+      },
+      whatsapp,
+    );
+  } catch (error) {
+    if (error instanceof WhatsAppApiError && error.code === NOT_ON_WHATSAPP) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني.",
+      });
+    }
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
+    });
+  }
+
+  return {
+    ticket: challenge.ticket,
+    expiresInSeconds: Math.round(PHONE_CHALLENGE_TTL_MS / 1000),
+    resendInSeconds: PHONE_CHALLENGE_RESEND_SECONDS,
+  };
 }
 
 export const __testing = { idOf, codeHash, ticketFor };

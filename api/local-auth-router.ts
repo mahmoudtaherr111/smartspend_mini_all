@@ -51,17 +51,13 @@ import {
 } from "./local-auth-utils";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import {
-  PHONE_CHALLENGE_TTL_MS,
   confirmPhoneChallenge,
   consumePhoneChallenge,
   readPhoneChallenge,
+  sendPhoneVerificationCode,
   startPhoneChallenge,
   type PhoneChallenge,
 } from "./services/phone-challenge";
-import { WhatsAppApiError, whatsAppConfig } from "./lib/whatsapp/client";
-import { sendMessageNow } from "./lib/whatsapp/outbox";
-import { verificationMessage } from "./lib/whatsapp/templates";
-import { guardOtpGeneration } from "./services/turnstile-service";
 import { createRateLimiter } from "./lib/rate-limit";
 
 import { getSystemSettings } from "./lib/settings-cache";
@@ -86,10 +82,6 @@ const INVALID_ACCOUNT_PASSWORD_HASH =
 const INVALID_LOGIN_MESSAGE = "رقم التليفون أو الباسورد غلط";
 const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عبر واتساب أولاً";
 
-// Counted in Redis across replicas, with each process's own count as a floor. They used to live in one
-// process's memory, so every replica handed out its own five codes per address.
-const codeRequestsPerIp = createRateLimiter(5, 10 * 60 * 1000);
-const codeRequestsPerPhone = createRateLimiter(1, 60 * 1000);
 const changePasswordChecks = createRateLimiter(5, 15 * 60 * 1000);
 
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
@@ -98,12 +90,6 @@ async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChall
   const challenge = await readPhoneChallenge(ticket);
   return challenge?.verified ? challenge : null;
 }
-
-/** Seconds a screen waits before it may ask for another code for the same number. */
-const RESEND_AFTER_SECONDS = 60;
-
-/** Meta's code for a number that has no WhatsApp account. */
-const NOT_ON_WHATSAPP = 131026;
 
 /** Dormant threshold after which a code-only sign-in or reset asks for extra confirmation. */
 const DORMANT_ACCOUNT_MS = 90 * 24 * 60 * 60 * 1000;
@@ -287,9 +273,6 @@ export const localAuthRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const clientIp = ctx.ip;
-      await guardOtpGeneration(input.turnstileToken, clientIp);
-
       const settings = await getSystemSettings();
       // Sign-up verification follows `whatsapp_otp_enabled`; password reset and login codes only require WhatsApp to be configured.
       if (input.purpose === "register" && settings["whatsapp_otp_enabled"] !== "true") {
@@ -308,36 +291,12 @@ export const localAuthRouter = router({
       }
 
       const cleanPhone = cleanPhoneNumber(input.phone);
-
-      // Fail closed: with WhatsApp not set up, no code can reach anyone.
-      const whatsapp = whatsAppConfig();
-      if (!whatsapp) {
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-        });
-      }
-
-      await codeRequestsPerIp.hit(`otp-code-ip:${clientIp}`, "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.");
-      await codeRequestsPerPhone.hit(`otp-code-phone:${cleanPhone}`, "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.");
-
-      // The code goes to the number's WhatsApp and nowhere else; the ticket stays with this screen and is what turns
-      // the verified challenge into an account or a session.
-      const challenge = await startPhoneChallenge(cleanPhone);
-      try {
-        await sendMessageNow(
-          { to: cleanPhone, purpose: "verification", message: verificationMessage(challenge.code) },
-          whatsapp,
-        );
-      } catch (error) {
-        if (error instanceof WhatsAppApiError && error.code === NOT_ON_WHATSAPP) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني." });
-        }
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-        });
-      }
+      const sent = await sendPhoneVerificationCode({
+        phone: cleanPhone,
+        clientIp: ctx.ip,
+        turnstileToken: input.turnstileToken,
+        startChallenge: startPhoneChallenge,
+      });
 
       // On password reset, alert any signed-in device immediately so the notice clock starts while the user reads the code.
       if (input.purpose === "reset") {
@@ -359,9 +318,7 @@ export const localAuthRouter = router({
 
       return {
         success: true,
-        ticket: challenge.ticket,
-        expiresInSeconds: Math.round(PHONE_CHALLENGE_TTL_MS / 1000),
-        resendInSeconds: RESEND_AFTER_SECONDS,
+        ...sent,
       };
     }),
 

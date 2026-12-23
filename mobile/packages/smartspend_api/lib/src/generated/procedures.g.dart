@@ -286,6 +286,7 @@ final class ImageProcedures {
 final class LocalAuthProcedures {
   const LocalAuthProcedures._();
 
+  ApiMutation get changePassword => const ApiMutation('localAuth.changePassword', builder: 'authedProcedure', hasInput: true);
   ApiMutation get confirmVerificationCode => const ApiMutation('localAuth.confirmVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get generateVerificationCode => const ApiMutation('localAuth.generateVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get getVerificationSettings => const ApiQuery('localAuth.getVerificationSettings', builder: 'publicProcedure');

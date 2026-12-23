@@ -50,28 +50,19 @@ import { executeSlidingWindowRateLimit } from "./lib/redis-client";
 import { purgeUserData } from "./services/user-purge-service";
 import { isAccountDeletionConfirmed } from "../contracts/account-deletion";
 import {
-  PHONE_CHALLENGE_TTL_MS,
   confirmPhoneChallenge,
   consumePhoneChallenge,
   readPhoneChallenge,
+  sendPhoneVerificationCode,
   startPhoneChallenge,
 } from "./services/phone-challenge";
-import { WhatsAppApiError, whatsAppConfig } from "./lib/whatsapp/client";
-import { sendMessageNow } from "./lib/whatsapp/outbox";
-import { verificationMessage } from "./lib/whatsapp/templates";
-import { createRateLimiter } from "./lib/rate-limit";
 import { invalidatePrincipal } from "./lib/access-control";
 import { validateBusinessOwnership } from "./lib/ownership-guard";
 import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
 
 
-/** A phone-number change: the code sent to the new number, then a one-time grant once it is confirmed. */
-/** One code a minute per account, counted across replicas, as for sign-up codes per number. */
-const phoneChangeCodes = createRateLimiter(1, 60 * 1000);
-const PHONE_CHANGE_RESEND_SECONDS = 60;
 const ONLY_PHONE_ACCOUNTS = "تغيير الرقم متاح لحسابات رقم التليفون بس.";
 const NUMBER_TAKEN = "الرقم ده مسجّل لحساب تاني.";
-const WHATSAPP_UNAVAILABLE = "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.";
 
 // ─── Strict Profile Validation Schemas (Eliminating z.any() wildcards) ───
 
@@ -505,6 +496,7 @@ export const profileRouter = router({
     .input(
       z.object({
         newPhone: z.string().regex(/^01[0125]\d{8}$/, "رقم هاتف مصري غير صحيح"),
+        turnstileToken: z.string().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -519,32 +511,13 @@ export const profileRouter = router({
         throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
       }
 
-      const whatsapp = whatsAppConfig();
-      if (!whatsapp) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: WHATSAPP_UNAVAILABLE });
-      await phoneChangeCodes.hit(`phone-change:local:${ctx.user.id}`, "استنى دقيقة قبل ما تطلب كود جديد.");
-
-      const challenge = await startPhoneChallenge(clean);
-      try {
-        await sendMessageNow(
-          {
-            owner: { userId: ctx.user.id, userType: "local" },
-            to: clean,
-            purpose: "verification",
-            message: verificationMessage(challenge.code),
-          },
-          whatsapp,
-        );
-      } catch (error) {
-        if (error instanceof WhatsAppApiError && error.code === 131026) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني." });
-        }
-        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: WHATSAPP_UNAVAILABLE });
-      }
-      return {
-        ticket: challenge.ticket,
-        expiresInSeconds: Math.round(PHONE_CHALLENGE_TTL_MS / 1000),
-        resendInSeconds: PHONE_CHANGE_RESEND_SECONDS,
-      };
+      return sendPhoneVerificationCode({
+        phone: clean,
+        clientIp: ctx.ip,
+        owner: { userId: ctx.user.id, userType: "local" },
+        turnstileToken: input.turnstileToken,
+        startChallenge: startPhoneChallenge,
+      });
     }),
 
   /** The code from the new number's WhatsApp, typed back: the account moves to that number, once. */

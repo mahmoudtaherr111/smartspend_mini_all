@@ -2462,9 +2462,19 @@ model {
       }
     }
     localAuth = router 'localAuth' {
-      description 'api/local-auth-router.ts — 13 procedures.'
+      description 'api/local-auth-router.ts — 14 procedures.'
       metadata {
         file 'api/local-auth-router.ts'
+      }
+      changePassword = procedure 'localAuth.changePassword' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
       }
       confirmVerificationCode = procedure 'localAuth.confirmVerificationCode' {
         #mutation #strictPublic
