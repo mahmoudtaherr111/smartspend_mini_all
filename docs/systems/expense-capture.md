@@ -237,7 +237,8 @@ row; older clients and other channels keep the default behavior. On the Flutter 
 open an immediate recovery sheet (showing the heard transcript in memory only, with record-again, edit-words, or
 dismiss), typed restatements stay in the composer for in-place editing, and waiting outbox items and server
 clarifications unify into at most one compact card on the home screen (collapsing two or more entries into a sheet)
-with undoable dismissal synced to `expense.dismissClarification`. Receipt Engine v2 verifies the printed total,
+with undoable dismissal: a waiting sentence leaves the outbox at once, so nothing sends it while the undo shows, and
+`expense.dismissClarification` is sent when the undo ends, even after the app was closed (`RemovalQueue`). Receipt Engine v2 verifies the printed total,
 tax/service/discount breakdown, and written Arabic total (`تفقيط`) deterministically; when items do not reconcile
 cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the

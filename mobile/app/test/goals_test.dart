@@ -194,6 +194,120 @@ void main() {
       },
     );
 
+    testWidgets('editing a goal changes it, and its sheet shows the new one', (
+      tester,
+    ) async {
+      final long = 'ن' * 139;
+      final goals = <Map<String, Object?>>[
+        {
+          'id': 1,
+          'title': 'عمرة',
+          'description': long,
+          'targetAmount': '40000',
+          'status': 'active',
+        },
+        {
+          'id': 2,
+          'title': 'لابتوب',
+          'targetAmount': '10000',
+          'status': 'active',
+        },
+      ];
+      Map<Object?, Object?>? change;
+      final api = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'goals.list',
+          (_) => {
+            'goals': [...goals],
+            'isPro': false,
+          },
+        )
+        ..answer('goals.update', (input) {
+          change = input! as Map<Object?, Object?>;
+          goals[0] = {
+            ...goals[0],
+            'title': change!['title'],
+            'targetAmount': '${change!['targetAmount']}',
+          };
+          return {'success': true, 'goal': goals[0]};
+        })
+        ..answer('goals.setStatus', (_) => {'success': true});
+      final app = TestApp(token: 'test-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(GoalsScreen.path);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عمرة'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'عمرة رمضان');
+      await tester.enterText(find.byType(TextField).at(1), '45000');
+      await tester.pumpAndSettle();
+      final save = find.text('احفظ التعديلات').last;
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      // The list answers late: the sheet does not wait for it to show what was saved.
+      final list = api.hold('goals.list');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(GoalDetailSheet);
+      Finder inSheet(Pattern text) =>
+          find.descendant(of: sheet, matching: find.textContaining(text));
+      expect(inSheet('عمرة رمضان'), findsOneWidget);
+      expect(inSheet('45,000'), findsOneWidget);
+      expect(change, containsPair('goalId', 1));
+      // The assistant's long note is kept whole.
+      expect(change, containsPair('description', long));
+      expect(api.paths, isNot(contains('goals.delete')));
+      expect(api.paths, isNot(contains('goals.create')));
+      list.complete();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('الهدف اتحقق!'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الهدف اتحقق!'));
+      await tester.pumpAndSettle();
+      expect(api.lastInput('goals.setStatus'), containsPair('goalId', 1));
+    });
+
+    testWidgets('an action on a goal deleted elsewhere is not celebrated', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer(
+          'goals.list',
+          (_) => {
+            'goals': [
+              {
+                'id': 1,
+                'title': 'عمرة',
+                'targetAmount': '40000',
+                'status': 'active',
+              },
+            ],
+            'isPro': false,
+          },
+        )
+        ..answer(
+          'goals.setStatus',
+          (_) => throw const TrpcFailure('NOT_FOUND', 404, 'الهدف غير موجود'),
+        );
+      final app = TestApp(token: 'test-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(GoalsScreen.path);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عمرة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الهدف اتحقق!'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MilestoneCelebration), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
     testWidgets(
       'Free plan with 3 active goals opens UpgradePromptSheet on add',
       (tester) async {

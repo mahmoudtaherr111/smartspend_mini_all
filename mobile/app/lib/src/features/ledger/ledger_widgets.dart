@@ -10,6 +10,7 @@ import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
+import 'offline/removals.dart';
 import 'transaction_detail_screen.dart';
 
 /// The month at a glance: what was spent, what came in, and how many transactions, from

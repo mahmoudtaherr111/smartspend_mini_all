@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
-import '../../routing/app_router.dart';
+import '../../routing/notice_messenger.dart';
 import '../ledger/ledger_providers.dart';
-import '../ledger/record_screen.dart';
 import '../lock/app_lock.dart';
 import 'notification_providers.dart';
 import 'push_notification_service.dart';
@@ -58,21 +57,11 @@ class _PushNoticeListenerState extends ConsumerState<PushNoticeListener> {
         ? push.title
         : [push.title, push.body].where((part) => part.isNotEmpty).join('\n');
     if (text.isEmpty) return;
-    showSmartSpendNotice(context, text, messenger: _recordMessenger());
-  }
-
-  /// The record tab's messenger while its own screen shows; null sends the notice to the shell's.
-  ScaffoldMessengerState? _recordMessenger() {
-    final record = recordScaffoldMessengerKey.currentState;
-    if (record == null || !record.mounted) return null;
-    // The record tab stays built while another tab or a pushed screen shows: only its own screen counts.
-    final location = ref
-        .read(routerProvider)
-        .routerDelegate
-        .currentConfiguration
-        .uri
-        .path;
-    return location == RecordScreen.path ? record : null;
+    showSmartSpendNotice(
+      context,
+      text,
+      messenger: visibleRecordMessenger(ref.container),
+    );
   }
 
   @override

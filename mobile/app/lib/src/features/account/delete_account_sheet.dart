@@ -110,9 +110,10 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
           );
 
       if (!mounted) return;
-      showSmartSpendNotice(context, l10n.deleteAccountSuccess);
+      final session = ref.read(sessionProvider.notifier);
       Navigator.of(context).pop(true);
-      await ref.read(sessionProvider.notifier).signOut();
+      // The sign-in screen says the account is gone.
+      await session.signOut(accountDeleted: true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {

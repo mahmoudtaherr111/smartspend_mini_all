@@ -47,8 +47,7 @@ final class DevicePreferences {
     this.language = AppLanguage.arabic,
     this.themeChoice = ThemeChoice.system,
     this.captureInstallationId,
-    this.supportDraftSubject,
-    this.supportDraftMessage,
+    this.supportDraft = const SupportDraft(),
     this.iosShortcutsPicked = const [],
     this.iosShortcutsTurnedOn = const [],
     this.callVoice,
@@ -64,8 +63,10 @@ final class DevicePreferences {
   /// This installation's id for bank message capture (`capture.registerDevice`): kept through signing out, so
   /// registering again replaces the same device instead of adding one.
   final String? captureInstallationId;
-  final String? supportDraftSubject;
-  final String? supportDraftMessage;
+
+  /// The message to the support team that was typed and not sent yet. Unlike the rest it is a person's, so it names
+  /// its account and goes when that account leaves the phone.
+  final SupportDraft supportDraft;
 
   /// The iPhone shortcut words this phone's person picked and has not finished setting up (decision 0069): the
   /// More tab offers to finish them.
@@ -93,8 +94,7 @@ final class DevicePreferences {
     AppLanguage? language,
     ThemeChoice? themeChoice,
     String? captureInstallationId,
-    String? supportDraftSubject,
-    String? supportDraftMessage,
+    SupportDraft? supportDraft,
     List<String>? iosShortcutsPicked,
     List<String>? iosShortcutsTurnedOn,
     String? callVoice,
@@ -106,8 +106,7 @@ final class DevicePreferences {
     language: language ?? this.language,
     themeChoice: themeChoice ?? this.themeChoice,
     captureInstallationId: captureInstallationId ?? this.captureInstallationId,
-    supportDraftSubject: supportDraftSubject ?? this.supportDraftSubject,
-    supportDraftMessage: supportDraftMessage ?? this.supportDraftMessage,
+    supportDraft: supportDraft ?? this.supportDraft,
     iosShortcutsPicked: iosShortcutsPicked ?? this.iosShortcutsPicked,
     iosShortcutsTurnedOn: iosShortcutsTurnedOn ?? this.iosShortcutsTurnedOn,
     callVoice: callVoice ?? this.callVoice,
@@ -122,8 +121,7 @@ final class DevicePreferences {
     'language': language.code,
     'themeChoice': themeChoice.code,
     'captureInstallationId': ?captureInstallationId,
-    'supportDraftSubject': ?supportDraftSubject,
-    'supportDraftMessage': ?supportDraftMessage,
+    if (!supportDraft.isEmpty) 'supportDraft': supportDraft.toJson(),
     if (iosShortcutsPicked.isNotEmpty) 'iosShortcutsPicked': iosShortcutsPicked,
     if (iosShortcutsTurnedOn.isNotEmpty)
       'iosShortcutsTurnedOn': iosShortcutsTurnedOn,
@@ -142,14 +140,7 @@ final class DevicePreferences {
           final String id when id.isNotEmpty => id,
           _ => null,
         },
-        supportDraftSubject: switch (json['supportDraftSubject']) {
-          final String s when s.isNotEmpty => s,
-          _ => null,
-        },
-        supportDraftMessage: switch (json['supportDraftMessage']) {
-          final String m when m.isNotEmpty => m,
-          _ => null,
-        },
+        supportDraft: SupportDraft.fromJson(json['supportDraft']),
         iosShortcutsPicked: _words(json['iosShortcutsPicked']),
         iosShortcutsTurnedOn: _words(json['iosShortcutsTurnedOn']),
         callVoice: switch (json['callVoice']) {
@@ -167,6 +158,37 @@ final class DevicePreferences {
         holdToRecord: json['holdToRecord'] == true,
         paydayTip: PaydayTipRecord.fromJson(json['paydayTip']),
       );
+}
+
+/// What a person typed for the support team and has not sent, with the account it belongs to (`accountKeyOf`; null when
+/// the app opened offline and the server had not named the person yet).
+final class SupportDraft {
+  const SupportDraft({this.accountKey, this.subject = '', this.message = ''});
+
+  final String? accountKey;
+  final String subject;
+  final String message;
+
+  bool get isEmpty => subject.isEmpty && message.isEmpty;
+
+  Map<String, Object?> toJson() => {
+    'accountKey': ?accountKey,
+    'subject': subject,
+    'message': message,
+  };
+
+  static SupportDraft fromJson(Object? json) => switch (json) {
+    {'subject': final String subject, 'message': final String message} =>
+      SupportDraft(
+        accountKey: switch (json['accountKey']) {
+          final String key => key,
+          _ => null,
+        },
+        subject: subject,
+        message: message,
+      ),
+    _ => const SupportDraft(),
+  };
 }
 
 /// The payday-month line of the Calendar, for the payday it explained: on how many different days it was shown,

@@ -68,7 +68,7 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byKey(recordScaffoldMessengerKey),
+        of: find.byKey(app.container.read(recordMessengerKeyProvider)),
         matching: find.text('${_push.title}\n${_push.body}'),
       ),
       findsOneWidget,
@@ -88,7 +88,7 @@ void main() {
     expect(notice, findsOneWidget);
     expect(
       find.descendant(
-        of: find.byKey(recordScaffoldMessengerKey),
+        of: find.byKey(app.container.read(recordMessengerKeyProvider)),
         matching: notice,
       ),
       findsNothing,

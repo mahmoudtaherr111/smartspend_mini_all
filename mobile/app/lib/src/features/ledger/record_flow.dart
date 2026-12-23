@@ -16,6 +16,7 @@ import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/ledger_store.dart';
 import 'offline/outbox.dart';
+import 'removal_notice.dart';
 import 'taxonomy_catalog.dart';
 
 /// Text to put back in the sentence box: a sentence the person chose to edit from the outbox.
@@ -267,125 +268,6 @@ Future<VoiceRestatementAction> showVoiceRestatementSheet(
   return choice ?? VoiceRestatementAction.dismiss;
 }
 
-/// Removes an outbox item with an undo notice, also dismissing any linked server clarification
-/// so it cannot resurface from `expense.getPendingClarifications`.
-void dismissOutboxWithUndo(
-  BuildContext context,
-  WidgetRef ref,
-  OutboxItem item,
-) {
-  final l10n = AppLocalizations.of(context);
-  final container = ProviderScope.containerOf(context, listen: false);
-  final api = ref.read(ledgerApiProvider);
-  final clarificationId = item.parse?.clarificationId;
-  final messenger = recordScaffoldMessengerKey.currentState;
-
-  container.read(hiddenOutboxIdsProvider.notifier).hide(item.id);
-  if (clarificationId != null) {
-    container
-        .read(hiddenClarificationIdsProvider.notifier)
-        .hide(clarificationId);
-  }
-  unawaited(SmartSpendHaptics.selection());
-
-  var undone = false;
-  showSmartSpendNotice(
-    context,
-    clarificationId != null
-        ? l10n.pendingQuestionDismissed
-        : l10n.outboxDismissedNotice,
-    undoLabel: l10n.undo,
-    messenger: messenger,
-    onUndo: () {
-      undone = true;
-      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
-      if (clarificationId != null) {
-        container
-            .read(hiddenClarificationIdsProvider.notifier)
-            .restore(clarificationId);
-      }
-    },
-  ).closed.then((_) async {
-    if (undone) return;
-    try {
-      if (clarificationId != null) {
-        try {
-          await api.dismissClarification(clarificationId);
-        } on ApiException catch (error) {
-          if (error.code != 'NOT_FOUND') rethrow;
-        }
-        container.invalidate(pendingClarificationsProvider);
-      }
-      await container.read(outboxProvider.notifier).discard(item);
-      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
-      if (clarificationId != null) {
-        container
-            .read(hiddenClarificationIdsProvider.notifier)
-            .restore(clarificationId);
-      }
-    } on Object {
-      container.read(hiddenOutboxIdsProvider.notifier).restore(item.id);
-      if (clarificationId != null) {
-        container
-            .read(hiddenClarificationIdsProvider.notifier)
-            .restore(clarificationId);
-      }
-      if (context.mounted) {
-        unawaited(SmartSpendHaptics.error());
-        showSmartSpendNotice(
-          context,
-          l10n.pendingQuestionsFailed,
-          messenger: messenger,
-        );
-      }
-    }
-  });
-}
-
-/// Removes a server-only pending clarification with an undo notice.
-void dismissClarificationWithUndo(
-  BuildContext context,
-  WidgetRef ref,
-  PendingClarification item,
-) {
-  final l10n = AppLocalizations.of(context);
-  final container = ProviderScope.containerOf(context, listen: false);
-  final api = ref.read(ledgerApiProvider);
-  final messenger = recordScaffoldMessengerKey.currentState;
-
-  container.read(hiddenClarificationIdsProvider.notifier).hide(item.id);
-  unawaited(SmartSpendHaptics.selection());
-
-  var undone = false;
-  showSmartSpendNotice(
-    context,
-    l10n.pendingQuestionDismissed,
-    undoLabel: l10n.undo,
-    messenger: messenger,
-    onUndo: () {
-      undone = true;
-      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
-    },
-  ).closed.then((_) async {
-    if (undone) return;
-    try {
-      await api.dismissClarification(item.id);
-      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
-      container.invalidate(pendingClarificationsProvider);
-    } on Object {
-      container.read(hiddenClarificationIdsProvider.notifier).restore(item.id);
-      if (context.mounted) {
-        unawaited(SmartSpendHaptics.error());
-        showSmartSpendNotice(
-          context,
-          l10n.pendingQuestionsFailed,
-          messenger: messenger,
-        );
-      }
-    }
-  });
-}
-
 /// Asks the server's question about [item] until it is saved, dismissed, or left for later.
 Future<void> answerAndSave(
   BuildContext context,
@@ -448,7 +330,7 @@ Future<void> answerAndSave(
       ),
     );
     if (choice == _dismissClarifyChoice && context.mounted) {
-      dismissOutboxWithUndo(context, ref, current);
+      dismissOutboxWithUndo(context, current);
       return;
     }
     if (choice is SentenceCommitment && context.mounted) {
@@ -513,7 +395,7 @@ Future<void> answerPartialQuestion(
       ),
     );
     if (choice == _dismissClarifyChoice && context.mounted) {
-      dismissClarificationWithUndo(context, ref, question);
+      dismissClarificationWithUndo(context, question);
       return;
     }
     final answer = choice is String ? choice : null;

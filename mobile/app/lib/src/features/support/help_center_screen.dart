@@ -7,6 +7,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/preferences.dart';
 import '../../l10n/app_localizations.dart';
+import '../auth/session_controller.dart';
 import 'support_providers.dart';
 
 /// Help Center Screen with FAQs, support ticket submission, and draft recovery (SUP-01, SUP-02).
@@ -53,13 +54,26 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     super.dispose();
   }
 
+  String? get _accountKey => switch (ref.read(sessionProvider)) {
+    SignedIn(:final user?) => accountKeyOf(user),
+    _ => null,
+  };
+
   Future<void> _loadDraft() async {
-    final prefs = await ref.read(preferencesStoreProvider).read();
-    if (_subjectController.text.isEmpty && prefs.supportDraftSubject != null) {
-      _subjectController.text = prefs.supportDraftSubject!;
+    final draft =
+        (await ref.read(preferencesStoreProvider).read()).supportDraft;
+    if (!mounted) return;
+    final account = _accountKey;
+    if (draft.accountKey != null &&
+        account != null &&
+        draft.accountKey != account) {
+      return;
     }
-    if (_messageController.text.isEmpty && prefs.supportDraftMessage != null) {
-      _messageController.text = prefs.supportDraftMessage!;
+    if (_subjectController.text.isEmpty) {
+      _subjectController.text = draft.subject;
+    }
+    if (_messageController.text.isEmpty) {
+      _messageController.text = draft.message;
     }
   }
 
@@ -68,23 +82,17 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     _draftTimer = Timer(const Duration(milliseconds: 500), _saveDraft);
   }
 
-  Future<void> _saveDraft() async {
-    final store = ref.read(preferencesStoreProvider);
-    final current = await store.read();
-    await store.write(
-      current.copyWith(
-        supportDraftSubject: _subjectController.text,
-        supportDraftMessage: _messageController.text,
-      ),
-    );
-  }
+  Future<void> _saveDraft() => _writeDraft(
+    SupportDraft(
+      accountKey: _accountKey,
+      subject: _subjectController.text,
+      message: _messageController.text,
+    ),
+  );
 
-  Future<void> _clearDraft() async {
+  Future<void> _writeDraft(SupportDraft draft) async {
     final store = ref.read(preferencesStoreProvider);
-    final current = await store.read();
-    await store.write(
-      current.copyWith(supportDraftSubject: '', supportDraftMessage: ''),
-    );
+    await store.write((await store.read()).copyWith(supportDraft: draft));
   }
 
   Future<void> _submitTicket() async {
@@ -104,7 +112,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
       _subjectController.clear();
       _messageController.clear();
       _draftTimer?.cancel();
-      await _clearDraft();
+      await _writeDraft(const SupportDraft());
 
       if (mounted) {
         ref.invalidate(mySupportTicketsProvider);

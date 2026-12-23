@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:smartspend_app/src/app.dart';
 import 'package:smartspend_app/src/config/app_config.dart';
+import 'package:smartspend_app/src/core/account_scope.dart';
 import 'package:smartspend_app/src/core/install_marker.dart';
 import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
@@ -86,6 +87,9 @@ final class FakeApi {
   void answer(String path, Object? Function(Object? input) handler) =>
       _answers[path] = handler;
 
+  /// Changes each answer before it is sent: a test that needs to know whose data a screen shows marks it here.
+  Object? Function(Object? answer)? decorate;
+
   final _held = <String, Completer<void>>{};
 
   /// Holds the next call to [path] until the returned completer completes, as a slow network would.
@@ -122,8 +126,9 @@ final class FakeApi {
       }, 404);
     }
     try {
+      final answer = handler(input);
       return _json({
-        'result': {'data': handler(input)},
+        'result': {'data': decorate?.call(answer) ?? answer},
       }, 200);
     } on TrpcFailure catch (failure) {
       return _json({
@@ -214,6 +219,7 @@ final class FakeBankCapture implements BankCapture {
     method: method,
     access: access,
     connected: setup != null,
+    ownerKey: setup?.ownerKey,
     notificationsAllowed: true,
     waiting: waiting,
     shortcutRuns: shortcutRuns,
@@ -299,6 +305,10 @@ final class FakePushService implements PushNotificationService {
 
   @override
   Future<void> forget() async => forgets++;
+
+  /// The service belongs to the test, not to one account's providers: it keeps working in the next account's.
+  @override
+  void dispose() {}
 }
 
 /// A phone user as `localAuth.me` answers it.
@@ -334,7 +344,9 @@ final class TestApp {
     this.humanCheck,
     this.overrides = const <Override>[],
     FakeAudioRecorderService? recorder,
-  }) : recorder = recorder ?? FakeAudioRecorderService(),
+    MemoryLedgerStore? ledgerStore,
+  }) : ledgerStore = ledgerStore ?? MemoryLedgerStore(),
+       recorder = recorder ?? FakeAudioRecorderService(),
        store = MemorySessionStore(token),
        api = api ?? FakeApi(),
        google = google ?? FakeGoogleIdentity(isAvailable: false);
@@ -346,8 +358,9 @@ final class TestApp {
 
   final MemorySessionStore store;
 
-  /// The outbox and the offline copy of the ledger.
-  final ledgerStore = MemoryLedgerStore();
+  /// The outbox and the offline copy of the ledger. Given to another [TestApp], it is what the phone kept through
+  /// closing the app.
+  final MemoryLedgerStore ledgerStore;
 
   /// The app lock as kept on the phone, and the phone's side of it.
   final lockStore = MemoryLockStore();
@@ -374,13 +387,19 @@ final class TestApp {
   final FakeGoogleIdentity google;
   final HumanCheckBuilder? humanCheck;
 
-  late ProviderContainer container;
+  /// The providers of the account signed in now: the app starts a new container when the account changes, so read it
+  /// again after a sign-out.
+  ProviderContainer get container =>
+      ProviderScope.containerOf(_tester.element(find.byType(SmartSpendApp)));
+  late WidgetTester _tester;
 
   SessionState get session => container.read(sessionProvider);
 
   Future<void> pump(WidgetTester tester, {bool settle = true}) async {
+    _tester = tester;
     await tester.pumpWidget(
-      ProviderScope(
+      AccountScope(
+        preferences: preferences.preferences,
         overrides: [
           appConfigProvider.overrideWithValue(
             AppConfig(
@@ -407,16 +426,12 @@ final class TestApp {
           captureInstallationIdStoreProvider.overrideWithValue(
             captureInstallationIds,
           ),
-          initialPreferencesProvider.overrideWithValue(preferences.preferences),
           // The store plugin has no host in tests; on iOS it fails as soon as the app starts listening.
           storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
           ...overrides,
         ],
         child: const SmartSpendApp(),
       ),
-    );
-    container = ProviderScope.containerOf(
-      tester.element(find.byType(SmartSpendApp)),
     );
     if (settle) await tester.pumpAndSettle();
   }

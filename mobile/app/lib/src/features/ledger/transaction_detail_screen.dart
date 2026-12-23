@@ -24,9 +24,11 @@ import 'category_style.dart';
 import 'edit_transaction_sheet.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
+import 'offline/removals.dart';
 import 'purpose_picker.dart';
 import 'receipts/receipt_models.dart';
 import 'record_screen.dart';
+import 'removal_notice.dart';
 import 'taxonomy_catalog.dart';
 
 /// Optional launch context passed via `GoRouter`'s `extra` when tapping a [TransactionRow]: carries the preloaded
@@ -311,59 +313,9 @@ class _Filled extends ConsumerWidget {
     }
   }
 
-  void _delete(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final container = ProviderScope.containerOf(context, listen: false);
-    final api = ref.read(ledgerApiProvider);
-    final navigator = Navigator.of(context);
-
-    container.read(hiddenEntryIdsProvider.notifier).hide(entry.id);
-    container.read(allEntriesProvider.notifier).hide(entry);
-    unawaited(SmartSpendHaptics.impact());
-
-    var undone = false;
+  void _delete(BuildContext context) {
+    deleteEntryWithUndo(context, entry);
     TransactionDetailScreen._goBack(context);
-    if (!navigator.mounted) return;
-
-    final recordCtx = recordScaffoldMessengerKey.currentContext;
-    final noticeContext = (recordCtx != null && recordCtx.mounted)
-        ? recordCtx
-        : navigator.context;
-
-    showSmartSpendNotice(
-      noticeContext,
-      l10n.entryDeleted,
-      // The record tab's own messenger: looking it up from its key's context would find the outer one.
-      messenger: recordScaffoldMessengerKey.currentState,
-      undoLabel: l10n.undo,
-      onUndo: () {
-        undone = true;
-        container.read(hiddenEntryIdsProvider.notifier).restore(entry.id);
-        container.read(allEntriesProvider.notifier).restore(entry);
-      },
-    ).closed.then((_) async {
-      if (undone) return;
-      try {
-        await api.delete(entry.id);
-        container.read(hiddenEntryIdsProvider.notifier).restore(entry.id);
-        invalidateLedgerContainer(container);
-      } on Object {
-        container.read(hiddenEntryIdsProvider.notifier).restore(entry.id);
-        container.read(allEntriesProvider.notifier).restore(entry);
-        final errRecordCtx = recordScaffoldMessengerKey.currentContext;
-        final errContext = (errRecordCtx != null && errRecordCtx.mounted)
-            ? errRecordCtx
-            : (navigator.mounted ? navigator.context : null);
-        if (errContext != null && errContext.mounted) {
-          unawaited(SmartSpendHaptics.error());
-          showSmartSpendNotice(
-            errContext,
-            l10n.deleteFailed,
-            messenger: recordScaffoldMessengerKey.currentState,
-          );
-        }
-      }
-    });
   }
 
   void _openPerson(BuildContext context, ContactSummary contact) {
@@ -650,7 +602,7 @@ class _Filled extends ConsumerWidget {
               tint: online ? null : colors.mutedForeground,
               destructive: online,
               trailing: online ? null : const SizedBox.shrink(),
-              onTap: online ? () => _delete(context, ref) : null,
+              onTap: online ? () => _delete(context) : null,
             ),
           ],
         ),

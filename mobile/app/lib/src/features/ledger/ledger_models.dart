@@ -680,23 +680,28 @@ final class PendingClarification {
 
 /// A page of `expense.list`.
 final class LedgerPage {
-  const LedgerPage({required this.entries, required this.total});
+  const LedgerPage({required this.entries, this.nextCursor, this.total});
 
   factory LedgerPage.fromJson(Map<String, Object?> json) => LedgerPage(
     entries: [
       for (final item in json['items'] as List<Object?>? ?? const [])
         if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ],
-    total: (json['total'] as num?)?.toInt() ?? 0,
+    nextCursor: (json['nextCursor'] as num?)?.toInt(),
+    total: (json['total'] as num?)?.toInt(),
   );
 
   final List<LedgerEntry> entries;
 
-  /// How many entries match in all, across every page.
-  final int total;
+  /// Where the next page starts (`before` of the next call); null when this page is the last.
+  final int? nextCursor;
+
+  /// How many entries match in all, across every page; only when the call asked to count them.
+  final int? total;
 
   Map<String, Object?> toJson() => {
     'items': [for (final entry in entries) entry.toJson()],
+    'nextCursor': nextCursor,
     'total': total,
   };
 }

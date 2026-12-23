@@ -104,7 +104,7 @@ class _CaptureNoticesState extends ConsumerState<CaptureNotices> {
       message,
       actionLabel: target == null ? null : l10n.captureNoticeOpen,
       onAction: target == null ? null : () => router.push(target),
-      messenger: recordScaffoldMessengerKey.currentState,
+      messenger: ref.read(recordMessengerKeyProvider).currentState,
     );
   }
 

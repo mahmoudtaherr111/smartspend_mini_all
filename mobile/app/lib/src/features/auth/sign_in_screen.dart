@@ -149,6 +149,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         ] else if (session case SignedOut(expired: true)) ...[
           InlineMessage(l10n.sessionEnded, tone: MessageTone.warning),
           const SizedBox(height: SmartSpendSpacing.lg),
+        ] else if (session case SignedOut(accountDeleted: true)) ...[
+          InlineMessage(l10n.deleteAccountSuccess, tone: MessageTone.success),
+          const SizedBox(height: SmartSpendSpacing.lg),
         ],
         AutofillGroup(
           child: Column(

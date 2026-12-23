@@ -1602,6 +1602,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String signOutPendingRemovalsWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'You deleted $count transactions offline and they haven\'t reached your account yet. If you sign out now, they will come back.',
+      one: 'You deleted 1 transaction offline and it hasn\'t reached your account yet. If you sign out now, it will come back.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get signOutConfirmAnyway => 'Sign out anyway';
 
   @override

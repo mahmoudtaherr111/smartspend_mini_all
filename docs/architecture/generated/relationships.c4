@@ -1362,7 +1362,6 @@ model {
   smartspend.api.trpc.expense.getYearlyStats -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.list -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.list -[uses]-> smartspend.api.modules.ledger
-  smartspend.api.trpc.expense.list -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.list -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.expense.listInstallmentPlans -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.trpc.expense.listInstallmentPlans -[reads]-> smartspend.mysql.expenses
@@ -1384,6 +1383,7 @@ model {
   smartspend.api.trpc.expense.update -[writes]-> smartspend.mysql.classification_logs
   smartspend.api.trpc.export.allUsers -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.export.allUsers -[reads]-> smartspend.mysql.users
+  smartspend.api.trpc.export.allUsers -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.export.allUsers -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.export.monthlyReportHtml -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.export.myExpenses -[reads]-> smartspend.mysql.expenses
@@ -1411,8 +1411,13 @@ model {
   smartspend.api.trpc.goals.list -[reads]-> smartspend.mysql.financial_goals
   smartspend.api.trpc.goals.list -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.goals.list -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.goals.setStatus -[reads]-> smartspend.mysql.financial_goals
   smartspend.api.trpc.goals.setStatus -[uses]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.trpc.goals.setStatus -[writes]-> smartspend.mysql.financial_goals
+  smartspend.api.trpc.goals.update -[reads]-> smartspend.mysql.financial_goals
+  smartspend.api.trpc.goals.update -[uses]-> smartspend.api.modules.finance-semantic-layer
+  smartspend.api.trpc.goals.update -[uses]-> smartspend.shared.contracts
+  smartspend.api.trpc.goals.update -[writes]-> smartspend.mysql.financial_goals
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-governance
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.image.parseReceipt -[uses]-> smartspend.api.modules.ledger

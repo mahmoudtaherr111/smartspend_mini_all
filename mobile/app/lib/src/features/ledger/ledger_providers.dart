@@ -26,8 +26,9 @@ import 'offline/offline_rules.dart';
 
 /// Messenger key for [RecordScreen] so notices raised after popping child sheets or detail screens
 /// render above [RecordComposer] instead of covering its send button on the root shell messenger.
-final GlobalKey<ScaffoldMessengerState> recordScaffoldMessengerKey =
-    GlobalKey<ScaffoldMessengerState>();
+final recordMessengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>(
+  (ref) => GlobalKey<ScaffoldMessengerState>(),
+);
 
 /// Tracks whether [RecordComposer]'s text input currently has focus so [RecordScreen] can hide
 /// the bottom composer when an inline question/capture field opens the software keyboard.
@@ -53,9 +54,11 @@ final ledgerStoreProvider = Provider<LedgerStore>(
   (ref) => FileLedgerStore(getApplicationSupportDirectory),
 );
 
-final localLedgerProvider = Provider<LocalLedger>(
-  (ref) => LocalLedger(ref.watch(ledgerStoreProvider)),
-);
+final localLedgerProvider = Provider<LocalLedger>((ref) {
+  final ledger = LocalLedger(ref.watch(ledgerStoreProvider));
+  ref.onDispose(ledger.close);
+  return ledger;
+});
 
 /// Who owns cached ledger answers right now: signing out or switching accounts resets providers watching it.
 final _ledgerSessionScopeProvider =
@@ -63,7 +66,7 @@ final _ledgerSessionScopeProvider =
       (ref) => switch (ref.watch(sessionProvider)) {
         SignedIn(:final user?) => (
           signedIn: true,
-          accountKey: '${user.kind.name}:${user.id}',
+          accountKey: accountKeyOf(user),
         ),
         SignedIn() => (signedIn: true, accountKey: null),
         _ => (signedIn: false, accountKey: null),
@@ -82,57 +85,6 @@ class NetworkStatus extends Notifier<bool> {
   void reached() => state = true;
 
   void unreachable() => state = false;
-}
-
-/// Entry ids hidden across every list while their undoable deletion notice is open.
-final hiddenEntryIdsProvider = NotifierProvider<HiddenIds, Set<int>>(
-  HiddenIds.new,
-);
-
-/// Pending clarification ids hidden while their undoable dismissal notice is open.
-final hiddenClarificationIdsProvider = NotifierProvider<HiddenIds, Set<int>>(
-  HiddenIds.new,
-);
-
-/// Outbox item ids hidden while their undoable dismissal notice is open.
-final hiddenOutboxIdsProvider = NotifierProvider<HiddenStringIds, Set<String>>(
-  HiddenStringIds.new,
-);
-
-class HiddenIds extends Notifier<Set<int>> {
-  @override
-  Set<int> build() {
-    ref.watch(_ledgerSessionScopeProvider);
-    return const {};
-  }
-
-  void hide(int id) => state = {...state, id};
-
-  void restore(int id) {
-    if (!state.contains(id)) return;
-    state = {
-      for (final item in state)
-        if (item != id) item,
-    };
-  }
-}
-
-class HiddenStringIds extends Notifier<Set<String>> {
-  @override
-  Set<String> build() {
-    ref.watch(_ledgerSessionScopeProvider);
-    return const {};
-  }
-
-  void hide(String id) => state = {...state, id};
-
-  void restore(String id) {
-    if (!state.contains(id)) return;
-    state = {
-      for (final item in state)
-        if (item != id) item,
-    };
-  }
 }
 
 /// The person's payday when their month starts on it; null when it does not, or when the profile cannot be read
@@ -312,24 +264,34 @@ final allEntriesProvider = AsyncNotifierProvider<AllEntries, LedgerListState>(
 final class LedgerListState {
   const LedgerListState({
     required this.entries,
-    required this.total,
+    this.nextCursor,
+    this.total,
     this.loadingMore = false,
   });
 
   final List<LedgerEntry> entries;
-  final int total;
+
+  /// Where the next page starts; null once the oldest entry is loaded.
+  final int? nextCursor;
+
+  /// How many entries match in all, for a list that says so.
+  final int? total;
   final bool loadingMore;
 
-  bool get hasMore => entries.length < total;
+  bool get hasMore => nextCursor != null;
 
-  LedgerListState copyWith({
-    List<LedgerEntry>? entries,
-    int? total,
-    bool? loadingMore,
-  }) => LedgerListState(
-    entries: entries ?? this.entries,
-    total: total ?? this.total,
-    loadingMore: loadingMore ?? this.loadingMore,
+  LedgerListState loading(bool loadingMore) => LedgerListState(
+    entries: entries,
+    nextCursor: nextCursor,
+    total: total,
+    loadingMore: loadingMore,
+  );
+
+  /// This list with [page] after its last entry.
+  LedgerListState followedBy(LedgerPage page) => LedgerListState(
+    entries: [...entries, ...page.entries],
+    nextCursor: page.nextCursor,
+    total: total,
   );
 }
 
@@ -340,11 +302,17 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   Future<LedgerListState> build() async {
     try {
       final page = await ref.watch(ledgerApiProvider).list(limit: pageSize);
-      return LedgerListState(entries: page.entries, total: page.total);
+      return LedgerListState(
+        entries: page.entries,
+        nextCursor: page.nextCursor,
+      );
     } on ApiNetworkException {
       final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
       if (cached != null && cached.entries.isNotEmpty) {
-        return LedgerListState(entries: cached.entries, total: cached.total);
+        return LedgerListState(
+          entries: cached.entries,
+          nextCursor: cached.nextCursor,
+        );
       }
       rethrow;
     }
@@ -354,49 +322,15 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
-    state = AsyncData(current.copyWith(loadingMore: true));
+    state = AsyncData(current.loading(true));
     try {
       final page = await ref
           .read(ledgerApiProvider)
-          .list(limit: pageSize, before: current.entries.last.id);
-      state = AsyncData(
-        current.copyWith(
-          entries: [...current.entries, ...page.entries],
-          total: page.total,
-          loadingMore: false,
-        ),
-      );
+          .list(limit: pageSize, before: current.nextCursor);
+      state = AsyncData(current.followedBy(page));
     } on Object {
-      state = AsyncData(current.copyWith(loadingMore: false));
+      if (ref.mounted) state = AsyncData(current.loading(false));
     }
-  }
-
-  /// Takes [entry] off the list while its deletion can still be undone.
-  void hide(LedgerEntry entry) {
-    final current = state.value;
-    if (current == null) return;
-    state = AsyncData(
-      current.copyWith(
-        entries: [
-          for (final shown in current.entries)
-            if (shown.id != entry.id) shown,
-        ],
-        total: current.total - 1,
-      ),
-    );
-  }
-
-  /// Puts [entry] back where it belongs, newest first, after an undo or a failed deletion.
-  void restore(LedgerEntry entry) {
-    final current = state.value;
-    if (current == null || current.entries.any((e) => e.id == entry.id)) {
-      return;
-    }
-    final entries = [...current.entries, entry]
-      ..sort((a, b) => b.id.compareTo(a.id));
-    state = AsyncData(
-      current.copyWith(entries: entries, total: current.total + 1),
-    );
   }
 }
 

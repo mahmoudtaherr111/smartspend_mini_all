@@ -57,6 +57,16 @@ class PushNotificationService {
   int _registration = 0;
   final _foregroundMessageController =
       StreamController<ForegroundPush>.broadcast();
+  final _subscriptions = <StreamSubscription<Object?>>[];
+
+  /// Stops listening to Firebase: the account's providers are going, and the next account's service listens anew.
+  void dispose() {
+    _registration++;
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    unawaited(_foregroundMessageController.close());
+  }
 
   /// How long to wait between tries for iOS's APNs token: FCM has no token for the phone before it.
   @visibleForTesting
@@ -196,14 +206,15 @@ class PushNotificationService {
     final messaging = FirebaseMessaging.instance;
 
     // ignore: deprecated_member_use
-    messaging.onTokenRefresh.listen((newToken) async {
+    final refreshed = messaging.onTokenRefresh.listen((newToken) async {
       _fcmToken = newToken;
       await _registerTokenWithBackend(newToken);
     });
+    _subscriptions.add(refreshed);
 
     // In the foreground neither system shows the notification, on Android and on iOS alike (no foreground
     // presentation options are set), so the app shows it as a notice instead.
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    final arrived = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
       final title = notification?.title?.trim() ?? '';
       final body = notification?.body?.trim() ?? '';
@@ -216,11 +227,14 @@ class PushNotificationService {
         ),
       );
     });
+    _subscriptions.add(arrived);
 
     // A tap on a notification while the app was in the background.
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      _handleNotificationNavigation(message.data);
-    });
+    _subscriptions.add(
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _handleNotificationNavigation(message.data);
+      }),
+    );
 
     // A tap that launched the app from closed.
     final initialMessage = await messaging.getInitialMessage();
@@ -355,5 +369,7 @@ class PushNotificationService {
 final pushNotificationServiceProvider = Provider<PushNotificationService>((
   ref,
 ) {
-  return PushNotificationService(ref);
+  final service = PushNotificationService(ref);
+  ref.onDispose(service.dispose);
+  return service;
 });

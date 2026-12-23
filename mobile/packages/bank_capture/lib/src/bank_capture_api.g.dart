@@ -123,6 +123,7 @@ class CaptureStatus {
     required this.method,
     required this.access,
     required this.connected,
+    this.ownerKey,
     required this.notificationsAllowed,
     required this.waiting,
     this.lastCaptureAt,
@@ -141,6 +142,10 @@ class CaptureStatus {
 
   /// The native side holds a device token for the signed-in account (decision 0028).
   bool connected;
+
+  /// The account that token belongs to, as `CaptureSetup.ownerKey` named it; null while not connected. The app
+  /// compares it with who signs in.
+  String? ownerKey;
 
   /// The phone may show the app's notifications (Android 13 asks for it).
   bool notificationsAllowed;
@@ -177,6 +182,7 @@ class CaptureStatus {
       method,
       access,
       connected,
+      ownerKey,
       notificationsAllowed,
       waiting,
       lastCaptureAt,
@@ -200,17 +206,18 @@ class CaptureStatus {
       method: result[0]! as CaptureMethod,
       access: result[1]! as CaptureAccess,
       connected: result[2]! as bool,
-      notificationsAllowed: result[3]! as bool,
-      waiting: result[4]! as int,
-      lastCaptureAt: result[5] as int?,
-      lastUploadAt: result[6] as int?,
-      lastError: result[7] as String?,
-      smsSupported: result[8] as bool?,
-      smsAccess: result[9] as CaptureAccess?,
-      shortcutRuns: (result[10] as Map<Object?, Object?>?)?.cast<String, int>(),
-      shortcutVersions: (result[11] as Map<Object?, Object?>?)
+      ownerKey: result[3] as String?,
+      notificationsAllowed: result[4]! as bool,
+      waiting: result[5]! as int,
+      lastCaptureAt: result[6] as int?,
+      lastUploadAt: result[7] as int?,
+      lastError: result[8] as String?,
+      smsSupported: result[9] as bool?,
+      smsAccess: result[10] as CaptureAccess?,
+      shortcutRuns: (result[11] as Map<Object?, Object?>?)?.cast<String, int>(),
+      shortcutVersions: (result[12] as Map<Object?, Object?>?)
           ?.cast<String, int>(),
-      iosMajorVersion: result[12] as int?,
+      iosMajorVersion: result[13] as int?,
     );
   }
 
@@ -226,6 +233,7 @@ class CaptureStatus {
     return _deepEquals(method, other.method) &&
         _deepEquals(access, other.access) &&
         _deepEquals(connected, other.connected) &&
+        _deepEquals(ownerKey, other.ownerKey) &&
         _deepEquals(notificationsAllowed, other.notificationsAllowed) &&
         _deepEquals(waiting, other.waiting) &&
         _deepEquals(lastCaptureAt, other.lastCaptureAt) &&
@@ -244,7 +252,7 @@ class CaptureStatus {
 
   @override
   String toString() {
-    return 'CaptureStatus(method: $method, access: $access, connected: $connected, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess, shortcutRuns: $shortcutRuns, shortcutVersions: $shortcutVersions, iosMajorVersion: $iosMajorVersion)';
+    return 'CaptureStatus(method: $method, access: $access, connected: $connected, ownerKey: $ownerKey, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess, shortcutRuns: $shortcutRuns, shortcutVersions: $shortcutVersions, iosMajorVersion: $iosMajorVersion)';
   }
 }
 

@@ -69,8 +69,11 @@ void main() {
       expect(listInput['category'], 'أكل وشرب');
       expect(listInput['type'], 'expense');
       expect(listInput['startDate'], '$selectedMonth-01');
-      expect(listInput['endDate'] as String, startsWith(selectedMonth));
-      expect(listInput['endDate'] as String, endsWith('T23:59:59.999'));
+      // A day without a time is that whole day in Cairo on the server.
+      expect(
+        listInput['endDate'],
+        matches(RegExp('^$selectedMonth-(28|29|30|31)\$')),
+      );
 
       expect(find.text('${ltrIsolate('1,680')} ج.م'), findsOneWidget);
       expect(find.text(inlineName('Talabat')), findsOneWidget);

@@ -537,6 +537,7 @@
   "transactionWalletUnknown": "Unknown wallet",
   "transactionPersonUnknown": "Unknown person",
   "signOutPendingOutboxWarning": "{count, plural, =1{You have 1 transaction recorded offline that hasn't synced yet. If you sign out now, it will be lost.} other{You have {count} transactions recorded offline that haven't synced yet. If you sign out now, they will be lost.}}",
+  "signOutPendingRemovalsWarning": "{count, plural, =1{You deleted 1 transaction offline and it hasn't reached your account yet. If you sign out now, it will come back.} other{You deleted {count} transactions offline and they haven't reached your account yet. If you sign out now, they will come back.}}",
   "signOutConfirmAnyway": "Sign out anyway",
   "signOutCancel": "Stay",
   "refreshFailedNotice": "Could not refresh right now. Showing your last saved data.",

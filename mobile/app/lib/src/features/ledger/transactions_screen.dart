@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
@@ -8,43 +6,15 @@ import '../../l10n/app_localizations.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'ledger_widgets.dart';
+import 'offline/removals.dart';
+import 'removal_notice.dart';
 
-/// Every transaction, newest first, a page at a time as the person scrolls. A row swiped away disappears at once,
-/// and is deleted on the server only when its notice closes without an undo (rule 7.5: undo instead of asking).
+/// Every transaction, newest first, a page at a time as the person scrolls. A row swiped away disappears at once
+/// and can be undone (rule 7.5: undo instead of asking).
 class TransactionsScreen extends ConsumerWidget {
   const TransactionsScreen({super.key});
 
   static const path = '/record/transactions';
-
-  void _delete(BuildContext context, WidgetRef ref, LedgerEntry entry) {
-    final l10n = AppLocalizations.of(context);
-    final notifier = ref.read(allEntriesProvider.notifier)..hide(entry);
-    var undone = false;
-    SmartSpendHaptics.impact();
-    showSmartSpendNotice(
-      context,
-      l10n.entryDeleted,
-      undoLabel: l10n.undo,
-      onUndo: () {
-        undone = true;
-        notifier.restore(entry);
-      },
-    ).closed.then((_) async {
-      if (undone) return;
-      try {
-        await ref.read(ledgerApiProvider).delete(entry.id);
-        ref
-          ..invalidate(monthSummaryProvider)
-          ..invalidate(recentEntriesProvider);
-      } on Object {
-        notifier.restore(entry);
-        if (context.mounted) {
-          unawaited(SmartSpendHaptics.error());
-          showSmartSpendNotice(context, l10n.deleteFailed);
-        }
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -96,7 +66,8 @@ class TransactionsScreen extends ConsumerWidget {
                     children: [
                       LedgerDayList(
                         entries: value.entries,
-                        onDelete: (entry) => _delete(context, ref, entry),
+                        onDelete: (entry) =>
+                            deleteEntryWithUndo(context, entry),
                       ),
                       if (value.loadingMore) const LedgerSkeleton(rows: 2),
                     ],

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
@@ -10,7 +12,7 @@ import '../../l10n/app_localizations.dart';
 import 'goal_models.dart';
 import 'goals_providers.dart';
 
-/// Bottom sheet to create or edit a financial goal (`goals.create`).
+/// Bottom sheet to create or edit a financial goal (`goals.create`, `goals.update`).
 /// Enforces a required target amount (fixing GAP-16 where web defaulted to 50,000 EGP).
 class GoalFormSheet extends ConsumerStatefulWidget {
   const GoalFormSheet({super.key, this.existing});
@@ -40,6 +42,10 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   late final String _initialAmount;
   late final String _initialDesc;
   late final DateTime? _initialDate;
+
+  /// The longest note the server takes for a new goal. A longer one, written by the assistant, stays as it is and can
+  /// only get shorter.
+  late final int _noteMax = math.max(120, _initialDesc.length);
 
   bool _submitting = false;
   String? _error;
@@ -166,7 +172,6 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
           description: description,
           targetAmount: amount,
           targetDate: _selectedDate,
-          status: widget.existing!.status,
         );
       } else {
         await notifier.createGoal(
@@ -184,9 +189,15 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _error = widget.existing != null
-              ? l10n.saveChangesFailed
-              : l10n.monWeCouldnTCreateThe;
+          _error = switch (e) {
+            // The plan's limit of goals, or a goal deleted on another phone: the server says which.
+            ApiException(:final message, code: 'FORBIDDEN' || 'NOT_FOUND') =>
+              message,
+            _ =>
+              widget.existing != null
+                  ? l10n.saveChangesFailed
+                  : l10n.monWeCouldnTCreateThe,
+          };
         });
       }
     }
@@ -264,6 +275,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
               const SizedBox(height: SmartSpendSpacing.xs),
               TextField(
                 controller: _titleController,
+                inputFormatters: [LengthLimitingTextInputFormatter(200)],
                 decoration: InputDecoration(
                   hintText: l10n.monLikeUmrahANewLaptop,
                 ),
@@ -352,6 +364,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
               TextField(
                 controller: _descController,
                 maxLines: 2,
+                maxLength: _noteMax,
                 decoration: InputDecoration(
                   hintText: l10n.monAnythingThatHelpsYouRemember,
                 ),

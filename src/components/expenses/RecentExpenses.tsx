@@ -256,6 +256,7 @@ export function RecentExpenses({
     groupLinkedFees: true,
     limit,
     offset: page * limit,
+    count: true,
     ...dateRange,
   };
 

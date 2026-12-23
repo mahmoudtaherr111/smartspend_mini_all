@@ -27,7 +27,7 @@ function saveExportFile(file: ExportFile): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Downloads every entry of the account (up to 10,000, newest first) as Excel or CSV (`export.myExpenses`). */
+/** Downloads every entry of the account (newest first) as Excel or CSV (`export.myExpenses`). */
 export function ExportExpensesCard() {
   const exportMutation = trpc.export.myExpenses.useMutation({
     onSuccess: (file) => {

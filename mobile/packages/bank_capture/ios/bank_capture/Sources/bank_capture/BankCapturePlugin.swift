@@ -63,6 +63,7 @@ public class BankCapturePlugin: NSObject, FlutterPlugin, BankCaptureHostApi {
       method: .shortcutsAutomation,
       access: .unknown,
       connected: connected,
+      ownerKey: defaults.string(forKey: StorageKeys.ownerKey),
       notificationsAllowed: true,
       waiting: Int64(pending.count),
       lastCaptureAt: lastCaptureAt,

@@ -208,6 +208,9 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
   var access: CaptureAccess
   /// The native side holds a device token for the signed-in account (decision 0028).
   var connected: Bool
+  /// The account that token belongs to, as `CaptureSetup.ownerKey` named it; null while not connected. The app
+  /// compares it with who signs in.
+  var ownerKey: String? = nil
   /// The phone may show the app's notifications (Android 13 asks for it).
   var notificationsAllowed: Bool
   /// Signals captured and not yet sent.
@@ -235,21 +238,23 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     let method = pigeonVar_list[0] as! CaptureMethod
     let access = pigeonVar_list[1] as! CaptureAccess
     let connected = pigeonVar_list[2] as! Bool
-    let notificationsAllowed = pigeonVar_list[3] as! Bool
-    let waiting = pigeonVar_list[4] as! Int64
-    let lastCaptureAt: Int64? = nilOrValue(pigeonVar_list[5])
-    let lastUploadAt: Int64? = nilOrValue(pigeonVar_list[6])
-    let lastError: String? = nilOrValue(pigeonVar_list[7])
-    let smsSupported: Bool? = nilOrValue(pigeonVar_list[8])
-    let smsAccess: CaptureAccess? = nilOrValue(pigeonVar_list[9])
-    let shortcutRuns: [String: Int64]? = nilOrValue(pigeonVar_list[10])
-    let shortcutVersions: [String: Int64]? = nilOrValue(pigeonVar_list[11])
-    let iosMajorVersion: Int64? = nilOrValue(pigeonVar_list[12])
+    let ownerKey: String? = nilOrValue(pigeonVar_list[3])
+    let notificationsAllowed = pigeonVar_list[4] as! Bool
+    let waiting = pigeonVar_list[5] as! Int64
+    let lastCaptureAt: Int64? = nilOrValue(pigeonVar_list[6])
+    let lastUploadAt: Int64? = nilOrValue(pigeonVar_list[7])
+    let lastError: String? = nilOrValue(pigeonVar_list[8])
+    let smsSupported: Bool? = nilOrValue(pigeonVar_list[9])
+    let smsAccess: CaptureAccess? = nilOrValue(pigeonVar_list[10])
+    let shortcutRuns: [String: Int64]? = nilOrValue(pigeonVar_list[11])
+    let shortcutVersions: [String: Int64]? = nilOrValue(pigeonVar_list[12])
+    let iosMajorVersion: Int64? = nilOrValue(pigeonVar_list[13])
 
     return CaptureStatus(
       method: method,
       access: access,
       connected: connected,
+      ownerKey: ownerKey,
       notificationsAllowed: notificationsAllowed,
       waiting: waiting,
       lastCaptureAt: lastCaptureAt,
@@ -267,6 +272,7 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
       method,
       access,
       connected,
+      ownerKey,
       notificationsAllowed,
       waiting,
       lastCaptureAt,
@@ -283,7 +289,7 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutRuns, rhs.shortcutRuns) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutVersions, rhs.shortcutVersions) && BankCaptureApiPigeonInternal.deepEquals(lhs.iosMajorVersion, rhs.iosMajorVersion)
+    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.ownerKey, rhs.ownerKey) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutRuns, rhs.shortcutRuns) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutVersions, rhs.shortcutVersions) && BankCaptureApiPigeonInternal.deepEquals(lhs.iosMajorVersion, rhs.iosMajorVersion)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -291,6 +297,7 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     BankCaptureApiPigeonInternal.deepHash(value: method, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: access, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: connected, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: ownerKey, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: notificationsAllowed, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: waiting, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: lastCaptureAt, hasher: &hasher)
@@ -304,7 +311,7 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
   }
 
   public var description: String {
-    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)), shortcutRuns: \(String(describing: shortcutRuns)), shortcutVersions: \(String(describing: shortcutVersions)), iosMajorVersion: \(String(describing: iosMajorVersion)))"
+    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), ownerKey: \(String(describing: ownerKey)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)), shortcutRuns: \(String(describing: shortcutRuns)), shortcutVersions: \(String(describing: shortcutVersions)), iosMajorVersion: \(String(describing: iosMajorVersion)))"
   }
 }
 

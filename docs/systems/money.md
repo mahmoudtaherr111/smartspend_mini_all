@@ -26,7 +26,7 @@ deals with, and the expense export. Saving a new item belongs to [Recording spen
 | Commitments and plans | `api/coach-router.ts`, `api/services/coach/`, the page `src/pages/PlanPage.tsx#PlanPage` at `/plan` | Scheduled commitments and expected income, which payment paid which due date, what is free until payday, the coaching plan the user accepted, and its reminders ([below](#commitments-and-plans)) |
 | Commitments hub (التزاماتي) | `api/commitments-router.ts`, `api/services/coach/commitments.ts`, `api/services/coach/matcher.ts`, `api/services/coach/reminders.ts`; the app's `mobile/app/lib/src/features/commitments/` | Installments, subscriptions, school fees, rent, bills, debts and gam3eyas in five shapes, payments linked to them on their own only when certain, the questions asked otherwise, and reminders before each date ([below](#commitments-hub-التزاماتي), decision 0051) |
 | People | the contact procedures in `api/profile-router.ts` (`profile.listContacts`, `profile.addContact`, `profile.updateContact`, `profile.deleteContact`, `profile.mergeContacts`) | The people behind transfers and family spending |
-| Export | `export.myExpenses` in `api/export-router.ts`, the "نزّل مصاريفك" card of the More page (`src/components/expenses/ExportExpensesCard.tsx`) | The user's items, up to 10,000 newest first, as Excel or CSV (JSON too through the API), protected against spreadsheet formulas. Each row carries its Cairo day, kind, signed amount, category and subcategory labels, and source. The labels come from the saved purpose when known and the original filing otherwise. An API caller may specify a business or the personal ledger. |
+| Export | `export.myExpenses` in `api/export-router.ts`, the "نزّل مصاريفك" card of the More page (`src/components/expenses/ExportExpensesCard.tsx`) | Every item of the user, newest first with no limit on how many, as Excel or CSV (JSON too through the API), protected against spreadsheet formulas. The entries are read a page of 1,000 at a time (`exportPages`) and written as they come; the Excel file is written by `api/lib/xlsx-writer.ts`, and one process prepares three files at once while the others wait. A date range counts whole Cairo days, its last one included. Each row carries its Cairo day, kind, signed amount, category and subcategory labels, and source. The labels come from the saved purpose when known and the original filing otherwise. An API caller may specify a business or the personal ledger. |
 
 Screens of other systems use these APIs: people in `src/components/settings/PeopleSettingsView.tsx`, the business in
 `src/components/settings/BusinessSettingsView.tsx`.
@@ -123,7 +123,15 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   original text contains the query, newest first.
 - **Record tab list** (`expense.list`): the month's latest items, page by page, newest id first; the calendar asks the
   same procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
-  (`api/lib/app-time.ts#parseBusinessInstant`).
+  (`api/services/ledger-semantics.ts#ledgerDateRange`, shared with the export; an end that names only a day includes
+  that whole day). An answer carries `nextCursor`, where the next page starts, or null after the first entry ever
+  recorded; `total` is counted only when the call asks with `count`.
+- **Deleting in the mobile app.** An entry swiped away or deleted from its page leaves every list at once and can be
+  undone for eight seconds (thirty with a screen reader), on whatever screen the person is by then. The deletion is
+  in the phone's file from the first moment (`RemovalQueue` in
+  `mobile/app/lib/src/features/ledger/offline/removals.dart`): the server gets it when the undo ends or the app goes to
+  the background, and after a lost network or a closed app at the next chance. Signing out sends it first, and warns
+  when it cannot. Only a deletion the server refuses brings the entry back, with a notice.
 - **Business mode.** A Pro user with a business can switch the statistics and calendar to that business; the choice is
   kept in the browser.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
@@ -403,7 +411,11 @@ Decision 0051 makes every scheduled payment one system on `scheduled_cashflows`,
 - `goals.analyze` (the plan switch `feature_goal_analysis_<plan>`, Pro and Ultra by default): asks the console's models for «تحليل الأهداف», then Gemini with `ai_model_pro` (`api/lib/feature-routes.ts#resolveFeatureRoutes`, after `assertAiBudget`) for a plan,
   weekly actions, alerts and progress from the goal, this month's spending and the profile summary, records the
   tokens and saves the plan on the goal.
-- `goals.setStatus` (active, completed, paused) and `goals.delete`, which also unlinks the goal's budgets.
+- `goals.update` changes the title, note, amount and date in place: the id, status, analysis, creation date and linked
+  budgets stay, and the plan's limit of active goals does not apply. It takes notes of up to 2,000 characters, because
+  the assistant writes longer ones than the form.
+- `goals.setStatus` (active, completed, paused) and `goals.delete`, which also unlinks the goal's budgets. These and
+  `goals.update` answer `NOT_FOUND` when the user has no such goal.
 - On the home screen the goal card shows only while the user has no active goal and has not dismissed it; the list
   with statuses is in the profile view.
 
@@ -443,11 +455,13 @@ The business types of `business.types` come in the app's language (decision 0088
 | How a write updates the daily totals | `api/services/expense-rollups.ts` | `tests/expense-rollups.test.ts` |
 | Where old categories move, and how stored rows follow | `LEGACY_TAXONOMY` in `contracts/categories.ts`; the job in `api/jobs/taxonomy-migration-job.ts` | `api/jobs/taxonomy-migration-job.test.ts`, `tests/taxonomy-migration.test.ts` (`npm run test:db`) |
 | The month summary or the statistics | `expense.getMonthSummary`, `expense.getMonthlyStats` in `api/expense-router.ts` | |
-| Search and the expense list | `expense.searchTransactions`, `expense.list` in `api/expense-router.ts` | `api/expense-router.test.ts` |
+| Search and the expense list | `expense.searchTransactions`, `expense.list` in `api/expense-router.ts` | `api/expense-router.test.ts`, `tests/ledger-paging-and-export.test.ts` (`npm run test:db`), `mobile/app/test/ledger_paging_test.dart` |
+| The export | `export.myExpenses` in `api/export-router.ts`, `api/lib/xlsx-writer.ts` | `api/export-router.test.ts`, `api/lib/xlsx-writer.test.ts`, `tests/ledger-paging-and-export.test.ts` |
+| Deleting with an undo in the mobile app | `mobile/app/lib/src/features/ledger/offline/removals.dart` | `mobile/app/test/removals_test.dart` |
 | Salary-cycle boundaries | `api/services/financial-month.ts` | |
 | The home tabs and cards | `src/pages/Home.tsx` and `src/components/dashboard/` | `src/components/dashboard/NativeTabPanels.test.tsx` |
 | Budget rules | `api/budget-router.ts`; the alert in `api/notification-engine.ts` | |
-| Goal limits and the goal analysis | `api/goals-router.ts` | |
+| Goals, their limits and the goal analysis | `api/goals-router.ts` | `tests/goals.test.ts` (`npm run test:db`), `mobile/app/test/goals_test.dart` |
 | Business categories | `api/business-router.ts` | |
 | People | the contact procedures in `api/profile-router.ts`; the screen `src/components/settings/PeopleSettingsView.tsx` | |
 | Due dates, payments, what is free until payday | `api/services/coach/schedule.ts`, `api/services/coach/cashflows.ts` | `api/services/coach/schedule.test.ts`, `tests/coach-follow-up.test.ts` (`npm run test:db`) |

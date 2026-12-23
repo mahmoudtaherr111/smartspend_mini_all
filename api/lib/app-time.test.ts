@@ -6,6 +6,7 @@ import {
   businessMonthRange,
   businessTimeLabel,
   businessWeekday,
+  businessRangeEnd,
   parseBusinessInstant,
   previousBusinessMonth,
   shiftMonthKey,
@@ -50,6 +51,21 @@ describe("a date the client wrote without a time zone", () => {
   it("keeps a string that names its instant", () => {
     expect(parseBusinessInstant("2026-09-20T10:00:00Z", "Africa/Cairo").toISOString()).toBe("2026-09-20T10:00:00.000Z");
     expect(parseBusinessInstant("2026-09-20T10:00:00+02:00", "Africa/Cairo").toISOString()).toBe("2026-09-20T08:00:00.000Z");
+  });
+});
+
+describe("the end of a range the client asked for", () => {
+  it("is the end of the day when it names only a day, on the days the clock changes too", () => {
+    expect(businessRangeEnd("2026-12-22", "Africa/Cairo").toISOString()).toBe("2026-12-22T22:00:00.000Z");
+    expect(businessRangeEnd("2026-12-31", "Africa/Cairo").toISOString()).toBe("2026-12-31T22:00:00.000Z");
+    // Summer time starts on the last Friday of April: the 24th in 2026 is 23 hours long.
+    expect(businessRangeEnd("2026-04-23", "Africa/Cairo").getTime()).toBeLessThanOrEqual(parseBusinessInstant("2026-04-24T01:00", "Africa/Cairo").getTime());
+    expect(businessRangeEnd("2026-04-24", "Africa/Cairo").toISOString()).toBe("2026-04-24T21:00:00.000Z");
+  });
+
+  it("includes the moment it names when it has a time", () => {
+    expect(businessRangeEnd("2026-09-20T23:59:59.999", "Africa/Cairo").toISOString()).toBe("2026-09-20T21:00:00.000Z");
+    expect(businessRangeEnd("2026-09-20T10:00:00Z", "Africa/Cairo").toISOString()).toBe("2026-09-20T10:00:00.001Z");
   });
 });
 
