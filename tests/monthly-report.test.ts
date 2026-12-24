@@ -12,12 +12,14 @@ import { and, eq } from "drizzle-orm";
 import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
 import { aiRouter } from "../api/ai-router";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { exportRouter } from "../api/export-router";
 import { refreshMonthlyInferences } from "../api/profile-router";
 import {
   aiSummaries,
   aiTokenLedgers,
   expenses,
+  localUsers,
   monthlyBehaviorSnapshots,
   systemSettings,
   userProfiles,
@@ -47,6 +49,7 @@ const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 const user = { userId: 88_981, userType: "local" as const };
 
 async function clean() {
+  await db.delete(localUsers).where(eq(localUsers.id, user.userId));
   await db.delete(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
   await db.delete(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
   await db.delete(monthlyBehaviorSnapshots).where(and(eq(monthlyBehaviorSnapshots.userId, user.userId), eq(monthlyBehaviorSnapshots.userType, user.userType)));
@@ -119,7 +122,11 @@ function makeExportCaller(opts: { plan?: "free" | "pro" | "ultra"; language?: "a
 }
 
 describe("monthly report accuracy, comparisons, cooldown, and export", () => {
-  beforeEach(clean);
+  beforeEach(async () => {
+    await clean();
+    await db.insert(localUsers).values({ id: user.userId, phone: "01088981000", password: "hash", name: "Report Tester" });
+    await setAiConsent({ id: user.userId, type: user.userType }, true);
+  });
   afterAll(clean);
 
   itWithDatabase("excludes transfers, investments, card payments, business, and pending rows from report and snapshot", async () => {
