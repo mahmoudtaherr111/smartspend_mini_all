@@ -397,38 +397,39 @@ void main() {
     expect(find.byType(MoneyPreferencesScreen), findsOneWidget);
   });
 
-  testWidgets('tapping the stats month label opens the month picker bounded at firstEntryMonth', (
-    tester,
-  ) async {
-    final api = FakeApi();
-    answerSampleMonth(api);
-    api.answer('appConfig.get', (_) => {'today': '2026-10-18'});
-    final requestedMonths = <String>[];
-    api.answer('expense.getMonthlyStats', (input) {
-      if (input is Map && input['month'] is String) {
-        requestedMonths.add(input['month'] as String);
-      }
-      return {
-        'totalExpense': 2000,
-        'totalIncome': 10000,
-        'dailyAverage': 100,
-        'totalTxnCount': 5,
-        'firstEntryMonth': '2018-01',
-        'categoryBreakdown': <Map<String, Object?>>[],
-      };
-    });
+  testWidgets(
+    'tapping stats month label opens picker bounded at firstEntryMonth',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api.answer('appConfig.get', (_) => {'today': '2026-10-18'});
+      final requestedMonths = <String>[];
+      api.answer('expense.getMonthlyStats', (input) {
+        if (input is Map && input['month'] is String) {
+          requestedMonths.add(input['month'] as String);
+        }
+        return {
+          'totalExpense': 2000,
+          'totalIncome': 10000,
+          'dailyAverage': 100,
+          'totalTxnCount': 5,
+          'firstEntryMonth': '2018-01',
+          'categoryBreakdown': <Map<String, Object?>>[],
+        };
+      });
 
-    await _openStatsScreen(tester, api);
-    await tester.tap(find.text('أكتوبر 2026'));
-    await tester.pumpAndSettle();
+      await _openStatsScreen(tester, api);
+      await tester.tap(find.text('أكتوبر 2026'));
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('2018'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('2018'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('مارس'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('2018'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2018'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
 
-    expect(requestedMonths, contains('2018-03'));
-  });
+      expect(requestedMonths, contains('2018-03'));
+    },
+  );
 }

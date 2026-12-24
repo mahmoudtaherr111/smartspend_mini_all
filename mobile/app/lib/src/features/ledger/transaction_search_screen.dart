@@ -76,11 +76,7 @@ class _TransactionSearchScreenState
   TransactionSearchQuery _buildSearchQuery(String trimmed, DateTime today) {
     if (_selectedMonth != null) {
       final range = calendarMonthDayRange(_selectedMonth!);
-      return (
-        query: trimmed,
-        startDate: range.startDay,
-        endDate: range.endDay,
-      );
+      return (query: trimmed, startDate: range.startDay, endDate: range.endDay);
     }
     if (_olderSteps > 0) {
       final end = today.subtract(Duration(days: _olderSteps * _windowDays));

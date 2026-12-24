@@ -308,7 +308,7 @@ final class LedgerListState {
 
   final List<LedgerEntry> entries;
 
-  /// Where the next page starts ("<iso>|<id>"); null once the oldest entry is loaded.
+  /// Where the next page starts (`<iso>|<id>`); null once the oldest entry is loaded.
   final String? nextCursor;
 
   /// How many entries match in all, for a list that says so.
@@ -338,7 +338,9 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
   @override
   Future<LedgerListState> build() async {
     final monthFilter = ref.watch(transactionsMonthFilterProvider);
-    final range = monthFilter != null ? calendarMonthDayRange(monthFilter) : null;
+    final range = monthFilter != null
+        ? calendarMonthDayRange(monthFilter)
+        : null;
     // The rows someone clears leave room for older ones: the list goes on before it runs short.
     // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
     ref.listen(deletedEntryIdsProvider, (_, deleted) async {
@@ -377,7 +379,9 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
     final monthFilter = ref.read(transactionsMonthFilterProvider);
-    final range = monthFilter != null ? calendarMonthDayRange(monthFilter) : null;
+    final range = monthFilter != null
+        ? calendarMonthDayRange(monthFilter)
+        : null;
     state = AsyncData(current.loading(true));
     try {
       final page = await ref

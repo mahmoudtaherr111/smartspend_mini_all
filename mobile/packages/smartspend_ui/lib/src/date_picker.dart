@@ -92,17 +92,14 @@ Future<String?> showSmartSpendMonthPicker({
   required String title,
   String? clearLabel,
 }) {
-  final maxParsed = _parseMonthKey(maxMonth) ?? (DateTime.now().year, DateTime.now().month);
+  final maxParsed =
+      _parseMonthKey(maxMonth) ?? (DateTime.now().year, DateTime.now().month);
   final selectedParsed = _parseMonthKey(selectedMonth) ?? maxParsed;
   final minParsed =
       _parseMonthKey(minMonth) ?? (maxParsed.$1 - 10, maxParsed.$2);
-  final lower =
-      _formatMonthKey(minParsed.$1, minParsed.$2).compareTo(
-            _formatMonthKey(maxParsed.$1, maxParsed.$2),
-          ) <=
-          0
-      ? minParsed
-      : maxParsed;
+  final minCandidate = _formatMonthKey(minParsed.$1, minParsed.$2);
+  final maxKey = _formatMonthKey(maxParsed.$1, maxParsed.$2);
+  final lower = minCandidate.compareTo(maxKey) <= 0 ? minParsed : maxParsed;
 
   return showSmartSpendSheet<String>(
     context: context,
@@ -157,9 +154,7 @@ class _MonthPickerSheetState extends State<_MonthPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final words = DateWords.of(context);
-    final years = [
-      for (var y = widget.maxYear; y >= widget.minYear; y--) y,
-    ];
+    final years = [for (var y = widget.maxYear; y >= widget.minYear; y--) y];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: SmartSpendSpacing.lg),

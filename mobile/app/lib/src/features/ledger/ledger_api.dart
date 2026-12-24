@@ -254,7 +254,7 @@ class LedgerApi {
       _client.mutate(Procedures.expense.delete, input: {'id': id});
 
   /// The newest transactions first: `expense.list`. [before] continues after the last entry of the previous page
-  /// ("<iso>|<id>"); [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
+  /// (`<iso>|<id>`); [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
   Future<LedgerPage> list({
     int limit = 30,
     String? before,
@@ -294,11 +294,7 @@ class LedgerApi {
     final safe = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     final data = await _client.query(
       Procedures.expense.searchTransactions,
-      input: {
-        'query': safe,
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      },
+      input: {'query': safe, 'startDate': ?startDate, 'endDate': ?endDate},
     );
     return [
       for (final item in data as List<Object?>? ?? const [])
