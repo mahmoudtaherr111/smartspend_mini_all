@@ -14,7 +14,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNotNull, lte, ne, or } from "drizzle-orm";
 import { captureEvents, captureMarkers, expenses } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, ledgerRowKey, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 
 const PAIR_WINDOW_MS = 60 * 60_000;
@@ -47,11 +47,11 @@ export async function isSelf(tx: LedgerTx, owner: CaptureOwner, memoryKey: strin
   return !!row;
 }
 
-async function setDetails(tx: LedgerTx, owner: CaptureOwner, row: { id: number; parsedMetadata: unknown }, patch: Details): Promise<void> {
+async function setDetails(tx: LedgerTx, owner: CaptureOwner, row: LedgerRow, patch: Details): Promise<void> {
   const metadata = (row.parsedMetadata ?? {}) as Metadata;
   if (!metadata.capture) return;
   await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } } })
-    .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+    .where(ledgerRowKey(row));
 }
 
 /**

@@ -3,7 +3,7 @@ import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { captureEvents, expenses } from "../../../db/schema";
 import { financialBucket } from "../../../contracts/ledger-movement";
 import { isModelPromptVersion } from "./model-contract";
-import type { LedgerTx } from "../../services/ledger-writer";
+import { ledgerRowKey, type LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 import type { SignalReading } from "./intake";
 
@@ -148,13 +148,7 @@ export async function adoptEarlierFee(
         capture: { ...capture, feeOfEventId: parent.id, parentExpenseId },
       },
     })
-    .where(
-      and(
-        eq(expenses.id, row.id),
-        eq(expenses.userId, owner.userId),
-        eq(expenses.userType, owner.userType),
-      ),
-    );
+    .where(ledgerRowKey(row));
   await tx
     .update(captureEvents)
     .set({ linkedEventId: parent.id, quotaPeriod: null })

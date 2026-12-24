@@ -286,22 +286,27 @@ class LedgerApi {
 
   /// Searches transactions across category, subcategory, description and original sentence:
   /// `expense.searchTransactions` (`query` must be 2–100 characters), optionally bounded to [startDate]..[endDate].
-  Future<List<LedgerEntry>> searchTransactions(
+  /// Without them each page looks at the 180 days before the page [before] it, which may match nothing while older
+  /// entries remain: only a null `nextCursor` ends the search.
+  Future<SearchPage> searchTransactions(
     String query, {
     String? startDate,
     String? endDate,
+    String? before,
   }) async {
     final trimmed = query.trim();
-    if (trimmed.length < 2) return const [];
+    if (trimmed.length < 2) return const SearchPage(entries: []);
     final safe = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     final data = await _client.query(
       Procedures.expense.searchTransactions,
-      input: {'query': safe, 'startDate': ?startDate, 'endDate': ?endDate},
+      input: {
+        'query': safe,
+        'startDate': ?startDate,
+        'endDate': ?endDate,
+        'cursor': ?before,
+      },
     );
-    return [
-      for (final item in data as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
-    ];
+    return SearchPage.fromJson(_object(data));
   }
 
   /// The person's custom categories: `expense.getCategoryList`.

@@ -14,8 +14,8 @@ import 'offline/removals.dart';
 import 'removal_notice.dart';
 
 /// Transaction search screen (REC-11): search transactions by name, category, note or merchant.
-/// Supports Arabic letter normalization (ا/أ/إ, ه/ة, ي/ى), bounded date windows with "search older",
-/// a month filter, offline cache search, and detailed empty states.
+/// Supports Arabic letter normalization (ا/أ/إ, ه/ة, ي/ى), older results a page at a time, a month filter,
+/// offline cache search, and detailed empty states.
 class TransactionSearchScreen extends ConsumerStatefulWidget {
   const TransactionSearchScreen({super.key});
 
@@ -28,14 +28,11 @@ class TransactionSearchScreen extends ConsumerStatefulWidget {
 
 class _TransactionSearchScreenState
     extends ConsumerState<TransactionSearchScreen> {
-  static const _windowDays = 180;
-
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   Timer? _debounceTimer;
   String _activeQuery = '';
   String? _selectedMonth;
-  int _olderSteps = 0;
 
   @override
   void initState() {
@@ -59,7 +56,6 @@ class _TransactionSearchScreenState
       if (mounted && _activeQuery != text) {
         setState(() {
           _activeQuery = text;
-          _olderSteps = 0;
         });
       }
     });
@@ -70,28 +66,14 @@ class _TransactionSearchScreenState
     _controller.clear();
     setState(() {
       _activeQuery = '';
-      _olderSteps = 0;
     });
     _focusNode.requestFocus();
   }
 
-  TransactionSearchQuery _buildSearchQuery(String trimmed, DateTime today) {
+  TransactionSearchQuery _buildSearchQuery(String trimmed) {
     if (_selectedMonth != null) {
       final range = calendarMonthDayRange(_selectedMonth!);
       return (query: trimmed, startDate: range.startDay, endDate: range.endDay);
-    }
-    if (_olderSteps > 0) {
-      final end = DateTime.utc(
-        today.year,
-        today.month,
-        today.day - _olderSteps * _windowDays,
-      );
-      final start = DateTime.utc(end.year, end.month, end.day - _windowDays);
-      return (
-        query: trimmed,
-        startDate: formatCairoIsoDate(start),
-        endDate: formatCairoIsoDate(end),
-      );
     }
     return (query: trimmed, startDate: null, endDate: null);
   }
@@ -107,7 +89,7 @@ class _TransactionSearchScreenState
         ref.watch(serverMonthProvider).value ??
         '${today.year}-${today.month.toString().padLeft(2, '0')}';
     final trimmedQuery = _activeQuery.trim();
-    final searchQuery = _buildSearchQuery(trimmedQuery, today);
+    final searchQuery = _buildSearchQuery(trimmedQuery);
 
     final AsyncValue<SearchResult>? searchAsync = trimmedQuery.length >= 2
         ? ref.watch(transactionSearchResultsProvider(searchQuery))
@@ -124,7 +106,6 @@ class _TransactionSearchScreenState
       if (picked == null || !mounted) return;
       setState(() {
         _selectedMonth = picked.isEmpty ? null : picked;
-        _olderSteps = 0;
       });
     }
 
@@ -168,7 +149,7 @@ class _TransactionSearchScreenState
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_selectedMonth != null || _olderSteps > 0)
+          if (_selectedMonth case final month?)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 SmartSpendSpacing.screen,
@@ -180,15 +161,10 @@ class _TransactionSearchScreenState
                 alignment: AlignmentDirectional.centerStart,
                 child: InputChip(
                   avatar: const Icon(Icons.calendar_month_rounded, size: 18),
-                  label: Text(
-                    _selectedMonth != null
-                        ? words.month(_selectedMonth!)
-                        : '${searchQuery.startDate} — ${searchQuery.endDate}',
-                  ),
+                  label: Text(words.month(month)),
                   onPressed: pickMonth,
                   onDeleted: () => setState(() {
                     _selectedMonth = null;
-                    _olderSteps = 0;
                   }),
                 ),
               ),
@@ -247,6 +223,22 @@ class _TransactionSearchScreenState
                   final visible = result.entries
                       .where((e) => !e.goneWith(hiddenIds))
                       .toList();
+                  final older = OlderEntriesFooter(
+                    searchedFrom: visible.isEmpty ? null : result.searchedFrom,
+                    busy: result.loadingMore,
+                    error: switch (result.moreError) {
+                      null => null,
+                      ApiException(:final message) when message.isNotEmpty =>
+                        message,
+                      _ => l10n.ledgerLoadFailed,
+                    },
+                    onPressed: () => ref
+                        .read(
+                          transactionSearchResultsProvider(searchQuery)
+                              .notifier,
+                        )
+                        .loadMore(),
+                  );
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,20 +256,15 @@ class _TransactionSearchScreenState
                                   EmptyState(
                                     icon: Icons.search_off_rounded,
                                     title: l10n.searchEmptyTitle(trimmedQuery),
-                                    message: l10n.searchEmptyBody,
+                                    message: switch (result.searchedFrom) {
+                                      final from? when result.hasMore =>
+                                        l10n.searchedBackTo(
+                                          words.date(cairoNow(from)),
+                                        ),
+                                      _ => l10n.searchEmptyBody,
+                                    },
                                   ),
-                                  if (!result.isOffline &&
-                                      _selectedMonth == null) ...[
-                                    const SizedBox(
-                                      height: SmartSpendSpacing.lg,
-                                    ),
-                                    SmartSpendButton(
-                                      label: l10n.searchOlderAction,
-                                      variant: ButtonVariant.secondary,
-                                      onPressed: () =>
-                                          setState(() => _olderSteps++),
-                                    ),
-                                  ],
+                                  if (result.hasMore) older,
                                 ],
                               )
                             : ListView(
@@ -293,18 +280,7 @@ class _TransactionSearchScreenState
                                     onDelete: (entry) =>
                                         deleteEntryWithUndo(context, entry),
                                   ),
-                                  if (!result.isOffline &&
-                                      _selectedMonth == null) ...[
-                                    const SizedBox(
-                                      height: SmartSpendSpacing.lg,
-                                    ),
-                                    SmartSpendButton(
-                                      label: l10n.searchOlderAction,
-                                      variant: ButtonVariant.secondary,
-                                      onPressed: () =>
-                                          setState(() => _olderSteps++),
-                                    ),
-                                  ],
+                                  if (result.hasMore) older,
                                 ],
                               ),
                       ),

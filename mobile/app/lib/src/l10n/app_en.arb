@@ -2356,5 +2356,6 @@
   "monthPickerTitle": "Choose a month",
   "monthPickerAllMonths": "All months",
   "monthFilterTooltip": "Filter by month",
-  "searchOlderAction": "Search 6 months earlier"
+  "searchOlderAction": "Search older transactions",
+  "searchedBackTo": "Searched back to {date}."
 }

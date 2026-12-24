@@ -274,7 +274,7 @@ flowchart LR
 | `expense.createInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
 | `expense.delete` | mutation | `authedProcedure` | — | — | `Home` |
 | `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
-| `expense.getById` | query | `authedProcedure` | `expenses` | — | — |
+| `expense.getById` | query | `authedProcedure` | — | — | — |
 | `expense.getDebtBalances` | query | `authedProcedure` | — | — | `Home` |
 | `expense.getMonthSummary` | query | `authedProcedure` | `expense_daily_rollups` | — | `Home` |
 | `expense.getMonthlyStats` | query | `authedProcedure` | `expense_daily_rollups`, `expenses` | — | `Home`, `More`, `Settings` |
@@ -300,7 +300,7 @@ flowchart LR
 | `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | — | — | `More`, `WalletsPage` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
-| `wallet.getWalletTransactions` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
+| `wallet.getWalletTransactions` | query | `authedProcedure` | — | — | `More`, `WalletsPage` |
 | `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `More`, `WalletsPage` |
 | `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `expenses`, `user_wallets` | — |
 | `wallet.reviewWallet` | mutation | `authedProcedure` | `user_wallets` | — | — |
@@ -337,7 +337,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
 | `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`, `ledger` |
-| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.mergeWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
+| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.mergeWallet` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
 | `in_app_notifications` | D | `coaching` | — |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |

@@ -7499,5 +7499,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get monthFilterTooltip => 'صفّي بالشهر';
 
   @override
-  String get searchOlderAction => 'ابحث في 6 شهور أقدم';
+  String get searchOlderAction => 'دوّر في العمليات الأقدم';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'دوّرنا لحد $date.';
+  }
 }

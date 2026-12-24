@@ -366,7 +366,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `expense.delete` | mutation | `authedProcedure` | yes | — | — | `api/services/ledger-writer.ts` | `src/components/expenses/ExpenseForm.tsx`, `src/components/expenses/PendingQuestionsCard.tsx`, `src/components/expenses/RecentExpenses.tsx` |
 | `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | yes | — | `installment_plans` | — | `src/components/installments/InstallmentsPanel.tsx` |
 | `expense.dismissClarification` | mutation | `authedProcedure` | yes | — | `pending_clarifications` | — | `src/components/expenses/PendingQuestionsCard.tsx` |
-| `expense.getById` | query | `authedProcedure` | yes | `expenses` | — | `api/services/ledger-bundles.ts` | — |
+| `expense.getById` | query | `authedProcedure` | yes | — | — | `api/services/ledger-bundles.ts` | — |
 | `expense.getCategoryList` | query | `authedProcedure` | no | `expense_categories` | — | — | — |
 | `expense.getDebtBalances` | query | `authedProcedure` | no | — | — | `api/services/debt-ledger.ts` | `src/components/debts/DebtsPanel.tsx` |
 | `expense.getMonthSummary` | query | `authedProcedure` | yes | `expense_daily_rollups` | — | `api/lib/app-time.ts`, `api/lib/cache-keys.ts`, `api/lib/redis-client.ts`, `api/services/financial-month.ts` | `src/pages/Home.tsx` |
@@ -530,7 +530,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `wallet.createWallet` | mutation | `authedProcedure` | yes | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `api/lib/capture/catalog.ts`, `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts`, `contracts/capture.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/account-removal.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-writer.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | yes | `expenses` | — | `api/lib/app-time.ts`, `api/services/financial-month.ts`, `api/services/ledger-semantics.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
-| `wallet.getWalletTransactions` | query | `authedProcedure` | yes | `expenses` | — | `api/services/ledger-bundles.ts`, `api/services/ledger-semantics.ts`, `contracts/ledger-movement.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
+| `wallet.getWalletTransactions` | query | `authedProcedure` | yes | — | — | `api/services/ledger-bundles.ts`, `api/services/ledger-semantics.ts`, `contracts/ledger-movement.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.getWallets` | query | `authedProcedure` | no | `user_wallets` | — | `api/lib/capture/markers.ts`, `api/lib/capture/wallet-links.ts`, `api/lib/settings-cache.ts`, `api/services/wallet-balance-now.ts`, `api/services/wallet-balance-policy.ts` | `src/components/wallets/DigitalBankingSuite.tsx` |
 | `wallet.mergeWallet` | mutation | `authedProcedure` | yes | `user_wallets` | `capture_events`, `expenses`, `user_wallets` | `api/lib/capture/markers.ts`, `api/lib/capture/wallet-choice.ts`, `api/lib/capture/wallet-links.ts`, `api/services/finance-semantic-layer/index.ts`, `api/services/ledger-semantics.ts`, `api/services/ledger-writer.ts` | — |
 | `wallet.reviewWallet` | mutation | `authedProcedure` | yes | `user_wallets` | — | `api/lib/capture/wallet-links.ts`, `api/services/ledger-writer.ts` | — |

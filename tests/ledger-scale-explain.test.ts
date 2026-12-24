@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import { db } from "../api/queries/connection";
+import { db, mysqlPool } from "../api/queries/connection";
 import {
   classificationLogs,
   expenseDailyRollups,
@@ -11,9 +12,9 @@ import {
   userPurposeCounts,
 } from "../db/schema";
 import { adminGrowthSourcesQuery } from "../api/admin-console-router";
-import { expenseRouter, parseExpenseCursor, resolveSearchDateWindow } from "../api/expense-router";
-import { standaloneLedgerRowSql } from "../api/services/ledger-bundles";
-import { createLedgerEntry } from "../api/services/ledger-writer";
+import { expenseRouter } from "../api/expense-router";
+import { createLedgerEntry, deleteLedgerEntryInTx } from "../api/services/ledger-writer";
+import { walletRouter } from "../api/wallet-router";
 import { loadReadingContext } from "../api/lib/understanding/context";
 import { getRecordingUsage, recordingKey, reserveRecording, settleRecording } from "../api/services/recording/admission";
 import { businessDayRange } from "../api/lib/app-time";
@@ -25,6 +26,8 @@ const withDatabase = process.env.RUN_DB_INTEGRATION === "1";
 const TEN_YEAR_USER = 88_971;
 const BUSINESS_ONLY_USER = 88_972;
 const TEN_YEAR_COUNT = 14_600;
+const WALLET = 889_710;
+const CONTACT = 889_711;
 
 const contextOf = (id: number) => ({
   user: { id, type: "local" as const, email: "scale@example.com", name: "Scale Owner", plan: "pro" },
@@ -42,6 +45,34 @@ type ExplainRow = {
 async function explainRows(query: ReturnType<typeof sql>): Promise<ExplainRow[]> {
   const [rows] = await db.execute(query);
   return rows as unknown as ExplainRow[];
+}
+
+/** Every query with a fee join that `run` sends, as MySQL really executes it: what a page costs, not what a copy would. */
+async function feeJoinPlans(run: () => Promise<unknown>): Promise<string[]> {
+  const spy = vi.spyOn(mysqlPool, "query");
+  let sent: Array<{ text: string; values: unknown[] }>;
+  try {
+    await run();
+    sent = (spy.mock.calls as unknown as Array<[{ sql: string } | string, unknown[]?]>)
+      .map(([query, values]) => ({ text: typeof query === "string" ? query : query.sql, values: values ?? [] }))
+      .filter(({ text }) => text.includes("linked_ledger_fee"));
+  } finally {
+    spy.mockRestore();
+  }
+  const plans: string[] = [];
+  for (const { text, values } of sent) {
+    const [rows] = await mysqlPool.query(`EXPLAIN ANALYZE ${text}`, values);
+    plans.push((rows as Array<Record<string, string>>).map((row) => Object.values(row).join("\n")).join("\n"));
+  }
+  return plans;
+}
+
+/** What one table of a plan was read by, the rows each loop gave, and the loops. */
+function readOf(plan: string, table: string) {
+  const line = plan.split("\n").find((text) => text.includes(` on ${table} `) && text.includes("actual "));
+  const match = line?.match(/ on \S+ using (\S+).*\(actual [^)]*rows=([0-9.e+]+)\s+loops=(\d+)\)/);
+  if (!match) throw new Error(`no read of ${table} in:\n${plan}`);
+  return { index: match[1], rows: Number(match[2]), loops: Number(match[3]) };
 }
 
 async function clean() {
@@ -63,6 +94,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
   let backdatedId = 0;
   let principalId = 0;
   let feeId = 0;
+  const withoutFees: Record<"list" | "person" | "search" | "wallet", string[]> = { list: [], person: [], search: [], wallet: [] };
 
   beforeAll(async () => {
     await clean();
@@ -89,11 +121,21 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
       description: `غدا يومي ${i}`,
       rawText: `غدا يومي ${i}`,
       source: "manual" as const,
+      walletId: WALLET,
+      contactId: i % 100 === 0 ? CONTACT : null,
       date: new Date(end - (TEN_YEAR_COUNT - 1 - i) * stepMs),
     }));
     for (let i = 0; i < rows.length; i += 1_000) {
       await db.insert(expenses).values(rows.slice(i, i + 1_000));
     }
+
+    // Before any fee exists the statistics call the link no more selective than the owner: the state of a new ledger.
+    await db.execute(sql`ANALYZE TABLE expenses`);
+    const ledger = expenseRouter.createCaller(contextOf(TEN_YEAR_USER));
+    withoutFees.list = await feeJoinPlans(() => ledger.list({ limit: 30, groupLinkedFees: true }));
+    withoutFees.person = await feeJoinPlans(() => ledger.list({ limit: 100, groupLinkedFees: true, contactId: CONTACT }));
+    withoutFees.search = await feeJoinPlans(() => ledger.searchTransactions({ query: "غدا", endDate: "2026-12-20" }));
+    withoutFees.wallet = await feeJoinPlans(() => walletRouter.createCaller(contextOf(TEN_YEAR_USER)).getWalletTransactions({ walletId: WALLET, limit: 30, groupLinkedFees: true }));
 
     // Backdated entry inserted last (highest id, old date).
     const backdated = await createLedgerEntry(
@@ -192,84 +234,51 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
       first2.id - last1.id;
     expect(cmp).toBeLessThan(0);
 
-    // EXPLAIN proves PRIMARY backward index scan and O(1) ref join on linked fees with no NOT EXISTS subquery.
-    const parsed = parseExpenseCursor(page1.nextCursor!);
-    const plan = await explainRows(sql`
-      EXPLAIN
-      SELECT expenses.id, linked_ledger_fee.id
-      FROM expenses
-      LEFT JOIN expenses AS linked_ledger_fee
-        ON linked_ledger_fee.user_id = expenses.user_id
-        AND linked_ledger_fee.user_type = expenses.user_type
-        AND linked_ledger_fee.parent_expense_id = expenses.id
-      WHERE expenses.user_id = ${TEN_YEAR_USER}
-        AND expenses.user_type = 'local'
-        AND ${standaloneLedgerRowSql}
-        AND expenses.date <= ${parsed.date}
-        AND (expenses.date < ${parsed.date} OR expenses.id < ${parsed.id})
-      ORDER BY expenses.date DESC, expenses.id DESC
-      LIMIT 31
-    `);
-
-    expect(plan.some((row) => row.select_type === "DEPENDENT SUBQUERY")).toBe(false);
-    const outer = plan.find((row) => row.table === "expenses")!;
-    expect(outer.key).toBe("PRIMARY");
-    expect(outer.Extra ?? "").not.toContain("Using filesort");
-    const feeJoin = plan.find((row) => row.table === "linked_ledger_fee")!;
-    expect(feeJoin.key).toBe("expenses_owner_parent_idx");
-    expect(feeJoin.type).toBe("ref");
-
-    // EXPLAIN ANALYZE proves actual inner loops and rows read are bounded by the page size (not 14,600).
-    const [analyzedRows] = await db.execute(sql`
-      EXPLAIN ANALYZE
-      SELECT expenses.id, linked_ledger_fee.id
-      FROM expenses
-      LEFT JOIN expenses AS linked_ledger_fee
-        ON linked_ledger_fee.user_id = expenses.user_id
-        AND linked_ledger_fee.user_type = expenses.user_type
-        AND linked_ledger_fee.parent_expense_id = expenses.id
-      WHERE expenses.user_id = ${TEN_YEAR_USER}
-        AND expenses.user_type = 'local'
-        AND ${standaloneLedgerRowSql}
-        AND expenses.date <= ${parsed.date}
-        AND (expenses.date < ${parsed.date} OR expenses.id < ${parsed.id})
-      ORDER BY expenses.date DESC, expenses.id DESC
-      LIMIT 31
-    `);
-    const analyzedText = (analyzedRows as unknown as Array<Record<string, string>>)
-      .map((r) => Object.values(r).join("\n"))
-      .join("\n");
-    const feeLine = analyzedText.split("\n").find((line) => line.includes("linked_ledger_fee"));
-    const feeLoopMatch = feeLine?.match(/\(actual [^)]*rows=([0-9.]+)\s+loops=(\d+)\)/);
-    expect(feeLoopMatch, analyzedText).not.toBeNull();
-    expect(Number(feeLoopMatch![1])).toBeLessThanOrEqual(2);
-    expect(Number(feeLoopMatch![2])).toBeLessThanOrEqual(31);
+    const [plan] = await feeJoinPlans(() => caller.list({ limit: 30, cursor: page1.nextCursor!, groupLinkedFees: true }));
+    expect(plan).not.toMatch(/Sort:|DEPENDENT/);
+    expect(readOf(plan, "expenses")).toMatchObject({ index: "PRIMARY", loops: 1 });
+    expect(readOf(plan, "expenses").rows).toBeLessThanOrEqual(32);
+    expect(readOf(plan, "linked_ledger_fee")).toMatchObject({ index: "expenses_owner_parent_idx" });
+    expect(readOf(plan, "linked_ledger_fee").loops).toBeLessThanOrEqual(31);
   }, 60_000);
 
-  itWithDatabase("bounds search to the owner's clustered primary key and date window without scanning whole history", async () => {
-    const { start } = resolveSearchDateWindow(undefined, undefined, new Date("2026-12-21T12:00:00.000Z"));
-    const plan = await explainRows(sql`
-      EXPLAIN
-      SELECT expenses.id
-      FROM expenses
-      LEFT JOIN expenses AS linked_ledger_fee
-        ON linked_ledger_fee.user_id = expenses.user_id
-        AND linked_ledger_fee.user_type = expenses.user_type
-        AND linked_ledger_fee.parent_expense_id = expenses.id
-      WHERE expenses.user_id = ${TEN_YEAR_USER}
-        AND expenses.user_type = 'local'
-        AND expenses.date >= ${start}
-        AND ${standaloneLedgerRowSql}
-        AND (expenses.description LIKE '%كلمة_غير_موجودة_اطلاقا%')
-      ORDER BY expenses.date DESC, expenses.id DESC
-      LIMIT 20
-    `);
+  itWithDatabase.each(["list", "person", "search", "wallet"] as const)("reads a page's fees by their own index while no fee exists in the table: %s", (name) => {
+    expect(withoutFees[name]).toHaveLength(1);
+    const fee = readOf(withoutFees[name][0], "linked_ledger_fee");
+    expect(fee, withoutFees[name][0]).toMatchObject({ index: "expenses_owner_parent_idx", rows: 0 });
+    // A page and the entry that tells whether another follows; the search also asks each entry of its window.
+    expect(fee.loops).toBeLessThanOrEqual(name === "search" ? 800 : 101);
+  });
 
-    const outer = plan.find((row) => row.table === "expenses")!;
-    expect(outer.key).toBe("PRIMARY");
-    expect(outer.Extra ?? "").not.toContain("Using filesort");
-    // 180 days of 14,600 entries over 10 years is ~720 rows, far below the 14,600 history.
-    expect(Number(outer.rows ?? 0)).toBeLessThan(2_500);
+  itWithDatabase("reads only its window of the history when a search finds nothing", async () => {
+    const caller = expenseRouter.createCaller(contextOf(TEN_YEAR_USER));
+    const [plan] = await feeJoinPlans(() => caller.searchTransactions({ query: "كلمة_غير_موجودة_اطلاقا", endDate: "2026-12-20" }));
+    // 180 days of 14,600 entries over 10 years is about 720 rows.
+    expect(readOf(plan, "expenses")).toMatchObject({ index: "PRIMARY" });
+    expect(readOf(plan, "expenses").rows).toBeLessThan(800);
+  }, 60_000);
+
+  itWithDatabase("deletes a captured entry and its fee without reading the rest of the ledger", async () => {
+    const owner = { userId: TEN_YEAR_USER, userType: "local" };
+    const captured = (key: string, parentExpenseId?: number) => createLedgerEntry(owner, {
+      type: "expense", amount: 20, category: "تسوق", subCategory: "عام", description: "شراء", source: "sms", date: new Date("2026-12-10T12:00:00.000Z"),
+      clientRequestId: `cap:e999777:${key}`, parentExpenseId: parentExpenseId ?? null,
+      parsedMetadata: { capture: parentExpenseId ? { feeOfEventId: 999777, parentExpenseId } : { eventId: 999777 } },
+    }, { countsForStreak: false });
+    const main = await captured("main");
+    const fee = await captured("fee", main.id!);
+    const read = await db.transaction(async (tx) => {
+      const rowsRead = async () => {
+        const [rows] = await tx.execute(sql`SHOW SESSION STATUS LIKE 'Handler_read%'`);
+        return (rows as unknown as Array<{ Value: string }>).reduce((sum, row) => sum + Number(row.Value), 0);
+      };
+      const before = await rowsRead();
+      await deleteLedgerEntryInTx(tx, owner, main.id!);
+      return (await rowsRead()) - before;
+    });
+    const left = await db.select({ id: expenses.id }).from(expenses).where(and(eq(expenses.userId, TEN_YEAR_USER), eq(expenses.id, fee.id!)));
+    expect(left).toEqual([]);
+    expect(read).toBeLessThan(200);
   }, 60_000);
 
   itWithDatabase("finds the first personal entry via owner+business+date index without scanning business entries", async () => {
@@ -390,5 +399,62 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
     const sourceRows = sourceResult as unknown as Array<{ source: string; count: number | string }>;
     expect(sourceRows.some((r) => r.source === "manual" && Number(r.count) > 0)).toBe(true);
     expect(sourceRows.some((r) => r.source === "sms" && Number(r.count) >= 2)).toBe(true);
+  }, 60_000);
+
+  itWithDatabase("counts the purposes already saved when the counters are created", async () => {
+    const text = readFileSync("db/migrations/0070_ledger_layout_and_scale.sql", "utf8");
+    const statement = text.split("--> statement-breakpoint").find((part) => part.includes("INSERT INTO `user_purpose_counts`"))!;
+    const id = BUSINESS_ONLY_USER;
+    const mine = and(eq(expenses.userId, id), eq(expenses.userType, "local"));
+    await db.delete(expenses).where(mine);
+    const saved = (category: string, subCategory: string | null, extra: Partial<typeof expenses.$inferInsert> = {}) => ({
+      userId: id, userType: "local", type: "expense", amount: "10.00", category, subCategory, description: "x", source: "manual", date: new Date("2026-12-01T10:00:00.000Z"), ...extra,
+    });
+    const salary = (sub: string | null, version = "2.1") => ({ type: "income", purposeCategoryId: "salary", purposeSubId: sub, purposeVersion: version });
+    await db.insert(expenses).values([
+      // By its ids, where several purposes share the names.
+      saved("مرتب", "مرتب أساسي", salary("base")), saved("مرتب", "مرتب أساسي", salary("base")),
+      // Names several purposes share, with no current ids, prove nothing.
+      saved("مرتب", "مرتب أساسي", salary(null)), saved("مرتب", "مرتب أساسي", salary("base", "2.0")),
+      // By names that stand for one purpose, whatever the row's version.
+      saved("فواتير", "كهرباء"), saved("فواتير", "كهرباء", { purposeCategoryId: "bills", purposeSubId: "electricity", purposeVersion: "2.1" }),
+      saved("تسوق", null), saved("كلام", "مش معروف"),
+      saved("فواتير", "كهرباء", { businessId: 77 }),
+    ]);
+    // The migration's own statement, for this person's rows only.
+    await db.execute(sql.raw(statement.replace("WHERE `purpose_category_id` IS NOT NULL", `WHERE \`user_id\` = ${id} AND \`purpose_category_id\` IS NOT NULL`)));
+    const counts = await db.select().from(userPurposeCounts).where(and(eq(userPurposeCounts.userId, id), eq(userPurposeCounts.userType, "local")));
+    expect(counts.map((row) => `${row.scope} ${row.purposeCategoryId}/${row.purposeSubId} ${row.saveCount}`).sort()).toEqual([
+      "business bills/electricity 1", "personal bills/electricity 2", "personal salary/base 2", "personal shopping/other 1",
+    ]);
+  }, 60_000);
+
+  itWithDatabase("finds an entry by the words of its bank fee, and pages to the first entry without losing one", async () => {
+    const owner = { userId: BUSINESS_ONLY_USER, userType: "local" };
+    const mine = and(eq(expenses.userId, owner.userId), eq(expenses.userType, "local"));
+    await db.delete(expenses).where(mine);
+    const caller = expenseRouter.createCaller(contextOf(BUSINESS_ONLY_USER));
+    const date = new Date(Date.now() - 86_400_000);
+    const main = await createLedgerEntry(owner, { type: "expense", amount: 500, category: "تحويل", subCategory: "سحب ATM", description: "سحب", source: "sms", date }, { countsForStreak: false });
+    await createLedgerEntry(owner, { type: "expense", amount: 5, category: "أقساط وفوايد", subCategory: "رسوم بنكية", description: "رسوم بنكية", source: "sms", date, parentExpenseId: main.id! }, { countsForStreak: false });
+    expect((await caller.searchTransactions({ query: "رسوم" })).items.map((item) => item.id)).toEqual([main.id]);
+
+    // Fifty coffees in the last months, several in one second, and three from years before.
+    const days = [...Array.from({ length: 50 }, (_, i) => 1 + Math.floor(i / 4) * 5), 900, 901, 2_000];
+    const today = Math.floor(Date.now() / 1_000) * 1_000;
+    await db.insert(expenses).values(days.map((day) => ({ userId: owner.userId, userType: "local", type: "expense", amount: "40.00", category: "أكل وشرب", subCategory: "قهوة وكافيه", description: "قهوة الصبح", source: "manual", date: new Date(today - day * 86_400_000) })));
+    const seen: number[] = [];
+    const sizes: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await caller.searchTransactions({ query: "قهوة", cursor });
+      seen.push(...page.items.map((item) => item.id));
+      sizes.push(page.items.length);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor && sizes.length < 20);
+    const all = await db.select({ id: expenses.id }).from(expenses).where(and(mine, eq(expenses.description, "قهوة الصبح"))).orderBy(sql`date DESC, id DESC`);
+    expect(seen).toEqual(all.map((row) => row.id));
+    // Two full pages and the rest, then straight to the entries of years before.
+    expect(sizes).toEqual([20, 20, 10, 2, 1]);
   }, 60_000);
 });

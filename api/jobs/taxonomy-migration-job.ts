@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { financialMovement, normalizeFinancialMovement } from "../../contracts/ledger-movement";
 import { purposeColumnsFor } from "../services/recording/saved-reading";
-import { applyPurposeCountDeltasInTx } from "../services/ledger-writer";
+import { applyPurposeCountDeltasInTx, ledgerRowKey } from "../services/ledger-writer";
 import { getSystemSettings, invalidateSettingsCache } from "../lib/settings-cache";
 import { db } from "../queries/connection";
 import {
@@ -181,7 +181,7 @@ export async function runTaxonomyMigrationJob(batchSize = 500): Promise<{
         amount: financial ? ledgerAmount(financial.type, financial.financial.movement === "in" ? "incoming" : "outgoing", current.amount).toString() : current.amount,
         parsedMetadata: metadata };
       const nextPurpose = purposeColumnsFor(after);
-      await tx.update(expenses).set({ ...nextPurpose, category: after.category, subCategory: after.subCategory, type: after.type, amount: after.amount, parsedMetadata: metadata }).where(own);
+      await tx.update(expenses).set({ ...nextPurpose, category: after.category, subCategory: after.subCategory, type: after.type, amount: after.amount, parsedMetadata: metadata }).where(ledgerRowKey(current));
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(current, -1));
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
       await applyPurposeCountDeltasInTx(tx, { userId: current.userId, userType: current.userType }, [

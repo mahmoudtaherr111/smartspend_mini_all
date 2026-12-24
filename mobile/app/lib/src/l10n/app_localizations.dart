@@ -12929,8 +12929,14 @@ abstract class AppLocalizations {
   /// No description provided for @searchOlderAction.
   ///
   /// In ar, this message translates to:
-  /// **'ابحث في 6 شهور أقدم'**
+  /// **'دوّر في العمليات الأقدم'**
   String get searchOlderAction;
+
+  /// No description provided for @searchedBackTo.
+  ///
+  /// In ar, this message translates to:
+  /// **'دوّرنا لحد {date}.'**
+  String searchedBackTo(String date);
 }
 
 class _AppLocalizationsDelegate

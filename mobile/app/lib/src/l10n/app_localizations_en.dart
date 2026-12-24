@@ -7547,5 +7547,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get monthFilterTooltip => 'Filter by month';
 
   @override
-  String get searchOlderAction => 'Search 6 months earlier';
+  String get searchOlderAction => 'Search older transactions';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'Searched back to $date.';
+  }
 }

@@ -65,7 +65,9 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   reconciles what it paid toward, backs out the old row's delta and applies the new one. Then the procedure adds a contact for a person category, and when the category changed marks
   the classification log as corrected and records a correction rule.
 - `expense.delete` (`deleteLedgerEntry`) locks the row, deletes it, releases what it paid toward, backs out its delta,
-  lowers the contact's count. A row recorded from a bank message also marks its capture
+  lowers the contact's count. Its fee rows are found by two plain lookups, one per index (`linkedFeeIdsInTx`). The writer
+  holds the owner's lock first, then changes a row it has read by its whole primary key (`ledgerRowKey`), so one person's
+  edit or deletion does not hold the place where the accounts stored beside them save. A row recorded from a bank message also marks its capture
   event deleted in the same transaction, so a late message of the same payment does not bring it back.
 - After a write, the user's cache generation is bumped (`invalidateLedgerCaches`), which drops the month summaries and
   statistics cached in Redis and the finance facts of the [AI Center](ai-center.md). So do deleting a wallet and
@@ -121,18 +123,21 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
     from the user's first item when that is later (`dailyAverageDays` in `api/expense-router.ts`), so a clock change
     does not add a day;
   - the month's items (the columns the charts read, up to `MONTH_ITEMS_BOUND`, 5,000).
-- **Search** (`expense.searchTransactions`): up to 20 standalone items of the user whose category, subcategory,
-  description or original text contains the query, newest first (`date DESC, id DESC`), within a bounded date window
-  (the latest 180 days by default, or an explicit month/date range capped at 366 days) and a per-user sliding-window
-  rate limit (30 searches/minute). The mobile search screen offers a month filter and a button to step back to earlier
-  180-day windows (decision 0094).
+- **Search** (`expense.searchTransactions`): standalone items of the user whose category, subcategory, description or
+  original text contains the query, or whose linked bank fee's does, newest first (`date DESC, id DESC`), 20 to a page.
+  Each request reads a bounded date window (180 days, or an explicit month/date range capped at 366 days) under a
+  per-user sliding-window rate limit (30 searches/minute). `nextCursor` goes on after the last item of a full page, then
+  from the newest entry older than the window, and is null after the first entry; `searchedFrom` says how far the page
+  looked. The mobile search screen offers a month filter and a button that adds the older results under the ones shown
+  (decision 0094).
 - **Record tab list** (`expense.list`): the user's items ordered by when the money moved (`date DESC, id DESC`), page by
   page using a two-part cursor `"<iso>|<id>"` over the owner's clustered primary key; the calendar asks the same
   procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
   (`api/services/ledger-semantics.ts#ledgerDateRange`, shared with the export; an end that names only a day includes
   that whole day). Linked bank fees carry `parent_expense_id` pointing to their principal entry so fee grouping filters
-  standalone rows with `COALESCE(parent_expense_id, 0) = 0` (keeping MySQL on the clustered primary key) and joins on
-  `(user_id, user_type, parent_expense_id)` without a subquery. An answer
+  standalone rows with `COALESCE(parent_expense_id, 0) = 0` (keeping MySQL on the clustered primary key). Every read of an
+  entry with its fee goes through `selectLedgerBundles` (`api/services/ledger-bundles.ts`), which names
+  `expenses_owner_parent_idx` for the join: a page costs one index lookup per entry however few fees the table holds. An answer
   carries `nextCursor`, where the next page starts, or null after the earliest entry; `total` is counted only when the
   call asks with `count`, and an optional `contactId` filters a person's linked rows through `expenses_owner_contact_idx`.
   `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx` and returns
@@ -519,16 +524,18 @@ The business types of `business.types` come in the app's language (decision 0088
   lent and repaid still nets and an open balance stays under the name; the person leaves every list, and naming or adding
   them again brings them back. `profile.mergeContacts` moves the second person's items and commitments to the first and
   keeps the richer relation, type and business.
+- The person's sheet in the app lists the entries linked to them and those that only mention their name and are linked to
+  nobody else (`personTransactionsProvider`), and a button goes on to the older ones until both are finished.
 - Understanding reads the owner's current contacts when it processes the next sentence. Deleting and merging also bump the ledger generation, since they change expense rows.
 
 ## Where to change what
 | To change | Edit | Check with |
 | --- | --- | --- |
-| What moves with a saved, edited or deleted row | `api/services/ledger-writer.ts` | `tests/ledger-writer.test.ts`, `tests/expense-rollups.test.ts` (`npm run test:db`) |
+| What moves with a saved, edited or deleted row | `api/services/ledger-writer.ts` | `tests/ledger-writer.test.ts`, `tests/ledger-row-locks.test.ts`, `tests/expense-rollups.test.ts` (`npm run test:db`) |
 | How a write updates the daily totals | `api/services/expense-rollups.ts` | `tests/expense-rollups.test.ts` |
 | Where old categories move, and how stored rows follow | `LEGACY_TAXONOMY` in `contracts/categories.ts`; the job in `api/jobs/taxonomy-migration-job.ts` | `api/jobs/taxonomy-migration-job.test.ts`, `tests/taxonomy-migration.test.ts` (`npm run test:db`) |
 | The month summary or the statistics | `expense.getMonthSummary`, `expense.getMonthlyStats` in `api/expense-router.ts` | |
-| Search and the expense list | `expense.searchTransactions`, `expense.list` in `api/expense-router.ts` | `api/expense-router.test.ts`, `tests/ledger-paging-and-export.test.ts` (`npm run test:db`), `mobile/app/test/ledger_paging_test.dart` |
+| Search and the expense list | `expense.searchTransactions`, `expense.list` in `api/expense-router.ts` | `api/expense-router.test.ts`, `tests/ledger-paging-and-export.test.ts` and `tests/ledger-scale-explain.test.ts` (`npm run test:db`), `mobile/app/test/ledger_paging_test.dart`, `mobile/app/test/transaction_search_screen_test.dart` |
 | The export | `export.myExpenses` in `api/export-router.ts`, `api/lib/xlsx-writer.ts` | `api/export-router.test.ts`, `api/lib/xlsx-writer.test.ts`, `tests/ledger-paging-and-export.test.ts` |
 | Deleting with an undo in the mobile app | `mobile/app/lib/src/features/ledger/offline/removals.dart` | `mobile/app/test/removals_test.dart` |
 | Salary-cycle boundaries | `api/services/financial-month.ts` | |
@@ -559,7 +566,8 @@ The business types of `business.types` come in the app's language (decision 0088
 ## Tests
 `api/expense-router.test.ts` (including the search's user filter and the person a saved item names),
 `tests/ledger-writer.test.ts` (retries, the streak choice, refunds, several rows for one contact, edits, deletes and
-the user-type pair), `tests/expense-rollups.test.ts`, `tests/taxonomy-migration.test.ts` and `tests/coach-follow-up.test.ts` (partial and
+the user-type pair), `tests/ledger-row-locks.test.ts` (other accounts save while one ledger is being written),
+`tests/ledger-scale-explain.test.ts` (what a page, a search and a deletion read in a ten-year ledger), `tests/expense-rollups.test.ts`, `tests/taxonomy-migration.test.ts` and `tests/coach-follow-up.test.ts` (partial and
 over-allocated payments, release on delete and edit, another account's ids, one schedule per installment plan, one
 active plan, a reminder delivered once under two concurrent runs and never after it moved or was cancelled), whose
 database cases run with

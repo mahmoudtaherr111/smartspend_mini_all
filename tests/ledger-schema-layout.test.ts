@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getTableConfig, MySqlDialect } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
-import { ledgerBundleJoin, standaloneLedgerRowSql } from "../api/services/ledger-bundles";
+import { db } from "../api/queries/connection";
+import { selectLedgerBundles, standaloneLedgerRowSql } from "../api/services/ledger-bundles";
 
 const dialect = new MySqlDialect();
 
@@ -80,8 +81,8 @@ describe("linked fee filtering and join", () => {
   });
 
   it("joins linked fees on owner and parent_expense_id without JSON extraction", () => {
-    const query = dialect.sqlToQuery(ledgerBundleJoin!);
-    expect(query.sql).toContain("`parent_expense_id`");
+    const query = selectLedgerBundles(db).toSQL();
+    expect(query.sql).toMatch(/left join `expenses` `linked_ledger_fee` FORCE INDEX \(expenses_owner_parent_idx\) on .*`parent_expense_id` = `expenses`\.`id`/i);
     expect(query.sql.toUpperCase()).not.toContain("JSON_EXTRACT");
     expect(query.sql.toUpperCase()).not.toContain("CONCAT");
   });
@@ -111,12 +112,6 @@ describe("owner-scoped scans, DST day keys, and migration backfills", () => {
       weekAgoDay: "2026-04-18",
       twoWeeksAgoDay: "2026-04-11",
     });
-  });
-
-  it("guards migration 0070 backfills with parent existence and taxonomy version 2.0", () => {
-    const sqlText = readFileSync(resolve("db/migrations/0070_ledger_layout_and_scale.sql"), "utf8");
-    expect(sqlText).toMatch(/JOIN\s+`expenses`\s+parent/i);
-    expect(sqlText).toContain("`purpose_version` = '2.0'");
   });
 
   it("maintains user_purpose_counts across business deletion, assistant undo, voice undo-delete, and taxonomy migration", async () => {

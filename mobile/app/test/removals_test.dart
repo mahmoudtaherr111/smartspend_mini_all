@@ -41,7 +41,12 @@ FakeApi _api() {
         'nextCursor': null,
       },
     )
-    ..answer('expense.searchTransactions', (_) => [if (there) entry()])
+    ..answer(
+      'expense.searchTransactions',
+      (_) => {
+        'items': [if (there) entry()],
+      },
+    )
     ..answer('expense.getById', (_) => there ? entry() : null)
     ..answer('expense.delete', (_) {
       if (!there) throw const TrpcFailure('NOT_FOUND', 404, 'gone');

@@ -8,7 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { counterWalletSql, ledgerMovementSql } from "./services/ledger-semantics";
 import { financialMovement, movementOf } from "../contracts/ledger-movement";
 import { lockLedgerOwner } from "./services/ledger-writer";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { ledgerBundle, ledgerEntryWithPurpose, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { businessDateKey } from "./lib/app-time";
 import { getSystemSettings } from "./lib/settings-cache";
 import { walletBalancePolicies } from "./services/wallet-balance-policy";
@@ -175,10 +175,7 @@ export const walletRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const walletExpenses = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+      const walletExpenses = await selectLedgerBundles(db)
         .where(
           and(
             eq(expenses.userId, ctx.user.id as number),

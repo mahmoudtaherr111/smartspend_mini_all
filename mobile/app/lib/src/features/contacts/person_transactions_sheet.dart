@@ -116,7 +116,7 @@ class PersonTransactionsSheet extends ConsumerWidget {
             const SizedBox(height: SmartSpendSpacing.md),
           ],
           switch (entries) {
-            AsyncData(:final value) when value.isEmpty => Padding(
+            AsyncData(:final value) when value.entries.isEmpty => Padding(
               padding: const EdgeInsets.symmetric(
                 vertical: SmartSpendSpacing.lg,
               ),
@@ -128,7 +128,7 @@ class PersonTransactionsSheet extends ConsumerWidget {
               ),
             ),
             AsyncData(:final value) => LedgerDayList(
-              entries: value,
+              entries: value.entries,
               onEntryTap: (tapped, tag) {
                 Navigator.of(context).pop();
                 context.push(
@@ -144,6 +144,15 @@ class PersonTransactionsSheet extends ConsumerWidget {
             ),
             _ => const LedgerSkeleton(rows: 3),
           },
+          if (entries.value case final value? when value.hasMore)
+            OlderEntriesFooter(
+              searchedFrom: value.mentionsFrom,
+              busy: value.loadingMore,
+              error: value.moreFailed ? l10n.ledgerLoadFailed : null,
+              onPressed: () => ref
+                  .read(personTransactionsProvider(query).notifier)
+                  .loadMore(),
+            ),
         ],
       ),
     );

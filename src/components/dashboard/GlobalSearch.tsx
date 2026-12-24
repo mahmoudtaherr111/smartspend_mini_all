@@ -42,12 +42,12 @@ export function GlobalSearch() {
       {query.length >= 2 && results && (
         <Card className="absolute top-full mt-2 w-full max-w-md bg-white dark:bg-slate-900 shadow-xl z-50 max-h-[400px] overflow-auto">
           <CardContent className="p-2 space-y-1">
-            {results.length === 0 ? (
+            {results.items.length === 0 ? (
               <div className="p-4 text-center text-sm text-muted-foreground">
                 لا توجد نتائج مطابقة
               </div>
             ) : (
-              results.map((item) => (
+              results.items.map((item) => (
                 <div
                   key={item.id}
                   className="flex flex-col gap-1 p-2 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer border-b last:border-0 border-slate-100 dark:border-slate-800"

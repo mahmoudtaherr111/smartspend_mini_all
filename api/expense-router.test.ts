@@ -128,7 +128,18 @@ describe("Expense Router", () => {
       user: { id: 7, type: "local", email: "search@example.com", name: "Search" },
     });
 
-    await caller.searchTransactions({ query: "كارفور" });
+    // Nothing older than the window: the search ends there.
+    dbMock.select.mockImplementationOnce(() => {
+      const chain: QueryChain = {
+        from: vi.fn(() => chain),
+        leftJoin: vi.fn(() => chain),
+        where: vi.fn(() => chain),
+        orderBy: vi.fn(() => chain),
+        limit: vi.fn(() => Promise.resolve([])),
+      };
+      return chain;
+    });
+    expect(await caller.searchTransactions({ query: "كارفور" })).toMatchObject({ items: [], nextCursor: null });
 
     // and() does not parenthesize its arguments, so the alternatives need their own group:
     // `user = ? and a like ? or b like ?` matches every user's rows through b (api/AGENTS.md rule 3).

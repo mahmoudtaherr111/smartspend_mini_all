@@ -1,7 +1,7 @@
 /** User-visible progress without exposing raw signals, private token maps, or pretending unresolved money was saved. */
 import { and, desc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses } from "../../../db/schema";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, linkedLedgerFee } from "../../services/ledger-bundles";
+import { ledgerBundle, selectLedgerBundles } from "../../services/ledger-bundles";
 import { getDb } from "../../queries/connection";
 import type { CaptureOutcome } from "../../../contracts/capture-intake";
 import type { CaptureOwner } from "./devices";
@@ -91,7 +91,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       .limit(size),
   ]);
   const ids = events.filter((event) => event.status === "recorded" && event.expenseId !== null).map((event) => event.expenseId!);
-  const entries = ids.length ? await getDb().select(ledgerBundleColumns).from(expenses).leftJoin(linkedLedgerFee, ledgerBundleJoin)
+  const entries = ids.length ? await selectLedgerBundles(getDb())
     .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.id, ids))) : [];
   const current = new Map(entries.map(({ entry, fee }) => [entry.id, ledgerBundle(entry, fee)]));
   return [

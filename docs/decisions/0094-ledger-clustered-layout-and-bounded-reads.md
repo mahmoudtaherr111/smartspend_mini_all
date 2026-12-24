@@ -31,13 +31,16 @@ regardless of how many years of history a person has accumulated.
 3. **Store linked fees on a real column.** `expenses.parent_expense_id` links a captured bank fee row to its principal
    entry when written or adopted. Standalone filtering uses `COALESCE(parent_expense_id, 0) = 0` (so MySQL stays on
    the clustered primary key instead of picking the parent index and sorting), and fee bundling joins directly on
-   `(user_id, user_type, parent_expense_id)` with no correlated subquery or JSON extraction.
+   `(user_id, user_type, parent_expense_id)` with no correlated subquery or JSON extraction. The join names its index
+   (`selectLedgerBundles`): almost every entry has no fee, so by the table's statistics the link looks no more selective
+   than the owner, and MySQL would otherwise read the whole ledger once per listed entry.
 4. **Order and page lists by `(date DESC, id DESC)`.** `expense.list` returns and accepts a two-part cursor
    `"<iso>|<id>"` over the clustered primary key so backdated entries appear under their own day and every page reads
    only its slice without a per-page total count unless requested.
 5. **Bound search and navigate months directly.** `expense.searchTransactions` runs over the owner's clustered key
    within a bounded date window (180 days by default, capped at 366 days per request) with a per-user sliding-window
-   rate limit; the mobile app offers a button to step back to earlier 180-day windows and a three-tap year/month picker
+   rate limit, and its cursor goes on through full pages and over months without entries to the first one; the mobile app
+   adds older results under the ones shown and offers a three-tap year/month picker
    on Stats, Calendar, Transactions, and Search (bounded at `firstEntryMonth` returned by `expense.getMonthlyStats`).
 6. **Serve recording reads from compact counters.** `user_purpose_counts` (maintained by the ledger writer) replaces
    the 400-row `expenses` scan for familiar purposes; `recording_usage_monthly` (maintained under the owner lock in
@@ -45,10 +48,16 @@ regardless of how many years of history a person has accumulated.
    `cls_log_user_idx` with `cls_log_user_created_idx (user_id, user_type, created_at)` and `recording_requests` adds
    `recording_requests_owner_cls_log (user_id, user_type, classification_log_id)`.
 
+7. **Write a row by its whole primary key.** With the owner first in the key, a write by `id` and owner may walk the
+   owner's range, and in a small ledger lock the gap where the next account saves its first entry. The writer locks the
+   owner, reads the row, then changes it by `(user_id, user_type, date, id)` (`ledgerRowKey`); under that lock a lookup that
+   may find nothing (a fee, an idempotency key) is a plain read.
+
 ## Consequences
 
 - Migration `0070_ledger_layout_and_scale.sql` rewrites `expenses` once to apply the new primary key, `parent_expense_id`,
-  and index set, and creates and backfills `user_purpose_counts` and `recording_usage_monthly`. It is designed to run
+  and index set, and creates and backfills `user_purpose_counts` (by a row's current purpose ids, else by names that
+  stand for one purpose, as the writer counts them) and `recording_usage_monthly`. It is designed to run
   before public launch (and is a no-op on empty databases).
 - Deleting an account (`purgeUserData`) deletes rows from `user_purpose_counts` and `recording_usage_monthly`.
 - Both `user_purpose_counts` and `recording_usage_monthly` are storage class C (derived, rebuildable from `expenses` and

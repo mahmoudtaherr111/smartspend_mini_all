@@ -2,7 +2,7 @@ import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement"
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -678,6 +678,7 @@ function normalizeStatsCategory(value: unknown): string {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_DEFAULT_DAYS = 180;
 const SEARCH_MAX_SPAN_DAYS = 366;
+const SEARCH_PAGE = 20;
 
 /** Encodes a keyset cursor for `(date DESC, id DESC)` paging over the owner's clustered ledger. */
 export function encodeExpenseCursor(date: Date | string, id: number): string {
@@ -702,6 +703,14 @@ export function parseExpenseCursor(raw: string): { date: Date; id: number } {
     throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
   }
   return { date, id };
+}
+
+/** The entries after a cursor in `(date DESC, id DESC)` order. The first bound is the one the clustered key reads by. */
+function beforeCursor(cursor: { date: Date; id: number }) {
+  return and(
+    lte(expenses.date, cursor.date),
+    or(lt(expenses.date, cursor.date), lt(expenses.id, cursor.id)),
+  )!;
 }
 
 function assertValidSearchDate(raw: string, parsed: Date): Date {
@@ -1443,10 +1452,12 @@ export const expenseRouter = router({
       const { inserted, ids } = await db.transaction(async (tx) => {
         await lockLedgerOwner(tx, owner);
         const seen = new Map<string, number>();
+        // Nobody else writes this ledger while its owner is locked, so a plain read is enough. A locking one would hold
+        // the gap where a key is missing, and two new accounts saving at once would wait for each other.
         if (clientRequestIds.length) {
           const rows = await tx.select({ id: expenses.id, key: expenses.clientRequestId }).from(expenses)
             .where(and(eq(expenses.userId, userId), eq(expenses.userType, requestUserType),
-              inArray(expenses.clientRequestId, clientRequestIds))).for("update");
+              inArray(expenses.clientRequestId, clientRequestIds)));
           for (const row of rows) if (row.key) seen.set(row.key, row.id);
         }
         const pending = entries.flatMap((entry, index) => entry.clientRequestId && seen.has(entry.clientRequestId) ? [] : [index]);
@@ -1527,17 +1538,13 @@ export const expenseRouter = router({
         const pageConditions = parsedCursor
           ? [
               ...conditions,
-              lte(expenses.date, parsedCursor.date),
-              or(lt(expenses.date, parsedCursor.date), lt(expenses.id, parsedCursor.id))!,
+              beforeCursor(parsedCursor),
             ]
           : conditions;
 
         const limit = input?.limit || 50;
         // One entry more than the page tells whether another page follows.
-        const found = await db
-          .select(ledgerBundleColumns)
-          .from(expenses)
-          .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+        const found = await selectLedgerBundles(db)
           .where(and(...pageConditions))
           .orderBy(desc(expenses.date), desc(expenses.id))
           .limit(limit + 1)
@@ -1567,6 +1574,8 @@ export const expenseRouter = router({
         query: z.string().min(2).max(100),
         startDate: z.string().optional(),
         endDate: z.string().optional(),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().min(3).max(64).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -1582,10 +1591,17 @@ export const expenseRouter = router({
         });
       }
 
-      const { start, endExclusive } = resolveSearchDateWindow(input.startDate, input.endDate);
+      // Without a start date the window ends where the page before stopped, so every request reads a bounded slice
+      // and the pages together reach the first entry.
+      const cursor = input.cursor ? parseExpenseCursor(input.cursor) : null;
+      const window = resolveSearchDateWindow(input.startDate, input.endDate);
+      const start = cursor && !input.startDate ? resolveSearchDateWindow(undefined, undefined, cursor.date).start : window.start;
+      const { endExclusive } = window;
+      const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql);
 
       // Search across category, subCategory, description, and rawText within a bounded date window
-      // over the owner's clustered (user_id, user_type, date, id) primary key.
+      // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
+      // find the entry it belongs to.
       //
       // The text matches go through or(), which parenthesizes them. and() does not wrap a
       // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
@@ -1593,31 +1609,50 @@ export const expenseRouter = router({
       const variants = expandArabicSearchVariants(input.query);
       const textConditions = variants.flatMap((v) => {
         const q = `%${v}%`;
-        return [
-          like(expenses.category, q),
-          like(expenses.subCategory, q),
-          like(expenses.description, q),
-          like(expenses.rawText, q),
-        ];
+        return [expenses, linkedLedgerFee].flatMap((row) => [
+          like(row.category, q),
+          like(row.subCategory, q),
+          like(row.description, q),
+          like(row.rawText, q),
+        ]);
       });
-      const conditions = and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        gte(expenses.date, start),
-        ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
-        standaloneLedgerRowSql,
-        or(...textConditions),
-      );
-
-      const items = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
-        .where(conditions)
+      const found = await selectLedgerBundles(db)
+        .where(and(
+          mine,
+          gte(expenses.date, start),
+          ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
+          ...(cursor ? [beforeCursor(cursor)] : []),
+          or(...textConditions),
+        ))
         .orderBy(desc(expenses.date), desc(expenses.id))
-        .limit(20);
+        .limit(SEARCH_PAGE + 1);
+      const page = found.slice(0, SEARCH_PAGE);
 
-      return items.map(({ entry, fee }) => ledgerBundle(entry, fee));
+      // The window is finished: the search goes on from the person's newest entry before it, over any months without
+      // entries, and ends at their first one.
+      let nextCursor: string | null = null;
+      let searchedFrom = start;
+      if (found.length > SEARCH_PAGE) {
+        const last = page[page.length - 1].entry;
+        nextCursor = encodeExpenseCursor(last.date, last.id);
+        searchedFrom = last.date;
+      } else if (!input.startDate) {
+        const [older] = await db
+          .select({ id: expenses.id, date: expenses.date })
+          .from(expenses)
+          .where(and(mine, lt(expenses.date, start)))
+          .orderBy(desc(expenses.date), desc(expenses.id))
+          .limit(1);
+        if (older) nextCursor = encodeExpenseCursor(older.date, older.id + 1);
+      }
+
+      return {
+        items: page.map(({ entry, fee }) => ledgerBundle(entry, fee)),
+        /** Where the search goes on, or null when nothing older is left in the ledger or the asked dates. */
+        nextCursor,
+        /** The oldest moment this page looked at. */
+        searchedFrom: searchedFrom.toISOString(),
+      };
     }),
 
   getById: authedProcedure
@@ -1626,10 +1661,7 @@ export const expenseRouter = router({
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
-      const result = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+      const result = await selectLedgerBundles(db)
         .where(
           and(
             eq(expenses.id, input.id),

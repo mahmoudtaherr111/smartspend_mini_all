@@ -4,16 +4,40 @@ import { alias } from "drizzle-orm/mysql-core";
 import Decimal from "decimal.js";
 import { expenses } from "../../db/schema";
 import { movementOf } from "../../contracts/ledger-movement";
+import type { db } from "../queries/connection";
 import type { LedgerRow } from "./ledger-writer";
 import { labelsFromColumns, savedPurposeLabels, type PurposeColumns } from "./recording/saved-reading";
 
 export const linkedLedgerFee = alias(expenses, "linked_ledger_fee");
-export const ledgerBundleColumns = { entry: expenses, fee: { id: linkedLedgerFee.id, amount: linkedLedgerFee.amount, walletId: linkedLedgerFee.walletId } };
-export const ledgerBundleJoin = and(
+/** What a bundle takes from its fee row; every field is null for an entry without one. */
+type LinkedFee = { id: number | null; amount: string | null; walletId: number | null };
+const ledgerBundleColumns = {
+  entry: expenses,
+  fee: {
+    id: sql<number | null>`${linkedLedgerFee.id}`,
+    amount: sql<string | null>`${linkedLedgerFee.amount}`,
+    walletId: sql<number | null>`${linkedLedgerFee.walletId}`,
+  },
+};
+const ledgerBundleJoin = and(
   eq(linkedLedgerFee.userId, expenses.userId),
   eq(linkedLedgerFee.userType, expenses.userType),
   eq(linkedLedgerFee.parentExpenseId, expenses.id),
 );
+
+/**
+ * Entries, each with its linked fee: the one way to read a bundle. The index is named because few entries have a fee,
+ * so the table's statistics call `parent_expense_id` no more selective than the owner alone, and MySQL would read the
+ * person's whole ledger once for every entry of the page.
+ */
+export function selectLedgerBundles(database: Pick<typeof db, "select">) {
+  return database
+    .select(ledgerBundleColumns)
+    .from(expenses)
+    // Written out: Drizzle's own `forceIndex` puts the hint before the alias, which MySQL refuses. The fee's columns are
+    // written out above for the same reason, since Drizzle selects a column only from a table it joined itself.
+    .leftJoin(sql`${expenses} ${sql.identifier("linked_ledger_fee")} FORCE INDEX (expenses_owner_parent_idx)`, ledgerBundleJoin);
+}
 
 /**
  * Linked fee rows carry `parent_expense_id` pointing to their principal entry; standalone rows leave it null.
@@ -45,10 +69,10 @@ export function ledgerEntryWithPurpose<T extends Pick<LedgerRow, "type" | "categ
   return { ...row, reportPurposeCategoryId, reportPurposeSubId, needsPurpose, needsWallet, needsOwnPair, needsSameCheck, needsAtmChoice, ...(purposeLabels ? { purposeLabels } : {}) };
 }
 
-export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: { id: number; amount: string; walletId: number | null } | null, contextWalletId?: number) {
+export function ledgerBundle<T extends Pick<LedgerRow, "id" | "type" | "amount" | "walletId" | "parsedMetadata" | "category" | "subCategory"> & PurposeColumns>(row: T, child: LinkedFee, contextWalletId?: number) {
   const event = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
   const eligible = typeof event === "number" && Number.isSafeInteger(event) && event > 0;
-  const feeRow = child && (contextWalletId === undefined || child.walletId === contextWalletId) ? child : null;
+  const feeRow = child.id !== null && child.amount !== null && (contextWalletId === undefined || child.walletId === contextWalletId) ? { id: child.id, amount: child.amount } : null;
   const principal = new Decimal(row.amount).abs();
   const fee = feeRow ? new Decimal(feeRow.amount).abs() : new Decimal(0);
   return { ...ledgerEntryWithPurpose(row), bundle: eligible ? { principalAmount: principal.toFixed(2), feeId: feeRow?.id ?? null, feeAmount: fee.toFixed(2),

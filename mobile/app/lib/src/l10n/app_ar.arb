@@ -3979,5 +3979,11 @@
   "monthPickerTitle": "اختار الشهر",
   "monthPickerAllMonths": "كل الشهور",
   "monthFilterTooltip": "صفّي بالشهر",
-  "searchOlderAction": "ابحث في 6 شهور أقدم"
+  "searchOlderAction": "دوّر في العمليات الأقدم",
+  "searchedBackTo": "دوّرنا لحد {date}.",
+  "@searchedBackTo": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  }
 }

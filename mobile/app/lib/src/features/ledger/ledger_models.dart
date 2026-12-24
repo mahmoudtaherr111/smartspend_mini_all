@@ -718,6 +718,31 @@ final class LedgerPage {
   };
 }
 
+/// One page of `expense.searchTransactions`.
+final class SearchPage {
+  const SearchPage({required this.entries, this.nextCursor, this.searchedFrom});
+
+  factory SearchPage.fromJson(Map<String, Object?> json) {
+    final page = LedgerPage.fromJson(json);
+    return SearchPage(
+      entries: page.entries,
+      nextCursor: page.nextCursor,
+      searchedFrom: switch (json['searchedFrom']) {
+        final String value => DateTime.tryParse(value),
+        _ => null,
+      },
+    );
+  }
+
+  final List<LedgerEntry> entries;
+
+  /// Where the search goes on; null when nothing older is left to look at.
+  final String? nextCursor;
+
+  /// The oldest moment this page looked at.
+  final DateTime? searchedFrom;
+}
+
 /// `expense.getMonthSummary`: the month's totals from the daily rollups.
 final class MonthSummary {
   const MonthSummary({

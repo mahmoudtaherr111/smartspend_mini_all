@@ -19,7 +19,7 @@ import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
 import { financialMovement } from "../../../contracts/ledger-movement";
-import { applyPurposeCountDeltasInTx, createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId } from "../ledger-writer";
+import { applyPurposeCountDeltasInTx, createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId, ledgerRowKey } from "../ledger-writer";
 
 type Caller = ReturnType<AppRouter["createCaller"]>;
 
@@ -236,7 +236,7 @@ export function createVoiceAppCalls(router: {
           await tx
             .update(expenses)
             .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
-            .where(own);
+            .where(ledgerRowKey(inserted));
           await applyPurposeCountDeltasInTx(tx, owner, [
             { row: inserted, delta: -1 },
             {

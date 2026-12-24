@@ -1356,7 +1356,6 @@ model {
   smartspend.api.trpc.expense.delete -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.deleteInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.trpc.expense.dismissClarification -[writes]-> smartspend.mysql.pending_clarifications
-  smartspend.api.trpc.expense.getById -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.getById -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getCategoryList -[reads]-> smartspend.mysql.expense_categories
   smartspend.api.trpc.expense.getDebtBalances -[uses]-> smartspend.api.modules.ledger
@@ -1649,7 +1648,6 @@ model {
   smartspend.api.trpc.wallet.getWalletMonth -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.wallet.getWalletTransactions -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.wallet.getWalletTransactions -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWalletTransactions -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.wallet.getWallets -[reads]-> smartspend.mysql.user_wallets

@@ -14,7 +14,7 @@
 import { kindForPurpose, TAXONOMY_VERSION } from "../../contracts/taxonomy";
 import { purposeColumnsFor, selectPurpose, type SelectedPurpose } from "./recording/saved-reading";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { captureAiJobs, captureEvents, expenses, ledgerCommitmentJobs, localUsers, userContacts, userPurposeCounts, users, userWallets } from "../../db/schema";
 import { resolveStoredPurposePair } from "../lib/understanding/reading-context";
 import { idsOfNames, rememberFiling } from "../lib/capture/memory";
@@ -120,6 +120,15 @@ export function isDuplicateEntryError(err: unknown): boolean {
     message.includes("Duplicate entry") ||
     message.includes("expenses_user_client_request_unique")
   );
+}
+
+/**
+ * One stored row by its whole primary key, for writing a row already read in the transaction. By `id` and owner alone
+ * MySQL may walk the owner's range instead, which in a small ledger locks the gap after the owner's last row, and with
+ * it the next account's saves.
+ */
+export function ledgerRowKey(row: Pick<LedgerRow, "id" | "userId" | "userType" | "date">) {
+  return and(eq(expenses.userId, row.userId), eq(expenses.userType, row.userType), eq(expenses.date, row.date), eq(expenses.id, row.id));
 }
 
 /** Common parent lock for money and referenced-wallet lifecycle mutations. */
@@ -551,7 +560,7 @@ export async function updateLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
     }
     if (!change.purpose) Object.assign(set, purposeColumnsFor({ ...row, ...set }));
   }
-  await tx.update(expenses).set(set).where(own);
+  await tx.update(expenses).set(set).where(ledgerRowKey(row));
   if (change.contactId !== undefined && change.contactId !== row.contactId) {
     if (row.contactId) await tx.update(userContacts).set({ transactionCount: sql`GREATEST(COALESCE(${userContacts.transactionCount}, 1) - 1, 0)` }).where(and(eq(userContacts.id, row.contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
     if (change.contactId) await tx.update(userContacts).set({ transactionCount: sql`COALESCE(${userContacts.transactionCount}, 0) + 1` }).where(and(eq(userContacts.id, change.contactId), eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType)));
@@ -642,7 +651,7 @@ async function updateLinkedFeeInTx(tx: LedgerTx, owner: LedgerOwner, row: Ledger
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(child, -1));
       const after = { ...child, amount: change.linkedFeeAmount === undefined ? child.amount : String(change.linkedFeeAmount),
         date: change.date ?? child.date, walletId: change.walletId === undefined ? child.walletId : change.walletId };
-      await tx.update(expenses).set({ amount: after.amount, date: after.date, walletId: after.walletId }).where(scope);
+      await tx.update(expenses).set({ amount: after.amount, date: after.date, walletId: after.walletId }).where(ledgerRowKey(child));
       await reconcileSettlementsOf(tx, owner, child.id);
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
     }
@@ -672,6 +681,19 @@ export async function deleteLedgerEntry(
   return removed;
 }
 
+/**
+ * The fee rows of an entry: by the stored link, and by the key of its bank message. One lookup per index, since an OR of
+ * the two reads the person's whole ledger. Plain reads: the owner is locked, so nobody else writes this ledger, and a
+ * locking read that finds nothing would hold the gap the next account saves into.
+ */
+async function linkedFeeIdsInTx(tx: LedgerTx, owner: LedgerOwner, id: number, captureEventId: number | null): Promise<Set<number>> {
+  const mine = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
+  const linked = await tx.select({ id: expenses.id }).from(expenses, { forceIndex: "expenses_owner_parent_idx" }).where(and(mine, eq(expenses.parentExpenseId, id)));
+  const keyed = captureEventId === null ? [] : await tx.select({ id: expenses.id }).from(expenses, { forceIndex: "expenses_user_client_request_unique" })
+    .where(and(mine, eq(expenses.clientRequestId, `cap:e${captureEventId}:fee`)));
+  return new Set([...linked, ...keyed].map((fee) => fee.id));
+}
+
 /** Deletes with rollup/fee/tombstone effects inside the caller's transaction; invalidate caches after commit. */
 export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id: number): Promise<LedgerRow> {
   const own = and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
@@ -679,16 +701,12 @@ export async function deleteLedgerEntryInTx(tx: LedgerTx, owner: LedgerOwner, id
   const [row] = await tx.select().from(expenses).where(own).limit(1).for("update");
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "المصروف غير موجود" });
 
-  await tx.delete(expenses).where(own);
+  await tx.delete(expenses).where(ledgerRowKey(row));
   // A row recorded from a bank message leaves its event as a tombstone, so a late signal of the same payment does
   // not bring it back (decision 0029).
   const captured = (row.parsedMetadata as { capture?: { eventId?: unknown } } | null)?.capture?.eventId;
-  const childFilter = typeof captured === "number"
-    ? or(eq(expenses.parentExpenseId, row.id), eq(expenses.clientRequestId, `cap:e${captured}:fee`))
-    : eq(expenses.parentExpenseId, row.id);
-  const children = await tx.select().from(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), childFilter)).for("update");
-  for (const child of children) {
-    await deleteLedgerEntryInTx(tx, owner, child.id);
+  for (const childId of await linkedFeeIdsInTx(tx, owner, row.id, typeof captured === "number" ? captured : null)) {
+    await deleteLedgerEntryInTx(tx, owner, childId);
   }
   if (typeof captured === "number") {
     await tx.update(captureAiJobs).set({ notice: null }).where(and(eq(captureAiJobs.userId, owner.userId), eq(captureAiJobs.userType, owner.userType), eq(captureAiJobs.eventId, captured), isNull(captureAiJobs.noticeDeliveredAt)));

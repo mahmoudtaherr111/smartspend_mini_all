@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import 'category_names.dart';
 import 'category_style.dart';
@@ -232,6 +233,55 @@ class _EntryRow extends StatelessWidget {
           child: Icon(Icons.delete_outline_rounded, color: colors.danger),
         ),
         child: row,
+      ),
+    );
+  }
+}
+
+/// Under a search that may go further back: how far it looked, and the button that goes on.
+class OlderEntriesFooter extends StatelessWidget {
+  const OlderEntriesFooter({
+    required this.onPressed,
+    this.searchedFrom,
+    this.busy = false,
+    this.error,
+    super.key,
+  });
+
+  final VoidCallback onPressed;
+
+  /// The oldest moment looked at so far.
+  final DateTime? searchedFrom;
+  final bool busy;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: SmartSpendSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error case final String message) ...[
+            InlineMessage(message),
+            const SizedBox(height: SmartSpendSpacing.sm),
+          ] else if (searchedFrom case final DateTime from) ...[
+            Text(
+              l10n.searchedBackTo(DateWords.of(context).date(cairoNow(from))),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.smartSpendColors.mutedForeground),
+            ),
+            const SizedBox(height: SmartSpendSpacing.sm),
+          ],
+          SmartSpendButton(
+            label: l10n.searchOlderAction,
+            variant: ButtonVariant.secondary,
+            busy: busy,
+            onPressed: onPressed,
+          ),
+        ],
       ),
     );
   }
