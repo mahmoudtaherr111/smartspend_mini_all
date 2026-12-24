@@ -4,7 +4,8 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 
-import '../infrastructure/remote_config.dart';
+import '../ledger/ledger_api.dart';
+import '../ledger/ledger_providers.dart';
 import '../stats/stats_providers.dart';
 import 'ai_chat_view.dart';
 import 'ai_models.dart';
@@ -27,8 +28,9 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final salaryDay = ref.watch(salaryDayProvider).value;
     return ref
-        .watch(serverMonthProvider)
+        .watch(currentMonthProvider)
         .when(
           loading: () => const Padding(
             padding: EdgeInsets.all(SmartSpendSpacing.screen),
@@ -38,7 +40,7 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
             child: ErrorState(
               message: l10n.aiWeCouldnTCompareThem,
               retryLabel: l10n.retry,
-              onRetry: () => ref.invalidate(serverMonthProvider),
+              onRetry: () => ref.invalidate(currentMonthProvider),
             ),
           ),
           data: (current) {
@@ -67,6 +69,7 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
                   label: l10n.aiFirstMonth,
                   value: first,
                   months: months,
+                  salaryDay: salaryDay,
                   onChanged: (month) => setState(() => _firstMonth = month),
                 ),
                 const SizedBox(height: SmartSpendSpacing.md),
@@ -74,6 +77,7 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
                   label: l10n.aiSecondMonth,
                   value: second,
                   months: months,
+                  salaryDay: salaryDay,
                   onChanged: (month) => setState(() => _secondMonth = month),
                 ),
                 const SizedBox(height: SmartSpendSpacing.lg),
@@ -105,16 +109,23 @@ class _AiCompareViewState extends ConsumerState<AiCompareView> {
     required String label,
     required String value,
     required List<String> months,
+    required int? salaryDay,
     required ValueChanged<String> onChanged,
   }) {
     final words = DateWords.of(context);
+    String monthLabel(String month) {
+      if (salaryDay == null || salaryDay <= 1) return words.month(month);
+      final range = financialMonthDayRange(month, salaryDay: salaryDay);
+      return '${words.month(month)} (${words.cycleRange(range.startDay, range.endDay)})';
+    }
+
     return DropdownButtonFormField<String>(
       initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(labelText: label),
       items: [
         for (final month in months)
-          DropdownMenuItem(value: month, child: Text(words.month(month))),
+          DropdownMenuItem(value: month, child: Text(monthLabel(month))),
       ],
       onChanged: (month) {
         if (month != null) onChanged(month);

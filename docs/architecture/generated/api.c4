@@ -764,7 +764,7 @@ model {
       }
     }
     ai = router 'ai' {
-      description 'api/ai-router.ts — 9 procedures.'
+      description 'api/ai-router.ts — 10 procedures.'
       metadata {
         file 'api/ai-router.ts'
       }
@@ -796,6 +796,16 @@ model {
           file 'api/ai-router.ts'
           builder 'aiProcedure'
           procedureKind 'mutation'
+        }
+      }
+      getAllowances = procedure 'ai.getAllowances' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/ai-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       getCachedMonthlyInsights = procedure 'ai.getCachedMonthlyInsights' {
@@ -2472,9 +2482,29 @@ model {
       }
     }
     localAuth = router 'localAuth' {
-      description 'api/local-auth-router.ts — 13 procedures.'
+      description 'api/local-auth-router.ts — 16 procedures.'
       metadata {
         file 'api/local-auth-router.ts'
+      }
+      answerPasswordReset = procedure 'localAuth.answerPasswordReset' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      changePassword = procedure 'localAuth.changePassword' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
       }
       confirmVerificationCode = procedure 'localAuth.confirmVerificationCode' {
         #mutation #strictPublic
@@ -2606,6 +2636,16 @@ model {
           procedureKind 'mutation'
         }
       }
+      waitingPasswordReset = procedure 'localAuth.waitingPasswordReset' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/local-auth-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
     }
     privacy = router 'privacy' {
       description 'api/privacy-router.ts — 2 procedures.'
@@ -2634,7 +2674,7 @@ model {
       }
     }
     pro = router 'pro' {
-      description 'api/pro-router.ts — 9 procedures.'
+      description 'api/pro-router.ts — 8 procedures.'
       metadata {
         file 'api/pro-router.ts'
       }
@@ -2686,16 +2726,6 @@ model {
           file 'api/pro-router.ts'
           builder 'authedProcedure'
           procedureKind 'query'
-        }
-      }
-      restorePurchases = procedure 'pro.restorePurchases' {
-        #mutation #authed #uncalled
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure · no caller in src/'
-        metadata {
-          file 'api/pro-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'mutation'
         }
       }
       storeBilling = procedure 'pro.storeBilling' {
@@ -3783,14 +3813,6 @@ model {
         file 'api/boot.ts'
       }
     }
-    daily-subscription-expiry = job 'daily-subscription-expiry' {
-      technology 'cron 0 6 * * *'
-      description 'Scheduled in api/boot.ts.'
-      metadata {
-        schedule '0 6 * * *'
-        file 'api/boot.ts'
-      }
-    }
     data-retention-lifecycle = job 'data-retention-lifecycle' {
       technology 'cron 0 5 * * *'
       description 'Scheduled in api/boot.ts.'
@@ -3847,6 +3869,14 @@ model {
         file 'api/boot.ts'
       }
     }
+    renewal-reminders = job 'renewal-reminders' {
+      technology 'cron 0 6 * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '0 6 * * *'
+        file 'api/boot.ts'
+      }
+    }
     scheduled-notifications = job 'scheduled-notifications' {
       technology 'cron * * * * *'
       description 'Scheduled in api/boot.ts.'
@@ -3876,6 +3906,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '0 20 * * *'
+        file 'api/boot.ts'
+      }
+    }
+    subscription-expiry = job 'subscription-expiry' {
+      technology 'cron 20 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '20 * * * *'
         file 'api/boot.ts'
       }
     }

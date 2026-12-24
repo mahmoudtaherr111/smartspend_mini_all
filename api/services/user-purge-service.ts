@@ -20,10 +20,13 @@ import {
   chatMessages,
   classificationLogs,
   recordingRequests,
+  recordingUsageMonthly,
   ledgerCommitmentJobs,
   expenseCategories,
   expenseDailyRollups,
   expenses,
+  userPurposeCounts,
+  ledgerDayChecks,
   financialGoals,
   inAppNotifications,
   localUsers,
@@ -33,6 +36,7 @@ import {
   pendingClarifications,
   profileLearningEvents,
   proSubscriptions,
+  storeAccounts,
   storePurchases,
   pushSubscriptions,
   referrals,
@@ -152,6 +156,8 @@ export async function purgeUserData(
   await tx.delete(captureDevices).where(userScope(captureDevices, userId, userType));
 
   await tx.delete(ledgerCommitmentJobs).where(userScope(ledgerCommitmentJobs, userId, userType));
+  await tx.delete(userPurposeCounts).where(userScope(userPurposeCounts, userId, userType));
+  await tx.delete(ledgerDayChecks).where(userScope(ledgerDayChecks, userId, userType));
   await tx.delete(expenses).where(userScope(expenses, userId, userType));
   await tx.delete(expenseDailyRollups).where(userScope(expenseDailyRollups, userId, userType));
   await tx.delete(aiCostMonthly).where(userScope(aiCostMonthly, userId, userType));
@@ -205,11 +211,13 @@ export async function purgeUserData(
   await tx.delete(supportTickets).where(userScope(supportTickets, userId, userType));
   await tx.delete(proSubscriptions).where(userScope(proSubscriptions, userId, userType));
   await tx.delete(storePurchases).where(userScope(storePurchases, userId, userType));
+  await tx.delete(storeAccounts).where(userScope(storeAccounts, userId, userType));
   await tx.delete(aiSummaries).where(userScope(aiSummaries, userId, userType));
   await tx.delete(profileLearningEvents).where(userScope(profileLearningEvents, userId, userType));
   await tx.delete(monthlyBehaviorSnapshots).where(userScope(monthlyBehaviorSnapshots, userId, userType));
   await tx.delete(userDictionaries).where(userScope(userDictionaries, userId, userType));
   await tx.delete(classificationLogs).where(userScope(classificationLogs, userId, userType));
+  await tx.delete(recordingUsageMonthly).where(userScope(recordingUsageMonthly, userId, userType));
   await tx.delete(recordingRequests).where(userScope(recordingRequests, userId, userType));
   await tx.delete(voiceUsage).where(userScope(voiceUsage, userId, userType));
   await tx.delete(voiceCallIncidents).where(userScope(voiceCallIncidents, userId, userType));

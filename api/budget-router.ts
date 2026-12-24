@@ -6,6 +6,7 @@ import { userBudgets } from "../db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { invalidateFinanceUserCache } from "./services/finance-semantic-layer";
 import { listBudgetStatuses } from "./services/budget-status";
+import { getSmartProfile } from "./services/user-profile-service";
 import { storageCategoryName } from "./lib/category-registry";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { assertEntityOwnership } from "./lib/ownership-guard";
@@ -33,7 +34,7 @@ export const budgetRouter = router({
         category: z.string().max(100).optional(),
         purposeCategoryId: spendingPurposeId.optional(),
         monthlyLimit: z.number().positive().max(ExpenseInputLimits.amountMax),
-        periodStartDay: z.number().int().min(1).max(31).default(1),
+        periodStartDay: z.number().int().min(1).max(31).optional(),
         linkedGoalId: z.number().int().positive().optional(),
         alertThresholdPercent: z.number().int().min(1).max(100).default(80),
       }),
@@ -47,6 +48,13 @@ export const budgetRouter = router({
         });
       }
 
+      let startDay = input.periodStartDay;
+      if (startDay === undefined) {
+        const profile = await getSmartProfile(ctx.user.id, ctx.user.type).catch(() => null);
+        const salaryDay = Number(profile?.financialInfo?.salaryDay);
+        startDay = Number.isInteger(salaryDay) && salaryDay >= 1 && salaryDay <= 31 ? salaryDay : 1;
+      }
+
       const [result] = await db.insert(userBudgets).values({
         userId: ctx.user.id,
         userType: ctx.user.type,
@@ -54,7 +62,7 @@ export const budgetRouter = router({
         category: budgetCategory(input),
         ...(input.purposeCategoryId ? { metadata: { purposeCategoryId: input.purposeCategoryId } } : {}),
         monthlyLimit: String(input.monthlyLimit),
-        periodStartDay: input.periodStartDay,
+        periodStartDay: startDay,
         linkedGoalId: input.linkedGoalId || null,
         alertThresholdPercent: input.alertThresholdPercent,
         status: "active",

@@ -1,4 +1,4 @@
-/** The person's own say over the AI companies that read what they send (docs/decisions/0094-ai-reads-only-after-a-yes.md). */
+/** The person's own say over the AI companies that read what they send (docs/decisions/0096-ai-reads-only-after-a-yes.md). */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { AI_CONSENT_TEXT_VERSION } from "../contracts/ai-consent";

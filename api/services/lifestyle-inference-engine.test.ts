@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildBehaviorSnapshot } from "./lifestyle-inference-engine";
-import { buildDefaultSmartProfile } from "./user-profile-service";
+import { buildBehaviorSnapshot as build, type BehaviorSnapshotOptions, type TransactionLike } from "./lifestyle-inference-engine";
+import { buildDefaultSmartProfile, type SmartUserProfile } from "./user-profile-service";
+
+/** Rows without a kind are ones saved before kinds were kept. */
+type Item = Omit<TransactionLike, "movementKind" | "movement"> & Partial<TransactionLike>;
+const rows = (items: Item[]): TransactionLike[] => items.map((item) => ({ movementKind: null, movement: null, ...item }));
+const buildBehaviorSnapshot = (items: Item[], previous: Item[] = [], profile?: SmartUserProfile, options?: BehaviorSnapshotOptions) =>
+  build(rows(items), rows(previous), profile, options);
 
 describe("lifestyle inference engine", () => {
   it("builds monthly behavior snapshot and detects spikes", () => {
@@ -70,5 +76,65 @@ describe("the days of a behaviour snapshot", () => {
         expect.objectContaining({ weekday: "6", amount: 100 }),
       ]),
     );
+  });
+
+  it("excludes non-spending movements, business rows, and unconfirmed rows from totals", () => {
+    const snapshot = buildBehaviorSnapshot(
+      [
+        { amount: 15000, type: "income", category: "مرتب", date: "2026-11-01" },
+        { amount: 3000, type: "expense", category: "أكل وشرب", date: "2026-11-02" },
+        // Excluded cashflow-v1 movements stored as type "expense"
+        {
+          amount: 11000,
+          type: "expense",
+          category: "تحويل",
+          date: "2026-11-03",
+          movementKind: "own_transfer", movement: "out",
+        },
+        {
+          amount: 2000,
+          type: "expense",
+          category: "تحويل",
+          date: "2026-11-04",
+          movementKind: "cash_transfer", movement: "out",
+        },
+        {
+          amount: 5000,
+          type: "expense",
+          category: "فواتير",
+          date: "2026-11-05",
+          movementKind: "card_payment", movement: "out",
+        },
+        {
+          amount: 10000,
+          type: "expense",
+          category: "استثمار",
+          date: "2026-11-06",
+          movementKind: "investment", movement: "out",
+        },
+        // Business and pending rows
+        { amount: 4000, type: "expense", category: "تسوق", date: "2026-11-07", businessId: 42 },
+        { amount: 1000, type: "income", category: "مبيعات", date: "2026-11-07", businessId: 42 },
+        { amount: 500, type: "expense", category: "أكل وشرب", date: "2026-11-08", status: "pending" },
+      ],
+      [],
+    );
+
+    expect(snapshot.totalExpense).toBe(3000);
+    expect(snapshot.totalIncome).toBe(15000);
+    expect(snapshot.netFlow).toBe(12000);
+    expect(snapshot.topCategories.map((c) => c.name)).toEqual(["أكل وشرب"]);
+  });
+
+  it("omits month-over-month change when the previous period is partial", () => {
+    const snapshot = buildBehaviorSnapshot(
+      [{ amount: 3000, type: "expense", category: "أكل وشرب", date: "2026-11-10" }],
+      [{ amount: 600, type: "expense", category: "أكل وشرب", date: "2026-10-28" }],
+      undefined,
+      { comparePrevious: false },
+    );
+
+    expect(snapshot.inferredAttributes.monthOverMonthChange).toBeNull();
+    expect(snapshot.behaviorFlags.monthOverMonthChange).toBeNull();
   });
 });

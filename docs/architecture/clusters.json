@@ -35,6 +35,9 @@
         "api/lib/access-control.ts",
         "api/lib/google-id-token.ts",
         "api/services/phone-challenge.ts",
+        "api/services/account-security.ts",
+        "api/lib/current-session.ts",
+        "api/lib/password-guesses.ts",
         "api/local-auth-utils.ts",
         "api/lib/session-validation.ts",
         "api/lib/login-protection.ts"
@@ -106,20 +109,22 @@
     {
       "id": "billing",
       "title": "Billing",
-      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen.",
+      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.",
       "paths": [
         "api/lib/paymob.ts",
         "api/lib/subscription-service.ts",
         "api/lib/plan-catalog.ts",
-        "api/lib/store-billing/**"
+        "api/lib/store-billing/**",
+        "api/services/plan-allowances.ts"
       ]
     },
     {
       "id": "ledger",
       "title": "Ledger writer and aggregates",
-      "description": "The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and reconciliation against the ledger), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.",
+      "description": "The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner's lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.",
       "paths": [
         "api/services/ledger-writer.ts",
+        "api/services/payment-evidence.ts",
         "api/services/ledger-bundles.ts",
         "api/services/wallet-balance-policy.ts",
         "api/services/wallet-balance-now.ts",
@@ -127,6 +132,7 @@
         "api/lib/xlsx-writer.ts",
         "api/services/financial-migration.ts",
         "api/services/expense-rollups.ts",
+        "api/services/rollup-reconciliation.ts",
         "api/services/financial-month.ts",
         "api/services/budget-status.ts",
         "api/services/debt-ledger.ts",

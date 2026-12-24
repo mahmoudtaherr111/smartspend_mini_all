@@ -9,18 +9,19 @@ import { spendingRowSql } from "./ledger-semantics";
  */
 import { and, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../queries/connection";
-import { expenses, userBudgets } from "../../db/schema";
+import { expenses, userBudgets, userProfiles } from "../../db/schema";
 import { businessDateKey, startOfBusinessDay } from "../lib/app-time";
 import { taxonomyCategory } from "../../contracts/taxonomy";
 import { labelsFromColumns, type PurposeColumns } from "./recording/saved-reading";
 
 /** The cycle of a budget that contains `reference`, in Cairo business days. */
 export function budgetCycle(reference: Date, periodStartDay: number): { startDate: Date; endDate: Date } {
-  const [year, month] = businessDateKey(reference).split("-").map(Number);
-  const currentDay = Number(businessDateKey(reference).slice(-2));
+  const [year, month, currentDay] = businessDateKey(reference).split("-").map(Number);
+  const daysInCurrentMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const effectiveStart = Math.min(Math.max(1, periodStartDay), daysInCurrentMonth);
   let startYear = year;
   let startMonthIndex = month - 1;
-  if (currentDay < periodStartDay) {
+  if (currentDay < effectiveStart) {
     startMonthIndex -= 1;
     if (startMonthIndex < 0) {
       startMonthIndex = 11;
@@ -85,13 +86,42 @@ export function budgetStanding(
 
 /** Every budget of the user with what was spent in its current cycle. */
 export async function listBudgetStatuses(userId: number, userType: string, now = new Date()): Promise<BudgetStatus[]> {
-  const budgets = await db
-    .select()
-    .from(userBudgets)
-    .where(and(eq(userBudgets.userId, userId), eq(userBudgets.userType, userType)));
+  const [budgets, profileRows] = await Promise.all([
+    db
+      .select()
+      .from(userBudgets)
+      .where(and(eq(userBudgets.userId, userId), eq(userBudgets.userType, userType))),
+    db
+      .select({ financialInfo: userProfiles.financialInfo, preferences: userProfiles.preferences })
+      .from(userProfiles)
+      .where(and(eq(userProfiles.userId, userId), eq(userProfiles.userType, userType)))
+      .limit(1),
+  ]);
   if (budgets.length === 0) return [];
 
-  const cycles = new Map(budgets.map((budget) => [budget.id, budgetCycle(now, budget.periodStartDay || 1)]));
+  const profileSalaryDay = (() => {
+    const raw = profileRows[0];
+    if (!raw) return null;
+    const parseJson = (val: unknown): Record<string, unknown> => {
+      if (!val) return {};
+      if (typeof val === "string") {
+        try { return JSON.parse(val) as Record<string, unknown>; } catch { return {}; }
+      }
+      return typeof val === "object" ? (val as Record<string, unknown>) : {};
+    };
+    const fi = parseJson(raw.financialInfo);
+    const prefs = parseJson(raw.preferences);
+    if (fi.hasFixedSalary === false) return null;
+    const day = Number(fi.salaryDay ?? prefs.salaryDay);
+    return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+  })();
+
+  const alignedBudgets = budgets.map((budget) => {
+    const startDay = profileSalaryDay ?? (budget.periodStartDay || 1);
+    return startDay === budget.periodStartDay ? budget : { ...budget, periodStartDay: startDay };
+  });
+
+  const cycles = new Map(alignedBudgets.map((budget) => [budget.id, budgetCycle(now, budget.periodStartDay || 1)]));
   const starts = [...cycles.values()].map((cycle) => cycle.startDate.getTime());
   const ends = [...cycles.values()].map((cycle) => cycle.endDate.getTime());
   const rows = await db
@@ -112,7 +142,7 @@ export async function listBudgetStatuses(userId: number, userType: string, now =
       ),
     );
 
-  return budgets
+  return alignedBudgets
     .map((budget) => budgetStanding(budget, rows, cycles.get(budget.id)!))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
@@ -136,16 +166,17 @@ export function cycleKey(status: Pick<BudgetStatus, "cycleStart">): string {
 }
 
 /**
- * Sends the alerts each active budget owes and records them, so each is sent once per
- * cycle. Returns how many were sent. Never throws.
+ * Sends the alerts each active budget in `statuses` (`listBudgetStatuses`) owes and records them, so each is sent once
+ * per cycle. Returns how many were sent.
  */
 export async function checkBudgetAlerts(
   userId: number,
   userType: string,
+  statuses: BudgetStatus[],
   notify: (alert: BudgetAlert, status: BudgetStatus) => Promise<void>,
 ): Promise<number> {
   let sentCount = 0;
-  for (const status of await listBudgetStatuses(userId, userType)) {
+  for (const status of statuses) {
     const metadata = (status.metadata ?? {}) as { alerts?: Record<string, BudgetAlert[]> } & Record<string, unknown>;
     const key = cycleKey(status);
     const sent = metadata.alerts?.[key] ?? [];

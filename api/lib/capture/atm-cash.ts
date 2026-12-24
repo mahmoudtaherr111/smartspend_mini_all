@@ -4,12 +4,12 @@
  * withdrawal and to every one still waiting for it. From then on the ledger writer moves each withdrawal between the
  * card or account and the cash account on its own; the person can change it from their cash account.
  */
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { expenses } from "../../../db/schema";
 import { financialMovement } from "../../../contracts/ledger-movement";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, patchLedgerRowInTx, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 import { cashAccountOf, setAtmCashSetting } from "./wallet-links";
 
@@ -21,11 +21,11 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
   const result = await getDb().transaction(async (tx) => {
     await lockLedgerOwner(tx, owner, "NOT_FOUND");
     await setAtmCashSetting(tx, owner, on);
-    const waiting = await tx.select().from(expenses).where(and(
-      eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType),
+    const captured = await tx.select().from(expenses).where(and(
+      eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.source, "sms"),
       gte(expenses.date, new Date(Date.now() - WAITING_DAYS * 24 * 3600_000)),
-      sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.details.atmChoicePending') = true`,
-    )).limit(200);
+    ));
+    const waiting = captured.filter((row) => (row.parsedMetadata as Metadata | null)?.capture?.details?.atmChoicePending === true);
     const first = waiting.length ? new Date(Math.min(...waiting.map((row) => row.date.getTime()))) : new Date();
     const cash = on ? await cashAccountOf(tx, owner, true, first) : null;
     let applied = 0;
@@ -36,12 +36,11 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
         await updateLedgerEntryInTx(tx, owner, row.id, { counterWalletId: cash });
         applied++;
       }
-      const [fresh] = await tx.select({ parsedMetadata: expenses.parsedMetadata }).from(expenses)
+      const [fresh] = await tx.select().from(expenses)
         .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType))).limit(1);
       const metadata = (fresh?.parsedMetadata ?? {}) as Metadata;
       if (!metadata.capture) continue;
-      await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, atmChoicePending: false } } } })
-        .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+      await patchLedgerRowInTx(tx, fresh, { parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, atmChoicePending: false } } } });
     }
     return { cashWalletId: cash, applied };
   }).catch((error: unknown) => {

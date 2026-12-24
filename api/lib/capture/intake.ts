@@ -24,7 +24,7 @@ import {
   type CaptureSignalsRequest,
 } from "../../../contracts/capture-intake";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, bumpStreakInTx, deleteLedgerEntryInTx, insertLedgerEntriesInTx, lockLedgerOwner, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, bumpStreakInTx, deleteLedgerEntryInTx, insertLedgerEntriesInTx, patchLedgerRowInTx, lockLedgerOwner, type LedgerTx } from "../../services/ledger-writer";
 import { businessDateKey } from "../app-time";
 import { getSystemSettings } from "../settings-cache";
 import { createLogger } from "../log";
@@ -936,8 +936,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
         const [row] = await tx.select().from(expenses).where(and(eq(expenses.id, event.expenseId), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType))).for("update");
         const financial = row ? financialMovement(row) : null;
         if (row && row.walletId === event.walletId && financial?.excluded && (!financial.counterWalletId || financial.counterWalletId === wallets[0].id)) {
-          await tx.update(expenses).set({ parsedMetadata: { ...(row.parsedMetadata as Record<string, unknown>), financial: { ...financial, counterWalletId: wallets[0].id } } })
-            .where(and(eq(expenses.id, row.id), eq(expenses.userId, device.userId), eq(expenses.userType, device.userType)));
+          await patchLedgerRowInTx(tx, row, { counterWalletId: wallets[0].id });
           run.recordedAny = true;
         }
       }
@@ -1351,7 +1350,7 @@ async function recordEventInTx(
     if (!earlier.adopted) {
       const fees = taxonomyNames("installments", "bank_fees");
       await insertLedgerEntriesInTx(tx, owner, [{ type: "expense", amount: fee, category: fees.category, subCategory: fees.subCategory,
-        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, clientRequestId: `cap:e${event.id}:fee`,
+        description: "رسوم بنكية", source: "sms", date: new Date(reading.occurredAt), walletId: event.walletId, parentExpenseId: expenseId, clientRequestId: `cap:e${event.id}:fee`,
         parsedMetadata: { capture: { feeOfEventId: event.id, parentExpenseId: expenseId, source: reading.sourceSlug } } }]);
     }
   }

@@ -102,7 +102,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       final required =
           _verificationRequired ?? await _loadVerificationSetting();
       if (!required) {
-        await _createAccount();
+        final humanCheck = ref.read(humanCheckProvider);
+        final humanToken = _humanToken;
+        if (humanCheck != null && humanToken == null) {
+          throw _Shown(l10n.humanCheckPending);
+        }
+        if (humanCheck != null) {
+          setState(() {
+            _humanToken = null;
+            _humanReset++;
+          });
+        }
+        await _createAccount(turnstileToken: humanToken);
         return;
       }
       await _sendCode();
@@ -161,7 +172,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _createAccount({String? verificationTicket}) async {
+  Future<void> _createAccount({
+    String? verificationTicket,
+    String? turnstileToken,
+    bool startNew = false,
+  }) async {
     final answer = await ref
         .read(authApiProvider)
         .register(
@@ -169,8 +184,39 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           phone: normalizePhoneNumber(_phone.text),
           password: _password.text,
           verificationTicket: verificationTicket,
+          turnstileToken: turnstileToken,
+          startNew: startNew,
         );
     await ref.read(sessionProvider.notifier).signIn(answer);
+  }
+
+  /// The proved number already has an account: most often the person's own, forgotten. They choose; closing the
+  /// question any other way goes to sign-in, where nothing is lost.
+  Future<void> _askWhoseAccount(String verificationTicket) async {
+    final l10n = AppLocalizations.of(context);
+    final startNew = await confirmInSheet(
+      context: context,
+      title: l10n.numberHasAccountTitle,
+      message: l10n.numberHasAccountBody,
+      confirmLabel: l10n.numberHasAccountNew,
+      cancelLabel: l10n.numberHasAccountMine,
+    );
+    if (!mounted) return;
+    if (!startNew) {
+      _stopVerifying();
+      context.go(SignInScreen.path);
+      return;
+    }
+    try {
+      await _createAccount(
+        verificationTicket: verificationTicket,
+        startNew: true,
+      );
+    } on ApiException catch (error) {
+      _stopVerifying(error: error.message);
+    } on ApiNetworkException catch (error) {
+      _stopVerifying(error: error.message);
+    }
   }
 
   void _follow(PhoneChallenge challenge) {
@@ -240,7 +286,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     try {
       await _createAccount(verificationTicket: verification.challenge.ticket);
     } on ApiException catch (error) {
-      _stopVerifying(error: error.message);
+      if (error.code == 'PRECONDITION_FAILED' && mounted) {
+        await _askWhoseAccount(verification.challenge.ticket);
+      } else {
+        _stopVerifying(error: error.message);
+      }
     } on ApiNetworkException catch (error) {
       _stopVerifying(error: error.message);
     }
@@ -311,7 +361,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ],
         ),
       ),
-      if (_verificationRequired == true && humanCheck != null) ...[
+      if (humanCheck != null) ...[
         const SizedBox(height: SmartSpendSpacing.lg),
         humanCheck((token) => setState(() => _humanToken = token), _humanReset),
       ],

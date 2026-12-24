@@ -1,6 +1,6 @@
 /**
  * What a person agrees to before anything they write, say, photograph or ask is read by an AI company
- * (docs/decisions/0094-ai-reads-only-after-a-yes.md). The app shows the text and sends back the version it showed; the
+ * (docs/decisions/0096-ai-reads-only-after-a-yes.md). The app shows the text and sends back the version it showed; the
  * server keeps each yes with its version and date, and refuses to call a model without a current one.
  */
 

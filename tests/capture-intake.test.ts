@@ -469,14 +469,14 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(await caller.answerOwnPair({ expenseId: rows[0].id, own: true })).toEqual({ result: "own" });
     rows = await ledger();
     for (const row of rows) {
-      expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "own_transfer", excluded: true });
+      expect(row.movementKind).toBe("own_transfer");
       expect(pending(row)).toBe(false);
     }
 
     // The same name later is the person's own move on its own, and asks nothing.
     await send(sms("signal-own-03", "تم تحويل 1500.00 جنيه إلى Mahmoud Ali", "CIB"));
     const third = (await ledger()).find((row) => !rows.some((item) => item.id === row.id))!;
-    expect((third.parsedMetadata as { financial: { kind: string } }).financial.kind).toBe("own_transfer");
+    expect(third.movementKind).toBe("own_transfer");
   });
 
   it("asks whether a bank message repeats a payment the person typed, and keeps one row with what the typed one knew", async () => {
@@ -786,8 +786,8 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       const rows = await ledger();
       expect(rows).toHaveLength(2);
       for (const row of rows) {
-        const metadata = row.parsedMetadata as { financial: { counterWalletId?: number; excluded: boolean }; capture: { details: { atmChoicePending?: boolean } } };
-        expect(metadata.financial).toMatchObject({ counterWalletId: cash!.id, excluded: true });
+        const metadata = row.parsedMetadata as { capture: { details: { atmChoicePending?: boolean } } };
+        expect(row).toMatchObject({ counterWalletId: cash!.id, movementKind: "cash_transfer" });
         expect(metadata.capture.details.atmChoicePending ?? false).toBe(false);
       }
       expect((await accounts.getWallets()).find((wallet) => wallet.id === cash!.id)).toMatchObject({ currentBalance: 2500 });
@@ -819,7 +819,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await accounts.mergeWallet({ fromId: from.id, intoId: into.id });
       expect(await walletsNow()).toHaveLength(1);
       const [moved] = await db.select().from(expenses).where(and(mine(expenses), eq(expenses.id, row.id)));
-      expect((moved.parsedMetadata as { financial?: { counterWalletId?: number } }).financial?.counterWalletId).toBeUndefined();
+      expect(moved).toMatchObject({ movementKind: "own_transfer", counterWalletId: null });
       // Editing it afterwards works: its account is no longer its own counter account.
       await updateLedgerEntry(owner, row.id, { description: "after merge" });
       expect((await ledger()).every((row) => row.walletId === into.id)).toBe(true);

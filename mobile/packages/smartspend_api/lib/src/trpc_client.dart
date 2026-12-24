@@ -11,6 +11,9 @@ import 'server_events.dart';
 /// Reads the session token to send, or null when nobody is signed in.
 typedef SessionTokenReader = FutureOr<String?> Function();
 
+/// Reads this phone's stable installation id, sent as `x-installation-id` so session revocation ends pushes and capture on the same phone.
+typedef InstallationIdReader = FutureOr<String?> Function();
+
 /// Reads the interface language: `ar` or `en`.
 typedef LanguageReader = String Function();
 
@@ -22,9 +25,10 @@ typedef LimitListener = void Function(String limitKind);
 
 /// Calls the SmartSpend tRPC API (`/api/trpc/*` in `api/boot.ts`) over plain HTTP and JSON.
 ///
-/// The server has no transformer, so inputs and answers are ordinary JSON: a query is
-/// `GET /api/trpc/<path>?input=<json>`, a mutation `POST /api/trpc/<path>` with the input as its body, and an answer
-/// is `{"result": {"data": ...}}` or `{"error": {...}}`. The session token goes in `Authorization: Bearer`, which
+/// The server has no transformer, so inputs and answers are ordinary JSON: a query without input is
+/// `GET /api/trpc/<path>`, a query with input and any mutation are `POST /api/trpc/<path>` with the input as a JSON
+/// body (via tRPC `allowMethodOverride`, keeping user-typed text out of URLs on proxies), and an answer is
+/// `{"result": {"data": ...}}` or `{"error": {...}}`. The session token goes in `Authorization: Bearer`, which
 /// `createContext` in `api/context.ts` reads before any cookie.
 ///
 /// The client returns the decoded `data` as it is; each feature turns it into its own Dart types.
@@ -33,6 +37,7 @@ final class TrpcClient {
     required this._baseUri,
     http.Client? httpClient,
     this._readSessionToken,
+    this._readInstallationId,
     this._readLanguage,
     this._userAgent,
     this._onSessionRejected,
@@ -43,6 +48,7 @@ final class TrpcClient {
   final Uri _baseUri;
   final http.Client _http;
   final SessionTokenReader? _readSessionToken;
+  final InstallationIdReader? _readInstallationId;
   final LanguageReader? _readLanguage;
   final String? _userAgent;
 
@@ -60,13 +66,16 @@ final class TrpcClient {
   /// How long a call may take before it fails with [ApiNetworkException].
   final Duration timeout;
 
-  /// Runs a query and returns its data.
+  /// Runs a query and returns its data. Queries with input travel as POST with a JSON body so search terms and typed
+  /// text never appear in proxy or server access logs.
   Future<Object?> query(ApiQuery procedure, {Object? input}) async {
-    final uri = _uriFor(
-      procedure,
-      queryParameters: input == null ? null : {'input': jsonEncode(input)},
-    );
-    return _send(procedure, http.Request('GET', uri));
+    if (input == null) {
+      return _send(procedure, http.Request('GET', _uriFor(procedure)));
+    }
+    final request = http.Request('POST', _uriFor(procedure));
+    request.headers['content-type'] = 'application/json';
+    request.body = jsonEncode(input);
+    return _send(procedure, request);
   }
 
   /// Runs a mutation and returns its data. [timeout] is for one that takes the server longer than most.
@@ -103,6 +112,13 @@ final class TrpcClient {
     if (userAgent != null) request.headers['user-agent'] = userAgent;
     final language = this.language;
     if (_readLanguage != null) request.headers['x-app-language'] = language;
+    final rawInstallationId = _readInstallationId?.call();
+    final installationId = rawInstallationId is Future<String?>
+        ? await rawInstallationId
+        : rawInstallationId;
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
+    }
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
@@ -198,6 +214,13 @@ final class TrpcClient {
     if (userAgent != null) request.headers['user-agent'] = userAgent;
     final language = this.language;
     if (_readLanguage != null) request.headers['x-app-language'] = language;
+    final rawInstallationId = _readInstallationId?.call();
+    final installationId = rawInstallationId is Future<String?>
+        ? await rawInstallationId
+        : rawInstallationId;
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
+    }
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';

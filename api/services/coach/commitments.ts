@@ -30,7 +30,9 @@ import {
   subscriptionCatalog,
   userContacts,
 } from "../../../db/schema";
-import { businessDateKey } from "../../lib/app-time";
+import { businessDateKey, shiftMonthKey } from "../../lib/app-time";
+import { getFinancialMonthDayRange } from "../financial-month";
+import { getSmartProfile } from "../user-profile-service";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { CATEGORIES } from "../../../contracts/categories";
 import { planNumber } from "../../../contracts/plan-features";
@@ -42,7 +44,7 @@ import {
   updateLedgerEntry,
 } from "../ledger-writer";
 import { loadReadingLogItems } from "../recording/reading-log";
-import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
+import { filedAsRead, readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
 import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY, isLoanRow, plannedDebtTotal } from "../debt-ledger";
 import {
@@ -656,8 +658,24 @@ export async function commitmentsOverview(user: CoachUser) {
     .filter((item) => item.status !== "paid" || (item.effectiveDay ?? item.dueDay) >= addDays(today, -45))
     .filter((item) => (item.effectiveDay ?? item.dueDay) <= monthEnd && (item.status !== "unconfirmed" || item.dueDay >= addDays(today, -45)))
     .filter((item) => !(item.undated && item.status === "paid"));
-  const thisMonth = today.slice(0, 7);
-  const inMonth = all.filter((item) => (item.effectiveDay ?? item.dueDay).startsWith(thisMonth) && item.direction === "out" && item.status !== "skipped" && item.status !== "unconfirmed");
+  const profile = await getSmartProfile(user.userId, user.userType).catch(() => null);
+  const hasFixedSalary = profile?.financialInfo?.hasFixedSalary !== false;
+  const salaryDay = hasFixedSalary ? Number(profile?.financialInfo?.salaryDay) || 0 : 0;
+  const [todayYear, todayMonth, todayDayNum] = today.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(todayYear, todayMonth, 0)).getUTCDate();
+  const effectiveSalaryDay = salaryDay > 1 ? Math.min(salaryDay, daysInMonth) : 1;
+  const cycleMonth =
+    salaryDay > 1 && todayDayNum < effectiveSalaryDay
+      ? shiftMonthKey(today.slice(0, 7), -1)
+      : today.slice(0, 7);
+  const { startDay: cycleStart, endDay: cycleEnd } = getFinancialMonthDayRange(
+    cycleMonth,
+    salaryDay > 1 ? salaryDay : null,
+  );
+  const inMonth = all.filter((item) => {
+    const day = item.effectiveDay ?? item.dueDay;
+    return day >= cycleStart && day <= cycleEnd && item.direction === "out" && item.status !== "skipped" && item.status !== "unconfirmed";
+  });
   const sum = (values: Array<number | null>) => values.reduce<Decimal>((total, value) => total.plus(value ?? 0), new Decimal(0)).toNumber();
   return {
     today,
@@ -830,6 +848,9 @@ export async function payDue(user: CoachUser, input: PaymentInput): Promise<{ ex
         type: filing.type, amount, direction: filing.type === "transfer" ? direction : undefined, movementKind: filing.movementKind,
         category: filing.category, subCategory: filing.subCategory, description: `${row.title}${label}`, source: "manual", date: when,
         contactId: row.contactId ?? null, walletId: input.walletId ?? null, clientRequestId: key,
+        // How the commitment is paid, unless the person named the account this time: a card's or an automatic debit's
+        // payment never comes out of their hand cash.
+        paymentMethod: input.walletId ? null : row.paymentMethod,
       }]);
       if (!expenseId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "ماقدرناش نسجل الدفعة. جرّب تاني." });
       await bumpStreakInTx(tx, owner);
@@ -1112,9 +1133,8 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       });
     }
     const magnitude = Math.abs(Number(payment.amount));
-    const appliedReading = (payment.parsedMetadata as { reading?: { superseded?: boolean } } | null)?.reading;
     const logItems = payment.classificationLogId ? readings.get(payment.classificationLogId) : undefined;
-    const read = appliedReading && !appliedReading.superseded && logItems
+    const read = filedAsRead(payment.parsedMetadata) && logItems
       ? readingItemFor(logItems, { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
       : null;
     // The school named in one item cannot be used to settle another item in the same sentence.

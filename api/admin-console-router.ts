@@ -7,6 +7,7 @@ import {
   apiKeyErrors,
   captureDevices,
   classificationLogs,
+  expenseDailyRollups,
   expenses,
   localUsers,
   proSubscriptions,
@@ -50,7 +51,7 @@ async function countOrNull(run: () => Promise<{ count?: number | string | null }
   }
 }
 
-const distinctRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenses.userType}, ':', ${expenses.userId}))`;
+const distinctRollupRecorders = sql<number>`COUNT(DISTINCT CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}))`;
 
 function classificationWindow(days: number) {
   const { start: today, endExclusive } = businessDayRange();
@@ -59,6 +60,46 @@ function classificationWindow(days: number) {
 }
 
 // The admin console (admin/): what its pages need that no other router answers, each shaped for one screen.
+/** Cairo day boundaries for the admin "Today" summary, anchored at Cairo noon so DST transitions never shift a day. */
+export function adminRollupDayKeys(now = new Date()) {
+  const today = startOfBusinessDay(now);
+  const cairoNoonMs = today.getTime() + 12 * 60 * 60 * 1000;
+  const weekAgo = startOfBusinessDay(new Date(cairoNoonMs - 7 * DAY_MS));
+  return {
+    today,
+    weekAgo,
+    todayDay: businessDateKey(new Date(cairoNoonMs)),
+    yesterdayDay: businessDateKey(new Date(cairoNoonMs - DAY_MS)),
+    weekAgoDay: businessDateKey(new Date(cairoNoonMs - 7 * DAY_MS)),
+    twoWeeksAgoDay: businessDateKey(new Date(cairoNoonMs - 14 * DAY_MS)),
+  };
+}
+
+/**
+ * Admin Growth source breakdown: drives from indexed daily rollups into each active user's clustered
+ * PRIMARY `(user_id, user_type, date, id)` range. Using range bounds (`>=` / `<=`) with `FORCE INDEX (PRIMARY)`
+ * activates MySQL's per-row dynamic range scan (`Range checked for each record (index map: 0x1)`) so each
+ * active user jumps straight to `(user_id, user_type, from)` instead of scanning all 10 years via `ref`.
+ */
+export function adminGrowthSourcesQuery(fromDay: string, from: Date) {
+  return sql`
+    SELECT e.source AS source, COUNT(*) AS count
+    FROM (
+      SELECT DISTINCT user_id, user_type
+      FROM expense_daily_rollups
+      WHERE day >= ${fromDay}
+        AND txn_count > 0
+    ) active
+    STRAIGHT_JOIN expenses e FORCE INDEX (PRIMARY)
+      ON e.user_id >= active.user_id
+      AND e.user_id <= active.user_id
+      AND e.user_type >= active.user_type
+      AND e.user_type <= active.user_type
+      AND e.date >= ${from}
+    GROUP BY e.source
+  `;
+}
+
 export const adminConsoleRouter = router({
   // Who is signed in to the console, and what they may open: moderators answer support only.
   session: moderatorProcedure.query(({ ctx }) => ({
@@ -71,19 +112,23 @@ export const adminConsoleRouter = router({
   // The home page: today's numbers, what needs the admin, and whether the system is really up.
   today: adminProcedure.query(async () => {
     const now = new Date();
-    const today = startOfBusinessDay();
-    const yesterday = new Date(today.getTime() - DAY_MS);
-    const weekAgo = new Date(today.getTime() - 7 * DAY_MS);
-    const twoWeeksAgo = new Date(today.getTime() - 14 * DAY_MS);
+    const { today, weekAgo, todayDay, yesterdayDay, weekAgoDay, twoWeeksAgoDay } = adminRollupDayKeys(now);
     const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
     const settings = await getSystemSettings();
 
-    const recorders = (from: Date, to?: Date) =>
+    const recorders = (fromDay: string, toDay?: string) =>
       countOrNull(() =>
         db
-          .select({ count: distinctRecorders })
-          .from(expenses)
-          .where(to ? and(gte(expenses.date, from), lt(expenses.date, to)) : gte(expenses.date, from)),
+          .select({ count: distinctRollupRecorders })
+          .from(expenseDailyRollups)
+          .where(
+            and(
+              gt(expenseDailyRollups.txnCount, 0),
+              toDay
+                ? and(gte(expenseDailyRollups.day, fromDay), lt(expenseDailyRollups.day, toDay))
+                : gte(expenseDailyRollups.day, fromDay),
+            ),
+          ),
       );
     const signups = async (from: Date) => {
       const [g, l] = await Promise.all([
@@ -94,21 +139,21 @@ export const adminConsoleRouter = router({
     };
 
     const [recordedToday, recordedYesterday, recordedWeek, signupsWeek, lastWeek, returned] = await Promise.all([
-      recorders(today),
-      recorders(yesterday, today),
-      recorders(weekAgo),
+      recorders(todayDay),
+      recorders(yesterdayDay, todayDay),
+      recorders(weekAgoDay),
       signups(weekAgo),
-      recorders(twoWeeksAgo, weekAgo),
+      recorders(twoWeeksAgoDay, weekAgoDay),
       countOrNull(() =>
         db
-          .select({ count: distinctRecorders })
-          .from(expenses)
+          .select({ count: distinctRollupRecorders })
+          .from(expenseDailyRollups)
           .where(
             and(
-              gte(expenses.date, twoWeeksAgo),
-              lt(expenses.date, weekAgo),
-              // The outer columns are named in full: inside the subquery a bare `user_id` would mean the subquery's own row.
-              sql`EXISTS (SELECT 1 FROM expenses later WHERE later.user_id = expenses.user_id AND later.user_type = expenses.user_type AND later.date >= ${weekAgo})`,
+              gt(expenseDailyRollups.txnCount, 0),
+              gte(expenseDailyRollups.day, twoWeeksAgoDay),
+              lt(expenseDailyRollups.day, weekAgoDay),
+              sql`EXISTS (SELECT 1 FROM expense_daily_rollups later WHERE later.user_id = expense_daily_rollups.user_id AND later.user_type = expense_daily_rollups.user_type AND later.txn_count > 0 AND later.day >= ${weekAgoDay})`,
             ),
           ),
       ),
@@ -628,16 +673,21 @@ export const adminConsoleRouter = router({
       );
       const from = starts[0];
 
-      const perDay = (column: unknown, distinct: boolean) =>
-        starts.map(
-          (start, index) =>
-            distinct
-              ? sql<number>`COUNT(DISTINCT CASE WHEN ${column} >= ${start} AND ${column} < ${ends[index]} THEN CONCAT(${expenses.userType}, ':', ${expenses.userId}) END)`
-              : sql<number>`COALESCE(SUM(CASE WHEN ${column} >= ${start} AND ${column} < ${ends[index]} THEN 1 ELSE 0 END), 0)`,
-        );
+      const dayKeys = starts.map((start) => businessDateKey(start));
+      const fromDay = dayKeys[0];
       const toRecord = (values: unknown[]) => Object.fromEntries(values.map((value, index) => [`d${index}`, value])) as Record<string, ReturnType<typeof sql<number>>>;
 
-      const [recorders] = await db.select(toRecord(perDay(expenses.date, true))).from(expenses).where(gte(expenses.date, from));
+      const [recorders] = await db
+        .select(
+          toRecord(
+            dayKeys.map(
+              (dayKey) =>
+                sql<number>`COUNT(DISTINCT CASE WHEN ${expenseDailyRollups.day} = ${dayKey} THEN CONCAT(${expenseDailyRollups.userType}, ':', ${expenseDailyRollups.userId}) END)`,
+            ),
+          ),
+        )
+        .from(expenseDailyRollups)
+        .where(and(gte(expenseDailyRollups.day, fromDay), gt(expenseDailyRollups.txnCount, 0)));
       const signupsPerDay = async (table: typeof users | typeof localUsers) => {
         const [row] = await db
           .select(toRecord(starts.map((start, index) => sql<number>`COALESCE(SUM(CASE WHEN ${table.createdAt} >= ${start} AND ${table.createdAt} < ${ends[index]} THEN 1 ELSE 0 END), 0)`)))
@@ -711,12 +761,8 @@ export const adminConsoleRouter = router({
           return { weekStart: new Date(weekStart).toISOString(), size, weeks };
         });
 
-      const [sources, platforms, versions, subscriptions] = await Promise.all([
-        db
-          .select({ source: expenses.source, count: count() })
-          .from(expenses)
-          .where(gte(expenses.date, from))
-          .groupBy(expenses.source),
+      const [sourcesRaw, platforms, versions, subscriptions] = await Promise.all([
+        db.execute(adminGrowthSourcesQuery(fromDay, from)),
         db
           .select({
             platform: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.platform'))`,
@@ -743,7 +789,7 @@ export const adminConsoleRouter = router({
       return {
         daily,
         cohorts,
-        sources: sources.map((row) => ({ source: row.source ?? "manual", count: Number(row.count) })),
+        sources: rowsOf(sourcesRaw).map((row) => ({ source: String(row.source ?? "manual"), count: Number(row.count ?? 0) })),
         platforms: platforms.map((row) => ({ platform: row.platform ?? "unknown", people: Number(row.people) })),
         versions: versions
           .filter((row) => row.platform === "android" || row.platform === "ios")

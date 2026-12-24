@@ -28,6 +28,8 @@ import {
 
 export interface EditableExpense {
   bundle?: { feeAmount: string } | null;
+  movementKind: string | null | undefined;
+  movement: string | null | undefined;
   parsedMetadata?: unknown;
   id: number;
   amount: string | number;

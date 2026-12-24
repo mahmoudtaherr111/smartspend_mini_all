@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, type Column } from "drizzle-orm";
 import { db } from "../api/queries/connection";
-import { aiActionMemory, expenses, userBudgets, localUsers, expenseDailyRollups } from "../db/schema";
+import { aiActionMemory, expenses, userBudgets, localUsers, expenseDailyRollups, userPurposeCounts } from "../db/schema";
 import { executeRuntimeAction } from "../api/services/action-runtime/extended-actions";
 
 vi.mock("../api/notification-engine", () => ({ checkUserBudgetExceeded: vi.fn(async () => undefined) }));
@@ -18,6 +18,7 @@ async function clean() {
   await db.delete(expenses).where(mine(expenses));
   await db.delete(userBudgets).where(mine(userBudgets));
   await db.delete(expenseDailyRollups).where(mine(expenseDailyRollups));
+  await db.delete(userPurposeCounts).where(mine(userPurposeCounts));
   await db.delete(localUsers).where(eq(localUsers.id, ctx.userId));
 }
 
@@ -55,6 +56,8 @@ describe("undo of what an assistant action created", () => {
     const second = await executeRuntimeAction(ctx, "action.undo", {});
     expect(second).toMatchObject({ undoneActionName: "expense.create", expenseId: expense.expenseId });
     expect(await db.select().from(expenses).where(mine(expenses))).toHaveLength(0);
+    const remainingCounts = await db.select().from(userPurposeCounts).where(mine(userPurposeCounts));
+    expect(remainingCounts.every((row) => row.saveCount === 0)).toBe(true);
 
     await expect(executeRuntimeAction(ctx, "action.undo", {})).rejects.toThrow("No reversible action found");
     const statuses = await db.select({ status: aiActionMemory.status }).from(aiActionMemory).where(mine(aiActionMemory));

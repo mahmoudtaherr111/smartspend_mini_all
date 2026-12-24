@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../../core/cairo_time.dart';
 import '../../../core/preferences.dart';
 import '../../auth/session_controller.dart';
 import '../../business/business_providers.dart';
@@ -423,6 +424,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// so a save retried after a lost answer is stored once.
   Future<SubmitOutcome> submitReceipt(String label, ParsedItem item) {
     final id = ref.read(ledgerApiProvider).newRequestId();
+    final scoped = item.withBusinessId(ref.read(activeBusinessIdProvider));
     return _submitParsed(
       OutboxItem(
         id: id,
@@ -431,7 +433,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
         state: OutboxState.sending,
         parse: _stampRequestIds(
           id,
-          ParseResult(decision: ParseDecision.review, items: [item]),
+          ParseResult(decision: ParseDecision.review, items: [scoped]),
         ),
         isVoice: true,
       ),
@@ -442,6 +444,10 @@ class Outbox extends AsyncNotifier<OutboxView> {
   /// so they carry stable per-item `clientRequestId`s, queue and retry on network failure, and never stay `sending`.
   Future<SubmitOutcome> confirmReceipt(String label, List<ParsedItem> items) {
     final id = ref.read(ledgerApiProvider).newRequestId();
+    final activeBusinessId = ref.read(activeBusinessIdProvider);
+    final scoped = [
+      for (final entry in items) entry.withBusinessId(activeBusinessId),
+    ];
     return _submitParsed(
       OutboxItem(
         id: id,
@@ -450,7 +456,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
         state: OutboxState.sending,
         parse: _stampRequestIds(
           id,
-          ParseResult(decision: ParseDecision.autoSave, items: items),
+          ParseResult(decision: ParseDecision.autoSave, items: scoped),
         ),
         isVoice: true,
       ),
@@ -472,14 +478,26 @@ class Outbox extends AsyncNotifier<OutboxView> {
     String? personRelationship,
     DateTime? date,
     int? walletId,
+    int? businessId,
   }) async {
     final api = ref.read(ledgerApiProvider);
+    final effectiveBusinessId =
+        businessId ?? ref.read(activeBusinessIdProvider);
     final rawText = (description ?? '').trim().isNotEmpty
         ? description!.trim()
         : '$category ${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
-    final dateIso = date != null
-        ? '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}T12:00:00.000Z'
-        : null;
+    final now = clock.now();
+    final cairoToday = cairoNowDate(now);
+    final isToday =
+        date != null &&
+        date.year == cairoToday.year &&
+        date.month == cairoToday.month &&
+        date.day == cairoToday.day;
+    final dateIso = date == null
+        ? null
+        : isToday
+        ? now.toUtc().toIso8601String()
+        : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}T12:00:00.000Z';
     final id = api.newRequestId();
     final item = OutboxItem(
       id: id,
@@ -504,6 +522,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
               personRelationship: personRelationship,
               date: dateIso,
               walletId: walletId,
+              businessId: effectiveBusinessId,
               source: 'manual',
             ),
           ],
@@ -773,10 +792,14 @@ class Outbox extends AsyncNotifier<OutboxView> {
       }
     }
     if (entry.date != null) {
-      final wantedDay = entry.date!.split('T').first;
-      final savedDay =
-          '${saved.date.year.toString().padLeft(4, '0')}-${saved.date.month.toString().padLeft(2, '0')}-${saved.date.day.toString().padLeft(2, '0')}';
-      if (wantedDay != savedDay) return true;
+      // An entry of today carries its real time, whose UTC day may not be the day in Cairo.
+      final wanted = entry.date!.contains('T')
+          ? DateTime.tryParse(entry.date!)
+          : null;
+      final wantedDay = wanted == null
+          ? entry.date!.split('T').first
+          : formatCairoIsoDate(cairoNow(wanted));
+      if (wantedDay != formatCairoIsoDate(cairoNow(saved.date))) return true;
     }
     if (entry.walletId != null && entry.walletId != saved.walletId) return true;
     if (entry.contactId != saved.contactId) return true;

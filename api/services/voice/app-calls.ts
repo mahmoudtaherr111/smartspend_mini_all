@@ -19,7 +19,7 @@ import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
 import { financialMovement } from "../../../contracts/ledger-movement";
-import { createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId } from "../ledger-writer";
+import { createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId, patchLedgerRowInTx } from "../ledger-writer";
 
 type Caller = ReturnType<AppRouter["createCaller"]>;
 
@@ -193,13 +193,13 @@ export function createVoiceAppCalls(router: {
       const owner = { userId: identity.userId, userType: identity.userType };
       const row = removed as unknown as Omit<typeof expenses.$inferSelect, "date"> & { date: string | Date };
       const metadata = (row.parsedMetadata ?? null) as Record<string, unknown> | null;
-      const financial = financialMovement({ ...row, date: undefined } as Parameters<typeof financialMovement>[0]);
+      const financial = financialMovement(row);
       const { id, existing } = await createLedgerEntry(owner, {
         type: row.type,
         amount: Math.abs(Number(row.amount)),
         direction: row.type === "expense" && Number(row.amount) < 0
           ? "incoming"
-          : metadata?.direction === "incoming" || metadata?.direction === "outgoing" ? metadata.direction : undefined,
+          : row.movement === "in" ? "incoming" : row.movement === "out" ? "outgoing" : undefined,
         movementKind: financial?.kind,
         counterWalletId: financial?.counterWalletId,
         category: row.category,
@@ -214,6 +214,7 @@ export function createVoiceAppCalls(router: {
         classificationLogId: row.classificationLogId,
         businessId: row.businessId,
         walletId: row.walletId,
+        keepWallet: true,
         parsedMetadata: metadata,
         matchCommitments: true,
         // One key per removed entry: the undo tapped twice brings it back once.
@@ -222,9 +223,19 @@ export function createVoiceAppCalls(router: {
       if (!id) throw new Error("restore_failed");
       if (!existing) {
         // A purpose the person chose by hand is kept as it was, also where the category alone would not name it.
-        await db.update(expenses)
-          .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
-          .where(and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+        await db.transaction(async (tx) => {
+          const own = and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
+          const [inserted] = await tx.select().from(expenses).where(own).limit(1).for("update");
+          if (!inserted) return;
+          if (
+            inserted.purposeVersion === row.purposeVersion &&
+            inserted.purposeCategoryId === row.purposeCategoryId &&
+            inserted.purposeSubId === row.purposeSubId
+          ) {
+            return;
+          }
+          await patchLedgerRowInTx(tx, inserted, { purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId });
+        });
       }
       return { id };
     },

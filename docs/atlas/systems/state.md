@@ -4,32 +4,32 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (6 of 98 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 95 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 c096058a | 2026-12-24 c096058a | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 12 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 12f007b6 | 2026-12-23 8d779205 | 9 | — | 2 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 c096058a | 2026-12-24 c096058a | 12 | — | 1 | 10 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 16 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-22 020cee9e | 2026-12-22 020cee9e | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 12f007b6 | 2026-12-24 12f007b6 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 dfb2b379 | 2026-12-24 dfb2b379 | 11 | — | — | — | 6 |
-| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 dfb2b379 | behind the English page | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 dfb2b379 | behind the English page | 13 | — | — | 9 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 dfb2b379 | behind the English page | 12 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9a85420c | 2026-12-24 9a85420c | 9 | — | 1 | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 c096058a | 2026-12-24 c096058a | 16 | — | 1 | 9 | — |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 dfb2b379 | behind the English page | 17 | **1** | — | 7 | — |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 9a85420c | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 dfb2b379 | behind the English page | 5 | — | — | 8 | 1 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 dfb2b379 | behind the English page | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 9a85420c | 2026-12-24 1c538c29 | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 dfb2b379 | behind the English page | 11 | — | — | — | 6 |
+| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-24 550748ae | 2026-12-24 550748ae | 10 | — | — | 3 | 1 |
 
 
 ## Where the risk is
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (98 issue(s))
+## What is waiting (95 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -38,11 +38,10 @@ Every known issue the explanations list, most serious first. Fixing one means co
 **Accounts, sign-in and security** — [docs/systems/accounts.md](../../systems/accounts.md)
 - The website's app lock hashes its PIN with PBKDF2 and a random salt, but the hash and the lockout counter sit in `localStorage`, so it stops a passer-by and not anyone who can open the browser's tools (`src/lib/biometricAuth.ts`).
 
-### Bugs (5)
+### Bugs (4)
 
 **Reports, insights and the smart profile** — [docs/systems/insights.md](../../systems/insights.md)
 - With a facts pack, the report prompt ignores the admin's report settings and never includes the personal and family context `generateMonthlyInsights` builds; the model sees the facts, the name, the salary day and the financial month only.
-- Numbers in a model-written report are measured against the facts but not enforced: unlike the chat, a report with unsupported numbers is shown as it is.
 
 **Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
 - The statistics show the "spiky" and "concentrated" behaviours as balanced, and the statistics, the behaviour snapshot of [insights](insights.md) and the monthly report each define spending personality differently.
@@ -51,7 +50,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (68)
+### Gaps (67)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -93,7 +92,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The chart's "budget" tab compares the month's spending with the user's budget for all spending (`budget.list`); with none it falls back to the profile's income or the month's income, and with neither it asks the user to make a budget. A user with only category budgets sees the income comparison there.
 - The Pro goal analysis is saved but no screen shows it; a goal created without a cost gets a target of 50,000 EGP (`src/components/goals/FinancialGoalsPanel.tsx`).
 - `business.get` returns the user's first business even when it is inactive.
-- `expense.getYearlyStats` has no screen.
 - Refunds the old bank-message intake recorded netted their category only when the merchant was one the engine knew well; the others were saved as income under دخل آخر and keep that filing, as do rows saved before decision 0010. A category can show net negative spending in a month when the purchase fell in an earlier one.
 - Commitments, plans and wallet balances are the personal ledger's only: `business_id` exists on `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
 - Coaching-plan step reminders reach the in-app notifications only, not push (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
@@ -102,7 +100,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 **Accounts, sign-in and security** — [docs/systems/accounts.md](../../systems/accounts.md)
-- Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab, [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person.
+- Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab, [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person (though unproved numbers never match WhatsApp messages or receive WhatsApp reports, and whoever proves the number can take it).
 - In production, verification needs both Turnstile keys: `TURNSTILE_SECRET_KEY` on the server and `VITE_TURNSTILE_SITE_KEY` in the web build. With verification on and either missing, nobody can sign up with a phone number.
 - Changing a phone number and seeing sessions have screens in the mobile app only; the website shows the number read-only and has no sessions screen. A phone change needs WhatsApp to be configured.
 - The `localAuth` admin procedures and `session.trackEvent` have no screen or caller.
@@ -121,7 +119,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
 - The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never recorded gets none.
 - A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-- A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`. It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
+- A device cannot be removed from the web. Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
 - iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push entitlement. It needs the paid developer program, an APNs key in Firebase and a signed build (TestFlight).
 
 **Admin console, support and growth tools** — [docs/systems/admin.md](../../systems/admin.md)
@@ -145,7 +143,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (24)
+### Debt (23)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`looksLikeOneTimeCode`); a code the rule misses would reach the model.
@@ -163,12 +161,9 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The behaviour snapshots are written but not read: `getProactiveInsights` in `api/services/finance-semantic-layer/proactive-insights.ts` has no caller, and no caller asks the facts pack to prefer a snapshot.
 - Unused code: `buildProReportPrompt` and `analyzeAndLogBehavior` have no caller; `profile.getQuestions` and the `onboarding_questions` table it reads are not part of the question flow; `profile.refreshInferences` is called by no screen.
 
-**Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
-- Writers outside `api/expense-router.ts` still write `expenses` with their own steps instead of the ledger writer: receipts (`api/image-router.ts#parseReceipt`), the AI Center's actions (`api/services/action-runtime/extended-actions.ts`), business, profile and wallet changes (`api/business-router.ts`, `api/profile-router.ts`, `api/wallet-router.ts`), the taxonomy migration and account purge. Each moves to it as its own change (decision 0027).
-
 **Plans and payments** — [docs/systems/billing.md](../../systems/billing.md)
 - In development without `BILLING_SIMULATE=true`, checkout answers `simulate` but `pro.upgrade` refuses it.
-- No test covers the grant's transaction (`grantProSubscription` against a database) or the expiry job.
+- No test covers the grant's transaction (`grantProSubscription` against a database).
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
 - The activity checks and scheduled templates have no test against a real database; `api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and `api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.

@@ -98,6 +98,7 @@ final class ParsedItem {
     this.personName,
     this.personRelationship,
     this.walletId,
+    this.businessId,
     this.source,
     this.reviewReasons = const [],
     this.purposeLabels,
@@ -119,6 +120,7 @@ final class ParsedItem {
     personName: json['person_mentioned'] as String?,
     personRelationship: json['person_relationship'] as String?,
     walletId: (json['walletId'] as num?)?.toInt(),
+    businessId: (json['businessId'] as num?)?.toInt(),
     source: json['source'] as String?,
     reviewReasons: switch (json['reviewReasons']) {
       final List<Object?> reasons => reasons.whereType<String>().toList(),
@@ -151,6 +153,7 @@ final class ParsedItem {
   final String? personName;
   final String? personRelationship;
   final int? walletId;
+  final int? businessId;
   final String? source;
   final List<String> reviewReasons;
   final ParsedPurposeLabels? purposeLabels;
@@ -174,6 +177,7 @@ final class ParsedItem {
     'person_mentioned': personName,
     'person_relationship': personRelationship,
     'walletId': walletId,
+    'businessId': ?businessId,
     'source': source,
     if (reviewReasons.isNotEmpty) 'reviewReasons': reviewReasons,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
@@ -198,6 +202,7 @@ final class ParsedItem {
           personName: personName,
           personRelationship: personRelationship,
           walletId: walletId,
+          businessId: businessId,
           source: source,
           reviewReasons: reviewReasons,
           purposeLabels: purposeLabels,
@@ -229,6 +234,7 @@ final class ParsedItem {
         ? personRelationship
         : person.relationship,
     walletId: walletId,
+    businessId: businessId,
     source: source,
     reviewReasons: reviewReasons,
     purposeLabels: filing == null ? purposeLabels : null,
@@ -237,6 +243,32 @@ final class ParsedItem {
     clientRequestId: clientRequestId,
     receiptMeta: receiptMeta,
   );
+
+  /// Returns a copy carrying [businessId] when this item does not already have one.
+  ParsedItem withBusinessId(int? businessId) =>
+      this.businessId != null || businessId == null
+      ? this
+      : ParsedItem(
+          amount: amount,
+          type: type,
+          category: category,
+          subCategory: subCategory,
+          description: description,
+          date: date,
+          direction: direction,
+          contactId: contactId,
+          personName: personName,
+          personRelationship: personRelationship,
+          walletId: walletId,
+          businessId: businessId,
+          source: source,
+          reviewReasons: reviewReasons,
+          purposeLabels: purposeLabels,
+          purpose: purpose,
+          readingItemId: readingItemId,
+          clientRequestId: clientRequestId,
+          receiptMeta: receiptMeta,
+        );
 
   /// Whether `expense.create` would accept it (`api/expense-router.ts`: a positive amount and a category).
   bool get isSavable => amount > 0 && category.trim().isNotEmpty;
@@ -454,6 +486,9 @@ final class LedgerEntry {
     this.source,
     this.walletId,
     this.contactId,
+    this.movementKind,
+    this.movement,
+    this.parentExpenseId,
     this.parsedMetadata,
     this.purposeLabels,
     this.reportPurposeCategoryId,
@@ -481,6 +516,9 @@ final class LedgerEntry {
     source: json['source'] as String?,
     walletId: (json['walletId'] as num?)?.toInt(),
     contactId: (json['contactId'] as num?)?.toInt(),
+    movementKind: json['movementKind'] as String?,
+    movement: json['movement'] as String?,
+    parentExpenseId: (json['parentExpenseId'] as num?)?.toInt(),
     parsedMetadata: json['parsedMetadata'] is Map<String, Object?>
         ? json['parsedMetadata'] as Map<String, Object?>
         : null,
@@ -525,6 +563,13 @@ final class LedgerEntry {
   final String? source;
   final int? walletId;
   final int? contactId;
+
+  /// What the row is as the server keeps it (`contracts/ledger-movement.ts`): its kind, and `in` or `out`.
+  final String? movementKind;
+  final String? movement;
+
+  /// The payment this row is the bank's fee of.
+  final int? parentExpenseId;
   final Map<String, Object?>? parsedMetadata;
   final ParsedPurposeLabels? purposeLabels;
   final String? reportPurposeCategoryId;
@@ -556,14 +601,11 @@ final class LedgerEntry {
       : null;
 
   /// The money came in: income, a refund, or the incoming side of a movement.
-  bool get incoming {
-    final value = parsedMetadata?['financial'];
-    if (value is Map<String, Object?> && value['version'] == 1) {
-      if (value['movement'] == 'in') return true;
-      if (value['movement'] == 'out') return false;
-    }
-    return type == 'income' || isRefund;
-  }
+  bool get incoming => switch (movement) {
+    'in' => true,
+    'out' => false,
+    _ => type == 'income' || isRefund,
+  };
 
   final String? status;
   final String? clientRequestId;
@@ -573,38 +615,26 @@ final class LedgerEntry {
 
   /// Whether deleting [removed] takes this row away: itself, or the captured payment it is the fee of, since the
   /// server deletes a payment with its fee.
-  bool goneWith(Set<int> removed) {
-    if (removed.isEmpty) return false;
-    final capture = parsedMetadata?['capture'];
-    return removed.contains(id) ||
-        (capture is Map && removed.contains(capture['parentExpenseId']));
-  }
+  bool goneWith(Set<int> removed) =>
+      removed.contains(id) || removed.contains(parentExpenseId);
 
-  /// Versioned economic meaning from the server; never infer exclusions from a category name.
-  String? get financialKind {
-    final value = parsedMetadata?['financial'];
-    if (value is! Map<String, Object?> ||
-        value['version'] != 1 ||
-        !const ['in', 'out'].contains(value['movement'])) {
-      return null;
-    }
-    final kind = value['kind'];
-    return kind is String &&
-            const [
-              'spending',
-              'income',
-              'personal_transfer',
-              'loan',
-              'gam3eya',
-              'own_transfer',
-              'cash_transfer',
-              'card_payment',
-              'investment',
-              'refund',
-            ].contains(kind)
-        ? kind
-        : null;
-  }
+  /// The economic meaning the server gave the row; never infer exclusions from a category name.
+  String? get financialKind =>
+      const ['in', 'out'].contains(movement) &&
+          const [
+            'spending',
+            'income',
+            'personal_transfer',
+            'loan',
+            'gam3eya',
+            'own_transfer',
+            'cash_transfer',
+            'card_payment',
+            'investment',
+            'refund',
+          ].contains(movementKind)
+      ? movementKind
+      : null;
 
   bool get excludedFromTotals => const [
     'own_transfer',
@@ -637,6 +667,9 @@ final class LedgerEntry {
     'source': source,
     'walletId': walletId,
     'contactId': contactId,
+    'movementKind': ?movementKind,
+    'movement': ?movement,
+    'parentExpenseId': ?parentExpenseId,
     if (parsedMetadata != null) 'parsedMetadata': parsedMetadata,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     if (reportPurposeCategoryId != null)
@@ -732,7 +765,7 @@ final class PendingClarification {
   final bool restateSentence;
 }
 
-/// A page of `expense.list`.
+/// A page of `expense.list` or `wallet.getWalletTransactions`.
 final class LedgerPage {
   const LedgerPage({required this.entries, this.nextCursor, this.total});
 
@@ -741,14 +774,17 @@ final class LedgerPage {
       for (final item in json['items'] as List<Object?>? ?? const [])
         if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ],
-    nextCursor: (json['nextCursor'] as num?)?.toInt(),
+    nextCursor: switch (json['nextCursor']) {
+      final String value when value.isNotEmpty => value,
+      _ => null,
+    },
     total: (json['total'] as num?)?.toInt(),
   );
 
   final List<LedgerEntry> entries;
 
   /// Where the next page starts (`before` of the next call); null when this page is the last.
-  final int? nextCursor;
+  final String? nextCursor;
 
   /// How many entries match in all, across every page; only when the call asked to count them.
   final int? total;
@@ -758,6 +794,31 @@ final class LedgerPage {
     'nextCursor': nextCursor,
     'total': total,
   };
+}
+
+/// One page of `expense.searchTransactions`.
+final class SearchPage {
+  const SearchPage({required this.entries, this.nextCursor, this.searchedFrom});
+
+  factory SearchPage.fromJson(Map<String, Object?> json) {
+    final page = LedgerPage.fromJson(json);
+    return SearchPage(
+      entries: page.entries,
+      nextCursor: page.nextCursor,
+      searchedFrom: switch (json['searchedFrom']) {
+        final String value => DateTime.tryParse(value),
+        _ => null,
+      },
+    );
+  }
+
+  final List<LedgerEntry> entries;
+
+  /// Where the search goes on; null when nothing older is left to look at.
+  final String? nextCursor;
+
+  /// The oldest moment this page looked at.
+  final DateTime? searchedFrom;
 }
 
 /// `expense.getMonthSummary`: the month's totals from the daily rollups.

@@ -1,6 +1,6 @@
 /**
  * The phones that send captured notifications (decision 0028). A device token is separate from the session: a capture
- * has to keep working while the app is closed and after the seven-day session ends, and the token can do nothing but
+ * has to keep working while the app is closed and after the session ends, and the token can do nothing but
  * send signals, read the capture config and answer its own notifications.
  *
  * The token is shown once, when the app registers the installation, and stored only as its SHA-256. Registering the
@@ -167,6 +167,46 @@ export async function revokeCaptureDevice(owner: CaptureOwner, deviceId: number)
   await db.update(captureDevices).set({ revokedAt: new Date() }).where(and(own, isNull(captureDevices.revokedAt)));
   await cacheDel(cacheKey(row.tokenHash));
   return true;
+}
+
+/** Stops the active capture device belonging to one app installation. */
+export async function revokeCaptureDeviceByInstallation(
+  owner: CaptureOwner,
+  installationId: string,
+): Promise<boolean> {
+  const db = getDb();
+  const own = and(
+    eq(captureDevices.userId, owner.userId),
+    eq(captureDevices.userType, owner.userType),
+    eq(captureDevices.installationId, installationId),
+    isNull(captureDevices.revokedAt),
+  );
+  const [row] = await db.select({ id: captureDevices.id, tokenHash: captureDevices.tokenHash }).from(captureDevices).where(own).limit(1);
+  if (!row) return false;
+  await db.update(captureDevices).set({ revokedAt: new Date() }).where(eq(captureDevices.id, row.id));
+  await cacheDel(cacheKey(row.tokenHash));
+  return true;
+}
+
+/**
+ * Stops every capture device of a user except the surviving installation (or all of them when the surviving session
+ * carries no installation id). The caller bumps the auth version so cached device tokens are checked again at once.
+ */
+export async function revokeOtherCaptureDevices(
+  owner: CaptureOwner,
+  keepInstallationId?: string | null,
+): Promise<void> {
+  await getDb()
+    .update(captureDevices)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(captureDevices.userId, owner.userId),
+        eq(captureDevices.userType, owner.userType),
+        isNull(captureDevices.revokedAt),
+        keepInstallationId ? ne(captureDevices.installationId, keepInstallationId) : undefined,
+      ),
+    );
 }
 
 /**

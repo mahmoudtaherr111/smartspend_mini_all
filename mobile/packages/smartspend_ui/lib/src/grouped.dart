@@ -209,33 +209,84 @@ class GroupedRow extends StatelessWidget {
 }
 
 /// Moves between months (FND-07): the previous one at the start, the label, and the next one at the end, which is
-/// disabled on the current month. The months themselves come from the server (mobile rule 8).
+/// disabled on the current month. The months themselves come from the server (mobile rule 8). When [onPickMonth] is
+/// set, tapping the label opens a year-and-month picker so old months are reached in three taps.
 class MonthSwitcher extends StatelessWidget {
   const MonthSwitcher({
     super.key,
     required this.label,
+    this.subtitle,
     required this.onPrevious,
     required this.onNext,
     required this.previousTooltip,
     required this.nextTooltip,
+    this.onPickMonth,
+    this.pickTooltip,
   });
 
   final String label;
+  final String? subtitle;
   final VoidCallback? onPrevious;
 
   /// Null on the current month.
   final VoidCallback? onNext;
   final String previousTooltip;
   final String nextTooltip;
+  final VoidCallback? onPickMonth;
+  final String? pickTooltip;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
+    final textTheme = Theme.of(context).textTheme;
     void tap(VoidCallback? action) {
       if (action == null) return;
       SmartSpendHaptics.selection();
       action();
     }
+
+    final Widget labelWidget = onPickMonth == null
+        ? Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          )
+        : Semantics(
+            button: true,
+            label: pickTooltip ?? label,
+            child: InkWell(
+              onTap: () => tap(onPickMonth),
+              borderRadius: BorderRadius.circular(SmartSpendRadii.sm),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SmartSpendSpacing.sm,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(width: SmartSpendSpacing.xs),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: colors.mutedForeground,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
 
     return Row(
       children: [
@@ -245,10 +296,19 @@ class MonthSwitcher extends StatelessWidget {
           icon: const Icon(Icons.chevron_left_rounded),
         ),
         Expanded(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              labelWidget,
+              if (subtitle case final String sub when sub.isNotEmpty)
+                Text(
+                  sub,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
+            ],
           ),
         ),
         IconButton(

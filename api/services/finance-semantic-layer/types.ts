@@ -191,7 +191,8 @@ export interface FinanceGoalProgress {
     status: string;
     targetAmount: number;
     targetDate?: string | null;
-    estimatedMonthlyCapacity: number;
+    /** What a month leaves; null when the records cannot tell yet. */
+    estimatedMonthlyCapacity: number | null;
     estimatedMonthsNeeded?: number | null;
   }>;
 }
@@ -259,9 +260,10 @@ export interface FinanceCategoryInclusion {
 }
 
 export interface FinanceGoalFeasibility {
-  monthlyCapacity: number;
+  /** What a month leaves, negative for a deficit; null when the records cannot tell yet. */
+  monthlyCapacity: number | null;
   targetAmount: number;
   estimatedMonths: number | null;
   topExpenseLevers: Array<{ category: string; amount: number; potentialSavings: number }>;
-  feasibilityRating: "easy" | "moderate" | "challenging";
+  feasibilityRating: "easy" | "moderate" | "challenging" | "unknown";
 }

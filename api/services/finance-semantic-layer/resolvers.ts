@@ -20,6 +20,7 @@ import {
   isSpendingRow,
 } from "./row-aggregators";
 import { resolveFinancePeriod } from "./period-resolver";
+import { getMonthlyCapacity } from "./money-picture";
 import { businessDateKey } from "../../lib/app-time";
 import { catalogBrandIn, getCaptureCatalog } from "../../lib/capture/catalog";
 import type {
@@ -47,9 +48,10 @@ import type {
   ResolvedFinancePeriod,
 } from "./types";
 
-/** The columns the layer reads from an expense; parsed metadata and bookkeeping columns stay in MySQL. */
+/** The columns the layer reads from an expense; metadata and bookkeeping columns stay in MySQL. */
 const ROW_COLUMNS = {
-  parsedMetadata: expenses.parsedMetadata,
+  movementKind: expenses.movementKind,
+  movement: expenses.movement,
   id: expenses.id,
   type: expenses.type,
   amount: expenses.amount,
@@ -607,7 +609,7 @@ export async function getTextSpendingTotal(
   });
 }
 
-async function loadGoals(ctx: FinanceContext): Promise<GoalRow[]> {
+export async function loadGoals(ctx: FinanceContext): Promise<GoalRow[]> {
   return db
     .select()
     .from(financialGoals)
@@ -623,14 +625,12 @@ async function loadGoals(ctx: FinanceContext): Promise<GoalRow[]> {
 }
 
 export async function getGoalProgress(ctx: FinanceContext): Promise<FinanceGoalProgress> {
-  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active"));
+  const dayKey = ctx.referenceDate ? businessDateKey(ctx.referenceDate) : "today";
+  const key = financeCacheKey(ctx.userId, ctx.userType, scoped(ctx, "goals_active_v3"), dayKey);
 
   return withFinanceCache(key, 5 * 60, async () => {
-    const [goals, summary] = await Promise.all([
-      loadGoals(ctx),
-      getFinanceSummary(ctx, { period: "current_month" }),
-    ]);
-    const capacity = Math.max(0, summary.netFlow);
+    // What a month leaves, never what is left of the running one so far; a deficit stays negative.
+    const [goals, capacity] = await Promise.all([loadGoals(ctx), getMonthlyCapacity(ctx).catch(() => null)]);
 
     return {
       goals: goals.map((goal) => {
@@ -642,7 +642,7 @@ export async function getGoalProgress(ctx: FinanceContext): Promise<FinanceGoalP
           targetAmount,
           targetDate: goal.targetDate ? dateString(goal.targetDate) : null,
           estimatedMonthlyCapacity: capacity,
-          estimatedMonthsNeeded: capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null,
+          estimatedMonthsNeeded: capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null,
         };
       }),
     };
@@ -1102,16 +1102,18 @@ export async function getGoalFeasibility(
   ctx: FinanceContext,
   input: FinancePeriodInput & { targetAmount?: number } = {},
 ): Promise<FinanceGoalFeasibility> {
-  const [summary, breakdown, goals] = await Promise.all([
-    getFinanceSummary(ctx, { period: input.period ?? "current_month" }),
-    getFinanceBreakdown(ctx, { period: input.period ?? "current_month", granularity: "category", limit: 8 }),
+  const periodKind = input.period ?? "current_month";
+  const running = periodKind === "current_month" || periodKind === "salary_cycle";
+  // A deficit stays negative, so callers say a shortfall instead of "0 left"; null when the records cannot tell yet.
+  const [capacity, breakdown, goals] = await Promise.all([
+    running ? getMonthlyCapacity(ctx).catch(() => null) : getFinanceSummary(ctx, { period: periodKind }).then((summary) => summary.netFlow),
+    getFinanceBreakdown(ctx, { period: periodKind, granularity: "category", limit: 8 }),
     getGoalProgress(ctx),
   ]);
 
-  const capacity = Math.max(0, summary.netFlow);
   const activeGoal = goals.goals[0];
   const targetAmount = input.targetAmount ?? activeGoal?.targetAmount ?? 0;
-  const estimatedMonths = capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null;
+  const estimatedMonths = capacity !== null && capacity > 0 && targetAmount > 0 ? Math.ceil(targetAmount / capacity) : null;
 
   const levers = breakdown.items.slice(0, 4).map((item) => ({
     category: item.name,
@@ -1120,8 +1122,13 @@ export async function getGoalFeasibility(
   }));
 
   let feasibilityRating: FinanceGoalFeasibility["feasibilityRating"] = "moderate";
-  if (estimatedMonths && estimatedMonths <= 6) feasibilityRating = "easy";
-  if (estimatedMonths && estimatedMonths >= 18) feasibilityRating = "challenging";
+  if (capacity === null) {
+    feasibilityRating = "unknown";
+  } else if (capacity <= 0 || (estimatedMonths !== null && estimatedMonths >= 18)) {
+    feasibilityRating = "challenging";
+  } else if (estimatedMonths !== null && estimatedMonths <= 6) {
+    feasibilityRating = "easy";
+  }
 
   return {
     monthlyCapacity: capacity,

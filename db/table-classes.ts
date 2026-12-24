@@ -73,6 +73,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   referrals: "A",
   pro_subscriptions: "A",
   store_purchases: "A",
+  store_accounts: "A",
   store_events: "E",
   seo_pages: "A",
   system_settings: "A",
@@ -95,6 +96,9 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
 
   // Class C: Derived / Rollup (Rebuildable from B)
   expense_daily_rollups: "C",
+  user_purpose_counts: "C",
+  ledger_day_checks: "D",
+  recording_usage_monthly: "C",
   monthly_reports: "C",
   monthly_behavior_snapshots: "C",
   ai_summaries: "C",

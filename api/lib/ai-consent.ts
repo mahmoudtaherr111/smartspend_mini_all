@@ -1,6 +1,6 @@
 /**
  * The person's yes to an AI company reading what they write, say, photograph and ask
- * (docs/decisions/0094-ai-reads-only-after-a-yes.md). Every path that sends their words to a model asks here first: the AI
+ * (docs/decisions/0096-ai-reads-only-after-a-yes.md). Every path that sends their words to a model asks here first: the AI
  * builders of api/middleware.ts, the streamed chat, a live call, WhatsApp, and the jobs that work on their words later
  * (memory vectors, monthly digests, call summaries). Bank messages have their own consent, with its own text
  * (`capture/consent.ts`). Read from the database each time: a "no" holds from the next request on. A yes covers the

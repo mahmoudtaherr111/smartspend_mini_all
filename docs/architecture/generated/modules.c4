@@ -90,15 +90,15 @@ model {
     auth = module 'Authentication and sessions' {
       description 'Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google’s signature, issuer, expiry, and an audience and authorized party that are the app’s own client ids).'
       metadata {
-        files '6'
-        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
+        files '9'
+        paths 'api/lib/access-control.ts, api/lib/google-id-token.ts, api/services/phone-challenge.ts, api/services/account-security.ts, api/lib/current-session.ts, api/lib/password-guesses.ts, api/local-auth-utils.ts, api/lib/session-validation.ts, api/lib/login-protection.ts'
       }
     }
     billing = module 'Billing' {
-      description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen.'
+      description 'Paymob checkout requests, webhook verification settings, the subscription grant that sets a user’s plan, and the per-plan catalog of limits and features read from the admin’s settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.'
       metadata {
-        files '8'
-        paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**'
+        files '10'
+        paths 'api/lib/paymob.ts, api/lib/subscription-service.ts, api/lib/plan-catalog.ts, api/lib/store-billing/**, api/services/plan-allowances.ts'
       }
     }
     capture-ai-reader = module 'Message model reading' {
@@ -146,7 +146,7 @@ model {
     database = module 'Database schema and access' {
       description 'Drizzle schema, relations, storage classes and the MySQL connection pool.'
       metadata {
-        files '7'
+        files '8'
         paths 'db/**, api/queries/**'
       }
     }
@@ -165,10 +165,10 @@ model {
       }
     }
     ledger = module 'Ledger writer and aggregates' {
-      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and reconciliation against the ledger), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
+      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner’s lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
       metadata {
-        files '13'
-        paths 'api/services/ledger-writer.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
+        files '15'
+        paths 'api/services/ledger-writer.ts, api/services/payment-evidence.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/rollup-reconciliation.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
       }
     }
     market-data = module 'Market data' {
@@ -230,7 +230,7 @@ model {
     understanding = module 'Sentence understanding engine' {
       description 'Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard’s exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user’s context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points.'
       metadata {
-        files '18'
+        files '19'
         paths 'api/lib/understanding/**, api/services/recording/**'
       }
     }
@@ -244,7 +244,7 @@ model {
     whatsapp = module 'WhatsApp' {
       description 'WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`).'
       metadata {
-        files '4'
+        files '5'
         paths 'api/lib/whatsapp/**'
       }
     }

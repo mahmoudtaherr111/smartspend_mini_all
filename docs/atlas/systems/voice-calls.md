@@ -27,8 +27,7 @@ flowchart LR
     tbl_ai_action_memory[("ai_action_memory")]
     tbl_ai_memory_embeddings[("ai_memory_embeddings")]
     tbl_ai_memory_items[("ai_memory_items")]
-    tbl_expenses[("expenses")]
-    tbl_more[("11 tables it only reads, listed under Data")]
+    tbl_more[("12 tables it only reads, listed under Data")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_user_profiles[("user_profiles")]
     tbl_voice_call_incidents[("voice_call_incidents")]
@@ -74,7 +73,6 @@ flowchart LR
   mod_voice ==> tbl_ai_action_memory
   mod_voice ==> tbl_ai_memory_embeddings
   mod_voice ==> tbl_ai_memory_items
-  mod_voice ==> tbl_expenses
   mod_voice ==> tbl_pending_clarifications
   mod_voice ==> tbl_user_profiles
   mod_voice ==> tbl_voice_call_incidents
@@ -142,7 +140,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_summaries` | C | — | `voice` |
 | `capture_events` | E | — | `voice` |
 | `cashflow_settlements` | C | — | `voice` |
-| `expenses` | B | `voice` | `voice` |
+| `expenses` | B | — | `voice` |
 | `local_users` | A | — | `voice` |
 | `monthly_reports` | C | — | `voice` |
 | `pending_clarifications` | D | `voice` | `voice` |
@@ -172,7 +170,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md).
 
-Used by: [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md).
+Used by: [AI Center](ai-center.md), [Plans and payments](billing.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md).
 
 ## Environment variables
 

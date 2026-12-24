@@ -72,6 +72,11 @@ const envSchema = z.object({
   GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT: z.string().optional(),
   APPLE_STORE_BILLING_ENABLED: z.enum(["true", "false"]).optional(),
   APPLE_BUNDLE_ID: z.string().default("com.smartspend.app"),
+  /** App Store Connect's In-App Purchase key, with which the server asks Apple about a subscription. */
+  APPLE_IAP_ISSUER_ID: z.string().optional(),
+  APPLE_IAP_KEY_ID: z.string().optional(),
+  /** The key's .p8 text; line breaks may be written as \n. */
+  APPLE_IAP_PRIVATE_KEY: z.string().optional(),
   // Bot & Abuse Protection (Cloudflare Turnstile)
   TURNSTILE_SECRET_KEY: z.string().optional(),
   TRUST_PROXY: z.string().optional(),

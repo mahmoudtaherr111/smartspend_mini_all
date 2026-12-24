@@ -502,15 +502,36 @@
     {
       "idx": 71,
       "version": "5",
-      "when": 1798110481576,
-      "tag": "0071_ai_consents",
+      "when": 1798110355037,
+      "tag": "0071_ledger_layout_and_scale",
       "breakpoints": true
     },
     {
       "idx": 72,
       "version": "5",
-      "when": 1798127399111,
-      "tag": "0072_consent_companies",
+      "when": 1798110836446,
+      "tag": "0072_account_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "5",
+      "when": 1798111754867,
+      "tag": "0073_store_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "5",
+      "when": 1798128828741,
+      "tag": "0074_ledger_movement_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "5",
+      "when": 1798143821214,
+      "tag": "0075_ai_consents",
       "breakpoints": true
     }
   ]

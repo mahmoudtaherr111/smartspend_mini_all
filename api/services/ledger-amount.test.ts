@@ -7,6 +7,7 @@ describe("the amount a ledger row stores", () => {
     const delta = expenseToRollupDelta({
       userId: 1, userType: "local", date: "2026-09-25", type: "expense",
       amount: ledgerAmount("expense", "incoming", 300),
+      movementKind: "refund", movement: "in",
     });
     expect(Number(delta.expenseDelta)).toBe(-300);
   });

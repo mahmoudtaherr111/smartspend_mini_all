@@ -29,10 +29,11 @@ Future<SubmitOutcome?> startReceiptIntake({
   required WidgetRef ref,
 }) async {
   // 1. Admin-configured plan feature gate check (REC-06 acceptance)
+  // A plan that cannot be known now stops nobody: the server decides on the photo.
   final userPlan = await ref
       .read(userPlanProvider.future)
-      .catchError((_) => const UserPlanInfo(plan: 'free', role: 'user'));
-  if (!userPlan.receiptsEnabled) {
+      .then<UserPlanInfo?>((plan) => plan, onError: (Object _) => null);
+  if (userPlan != null && !userPlan.receiptsEnabled) {
     if (!context.mounted) return null;
     await showUpgradePromptSheet(
       context: context,

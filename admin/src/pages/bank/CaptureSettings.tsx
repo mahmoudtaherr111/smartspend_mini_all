@@ -115,7 +115,8 @@ export function CaptureSettings() {
             <NumberField {...props} name="capture_ai_tokens_free" fallback="2000000" label="رصيد توكنز قراية الرسايل (المجانية)" hint="سقف التوكنز الشهري لقراية رسايل البنوك في الباقة المجانية." />
             <NumberField {...props} name="capture_daily_signal_limit" fallback="1000" label="رسايل في اليوم لكل مستخدم" hint="حماية من موبايل بيبعت رسايل كتير غلط. بعدها الموبايل بيستنى لنص الليل." />
             <NumberField {...props} name="capture_daily_question_notices" fallback="2" label="إشعارات الأسئلة في اليوم" hint="الباقي بيستنى جوه التطبيق." />
-            <NumberField {...props} name="capture_ai_daily_cost_cap_usd" fallback="50" prefix="$" label="سقف تكلفة القراية في اليوم" hint="لكل المستخدمين مع بعض. بعده الرسايل بتستنى لبكره، ومابتضيعش. لازم أكبر من صفر." />
+            <NumberField {...props} name="capture_ai_daily_cost_cap_usd" fallback="50" prefix="$" label="سقف تكلفة القراية في اليوم" hint={`لكل المستخدمين مع بعض، والباقة المجانية لحد ${props.formData.ai_daily_free_share_percent || "80"}% منه (من صفحة التشغيل). بعده الرسايل بتستنى لبكره، ومابتضيعش. لازم أكبر من صفر.`} />
+            <NumberField {...props} name="capture_ai_tokens_free_new_account" fallback="0" label="رصيد توكنز الحساب المجاني الجديد" hint="رصيد أقل لقراية الرسايل في أول أيام الحساب. 0 = رصيد الباقة كله." />
             <NumberField {...props} name="capture_ai_concurrency" fallback="64" label="قرايات في نفس الوقت" hint="أقصى عدد نداءات للموديل شغالة مع بعض." />
           </section>
 

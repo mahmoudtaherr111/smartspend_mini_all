@@ -74,11 +74,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   `api/lib/understanding/reading-context.ts`, Franco digits read by `personNameKey` in `api/lib/names/name-key.ts`).
   A typed name of someone new is the user's own spelling: it saves, and the save adds the person. Showing it first
   never stopped a wrong name (a confirm adds it all the same) and lost the loan when the user moved on unanswered. "Saved" counts a purpose
-  saved twice in the latest 400 rows, each row by its stored purpose (`familiarPairs` in
-  `api/lib/understanding/reading-context.ts`), and only rows without one by their legacy names when those stand for a
-  single purpose: salary's kinds share «مرتب / مرتب أساسي», and by name alone a salary was never familiar, so
-  «قبضت المرتب 12000» was shown on an account that had saved its salary twice. Conflicting evidence
-  requires a fresh statement without any savable draft.
+  saved twice from `user_purpose_counts` (`loadFamiliarPurposeCounts` in `api/lib/understanding/context.ts`, maintained
+  atomically by the ledger writer in `api/services/ledger-writer.ts`, decision 0094), so recording never scans ledger
+  rows. Conflicting evidence requires a fresh statement without any savable draft.
 - `api/lib/understanding/prompt.ts`: the static system prompt built from the taxonomy's guide lines and worked
   examples, and the per-request prompt with today's date, the user's people, commitments, wallets and own words, and
   the sentence fenced and last.
@@ -110,12 +108,14 @@ the reading. The accounting movement and the spending purpose are independent fi
   `classification_logs` row whose `finalResult` holds the items with their reading; and, for a question, one
   `pending_clarifications` row found by its own insert id. When no provider can read the sentence the person is
   told to try again shortly and nothing is guessed. `api/services/recording/items.ts#toParsedItems` maps events to
-  the items the apps read: the stored category names from the bridge, a date only when the sentence named one, the
+  the items the apps read: the stored category names from the bridge, a date only when the sentence named one (keeping
+  the real timestamp when that day is today, and noon UTC for earlier days, as receipt saves also do), the
   person and relation, and an optional `reading` (v2 ids, kind, flow, commitment and wallet ids, flags).
 - `expense.create` and `expense.batchCreate`: an item saved with its `classificationLogId` is matched to its reading
   in the user's own log row (`api/services/recording/saved-reading.ts#readingItemFor`: the only item, or the item with its server-issued id when supplied, or for older clients the one
   item with the same amount). When the person kept the reading's category, subcategory and type, the row gets the
-  reading's ledger kind, its wallet when none was sent, and `parsed_metadata.reading`. A `reading` a client sends is
+  reading's ledger kind, its wallet when none was sent, its purpose ids, and the mark `asRead` in `parsed_metadata` (the
+  reading itself only when the purpose columns say something else). A `reading` a client sends is
   dropped: only the log's is used. Both procedures also accept an optional `receiptMeta` (`contracts/receipts.ts#receiptMetaSchema`)
   and persist the structured receipt summary and line items under `parsed_metadata.receipt`.
 - The review card: the person may change an item's amount, category, person or date, or leave an item out, before saving
@@ -182,7 +182,7 @@ Checked against the code; each one names where it lives.
 A filing-only clause such as «سجلها في حساب مشروع ورشة النجارة» after a priced purchase is retained as a rejected instruction, not an incomplete financial event needing another amount. Real unpriced purchases or payments still require clarification. «للمحل» alone can name a merchant and never establishes that the user is recording in their own business ledger.
 
 
-The classifier keeps its semantic transfer/investment output for compatibility. The shared writer converts it only after the cashflow-v1 cutover, using explicit direction and independent financial metadata; missing legacy transfer direction is refused rather than inferred from the amount.
+The classifier keeps its semantic transfer/investment output for compatibility. The shared writer converts it only after the cashflow-v1 cutover, using the explicit direction and storing the kind in its own columns; missing legacy transfer direction is refused rather than inferred from the amount.
 
 
 Saved capture-purpose feedback edits the already stored row through the shared writer and does not run the entry
@@ -206,7 +206,7 @@ When a compatible client requests partial booking, automatic saving is enabled a
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
 
-The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
+The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider using a single-row monthly/daily counter in `recording_usage_monthly` (maintained under the owner lock in `api/services/recording/admission.ts`, decision 0094), while legacy unreserved checks scan only today's logs via `cls_log_user_created_idx`. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
 
 The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech requires a fresh statement, even when the amount and most other fields match.
 

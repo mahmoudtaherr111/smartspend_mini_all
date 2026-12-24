@@ -3,7 +3,7 @@
  * providers for "embedding", else Google gemini-embedding-2), cached in Redis for two weeks per model, dimensions,
  * user and text. When no provider answers, a deterministic local vector stands in and says so (`fallback`): it is
  * never stored, and it matches no stored vector because its model is its own. So it does for a person whose yes to AI
- * reading does not hold: their words go to no provider (decision 0094).
+ * reading does not hold: their words go to no provider (decision 0096).
  */
 import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";

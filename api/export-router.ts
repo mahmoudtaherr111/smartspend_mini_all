@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { logAdminAction } from "./lib/admin-audit";
 import { z } from "zod";
 import {
@@ -7,12 +8,14 @@ import {
   proReportProcedure,
 } from "./middleware";
 import { wrapReportAsPrintableHtml } from "./services/pro-report-engine";
+import { monthlySummaryPeriod } from "./services/report-language";
+import { translateText } from "./lib/messages/translate";
 import { db } from "./queries/connection";
-import { expenses, users, localUsers } from "../db/schema";
-import { eq, and, desc, isNull, lt, lte, or, type SQL } from "drizzle-orm";
+import { aiSummaries, expenses, users, localUsers } from "../db/schema";
+import { eq, and, desc, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
 import { businessDateKey } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
-import { financialBucket } from "../contracts/ledger-movement";
+import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { labelsFromColumns, type PurposeColumns } from "./services/recording/saved-reading";
 
@@ -94,8 +97,7 @@ type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
  * spending, a refund (an expense saved negative, decision 0010) is named مرتجع with its signed amount so a column sum
  * is still the net, and every source keeps its own name.
  */
-export function exportRow(e: PurposeColumns & {
-  parsedMetadata?: unknown;
+export function exportRow(e: PurposeColumns & StoredMovement & {
   date: Date;
   type: string;
   amount: string | number;
@@ -126,7 +128,8 @@ const EXPORT_COLUMNS = {
   subCategory: expenses.subCategory,
   description: expenses.description,
   source: expenses.source,
-  parsedMetadata: expenses.parsedMetadata,
+  movementKind: expenses.movementKind,
+  movement: expenses.movement,
   purposeCategoryId: expenses.purposeCategoryId,
   purposeSubId: expenses.purposeSubId,
   purposeVersion: expenses.purposeVersion,
@@ -221,15 +224,54 @@ export const exportRouter = router({
     .input(
       z.object({
         month: z.string().regex(/^\d{4}-\d{2}$/),
-        insightsJson: z.string(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const language = ctx.language ?? "ar";
+      const otherLanguage = language === "en" ? "ar" : "en";
+      const [preferred] = await db
+        .select()
+        .from(aiSummaries)
+        .where(
+          and(
+            eq(aiSummaries.userId, ctx.user.id),
+            eq(aiSummaries.userType, ctx.user.type),
+            eq(aiSummaries.period, monthlySummaryPeriod(language)),
+            eq(aiSummaries.periodValue, input.month),
+            ne(aiSummaries.model, "backend"),
+          ),
+        )
+        .limit(1);
+      const saved =
+        preferred ??
+        (
+          await db
+            .select()
+            .from(aiSummaries)
+            .where(
+              and(
+                eq(aiSummaries.userId, ctx.user.id),
+                eq(aiSummaries.userType, ctx.user.type),
+                eq(aiSummaries.period, monthlySummaryPeriod(otherLanguage)),
+                eq(aiSummaries.periodValue, input.month),
+                ne(aiSummaries.model, "backend"),
+              ),
+            )
+            .limit(1)
+        )[0];
+
+      if (!saved) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: translateText("تقرير الشهر ده لسه ما اتعملش. اعمله الأول وبعدين صدّره.", language),
+        });
+      }
+
       let report: Record<string, unknown> = {};
       try {
-        report = JSON.parse(input.insightsJson);
+        report = JSON.parse(saved.content);
       } catch {
-        report = { response_text: input.insightsJson };
+        report = { response_text: saved.content };
       }
       const html = wrapReportAsPrintableHtml(
         report,

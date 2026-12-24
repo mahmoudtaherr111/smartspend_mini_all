@@ -65,7 +65,7 @@ beforeEach(() => {
   (connection as unknown as { __reset: () => void }).__reset();
   mocks.settings = { feature_whatsapp_report_pro: "true" };
   mocks.candidates = [{ userId: 5, userType: "local", waNumber: "201000000005" }];
-  mocks.locals = [{ id: 5, plan: "pro", phone: "01000000005" }];
+  mocks.locals = [{ id: 5, plan: "pro", phone: "01000000005", phoneVerifiedAt: new Date("2026-10-01T00:00:00Z") }];
   mocks.reported = false;
   mocks.salaryDay = 1;
   mocks.enqueue.mockClear();
@@ -124,5 +124,13 @@ describe("the hourly run", () => {
   it("does nothing when the console turned reports off", async () => {
     mocks.settings.whatsapp_reports_enabled = "false";
     expect(await runMonthlyReportJob(firstAtTen)).toEqual({ due: 0, queued: 0, skipped: 0 });
+  });
+
+  it("skips a phone account whose number was never proved and has no linked WhatsApp", async () => {
+    mocks.candidates = [{ userId: 5, userType: "local", waNumber: null }];
+    mocks.locals = [{ id: 5, plan: "pro", phone: "01000000005", phoneVerifiedAt: null }];
+    const run = await runMonthlyReportJob(firstAtTen);
+    expect(run).toEqual({ due: 1, queued: 0, skipped: 1 });
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

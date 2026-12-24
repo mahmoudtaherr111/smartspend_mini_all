@@ -3,12 +3,12 @@ import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
 import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
 import { userWallets, expenses, captureMarkers, captureEvents } from "../db/schema";
-import { eq, and, or, desc, gte, lt, like, sql } from "drizzle-orm";
+import { eq, and, or, gte, lt, like, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { counterWalletSql, ledgerMovementSql } from "./services/ledger-semantics";
-import { financialMovement, movementOf } from "../contracts/ledger-movement";
-import { lockLedgerOwner } from "./services/ledger-writer";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { countedInWalletSql } from "./services/ledger-semantics";
+import { movementOf } from "../contracts/ledger-movement";
+import { lockLedgerOwner, moveWalletEntriesInTx } from "./services/ledger-writer";
+import { ledgerBundle, ledgerEntryWithPurpose, parseExpenseCursor, walletEntryPage } from "./services/ledger-bundles";
 import { businessDateKey } from "./lib/app-time";
 import { getSystemSettings } from "./lib/settings-cache";
 import { walletBalancePolicies } from "./services/wallet-balance-policy";
@@ -165,40 +165,29 @@ export const walletRouter = router({
     });
   }),
 
+  /** An account's entries and the moves into it, newest first, a page at a time (`walletEntryPage`). */
   getWalletTransactions: authedProcedure
     .input(
       z.object({
-        walletId: z.number(),
-        limit: z.number().min(1).max(200).default(50),
-        offset: z.number().min(0).default(0),
+        walletId: z.number().int().positive(),
+        limit: z.number().int().min(1).max(200).default(50),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().min(3).max(64).optional(),
         groupLinkedFees: z.boolean().default(false),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const walletExpenses = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
-        .where(
-          and(
-            eq(expenses.userId, ctx.user.id as number),
-            eq(expenses.userType, ctx.user.type),
-            or(eq(expenses.walletId, input.walletId), sql`${counterWalletSql} = ${input.walletId}`),
-            ...(input.groupLinkedFees ? [standaloneLedgerRowSql] : []),
-          ),
-        )
-        .orderBy(desc(expenses.date))
-        .limit(input.limit)
-        .offset(input.offset);
-
-      return walletExpenses.map(({ entry: row, fee }) => {
-        const financial = financialMovement(row);
-        if (row.walletId === input.walletId || financial?.counterWalletId !== input.walletId) return input.groupLinkedFees ? ledgerBundle(row, fee, input.walletId) : { ...ledgerEntryWithPurpose(row), bundle: null };
+      const page = await walletEntryPage(db, { userId: ctx.user.id as number, userType: ctx.user.type }, input.walletId,
+        { limit: input.limit, cursor: input.cursor ? parseExpenseCursor(input.cursor) : null, standalone: input.groupLinkedFees });
+      const items = page.rows.map(({ entry: row, fee }) => {
+        if (row.walletId === input.walletId || row.counterWalletId !== input.walletId) return input.groupLinkedFees ? ledgerBundle(row, fee, input.walletId) : { ...ledgerEntryWithPurpose(row), bundle: null };
+        // Seen from the other account, the move goes the other way.
         const incoming = movementOf(row) === "out";
-        const view = { ...ledgerEntryWithPurpose(row), type: incoming ? "income" : "expense", amount: Math.abs(Number(row.amount)).toFixed(2), walletId: input.walletId,
-          parsedMetadata: { ...(row.parsedMetadata as Record<string, unknown> | null), financial: { ...financial, movement: incoming ? "in" : "out" }, walletView: { originalWalletId: row.walletId } } };
+        const view = { ...ledgerEntryWithPurpose(row), type: incoming ? "income" : "expense", movement: incoming ? "in" as const : "out" as const,
+          amount: Math.abs(Number(row.amount)).toFixed(2), walletId: input.walletId, counterWalletId: row.walletId };
         return input.groupLinkedFees ? ledgerBundle(view, fee, input.walletId) : { ...view, bundle: null };
       });
+      return { items, nextCursor: page.nextCursor };
     }),
 
   /**
@@ -218,8 +207,11 @@ export const walletRouter = router({
     .query(async ({ ctx, input }) => {
       const month = input.month ?? businessDateKey().slice(0, 7);
       const { current } = reportPeriod(month, input.salaryDay);
-      const incoming = sql`((${expenses.walletId} = ${input.walletId} AND ${ledgerMovementSql} = 'in') OR (${counterWalletSql} = ${input.walletId} AND (${expenses.walletId} IS NULL OR ${expenses.walletId} <> ${input.walletId}) AND ${ledgerMovementSql} = 'out'))`;
-      const outgoing = sql`((${expenses.walletId} = ${input.walletId} AND ${ledgerMovementSql} = 'out') OR (${counterWalletSql} = ${input.walletId} AND (${expenses.walletId} IS NULL OR ${expenses.walletId} <> ${input.walletId}) AND ${ledgerMovementSql} = 'in'))`;
+      // On the account itself the money went the way the entry says; on the other side of a move, the opposite way.
+      const direct = eq(expenses.walletId, input.walletId);
+      const counter = sql`(${countedInWalletSql(input.walletId)} AND NOT (${expenses.walletId} <=> ${input.walletId}))`;
+      const incoming = sql`((${direct} AND ${expenses.movement} = 'in') OR (${counter} AND ${expenses.movement} = 'out'))`;
+      const outgoing = sql`((${direct} AND ${expenses.movement} = 'out') OR (${counter} AND ${expenses.movement} = 'in'))`;
       const [row] = await db
         .select({
           moneyIn: sql<string>`COALESCE(SUM(CASE WHEN ${incoming} THEN ABS(${expenses.amount}) ELSE 0 END), 0)`,
@@ -231,7 +223,7 @@ export const walletRouter = router({
           and(
             eq(expenses.userId, ctx.user.id as number),
             eq(expenses.userType, ctx.user.type),
-            or(eq(expenses.walletId, input.walletId), sql`${counterWalletSql} = ${input.walletId}`),
+            or(direct, counter),
             gte(expenses.date, current.startUtc),
             lt(expenses.date, current.endUtc),
             sql`(${expenses.status} IS NULL OR ${expenses.status} = 'confirmed')`,
@@ -368,15 +360,7 @@ export const walletRouter = router({
         const fromLinks = links.get(from.id);
         const intoLinks = links.get(into.id);
         const marks = await walletMarksOf(owner, tx);
-        const mineRows = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
-        // A move between the two is now inside one account: it keeps no counter account.
-        await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` })
-          .where(and(mineRows, sql`${counterWalletSql} = ${from.id}`, eq(expenses.walletId, into.id)));
-        await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` })
-          .where(and(mineRows, sql`${counterWalletSql} = ${into.id}`, eq(expenses.walletId, from.id)));
-        await tx.update(expenses).set({ parsedMetadata: sql`JSON_SET(${expenses.parsedMetadata}, '$.financial.counterWalletId', ${into.id})` })
-          .where(and(mineRows, sql`${counterWalletSql} = ${from.id}`));
-        await tx.update(expenses).set({ walletId: into.id }).where(and(mineRows, eq(expenses.walletId, from.id)));
+        await moveWalletEntriesInTx(tx, owner, from.id, into.id);
         await tx.update(captureEvents).set({ walletId: into.id })
           .where(and(eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType), eq(captureEvents.walletId, from.id)));
         // Every digit of the one joins the other; its sender and word too, where the other has none.

@@ -47,6 +47,8 @@ type ProtectionKeys = {
 
 export type LoginAttempt = {
   allowed: boolean;
+  /** True when a shared-IP failure threshold was crossed and a human check (Turnstile) lets another account pass. */
+  challengeRequired?: boolean;
   backend: Backend;
   limit: number;
   remaining: number;
@@ -153,7 +155,7 @@ function pruneMemoryState(now: number): void {
   trimOldestMapEntries(memoryInFlight, MAX_MEMORY_IN_FLIGHT_KEYS);
 }
 
-function memoryBegin(keys: ProtectionKeys, now: number) {
+function memoryBegin(keys: ProtectionKeys, now: number, humanCheckPassed = false) {
   pruneMemoryState(now);
   const ipFailures = cleanWindow(keys.ip, now);
   const accountFailures = cleanWindow(keys.account, now);
@@ -165,6 +167,7 @@ function memoryBegin(keys: ProtectionKeys, now: number) {
 
   let reason: RejectReason | undefined;
   let retryAfterMs = 0;
+  let challengeRequired = false;
 
   if (blockedUntil > now) {
     reason = "account_backoff";
@@ -172,12 +175,14 @@ function memoryBegin(keys: ProtectionKeys, now: number) {
   } else if (pairFailures.length >= env.LOGIN_PAIR_MAX_FAILURES) {
     reason = "account_network_limit";
     retryAfterMs = retryFromOldest(pairFailures, WINDOW_MS, now);
-  } else if (burstFailures.length >= env.LOGIN_IP_BURST_MAX_FAILURES) {
+  } else if (!humanCheckPassed && burstFailures.length >= env.LOGIN_IP_BURST_MAX_FAILURES) {
     reason = "ip_burst_limit";
     retryAfterMs = retryFromOldest(burstFailures, BURST_WINDOW_MS, now);
-  } else if (ipFailures.length >= env.LOGIN_IP_MAX_FAILURES) {
+    challengeRequired = true;
+  } else if (!humanCheckPassed && ipFailures.length >= env.LOGIN_IP_MAX_FAILURES) {
     reason = "ip_window_limit";
     retryAfterMs = retryFromOldest(ipFailures, WINDOW_MS, now);
+    challengeRequired = true;
   }
 
   const ipInFlight = cleanInFlight(keys.ipInFlight, now);
@@ -199,13 +204,17 @@ function memoryBegin(keys: ProtectionKeys, now: number) {
     Math.min(
       env.LOGIN_ACCOUNT_MAX_FAILURES - accountFailures.length,
       env.LOGIN_PAIR_MAX_FAILURES - pairFailures.length,
-      env.LOGIN_IP_BURST_MAX_FAILURES - burstFailures.length,
-      env.LOGIN_IP_MAX_FAILURES - ipFailures.length,
+      ...(humanCheckPassed
+        ? []
+        : [
+            env.LOGIN_IP_BURST_MAX_FAILURES - burstFailures.length,
+            env.LOGIN_IP_MAX_FAILURES - ipFailures.length,
+          ]),
     ),
   );
 
   if (reason) {
-    return { allowed: false, remaining, retryAfterMs, reason };
+    return { allowed: false, remaining, retryAfterMs, reason, ...(challengeRequired ? { challengeRequired: true } : {}) };
   }
 
   memoryInFlight.set(keys.ipInFlight, {
@@ -295,6 +304,7 @@ local inFlightTtl = tonumber(ARGV[7])
 local maxIpInFlight = tonumber(ARGV[8])
 local maxAccountInFlight = tonumber(ARGV[9])
 local accountMax = tonumber(ARGV[10])
+local bypassIpLimit = tonumber(ARGV[11] or '0') == 1
 local clearBefore = now - window
 
 redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, clearBefore)
@@ -305,7 +315,10 @@ local ipCount = redis.call('ZCARD', KEYS[1])
 local accountCount = redis.call('ZCARD', KEYS[2])
 local pairCount = redis.call('ZCARD', KEYS[3])
 local burstCount = redis.call('ZCOUNT', KEYS[1], now - burstWindow, '+inf')
-local remaining = math.max(0, math.min(accountMax - accountCount, pairMax - pairCount, burstMax - burstCount, ipMax - ipCount))
+local remaining = math.max(0, math.min(accountMax - accountCount, pairMax - pairCount))
+if not bypassIpLimit then
+  remaining = math.max(0, math.min(remaining, burstMax - burstCount, ipMax - ipCount))
+end
 
 local accountBlockTtl = redis.call('PTTL', KEYS[4])
 if accountBlockTtl > 0 then
@@ -319,14 +332,14 @@ if pairCount >= pairMax then
   return {0, remaining, retry, 2}
 end
 
-if burstCount >= burstMax then
+if not bypassIpLimit and burstCount >= burstMax then
   local oldest = redis.call('ZRANGEBYSCORE', KEYS[1], now - burstWindow, '+inf', 'WITHSCORES', 'LIMIT', 0, 1)
   local retry = burstWindow
   if #oldest >= 2 then retry = math.max(1000, tonumber(oldest[2]) + burstWindow - now) end
   return {0, remaining, retry, 3}
 end
 
-if ipCount >= ipMax then
+if not bypassIpLimit and ipCount >= ipMax then
   local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
   local retry = window
   if #oldest >= 2 then retry = math.max(1000, tonumber(oldest[2]) + window - now) end
@@ -417,7 +430,7 @@ const REASON_BY_CODE: Record<number, RejectReason> = {
   5: "concurrency_limit",
 };
 
-async function redisBegin(keys: ProtectionKeys, now: number) {
+async function redisBegin(keys: ProtectionKeys, now: number, humanCheckPassed = false) {
   const client = await getRedisClient();
   if (!client) return null;
   const result = (await client.eval(BEGIN_LUA, {
@@ -440,14 +453,20 @@ async function redisBegin(keys: ProtectionKeys, now: number) {
       String(MAX_IP_IN_FLIGHT),
       String(MAX_ACCOUNT_IN_FLIGHT),
       String(env.LOGIN_ACCOUNT_MAX_FAILURES),
+      humanCheckPassed ? "1" : "0",
     ],
   })) as [number, number, number, number];
+
+  const reason = REASON_BY_CODE[Number(result[3])];
+  const challengeRequired =
+    !humanCheckPassed && (reason === "ip_burst_limit" || reason === "ip_window_limit");
 
   return {
     allowed: Number(result[0]) === 1,
     remaining: Number(result[1]),
     retryAfterMs: Number(result[2]),
-    reason: REASON_BY_CODE[Number(result[3])],
+    reason,
+    ...(challengeRequired ? { challengeRequired: true } : {}),
   };
 }
 
@@ -460,8 +479,10 @@ export async function beginLoginAttempt(input: {
   accountIdentifier: string;
   requestId: string;
   userAgent?: string;
+  humanCheckPassed?: boolean;
 }): Promise<LoginAttempt> {
   const now = Date.now();
+  const humanCheckPassed = Boolean(input.humanCheckPassed);
   const { keys, ipFingerprint, accountFingerprint } = createKeys(
     input.ip,
     input.accountIdentifier,
@@ -478,17 +499,17 @@ export async function beginLoginAttempt(input: {
   let decision: ReturnType<typeof memoryBegin>;
 
   try {
-    const redisDecision = await redisBegin(keys, now);
+    const redisDecision = await redisBegin(keys, now, humanCheckPassed);
     if (redisDecision) decision = redisDecision;
     else {
       backend = "memory";
       logLoginProtectionRedisDegraded("begin:no-client");
-      decision = memoryBegin(keys, now);
+      decision = memoryBegin(keys, now, humanCheckPassed);
     }
   } catch (error) {
     backend = "memory";
     logLoginProtectionRedisDegraded("begin:eval", error);
-    decision = memoryBegin(keys, now);
+    decision = memoryBegin(keys, now, humanCheckPassed);
   }
 
   const attempt: LoginAttempt = {

@@ -1,4 +1,4 @@
-# 0094. AI reads only after a yes, and the phone chooses whose messages leave it
+# 0096. AI reads only after a yes, and the phone chooses whose messages leave it
 
 Status: accepted (2026-12-24). Builds on [0028](0028-bank-message-capture.md), [0049](0049-one-capture-path-model-decides.md) and
 [0069](0069-accounts-from-messages.md).

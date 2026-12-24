@@ -8,7 +8,6 @@ import {
   userBusinesses,
   businessCategories,
   userContacts,
-  expenses,
 } from "../db/schema";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { getSystemSettings } from "./lib/settings-cache";
@@ -287,19 +286,17 @@ export const businessRouter = router({
       }
 
       const businessId = existing[0].id;
-      const { transferBusinessRollupsToPersonal } = await import("./services/expense-rollups");
+      const { lockLedgerOwner, moveBusinessEntriesToPersonalInTx } = await import("./services/ledger-writer");
+      const owner = { userId: ctx.user.id, userType: ctx.user.type };
 
       await db.transaction(async (tx) => {
+        await lockLedgerOwner(tx, owner);
         await tx.delete(businessCategories).where(eq(businessCategories.businessId, businessId));
         await tx
           .update(userContacts)
           .set({ businessId: null, contactType: "personal" })
           .where(and(eq(userContacts.businessId, businessId), eq(userContacts.userId, ctx.user.id), eq(userContacts.userType, ctx.user.type)));
-        await transferBusinessRollupsToPersonal(tx, ctx.user.id, ctx.user.type, businessId);
-        await tx
-          .update(expenses)
-          .set({ businessId: null })
-          .where(and(eq(expenses.businessId, businessId), eq(expenses.userId, ctx.user.id), eq(expenses.userType, ctx.user.type)));
+        await moveBusinessEntriesToPersonalInTx(tx, owner, businessId);
         await tx
           .delete(userBusinesses)
           .where(and(eq(userBusinesses.id, businessId), eq(userBusinesses.userId, ctx.user.id), eq(userBusinesses.userType, ctx.user.type)));

@@ -17,7 +17,7 @@ third-party SDK and provider practices. Review those separately before publishin
   [accounts](../systems/accounts.md) and `api/services/user-purge-service.ts` for scope. This is not a scheduled
   30-day deletion process. Assess backups and third-party data separately.
 - What a person writes, says, photographs and asks goes to an AI company only after their yes (`api/lib/ai-consent.ts`,
-  decision 0094). `/privacy` names the companies the server is set up with when it is opened.
+  decision 0096). `/privacy` names the companies the server is set up with when it is opened.
 - Android bank-message capture and its redaction, consent and provider path are described in
   [bank messages](../systems/bank-messages.md). The app can transmit data to configured AI providers; avoid a blanket
   claim that no data is shared without examining the current provider configuration and disclosure rules.

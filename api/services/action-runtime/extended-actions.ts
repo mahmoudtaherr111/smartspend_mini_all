@@ -1,5 +1,5 @@
-import { financialMovement, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
-import { createLedgerEntry, updateLedgerEntry } from "../ledger-writer";
+import { MOVEMENT_KINDS, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
+import { createLedgerEntry, deleteLedgerEntryInTx, updateLedgerEntry } from "../ledger-writer";
 import { businessDateKey } from "../../lib/app-time";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
@@ -20,7 +20,6 @@ import {
 import { recordCorrection } from "../../lib/correction-rules";
 import { bumpFinanceCacheGen, invalidateFinanceUserCache } from "../finance-semantic-layer";
 import { getSmartProfile, saveSmartProfile } from "../user-profile-service";
-import { releaseSettlementsOf } from "../coach/cashflows";
 import { undoChatReading } from "./chat-recording";
 import type {
   ActionRuntimeContext,
@@ -607,7 +606,7 @@ async function executeExpenseRecategorize(
   const previous = {
     category: existing.category,
     subCategory: existing.subCategory,
-    parsedMetadata: existing.parsedMetadata,
+    movementKind: existing.movementKind,
   };
   // The old subcategory belongs to the old category: it is kept only when the new category
   // has it, otherwise the item becomes عام there instead of carrying a stray subcategory.
@@ -902,8 +901,8 @@ async function undoAction(
     if (!current) throw new Error("Expense not found");
     const category = String(previous.category || "uncategorized");
     const subCategory = previous.subCategory ? String(previous.subCategory) : "عام";
-    const previousKind = financialMovement({ parsedMetadata: previous.parsedMetadata })?.kind
-      ?? normalizeFinancialMovement({ ...current, category, subCategory, parsedMetadata: previous.parsedMetadata,
+    const previousKind = MOVEMENT_KINDS.find((kind) => kind === previous.movementKind)
+      ?? normalizeFinancialMovement({ ...current, movementKind: null, category, subCategory,
         direction: movementOf(current) === "in" ? "incoming" : "outgoing" })?.financial.kind;
     await updateLedgerEntry(owner, expenseId, { category, subCategory, movementKind: previousKind });
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };
@@ -965,41 +964,15 @@ async function undoAction(
     const expenseId = Number(targetPayload.expenseId);
     if (!expenseId) throw new Error("Expense action has no expenseId to undo");
 
-    const {
-      applyExpenseRollupDelta,
-      expenseToRollupDelta,
-    } = await import("../expense-rollups");
-
     await db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select()
-        .from(expenses)
-        .where(
-          and(
-            eq(expenses.id, expenseId),
-            eq(expenses.userId, ctx.userId),
-            eq(expenses.userType, ctx.userType),
-          ),
-        )
-        .for("update");
-
-      if (!existing) {
-        throw new Error(`Expense ${expenseId} not found to undo`);
+      try {
+        await deleteLedgerEntryInTx(tx, { userId: ctx.userId, userType: ctx.userType }, expenseId);
+      } catch (err) {
+        if ((err as { code?: unknown })?.code === "NOT_FOUND") {
+          throw new Error(`Expense ${expenseId} not found to undo`);
+        }
+        throw err;
       }
-
-      const delta = expenseToRollupDelta(existing, -1);
-      await applyExpenseRollupDelta(tx, delta);
-
-      await tx
-        .delete(expenses)
-        .where(
-          and(
-            eq(expenses.id, expenseId),
-            eq(expenses.userId, ctx.userId),
-            eq(expenses.userType, ctx.userType),
-          ),
-        );
-      await releaseSettlementsOf(tx, { userId: ctx.userId, userType: ctx.userType }, [expenseId]);
     });
     await bumpFinanceCacheGen(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };

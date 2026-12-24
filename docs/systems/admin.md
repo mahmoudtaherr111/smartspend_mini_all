@@ -28,7 +28,8 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   والأسئلة»); الذكاء والتكلفة («النداءات», «الموديلات», «الموصلات والمفاتيح»); الفلوس والباقات; النمو والتواصل; and
   النظام («التشغيل», «حالة السيرفر», «سجل الأدمن», «كل الإعدادات»). Every page keeps its address. A moderator sees
   «الدعم» only.
-- «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week, sign-ups, the share of
+- «النهارده» (`admin/src/pages/Today.tsx`, `adminConsole.today`): who recorded today, yesterday and this week (counted from
+  `expense_daily_rollups`, decision 0094), sign-ups, the share of
   last week's recorders who came back, today's AI cost against the daily cap, active store subscriptions, open tickets
   and the oldest one's age, AI calls and failures in the last hour, unresolved key errors, and a real check of the
   database and Redis. A count that fails reads as unknown, never as 0. «محتاج تدخلك» lists only what needs action.
@@ -76,11 +77,13 @@ config (`admin/tailwind.config.cjs` carries the product's theme itself), no buil
   previous screen's RAG fields and processing mode were dropped: nothing reads them.
 - «النمو» (`admin/src/pages/Growth.tsx`, `adminConsole.growth`): per Cairo day, who recorded and who signed up; the
   share of new accounts that recorded within 24 hours; weekly cohorts of the last six weeks and the share of each
-  that recorded in each later week; how operations were recorded (by source); people per platform in the last 7 days
+  that recorded in each later week; how operations were recorded (by source, driven from `expense_daily_rollups` into
+  each active user's clustered `expenses` slice); people per platform in the last 7 days
   and the mobile versions in use, from the `app_seen` events `noteAppSeen` (`api/lib/client-platform.ts`) writes once
   per person per Cairo day from `authedProcedure`, read from the app's user agent
   (`SmartSpend-Mobile (android; production; 1.4.0)`), kept 30 days like other usage events; store subscriptions by
-  store and status.
+  store and status. `analytics.getDashboardStats` also reads `totalExpenses`, `totalAmount`, `totalIncome`, and
+  `todayExpenses` (all confirmed transactions dated today) from `expense_daily_rollups`.
 - The retention and activation queries name the outer table in full inside their subqueries: a bare column there
   resolved to the subquery's own row, which made «رجعوا بعد أسبوع» and the activation counts wrong.
 - «الدعم» (`admin/src/pages/Support.tsx`): the oldest waiting ticket first, how long each has waited, the person's

@@ -60,6 +60,7 @@ flowchart LR
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
     tbl_ledger_commitment_jobs[("ledger_commitment_jobs")]
+    tbl_ledger_day_checks[("ledger_day_checks")]
     tbl_local_users[("local_users")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
@@ -69,6 +70,7 @@ flowchart LR
     tbl_user_businesses[("user_businesses")]
     tbl_user_contacts[("user_contacts")]
     tbl_user_profiles[("user_profiles")]
+    tbl_user_purpose_counts[("user_purpose_counts")]
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
   end
@@ -122,15 +124,18 @@ flowchart LR
   mod_ledger -.-> tbl_capture_markers
   mod_ledger -.-> tbl_cashflow_settlements
   mod_ledger -.-> tbl_scheduled_cashflows
+  mod_ledger -.-> tbl_user_profiles
   mod_ledger ==> tbl_capture_ai_jobs
   mod_ledger ==> tbl_capture_events
   mod_ledger ==> tbl_expense_daily_rollups
   mod_ledger ==> tbl_expenses
   mod_ledger ==> tbl_ledger_commitment_jobs
+  mod_ledger ==> tbl_ledger_day_checks
   mod_ledger ==> tbl_local_users
   mod_ledger ==> tbl_system_settings
   mod_ledger ==> tbl_user_budgets
   mod_ledger ==> tbl_user_contacts
+  mod_ledger ==> tbl_user_purpose_counts
   mod_ledger ==> tbl_user_wallets
   mod_ledger ==> tbl_users
   mod_web_finance --> sys_platform
@@ -148,6 +153,7 @@ flowchart LR
   router_budget --> sys_accounts
   router_budget --> sys_ai_center
   router_budget --> sys_expense_capture
+  router_budget --> sys_insights
   router_budget --> sys_platform
   router_budget ==> tbl_user_budgets
   router_business --> mod_ledger
@@ -155,7 +161,6 @@ flowchart LR
   router_business --> sys_ai_platform
   router_business --> sys_platform
   router_business ==> tbl_business_categories
-  router_business ==> tbl_expenses
   router_business ==> tbl_user_businesses
   router_business ==> tbl_user_contacts
   router_coach --> mod_coaching
@@ -192,7 +197,7 @@ flowchart LR
   router_profile --> sys_bank_messages
   router_profile --> sys_insights
   router_profile --> sys_platform
-  router_profile ==> tbl_expenses
+  router_profile -.-> tbl_expenses
   router_profile ==> tbl_scheduled_cashflows
   router_profile ==> tbl_user_contacts
   router_profile ==> tbl_user_profiles
@@ -200,9 +205,9 @@ flowchart LR
   router_wallet --> sys_ai_center
   router_wallet --> sys_bank_messages
   router_wallet --> sys_platform
+  router_wallet -.-> tbl_expenses
   router_wallet ==> tbl_capture_events
   router_wallet ==> tbl_capture_markers
-  router_wallet ==> tbl_expenses
   router_wallet ==> tbl_user_wallets
   screens_accounts --> router_business
   screens_accounts --> router_expense
@@ -220,7 +225,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `coaching` — Commitments and coaching plans | Scheduled commitments and expected income with their due dates (the 31st on a short month's last day), the payments linked to each due date without counting one twice, what is free until the next payday from the recorded wallets, the coaching plan the user accepted with its steps, and in-app reminders delivered once per step revision. | 8 |
-| `ledger` — Ledger writer and aggregates | The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and reconciliation against the ledger), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over. | 13 |
+| `ledger` — Ledger writer and aggregates | The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner's lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over. | 15 |
 | `web-finance` — Finance UI | Home dashboard (summaries, calendar, charts, search, streaks), recent expenses, goals, and the cards and wallets screen. | 20 |
 
 ## API procedures
@@ -233,7 +238,7 @@ flowchart LR
 | `budget.update` | mutation | `authedProcedure` | `user_budgets` | `user_budgets` | — |
 | `business.addCategory` | mutation | `businessProcedure` | `user_businesses` | `business_categories` | `More`, `Settings` |
 | `business.create` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses` | `More`, `Settings` |
-| `business.delete` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `expenses`, `user_businesses`, `user_contacts` | `More`, `Settings` |
+| `business.delete` | mutation | `businessProcedure` | `user_businesses` | `business_categories`, `user_businesses`, `user_contacts` | `More`, `Settings` |
 | `business.get` | query | `businessProcedure` | `business_categories`, `user_businesses`, `user_contacts` | — | `Home`, `More`, `Settings` |
 | `business.linkContact` | mutation | `businessProcedure` | `user_businesses`, `user_contacts` | `user_contacts` | — |
 | `business.removeCategory` | mutation | `businessProcedure` | `business_categories`, `user_businesses` | `business_categories` | `More`, `Settings` |
@@ -273,12 +278,12 @@ flowchart LR
 | `expense.createInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
 | `expense.delete` | mutation | `authedProcedure` | — | — | `Home` |
 | `expense.deleteInstallmentPlan` | mutation | `authedProcedure` | — | `installment_plans` | `Home` |
-| `expense.getById` | query | `authedProcedure` | `expenses` | — | — |
+| `expense.getById` | query | `authedProcedure` | — | — | — |
 | `expense.getDebtBalances` | query | `authedProcedure` | — | — | `Home` |
 | `expense.getMonthSummary` | query | `authedProcedure` | `expense_daily_rollups` | — | `Home` |
 | `expense.getMonthlyStats` | query | `authedProcedure` | `expense_daily_rollups`, `expenses` | — | `Home`, `More`, `Settings` |
 | `expense.getSeasonSpending` | query | `authedProcedure` | `expenses` | — | `Home` |
-| `expense.getYearlyStats` | query | `authedProcedure` | `expense_daily_rollups` | — | — |
+| `expense.getYearlyStats` | query | `authedProcedure` | — | — | — |
 | `expense.list` | query | `authedProcedure` | `expenses` | — | `Home` |
 | `expense.listInstallmentPlans` | query | `authedProcedure` | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `Home` |
 | `expense.previewCategory` | query | `authedProcedure` | — | — | `Home` |
@@ -292,16 +297,16 @@ flowchart LR
 | `goals.setStatus` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | — |
 | `goals.update` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | — |
 | `profile.addContact` | mutation | `authedProcedure` | — | `user_contacts` | `More`, `Settings` |
-| `profile.deleteContact` | mutation | `authedProcedure` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
+| `profile.deleteContact` | mutation | `authedProcedure` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.listContacts` | query | `authedProcedure` | `expenses`, `user_contacts` | — | `Home`, `More`, `PlanPage`, `Settings` |
-| `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `expenses`, `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
+| `profile.mergeContacts` | mutation | `authedProcedure` | `expenses`, `user_contacts`, `user_profiles` | `scheduled_cashflows`, `user_contacts`, `user_profiles` | `More`, `Settings` |
 | `profile.updateContact` | mutation | `authedProcedure` | `user_contacts` | `user_contacts` | `More`, `Settings` |
 | `wallet.createWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | `More`, `WalletsPage` |
 | `wallet.deleteWallet` | mutation | `authedProcedure` | — | — | `More`, `WalletsPage` |
 | `wallet.getWalletMonth` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
-| `wallet.getWalletTransactions` | query | `authedProcedure` | `expenses` | — | `More`, `WalletsPage` |
+| `wallet.getWalletTransactions` | query | `authedProcedure` | — | — | `More`, `WalletsPage` |
 | `wallet.getWallets` | query | `authedProcedure` | `user_wallets` | — | `More`, `WalletsPage` |
-| `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `expenses`, `user_wallets` | — |
+| `wallet.mergeWallet` | mutation | `authedProcedure` | `user_wallets` | `capture_events`, `user_wallets` | — |
 | `wallet.reviewWallet` | mutation | `authedProcedure` | `user_wallets` | — | — |
 | `wallet.seenDigits` | query | `authedProcedure` | `capture_events`, `user_wallets` | — | — |
 | `wallet.updateWallet` | mutation | `authedProcedure` | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` | — |
@@ -335,12 +340,13 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_questions` | D | `coaching` | `coaching` |
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
-| `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`, `ledger` |
-| `expenses` | B | `business.delete`, `ledger`, `profile.deleteContact`, `profile.mergeContacts`, `wallet.mergeWallet` | `coaching`, `expense.getById`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth`, `wallet.getWalletTransactions` |
+| `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `ledger` |
+| `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
 | `in_app_notifications` | D | `coaching` | — |
 | `installment_plans` | C | `coaching`, `expense.createInstallmentPlan`, `expense.deleteInstallmentPlan` | `coaching`, `expense.listInstallmentPlans` |
 | `ledger_commitment_jobs` | D | `coaching`, `ledger` | `coaching` |
+| `ledger_day_checks` | D | `ledger` | `ledger` |
 | `local_users` | A | `ledger` | `coaching`, `ledger` |
 | `pending_clarifications` | D | — | `coaching` |
 | `scheduled_cashflows` | C | `coaching`, `profile.deleteContact`, `profile.mergeContacts` | `coaching`, `expense.listInstallmentPlans`, `ledger`, `profile.deleteContact` |
@@ -349,7 +355,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `expense.update`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
-| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
+| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `ledger`, `profile.deleteContact`, `profile.mergeContacts` |
+| `user_purpose_counts` | C | `ledger` | — |
 | `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.createWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
 
@@ -373,7 +380,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/money.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>80 files and declarations</summary>
+<details><summary>82 files and declarations</summary>
 
 - `api/boot.ts#job:coaching-reminders`
 - `api/boot.ts#job:commitment-match-sweep`
@@ -429,6 +436,8 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/ledger-bundles.ts`
 - `api/services/ledger-semantics.ts`
 - `api/services/ledger-writer.ts`
+- `api/services/payment-evidence.ts`
+- `api/services/rollup-reconciliation.ts`
 - `api/services/wallet-balance-now.ts`
 - `api/services/wallet-balance-policy.ts`
 - `api/wallet-router.ts`

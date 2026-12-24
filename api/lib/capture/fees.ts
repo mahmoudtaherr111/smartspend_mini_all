@@ -3,7 +3,7 @@ import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { captureEvents, expenses } from "../../../db/schema";
 import { financialBucket } from "../../../contracts/ledger-movement";
 import { isModelPromptVersion } from "./model-contract";
-import type { LedgerTx } from "../../services/ledger-writer";
+import { patchLedgerRowInTx, type LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 import type { SignalReading } from "./intake";
 
@@ -138,22 +138,14 @@ export async function adoptEarlierFee(
     Number(row.amount) < 0
   )
     return { adopted: false, quotaPeriod: null };
-  await tx
-    .update(expenses)
-    .set({
-      clientRequestId: `cap:e${parent.id}:fee`,
-      parsedMetadata: {
-        ...metadata,
-        capture: { ...capture, feeOfEventId: parent.id, parentExpenseId },
-      },
-    })
-    .where(
-      and(
-        eq(expenses.id, row.id),
-        eq(expenses.userId, owner.userId),
-        eq(expenses.userType, owner.userType),
-      ),
-    );
+  await patchLedgerRowInTx(tx, row, {
+    parentExpenseId,
+    clientRequestId: `cap:e${parent.id}:fee`,
+    parsedMetadata: {
+      ...metadata,
+      capture: { ...capture, feeOfEventId: parent.id, parentExpenseId },
+    },
+  });
   await tx
     .update(captureEvents)
     .set({ linkedEventId: parent.id, quotaPeriod: null })

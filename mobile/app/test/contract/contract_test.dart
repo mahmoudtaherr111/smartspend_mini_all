@@ -46,7 +46,7 @@ void main() {
         () async {
           final data = await client.query(
             Procedures.expense.list,
-            input: {'limit': 20},
+            input: {'limit': 20, 'count': true},
           );
           expect(data, isA<Map<String, Object?>>());
           final map = data! as Map<String, Object?>;
@@ -314,11 +314,9 @@ void main() {
           Procedures.wallet.getWalletTransactions,
           input: {'walletId': 1, 'limit': 20},
         );
-        expect(txData, isA<List<Object?>>());
-        final txList = [
-          for (final raw in txData! as List<Object?>)
-            if (raw is Map<String, Object?>) LedgerEntry.fromJson(raw),
-        ];
+        expect(txData, isA<Map<String, Object?>>());
+        final txList = LedgerPage.fromJson(txData! as Map<String, Object?>)
+            .entries;
         expect(txList, isNotEmpty);
         for (final entry in txList) {
           expect(entry.walletId, 1);

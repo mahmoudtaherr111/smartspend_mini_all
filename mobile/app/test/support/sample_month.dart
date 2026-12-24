@@ -145,19 +145,21 @@ void answerSampleMonth(FakeApi api) {
     ..answer('expense.searchTransactions', (input) {
       final map = input is Map ? input : const <Object?, Object?>{};
       final query = (map['query'] as String? ?? '').trim().toLowerCase();
-      if (query.isEmpty) return const <Object?>[];
-      return [
-        for (final row in entries)
-          if ([
-            row['category'],
-            row['subCategory'],
-            row['description'],
-            row['rawText'],
-          ].any(
-            (field) => field is String && field.toLowerCase().contains(query),
-          ))
-            row,
-      ];
+      if (query.isEmpty) return {'items': const <Object?>[]};
+      return {
+        'items': [
+          for (final row in entries)
+            if ([
+              row['category'],
+              row['subCategory'],
+              row['description'],
+              row['rawText'],
+            ].any(
+              (field) => field is String && field.toLowerCase().contains(query),
+            ))
+              row,
+        ],
+      };
     })
     ..answer(
       'profile.listContacts',
@@ -261,10 +263,13 @@ void answerSampleMonth(FakeApi api) {
     )
     ..answer(
       'wallet.getWalletTransactions',
-      (_) => [
-        for (final row in entries)
-          if (row['type'] != 'transfer') {...row, 'walletId': 1},
-      ],
+      (_) => {
+        'items': [
+          for (final row in entries)
+            if (row['type'] != 'transfer') {...row, 'walletId': 1},
+        ],
+        'nextCursor': null,
+      },
     )
     ..answer(
       'ai.parseExpense',

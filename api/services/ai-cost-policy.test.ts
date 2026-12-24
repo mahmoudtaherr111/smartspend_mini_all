@@ -4,6 +4,7 @@ import {
   fallbackVectorSearch,
   resolveAICostPolicy,
   resolveAIRollout,
+  sanitizeReportTextAgainstFacts,
   summarizeAICostMetrics,
   validateNumbersAgainstFacts,
 } from "./ai-cost-policy";
@@ -175,5 +176,68 @@ describe("AI cost policy", () => {
     });
 
     expect(results[0]).toMatchObject({ id: "1" });
+  });
+
+  it("keeps true report sentences with list numbers, counts, and server-provided percentages while dropping only unsupported sentences", () => {
+    const facts: ResolvedFact[] = [
+      { id: "f1", dataNeedId: "monthly_report", label: "total_income", value: 15000, source: "finance.summary", confidence: 1 },
+      { id: "f2", dataNeedId: "monthly_report", label: "total_expense", value: 3000, source: "finance.summary", confidence: 1 },
+      { id: "f3", dataNeedId: "monthly_report", label: "income_spent_percent", value: "20%", source: "finance.summary", confidence: 1 },
+      { id: "f4", dataNeedId: "monthly_report", label: "savings_rate_percent", value: "80%", source: "finance.summary", confidence: 1 },
+    ];
+
+    const validReport =
+      "1. دخلك 15,000 ج.م وصرفت 3,000 ج.م، يعني 20% من دخلك ووفرت 80%.\n2. دي 3 نصائح عملية للشهر الجاي: حافظ على نفس المعدل.";
+    const clean = sanitizeReportTextAgainstFacts(validReport, facts);
+    expect(clean.replaced).toBe(false);
+    expect(clean.droppedSentences).toBe(0);
+    expect(clean.text).toContain("15,000");
+    expect(clean.text).toContain("20%");
+    expect(clean.text).toContain("3 نصائح");
+
+    const mixedReport =
+      "إجمالي مصاريفك 3,000 ج.م من دخلك 15,000 ج.م. صرفت 9,500 ج.م على السفر الشهر ده. استمر في التوفير.";
+    const partial = sanitizeReportTextAgainstFacts(mixedReport, facts);
+    expect(partial.replaced).toBe(false);
+    expect(partial.droppedSentences).toBe(1);
+    expect(partial.text).toContain("3,000");
+    expect(partial.text).not.toContain("9,500");
+    expect(partial.text).toContain("استمر في التوفير");
+
+    const allInvented = "صرفت 9,500 ج.م على الأكل ودفعت 4,200 ج.م فواتير.";
+    const replaced = sanitizeReportTextAgainstFacts(allInvented, facts);
+    expect(replaced.replaced).toBe(true);
+    expect(replaced.droppedSentences).toBe(1);
+
+    const magnitudeInvented = "صرفت 5 آلاف جنيه على الأكل الشهر ده. استمر في التوفير والمحافظة على ميزانيتك.";
+    const magResult = sanitizeReportTextAgainstFacts(magnitudeInvented, facts);
+    expect(magResult.droppedSentences).toBe(1);
+    expect(magResult.text).not.toContain("5 آلاف");
+    expect(magResult.text).toContain("استمر في التوفير");
+
+    const enMagnitude = "You spent 5 thousand on travel this month. Keep saving consistently.";
+    const enMagResult = sanitizeReportTextAgainstFacts(enMagnitude, facts);
+    expect(enMagResult.droppedSentences).toBe(1);
+    expect(enMagResult.text).not.toContain("5 thousand");
+    expect(enMagResult.text).toContain("Keep saving");
+  });
+
+  it("does not take a figure at the start of a line for a list number", () => {
+    const facts = { totalExpense: 3_000 };
+    for (const invented of ["15.5% من دخلك راح على القهوة.", "12.400 جنيه صرفتها على السفر."]) {
+      expect(sanitizeReportTextAgainstFacts(invented, facts).droppedSentences).toBe(1);
+    }
+    expect(sanitizeReportTextAgainstFacts("15. راجع اشتراكاتك.\n16.راجع فواتيرك.", facts).droppedSentences).toBe(0);
+  });
+
+  it("does not call headings alone a report, and drops a heading left with nothing under it", () => {
+    const facts = { totalExpense: 3_000 };
+    const headings = "تقرير ديسمبر المالي\n\nالقسم 1 - نظرة عامة\nبتصرف 750 جنيه كل أسبوع.\n\nالقسم 2 - تحليل الفئات\nالمطاعم وصلت 1,900 جنيه.\n\nالقسم 3 - التوصيات\nوفّر 450 جنيه في الشهر.";
+    expect(sanitizeReportTextAgainstFacts(headings, facts).replaced).toBe(true);
+
+    const partly = "القسم 1 - نظرة عامة\nصرفت 3,000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 2 - تحليل الفئات\nالمطاعم وصلت 1,900 جنيه.\n\nالقسم 3 - التوصيات\nراجع اشتراكاتك قبل ميعاد تجديدها.";
+    const kept = sanitizeReportTextAgainstFacts(partly, facts);
+    expect(kept.replaced).toBe(false);
+    expect(kept.text).toBe("القسم 1 - نظرة عامة\nصرفت 3,000 جنيه الشهر ده، وده إجمالي كل اللي سجلته.\n\nالقسم 3 - التوصيات\nراجع اشتراكاتك قبل ميعاد تجديدها.");
   });
 });

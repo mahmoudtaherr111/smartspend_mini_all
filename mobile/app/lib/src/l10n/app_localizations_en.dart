@@ -1945,11 +1945,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPasswordSuccess => 'Password reset successfully';
 
   @override
-  String planBuy(String price) {
-    return 'Get Pro for $price';
-  }
-
-  @override
   String get planStoreSoon => 'Subscribing inside the app is coming soon.';
 
   @override
@@ -1962,9 +1957,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planPurchaseFailed =>
       'The subscription did not go through. Please try again.';
-
-  @override
-  String get planRestore => 'Restore my purchases';
 
   @override
   String get planRestored => 'Your subscription is back.';
@@ -4041,32 +4033,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appSave => 'Save';
 
   @override
-  String get appYourPlanSMonthlyUsage => 'Your plan\'s monthly usage';
-
-  @override
   String get appLimitReached => 'Limit reached';
 
   @override
   String get appAlmostUsed => 'Almost used';
 
   @override
-  String get appVoiceRecording => 'Voice recording';
-
-  @override
   String get appUnlimited => 'Unlimited';
-
-  @override
-  String appP0OfP1SecondsLeft(String p0, String p1) {
-    return '$p0 of $p1 seconds left';
-  }
-
-  @override
-  String get appDailyAi => 'Daily AI';
-
-  @override
-  String appP0OfP1Left(String p0, String p1) {
-    return '$p0 of $p1 left';
-  }
 
   @override
   String get appUpgradeToPro => 'Upgrade to Pro';
@@ -6784,6 +6757,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionsRevokeOthersDone => 'Signed out of all other devices.';
 
   @override
+  String get passwordResetAskedTitle => 'Someone asked for a new password';
+
+  @override
+  String get passwordResetAskedBody =>
+      'The request came with a code sent to your phone number. If it\'s you, approve it and carry on from the other phone. If it isn\'t, refuse it and change your password in “Profile”.';
+
+  @override
+  String get passwordResetMine => 'It\'s me, approve';
+
+  @override
+  String get passwordResetNotMine => 'Not me, refuse';
+
+  @override
+  String get passwordResetApproved =>
+      'Approved. You have an hour to choose the new password on the other phone.';
+
+  @override
+  String get passwordResetRefused =>
+      'Request refused. Change your password now to keep your account safe.';
+
+  @override
+  String get changePasswordTitle => 'Change password';
+
+  @override
+  String get changePasswordBody => 'This signs out all your other devices.';
+
+  @override
+  String get changePasswordCurrent => 'Current password';
+
+  @override
+  String get changePasswordDone =>
+      'Password changed, and all other devices are signed out.';
+
+  @override
+  String get changePasswordFields =>
+      'Enter your current password and the new one.';
+
+  @override
+  String get numberHasAccountTitle => 'This number has an account';
+
+  @override
+  String get numberHasAccountBody =>
+      'It may be your old account, with your expenses still in it. If you forgot the password, choose “Forgot password?” on the sign-in page. If you start a new account, you won\'t be able to open the old one with this number.';
+
+  @override
+  String get numberHasAccountMine => 'It\'s mine, sign in';
+
+  @override
+  String get numberHasAccountNew => 'Not mine, start a new account';
+
+  @override
+  String get numberOnOtherAccountTitle => 'This number is on another account';
+
+  @override
+  String get numberOnOtherAccountBody =>
+      'If the other account is yours, sign in to it and you\'ll find your expenses. If you move the number to this account, you won\'t be able to open the other one with it.';
+
+  @override
+  String get numberOnOtherAccountMove => 'Move the number to this account';
+
+  @override
+  String get numberOnOtherAccountLeave => 'Leave it there';
+
+  @override
   String sessionsDeviceBrowserNamed(String browser, String os) {
     return '$browser · $os';
   }
@@ -7531,6 +7568,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantDefaultName => 'Loji';
 
   @override
+  String get monthPickerTitle => 'Choose a month';
+
+  @override
+  String get monthPickerAllMonths => 'All months';
+
+  @override
+  String get monthFilterTooltip => 'Filter by month';
+
+  @override
+  String get showOlderAction => 'Show older transactions';
+
+  @override
+  String get searchOlderAction => 'Search older transactions';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'Searched back to $date.';
+  }
+
+  @override
   String recordingDailyLimitReached(int limit) {
     return 'You\'ve reached today\'s smart recording limit ($limit). It resets tomorrow.';
   }
@@ -7736,4 +7793,89 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get captureRefusedSendersBody =>
       'Their messages are not kept or sent.';
+
+  @override
+  String get planPurchaseConfirming =>
+      'The store took your payment and we\'re confirming it now. Your plan turns on by itself; you don\'t need to pay again.';
+
+  @override
+  String get planPurchaseOtherAccount =>
+      'This subscription belongs to another SmartSpend account. Sign in with the account you subscribed from.';
+
+  @override
+  String get planNotConfirmed =>
+      'We can\'t check your plan right now. This is the last one we knew, and we\'ll try again by ourselves.';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price every month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price every year';
+  }
+
+  @override
+  String get planOfferGivesPro => 'Everything in the Pro list above.';
+
+  @override
+  String planRenewsMonthly(String store) {
+    return 'A one-month subscription. It renews by itself every month at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String planRenewsYearly(String store) {
+    return 'A one-year subscription. It renews by itself every year at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String get planSubscribeUltra => 'Get Ultra';
+
+  @override
+  String get leftTitle => 'What\'s left in your plan';
+
+  @override
+  String get leftRecordingsDay => 'Smart recording today';
+
+  @override
+  String get leftRecordingsMonth => 'Smart recording this month';
+
+  @override
+  String get leftVoiceMonth => 'Voice recording this month';
+
+  @override
+  String get leftChatDay => 'Assistant messages today';
+
+  @override
+  String get leftChatMonth => 'Assistant allowance this month';
+
+  @override
+  String get leftCallsDay => 'Assistant calls today';
+
+  @override
+  String get leftCallMonth => 'Assistant call time this month';
+
+  @override
+  String get leftBankMonth => 'Payments from bank messages this month';
+
+  @override
+  String leftOf(String left, String limit) {
+    return '$left of $limit left';
+  }
+
+  @override
+  String leftMinutes(String left, String limit) {
+    return '$left of $limit min left';
+  }
+
+  @override
+  String leftSeconds(String left) {
+    return '$left sec left';
+  }
+
+  @override
+  String leftPercent(String left) {
+    return '$left% left';
+  }
 }

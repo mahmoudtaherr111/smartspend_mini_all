@@ -25,10 +25,16 @@ class ExportApi {
     DateTime? startDate,
     DateTime? endDate,
     String type = 'all',
+    int? businessId,
+    bool personalOnly = false,
   }) async {
     final input = <String, Object?>{
       'format': format.extension,
       'type': type,
+      if (businessId != null)
+        'businessId': businessId
+      else if (personalOnly)
+        'businessId': null,
       if (startDate != null)
         'startDate': startDate.toIso8601String().substring(0, 10),
       if (endDate != null)

@@ -278,6 +278,16 @@ export async function assertAiAbuseGuard(
   }
 }
 
+async function accountCreatedAt(user: Pick<AiUsageUser, "id" | "type">): Promise<Date | null> {
+  try {
+    const table = user.type === "oauth" ? users : localUsers;
+    const [row] = await db.select({ createdAt: table.createdAt }).from(table).where(eq(table.id, user.id)).limit(1);
+    return row?.createdAt ? new Date(row.createdAt) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getAiBudget(
   user: AiUsageUser,
   channel: AiUsageChannel,
@@ -287,8 +297,19 @@ export async function getAiBudget(
   const plan = asPlan(user.plan);
   const config = cfg ?? (await loadSystemConfig());
   const overrideLimit = parseSafeInt(config[userLimitKey(user)], -1);
-  const limit = options?.recordingBudget?.limit ??
+  let limit = options?.recordingBudget?.limit ??
     (overrideLimit >= 0 ? overrideLimit : resolvePlanTokenLimit(config, plan));
+  // An admin may give newly created free accounts a smaller token allowance during their first days.
+  if (plan === "free" && overrideLimit < 0 && !options?.recordingBudget && limit > 0) {
+    const newDays = parseSafeInt(config.free_new_account_days, 3);
+    const newLimit = parseSafeInt(config.free_new_account_token_limit, 0);
+    if (newDays > 0 && newLimit > 0 && newLimit < limit) {
+      const createdAt = await accountCreatedAt(user);
+      if (createdAt && Date.now() - createdAt.getTime() < newDays * 86_400_000) {
+        limit = Math.min(limit, newLimit);
+      }
+    }
+  }
   const used = options?.recordingBudget?.used ?? await getMonthlyGeneralUsage(user, config);
   const remaining =
     limit > 0 ? Math.max(0, limit - used) : Number.MAX_SAFE_INTEGER;
@@ -332,11 +353,13 @@ export async function assertAiBudget(
   cfg?: Record<string, string>,
   options?: AiBudgetOptions,
 ): Promise<AiBudget> {
+  const plan = asPlan(user.plan);
+  const config = cfg ?? (await loadSystemConfig());
   // Bank messages have their own switch and cap (api/lib/capture/ai-reader.ts).
-  if (channel !== "sms") await assertAiSwitchOn(options?.switchName ?? channel, cfg);
-  await assertDailyAiCost(cfg);
+  if (channel !== "sms") await assertAiSwitchOn(options?.switchName ?? channel, config);
+  await assertDailyAiCost(config, plan);
   await assertAiAbuseGuard(user, channel);
-  const budget = await getAiBudget(user, channel, cfg, options);
+  const budget = await getAiBudget(user, channel, config, options);
 
   if (budget.limit === 0 || budget.perRequestMax === 0) {
     throw new TRPCError({

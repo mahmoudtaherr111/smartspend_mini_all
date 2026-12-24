@@ -5,6 +5,11 @@ import { resolveFinancePeriod } from "./period-resolver";
 const dateKey = (date: Date) => businessDateKey(date, "Africa/Cairo");
 
 describe("finance period resolver", () => {
+  it("starts a payday-31 month on the last day of a shorter month", () => {
+    const february = resolveFinancePeriod({ period: "salary_cycle" }, { salaryDay: 31, referenceDate: new Date("2026-02-28T10:00:00Z") });
+    expect(february.key).toBe("salary_cycle:2026-02-28:2026-03-30:salary_31");
+  });
+
   it("uses salary cycle for current month when salary day is not day one", () => {
     const period = resolveFinancePeriod(
       { period: "current_month" },

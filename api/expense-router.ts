@@ -1,8 +1,9 @@
 import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
-import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { economicKindSql, spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
+import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
+import { beforeCursor, encodeExpenseCursor, ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, parseExpenseCursor, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -23,14 +24,14 @@ import {
 import { assertAiConsent } from "./lib/ai-consent";
 import { getSystemSettings } from "./lib/settings-cache";
 import { parseNameAndRelationship } from "./lib/relationship-normalizer";
-import { eq, and, or, like, gte, lte, desc, sql, lt, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, withCache } from "./lib/redis-client";
+import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
-import { toDayString } from "./services/expense-rollups";
-import { businessDateKey, resolveRecordedAt } from "./lib/app-time";
+import { toDayString, yearMonths } from "./services/expense-rollups";
+import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
@@ -243,7 +244,7 @@ export async function saveClarifiedItems(
     classificationLogId?: number;
     /**
      * The items were read by the understanding engine in this request (never sent by a client): each one is saved
-     * with its reading's ledger kind, wallet and `parsed_metadata.reading`.
+     * with its reading's ledger kind, wallet and purpose.
      */
     fromReading?: boolean;
   },
@@ -266,7 +267,7 @@ export async function saveClarifiedItems(
     const fromReading: ReadingEnrichment = reading
       ? {
         movementKind: movementKindFor(reading, item.type),
-        parsedMetadata: withReadingMetadata(undefined, item.direction, reading, item.readingItemId),
+        parsedMetadata: withReadingMetadata(undefined, reading, items.length > 1 ? item.readingItemId : undefined),
         ...(reading.walletId ? { walletId: reading.walletId } : {}),
       }
       : {};
@@ -683,6 +684,76 @@ function normalizeStatsCategory(value: unknown): string {
   return statsCategoryDisplayNames[raw.toLowerCase()] ?? raw;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEARCH_DEFAULT_DAYS = 180;
+const SEARCH_MAX_SPAN_DAYS = 366;
+const SEARCH_PAGE = 20;
+
+/**
+ * One ledger of the owner: a business, or (null) the personal one; nothing when both are asked for. The personal side is
+ * written with `COALESCE` for the reason `standaloneLedgerRowSql` gives: MySQL stays on the clustered key.
+ */
+function ledgerScope(businessId: number | null | undefined) {
+  if (businessId === undefined) return [];
+  return [businessId === null ? sql`COALESCE(${expenses.businessId}, 0) = 0` : eq(expenses.businessId, businessId)];
+}
+
+function assertValidSearchDate(raw: string, parsed: Date): Date {
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (dayMatch) {
+    const y = Number(dayMatch[1]);
+    const m = Number(dayMatch[2]);
+    const d = Number(dayMatch[3]);
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (
+      m < 1 ||
+      m > 12 ||
+      d < 1 ||
+      check.getUTCFullYear() !== y ||
+      check.getUTCMonth() !== m - 1 ||
+      check.getUTCDate() !== d
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+    }
+  }
+  if (Number.isNaN(parsed.getTime())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+  }
+  return parsed;
+}
+
+/** Bounds a search to at most one year (defaulting to the latest 180 days) so no search scans a whole history. */
+export function resolveSearchDateWindow(
+  startDate?: string,
+  endDate?: string,
+  now = new Date(),
+): { start: Date; endExclusive?: Date } {
+  if (!startDate && !endDate) {
+    return { start: new Date(now.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS) };
+  }
+  if (endDate && !startDate) {
+    const endExclusive = assertValidSearchDate(endDate, businessRangeEnd(endDate));
+    return {
+      start: new Date(endExclusive.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS),
+      endExclusive,
+    };
+  }
+  if (startDate && !endDate) {
+    const start = assertValidSearchDate(startDate, parseBusinessInstant(startDate));
+    return {
+      start,
+      endExclusive: new Date(start.getTime() + SEARCH_MAX_SPAN_DAYS * DAY_MS),
+    };
+  }
+  const endExclusive = assertValidSearchDate(endDate!, businessRangeEnd(endDate!));
+  const parsedStart = assertValidSearchDate(startDate!, parseBusinessInstant(startDate!));
+  const earliestAllowed = new Date(endExclusive.getTime() - SEARCH_MAX_SPAN_DAYS * DAY_MS);
+  return {
+    start: parsedStart < earliestAllowed ? earliestAllowed : parsedStart,
+    endExclusive,
+  };
+}
+
 const statsPurposeColumns = {
   purposeCategoryId: expenses.purposeCategoryId,
   purposeSubId: expenses.purposeSubId,
@@ -810,7 +881,7 @@ type ReadingEnrichment = { movementKind?: MovementKind; walletId?: number; parse
 /**
  * Under the understanding engine: each saved item's reading, from the user's own log row (loaded once for the
  * request), never from the client. An item saved as it was read takes the reading's ledger kind and wallet when the
- * client sent none, and keeps the reading in `parsed_metadata.reading`. A `reading` the client put in its metadata is
+ * client sent none, and carries the reading to the ledger writer. A `reading` the client put in its metadata is
  * dropped. A wallet that is no longer the user's is left out rather than failing the save.
  */
 async function enrichFromReadings(owner: { userId: number; userType: string }, items: ReadableSave[]): Promise<ReadingEnrichment[]> {
@@ -835,9 +906,10 @@ async function enrichFromReadings(owner: { userId: number; userType: string }, i
   return items.map((item, index) => {
     const found = matched[index];
     const reading = found && savedAsRead(found, item) ? found.reading : null;
-    const clientReading = Boolean(item.parsedMetadata && ("reading" in item.parsedMetadata || "readingItemId" in item.parsedMetadata));
+    const clientReading = Boolean(item.parsedMetadata && ["reading", "asRead", "readingItemId"].some((key) => key in item.parsedMetadata!));
+    const several = item.classificationLogId !== undefined && item.classificationLogId !== null && (logs.get(item.classificationLogId) as unknown[] | undefined)?.length !== 1;
     const enrichment: ReadingEnrichment = {};
-    if (reading || found?.readingItemId || clientReading) enrichment.parsedMetadata = withReadingMetadata(item.parsedMetadata, item.direction, reading, found?.readingItemId);
+    if (reading || found?.readingItemId || clientReading) enrichment.parsedMetadata = withReadingMetadata(item.parsedMetadata, reading, several ? found?.readingItemId : undefined);
     if (reading && !item.movementKind) enrichment.movementKind = movementKindFor(reading, item.type);
     if (reading?.walletId && !item.walletId && owned.has(reading.walletId)) enrichment.walletId = reading.walletId;
     return enrichment;
@@ -1472,10 +1544,12 @@ export const expenseRouter = router({
       const { inserted, ids } = await db.transaction(async (tx) => {
         await lockLedgerOwner(tx, owner);
         const seen = new Map<string, LedgerRow>();
+        // Nobody else writes this ledger while its owner is locked, so a plain read is enough. A locking one would hold
+        // the gap where a key is missing, and two new accounts saving at once would wait for each other.
         if (clientRequestIds.length) {
           const rows = await tx.select().from(expenses)
             .where(and(eq(expenses.userId, userId), eq(expenses.userType, requestUserType),
-              inArray(expenses.clientRequestId, clientRequestIds))).for("update");
+              inArray(expenses.clientRequestId, clientRequestIds)));
           for (const row of rows) if (row.clientRequestId) seen.set(row.clientRequestId, row);
         }
         for (const item of input) {
@@ -1539,10 +1613,15 @@ export const expenseRouter = router({
           endDate: z.string().optional(),
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
-          businessId: z.number().int().positive().optional(),
+          /** A business, null for the personal ledger alone, or nothing for both. */
+          businessId: z.number().int().positive().nullable().optional(),
+          /** A person, or null for the entries linked to nobody. */
+          contactId: z.number().int().positive().nullable().optional(),
+          /** Keep only loans (both legacy transfers and cashflow-v1 loan rows). */
+          loanOnly: z.boolean().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
-          cursor: z.number().optional(),
+          cursor: z.string().min(3).max(64).optional(),
           offset: z.number().min(0).optional(),
           groupLinkedFees: z.boolean().default(false),
           /** Asks for `total`, how many entries match across every page. */
@@ -1563,24 +1642,32 @@ export const expenseRouter = router({
         ];
         if (input?.category)
           conditions.push(eq(expenses.category, input.category));
-        if (input?.spendingCategory) {
-          const scope = input.businessId
-            ? eq(expenses.businessId, input.businessId)
-            : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
-          conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
-        }
+        // Spending by category is always one ledger's: the personal one unless a business is named.
+        conditions.push(...ledgerScope(input?.spendingCategory ? input.businessId ?? null : input?.businessId));
+        if (input?.spendingCategory)
+          conditions.push(confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
+        if (input?.contactId === null)
+          conditions.push(sql`COALESCE(${expenses.contactId}, 0) = 0`);
+        else if (input?.contactId !== undefined)
+          conditions.push(eq(expenses.contactId, input.contactId));
+        if (input?.loanOnly)
+          conditions.push(economicKindSql("loan", LOAN_CATEGORY, LOAN_SUBCATEGORY));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
-        const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;
+
+        const parsedCursor = input?.cursor ? parseExpenseCursor(input.cursor) : null;
+        const pageConditions = parsedCursor
+          ? [
+              ...conditions,
+              beforeCursor(parsedCursor),
+            ]
+          : conditions;
 
         const limit = input?.limit || 50;
         // One entry more than the page tells whether another page follows.
-        const found = await db
-          .select(ledgerBundleColumns)
-          .from(expenses)
-          .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+        const found = await selectLedgerBundles(db)
           .where(and(...pageConditions))
-          .orderBy(desc(expenses.id))
+          .orderBy(desc(expenses.date), desc(expenses.id))
           .limit(limit + 1)
           .offset(input?.offset || 0);
         const items = found.slice(0, limit);
@@ -1589,10 +1676,11 @@ export const expenseRouter = router({
           ? await db.select({ count: sql`count(*)` }).from(expenses).where(and(...conditions))
           : [];
 
+        const lastEntry = items.length > 0 ? items[items.length - 1].entry : null;
         return {
           items: items.map(({ entry, fee }) => input?.groupLinkedFees ? ledgerBundle(entry, fee) : ({ ...ledgerEntryWithPurpose(entry), bundle: null })),
-          /** The `cursor` of the next page, or null when this one ends the list. */
-          nextCursor: found.length > limit ? items[items.length - 1].entry.id : null,
+          /** The `cursor` ("<iso>|<id>") of the next page, or null when this one ends the list. */
+          nextCursor: found.length > limit && lastEntry ? encodeExpenseCursor(lastEntry.date, lastEntry.id) : null,
           total: counted ? Number(counted.count) : null,
         };
       } catch (err) {
@@ -1602,13 +1690,41 @@ export const expenseRouter = router({
     }),
 
   searchTransactions: authedProcedure
-    .input(z.object({ query: z.string().min(2).max(100) }))
+    .input(
+      z.object({
+        query: z.string().min(2).max(100),
+        /** A business, null for the personal ledger alone, or nothing for both. */
+        businessId: z.number().int().positive().nullable().optional(),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().min(3).max(64).optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
 
-      // Search across category, subCategory, description, and rawText.
+      const rate = await executeSlidingWindowRateLimit(`rl:search:${userType}:${userId}`, 30, 60_000);
+      if (!rate.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.",
+        });
+      }
+
+      // Without a start date the window ends where the page before stopped, so every request reads a bounded slice
+      // and the pages together reach the first entry.
+      const cursor = input.cursor ? parseExpenseCursor(input.cursor) : null;
+      const window = resolveSearchDateWindow(input.startDate, input.endDate);
+      const start = cursor && !input.startDate ? resolveSearchDateWindow(undefined, undefined, cursor.date).start : window.start;
+      const { endExclusive } = window;
+      const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql, ...ledgerScope(input.businessId));
+
+      // Search across category, subCategory, description, and rawText within a bounded date window
+      // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
+      // find the entry it belongs to.
       //
       // The text matches go through or(), which parenthesizes them. and() does not wrap a
       // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
@@ -1616,28 +1732,50 @@ export const expenseRouter = router({
       const variants = expandArabicSearchVariants(input.query);
       const textConditions = variants.flatMap((v) => {
         const q = `%${v}%`;
-        return [
-          like(expenses.category, q),
-          like(expenses.subCategory, q),
-          like(expenses.description, q),
-          like(expenses.rawText, q),
-        ];
+        return [expenses, linkedLedgerFee].flatMap((row) => [
+          like(row.category, q),
+          like(row.subCategory, q),
+          like(row.description, q),
+          like(row.rawText, q),
+        ]);
       });
-      const conditions = and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        or(...textConditions),
-      );
+      const found = await selectLedgerBundles(db)
+        .where(and(
+          mine,
+          gte(expenses.date, start),
+          ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
+          ...(cursor ? [beforeCursor(cursor)] : []),
+          or(...textConditions),
+        ))
+        .orderBy(desc(expenses.date), desc(expenses.id))
+        .limit(SEARCH_PAGE + 1);
+      const page = found.slice(0, SEARCH_PAGE);
 
-      const items = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
-        .where(conditions)
-        .orderBy(desc(expenses.date))
-        .limit(20);
+      // The window is finished: the search goes on from the person's newest entry before it, over any months without
+      // entries, and ends at their first one.
+      let nextCursor: string | null = null;
+      let searchedFrom = start;
+      if (found.length > SEARCH_PAGE) {
+        const last = page[page.length - 1].entry;
+        nextCursor = encodeExpenseCursor(last.date, last.id);
+        searchedFrom = last.date;
+      } else if (!input.startDate) {
+        const [older] = await db
+          .select({ id: expenses.id, date: expenses.date })
+          .from(expenses)
+          .where(and(mine, lt(expenses.date, start)))
+          .orderBy(desc(expenses.date), desc(expenses.id))
+          .limit(1);
+        if (older) nextCursor = encodeExpenseCursor(older.date, older.id + 1);
+      }
 
-      return items.map(({ entry, fee }) => ledgerBundle(entry, fee));
+      return {
+        items: page.map(({ entry, fee }) => ledgerBundle(entry, fee)),
+        /** Where the search goes on, or null when nothing older is left in the ledger or the asked dates. */
+        nextCursor,
+        /** The oldest moment this page looked at. */
+        searchedFrom: searchedFrom.toISOString(),
+      };
     }),
 
   getById: authedProcedure
@@ -1646,10 +1784,7 @@ export const expenseRouter = router({
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
-      const result = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+      const result = await selectLedgerBundles(db)
         .where(
           and(
             eq(expenses.id, input.id),
@@ -2122,7 +2257,7 @@ export const expenseRouter = router({
       ) + `:purpose:v2:${TAXONOMY_VERSION}`;
       
       return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
-        const { getFinancialMonthDayRange } =
+        const { getFinancialMonthDayRange, financialMonthKeyForDay } =
           await import("./services/financial-month");
         const currentPeriod = getFinancialMonthDayRange(
           input.month,
@@ -2131,7 +2266,7 @@ export const expenseRouter = router({
         const startDate = currentPeriod.startUtc;
         const endDate = currentPeriod.endUtc;
 
-        // Get user's first expense ever for date-aware analytics
+        // Get user's first expense ever for date-aware analytics (uses expenses_owner_business_date_idx)
         const firstExpense = await db
           .select({ date: expenses.date })
           .from(expenses)
@@ -2140,13 +2275,16 @@ export const expenseRouter = router({
               eq(expenses.userId, userId),
               eq(expenses.userType, userType),
               bizFilter === null
-                ? sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`
+                ? isNull(expenses.businessId)
                 : eq(expenses.businessId, bizFilter),
             ),
           )
-          .orderBy(expenses.date)
+          .orderBy(asc(expenses.date))
           .limit(1);
 
+        const firstEntryMonth = firstExpense[0]?.date
+          ? financialMonthKeyForDay(businessDateKey(firstExpense[0].date), input.salaryDay)
+          : null;
         const userStartDate = safeDate(firstExpense[0]?.date, currentPeriod.startUtc);
 
         const startDay = currentPeriod.startDay;
@@ -2317,7 +2455,8 @@ export const expenseRouter = router({
             rawText: expenses.rawText,
             source: expenses.source,
             date: expenses.date,
-            parsedMetadata: expenses.parsedMetadata,
+            movementKind: expenses.movementKind,
+            movement: expenses.movement,
           })
           .from(expenses)
           .where(
@@ -2669,6 +2808,7 @@ export const expenseRouter = router({
         totalTxnCount,
         count: items.length,
         dailyAverage,
+        firstEntryMonth,
         categoryBreakdown: sortedCategories,
         purposeBreakdown: spendingPurposeBreakdown(categoryRows, prevCategoryRows),
         purposePeriod: {
@@ -2734,64 +2874,25 @@ export const expenseRouter = router({
     }),
 
   getYearlyStats: authedProcedure
-    .input(z.object({ year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام") }))
+    .input(
+      z.object({
+        year: z.string().regex(/^\d{4}$/, "السنة لازم تكون 4 أرقام"),
+        salaryDay: z.number().int().min(1).max(31).optional().nullable(),
+        businessId: z.number().int().positive().nullable().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
+      const salaryDay = input.salaryDay && input.salaryDay > 1 ? input.salaryDay : null;
+      const rollupBusiness = input.businessId ?? 0;
 
       const genRaw = await cacheGet(CacheKeys.cacheGen(userType, userId));
       const gen = genRaw ? parseInt(genRaw, 10) : 0;
-      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}`;
+      const cacheKey = `v2:yearly:g${gen}:${userType}:${userId}:${input.year}:sd${salaryDay ?? 0}:b${rollupBusiness}`;
 
       return withCache(cacheKey, ledgerCacheTtl({ year: input.year }), async () => {
-        const startDay = `${input.year}-01-01`;
-        const endDay = `${input.year}-12-31`;
-
-        const rollups = await db
-          .select({
-            day: expenseDailyRollups.day,
-            income: expenseDailyRollups.income,
-            expense: expenseDailyRollups.expense,
-            txnCount: expenseDailyRollups.txnCount,
-          })
-          .from(expenseDailyRollups)
-          .where(
-            and(
-              eq(expenseDailyRollups.userId, userId),
-              eq(expenseDailyRollups.userType, userType),
-              eq(expenseDailyRollups.businessId, 0),
-              gte(expenseDailyRollups.day, startDay),
-              lte(expenseDailyRollups.day, endDay),
-            ),
-          );
-
-        let totalExpense = new Decimal(0);
-        let totalIncome = new Decimal(0);
-        let count = 0;
-
-        const monthMap: Record<string, Decimal> = {};
-        const monthsWithData = new Set<string>();
-        for (let i = 1; i <= 12; i++) {
-          monthMap[`${input.year}-${String(i).padStart(2, "0")}`] = new Decimal(0);
-        }
-
-        for (const row of rollups) {
-          const exp = new Decimal(row.expense || 0);
-          const inc = new Decimal(row.income || 0);
-          const txns = Number(row.txnCount || 0);
-          totalExpense = totalExpense.plus(exp);
-          totalIncome = totalIncome.plus(inc);
-          count += txns;
-
-          const mKey = String(row.day).slice(0, 7);
-          if (monthMap[mKey]) {
-            monthMap[mKey] = monthMap[mKey].plus(exp);
-          }
-          if (txns > 0 || !exp.isZero() || !inc.isZero()) {
-            monthsWithData.add(mKey);
-          }
-        }
+        const { months, totalExpense, totalIncome, count } = await yearMonths({ userId, userType }, Number(input.year), salaryDay, rollupBusiness);
 
         const monthNames = [
           "يناير",
@@ -2807,18 +2908,7 @@ export const expenseRouter = router({
           "نوفمبر",
           "ديسمبر",
         ];
-        const monthlyData = Object.entries(monthMap)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([month, amount]) => {
-            const monthIdx = parseInt(month.split("-")[1]) - 1;
-            const hasData = monthsWithData.has(month);
-            return {
-              month: monthNames[monthIdx],
-              monthKey: month,
-              amount: amount.toNumber(),
-              hasData,
-            };
-          });
+        const monthlyData = months.map((month, index) => ({ month: monthNames[index], monthKey: month.monthKey, amount: month.expense, hasData: month.hasData }));
 
         return {
           totalExpense: totalExpense.toNumber(),

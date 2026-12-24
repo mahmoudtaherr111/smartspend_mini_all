@@ -1,7 +1,7 @@
 /**
  * The pages anyone can open without the app: what the product keeps and who reads it (`/privacy`), the terms
  * (`/terms`) and deleting an account (`/delete-account`). The stores ask for the first and the last by address, and the
- * app opens them from sign-up, sign-in and the settings (docs/decisions/0094-ai-reads-only-after-a-yes.md).
+ * app opens them from sign-up, sign-in and the settings (docs/decisions/0096-ai-reads-only-after-a-yes.md).
  *
  * Plain HTML with no script, so the production content policy needs nothing for them. Arabic unless `?lang=en`. The
  * deletion goes through the app's own procedures: the sign-in's protection against guessing, then `profile.deleteMyAccount`.

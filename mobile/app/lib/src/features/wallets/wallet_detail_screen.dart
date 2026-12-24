@@ -23,8 +23,8 @@ import 'wallet_style.dart';
 import 'wallets_screen.dart';
 
 /// One wallet or card (MON-02, MON-03 in .agents/mobile-program/features.json): its balance as the hero with when it
-/// was given, this month's money in and out as the server sums it (`wallet.getWalletMonth`), its latest
-/// transactions, and editing or deleting it.
+/// was given, this month's money in and out as the server sums it (`wallet.getWalletMonth`), its
+/// transactions a page at a time, and editing or deleting it.
 class WalletDetailScreen extends ConsumerWidget {
   const WalletDetailScreen({super.key, required this.walletId});
 
@@ -311,6 +311,15 @@ class _Filled extends ConsumerWidget {
               )
             else
               LedgerDayList(entries: detail.transactions),
+            if (detail.nextCursor != null)
+              OlderEntriesFooter(
+                label: l10n.showOlderAction,
+                busy: detail.loadingMore,
+                error: detail.moreFailed ? l10n.ledgerLoadFailed : null,
+                onPressed: () => ref
+                    .read(walletDetailProvider(wallet.id).notifier)
+                    .loadMore(),
+              ),
           ],
         ),
       ],

@@ -20,7 +20,7 @@ const aiConsentTextVersion = '2026-12-24';
 /// What a refusal for want of the yes carries (`AI_CONSENT_LIMIT_KIND`).
 const aiConsentLimitKind = 'ai_consent';
 
-/// The person's say as the server keeps it (docs/decisions/0094-ai-reads-only-after-a-yes.md).
+/// The person's say as the server keeps it (docs/decisions/0096-ai-reads-only-after-a-yes.md).
 final class AiConsentStatus {
   const AiConsentStatus({required this.granted, this.companies = const []});
 

@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../config/app_config.dart';
+import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_api.dart';
+import '../auth/human_check.dart';
 import '../auth/session_controller.dart';
 import 'account_providers.dart';
 
@@ -37,6 +40,8 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
   bool _busy = false;
   String? _errorMessage;
   String? _verificationTicket;
+  String? _humanToken;
+  int _humanReset = 0;
   int _resendInSeconds = 60;
   Timer? _countdownTimer;
 
@@ -75,15 +80,37 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
       return;
     }
 
+    final humanCheck = ref.read(humanCheckProvider);
+    final envConfig = AppConfig.fromEnvironment();
+    final providerConfig = ref.read(appConfigProvider);
+    final hasTurnstileKey =
+        humanCheck != null ||
+        providerConfig.turnstileSiteKey.isNotEmpty ||
+        envConfig.turnstileSiteKey.isNotEmpty;
+    final turnstileToken = _humanToken;
+    if (hasTurnstileKey &&
+        humanCheck != null &&
+        (turnstileToken == null || turnstileToken.isEmpty)) {
+      setState(() => _errorMessage = l10n.humanCheckPending);
+      return;
+    }
+
     setState(() {
       _busy = true;
       _errorMessage = null;
+      if (hasTurnstileKey) {
+        _humanToken = null;
+        _humanReset++;
+      }
     });
 
     try {
       final res = await ref
           .read(accountRepositoryProvider)
-          .requestPhoneChange(phone);
+          .requestPhoneChange(
+            phone,
+            turnstileToken: hasTurnstileKey ? turnstileToken : null,
+          );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -107,7 +134,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
     }
   }
 
-  Future<void> _confirmChallenge() async {
+  Future<void> _confirmChallenge({bool takeNumber = false}) async {
     final l10n = AppLocalizations.of(context);
     final code = normalizeArabicDigits(_codeController.text.trim())
         .replaceAll(RegExp(r'\D'), '');
@@ -129,6 +156,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
           .confirmPhoneChange(
             code: code,
             verificationTicket: _verificationTicket ?? '',
+            takeNumber: takeNumber,
           );
 
       if (!mounted) return;
@@ -139,6 +167,18 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.code == 'PRECONDITION_FAILED' && !takeNumber) {
+        setState(() => _busy = false);
+        final move = await confirmInSheet(
+          context: context,
+          title: l10n.numberOnOtherAccountTitle,
+          message: l10n.numberOnOtherAccountBody,
+          confirmLabel: l10n.numberOnOtherAccountMove,
+          cancelLabel: l10n.numberOnOtherAccountLeave,
+        );
+        if (!mounted) return;
+        if (move) return _confirmChallenge(takeNumber: true);
+      }
       setState(() {
         _busy = false;
         _errorMessage = e.message;
@@ -157,6 +197,7 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
     final l10n = AppLocalizations.of(context);
     final colors = context.smartSpendColors;
     final textTheme = Theme.of(context).textTheme;
+    final humanCheck = ref.watch(humanCheckProvider);
 
     return SmartSpendKeyboardAccessory(
       focusNodes: [_phoneFocusNode, _codeFocusNode],
@@ -206,6 +247,13 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
                   ),
                 ),
               ),
+              if (humanCheck != null) ...[
+                const SizedBox(height: SmartSpendSpacing.md),
+                humanCheck(
+                  (token) => setState(() => _humanToken = token),
+                  _humanReset,
+                ),
+              ],
               const SizedBox(height: SmartSpendSpacing.xl),
               SmartSpendButton(
                 label: l10n.phoneChangeSendCode,
@@ -240,16 +288,24 @@ class _PhoneChangeSheetState extends ConsumerState<PhoneChangeSheet> {
                     color: colors.mutedForeground,
                   ),
                 )
-              else
+              else ...[
+                if (humanCheck != null) ...[
+                  humanCheck(
+                    (token) => setState(() => _humanToken = token),
+                    _humanReset,
+                  ),
+                  const SizedBox(height: SmartSpendSpacing.sm),
+                ],
                 TextButton(
                   onPressed: _busy ? null : _requestChallenge,
                   child: Text(l10n.phoneChangeSendCode),
                 ),
+              ],
               const SizedBox(height: SmartSpendSpacing.lg),
               SmartSpendButton(
                 label: l10n.profileSave,
                 busy: _busy,
-                onPressed: _confirmChallenge,
+                onPressed: () => _confirmChallenge(),
               ),
             ],
             if (_errorMessage != null) ...[

@@ -14,6 +14,7 @@ import '../budgets/budgets_screen.dart';
 import '../contacts/contacts_screen.dart';
 import '../ledger/category_names.dart';
 import '../ledger/category_style.dart';
+import '../ledger/ledger_api.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/record_screen.dart';
 import '../ledger/transaction_search_screen.dart';
@@ -35,10 +36,18 @@ class StatsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final online = ref.watch(networkStatusProvider);
+    final currentMonth = ref.watch(currentMonthProvider).value;
     final month = ref.watch(statsMonthProvider).value;
+    final salaryDay = ref.watch(salaryDayProvider).value;
     final stats = ref.watch(monthStatsProvider);
     final offset = ref.watch(statsMonthOffsetProvider);
     final words = DateWords.of(context);
+    final cycleSubtitle = month != null && salaryDay != null && salaryDay > 1
+        ? (() {
+            final range = financialMonthDayRange(month, salaryDay: salaryDay);
+            return words.cycleRange(range.startDay, range.endDay);
+          })()
+        : null;
 
     Future<void> refresh() async {
       try {
@@ -79,13 +88,32 @@ class StatsScreen extends ConsumerWidget {
             ),
             child: MonthSwitcher(
               label: month == null ? '' : words.month(month),
+              subtitle: cycleSubtitle,
               previousTooltip: l10n.statsPreviousMonth,
               nextTooltip: l10n.statsNextMonth,
+              pickTooltip: l10n.monthPickerTitle,
               onPrevious: () =>
                   ref.read(statsMonthOffsetProvider.notifier).previous(),
               onNext: offset == 0
                   ? null
                   : () => ref.read(statsMonthOffsetProvider.notifier).next(),
+              onPickMonth: month == null || currentMonth == null
+                  ? null
+                  : () async {
+                      final picked = await showSmartSpendMonthPicker(
+                        context: context,
+                        selectedMonth: month,
+                        maxMonth: currentMonth,
+                        minMonth: stats.value?.firstEntryMonth,
+                        title: l10n.monthPickerTitle,
+                      );
+                      if (!context.mounted) return;
+                      if (picked != null && picked.isNotEmpty) {
+                        ref
+                            .read(statsMonthOffsetProvider.notifier)
+                            .setOffset(monthsBetween(currentMonth, picked));
+                      }
+                    },
             ),
           ),
           Expanded(

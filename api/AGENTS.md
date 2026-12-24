@@ -30,7 +30,8 @@ system of the file you are about to change in `docs/atlas/systems/files.md` and 
    `and(...)` must be wrapped in `or(...)` or parentheses, or the query escapes the user filter.
    (`tests/knowledge/architecture.test.ts`)
 4. Money-moving writes run in `db.transaction()`, apply the daily rollup delta from
-   `services/expense-rollups.ts`, and invalidate the user's expense cache after commit.
+   `services/expense-rollups.ts`, and invalidate the user's expense cache after commit. Only
+   `services/ledger-writer.ts` writes `expenses`, and no query reads its JSON. (`tests/ledger-one-writer.test.ts`)
 5. Before paying for a model call, check the budget (`assertAiBudget` in `lib/ai-usage-policy.ts`); record
    the tokens afterwards. Route models through `resolveRoutingConfig` and `lib/model-mapper.ts`.
 6. In-process caches (classification results, muscle memory, settings, AI routes and prices) are per process.

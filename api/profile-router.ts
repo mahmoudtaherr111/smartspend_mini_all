@@ -4,7 +4,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
 import { db } from "./queries/connection";
-import { lockLedgerOwner } from "./services/ledger-writer";
+import { lockLedgerOwner, moveContactEntriesInTx } from "./services/ledger-writer";
 import { LOAN_CATEGORY, LOAN_SUBCATEGORY } from "./services/debt-ledger";
 import { economicKindSql } from "./services/ledger-semantics";
 import { mergeIdentityContact, removeIdentityContact } from "./lib/capture/identity-links";
@@ -20,12 +20,14 @@ import {
   pushSubscriptions,
   userContacts,
   scheduledCashflows,
+  whatsappContacts,
 } from "../db/schema";
 import { eq, and, gte, lt, desc, sql, isNotNull, isNull, ne, or, inArray } from "drizzle-orm";
 import { ADMIN_ALERT_URL } from "./services/admin-alerts";
 import { readClient } from "./lib/client-platform";
 import { getIncomingHeader } from "./lib/get-client-ip";
-import { businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
+import { businessDateKey, businessMonthKeyRange, shiftMonthKey } from "./lib/app-time";
+import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
 
 import {
   getSmartProfile,
@@ -44,33 +46,28 @@ import {
 } from "./services/adaptive-question-engine";
 import { buildBehaviorSnapshot } from "./services/lifestyle-inference-engine";
 import { bumpFinanceCacheGen } from "./services/finance-semantic-layer";
-import { cleanPhoneNumber, comparePassword, validatePhone } from "./local-auth-utils";
+import { cleanPhoneNumber, comparePassword, readInstallationId, validatePhone } from "./local-auth-utils";
 import { executeSlidingWindowRateLimit } from "./lib/redis-client";
 import { purgeUserData } from "./services/user-purge-service";
 import { isAccountDeletionConfirmed } from "../contracts/account-deletion";
 import {
-  PHONE_CHALLENGE_TTL_MS,
   confirmPhoneChallenge,
   consumePhoneChallenge,
   readPhoneChallenge,
+  sendPhoneVerificationCode,
   startPhoneChallenge,
 } from "./services/phone-challenge";
-import { WhatsAppApiError, whatsAppConfig } from "./lib/whatsapp/client";
-import { sendMessageNow } from "./lib/whatsapp/outbox";
-import { verificationMessage } from "./lib/whatsapp/templates";
-import { createRateLimiter } from "./lib/rate-limit";
+import { forgetPasswordReset, releaseUnprovedNumber, tellNumberReleased } from "./services/account-security";
 import { invalidatePrincipal } from "./lib/access-control";
 import { validateBusinessOwnership } from "./lib/ownership-guard";
 import { assertSafePublicHttpsUrl, isBrowserPushHost } from "./lib/ssrf-guard";
 
 
-/** A phone-number change: the code sent to the new number, then a one-time grant once it is confirmed. */
-/** One code a minute per account, counted across replicas, as for sign-up codes per number. */
-const phoneChangeCodes = createRateLimiter(1, 60 * 1000);
-const PHONE_CHANGE_RESEND_SECONDS = 60;
 const ONLY_PHONE_ACCOUNTS = "تغيير الرقم متاح لحسابات رقم التليفون بس.";
 const NUMBER_TAKEN = "الرقم ده مسجّل لحساب تاني.";
-const WHATSAPP_UNAVAILABLE = "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.";
+/** Sent with PRECONDITION_FAILED, which is how the app knows to ask before moving the number. */
+const NUMBER_ON_ANOTHER_ACCOUNT =
+  "الرقم ده على حساب تاني. لو الحساب التاني بتاعك، ادخل بيه وهتلاقي مصاريفه زي ما هي.";
 
 // ─── Strict Profile Validation Schemas (Eliminating z.any() wildcards) ───
 
@@ -159,7 +156,7 @@ export async function refreshMonthlyInferences(
   const currentRange = businessMonthKeyRange(month);
   const previousRange = businessMonthKeyRange(shiftMonthKey(month, -1));
 
-  const [items, previousItems] = await Promise.all([
+  const [items, previousItems, firstDay] = await Promise.all([
     db
       .select()
       .from(expenses)
@@ -167,6 +164,8 @@ export async function refreshMonthlyInferences(
         and(
           eq(expenses.userId, userId),
           eq(expenses.userType, userType),
+          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          eq(expenses.status, "confirmed"),
           gte(expenses.date, currentRange.start),
           lt(expenses.date, currentRange.endExclusive),
         ),
@@ -178,13 +177,18 @@ export async function refreshMonthlyInferences(
         and(
           eq(expenses.userId, userId),
           eq(expenses.userType, userType),
+          or(isNull(expenses.businessId), eq(expenses.businessId, 0)),
+          eq(expenses.status, "confirmed"),
           gte(expenses.date, previousRange.start),
           lt(expenses.date, previousRange.endExclusive),
         ),
       ),
+    firstRecordedDay({ userId, userType }),
   ]);
 
-  const snapshot = buildBehaviorSnapshot(items, previousItems, profile);
+  const previousStartDay = businessDateKey(previousRange.start);
+  const comparePrevious = Boolean(firstDay && firstDay <= previousStartDay);
+  const snapshot = buildBehaviorSnapshot(items, previousItems, profile, { comparePrevious });
   const previousAttributes = profile.aiInferredAttributes;
   const nextProfile = {
     ...profile,
@@ -504,6 +508,7 @@ export const profileRouter = router({
     .input(
       z.object({
         newPhone: z.string().regex(/^01[0125]\d{8}$/, "رقم هاتف مصري غير صحيح"),
+        turnstileToken: z.string().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -514,34 +519,17 @@ export const profileRouter = router({
       if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.message });
 
       const existing = await db.query.localUsers.findFirst({ where: eq(localUsers.phone, clean) });
-      if (existing && existing.id !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
-
-      const whatsapp = whatsAppConfig();
-      if (!whatsapp) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: WHATSAPP_UNAVAILABLE });
-      await phoneChangeCodes.hit(`phone-change:local:${ctx.user.id}`, "استنى دقيقة قبل ما تطلب كود جديد.");
-
-      const challenge = await startPhoneChallenge(clean);
-      try {
-        await sendMessageNow(
-          {
-            owner: { userId: ctx.user.id, userType: "local" },
-            to: clean,
-            purpose: "verification",
-            message: verificationMessage(challenge.code),
-          },
-          whatsapp,
-        );
-      } catch (error) {
-        if (error instanceof WhatsAppApiError && error.code === 131026) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني." });
-        }
-        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: WHATSAPP_UNAVAILABLE });
+      if (existing && existing.id !== ctx.user.id && existing.phoneVerifiedAt !== null) {
+        throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
       }
-      return {
-        ticket: challenge.ticket,
-        expiresInSeconds: Math.round(PHONE_CHALLENGE_TTL_MS / 1000),
-        resendInSeconds: PHONE_CHANGE_RESEND_SECONDS,
-      };
+
+      return sendPhoneVerificationCode({
+        phone: clean,
+        clientIp: ctx.ip,
+        owner: { userId: ctx.user.id, userType: "local" },
+        turnstileToken: input.turnstileToken,
+        startChallenge: startPhoneChallenge,
+      });
     }),
 
   /** The code from the new number's WhatsApp, typed back: the account moves to that number, once. */
@@ -550,6 +538,8 @@ export const profileRouter = router({
       z.object({
         verificationTicket: z.string().min(1).max(200),
         code: z.string().trim().regex(/^[0-9٠-٩]{6}$/, "الكود 6 أرقام"),
+        /** The person was told the number is on another account, and said to move it here. */
+        takeNumber: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -572,18 +562,47 @@ export const profileRouter = router({
       const challenge = await readPhoneChallenge(input.verificationTicket);
       if (!challenge) throw new TRPCError({ code: "BAD_REQUEST", message: "الكود انتهى. اطلب كود جديد." });
 
-      // The proof is spent in the transaction that moves the number; a number taken meanwhile gives it back.
+      // The proof is spent in the transaction that moves the number; a proved number taken meanwhile gives it back.
+      let reclaimedUserId: number | null = null;
       await db.transaction(async (tx) => {
+        const current = await tx.query.localUsers.findFirst({ where: eq(localUsers.id, ctx.user.id) });
         const taken = await tx.query.localUsers.findFirst({ where: eq(localUsers.phone, challenge.phone) });
-        if (taken && taken.id !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+        if (taken && taken.id !== ctx.user.id) {
+          if (taken.phoneVerifiedAt !== null) throw new TRPCError({ code: "CONFLICT", message: NUMBER_TAKEN });
+          if (!input.takeNumber) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NUMBER_ON_ANOTHER_ACCOUNT });
+          reclaimedUserId = taken.id;
+        }
         if (!(await consumePhoneChallenge(challenge, { tx }))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "الكود ده اتستخدم قبل كده. اطلب كود جديد." });
         }
-        await tx.update(localUsers).set({ phone: challenge.phone }).where(eq(localUsers.id, ctx.user.id));
+        if (reclaimedUserId !== null) {
+          await releaseUnprovedNumber(tx, reclaimedUserId);
+        }
+        await tx
+          .update(localUsers)
+          .set({ phone: challenge.phone, phoneVerifiedAt: new Date() })
+          .where(eq(localUsers.id, ctx.user.id));
+        // Clear any unlinked WhatsApp identity (or one bound to the old number) so the old number's owner is not kept on this account.
+        const oldIntl = current?.phone?.startsWith("0") ? `2${current.phone}` : current?.phone ?? null;
+        await tx
+          .update(whatsappContacts)
+          .set({ bsuid: null, waNumber: null, linkedAt: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(whatsappContacts.userId, ctx.user.id),
+              eq(whatsappContacts.userType, "local"),
+              oldIntl ? or(isNull(whatsappContacts.linkedAt), eq(whatsappContacts.waNumber, oldIntl)) : isNull(whatsappContacts.linkedAt),
+            ),
+          );
       });
 
       // The phone is part of the cached principal, so the cache has to resolve again.
       await invalidatePrincipal("local", ctx.user.id);
+      await forgetPasswordReset(ctx.user.id);
+      if (reclaimedUserId !== null) {
+        await invalidatePrincipal("local", reclaimedUserId);
+        await tellNumberReleased(reclaimedUserId);
+      }
       return { success: true, phone: challenge.phone };
     }),
 
@@ -620,6 +639,7 @@ export const profileRouter = router({
         auth: z.string().max(512).optional(),
         fcmToken: z.string().max(512).optional(),
         deviceType: z.string().max(32).optional().default("web"),
+        installationId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -627,6 +647,7 @@ export const profileRouter = router({
       const endpoint = input.endpoint?.trim() || undefined;
       const p256dh = input.p256dh?.trim() || undefined;
       const auth = input.auth?.trim() || undefined;
+      const installationId = input.installationId ?? readInstallationId(ctx.req) ?? null;
       if (!fcmToken && !endpoint) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -699,11 +720,12 @@ export const profileRouter = router({
             fcmToken: fcmToken || null,
             deviceType: input.deviceType || "web",
             tokenHash,
+            installationId,
             appVersion: appVersion ?? null,
             lastSeenAt: now,
           })
           // Two registrations of one device racing: the second only says the device is still there.
-          .onDuplicateKeyUpdate({ set: { lastSeenAt: now } });
+          .onDuplicateKeyUpdate({ set: { lastSeenAt: now, ...(installationId ? { installationId } : {}) } });
       } else {
         // Every registration says the device is alive (Firebase's staleness signal); it also moves a phone's token
         // to whoever signed in on it now.
@@ -715,6 +737,7 @@ export const profileRouter = router({
             p256dh: p256dh ?? target.p256dh,
             auth: auth ?? target.auth,
             deviceType: input.deviceType || target.deviceType,
+            installationId: installationId ?? target.installationId,
             appVersion: appVersion ?? target.appVersion,
             lastSeenAt: now,
           })
@@ -1050,7 +1073,7 @@ export const profileRouter = router({
         const [lent] = await tx.select({ id: expenses.id }).from(expenses).where(and(theirs, loan)).limit(1);
         const [debt] = await tx.select({ id: scheduledCashflows.id }).from(scheduledCashflows)
           .where(and(schedules, eq(scheduledCashflows.contactId, input.id), eq(scheduledCashflows.kind, "debt"))).limit(1);
-        await tx.update(expenses).set({ contactId: null }).where(and(theirs, sql`NOT ${loan}`));
+        await moveContactEntriesInTx(tx, owner, input.id, null, loan);
         await tx.update(scheduledCashflows).set({ contactId: null }).where(and(schedules, eq(scheduledCashflows.contactId, input.id), ne(scheduledCashflows.kind, "debt")));
         await tx.update(scheduledCashflows).set({ beneficiaryContactId: null }).where(and(schedules, eq(scheduledCashflows.beneficiaryContactId, input.id)));
 
@@ -1148,14 +1171,7 @@ export const profileRouter = router({
         const current = await tx.select({ id: userContacts.id }).from(userContacts).where(and(eq(userContacts.userId, owner.userId), eq(userContacts.userType, owner.userType), sql`${userContacts.id} IN (${primary.id}, ${secondary.id})`)).for("update");
         if (current.length !== 2) throw new TRPCError({ code: "NOT_FOUND", message: "الشخص مش موجود في حسابك." });
         if ((await getSystemSettings(tx, { keys: ["capture_financial_version"] })).capture_financial_version === "cashflow-v1") await mergeIdentityContact(tx, owner, secondary.id, primary.id);
-        await tx
-          .update(expenses)
-          .set({ contactId: primary.id })
-          .where(and(
-            eq(expenses.contactId, secondary.id),
-            eq(expenses.userId, ctx.user.id as number),
-            eq(expenses.userType, ctx.user.type),
-          ));
+        await moveContactEntriesInTx(tx, owner, secondary.id, primary.id);
 
         await tx.update(scheduledCashflows).set({ contactId: primary.id }).where(and(
           eq(scheduledCashflows.contactId, secondary.id), eq(scheduledCashflows.userId, ctx.user.id as number), eq(scheduledCashflows.userType, ctx.user.type),

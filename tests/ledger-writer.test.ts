@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts } from "../db/schema";
+import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts, userPurposeCounts } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { db } from "../api/queries/connection";
 import {
   createLedgerEntry,
   deleteLedgerEntry,
   insertLedgerEntriesInTx,
+  moveBusinessEntriesToPersonalInTx,
   updateLedgerEntry,
   type NewLedgerEntry,
 } from "../api/services/ledger-writer";
@@ -49,6 +50,7 @@ describeWithDatabase("the ledger writer", () => {
   const cleanUp = async () => {
     for (const userType of ["local", "oauth"]) {
       await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, owner.userId), eq(expenseDailyRollups.userType, userType)));
+      await db.delete(userPurposeCounts).where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, userType)));
       await db.delete(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, userType)));
       await db.delete(userContacts).where(and(eq(userContacts.userId, owner.userId), eq(userContacts.userType, userType)));
     }
@@ -132,13 +134,13 @@ describeWithDatabase("the ledger writer", () => {
     await updateLedgerEntry(owner, id!, { purpose: { category: "groceries", sub: "bakery" } });
     let [row] = await rowsOf();
     expect(row).toMatchObject({ type: "expense", purposeCategoryId: "groceries", purposeSubId: "bakery" });
-    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "spending", excluded: false });
+    expect(row).toMatchObject({ movementKind: "spending", movement: "out" });
     expect(await spentOn("2026-10-20")).toBe(300);
 
     // The same row was really the credit card's repayment: it leaves the totals.
     await updateLedgerEntry(owner, id!, { purpose: { category: "own_money", sub: "card_payment" } });
     [row] = await rowsOf();
-    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "card_payment", excluded: true });
+    expect(row).toMatchObject({ movementKind: "card_payment", movement: "out" });
     expect(await spentOn("2026-10-20")).toBe(0);
 
     // An income purpose cannot describe money that went out.
@@ -153,6 +155,27 @@ describeWithDatabase("the ledger writer", () => {
     await expect(deleteLedgerEntry(sameIdOtherKind, id!)).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await rowsOf()).toHaveLength(1);
     expect(await spentOn("2026-10-20")).toBe(120);
+  });
+
+  it("makes a deleted business's entries personal with their purpose counts", async () => {
+    await createLedgerEntry(
+      owner,
+      entry({
+        businessId: 77,
+        purpose: { category: "groceries", sub: "bakery" },
+      }),
+    );
+    await db.transaction(async (tx) => {
+      await moveBusinessEntriesToPersonalInTx(tx, owner, 77);
+    });
+    const counts = await db
+      .select()
+      .from(userPurposeCounts)
+      .where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, owner.userType)));
+    const businessCount = counts.find((c) => c.scope === "business" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    const personalCount = counts.find((c) => c.scope === "personal" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    expect(businessCount?.saveCount ?? 0).toBe(0);
+    expect(personalCount?.saveCount).toBe(1);
   });
 
   it("saves manual transfers with direction and investments with a purpose (defaulting to outgoing)", async () => {
@@ -204,9 +227,9 @@ describeWithDatabase("the ledger writer", () => {
 
     const rows = await rowsOf();
     const byId = new Map(rows.map((r) => [r.id, r]));
-    expect((byId.get(invOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "out" });
-    expect((byId.get(invIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "in" });
-    expect((byId.get(xferOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "out" });
-    expect((byId.get(xferIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "in" });
+    expect(byId.get(invOut.id!)).toMatchObject({ movementKind: "investment", movement: "out" });
+    expect(byId.get(invIn.id!)).toMatchObject({ movementKind: "investment", movement: "in" });
+    expect(byId.get(xferOut.id!)).toMatchObject({ movementKind: "loan", movement: "out" });
+    expect(byId.get(xferIn.id!)).toMatchObject({ movementKind: "loan", movement: "in" });
   });
 });

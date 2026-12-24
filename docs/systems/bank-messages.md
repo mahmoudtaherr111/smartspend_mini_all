@@ -14,7 +14,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | The phone's filter | `CaptureGate.kt` in `mobile/packages/bank_capture/android/src/main/kotlin/com/smartspend/bank_capture/`, the list in `gate.keywords` of `/config` | Lets through a message whose title or text holds one of the owner's 31 keywords; keeps everything else on the phone |
-| Whose messages leave the phone | `SenderGate.kt` beside it, `senderNames` of `/config`, `capture_senders.dart` in the app | Sends a listed bank's or wallet's messages, drops a person's, and keeps an unknown sender's on the phone until the person says whether it is a bank ([decision 0094](../decisions/0094-ai-reads-only-after-a-yes.md)) |
+| Whose messages leave the phone | `SenderGate.kt` beside it, `senderNames` of `/config`, `capture_senders.dart` in the app | Sends a listed bank's or wallet's messages, drops a person's, and keeps an unknown sender's on the phone until the person says whether it is a bank ([decision 0096](../decisions/0096-ai-reads-only-after-a-yes.md)) |
 | Keeping Android from putting the app to sleep | `BackgroundLimits.kt`, `CaptureHealth.kt`, `capture_background_steps.dart` in the app | Reads the battery setting, opens the maker's own list, and tells when the listener has been away |
 | Capture on Android | `BankNotificationListener`, `SmsReceiver.kt` (`SmsReceiver`, `SmsCapture`, `SmsInbox`), `CaptureQueue`, `CaptureWork.kt`, `CaptureNotifier`, `CaptureActionReceiver` | Reads bank and wallet app notifications and, in the SMS build, SMS as they arrive and the last 30 days on request; keeps them encrypted until sent; shows the server's notice with undo |
 | Capture on iOS | `RecordBankMessageIntent.swift` in `mobile/app/ios/Runner/`, `BankCapturePlugin.swift` in `mobile/packages/bank_capture/ios/`, `CaptureConnector.sendWaiting` in `mobile/app/lib/src/features/capture/capture_controller.dart` | A Shortcuts automation hands the App Intent a bank SMS; it sends it with the device token, tells the person the result in a local notification and in its answer, notes which word's shortcut ran, and keeps what the server did not take in `CaptureSharedStore` (files excluded from backups) that the app sends later |
@@ -95,6 +95,10 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    and the answer says `reading`; other batches are answered `queued`. The request wakes the worker.
 5. **Reading** (`readCaptureWithModel`). The model reads the labelled message ([below](#the-reading-sms-v6)) through
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
+   What Free people's readings cost in a day is counted apart (`capture_ai_days.free_cost_usd`) and may take
+   `ai_daily_free_share_percent` of the daily cap, 80 by default: past it their messages wait for the next day and paying
+   people's go on, and what paying people use never counts against it. Capture devices carry the phone's `installation_id` and are revoked
+   alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the
    ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the
@@ -206,7 +210,7 @@ marked `credit_position` keeps its position as its balance (minus what it owes);
 when the card's limit is known (`balanceFromMessage`). The line reads as a person would say it (`ledgerDescription`):
 "إرسال إلى Sara Mostafa · CIB", "استلام من Mona Adel · فودافون كاش", "شراء · TALABAT EGYPT · WE Pay"; a phone shows
 only its last four digits. The details keep the fee, the method, the party and its type, the card or account suffix,
-the balance after it and the original amount. A fee becomes a linked row bundled with its payment.
+the balance after it and the original amount. A fee becomes a linked row (`parent_expense_id`, decision 0094) bundled with its payment.
 
 Where it is filed: the user's memory of this merchant or person, then the subscription catalog (its statement tokens,
 else the service's own name however the message spells it: `nameIn`, decision 0065), then the model's
@@ -249,7 +253,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   (`api/jobs/cashflow-cutover-job.ts`) runs at boot and every ten minutes until it is: it migrates the ledger in
   batches and turns the flag on when no legacy row is left; with rows it cannot resolve it tells the admins and waits
   (`npm run ledger:cashflow` then shows them).
-- Costs: `capture_ai_daily_cost_cap_usd`, `capture_ai_tokens_free`, `capture_ai_concurrency`, `sms_ai_enabled`.
+- Costs: `capture_ai_daily_cost_cap_usd` (with `ai_daily_free_share_percent` on the Operations page), `capture_ai_tokens_free`, `capture_ai_tokens_free_new_account` (a smaller allowance in a new Free account's first days, 0 for none), `capture_ai_concurrency`, `sms_ai_enabled`.
 
 ## Data
 - `capture_sources` and `subscription_catalog`: the catalog, shared by all users (`0029_capture_sources.sql`). An entry's

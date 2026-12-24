@@ -121,6 +121,7 @@ class LedgerApi {
       'date': ?item.date,
       'recordedAt': ?recordedAtIso,
       'walletId': ?item.walletId,
+      'businessId': ?item.businessId,
       'contactId': ?item.contactId,
       'classificationLogId': ?classificationLogId,
       'readingItemId': ?item.readingItemId,
@@ -289,13 +290,18 @@ class LedgerApi {
   Future<void> delete(int id) =>
       _client.mutate(Procedures.expense.delete, input: {'id': id});
 
-  /// The newest transactions first: `expense.list`. [before] continues after the last id of the previous page;
-  /// [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
+  /// The newest transactions first: `expense.list`. [before] continues after the last entry of the previous page
+  /// (`<iso>|<id>`); [startDate] and [endDate] are Cairo wall-clock dates ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm:ss.SSS").
   Future<LedgerPage> list({
     int limit = 30,
-    int? before,
+    String? before,
     String? category,
     Map<String, String>? spendingCategory,
+    int? businessId,
+    bool personalOnly = false,
+    int? contactId,
+    bool unlinkedContact = false,
+    bool loanOnly = false,
     String? type,
     String? startDate,
     String? endDate,
@@ -309,6 +315,12 @@ class LedgerApi {
         'cursor': ?before,
         'category': ?category,
         'spendingCategory': ?spendingCategory,
+        if (businessId != null)
+          'businessId': businessId
+        else if (personalOnly)
+          'businessId': null,
+        if (unlinkedContact) 'contactId': null else 'contactId': ?contactId,
+        if (loanOnly) 'loanOnly': true,
         'type': ?type,
         'startDate': ?startDate,
         'endDate': ?endDate,
@@ -319,19 +331,35 @@ class LedgerApi {
   }
 
   /// Searches transactions across category, subcategory, description and original sentence:
-  /// `expense.searchTransactions` (`query` must be 2–100 characters).
-  Future<List<LedgerEntry>> searchTransactions(String query) async {
+  /// `expense.searchTransactions` (`query` must be 2–100 characters), in a business or ([personalOnly]) the personal
+  /// ledger alone, optionally bounded to [startDate]..[endDate].
+  /// Without dates each page looks at the 180 days before the page [before] it, which may match nothing while older
+  /// entries remain: only a null `nextCursor` ends the search.
+  Future<SearchPage> searchTransactions(
+    String query, {
+    int? businessId,
+    bool personalOnly = false,
+    String? startDate,
+    String? endDate,
+    String? before,
+  }) async {
     final trimmed = query.trim();
-    if (trimmed.length < 2) return const [];
+    if (trimmed.length < 2) return const SearchPage(entries: []);
     final safe = trimmed.length > 100 ? trimmed.substring(0, 100) : trimmed;
     final data = await _client.query(
       Procedures.expense.searchTransactions,
-      input: {'query': safe},
+      input: {
+        'query': safe,
+        if (businessId != null)
+          'businessId': businessId
+        else if (personalOnly)
+          'businessId': null,
+        'startDate': ?startDate,
+        'endDate': ?endDate,
+        'cursor': ?before,
+      },
     );
-    return [
-      for (final item in data as List<Object?>? ?? const [])
-        if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
-    ];
+    return SearchPage.fromJson(_object(data));
   }
 
   /// The person's custom categories: `expense.getCategoryList`.
@@ -386,12 +414,20 @@ class LedgerApi {
     ];
   }
 
-  /// The totals of [month] ("2026-10"), counted from [salaryDay] when the person's month starts on payday:
-  /// `expense.getMonthSummary`.
-  Future<MonthSummary> monthSummary(String month, {int? salaryDay}) async {
+  /// The totals of [month] ("2026-10"), counted from [salaryDay] when the person's month starts on payday, and scoped
+  /// to [businessId] when Work Mode is on: `expense.getMonthSummary`.
+  Future<MonthSummary> monthSummary(
+    String month, {
+    int? salaryDay,
+    int? businessId,
+  }) async {
     final data = await _client.query(
       Procedures.expense.getMonthSummary,
-      input: {'month': month, 'salaryDay': ?salaryDay},
+      input: {
+        'month': month,
+        'salaryDay': ?salaryDay,
+        'businessId': ?businessId,
+      },
     );
     return MonthSummary.fromJson(_object(data));
   }

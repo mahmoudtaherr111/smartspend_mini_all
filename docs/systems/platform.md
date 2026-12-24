@@ -20,7 +20,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Admin alerts | `api/services/admin-alerts.ts` | `notifyAdmins` (an in-app notification to every admin, once per quiet period), the 15-minute `ops-watch` job and the admin's alert list |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
 | Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters |
-| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (the latest columns: `capture_markers.hits` and `last_hit_at`, decision 0084, migration 0063), the relations that stand in for foreign keys, and every table's storage class |
+| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (decision 0094 sets the primary key of `expenses` to `(user_id, user_type, date, id)` with unique `id`, adds `parent_expense_id`, drops unused indexes, indexes `classification_logs` by `(user_id, user_type, created_at)`, and adds `user_purpose_counts` and `recording_usage_monthly`), the relations that stand in for foreign keys, and every table's storage class |
 | Cache | `api/lib/redis-client.ts`, `api/lib/cache-keys.ts` | Redis with an in-process fallback, the key shapes, counters and the sliding-window rate limiter |
 | Settings | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` (with the `understanding_*` recording policy of decisions 0052 and 0055, `ai_kernel_enabled`, the model trip times `llm_timeout_ms` and `llm_trip_deadline_ms`, the embedding keys, the `memory_*` caps and nightly-pass settings of the AI memory, the assistants' `persona_*` switches and voices (decision 0085), `usd_to_egp_rate`, the mobile store gateway switches `store_google_play_enabled` and `store_app_store_enabled`, the WhatsApp switches `whatsapp_otp_enabled`, `whatsapp_reports_enabled` and `whatsapp_marketing_paused`, the reader's prompt cache `understanding_prompt_cache` and `understanding_prompt_cache_min_per_hour`, the focused context `understanding_context_focus` and the weight of a cached token in the recording allowance `recording_cached_token_weight`, the bank-message model's `sms_ai_enabled` and `capture_ai_daily_cost_cap_usd`, and the ready-made iPhone shortcuts `capture_ios_shortcuts`) | `system_settings` behind one cached read, and the registry of keys, defaults and secrets |
 | App language | `contracts/app-language.ts`, `api/context.ts`, `api/middleware.ts`, `api/lib/messages/`, `api/lib/app-language-choice.ts` | The app names its language in `x-app-language` (decision 0088). Messages are written in Arabic where they happen; for an app in English the builders' base procedure translates an answer's top-level `message` and `errorFormatter` an error's, from `api/lib/messages/english.ts`, where `{}` stands for a value and only values of ours (a category, a month, a count, an amount) are translated. A text with no entry stays Arabic, whole. No header means Arabic. The last language is saved in `user_profiles.preferences.language` for what is sent without a request |
@@ -37,12 +37,15 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Alerts | `api/services/admin-alerts.ts`, `scripts/vps/watch.sh` | An admin alert is an in-app notification and a message to `ALERT_WEBHOOK_URL`; its quiet period holds only when it reached somebody. Beside the server, `watch.sh` looks every minute at readiness, jobs, disk, certificate and the age of the copies off the server ([deploy](../guides/deploy.md#backups-and-alerts)) |
 
 ## A request, end to end
-1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
+1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), path-only structured HTTP request log (`createLogger("http")`, dropping query strings; Nginx's `docker/nginx/nginx.conf` logs `$request_method $uri $server_protocol` instead of `$request` for the same reason), compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
    `TRUST_PROXY` is off, then the origin policy: CORS and WebSocket origins come from `APP_URL`,
    `FRONTEND_URL` and `ALLOWED_ORIGINS`, never a wildcard.
-2. `/api/trpc/*` builds the context. A Bearer header wins over cookies; the token's SHA-256 hash is looked up
-   in the Redis principal cache first and only then in `sessions` plus the user table
-   ([accounts](accounts.md)).
+2. `/api/trpc/*` mounts tRPC with `allowMethodOverride: true`, so the admin console (`admin/src/main.tsx`) and Flutter
+   API client (`mobile/packages/smartspend_api/lib/src/trpc_client.dart`) send query inputs in `POST` JSON bodies
+   instead of URL query strings. It builds the context: a Bearer header wins over cookies; the token's SHA-256 hash is
+   looked up in the Redis principal cache first and only then in `sessions` plus the user table
+   ([accounts](accounts.md)). Redis sliding-window rate-limit fallback logs only the limiter prefix (`rateLimiterName`),
+   never the full key.
 3. `authedProcedure` also notes, once per person per Cairo day, the platform and app version the request came from
    (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The procedure's builder applies its
    limit and checks: anonymous traffic 3,000 requests a minute per IP (mobile carriers put many customers behind one address),
@@ -91,6 +94,12 @@ storage, the contracts shared with the web app, and the retention job that prune
 - An insert names every column of its table, defaults included, so a build whose schema has a column the database lacks
   fails on every insert into that table. Migration 0063 (`capture_markers.hits`, `last_hit_at`) is one: apply it before
   the build serves traffic, or every account mark, account link and ignore rule fails to save.
+- `scripts/db-migrate.ts` applies the migrations beside the running release. One that release cannot work beside carries
+  the line `-- needs: app stopped` (`db/app-stop.ts`; 0074 is one): on a database that already has migrations nothing is
+  changed until the program is run with `--app-stopped`, which `scripts/vps/update.sh` does after stopping the app and the
+  jobs. Before its first change the migration's name goes into the journal as a row without a time, and from there into
+  the manifest of each full backup; `scripts/vps/rollback.sh` refuses a release that lacks a named migration, unless the
+  backup it restores is from before it.
 - There are no foreign keys (golden rule 4). `db/relations.ts` describes the relations for Drizzle's query
   API, and integrity lives in application code. Every table has a storage class in `db/table-classes.ts`,
   from A (identity and configuration) to G (conversations), and `tests/table-classes.test.ts` fails when a new
@@ -112,7 +121,9 @@ storage, the contracts shared with the web app, and the retention job that prune
   whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
-  trail and live voice calls; chat messages after ninety
+  trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
+  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
+  stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.
@@ -170,7 +181,7 @@ from bank messages to commitments (every ten; see [money](money.md#commitments-h
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
-(05:00), and subscription expiry with renewal reminders (06:00). With crons on, boot also seeds the default
+(05:00), renewal reminders (06:00), and subscription expiry every hour, which asks the app stores first. With crons on, boot also seeds the default
 notification templates and the capture catalog, and runs the cashflow cutover once.
 
 ## Where to change what
@@ -284,7 +295,13 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check.
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 gives
+`expenses` its layout by owner and date (decision 0094). Migration 0072 adds `local_users.phone_verified_at`,
+`installation_id` with owner-installation indexes on `sessions` and `push_subscriptions`, and
+`capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
+`whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
+Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095). Migration 0075 adds
+`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096).
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

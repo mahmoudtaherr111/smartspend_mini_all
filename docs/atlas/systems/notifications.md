@@ -95,6 +95,7 @@ flowchart LR
   router_whatsapp --> sys_accounts
   router_whatsapp --> sys_ai_center
   router_whatsapp --> sys_platform
+  router_whatsapp -.-> tbl_local_users
   router_whatsapp ==> tbl_whatsapp_contacts
   screens_accounts --> router_profile
   screens_money --> router_profile
@@ -106,7 +107,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `notifications` — Notifications | Web push (VAPID) and Firebase Cloud Messaging delivery, scheduled and event-triggered notifications, budget alerts, activity nudges and the default templates. | 2 |
-| `whatsapp` — WhatsApp | WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`). | 4 |
+| `whatsapp` — WhatsApp | WhatsApp: Meta Cloud API client, signed webhook, the persistent outbox and the template catalogue (api/lib/whatsapp); verification codes are challenges in MySQL (`phone-challenge.ts`). | 5 |
 
 ## API procedures
 
@@ -132,7 +133,7 @@ flowchart LR
 | `profile.savePushSubscription` | mutation | `authedProcedure` | `push_subscriptions` | `push_subscriptions` | `Home`, `More`, `Settings` |
 | `whatsapp.linkCode` | mutation | `authedProcedure` | — | — | — |
 | `whatsapp.setConsents` | mutation | `authedProcedure` | — | `whatsapp_contacts` | — |
-| `whatsapp.status` | query | `authedProcedure` | `whatsapp_contacts` | — | — |
+| `whatsapp.status` | query | `authedProcedure` | `local_users`, `whatsapp_contacts` | — | — |
 | `whatsapp.unlink` | mutation | `authedProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
@@ -155,7 +156,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `expense_daily_rollups` | C | — | `notifications` |
 | `in_app_notifications` | D | `notifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead` | `profile.getInAppNotifications` |
-| `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp` |
+| `local_users` | A | — | `adminWhatsapp.broadcastTemplate`, `adminWhatsapp.getUsers`, `adminWhatsapp.sendDirectMessage`, `notifications`, `whatsapp`, `whatsapp.status` |
 | `notification_logs` | E | `notifications` | `notifications` |
 | `notification_templates` | A | `notifications` | `notifications` |
 | `push_subscriptions` | A | `notifications`, `profile.savePushSubscription` | `notifications`, `profile.savePushSubscription` |
@@ -195,7 +196,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/notifications.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>21 files and declarations</summary>
+<details><summary>22 files and declarations</summary>
 
 - `api/admin-whatsapp-router.ts`
 - `api/boot.ts#GET /api/webhooks/whatsapp`
@@ -206,6 +207,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/boot.ts#job:whatsapp-inbound`
 - `api/boot.ts#job:whatsapp-outbox`
 - `api/lib/whatsapp/client.ts`
+- `api/lib/whatsapp/link-code.ts`
 - `api/lib/whatsapp/outbox.ts`
 - `api/lib/whatsapp/templates.ts`
 - `api/lib/whatsapp/webhook.ts`

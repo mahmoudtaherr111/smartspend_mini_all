@@ -6,6 +6,7 @@ import 'package:smartspend_api/smartspend_api.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
+import '../business/business_providers.dart';
 import '../ledger/ledger_api.dart';
 import '../ledger/ledger_models.dart';
 import '../ledger/ledger_providers.dart';
@@ -20,11 +21,16 @@ final class StatsRepository {
   Future<MonthStats> month(
     String month, {
     int? salaryDay,
+    int? businessId,
     Set<int> withoutEntries = const {},
   }) async {
     final data = await _client.query(
       Procedures.expense.getMonthlyStats,
-      input: {'month': month, 'salaryDay': ?salaryDay},
+      input: {
+        'month': month,
+        'salaryDay': ?salaryDay,
+        'businessId': ?businessId,
+      },
     );
     if (data is! Map<String, Object?>) {
       throw ApiException(
@@ -70,6 +76,10 @@ class StatsMonthOffset extends Notifier<int> {
   void next() {
     if (state > 0) state = state - 1;
   }
+
+  void setOffset(int offset) {
+    state = offset < 0 ? 0 : offset;
+  }
 }
 
 /// "2026-10" moved back by [monthsBack] months.
@@ -77,6 +87,13 @@ String monthBefore(String month, int monthsBack) {
   final parts = month.split('-').map(int.parse).toList();
   final shifted = DateTime.utc(parts[0], parts[1] - monthsBack);
   return '${shifted.year}-${shifted.month.toString().padLeft(2, '0')}';
+}
+
+/// How many calendar months [olderMonth] is behind [newerMonth] (positive when older).
+int monthsBetween(String newerMonth, String olderMonth) {
+  final a = newerMonth.split('-').map(int.parse).toList();
+  final b = olderMonth.split('-').map(int.parse).toList();
+  return (a[0] - b[0]) * 12 + (a[1] - b[1]);
 }
 
 /// The month the stats tab shows, as a key.
@@ -93,6 +110,7 @@ final monthStatsByMonthProvider = FutureProvider.family<MonthStats, String>((
   final scope = ref.watch(_statsSessionScopeProvider);
   if (!scope.signedIn) return MonthStats.fromJson(const {});
   final salaryDay = await ref.watch(salaryDayProvider.future);
+  final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
   try {
     final stats = await ref
@@ -100,27 +118,32 @@ final monthStatsByMonthProvider = FutureProvider.family<MonthStats, String>((
         .month(
           month,
           salaryDay: salaryDay,
+          businessId: businessId,
           withoutEntries: ref.read(deletedEntryIdsProvider),
         );
     ref.read(networkStatusProvider.notifier).reached();
-    unawaited(
-      local.update(
-        (stored) => stored.copyWith(
-          accountKey: scope.accountKey ?? stored.accountKey,
-          statsByMonth: {...stored.statsByMonth, month: stats},
+    if (businessId == null) {
+      unawaited(
+        local.update(
+          (stored) => stored.copyWith(
+            accountKey: scope.accountKey ?? stored.accountKey,
+            statsByMonth: {...stored.statsByMonth, month: stats},
+          ),
         ),
-      ),
-    );
+      );
+    }
     return stats;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
-    final stored = await local.snapshot();
-    final sameAccount =
-        scope.accountKey == null ||
-        stored.accountKey == null ||
-        stored.accountKey == scope.accountKey;
-    final cached = sameAccount ? stored.statsByMonth[month] : null;
-    if (cached != null) return cached;
+    if (businessId == null) {
+      final stored = await local.snapshot();
+      final sameAccount =
+          scope.accountKey == null ||
+          stored.accountKey == null ||
+          stored.accountKey == scope.accountKey;
+      final cached = sameAccount ? stored.statsByMonth[month] : null;
+      if (cached != null) return cached;
+    }
     rethrow;
   }
 });
@@ -163,9 +186,9 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
     return null;
   }
 
-  bool _inCategory(LedgerEntry entry) {
+  bool _inCategory(LedgerEntry entry, int? businessId) {
     if (_spendingCategory == null) return entry.category == query.category;
-    if ((entry.businessId ?? 0) != 0 ||
+    if ((entry.businessId ?? 0) != (businessId ?? 0) ||
         (entry.status != null && entry.status != 'confirmed')) {
       return false;
     }
@@ -182,6 +205,7 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
     if (!scope.signedIn) {
       return const LedgerListState(entries: [], total: 0);
     }
+    final businessId = ref.watch(activeBusinessIdProvider);
     // A deleted row this list shows is hidden where it is. One it never showed may be in its count: it asks again.
     final leftOut = ref.read(deletedEntryIdsProvider);
     ref.listen(deletedEntryIdsProvider, (_, deleted) async {
@@ -203,6 +227,8 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
             limit: pageSize,
             category: _spendingCategory == null ? query.category : null,
             spendingCategory: _spendingCategory,
+            businessId: businessId,
+            personalOnly: businessId == null,
             type: 'expense',
             startDate: range.startDay,
             endDate: range.endDay,
@@ -216,22 +242,24 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
       );
     } on ApiNetworkException {
       ref.read(networkStatusProvider.notifier).unreachable();
-      final stored = await ref.read(localLedgerProvider).snapshot();
-      final sameAccount =
-          scope.accountKey == null ||
-          stored.accountKey == null ||
-          stored.accountKey == scope.accountKey;
-      final recent = sameAccount ? stored.recent : null;
-      if (recent != null) {
-        final matching = [
-          for (final entry in recent.entries)
-            if (entry.displayType == 'expense' &&
-                _inCategory(entry) &&
-                _inRange(entry.date, range))
-              entry,
-        ];
-        if (matching.isNotEmpty) {
-          return LedgerListState(entries: matching, total: matching.length);
+      if (businessId == null) {
+        final stored = await ref.read(localLedgerProvider).snapshot();
+        final sameAccount =
+            scope.accountKey == null ||
+            stored.accountKey == null ||
+            stored.accountKey == scope.accountKey;
+        final recent = sameAccount ? stored.recent : null;
+        if (recent != null) {
+          final matching = [
+            for (final entry in recent.entries)
+              if (entry.displayType == 'expense' &&
+                  _inCategory(entry, businessId) &&
+                  _inRange(entry.date, range))
+                entry,
+          ];
+          if (matching.isNotEmpty) {
+            return LedgerListState(entries: matching, total: matching.length);
+          }
         }
       }
       rethrow;
@@ -255,6 +283,7 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
     state = AsyncData(current.loading(true));
     try {
       final salaryDay = await ref.read(salaryDayProvider.future);
+      final businessId = ref.read(activeBusinessIdProvider);
       final range = financialMonthDayRange(query.month, salaryDay: salaryDay);
       final page = await ref
           .read(ledgerApiProvider)
@@ -263,6 +292,8 @@ class CategoryTransactions extends AsyncNotifier<LedgerListState> {
             before: current.nextCursor,
             category: _spendingCategory == null ? query.category : null,
             spendingCategory: _spendingCategory,
+            businessId: businessId,
+            personalOnly: businessId == null,
             type: 'expense',
             startDate: range.startDay,
             endDate: range.endDay,
@@ -375,9 +406,18 @@ final yearlyStatsProvider = FutureProvider.family<YearlyStatsData, String>((
       monthlyData: [],
     );
   }
+  final salaryDay = await ref.watch(salaryDayProvider.future);
+  final businessId = ref.watch(activeBusinessIdProvider);
   final res = await ref
       .watch(trpcClientProvider)
-      .query(Procedures.expense.getYearlyStats, input: {'year': year});
+      .query(
+        Procedures.expense.getYearlyStats,
+        input: {
+          'year': year,
+          'salaryDay': ?salaryDay,
+          'businessId': ?businessId,
+        },
+      );
   return YearlyStatsData.fromJson(
     year,
     res is Map<String, Object?> ? res : const <String, Object?>{},

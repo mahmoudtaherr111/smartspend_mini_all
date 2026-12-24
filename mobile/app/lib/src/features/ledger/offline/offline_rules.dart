@@ -40,6 +40,22 @@ String normalizeArabic(String text) => text
     .replaceAll(RegExp('[\u064B-\u065F]'), '')
     .toLowerCase();
 
+/// Whether [text] holds [name] as a word of its own, an attached «و», «ل», «ب»… allowed. The server's search also
+/// matches parts of words and takes «على» for «علي», which would put unrelated entries under a person's name.
+bool namesPerson(String text, String name) {
+  String plain(String words) => words
+      .replaceAll(RegExp('[\u0640\u064B-\u065F\u0670]'), '')
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .toLowerCase();
+  final wanted = plain(name.trim());
+  if (wanted.isEmpty) return false;
+  return RegExp(
+    '(?<![\\p{L}\\p{N}])[وف]?[بلك]?${RegExp.escape(wanted)}(?![\\p{L}\\p{N}])',
+    unicode: true,
+  ).hasMatch(plain(text));
+}
+
 const _currencyWords = [
   'جنيه',
   'جنية',

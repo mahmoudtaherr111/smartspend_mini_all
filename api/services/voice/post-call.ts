@@ -280,7 +280,7 @@ export interface PostCallDeps {
   setStatus(callId: string, status: string, usage?: MemoryUsage): Promise<void>;
   readTranscript(callId: string): Promise<TranscriptLine[] | null>;
   deleteTranscript(callId: string): Promise<void>;
-  /** Whether the person's yes to AI reading holds now (decision 0094). */
+  /** Whether the person's yes to AI reading holds now (decision 0096). */
   agreed(user: CallRow): Promise<boolean>;
   existing(user: CallRow): Promise<ExistingMemory[]>;
   ask(

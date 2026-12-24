@@ -173,7 +173,7 @@ model {
     }
     capture_ai_days = table 'capture_ai_days' {
       #classD
-      description '3 columns, 0 indexes, storage class D.'
+      description '4 columns, 0 indexes, storage class D.'
       metadata {
         export 'captureAiDays'
         storageClass 'D'
@@ -397,7 +397,7 @@ model {
     }
     expenses = table 'expenses' {
       #classB #dualOwner
-      description '25 columns, 12 indexes, storage class B.'
+      description '29 columns, 10 indexes, storage class B.'
       metadata {
         export 'expenses'
         storageClass 'B'
@@ -435,9 +435,17 @@ model {
         storageClass 'D'
       }
     }
+    ledger_day_checks = table 'ledger_day_checks' {
+      #classD #dualOwner
+      description '3 columns, 1 indexes, storage class D.'
+      metadata {
+        export 'ledgerDayChecks'
+        storageClass 'D'
+      }
+    }
     local_users = table 'local_users' {
       #classA
-      description '18 columns, 3 indexes, storage class A.'
+      description '19 columns, 3 indexes, storage class A.'
       metadata {
         export 'localUsers'
         storageClass 'A'
@@ -509,7 +517,7 @@ model {
     }
     push_subscriptions = table 'push_subscriptions' {
       #classA #dualOwner
-      description '14 columns, 2 indexes, storage class A.'
+      description '15 columns, 3 indexes, storage class A.'
       metadata {
         export 'pushSubscriptions'
         storageClass 'A'
@@ -525,10 +533,18 @@ model {
     }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
-      description '15 columns, 3 indexes, storage class D.'
+      description '15 columns, 4 indexes, storage class D.'
       metadata {
         export 'recordingRequests'
         storageClass 'D'
+      }
+    }
+    recording_usage_monthly = table 'recording_usage_monthly' {
+      #classC #dualOwner
+      description '9 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'recordingUsageMonthly'
+        storageClass 'C'
       }
     }
     referrals = table 'referrals' {
@@ -565,10 +581,18 @@ model {
     }
     sessions = table 'sessions' {
       #classD #dualOwner
-      description '9 columns, 3 indexes, storage class D.'
+      description '10 columns, 4 indexes, storage class D.'
       metadata {
         export 'sessions'
         storageClass 'D'
+      }
+    }
+    store_accounts = table 'store_accounts' {
+      #classA #dualOwner
+      description '4 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'storeAccounts'
+        storageClass 'A'
       }
     }
     store_events = table 'store_events' {
@@ -683,6 +707,14 @@ model {
         storageClass 'A'
       }
     }
+    user_purpose_counts = table 'user_purpose_counts' {
+      #classC #dualOwner
+      description '7 columns, 1 indexes, storage class C.'
+      metadata {
+        export 'userPurposeCounts'
+        storageClass 'C'
+      }
+    }
     user_wallets = table 'user_wallets' {
       #classA #dualOwner
       description '11 columns, 1 indexes, storage class A.'
@@ -717,7 +749,7 @@ model {
     }
     voice_line_stats = table 'voice_line_stats' {
       #classE
-      description '4 columns, 0 indexes, storage class E.'
+      description '4 columns, 1 indexes, storage class E.'
       metadata {
         export 'voiceLineStats'
         storageClass 'E'

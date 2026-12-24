@@ -262,6 +262,51 @@ void main() {
   });
 
   testWidgets(
+    'tapping the month switcher label opens the picker and reaches an old month in three taps',
+    (tester) async {
+      String? picked;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => MonthSwitcher(
+              label: 'أكتوبر 2026',
+              previousTooltip: 'الشهر اللي قبله',
+              nextTooltip: 'الشهر اللي بعده',
+              onPrevious: () {},
+              onNext: null,
+              onPickMonth: () async {
+                picked = await showSmartSpendMonthPicker(
+                  context: context,
+                  selectedMonth: '2026-10',
+                  minMonth: '2017-01',
+                  maxMonth: '2026-10',
+                  title: 'اختار الشهر',
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      // Tap 1: open month picker from the label.
+      await tester.tap(find.text('أكتوبر 2026'));
+      await tester.pumpAndSettle();
+
+      // Tap 2: pick year 2018.
+      await tester.ensureVisible(find.text('2018'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2018'));
+      await tester.pumpAndSettle();
+
+      // Tap 3: pick March.
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+
+      expect(picked, '2018-03');
+    },
+  );
+
+  testWidgets(
     'every server category maps to its rounded icon, and unknown categories get the neutral icon',
     (tester) async {
       const canonical = [

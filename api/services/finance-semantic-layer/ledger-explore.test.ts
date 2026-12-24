@@ -20,7 +20,7 @@ function row(amount: number, at: string, description: string, over: Partial<Expe
     placeHint: null,
     paymentMethod: null,
     contactId: null,
-    parsedMetadata: null,
+    movementKind: null, movement: null,
     date: new Date(at),
     ...over,
   };
