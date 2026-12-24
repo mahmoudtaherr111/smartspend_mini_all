@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../infrastructure/remote_config.dart';
 import 'ledger_providers.dart';
 import 'ledger_widgets.dart';
 import 'offline/removals.dart';
@@ -79,8 +81,12 @@ class _TransactionSearchScreenState
       return (query: trimmed, startDate: range.startDay, endDate: range.endDay);
     }
     if (_olderSteps > 0) {
-      final end = today.subtract(Duration(days: _olderSteps * _windowDays));
-      final start = end.subtract(const Duration(days: _windowDays));
+      final end = DateTime.utc(
+        today.year,
+        today.month,
+        today.day - _olderSteps * _windowDays,
+      );
+      final start = DateTime.utc(end.year, end.month, end.day - _windowDays);
       return (
         query: trimmed,
         startDate: formatCairoIsoDate(start),
@@ -98,7 +104,7 @@ class _TransactionSearchScreenState
     final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final today = ref.watch(cairoTodayProvider);
     final currentMonth =
-        ref.watch(currentMonthProvider).value ??
+        ref.watch(serverMonthProvider).value ??
         '${today.year}-${today.month.toString().padLeft(2, '0')}';
     final trimmedQuery = _activeQuery.trim();
     final searchQuery = _buildSearchQuery(trimmedQuery, today);
@@ -225,7 +231,11 @@ class _TransactionSearchScreenState
                   child: Padding(
                     padding: const EdgeInsets.all(SmartSpendSpacing.xl),
                     child: ErrorState(
-                      message: l10n.ledgerLoadFailed,
+                      message: switch (err) {
+                        ApiException(:final message) when message.isNotEmpty =>
+                          message,
+                        _ => l10n.ledgerLoadFailed,
+                      },
                       retryLabel: l10n.retry,
                       onRetry: () => ref.invalidate(
                         transactionSearchResultsProvider(searchQuery),

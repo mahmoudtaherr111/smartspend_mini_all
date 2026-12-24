@@ -177,4 +177,109 @@ void main() {
       expect(calls.last['endDate'], '2026-03-31');
     },
   );
+
+  testWidgets(
+    'offline search respects selected month filter and surfaces API errors',
+    (tester) async {
+      final api = FakeApi()
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer(
+          'profile.getSmartProfile',
+          (_) => {
+            'profileCompleted': true,
+            'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
+          },
+        );
+      final app = await _openApp(tester, api: api);
+
+      api.answer('expense.searchTransactions', (_) {
+        throw const TrpcFailure(
+          'TOO_MANY_REQUESTS',
+          429,
+          'بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.',
+        );
+      });
+
+      await tester.tap(find.byIcon(Icons.search_rounded).first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).last, 'صيدليه');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.'),
+        findsOneWidget,
+      );
+
+      final local = app.container.read(localLedgerProvider);
+      await local.update(
+        (stored) => stored.copyWith(
+          recent: LedgerPage(
+            total: 1,
+            entries: [
+              LedgerEntry(
+                id: 303,
+                amount: 80,
+                type: 'expense',
+                category: 'علاج',
+                subCategory: 'صيدلية',
+                rawText: 'صيدلية 80 جنيه',
+                source: 'ai_parsed',
+                date: DateTime.utc(2026, 10, 21, 10, 0),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      api.offline = true;
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أكتوبر'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('صيدلية'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('صيدلية'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'personTransactionsProvider fetches older linked rows using contactId',
+    (tester) async {
+      final api = FakeApi();
+      Map<Object?, Object?>? listInput;
+      final app = await _openApp(tester, api: api);
+      api
+        ..answer('expense.list', (input) {
+          if (input is Map) listInput = input;
+          return {
+            'items': [
+              {
+                'id': 505,
+                'amount': '500',
+                'type': 'transfer',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة قديمة',
+                'contactId': 42,
+                'date': '2024-01-10T10:00:00.000Z',
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        })
+        ..answer('expense.searchTransactions', (_) => []);
+
+      final entries = await app.container.read(
+        personTransactionsProvider((contactId: 42, name: 'أحمد')).future,
+      );
+      expect(listInput?['contactId'], 42);
+      expect(entries.map((e) => e.id), [505]);
+    },
+  );
 }

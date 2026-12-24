@@ -7548,7 +7548,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchOlderAction => 'Search 6 months earlier';
-
-  @override
-  String get searchWindowRecent => 'Last 6 months';
 }

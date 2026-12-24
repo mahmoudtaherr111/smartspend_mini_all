@@ -119,6 +119,7 @@ class CalendarScreen extends ConsumerWidget {
                   maxMonth: maxMonth,
                   title: l10n.monthPickerTitle,
                 );
+                if (!context.mounted) return;
                 if (picked != null && picked.isNotEmpty) {
                   ref
                       .read(calendarMonthOffsetProvider.notifier)

@@ -7500,7 +7500,4 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get searchOlderAction => 'ابحث في 6 شهور أقدم';
-
-  @override
-  String get searchWindowRecent => 'آخر 6 شهور';
 }

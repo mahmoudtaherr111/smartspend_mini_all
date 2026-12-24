@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
 import '../auth/session_controller.dart';
@@ -162,7 +163,10 @@ final transactionDetailProvider = FutureProvider.family<LedgerEntry?, int>((
     return entry;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
+    final monthFilter = ref.read(transactionsMonthFilterProvider);
     for (final list in [
+      if (monthFilter != null)
+        ref.read(allEntriesForMonthProvider(monthFilter)).value?.entries,
       ref.read(allEntriesProvider).value?.entries,
       ref.read(recentEntriesProvider).value?.entries,
     ]) {
@@ -235,16 +239,13 @@ final personTransactionsProvider =
             .toList()
           ..sort((a, b) => b.date.compareTo(a.date));
       }
-      final (recentPage, searched) = await (
-        api.list(limit: 100),
+      final (contactPage, searched) = await (
+        api.list(limit: 100, contactId: query.contactId),
         api.searchTransactions(query.name),
       ).wait;
-      final byId = <int, LedgerEntry>{};
-      for (final entry in recentPage.entries) {
-        if (entry.contactId == query.contactId) {
-          byId[entry.id] = entry;
-        }
-      }
+      final byId = <int, LedgerEntry>{
+        for (final entry in contactPage.entries) entry.id: entry,
+      };
       for (final entry in searched) {
         if (entry.contactId == query.contactId || entry.contactId == null) {
           byId.putIfAbsent(entry.id, () => entry);
@@ -292,10 +293,14 @@ class TransactionsMonthFilter extends Notifier<String?> {
   return (startDay: '$year-$mm-01', endDay: '$year-$mm-$dd');
 }
 
-/// Every transaction, a page at a time, for the full list.
-final allEntriesProvider = AsyncNotifierProvider<AllEntries, LedgerListState>(
-  AllEntries.new,
-);
+/// Every transaction for one optional calendar month ("YYYY-MM"), or all months when null, a page at a time.
+final allEntriesForMonthProvider =
+    AsyncNotifierProvider.family<AllEntries, LedgerListState, String?>(
+      AllEntries.new,
+    );
+
+/// Every transaction across all months, a page at a time, for the unfiltered full list.
+final allEntriesProvider = allEntriesForMonthProvider(null);
 
 /// The full list so far, and whether more pages remain.
 final class LedgerListState {
@@ -333,13 +338,15 @@ final class LedgerListState {
 }
 
 class AllEntries extends AsyncNotifier<LedgerListState> {
+  AllEntries(this.monthFilter);
+
   static const pageSize = 30;
+  final String? monthFilter;
 
   @override
   Future<LedgerListState> build() async {
-    final monthFilter = ref.watch(transactionsMonthFilterProvider);
     final range = monthFilter != null
-        ? calendarMonthDayRange(monthFilter)
+        ? calendarMonthDayRange(monthFilter!)
         : null;
     // The rows someone clears leave room for older ones: the list goes on before it runs short.
     // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
@@ -376,11 +383,11 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   /// Loads the next page after the last entry shown.
   Future<void> loadMore() async {
+    if (state.isLoading) return;
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
-    final monthFilter = ref.read(transactionsMonthFilterProvider);
     final range = monthFilter != null
-        ? calendarMonthDayRange(monthFilter)
+        ? calendarMonthDayRange(monthFilter!)
         : null;
     state = AsyncData(current.loading(true));
     try {
@@ -417,7 +424,7 @@ void refreshLedger(WidgetRef ref) {
     ..invalidate(yearlyStatsProvider)
     ..invalidate(monthSummaryProvider)
     ..invalidate(recentEntriesProvider)
-    ..invalidate(allEntriesProvider)
+    ..invalidate(allEntriesForMonthProvider)
     ..invalidate(transactionDetailProvider)
     ..invalidate(personTransactionsProvider)
     ..invalidate(contactsProvider)
@@ -438,7 +445,7 @@ void invalidateLedgerContainer(
 }) {
   if (pagedLists) {
     container
-      ..invalidate(allEntriesProvider)
+      ..invalidate(allEntriesForMonthProvider)
       ..invalidate(categoryTransactionsProvider);
   }
   container
@@ -505,7 +512,12 @@ final transactionSearchResultsProvider = FutureProvider.autoDispose
 
       final online = ref.watch(networkStatusProvider);
       if (!online) {
-        return _searchOfflineCache(ref, trimmed);
+        return _searchOfflineCache(
+          ref,
+          trimmed,
+          startDate: params.startDate,
+          endDate: params.endDate,
+        );
       }
 
       try {
@@ -523,11 +535,21 @@ final transactionSearchResultsProvider = FutureProvider.autoDispose
         if (!cancelled) {
           ref.read(networkStatusProvider.notifier).unreachable();
         }
-        return _searchOfflineCache(ref, trimmed);
+        return _searchOfflineCache(
+          ref,
+          trimmed,
+          startDate: params.startDate,
+          endDate: params.endDate,
+        );
       }
     });
 
-Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
+Future<SearchResult> _searchOfflineCache(
+  Ref ref,
+  String query, {
+  String? startDate,
+  String? endDate,
+}) async {
   final local = ref.watch(localLedgerProvider);
   final stored = await local.snapshot();
   final cachedEntries = [if (stored.recent != null) ...stored.recent!.entries];
@@ -540,6 +562,11 @@ Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
 
   final normalizedQ = normalizeArabic(query);
   final matches = unique.where((entry) {
+    if (startDate != null || endDate != null) {
+      final dayKey = formatCairoIsoDate(cairoNow(entry.date));
+      if (startDate != null && dayKey.compareTo(startDate) < 0) return false;
+      if (endDate != null && dayKey.compareTo(endDate) > 0) return false;
+    }
     final desc = entry.description != null
         ? normalizeArabic(entry.description!)
         : '';

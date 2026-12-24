@@ -52,7 +52,7 @@ class BusinessModeActiveNotifier extends Notifier<bool> {
     ref
       ..invalidate(monthSummaryProvider)
       ..invalidate(recentEntriesProvider)
-      ..invalidate(allEntriesProvider)
+      ..invalidate(allEntriesForMonthProvider)
       ..invalidate(monthStatsProvider)
       ..invalidate(monthStatsByMonthProvider)
       ..invalidate(yearlyStatsProvider)

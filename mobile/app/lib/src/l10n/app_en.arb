@@ -2356,6 +2356,5 @@
   "monthPickerTitle": "Choose a month",
   "monthPickerAllMonths": "All months",
   "monthFilterTooltip": "Filter by month",
-  "searchOlderAction": "Search 6 months earlier",
-  "searchWindowRecent": "Last 6 months"
+  "searchOlderAction": "Search 6 months earlier"
 }

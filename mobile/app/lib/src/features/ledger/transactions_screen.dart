@@ -4,6 +4,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
+import '../infrastructure/remote_config.dart';
 import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'ledger_widgets.dart';
@@ -21,12 +22,13 @@ class TransactionsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final words = DateWords.of(context);
-    final list = ref.watch(allEntriesProvider);
-    final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final selectedMonth = ref.watch(transactionsMonthFilterProvider);
+    final entriesProvider = allEntriesForMonthProvider(selectedMonth);
+    final list = ref.watch(entriesProvider);
+    final hiddenIds = ref.watch(hiddenEntryIdsProvider);
     final today = ref.watch(cairoTodayProvider);
     final currentMonth =
-        ref.watch(currentMonthProvider).value ??
+        ref.watch(serverMonthProvider).value ??
         '${today.year}-${today.month.toString().padLeft(2, '0')}';
 
     Future<void> pickMonth() async {
@@ -37,7 +39,7 @@ class TransactionsScreen extends ConsumerWidget {
         title: l10n.monthPickerTitle,
         clearLabel: l10n.monthPickerAllMonths,
       );
-      if (picked == null) return;
+      if (picked == null || !context.mounted) return;
       ref
           .read(transactionsMonthFilterProvider.notifier)
           .select(picked.isEmpty ? null : picked);
@@ -81,8 +83,8 @@ class TransactionsScreen extends ConsumerWidget {
             child: RefreshIndicator(
               onRefresh: () async {
                 try {
-                  ref.invalidate(allEntriesProvider);
-                  await ref.read(allEntriesProvider.future);
+                  ref.invalidate(entriesProvider);
+                  await ref.read(entriesProvider.future);
                 } catch (_) {
                   if (context.mounted) {
                     showSmartSpendNotice(context, l10n.refreshFailedNotice);
@@ -92,7 +94,7 @@ class TransactionsScreen extends ConsumerWidget {
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (notification.metrics.extentAfter < 400) {
-                    ref.read(allEntriesProvider.notifier).loadMore();
+                    ref.read(entriesProvider.notifier).loadMore();
                   }
                   return false;
                 },
@@ -133,7 +135,7 @@ class TransactionsScreen extends ConsumerWidget {
                         return ErrorState(
                           message: l10n.ledgerLoadFailed,
                           retryLabel: l10n.retry,
-                          onRetry: () => ref.invalidate(allEntriesProvider),
+                          onRetry: () => ref.invalidate(entriesProvider),
                         );
                       }
                       return const LedgerSkeleton(rows: 6);

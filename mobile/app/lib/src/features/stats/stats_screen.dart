@@ -98,6 +98,7 @@ class StatsScreen extends ConsumerWidget {
                         minMonth: stats.value?.firstEntryMonth,
                         title: l10n.monthPickerTitle,
                       );
+                      if (!context.mounted) return;
                       if (picked != null && picked.isNotEmpty) {
                         ref
                             .read(statsMonthOffsetProvider.notifier)

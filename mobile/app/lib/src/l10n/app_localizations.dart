@@ -12931,12 +12931,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ابحث في 6 شهور أقدم'**
   String get searchOlderAction;
-
-  /// No description provided for @searchWindowRecent.
-  ///
-  /// In ar, this message translates to:
-  /// **'آخر 6 شهور'**
-  String get searchWindowRecent;
 }
 
 class _AppLocalizationsDelegate
