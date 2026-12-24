@@ -8,8 +8,8 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
-import '../privacy/ai_consent.dart';
 import '../limits/limits_api.dart';
+import '../privacy/ai_consent.dart';
 import 'agent_blocks.dart';
 import 'ai_api.dart';
 import 'ai_models.dart';
