@@ -289,7 +289,6 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                     onPressed: _purchasing ? null : _restorePurchases,
                   ),
                   if (products.isNotEmpty) const LegalLinks(),
-                      ],
                 ],
               ],
             ),
