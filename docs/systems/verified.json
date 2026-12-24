@@ -69,12 +69,12 @@
         "api/analytics-router.ts": "5fd34da40d33",
         "api/boot.ts#GET /admin": "ecbf724126aa",
         "api/export-router.ts#export.allUsers": "3bfd5860a07e",
-        "api/export-router.ts#rest-of-file": "43d93d299149",
+        "api/export-router.ts#rest-of-file": "a81aff702a5a",
         "api/seo-router.ts": "34739ab2bc7e",
         "api/support-router.ts": "2edae8dfe837",
         "src/pages/Support.tsx": "b148a7cde72b"
       },
-      "checked": "2026-12-23 4ae2accc",
+      "checked": "2026-12-24 8e9a251f",
       "arabic": "af89787ee3a5",
       "arabicChecked": "2026-12-23 8d779205"
     },
@@ -179,7 +179,7 @@
     "ai-platform": {
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
-        "api/ai-router.ts#rest-of-file": "778774623a7b",
+        "api/ai-router.ts#rest-of-file": "4099aae21f9a",
         "api/lib/ai-gateway.ts": "65a3153b0c39",
         "api/lib/ai-ledger.ts": "83e55502b112",
         "api/lib/ai-pricing.ts": "566315f06545",
@@ -200,9 +200,9 @@
         "api/lib/provider-health.ts": "56a6f6eb8217",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
-        "api/services/ai-cost-policy.ts": "06fec12dee3a"
+        "api/services/ai-cost-policy.ts": "a9d930e39c83"
       },
-      "checked": "2026-12-23 4ae2accc",
+      "checked": "2026-12-24 8e9a251f",
       "arabic": "5383c3310f90",
       "arabicChecked": "2026-12-22 7cb7ed7c"
     },
@@ -291,7 +291,7 @@
         "api/ai-router.ts#ai.parseExpense": "2ec6e82f9c82",
         "api/ai-router.ts#ai.parseVoiceExpense": "835867b9544b",
         "api/ai-router.ts#ai.speechToText": "c13336ce6a18",
-        "api/ai-router.ts#rest-of-file": "778774623a7b",
+        "api/ai-router.ts#rest-of-file": "4099aae21f9a",
         "api/expense-router.ts#expense.answerClarification": "8bf4fb499fb0",
         "api/expense-router.ts#expense.batchCreate": "b16a6c177335",
         "api/expense-router.ts#expense.commitPartialReading": "bc438f00ad2a",
@@ -300,7 +300,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "6090de9d0f0d",
+        "api/expense-router.ts#rest-of-file": "96d5c64e78a4",
         "api/image-router.ts": "545a096e8473",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -385,7 +385,7 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-23 4ae2accc",
+      "checked": "2026-12-24 8e9a251f",
       "arabic": "4290cd1205e7",
       "arabicChecked": "2026-12-23 4ae2accc"
     },
