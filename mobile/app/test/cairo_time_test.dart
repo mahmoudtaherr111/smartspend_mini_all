@@ -86,14 +86,8 @@ void main() {
     test('noonUtcOf compares against Cairo today across UTC midnight', () {
       withClock(Clock.fixed(DateTime.utc(2026, 12, 23, 22, 30)), () {
         // 22:30 UTC is 00:30 on Dec 24 in Cairo (EET).
-        expect(
-          noonUtcOf(DateTime(2026, 12, 24)),
-          '2026-12-23T22:30:00.000Z',
-        );
-        expect(
-          noonUtcOf(DateTime(2026, 12, 23)),
-          '2026-12-23T12:00:00.000Z',
-        );
+        expect(noonUtcOf(DateTime(2026, 12, 24)), '2026-12-23T22:30:00.000Z');
+        expect(noonUtcOf(DateTime(2026, 12, 23)), '2026-12-23T12:00:00.000Z');
       });
     });
   });
