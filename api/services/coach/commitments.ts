@@ -659,10 +659,13 @@ export async function commitmentsOverview(user: CoachUser) {
     .filter((item) => (item.effectiveDay ?? item.dueDay) <= monthEnd && (item.status !== "unconfirmed" || item.dueDay >= addDays(today, -45)))
     .filter((item) => !(item.undated && item.status === "paid"));
   const profile = await getSmartProfile(user.userId, user.userType).catch(() => null);
-  const salaryDay = Number(profile?.financialInfo?.salaryDay) || 0;
-  const todayDayNum = Number(today.slice(8, 10));
+  const hasFixedSalary = profile?.financialInfo?.hasFixedSalary !== false;
+  const salaryDay = hasFixedSalary ? Number(profile?.financialInfo?.salaryDay) || 0 : 0;
+  const [todayYear, todayMonth, todayDayNum] = today.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(todayYear, todayMonth, 0)).getUTCDate();
+  const effectiveSalaryDay = salaryDay > 1 ? Math.min(salaryDay, daysInMonth) : 1;
   const cycleMonth =
-    salaryDay > 1 && todayDayNum < salaryDay
+    salaryDay > 1 && todayDayNum < effectiveSalaryDay
       ? shiftMonthKey(today.slice(0, 7), -1)
       : today.slice(0, 7);
   const { startDay: cycleStart, endDay: cycleEnd } = getFinancialMonthDayRange(

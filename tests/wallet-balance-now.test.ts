@@ -5,8 +5,9 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { db, mysqlPool } from "../api/queries/connection";
-import { walletBalancesNow } from "../api/services/wallet-balance-now";
+import { walletBalanceSinceSql, walletBalancesNow } from "../api/services/wallet-balance-now";
 import { createLedgerEntry } from "../api/services/ledger-writer";
 import { captureMarkers, expenseDailyRollups, expenses, localUsers, userWallets } from "../db/schema";
 
@@ -226,5 +227,106 @@ describe("a card's balance now", () => {
       { id: cashId, balance: "1000.00", balanceObservedAt: observedAt },
     ]);
     expect(balances.get(cashId)).toEqual({ now: 720, moved: -280 });
+  });
+
+  itWithDatabase("debits hand-cash for recharge cards, Fawry bills, taxi to the bank, and buying a physical wallet", async () => {
+    await db.insert(localUsers).values({
+      id: owner.userId,
+      phone: "01099887766",
+      password: "hash",
+      name: "Cash Tester",
+      role: "user",
+      plan: "free",
+    });
+    const observedAt = new Date(Date.now() - 60_000);
+    const [inserted] = await db.insert(userWallets).values({
+      userId: owner.userId,
+      userType: owner.userType,
+      name: "كاش",
+      provider: "Cash",
+      balance: "1000.00",
+      balanceObservedAt: observedAt,
+      balanceSource: "user",
+    });
+    const cashId = Number((inserted as { insertId?: number }).insertId);
+    await db.insert(captureMarkers).values({
+      userId: owner.userId,
+      userType: owner.userType,
+      kind: "wallet_kind",
+      value: `${cashId}:cash`,
+    });
+
+    const entryDate = new Date();
+    const recharge = await createLedgerEntry(owner, {
+      type: "expense",
+      amount: 50,
+      category: "اتصالات",
+      description: "كارت شحن",
+      rawText: "كارت شحن 50",
+      source: "manual",
+      date: entryDate,
+      walletId: null,
+    });
+    const fawry = await createLedgerEntry(owner, {
+      type: "expense",
+      amount: 200,
+      category: "فواتير",
+      description: "كهرباء فوري",
+      rawText: "كهرباء فوري 200",
+      source: "manual",
+      date: entryDate,
+      walletId: null,
+    });
+    const taxiBank = await createLedgerEntry(owner, {
+      type: "expense",
+      amount: 40,
+      category: "مواصلات",
+      description: "تاكسي للبنك",
+      rawText: "تاكسي للبنك 40",
+      source: "manual",
+      date: entryDate,
+      walletId: null,
+    });
+    const leatherWallet = await createLedgerEntry(owner, {
+      type: "expense",
+      amount: 300,
+      category: "تسوق",
+      description: "اشتريت محفظة جلد",
+      rawText: "اشتريت محفظة جلد 300",
+      source: "manual",
+      date: entryDate,
+      walletId: null,
+    });
+    const visa = await createLedgerEntry(owner, {
+      type: "expense",
+      amount: 120,
+      category: "أكل وشرب",
+      description: "عشاء بالفيزا",
+      rawText: "عشاء بالفيزا 120",
+      source: "manual",
+      date: entryDate,
+      walletId: null,
+    });
+
+    const saved = await db
+      .select({ id: expenses.id, walletId: expenses.walletId })
+      .from(expenses)
+      .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+    const byId = new Map(saved.map((r) => [r.id, r.walletId]));
+
+    expect(byId.get(recharge.id)).toBe(cashId);
+    expect(byId.get(fawry.id)).toBe(cashId);
+    expect(byId.get(taxiBank.id)).toBe(cashId);
+    expect(byId.get(leatherWallet.id)).toBe(cashId);
+    expect(byId.get(visa.id)).toBeNull();
+  });
+
+  it("compares same-day noon-UTC stamps with a bound Date parameter instead of TIME() = '12:00:00'", () => {
+    const at = new Date("2026-12-23T22:30:00.000Z"); // 2026-12-24 00:30 Cairo
+    const expr = walletBalanceSinceSql(expenses.walletId, new Map([[CARD, at]]));
+    const { sql, params } = new MySqlDialect().sqlToQuery(expr);
+    expect(sql).not.toContain("TIME(");
+    expect(sql).not.toContain("12:00:00");
+    expect(params).toContainEqual(new Date("2026-12-24T12:00:00.000Z"));
   });
 });

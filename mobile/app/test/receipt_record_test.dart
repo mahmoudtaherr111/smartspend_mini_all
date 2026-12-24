@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -412,5 +413,98 @@ void main() {
       find.text('الفاتورة دي بعملة أجنبية (499 ريال سعودي).'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('same-day receipt sends real UTC timestamp across Cairo midnight', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(DateTime.utc(2026, 12, 23, 22, 30)), () async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => {
+          'amount': 120.0,
+          'description': 'مشتريات',
+          'category': 'أكل وشرب',
+          'subCategory': 'بقالة',
+          'type': 'expense',
+          'merchant': 'سوبرماركت',
+          'confidence': 0.95,
+          'ocrText': '120',
+          'tokensUsed': 100,
+          'parsedBy': 'gemini',
+          'receiptV2': {
+            'docType': 'retail',
+            'merchant': 'سوبرماركت',
+            'description': 'مشتريات',
+            // 22:30 UTC on Dec 23 is 00:30 on Dec 24 in Cairo.
+            'receiptDate': '2026-12-24',
+            'dateSuggested': '2026-12-24',
+            'dateOld': false,
+            'currency': 'EGP',
+            'currencyConfidence': 'explicit',
+            'paymentMethod': 'cash',
+            'totals': {
+              'subtotal': 120,
+              'tax': 0,
+              'serviceCharge': 0,
+              'deliveryFee': 0,
+              'discount': 0,
+              'adjustment': 0,
+              'finalTotal': 120,
+            },
+            'mathStatus': 'verified',
+            'warnings': <String>[],
+            'recommendedMode': 'single',
+            'availableModes': ['single'],
+            'items': [
+              {
+                'id': 'i1',
+                'name': 'لبن',
+                'rawAmount': 120,
+                'allocatedAmount': 120,
+                'category': 'أكل وشرب',
+                'subCategory': 'بقالة',
+              },
+            ],
+            'categoryGroups': <Object?>[],
+          },
+        },
+      );
+      fakeApi.answer('expense.create', (_) => {'id': 777});
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('receipt-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        fakeApi.lastInput('expense.create'),
+        containsPair('date', '2026-12-23T22:30:00.000Z'),
+      );
+    });
   });
 }

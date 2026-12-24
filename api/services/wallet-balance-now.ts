@@ -13,7 +13,7 @@
  */
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { expenses } from "../../db/schema";
-import { businessDayRange } from "../lib/app-time";
+import { businessDateKey, businessDayRange } from "../lib/app-time";
 import { db } from "../queries/connection";
 import { counterWalletSql, ledgerMovementSql } from "./ledger-semantics";
 
@@ -32,10 +32,11 @@ export interface WalletBalanceNow {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-function since(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
+export function walletBalanceSinceSql(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
   const cases = [...observed].map(([id, at]) => {
     const { start, endExclusive } = businessDayRange(at);
-    return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((TIME(${expenses.date}) = '12:00:00' AND ${expenses.createdAt} > ${at}) OR (TIME(${expenses.date}) <> '12:00:00' AND ${expenses.date} > ${at}))))`;
+    const noonUtc = new Date(`${businessDateKey(at)}T12:00:00.000Z`);
+    return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((${expenses.date} = ${noonUtc} AND ${expenses.createdAt} > ${at}) OR (${expenses.date} <> ${noonUtc} AND ${expenses.date} > ${at}))))`;
   });
   return sql`(CASE ${column} ${sql.join(cases, sql` `)} ELSE FALSE END)`;
 }
@@ -69,7 +70,7 @@ export async function walletBalancesNow(
     db
       .select({ walletId: expenses.walletId, moved: signed })
       .from(expenses)
-      .where(and(owned, inArray(expenses.walletId, ids), since(expenses.walletId, observed)))
+      .where(and(owned, inArray(expenses.walletId, ids), walletBalanceSinceSql(expenses.walletId, observed)))
       .groupBy(expenses.walletId),
     db
       .select({ walletId: counterWalletSql, moved: signed })
@@ -78,7 +79,7 @@ export async function walletBalancesNow(
         owned,
         sql`${counterWalletSql} IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
         or(sql`${expenses.walletId} IS NULL`, sql`${expenses.walletId} <> ${counterWalletSql}`),
-        since(counterWalletSql, observed),
+        walletBalanceSinceSql(counterWalletSql, observed),
       ))
       .groupBy(counterWalletSql),
   ]);

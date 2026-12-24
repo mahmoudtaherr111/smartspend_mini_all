@@ -4,13 +4,13 @@
  * - Commitments "this month" summary counts the running payday cycle, not just the calendar month.
  * - Yearly statistics accept `salaryDay` and match `getMonthlyStats` for every month point.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
 import { budgetRouter } from "../api/budget-router";
 import { expenseRouter } from "../api/expense-router";
-import { listBudgetStatuses } from "../api/services/budget-status";
+import { budgetCycle, listBudgetStatuses } from "../api/services/budget-status";
 import { commitmentsOverview, createCommitment } from "../api/services/coach/commitments";
 import { updateSmartProfile } from "../api/services/user-profile-service";
 import {
@@ -169,5 +169,55 @@ describe("payday alignment in budgets, commitments, and yearly stats", () => {
     expect(octStats.totalExpense).toBe(5000);
     expect(octPoint?.amount).toBe(octStats.totalExpense);
     expect(novPoint?.amount).toBe(novStats.totalExpense);
+  });
+
+  it("clamps month-end payday (31) in budgetCycle on Feb 28 and Apr 30", () => {
+    const feb = budgetCycle(new Date("2026-02-28T10:00:00Z"), 31);
+    expect(businessDateKey(feb.startDate)).toBe("2026-02-28");
+    expect(businessDateKey(feb.endDate)).toBe("2026-03-31");
+
+    const apr = budgetCycle(new Date("2026-04-30T10:00:00Z"), 31);
+    expect(businessDateKey(apr.startDate)).toBe("2026-04-30");
+    expect(businessDateKey(apr.endDate)).toBe("2026-05-31");
+  });
+
+  itWithDatabase("clamps month-end payday (31) in commitmentsOverview on Feb 28 and ignores salaryDay when hasFixedSalary is false", async () => {
+    vi.useFakeTimers({ now: new Date("2026-02-28T10:00:00Z"), toFake: ["Date"] });
+    try {
+      await updateSmartProfile(user.userId, user.userType, {
+        financialInfo: { salaryDay: 31, hasFixedSalary: true },
+      });
+      await createCommitment(user, {
+        shape: "fixed",
+        kind: "installment",
+        direction: "out",
+        title: "إيجار فبراير",
+        amount: 4000,
+        recurrence: "once",
+        occurrenceCount: 1,
+        startDay: "2026-02-28",
+      });
+      const overview = await commitmentsOverview(user);
+      expect(overview.summary.dueThisMonth).toBe(4000);
+
+      // When hasFixedSalary is false, salaryDay (31) must be ignored and calendar month (2026-02-01..28) used.
+      await updateSmartProfile(user.userId, user.userType, {
+        financialInfo: { salaryDay: 31, hasFixedSalary: false },
+      });
+      await createCommitment(user, {
+        shape: "fixed",
+        kind: "installment",
+        direction: "out",
+        title: "فاتورة بداية فبراير",
+        amount: 500,
+        recurrence: "once",
+        occurrenceCount: 1,
+        startDay: "2026-02-05",
+      });
+      const flexibleOverview = await commitmentsOverview(user);
+      expect(flexibleOverview.summary.dueThisMonth).toBe(4500);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

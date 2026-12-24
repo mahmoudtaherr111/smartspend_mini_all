@@ -152,14 +152,15 @@ export async function ledgerEntriesByRequestId(owner: LedgerOwner, clientRequest
 
 const BANK_CAPTURE_SOURCES = new Set(["sms", "bank_sms", "email", "capture", "notification", "ios_shortcut"]);
 const CASH_METHODS = new Set(["cash", "كاش", "نقدي", "نقدا", "نقداً"]);
-const CARD_OR_BANK_RE = /(?:بالكارت|كارت|بطاق[ةه]|فيزا|ماستركارد|ماستر|انستاباي|إنستاباي|فودافون\s*كاش|فوري|تحويل\s*بنكي|بنك|محفظ[ةه]|\b(?:visa|mastercard|card|credit|debit|instapay|bank|fawry|apple\s*pay|google\s*pay)\b)/i;
+const RECHARGE_CARD_RE = /كارت\s*(?:شحن|فكة|فكه|موبايل|نت|ميموري|ذاكرة|ذاكره|باقة|باقه)/gi;
+const CARD_OR_BANK_RE = /(?:بالكارت|بكارت|بالبطاق[ةه]|بطاق[ةه]\s*(?:بنكي[ةه]|ائتمان|خصم|مشتريات|دفع)|فيزا|ماستركارد|ماستر|انستاباي|إنستاباي|فودافون\s*كاش|تحويل\s*بنكي|من\s*البنك|عن\s*طريق\s*البنك|من\s*الحساب|بالمحفظ[ةه]|من\s*(?:ال)?محفظ[ةه]|ماي\s*فوري|\b(?:visa|mastercard|credit\s*card|debit\s*card|by\s*card|instapay|bank\s*transfer|from\s*bank|apple\s*pay|google\s*pay|myfawry)\b)/i;
 
 function hasCardOrBankEvidence(entry: NewLedgerEntry): boolean {
   if (BANK_CAPTURE_SOURCES.has(entry.source)) return true;
   if ((entry.parsedMetadata as { capture?: unknown } | null)?.capture != null) return true;
   const method = entry.paymentMethod?.trim().toLowerCase();
   if (method && !CASH_METHODS.has(method)) return true;
-  const text = `${entry.rawText ?? ""} ${entry.description ?? ""}`;
+  const text = `${entry.rawText ?? ""} ${entry.description ?? ""}`.replace(RECHARGE_CARD_RE, " ");
   return CARD_OR_BANK_RE.test(text);
 }
 

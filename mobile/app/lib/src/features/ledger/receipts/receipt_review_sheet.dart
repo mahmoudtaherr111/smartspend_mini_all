@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../../core/cairo_time.dart';
 import '../../../l10n/app_localizations.dart';
 import '../category_style.dart';
 import '../ledger_models.dart';
@@ -45,9 +46,8 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
   String? _dateIsoForReceipt(String? receiptDate) {
     if (receiptDate == null) return null;
     final now = clock.now();
-    final todayKey =
-        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    if (receiptDate == todayKey) return null;
+    final todayKey = formatCairoIsoDate(cairoNowDate(now));
+    if (receiptDate == todayKey) return now.toUtc().toIso8601String();
     return '${receiptDate}T12:00:00.000Z';
   }
 

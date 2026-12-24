@@ -16,11 +16,12 @@ import { labelsFromColumns, type PurposeColumns } from "./recording/saved-readin
 
 /** The cycle of a budget that contains `reference`, in Cairo business days. */
 export function budgetCycle(reference: Date, periodStartDay: number): { startDate: Date; endDate: Date } {
-  const [year, month] = businessDateKey(reference).split("-").map(Number);
-  const currentDay = Number(businessDateKey(reference).slice(-2));
+  const [year, month, currentDay] = businessDateKey(reference).split("-").map(Number);
+  const daysInCurrentMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const effectiveStart = Math.min(Math.max(1, periodStartDay), daysInCurrentMonth);
   let startYear = year;
   let startMonthIndex = month - 1;
-  if (currentDay < periodStartDay) {
+  if (currentDay < effectiveStart) {
     startMonthIndex -= 1;
     if (startMonthIndex < 0) {
       startMonthIndex = 11;
