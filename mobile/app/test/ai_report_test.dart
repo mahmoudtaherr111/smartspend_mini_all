@@ -324,9 +324,9 @@ void main() {
           'ai.getCachedMonthlyInsights',
           (_) => {'exists': false, 'insights': null},
         );
-        fakeApi.answer('ai.compareMonths', (input) {
-          final months = input! as Map<String, Object?>;
-          return {
+        fakeApi.answer(
+          'ai.compareMonths',
+          (_) => {
             'comparison': 'مقارنة',
             'data': {
               'month1': {
@@ -343,8 +343,8 @@ void main() {
               },
               'expenseDifference': 600,
             },
-          };
-        });
+          },
+        );
 
         await tester.pumpWidget(
           ProviderScope(

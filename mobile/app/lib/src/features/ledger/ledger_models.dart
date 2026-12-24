@@ -98,6 +98,7 @@ final class ParsedItem {
     this.personName,
     this.personRelationship,
     this.walletId,
+    this.businessId,
     this.source,
     this.reviewReasons = const [],
     this.purposeLabels,
@@ -118,6 +119,7 @@ final class ParsedItem {
     personName: json['person_mentioned'] as String?,
     personRelationship: json['person_relationship'] as String?,
     walletId: (json['walletId'] as num?)?.toInt(),
+    businessId: (json['businessId'] as num?)?.toInt(),
     source: json['source'] as String?,
     reviewReasons: switch (json['reviewReasons']) {
       final List<Object?> reasons => reasons.whereType<String>().toList(),
@@ -149,6 +151,7 @@ final class ParsedItem {
   final String? personName;
   final String? personRelationship;
   final int? walletId;
+  final int? businessId;
   final String? source;
   final List<String> reviewReasons;
   final ParsedPurposeLabels? purposeLabels;
@@ -169,6 +172,7 @@ final class ParsedItem {
     'person_mentioned': personName,
     'person_relationship': personRelationship,
     'walletId': walletId,
+    'businessId': ?businessId,
     'source': source,
     if (reviewReasons.isNotEmpty) 'reviewReasons': reviewReasons,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
@@ -199,6 +203,7 @@ final class ParsedItem {
         ? personRelationship
         : person.relationship,
     walletId: walletId,
+    businessId: businessId,
     source: source,
     reviewReasons: reviewReasons,
     purposeLabels: filing == null ? purposeLabels : null,

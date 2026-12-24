@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_app/src/features/business/business_models.dart';
 import 'package:smartspend_app/src/features/business/business_providers.dart';
 import 'package:smartspend_app/src/features/business/business_screen.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
@@ -270,20 +271,44 @@ void main() {
         );
         expect(bizSummary.income, 9000);
         expect(bizSummary.expense, 5000);
-        expect(api.lastInput('expense.getMonthSummary')?['businessId'], 42);
+        expect(
+          api.lastInput('expense.getMonthSummary'),
+          containsPair('businessId', 42),
+        );
 
         await app.container.read(recentEntriesProvider.future);
-        expect(api.lastInput('expense.list')?['businessId'], 42);
+        expect(api.lastInput('expense.list'), containsPair('businessId', 42));
 
         final bizStats = await app.container.read(
           monthStatsByMonthProvider('2026-10').future,
         );
         expect(bizStats.income, 9000);
         expect(bizStats.expense, 5000);
-        expect(api.lastInput('expense.getMonthlyStats')?['businessId'], 42);
+        expect(
+          api.lastInput('expense.getMonthlyStats'),
+          containsPair('businessId', 42),
+        );
 
         await app.container.read(yearlyStatsProvider('2026').future);
-        expect(api.lastInput('expense.getYearlyStats')?['businessId'], 42);
+        expect(
+          api.lastInput('expense.getYearlyStats'),
+          containsPair('businessId', 42),
+        );
+
+        // ParsedItem and LedgerApi.save preserve businessId for work-mode saves.
+        api.answer('expense.create', (_) => {'id': 901});
+        final parsed = ParsedItem.fromJson({
+          'amount': 9000,
+          'type': 'income',
+          'category': 'مبيعات',
+          'businessId': 42,
+        });
+        expect(parsed.businessId, 42);
+        expect(parsed.toJson()['businessId'], 42);
+        await app.container
+            .read(ledgerApiProvider)
+            .save([parsed], rawText: 'مبيعات 9000');
+        expect(api.lastInput('expense.create'), containsPair('businessId', 42));
       },
     );
   });

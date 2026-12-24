@@ -114,6 +114,7 @@ class LedgerApi {
       'source': item.source ?? defaultSource,
       'date': ?item.date,
       'walletId': ?item.walletId,
+      'businessId': ?item.businessId,
       'contactId': ?item.contactId,
       'classificationLogId': ?classificationLogId,
       'readingItemId': ?item.readingItemId,
