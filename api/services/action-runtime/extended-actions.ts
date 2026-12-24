@@ -1,3 +1,4 @@
+import { CAPTURE_WALLET_KINDS } from "../../../contracts/capture";
 import { financialMovement, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
 import { createLedgerEntry, deleteLedgerEntryInTx, updateLedgerEntry } from "../ledger-writer";
 import { businessDateKey } from "../../lib/app-time";
@@ -17,6 +18,7 @@ import {
   normalizeSubCategoryName,
   storageCategoryName,
 } from "../../lib/category-registry";
+import { restoreWalletFacts, type WalletFacts } from "../../lib/capture/wallet-links";
 import { recordCorrection } from "../../lib/correction-rules";
 import { bumpFinanceCacheGen, invalidateFinanceUserCache } from "../finance-semantic-layer";
 import { getSmartProfile, saveSmartProfile } from "../user-profile-service";
@@ -98,6 +100,9 @@ const walletCreatePayloadSchema = z.object({
   provider: z.string().min(2).max(50),
   lastFourDigits: z.string().regex(/^\d{4}$/).optional(),
   balance: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+  balanceKind: z.enum(CAPTURE_WALLET_KINDS).optional(),
+  owed: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+  creditLimit: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
 });
 
 const walletUpdatePayloadSchema = z
@@ -107,13 +112,19 @@ const walletUpdatePayloadSchema = z
     provider: z.string().min(2).max(50).optional(),
     lastFourDigits: z.string().regex(/^\d{4}$/).optional(),
     balance: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+    balanceKind: z.enum(CAPTURE_WALLET_KINDS).optional(),
+    owed: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+    creditLimit: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
   })
   .refine(
     (payload) =>
       payload.name !== undefined ||
       payload.provider !== undefined ||
       payload.lastFourDigits !== undefined ||
-      payload.balance !== undefined,
+      payload.balance !== undefined ||
+      payload.balanceKind !== undefined ||
+      payload.owed !== undefined ||
+      payload.creditLimit !== undefined,
     "wallet.update requires at least one field",
   );
 
@@ -912,21 +923,26 @@ async function undoAction(
     const walletId = Number(targetPayload.walletId);
     const previous = targetPayload.previous as Record<string, unknown> | undefined;
     if (!walletId || !previous) throw new Error("Wallet update action has no previous state to undo");
-    await db
-      .update(userWallets)
-      .set({
-        name: String(previous.name || "Wallet"),
-        provider: String(previous.provider || "Card"),
-        lastFourDigits: previous.lastFourDigits ? String(previous.lastFourDigits) : null,
-        balance: previous.balance !== undefined && previous.balance !== null ? String(previous.balance) : "0.00",
-      })
-      .where(
-        and(
-          eq(userWallets.id, walletId),
-          eq(userWallets.userId, ctx.userId),
-          eq(userWallets.userType, ctx.userType),
-        ),
-      );
+    const facts = previous.facts as WalletFacts | undefined;
+    // The balance goes back together with what it meant: a debt, or money.
+    await db.transaction(async (tx) => {
+      if (facts) await restoreWalletFacts(tx, { userId: ctx.userId, userType: ctx.userType }, walletId, facts);
+      await tx
+        .update(userWallets)
+        .set({
+          name: String(previous.name || "Wallet"),
+          provider: String(previous.provider || "Card"),
+          lastFourDigits: previous.lastFourDigits ? String(previous.lastFourDigits) : null,
+          balance: previous.balance !== undefined && previous.balance !== null ? String(previous.balance) : "0.00",
+        })
+        .where(
+          and(
+            eq(userWallets.id, walletId),
+            eq(userWallets.userId, ctx.userId),
+            eq(userWallets.userType, ctx.userType),
+          ),
+        );
+    });
     await invalidateFinanceUserCache(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, walletId };
   }

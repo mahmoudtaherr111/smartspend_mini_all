@@ -2,7 +2,7 @@
 import { arabicDisplayName } from "../../../../lib/category-registry";
 import { daysBetween } from "../../../coach/schedule";
 import { isFixedCategory } from "../../../finance-semantic-layer/money-picture";
-import { grouped, monthPace, repeatedCharge, totalOf, subscriptionEntries } from "../catalog";
+import { everydayOf, grouped, monthPace, repeatedCharge, totalOf, subscriptionEntries } from "../catalog";
 import { barCard, factCard, type Row } from "../figures";
 import { CUTTABLE, dayName, englishCategory, theCategory, timesWord } from "../words";
 import { type Answer, type Answering, budgetOffer, capital, cardLines, category, lever, perDayOf, share, toStep } from "./shared";
@@ -68,6 +68,7 @@ export function cutCategory(a: Answering): Answer {
   const name = arabicDisplayName(id);
   const mine = ctx.entries.filter((entry) => entry.category === id);
   const amount = totalOf(mine);
+  const usual = everydayOf(ctx, id) || amount;
   const places = grouped(mine, (entry) => entry.label);
   const [place] = places;
   // One place among several that is small, or an entry with no words of its own, says nothing.
@@ -88,9 +89,9 @@ export function cutCategory(a: Answering): Answer {
       `You spent ${spent} on ${englishCategory(id)} over ${times}, about ${avg} each.`,
     );
   }
-  const saving = f.say("التوفير في الشهر", toStep(monthPace(ctx, amount) * 0.2, 50), "EGP/month");
+  const saving = f.say("التوفير في الشهر", toStep(monthPace(ctx, usual) * 0.2, 50), "EGP/month");
   rest.push(t(`لو استغنيت عن مرة من كل خمسة، توفر حوالي ${saving}.`, `Skipping one time in five saves about ${saving}.`));
-  rest.push(budgetOffer(a, id, amount));
+  rest.push(budgetOffer(a, id, usual));
   return {
     verdict,
     rest,
@@ -167,7 +168,7 @@ export function compare(a: Answering): Answer {
     .map((id) => ({ id, now: current.get(id) ?? 0, before: then.get(id) ?? 0 }))
     .sort((x, y) => (more ? y.now - y.before - (x.now - x.before) : x.now - x.before - (y.now - y.before)));
 
-  const projected = picture.projectedLeft;
+  const projected = picture.early ? null : picture.projectedLeft;
   const short = !same && more && projected !== null && projected < 0;
   const spare = !same && !more && projected !== null && projected >= 0;
   let verdict: string;

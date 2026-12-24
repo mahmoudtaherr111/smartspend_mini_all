@@ -24,6 +24,18 @@ describe("runtimeFields", () => {
     });
   });
 
+  it("files a credit card's debt as owed and names what a new account is", () => {
+    expect(runtimeFields("wallet_create", { title: "فيزا كريدت", owed: 3_000 })).toEqual({
+      payload: { name: "فيزا كريدت", provider: "Visa", balanceKind: "credit", owed: "3000" },
+      amounts: [3_000],
+    });
+    expect(runtimeFields("wallet_update", { wallet_id: 4, account_kind: "credit", amount: -3_000 })?.payload).toEqual({ walletId: 4, balanceKind: "credit", owed: "3000" });
+    expect(runtimeFields("wallet_update", { wallet_id: 4, owed: 0 })?.payload).toEqual({ walletId: 4, owed: "0" });
+    expect(runtimeFields("wallet_create", { title: "كاش", amount: 700 })?.payload).toEqual({ name: "كاش", provider: "Cash", balanceKind: "cash", balance: "700" });
+    // «فودافون كاش» is a mobile wallet, not the money in the pocket.
+    expect(runtimeFields("wallet_create", { title: "فودافون كاش" })?.payload).toEqual({ name: "فودافون كاش", provider: "VodafoneCash" });
+  });
+
   it("makes a wallet the app can show: a known provider, four digits and a balance as text", () => {
     expect(runtimeFields("wallet_create", { title: "فودافون كاش", amount: 1_250.5, last_four: "١٢٣٤" })).toEqual({
       payload: { name: "فودافون كاش", provider: "VodafoneCash", lastFourDigits: "1234", balance: "1250.5" },

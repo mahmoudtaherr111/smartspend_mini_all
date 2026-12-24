@@ -4,7 +4,7 @@ import { daysBetween } from "../../../coach/schedule";
 import { grouped, repeatedCharge } from "../catalog";
 import { factCard, type Row } from "../figures";
 import { dayName, timesWord } from "../words";
-import { type Answer, type Answering, cardLines, category, expectedIncome, lever, perDayOf, share, until } from "./shared";
+import { type Answer, type Answering, cardLines, category, expectedIncome, lever, perDayOf, share, tooEarly, until } from "./shared";
 
 /** Spending already passed the income: nothing about a daily amount makes sense. «لأ» answers only a yes-or-no question. */
 function overspent(a: Answering, yesOrNo: boolean): Answer {
@@ -52,6 +52,14 @@ export function tillPayday(a: Answering): Answer {
         ),
         expectedIncome(a),
       ],
+      blocks,
+    };
+  }
+  if (picture.early) {
+    const daily = f.say("المتاح في اليوم", perDay, "EGP/day");
+    return {
+      verdict: tooEarly(a),
+      rest: [t(`عشان تكمّل لحد ${P}، خلّيك في حدود ${daily}.`, `To make it to ${P}, stay around ${daily}.`), expectedIncome(a)],
       blocks,
     };
   }
@@ -140,7 +148,8 @@ export function monthCheck(a: Answering): Answer {
   if (total) {
     const spent = f.say("مصروف الشهر لحد النهارده", picture.spent);
     verdict = t(`صرفت ${spent} لحد النهارده.`, `You have spent ${spent} so far.`);
-  } else if (projected < 0) {
+  } else if (picture.early && picture.spent < picture.income) verdict = tooEarly(a);
+  else if (projected < 0) {
     const short = f.say("العجز المتوقع", -projected);
     verdict = t(`محتاج وقفة: بالمعدل ده هتقفل الشهر ناقص ${short}.`, `This needs attention: at this pace the month ends ${short} short.`);
   } else {
@@ -172,7 +181,7 @@ export function monthCheck(a: Answering): Answer {
       { label: "اتصرف", value: picture.spent },
       { label: "ثابت", value: picture.fixed },
       { label: "متغير", value: picture.variable },
-      ...(projected === null ? [] : [{ label: projected < 0 ? "العجز المتوقع" : "المتوقع يفضل", value: Math.round(Math.abs(projected)) }]),
+      ...(projected === null || (picture.early && picture.spent < picture.income) ? [] : [{ label: projected < 0 ? "العجز المتوقع" : "المتوقع يفضل", value: Math.round(Math.abs(projected)) }]),
     ]),
   };
 }
@@ -263,7 +272,7 @@ export function dueSoon(a: Answering): Answer {
     }
     rest.push(t(`أقرب حاجة «${next.title}»: ${amount} يوم ${day}.`, `Next is “${next.title}”: ${amount} on ${day}.`));
   }
-  if (left !== null && !missing && (picture.projectedLeft ?? 0) < 0) {
+  if (left !== null && !missing && !picture.early && (picture.projectedLeft ?? 0) < 0) {
     rest.push(
       t(
         "بس بمعدل صرفك دلوقتي الشهر هيقفل ناقص، فاحجز المبلغ ده على جنب من النهارده.",

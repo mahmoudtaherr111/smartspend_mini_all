@@ -261,7 +261,7 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       traceId: "test-trace-report-budget",
       userId: user.userId,
       userType: user.userType,
-      channel: "chat",
+      channel: "report",
       providerSlug: "gemini",
       modelId: "gemini-2.5-flash",
       promptTokens: 80,

@@ -8,6 +8,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { aiActionMemory } from "../../../../../db/schema";
+import { walletFactsOf } from "../../../../lib/capture/wallet-links";
 import { db } from "../../../../queries/connection";
 import { isDatabaseBusy } from "../../../../queries/limits";
 import type { ToolRunOutcome } from "../../gateway/call-session";
@@ -670,6 +671,14 @@ function scrubProfile(payload: RuntimeActionPayload): RuntimeActionPayload {
   return { ...(payload as object), patch } as RuntimeActionPayload;
 }
 
+/** Whether the account's balance is a debt: a new credit card, or one that is a credit card already. */
+async function keepsDebt(wallet: { walletId?: number; balanceKind?: string }, ctx: ToolContext): Promise<boolean> {
+  if (wallet.balanceKind !== undefined) return wallet.balanceKind === "credit";
+  if (!wallet.walletId) return false;
+  // Unread, the app's own procedure still refuses a plain balance on such a card.
+  return walletFactsOf({ userId: ctx.identity.userId, userType: ctx.identity.userType }, wallet.walletId).then((facts) => facts.creditPosition, () => false);
+}
+
 async function changeDraft(
   args: Record<string, unknown>,
   ctx: ToolContext,
@@ -871,6 +880,19 @@ async function changeDraft(
     };
   }
 
+  if (actionName === "wallet.create" || actionName === "wallet.update") {
+    const wallet = payload as { walletId?: number; balance?: string; owed?: string; balanceKind?: string };
+    if (wallet.balance !== undefined && wallet.owed === undefined && (await keepsDebt(wallet, ctx))) {
+      return {
+        response: {
+          ok: false,
+          error: "credit_needs_owed",
+          say: "ده كارت ائتمان، ومالوش رصيد: لو الرقم هو اللي عليه ابعته في owed بدل amount. لو الرقم هو المتاح، اللي عليه = حد الكارت ناقص المتاح (calculate)، ولو الحد مش معروف اسأله عليه كام.",
+        },
+      };
+    }
+  }
+
   const summary =
     actionName === "goal.create"
       ? goalSummary(payload as GoalCreatePayload)
@@ -903,6 +925,7 @@ async function changeDraft(
     (payload as { monthlyLimit?: unknown }).monthlyLimit,
     (payload as { targetAmount?: unknown }).targetAmount,
     (payload as { amount?: unknown }).amount,
+    (payload as { owed?: unknown }).owed,
     (payload as { balance?: unknown }).balance,
   ]
     .map((value) => num(value))
@@ -1346,7 +1369,8 @@ export const changeDraftCoachTool: VoiceTool = {
     name: "change_draft",
     description:
       "Draft only; read back then confirm. Money from user/facts; *_id from a read (budget_update may use category). " +
-      "commitment_add: title, kind, direction, amount, recurrence (once for one date), start_day.",
+      "commitment_add: title, kind, direction, amount, recurrence (once for one date), start_day. " +
+      "Cards: debt in owed, not amount.",
     parameters: {
       type: "object",
       properties: {

@@ -206,7 +206,7 @@ age: no transaction moves it, and it is said so, never taken for today's.
 Decision 0069 adds what an account is and how messages find it. `wallet.createWallet` and `wallet.updateWallet` take
 the balance type (`balanceKind`), more last digits (`extraDigits`, 3 or 4 each), a credit card's limit
 (`creditLimit`) and what it owes (`owed`, kept as the balance negated with `credit_position`). A card that already
-held a balance keeps its old meaning (the credit available) until its debt is given. Last digits are 3 or 4.
+held a balance keeps its old meaning (the credit available) until its debt is given. `wallet.updateWallet` refuses a plain balance on a card that keeps its debt. Last digits are 3 or 4.
 `wallet.getWallets` adds `captureSender`, `extraDigits`, `fromMessages` (`new` for an account made from messages until
 `wallet.reviewWallet`, then `seen`), `creditLimit`, `creditPosition`, and a credit card's `owed` and `available`
 (null until a balance was ever given).

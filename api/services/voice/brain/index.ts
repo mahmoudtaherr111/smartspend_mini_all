@@ -11,6 +11,7 @@ import type {
   CallIdentity,
   SpeechCheck,
 } from "../gateway/call-session";
+import { distressCard, distressIn, distressNote, HELP_LINES } from "./distress";
 import {
   claimsDone,
   DONE_CLAIM_NOTE,
@@ -103,6 +104,8 @@ export function createCallBrain(options: BrainOptions): CallBrain {
   /** The call's own mark on the app's notes, unknown to the user (never sent to the app, never spoken). */
   let noteTag = `#${randomBytes(3).toString("hex")}`;
   let explicitRequestBoundary = false;
+  let heardWords = "";
+  let helpedAt = -Infinity;
   let receiptPending = false;
   let receiptDraftId: string | null = null;
   /**
@@ -281,6 +284,7 @@ export function createCallBrain(options: BrainOptions): CallBrain {
     },
 
     onUserRequest(_epoch, audio) {
+      heardWords = "";
       receiptPending = false;
       receiptDraftId = null;
       draftingThisRequest = false;
@@ -301,6 +305,14 @@ export function createCallBrain(options: BrainOptions): CallBrain {
       }
       drafts.heardUser(text);
       validator.noteUserWords(text);
+      // A transcript arrives in pieces, so the sentence is read as far as it has come.
+      heardWords = `${heardWords}${text}`.slice(-400);
+      const distress = distressIn(heardWords) ?? distressIn(text);
+      if (!distress || now().getTime() - helpedAt < 30_000) return null;
+      helpedAt = now().getTime();
+      heardWords = "";
+      for (const line of HELP_LINES) ledger.noteUserValue(line);
+      return { note: distressNote(distress), card: distressCard(distress) };
     },
 
     onAssistantWords(text, presented = true) {

@@ -88,7 +88,8 @@ export const ENGLISH: Record<string, string> = {
   "خطأ من مزود الذكاء الاصطناعي ({}): {}": "The AI provider returned an error ({}): {}",
   // api/lib/ai-usage-policy.ts
   "طلبات ذكاء اصطناعي سريعة جداً. انتظر دقيقة وحاول مرة أخرى.": "Too many AI requests. Wait a minute and try again.",
-  "استهلكت حد الذكاء الاصطناعي المتاح ({} توكن). الترقية إلى {} تفتح حدًا أعلى.": "You've used your AI allowance ({} tokens). Upgrading to {} gives you a higher limit.",
+  "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي.": "You've used this month's AI credit. It's back at the start of next month.",
+  "رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي، أو تقدر ترقّي لـ {}.": "You've used this month's AI credit. It's back at the start of next month, or you can upgrade to {}.",
   "هذه الميزة غير مفعلة في خطتك الحالية.": "This feature isn't turned on in your current plan.",
   "حجم الطلب كبير جداً. قلّل النص أو الصورة وحاول مرة أخرى.": "The request is too large. Shorten the text or use a smaller image and try again.",
   // api/lib/capture/account-removal.ts
@@ -128,6 +129,7 @@ export const ENGLISH: Record<string, string> = {
   "الجملة طويلة أوي، اكتب كلمة أو اتنين زي ما هما في الرسالة.": "That's too long. Write a word or two exactly as they appear in the message.",
   "الكلمة دي موجودة في كل رسايل البنوك، فهتخفي كل حاجة. اختار حاجة أوضح، زي اسم الكارت.": "That word is in every bank's messages, so it would hide everything. Choose something more specific, like the card's name.",
   "اختار نوع المحفظة من الاختيارات.": "Choose one of the listed wallet types.",
+  "ده كارت ائتمان. اكتب اللي عليك فيه، مش الرصيد.": "This is a credit card. Enter what you owe on it, not a balance.",
   "المحفظة مش موجودة في حسابك.": "This wallet isn't in your account.",
   "العلامة قصيرة أوي، اكتب 3 حروف على الأقل.": "The marker is too short. Write at least 3 letters.",
   "العلامة طويلة أوي، اكتب كلمة أو اتنين بس.": "The marker is too long. Write just a word or two.",
@@ -148,8 +150,15 @@ export const ENGLISH: Record<string, string> = {
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
   // api/lib/ownership-guard.ts
   "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
+  // api/services/voice/brain/distress.ts
+  "كلّم حد دلوقتي": "Talk to someone now",
+  "النجدة: 122": "Police: 122",
+  "الإسعاف: 123": "Ambulance: 123",
+  "الخط الساخن للصحة النفسية: 16328": "Mental health line: 16328",
   // api/lib/plan-catalog.ts
-  "توكن في الشهر": "tokens per month",
+  "رصيد شهري": "Monthly credit",
+  "{} أضعاف المجاني": "{} times the Free plan",
+  "{} ضعف المجاني": "{} times the Free plan",
   "بدون حد": "No limit",
   "{} دقيقة في الشهر": "{} minutes per month",
   "رسالة في اليوم": "messages per day",
@@ -159,7 +168,7 @@ export const ENGLISH: Record<string, string> = {
   "بدون حد، وأي عملية فاتتك في آخر شهرين بتتسجل أول ما تشترك": "No limit, and any transaction missed in the last two months is recorded as soon as you subscribe",
   "{} عملية في الشهر": "{} transactions per month",
   "تسجيل ذكي بالكلام": "Smart recording by text",
-  "رصيد الذكاء الاصطناعي": "AI credit",
+  "رصيد الذكاء للإيصالات والأهداف والتقارير": "AI credit for receipts, goals and reports",
   "التسجيل الصوتي": "Voice recording",
   "الشات مع المساعد": "Chat with the assistant",
   "مكالمة مع المساعد": "Calls with the assistant",
@@ -792,8 +801,11 @@ export const ENGLISH: Record<string, string> = {
   "تعديل تصنيف مصروف #{} إلى {}": "Move transaction #{} to {}",
   "تعديل الملف الشخصي - {}: {}": "Update the profile - {}: {}",
   "إضافة محفظة {} ({})": "Add the wallet {} ({})",
+  "إضافة كارت ائتمان {}": "Add the credit card {}",
+  "إضافة كارت ائتمان {}، وعليه {} جنيه": "Add the credit card {}, with EGP {} owed",
   "تحديث محفظة #{}{}{}": "Update wallet #{}{}{}",
   " - رصيد {}": " - balance {}",
+  " - عليه {} جنيه": " - EGP {} owed",
   "تراجع عن {}": "Undo {}",
   "آخر عملية قابلة للتراجع": "the last change that can be undone",
   // api/services/voice/brain: the assistant's facts

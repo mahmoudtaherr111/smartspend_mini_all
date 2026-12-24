@@ -119,6 +119,7 @@ model {
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-insights
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.api-routers
+  smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ledger
@@ -762,6 +763,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-providers
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.arabic-nlp
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.database

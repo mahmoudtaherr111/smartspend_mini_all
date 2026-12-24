@@ -4,6 +4,7 @@
  * the consent gate (api/services/voice/brain/drafts.ts) and runs through api/services/coach, the same code the plan
  * screen uses. Amounts in a draft must be ones the call read, computed or heard from the user.
  */
+import type { CaptureWalletKind } from "../../../../../contracts/capture";
 import { businessDateKey, parseBusinessInstant } from "../../../../lib/app-time";
 import { CASHFLOW_KINDS, createCashflow, listCashflows, position, resolveCashflowContact, settle, updateCashflow, type CashflowKind } from "../../../coach/cashflows";
 import { brandedTitle, commitmentBrand } from "../../../coach/commitment-brand";
@@ -68,6 +69,8 @@ export const COACH_FIELDS_SCHEMA = {
     category: { type: "string" },
     provider: { type: "string" },
     last_four: { type: "string" },
+    account_kind: { type: "string", enum: ["cash", "bank", "debit", "credit"] satisfies CaptureWalletKind[] },
+    owed: { type: "number" },
     status: { type: "string", enum: ["active", "completed", "cancelled"] },
     contact_id: { type: "integer" },
     contact_name: { type: "string" },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FactLedger } from "../voice/brain/facts";
-import { addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedChargeSay, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
+import { monthIncome, oneOffPurchases, salaryRecorded, addMoneyPictureFacts, arabicDay, buildMoneyPicture, repeatedChargeSay, repeatedFixedCharges, type MoneyPictureInput } from "./money-picture";
 
 /** The test account on 2026-12-17: payday the 6th, recording since 22 November. */
 function input(overrides: Partial<MoneyPictureInput> = {}): MoneyPictureInput {
@@ -114,5 +114,53 @@ describe("the month picture", () => {
 
   it("names a day in Arabic", () => {
     expect(arabicDay("2026-12-06")).toBe("6 ديسمبر");
+  });
+});
+
+describe("the month's income while the salary is awaited", () => {
+  it("keeps the expected salary when only a small income is in, and says so", () => {
+    const before = buildMoneyPicture(input({ income: { recorded: 0, expected: 12_000 } }));
+    const after = buildMoneyPicture(input({ income: { recorded: 300, expected: 12_000, salaryIn: false } }));
+    expect(after).toMatchObject({ income: 12_000, incomeSource: "expected", incomeRecorded: 300, projectedLeft: before.projectedLeft });
+    expect(addMoneyPictureFacts(after, new FactLedger(), (fact) => String(fact.value)).join("\n")).toContain("المرتب لسه مش متسجّل");
+  });
+
+  it("uses what was recorded once the salary is in, also when it is less than expected", () => {
+    expect(monthIncome({ recorded: 11_000, expected: 12_000, salaryIn: true })).toEqual({ amount: 11_000, source: "recorded" });
+    expect(monthIncome({ recorded: 15_000, expected: 12_000, salaryIn: false })).toEqual({ amount: 15_000, source: "recorded" });
+    expect(monthIncome({ recorded: 700, expected: null })).toEqual({ amount: 700, source: "recorded" });
+  });
+
+  it("knows a salary by its name or its size", () => {
+    expect(salaryRecorded([{ category: "salary", amount: 7_000 }], 12_000)).toBe(true);
+    expect(salaryRecorded([{ category: "other_income", amount: 11_500 }], 12_000)).toBe(true);
+    expect(salaryRecorded([{ category: "other_income", amount: 300 }, { category: "freelance", amount: 5_000 }], 12_000)).toBe(false);
+  });
+});
+
+describe("a big purchase that is no habit", () => {
+  const small = Array.from({ length: 10 }, () => ({ category: "food", amount: 110 }));
+  const phone = { category: "shopping", amount: 8_000 };
+
+  it("is counted once and never projected per day", () => {
+    const period = { start: "2026-12-06", end: "2027-01-05", daysElapsed: 17, daysTotal: 31, isSalaryCycle: true, salaryDay: 6 };
+    const picture = buildMoneyPicture(
+      input({
+        period, totalExpense: 9_100, income: { recorded: 12_000, expected: 12_000, salaryIn: true }, dueTillPayday: [],
+        categories: [{ name: "أكل وشرب", amount: 1_100 }, { name: "تسوق", amount: 8_000 }], purchases: [...small, phone],
+      }),
+    );
+    expect(picture).toMatchObject({ oneOff: 8_000, variablePerDay: 64.71 });
+    expect(picture.projectedSpend).toBeCloseTo(9_100 + 64.71 * 14, 1);
+    expect(picture.variableByCategory.find((item) => item.amount === 8_000)?.perDay).toBe(0);
+  });
+
+  it("is told from what the person buys again and again", () => {
+    expect(oneOffPurchases([...small, phone])).toEqual([phone]);
+    expect(oneOffPurchases([phone])).toEqual([phone]);
+    const groceries = { category: "food", amount: 1_500 };
+    expect(oneOffPurchases([...small, groceries], [{ category: "food", amount: 1_300 }])).toEqual([]);
+    expect(oneOffPurchases([...small, groceries, { ...groceries }])).toEqual([]);
+    expect(oneOffPurchases([...small, { category: "bills", amount: 3_000 }])).toEqual([]);
   });
 });

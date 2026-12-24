@@ -79,6 +79,7 @@ flowchart LR
   mod_ai_actions --> mod_ai_memory
   mod_ai_actions --> mod_finance_semantic_layer
   mod_ai_actions --> sys_ai_platform
+  mod_ai_actions --> sys_bank_messages
   mod_ai_actions --> sys_expense_capture
   mod_ai_actions --> sys_insights
   mod_ai_actions --> sys_money

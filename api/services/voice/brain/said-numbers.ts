@@ -1,9 +1,10 @@
 /**
  * The numbers in a person's own words, however they put them: digits, Arabic number words, «بجنيه» and «بجنيهين»,
  * English number words ("forty five", "a hundred and fifty") and shorthand ("5k"). Used wherever an amount must be one
- * the person said. The assistant's own words are read by `extractSpokenNumbers` (validator.ts).
+ * the person said. The assistant's own words are read by `extractSpokenNumbers` (validator.ts) in the call, and by
+ * `numbersInDigits` in the text channels.
  */
-import { arabicIndicToAscii, parseArabicNumbers } from "../../../lib/arabic-number-parser";
+import { arabicIndicToAscii, isKnownNumberWord, parseArabicNumbers } from "../../../lib/arabic-number-parser";
 import { extractSpokenNumbers } from "./validator";
 
 const WORDS: Record<string, number> = {
@@ -77,4 +78,42 @@ export function saidNumbers(text: string): number[] {
     ([, digits, unit]) => Number(digits.replace(/,/g, "")) * (/k/i.test(unit) ? 1_000 : 1_000_000),
   );
   return [...extractSpokenNumbers(text).map((number) => number.value), ...shorthand, ...englishNumbers(text), ...poundsAlone(text)];
+}
+
+/** Number words in a set phrase that count nothing: «ألف مبروك», «مية في المية», "a million thanks". */
+const NOT_A_FIGURE =
+  /(?<!\p{L})(?:و?(?:[أا]لف\s+)+(?:مبروك|سلام[ةه]|شكر|حمد\S*|هنا)|(?:ب?ال)?مي[ةه]\s+(?:في|ف)\s+المي[ةه]|[أا]لف\s+ليل[ةه]|ست(?:ات)?\s+(?:ال)?(?:بيت|كل))(?!\p{L})|\b(?:a\s+(?:hundred\s+percent|(?:thousand|million)\s+(?:thanks|times|congratulations)))\b/giu;
+/** «باكو» and «أرنب» are a thousand and a million only after a number («2 باكو»); «آلاف» alone names no figure. */
+const BARE_UNIT = /(^|[^\p{L}\p{N}])((?:ال|بال|ب|و)?(?:باكو|[أا]رنب|[آأا]لاف|ملايين))(?!\p{L})/gu;
+const ENGLISH_NUMBER = `(?:${[...Object.keys(WORDS), ...Object.keys(SCALES)].join("|")})`;
+/** "two and a half thousand", "a hundred and fifty", "2 million". */
+const ENGLISH_PHRASE = new RegExp(
+  `\\b(?:(?:a|\\d[\\d,]*(?:\\.\\d+)?)[\\s-]+(?=(?:${Object.keys(SCALES).join("|")})\\b))?${ENGLISH_NUMBER}\\b(?:[\\s-]+(?:and\\s+)?(?:a\\s+)?(?:${ENGLISH_NUMBER}|half|quarter)\\b)*`,
+  "gi",
+);
+
+const isNumberWord = (word: string) => !/^\d/.test(word) && (isKnownNumberWord(word) || isKnownNumberWord(word.replace(/^(?:و?ال|[وبل])/, "")));
+
+/**
+ * A text with every number it states written in digits, however it was put: «9 آلاف», «خمسة آلاف وخمسمية», «7.5 ألف»,
+ * "8k", "two thousand". A text that already has only digits comes back as it was.
+ */
+export function numbersInDigits(text: string): string {
+  let out = arabicIndicToAscii(text).replace(/(\d)٬(?=\d{3})/g, "$1,").replace(/(\d)٫(?=\d)/g, "$1.");
+  out = out.replace(NOT_A_FIGURE, " ");
+  out = out.replace(/(\d[\d,]*(?:\.\d+)?)(\s?k|m|\s?mn|\s?bn)\b/gi, (_all, digits: string, unit: string) => {
+    const scale = { k: 1e3, m: 1e6, mn: 1e6, bn: 1e9 }[unit.trim().toLowerCase()] ?? 1;
+    return String(Math.round(Number(digits.replace(/,/g, "")) * scale * 100) / 100);
+  });
+  out = out.replace(ENGLISH_PHRASE, (phrase) => {
+    const values = englishNumbers(phrase);
+    return values.length ? values.join(" , ") : phrase;
+  });
+  out = out.replace(BARE_UNIT, (whole, before: string, unit: string, index: number, all: string) => {
+    const previous = all.slice(0, index + before.length).trim().split(/\s+/).at(-1) ?? "";
+    return /^\p{P}?\d[\d.,]*$/u.test(previous) || isNumberWord(previous) ? whole : `${before} `;
+  });
+  // «التمنمية» is a number with its article; «الف» is a thousand, not an article.
+  const words = out.replace(/(^|\s)(و?)ال(\S+)/g, (whole, before: string, and: string, rest: string) => (isKnownNumberWord(rest) ? `${before}${and}${rest}` : whole));
+  return words.split(/[\s،؛.!؟?:«»"()*]+/).some(isNumberWord) ? parseArabicNumbers(words) : out;
 }

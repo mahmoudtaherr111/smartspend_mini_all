@@ -48,6 +48,58 @@ describe("NumberGuard", () => {
     expect(result.stats.unknownRefs).toBe(1);
   });
 
+  it.each([
+    "صرفت 9 آلاف على الأكل.",
+    "عليك 2 مليون جنيه.",
+    "صرفت 7.5 ألف الشهر ده.",
+    "صرفت خمسة آلاف على الأكل.",
+    "عليك خمستاشر ألف وخمسمية.",
+    "صرفت ألفين جنيه.",
+    "فاضلك تلتمية جنيه.",
+    "دفعت التمنمية دول.",
+    "صرفت ٩ آلاف.",
+    "معاك ربع مليون.",
+    "صرفت 2 باكو.",
+    "You spent 8k on food.",
+    "You owe 2 million.",
+    "You spent nine thousand on food.",
+    "You spent a hundred and fifty pounds.",
+    "You spent two and a half thousand.",
+  ])("holds a figure nothing backs, however it is written: «%s»", (sentence) => {
+    expect(guarded(ledgerWith(1_111), [sentence])).toMatchObject({ text: "", stats: { blockedSentences: 1 } });
+  });
+
+  it.each([
+    "صرفت 9 آلاف على الأكل.",
+    "صرفت تسعة آلاف على الأكل.",
+    "You spent 9k on food.",
+    "You spent nine thousand on food.",
+  ])("lets the same figure through when the records hold it: «%s»", (sentence) => {
+    expect(guarded(ledgerWith(9_000), [sentence]).text).toBe(sentence);
+  });
+
+  it.each([
+    "ألف مبروك على الشغل الجديد!",
+    "تمام مية في المية.",
+    "سجلت تلات حاجات في يومين، وفاضل خمس أيام.",
+    "راجعها يوم خمستاشر.",
+    "كله على ست البيت.",
+    "ناس كتير بتصرف آلاف على القهوة.",
+    "اشتريت باكو بسكوت.",
+    "جرام الدهب عيار 21 أغلى.",
+    "اتصل بالإسعاف 123 أو بالخط الساخن 16328.",
+    "Two things matter here: rent and food.",
+    "A million thanks!",
+    "One of them is due in ten days.",
+    "حوّل نص الباقي على جنب.",
+  ])("leaves words that state no figure alone: «%s»", (sentence) => {
+    expect(guarded(new FactLedger(), [sentence]).text).toBe(sentence);
+  });
+
+  it("still holds an amount that only looks like a number to call", () => {
+    expect(guarded(new FactLedger(), ["صرفت 123 جنيه."]).stats.blockedSentences).toBe(1);
+  });
+
   it("lets the user's own numbers, dates, years and small counts through", () => {
     const ledger = new FactLedger();
     noteUserNumbers(ledger, "دفعت 120 مواصلات");

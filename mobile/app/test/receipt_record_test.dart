@@ -689,7 +689,7 @@ void main() {
         (_) => throw const TrpcFailure(
           'FORBIDDEN',
           403,
-          'استهلكت حد الذكاء الاصطناعي المتاح (500,000 توكن). الترقية إلى Ultra تفتح حدًا أعلى.',
+          'رصيد الذكاء الاصطناعي بتاع الشهر ده خلص. هيرجع أول الشهر الجاي، أو تقدر ترقّي لـ Ultra.',
           limitKind: 'ai_tokens',
         ),
       );
@@ -720,7 +720,7 @@ void main() {
 
       expect(find.byType(UpgradePromptSheet), findsNothing);
       expect(
-        find.textContaining('استهلكت حد الذكاء الاصطناعي'),
+        find.textContaining('رصيد الذكاء الاصطناعي بتاع الشهر ده خلص'),
         findsOneWidget,
       );
     },

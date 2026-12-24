@@ -8,6 +8,7 @@
  * Gemini fills only the keys a schema declares. This turns the call's shape into the runtime's; a runtime key sent as
  * such still counts. Every amount it carries is listed, so the call can hold it to what was read, computed or said.
  */
+import { CAPTURE_WALLET_KINDS, type CaptureWalletKind } from "../../../../../contracts/capture";
 import { num, str } from "./types";
 
 export interface RuntimeFields {
@@ -41,6 +42,13 @@ export function walletProvider(...words: Array<string | undefined>): string | un
     if (known) return known[1];
   }
   return undefined;
+}
+
+/** The kind a new account's own words name: cash in the pocket, or a credit card. */
+function kindInWords(known: string | undefined, ...words: Array<string | undefined>): CaptureWalletKind | undefined {
+  const said = words.filter(Boolean).join(" ");
+  if (/كريدت|كريديت|ائتمان|credit/i.test(said)) return "credit";
+  return known === undefined && /(?:^|[\s،])(?:ال)?(?:كاش|نقدي|نقدية|cash)(?=$|[\s،])/i.test(said) ? "cash" : undefined;
 }
 
 const integer = (value: unknown): number | undefined => {
@@ -125,16 +133,28 @@ export function runtimeFields(action: string, fields: Record<string, unknown>): 
       const name = str(first(fields, "name", "title"), 100);
       const balance = num(first(fields, "balance", "amount"));
       const provider = str(fields.provider, 50);
+      const known = walletProvider(provider, name);
+      const given = first(fields, "balanceKind", "account_kind");
+      const balanceKind = (CAPTURE_WALLET_KINDS as readonly unknown[]).includes(given)
+        ? (given as CaptureWalletKind)
+        : action === "wallet_create" ? kindInWords(known, provider, name) : undefined;
+      // What is owed is a debt however its sign came; a balance below zero on a credit card is the same thing.
+      const debt = num(fields.owed) ?? (balanceKind === "credit" && balance !== undefined && balance < 0 ? balance : undefined);
+      const owed = debt === undefined ? undefined : Math.abs(debt);
+      const limit = positive(first(fields, "creditLimit", "credit_limit"));
       return {
         payload: defined({
           ...(action === "wallet_update" ? { walletId: integer(first(fields, "walletId", "wallet_id")) } : {}),
           name,
           // A new wallet needs a kind; the app shows an unknown one as a card.
-          provider: walletProvider(provider, name) ?? provider ?? (action === "wallet_create" ? "other" : undefined),
+          provider: known ?? provider ?? (action === "wallet_create" ? (balanceKind === "cash" ? "Cash" : "other") : undefined),
           lastFourDigits: lastFour(first(fields, "lastFourDigits", "last_four")),
-          balance: balanceText(balance),
+          balanceKind,
+          balance: owed === undefined ? balanceText(balance) : undefined,
+          owed: balanceText(owed),
+          creditLimit: balanceText(limit),
         }),
-        amounts: balance !== undefined && balance > 0 ? [balance] : [],
+        amounts: [owed ?? balance, limit].filter((value): value is number => value !== undefined && value > 0),
       };
     }
     case "recategorize":

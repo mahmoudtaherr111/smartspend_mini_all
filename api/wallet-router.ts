@@ -306,6 +306,11 @@ export const walletRouter = router({
         await lockLedgerOwner(tx, owner);
         const [wallet] = await tx.select({ id: userWallets.id }).from(userWallets).where(mine);
         if (!wallet) throw new TRPCError({ code: "NOT_FOUND", message: "المحفظة مش موجودة في حسابك." });
+        // A card that keeps its debt has no balance to set: 3,000 there would turn what is owed into money.
+        const staysCredit = input.balanceKind === undefined || input.balanceKind === "credit";
+        if (Number(input.balance ?? 0) > 0 && !input.owed?.trim() && staysCredit && (await walletLinksOf(owner, tx)).get(input.id)?.creditPosition) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "ده كارت ائتمان. اكتب اللي عليك فيه، مش الرصيد." });
+        }
         if (Object.keys(updateData).length) await tx.update(userWallets).set(updateData).where(mine);
         if (input.captureMark !== undefined) await setWalletMark(tx, owner, input.id, input.captureMark);
         await writeWalletFacts(tx, owner, input.id, input);
