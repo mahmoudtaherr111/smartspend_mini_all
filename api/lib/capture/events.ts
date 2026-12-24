@@ -44,6 +44,8 @@ export interface SignalKeys {
   /** The message writes its own clock time. */
   statesTime?: boolean;
   person?: PersonKey | null;
+  /** Its "shop" is a way to pay (a bank writes FAWRY for any bill paid through it): it names no shop. */
+  merchantIsNetwork?: boolean;
 }
 
 /** An event already kept for the user, with what its signals said. */
@@ -65,9 +67,11 @@ export interface EventKeys {
   referenceHmac: string | null;
   balanceAfter: number | null;
   ownAccount: boolean;
+  /** The channel that started the event first, then each one that joined it. */
   channels: string[];
   rail?: boolean;
   person?: PersonKey | null;
+  merchantIsNetwork?: boolean;
 }
 
 /** Another signal of the user with the same text, and the event it went to. */
@@ -154,7 +158,8 @@ function conflicts(signal: SignalKeys, event: EventKeys): boolean {
   if (!cardsAgree(signal.cardSuffix, event.cardSuffix)) return true;
   if (signal.merchantKey && event.merchantKey && signal.merchantKey !== event.merchantKey) return true;
   const oneChannel = event.channels.includes(signal.channelKey);
-  if (personsDiffer(signal.person, event.person, oneChannel)) return true;
+  // An event keeps the person as its first message wrote them.
+  if (personsDiffer(signal.person, event.person, event.channels[0] === signal.channelKey)) return true;
   // The same account, or one bank's messages, left at two different balances: two moments, two payments.
   const sameAccount =
     (signal.cardSuffix && event.cardSuffix && cardsAgree(signal.cardSuffix, event.cardSuffix)) ||
@@ -192,7 +197,9 @@ function digitsAgree(signal: SignalKeys, event: EventKeys): boolean {
  * A payment network's message against the bank's: the same payment, maybe the same, or not. Each payment takes one
  * message of each channel, so two transfers of one amount announced twice each stay two.
  */
-function networkVerdict(signal: SignalKeys, event: EventKeys): "same" | "maybe" | null {
+function networkVerdict(said: SignalKeys, kept: EventKeys): "same" | "maybe" | null {
+  const signal = said.merchantIsNetwork ? { ...said, merchantKey: null } : said;
+  const event = kept.merchantIsNetwork ? { ...kept, merchantKey: null } : kept;
   if (!!signal.rail === !!event.rail || event.channels.includes(signal.channelKey)) return null;
   if (!signal.direction || signal.direction !== event.direction || !bothMovements(signal, event) || signal.kind === "fee" || event.kind === "fee") return null;
   const pounds = (keys: SignalKeys | EventKeys) => keys.principalEgp ?? (keys.currency === "EGP" ? keys.amount : keys.amountEgp);
@@ -209,7 +216,7 @@ function networkVerdict(signal: SignalKeys, event: EventKeys): "same" | "maybe" 
   const shopAndPerson = (!!signal.merchantKey && !!event.person) || (!!signal.person && !!event.merchantKey);
   if (!conflict && !twoReferences && !shopAndPerson && gap <= MATCH_WINDOWS.paymentNetwork
     && (digitsAgree(signal, event) || samePerson(signal.person, event.person))) return "same";
-  if ((conflict && !oneReference) || here !== there || ["dismissed", "deleted"].includes(event.status)) return null;
+  if ((conflict && !oneReference) || ["dismissed", "deleted"].includes(event.status)) return null;
   return gap <= MATCH_WINDOWS.paymentNetworkAsk ? "maybe" : null;
 }
 
@@ -247,6 +254,15 @@ export function matchSignal(signal: SignalKeys, events: EventKeys[], sameText: S
   const announced = byAge.find((event) => networkVerdict(signal, event) === "same");
   if (announced) return { type: "merge", eventId: announced.id, rule: "payment_network" };
 
+  // A channel already on the event may say its payment again in other words, with InstaPay's fee or without it.
+  const saidAgain = (event: EventKeys) => {
+    if (!event.channels.includes(signal.channelKey)) return false;
+    if (strictMoney(event)) return true;
+    if (signal.direction !== "out" || signal.currency !== event.currency) return false;
+    const [here, there] = [new Decimal(signal.principalEgp ?? signal.amount), new Decimal(event.principalEgp ?? event.amount)];
+    return samePrincipal(Decimal.max(here, there), Decimal.min(here, there));
+  };
+
   // 1. The bank's own reference: the same payment, whatever the channel.
   if (signal.referenceHmac) {
     const found = byAge.find(
@@ -254,8 +270,9 @@ export function matchSignal(signal: SignalKeys, events: EventKeys[], sameText: S
         event.referenceHmac === signal.referenceHmac &&
         // A refund or reversal often repeats the payment's reference: it is a new event, linked later, never merged.
         (bothMovements(signal, event) || signal.kind === event.kind) &&
-        (!strict || (sameSource(event) && directionsAgree(signal.direction, event.direction) && strictMoney(event) && !conflicts(signal, event))) &&
-        (strict ? strictMoney(event) : sameMoney(signal, event)) &&
+        (strict
+          ? ((sameSource(event) && strictMoney(event)) || saidAgain(event)) && directionsAgree(signal.direction, event.direction) && !conflicts(signal, event)
+          : sameMoney(signal, event)) &&
         apart(signal.receivedAt, event.firstReceivedAt) <= MATCH_WINDOWS.reference,
     );
     if (found) return { type: "merge", eventId: found.id, rule: "reference" };

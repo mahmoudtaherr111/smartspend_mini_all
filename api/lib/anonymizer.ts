@@ -164,7 +164,7 @@ function maskBetweenDates(text: string, pattern: RegExp, mask: (match: string) =
 
 /** Words that only ever name a one-time code. */
 const CODE_NAME =
-  "(?:otp|one[\\s-]?time\\s+(?:password|passcode|pass\\s?word|pin|code)|passcode|(?:verification|security|activation|authentication|access|login)\\s+(?:code|pin|number)|(?:ال)?(?:كود|رمز)\\s+(?:ال)?(?:تحقق|تفعيل|تأكيد|تاكيد|أمان|امان|دخول|مؤقت|سري)|كلمة\\s+(?:السر|المرور)\\s+(?:المؤقتة|لمرة\\s+واحدة|المتغيرة)|الرقم\\s+السري\\s+(?:المؤقت|المتغير|لمرة\\s+واحدة))";
+  "(?:otp|one[\\s-]?time\\s+(?:password|passcode|pass\\s?word|pin|code)|passcode|(?:verification|security|activation|authentication|access|login)\\s+(?:code|pin|number)|(?:ال)?(?:كود|رمز)\\s+(?:ال)?(?:تحقق|تفعيل|تأكيد|تاكيد|أمان|امان|دخول|مؤقت|سري)|(?:ال)?رقم\\s+(?:ال)?(?:تحقق|تفعيل|أمان|امان|دخول)|كلمة\\s+(?:السر|المرور)\\s+(?:المؤقتة|لمرة\\s+واحدة|المتغيرة)|(?:ال)?رقم\\s+(?:ال)?سري\\s+(?:(?:ال)?مؤقت|(?:ال)?متغير|لمرة\\s+واحدة))";
 /** Words that name a code, a card's secret or a shop's number: alone they prove nothing. */
 const CODE_WORD = "(?:code|pin|password|(?:ال)?(?:كود|رمز)|كلمة\\s+(?:السر|المرور)|الرقم\\s+السري)";
 const LONE = "(?<![\\d.,*#])\\d{4,8}(?!\\d|[.,]\\d)";
@@ -177,47 +177,73 @@ const NAMED_CODE = [
   // "482913 is your code", "482913 هو رمز التحقق", "482913 as your OTP"
   `${LONE}\\s+(?:is|as|هو|هي)\\s+(?:(?:your|the|a)\\s+)?(?:[\\p{L}-]+\\s+){0,3}?(?:${CODE_NAME}|${CODE_WORD})`,
   `${LONE}\\s+(?:your\\s+)?${CODE_NAME}`,
+  // "Code 482913 sent for EGP 500 payment"
+  `(?:^|[.!?؟:\\n])\\s*(?:your\\s+)?(?:${CODE_NAME}|${CODE_WORD})\\s+${LONE}\\s+(?:(?:has\\s+been|was|is)\\s+)?sent(?!\\p{L})`,
   // "use 482913 to confirm"
   `${START}(?:use|enter|استخدم|استعمل|[اأ]دخل)\\s+(?:(?:the\\s+)?${CODE_WORD}\\s+)?${LONE}`,
 ].map((pattern) => new RegExp(pattern, "iu"));
 /** A message about a code, or one that warns to keep it: with a lone number and no money moved, the number is the code. */
 const ABOUT_A_CODE = new RegExp(
-  `${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})|${START}(?:one[\\s-]?time|(?:do\\s+not|don'?t|never)\\s+share|لا\\s+تشارك|ما?تشاركش|متشاركش)`,
+  `${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})|${START}(?:one[\\s-]?time|(?:do\\s+not|don'?t|never)\\s+share|لا\\s+تشارك|ما?تشارك)`,
   "iu",
 );
-/** Money that has moved, in the words every bank uses for it: "تم خصم", "debited", "was successful". */
+/** Money that has moved, in the words every bank uses for it: "تم خصم", "تم الخصم", "حوالة واردة", "debited", "was successful". */
 const MONEY_MOVED = new RegExp(
-  `${START}(?:تم|تمت|اتم)\\s+(?:(?:عملي[ةه]|تنفيذ|إجراء|اجراء|بنجاح)\\s+){0,2}(?:خصم|سحب|دفع|سداد|شراء|تحويل|استلام|استقبال|[إا]يداع|[إا]ضاف[ةه]|شحن|رد|استرداد|[إا]رسال\\s+(?:مبلغ|حوال[ةه]))|${START}(?:خصمنا|اتخصم|اتحول|وصلك|استلمت|حولت|دفعت|سحبت)(?!\\p{L})`
+  `${START}(?:تم|تمت|اتم)\\s+(?:(?:عملي[ةه]|تنفيذ|إجراء|اجراء|بنجاح)\\s+){0,2}(?:ال)?(?:خصم|سحب|دفع|سداد|شراء|تحويل|استلام|استقبال|[إا]يداع|[إا]ضاف[ةه]|شحن|رد|استرداد|[إا]رسال\\s+(?:مبلغ|حوال[ةه]))|${START}(?:ال)?(?:حوال[ةه]|تحويل)\\s+(?:ال)?(?:وارد|صادر)[ةه]?(?!\\p{L})|${START}(?:خصمنا|اتخصم|اتحول|وصلك|استلمت|حولت|دفعت|سحبت)(?!\\p{L})`
   + `|(?<!(?:to|will|would|not)\\s+(?:be\\s+)?)${START}(?:debited|credited|spent|paid|received|withdrawn|deposited|transferred|charged|refunded|sent|approved|successful(?:ly)?|completed)(?!\\p{L})`,
   "iu",
 );
 const HAS_AMOUNT = new RegExp(`${CURRENCY}\\s*[:.]?\\s*\\d|\\d\\s*${CURRENCY}|\\d[.,]\\d`, "iu");
+/** A sentence that opens with a movement's name states it ("سحب نقدي 2000", "Purchase EGP 500 at"); a request, or the same word inside a sentence, may be about a payment not made yet. */
+const STATED_MOVEMENT = new RegExp(
+  `(?:^|[.!?؟\\n]|^[\\p{L} ]{1,25}[:-])\\s*(?:(?:(?:debit|credit|prepaid|card|cash|atm|pos|online|your|a|new)\\s+){0,3}(?:withdrawal|purchase|payment|deposit|transfer|debit|credit|refund|salary|transaction|trx|txn)(?!\\p{L})(?!\\s+(?:request|attempt|confirmation|authori[sz]ation|verification|pending|code|otp|pin))`
+  + `|(?:عملي[ةه]\\s+)?(?:ال)?(?:سحب|خصم|شراء|دفع|سداد|تحويل|حوال[ةه]|[إا]يداع|[إا]ضاف[ةه]|استرداد|راتب|مرتب)(?!\\p{L}))`,
+  "iu",
+);
+const NOT_SHARED = "(?:(?:do\\s+not|don'?t|never)\\s+share|(?:لا\\s+|ما?)تشارك(?:ش|وا)?|متشاركوش)";
+/** The warning is about this very number: "do not share it", "لا تشاركه", "لا تشارك الرقم مع أحد", "don't share 482913". */
+const KEEP_THIS_NUMBER = new RegExp(
+  `${START}(?:(?:(?:do\\s+not|don'?t|never)\\s+share)\\s+(?:it|this|the\\s+(?:code|number))(?!\\p{L})|(?:لا\\s+|ما?)تشارك(?:ه|ها|هوش|هاش)(?!\\p{L})`
+  + `|${NOT_SHARED}\\s+(?:هذا\\s+)?(?:ال)?(?:كود|رمز|رقم)(?!\\p{L})(?!\\s+(?:ال)?(?:سري|بطاق|حساب|تحقق|تفعيل|أمان|امان))|${NOT_SHARED}\\s+(?:(?:${CODE_NAME}|${CODE_WORD})\\s+)?${LONE})`,
+  "iu",
+);
+/** A code word and a number in one sentence, or a message that opens with the number. */
+const CODE_BESIDE_NUMBER = new RegExp(
+  `${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})[^.!?؟\\n]*?${LONE}|${LONE}[^.!?؟\\n]*?${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})|^\\s*${LONE}`,
+  "iu",
+);
 /** Numbers with a name of their own: money, a balance, a hotline, a shop's or a bill's number. */
 const OTHERWISE_NAMED = [
-  new RegExp(`${CURRENCY}\\s*[:.]?\\s*${LONE}|${LONE}\\s*${CURRENCY}`, "giu"),
+  // A currency that closes one amount ("500 جنيه 482913") does not name the number after it.
+  new RegExp(`(?<!\\d\\s*)${CURRENCY}\\s*[:.]?\\s*${LONE}|${LONE}\\s*${CURRENCY}`, "giu"),
   new RegExp(`(?:balance|limit|رصيد\\p{L}*|المتاح|الحد)\\s*(?:الحالي|المتاح)?\\s*${IS}?\\s*${LONE}`, "giu"),
   new RegExp(`(?:call|dial|contact|hotline|اتصل|كلم(?:نا)?|للاستفسار|الخط\\s+الساخن|خدم[ةه]\\s+العملاء)(?:\\s+(?:us|on|at|by|بنا|على|ب|بـ|برقم|رقم|now|phone)){0,2}\\s*:?\\s*${LONE}`, "giu"),
   new RegExp(`(?:merchant|store|shop|branch|agent|biller|bill|service|promo|payment)\\s+(?:code|number|no\\.?)\\s*${IS}?\\s*${LONE}`, "giu"),
   new RegExp(`(?:كود|رقم)\\s+(?:ال)?(?:سداد|دفع|تاجر|متجر|فاتور[ةه]|خدم[ةه]|فرع|مشترك|عميل)\\s*${IS}?\\s*${LONE}|برقم\\s*${LONE}`, "giu"),
+  // The machine or the branch: "ATM 45678", "STORE 4521", "ماكينة 45678", "فرع 4521".
+  new RegExp(`${START}(?:atm|terminal|pos|store|shop|branch|(?:ال)?(?:ماكين[ةه]|صراف|فرع|متجر|محل))\\s*(?:id|no\\.?|رقم|[#:])?\\s*${LONE}`, "giu"),
 ];
 
 /**
  * Whether a bank message, its identifiers already masked, hands over a one-time code: a word that only names such a
  * code points at a number, or the message is about a code and holds a number nothing else names while no money moved.
- * A payment that ends with "do not share your PIN" is a payment.
+ * A payment that ends with "do not share your PIN" is a payment, whatever branch or machine number it carries.
  */
 function handsOverCode(masked: string): boolean {
   const text = withoutDates(masked).replace(/\[[A-Z]+_\d+\]/gu, " ¤ ");
   if (!/\d{4}/u.test(text)) return false;
   const free = OTHERWISE_NAMED.reduce((left, pattern) => left.replace(pattern, (match) => match.replace(/\d/gu, "¤")), text);
   if (NAMED_CODE.some((pattern) => pattern.test(free))) return true;
-  return new RegExp(LONE, "u").test(free) && ABOUT_A_CODE.test(free) && !(MONEY_MOVED.test(text) && HAS_AMOUNT.test(text));
+  if (!new RegExp(LONE, "u").test(free) || !ABOUT_A_CODE.test(free)) return false;
+  if (!HAS_AMOUNT.test(text)) return true;
+  if (MONEY_MOVED.test(text)) return false;
+  return !STATED_MOVEMENT.test(text) || KEEP_THIS_NUMBER.test(free) || CODE_BESIDE_NUMBER.test(free);
 }
 
 const LONE_NUMBER = new RegExp(`(?<![0-9\\u0660-\\u0669\\u06F0-\\u06F9.,*#_])${D}{4,8}(?!${D}|[.,]${D})`, "gu");
 /** In a payment, the number right after a code word is no amount and nobody's business: it is hidden like a reference. */
 const NUMBER_OF_A_CODE = new RegExp(
-  `(?:${START}(?:code|pin|password|passcode|otp)|${START}(?:ال)?(?:كود|رمز)(?:\\s+ال\\p{L}+)?|${START}برقم)\\s*(?:is|no\\.?|number|هو|هي|رقم|[:=#-])?\\s*(${D}{4,8})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
+  `(?:${START}(?:code|pin|password|passcode|otp)|${START}(?:ال)?(?:كود|رمز)(?:\\s+ال\\p{L}+)?|${START}(?:كلمة\\s+(?:السر|المرور)|(?:ال)?رقم\\s+(?:ال)?سري)|${START}برقم)\\s*(?:is|no\\.?|number|هو|هي|رقم|[:=#-])?\\s*(${D}{4,8})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
   "giu",
 );
 

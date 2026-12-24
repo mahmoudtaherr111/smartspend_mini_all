@@ -39,30 +39,30 @@ export function captureJobOutcome(job: { status: string; outcome: string | null 
   return delay ? { state: "delayed", reason: delay } : { state: "reading" };
 }
 
+/** Payments waiting for the person that the app lists and `capture.pending` describes, newest first. */
+export const PENDING_MAX = 50;
+
+/** The newest messages, and every payment still waiting for the person's answer however old it is. */
 export async function captureActivity(owner: CaptureOwner, limit = 30) {
   const size = Math.min(50, Math.max(1, limit));
-  const [events, jobs] = await Promise.all([
-    getDb()
-      .select({
-        id: captureEvents.id,
-        expenseId: captureEvents.expenseId,
-        status: captureEvents.status,
-        autoRecorded: captureEvents.autoRecorded,
-        kind: captureEvents.kind,
-        source: captureEvents.sourceSlug,
-        amountEgp: captureEvents.amountEgp,
-        at: captureEvents.createdAt,
-      })
-      .from(captureEvents)
-      .where(
-        and(
-          eq(captureEvents.userId, owner.userId),
-          eq(captureEvents.userType, owner.userType),
-          or(ne(captureEvents.kind, "fee"), isNull(captureEvents.linkedEventId)),
-        ),
-      )
-      .orderBy(desc(captureEvents.id))
-      .limit(size),
+  const mine = and(eq(captureEvents.userId, owner.userId), eq(captureEvents.userType, owner.userType));
+  const columns = {
+    id: captureEvents.id,
+    expenseId: captureEvents.expenseId,
+    status: captureEvents.status,
+    autoRecorded: captureEvents.autoRecorded,
+    kind: captureEvents.kind,
+    source: captureEvents.sourceSlug,
+    amountEgp: captureEvents.amountEgp,
+    at: captureEvents.createdAt,
+  };
+  const [newest, unanswered, jobs] = await Promise.all([
+    getDb().select(columns).from(captureEvents)
+      .where(and(mine, or(ne(captureEvents.kind, "fee"), isNull(captureEvents.linkedEventId))))
+      .orderBy(desc(captureEvents.id)).limit(size),
+    getDb().select(columns).from(captureEvents)
+      .where(and(mine, eq(captureEvents.status, "review")))
+      .orderBy(desc(captureEvents.createdAt)).limit(PENDING_MAX),
     getDb()
       .select({
         id: captureAiJobs.id,
@@ -90,11 +90,13 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       .orderBy(desc(captureAiJobs.id))
       .limit(size),
   ]);
+  const listed = new Set(newest.map((event) => event.id));
+  const events = [...newest, ...unanswered.filter((event) => !listed.has(event.id))];
   const ids = events.filter((event) => event.status === "recorded" && event.expenseId !== null).map((event) => event.expenseId!);
   const entries = ids.length ? await selectLedgerBundles(getDb())
     .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.id, ids))) : [];
   const current = new Map(entries.map(({ entry, fee }) => [entry.id, ledgerBundle(entry, fee)]));
-  return [
+  const items = [
     ...events.map((event) => ({
       key: `event:${event.id}`,
       eventId: event.id,
@@ -151,6 +153,6 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
       };
       }),
   ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, size);
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+  return items.filter((item, index) => index < size || item.state === "review");
 }

@@ -50,11 +50,11 @@ const isTyped = (row: Row) => TYPED.includes(row.source ?? "") && !row.businessI
 const isBankPayment = (row: Row) => typeof metadataOf(row).capture?.eventId === "number" && !row.parentExpenseId
   && !NOT_ASKED.has(financialMovement(row)?.kind ?? "");
 
-/** The only candidate, or among several (the same fare every day) the only one of that Cairo day. */
+/** The only candidate, or among several (the same fare every day) the nearest in time of that Cairo day. */
 function theOne(rows: Row[], date: Date): Row | null {
   if (rows.length <= 1) return rows[0] ?? null;
-  const sameDay = rows.filter((row) => businessDateKey(row.date) === businessDateKey(date));
-  return sameDay.length === 1 ? sameDay[0] : null;
+  const gap = (row: Row) => Math.abs(row.date.getTime() - date.getTime());
+  return rows.filter((row) => businessDateKey(row.date) === businessDateKey(date)).sort((a, b) => gap(a) - gap(b) || b.id - a.id)[0] ?? null;
 }
 
 /** For each written row, the row of the other kind that may be the same payment; both then carry the question. */

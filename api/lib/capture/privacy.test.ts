@@ -77,6 +77,14 @@ describe("outbound checks", () => {
     "Your one-time PIN for a transfer to be debited from your account is 5521. EGP 500.00",
     "كلمة السر لمرة واحدة 5521 لعملية بقيمة 100 جنيه بتاريخ 22-12-2026 14:05",
     "Payment request EGP 300 on 22 Dec 2026. Do not share 482913 with anyone",
+    "رقم التحقق الخاص بك 482913",
+    "رقم التفعيل 482913 لا تشاركه",
+    "كلمة السر لعملية الشراء اونلاين بمبلغ 500 جنيه 482913 لا تشاركها مع احد",
+    "شراء اونلاين بمبلغ 500 جنيه 482913 لا تشاركه مع احد",
+    "Purchase EGP 500 at NOON 482913. Do not share it",
+    "482913 لتأكيد شراء بمبلغ 500 جنيه. لا تشارك الرقم مع أحد",
+    "Code 482913 sent for EGP 500 payment at NOON. Do not share",
+    "رمز السحب النقدي 482913 بمبلغ 500 جنيه",
   ])("drops the code message %s", (text) => {
     expect(prepareCaptureText(text)).toEqual({ ok: false, codes: ["otp"] });
   });
@@ -95,12 +103,28 @@ describe("outbound checks", () => {
     "شراء بمبلغ 75.00 جنيه برقم 123456",
     "Payment of EGP 300.00 to merchant code 45821 was successful",
     "Purchase EGP 1,500.00 approved. Never share your PIN. Call 19666",
+    "تم الخصم من بطاقتك مبلغ 1500 جنيه لدى فرع 4521. لا تشارك الرقم السري",
+    "تم السحب من ماكينة 45678 بمبلغ 2000 جنيه. لا تشارك الرقم السري",
+    "تمت الاضافة لحسابك 3000 جنيه عملية 45871. لا تشارك الرقم السري",
+    "تمت عملية السحب بمبلغ 2000 جنيه 45678. لا تشارك الرقم السري",
+    "سحب نقدي 2000 جنيه من 45678 القاهرة. لا تشارك الرقم السري",
+    "خصم 750 جنيه لصالح شركة 45871. لا تشارك كلمة السر",
+    "ايداع 5000 جنيه 45871 فرع المعادي. لا تشارك الرقم السري",
+    "حوالة واردة 5000 جنيه من منى عادل. لا تشارك الرقم السري 16664",
+    "Withdrawal of EGP 2000 from ATM 45678. Do not share your PIN",
+    "Cash withdrawal EGP 2000 at Maadi 45678. Do not share your PIN",
+    "Debit card purchase EGP 1500 at STORE 4521. Do not share your card details",
+    "Purchase EGP 1500 at METRO 4521. Do not share your card details",
   ])("keeps the payment %s", (text) => {
     expect(prepareCaptureText(text)).toMatchObject({ ok: true });
   });
   it("hides the number a payment writes after a code word, and leaves its amounts", () => {
     expect(prepareCaptureText("تم دفع 230.50 جنيه. كود السداد 45821")).toMatchObject({ ok: true, value: { text: "تم دفع 230.50 جنيه. كود السداد [REF_1]" } });
     expect(prepareCaptureText("تم خصم 500 جنيه. الكود ٤٨٢٩١٣")).toMatchObject({ ok: true, value: { text: "تم خصم 500 جنيه. الكود [REF_1]" } });
+  });
+  it("hides what follows a card's secret in a payment", () => {
+    const result = prepareCaptureText("حوالة واردة 5000 جنيه من منى عادل. لا تشارك الرقم السري 16664");
+    expect(result.ok && result.value.text).toBe("حوالة واردة 5000 جنيه من منى عادل. لا تشارك الرقم السري [REF_1]");
   });
   it.each(["22-12-2026 14:05", "2026-12-22 14:05:33", "٢٢-١٢-٢٠٢٦ ١٤:٠٥", "22-12-26 14:05", "22-Dec-2026 14:05"])("leaves the date %s as a date", (date) => {
     const text = `تم تحويل 500 جنيه إلى Mona في ${date}`;

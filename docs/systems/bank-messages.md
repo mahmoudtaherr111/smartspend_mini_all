@@ -79,7 +79,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    stored; `capture_drop_days` counts it for its bank (`api/lib/capture/drops.ts`), shown in the console's numbers. It
    hands one over when a word that only names such a code points at a number ("OTP 482913", "482913 is your code"), or when
    it speaks of a code, a PIN or not sharing, holds a number nothing else names (an amount, a balance, a hotline, a bill
-   or a shop's number) and says of no money that it moved. A payment that ends with "never share your PIN" is a payment;
+   a shop's, a branch's or a machine's number) and states no payment. A payment is stated by money that moved ("تم الخصم",
+   «حوالة واردة», "debited") or by a sentence that opens with the movement ("Withdrawal of EGP 2000", «سحب نقدي»), unless
+   the code word stands beside the number or the warning is about that number. A payment that ends with "never share your PIN" is a payment;
    a number right after a code word in it is hidden from the model. Then the person's ignore rules
    (`ignoredAtIntake`, decision 0084): every message of an ignored sender, a message carrying an ignored phrase of its
    sender or of any bank, or one whose card and account numbers are all ignored cards of its sender is answered
@@ -109,8 +111,9 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
 6. **Placing** (`placeSignal`). The reading is matched with the user's recent events (`matchSignal`). InstaPay is a way
    to pay, not a second bank: its message and the bank's are one payment when they share the reference, or within five
    minutes the account's digits or the person, with the same amount (InstaPay's fee apart) and direction; the payment
-   then sits on the account the bank names (`adoptBankAccount`). When only the money and fifteen minutes agree, the
-   second one waits as a possible duplicate. The same words again from one channel are one message when they carry a
+   then sits on the account the bank names (`adoptBankAccount`). When only the money (InstaPay's fee apart) and fifteen
+   minutes agree, the second one waits as a possible duplicate. A bank that writes the network as the shop ("FAWRY") names
+   no shop. A channel that says its payment again in other words with the same reference adds nothing. The same words again from one channel are one message when they carry a
    balance, or a clock time and minutes have passed; an app's notification without either is asked about within a day,
    an SMS within five minutes. Nothing is joined when the person, the shop or the balance differs. A new payment counts against
    the month's limit (over it, it is held). A complete reading is recorded on its own (`mayRecordAlone`); a possible
@@ -150,7 +153,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
    `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
    (`capture.activity`) shows queued and running jobs as `processing`, put-back ones as `delayed` and given-up ones as
-   `failed`; builds before these states show both as waiting. Each recorded row carries the `walletId` its payment landed on.
+   `failed`; builds before these states show both as waiting. It holds the newest messages and, whatever their age, the
+   payments waiting for an answer (the newest `PENDING_MAX`), the same ones `capture.pending` describes. Each recorded row carries the `walletId` its payment landed on.
    The app shows this list on the bank messages page only (reached from More and from each card's page, decision
    0067): the record tab shows a recorded message that arrives while the app is open as a six-second notice that
    opens its card (or the transaction, while it needs an answer or has no card), and one line only while the newest
@@ -204,7 +208,7 @@ other's wallet and keeps the name's keyed hash as the user's own (`capture_marke
 transfers with that name are moves between accounts on their own; "no" is kept for that pair. A row the user wrote
 (typed, spoken, photographed or a commitment's «دفعته») of the same amount and direction within three days, before or
 after the bank's, is asked about once (`proposeSamePayments`, called by `insertLedgerEntriesInTx`; among several of that
-amount, the only one of the same Cairo day): the app asks right after saving, and both rows keep the question
+amount, the nearest in time of the same Cairo day): the app asks right after saving, and both rows keep the question
 (`capture.answerSamePayment`, `needsSameCheck`, decision 0064). Deleting one of the two closes it. "Yes"
 keeps the bank's row, moves to it the typed row's commitment settlements, purpose and person, and deletes the typed row. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing

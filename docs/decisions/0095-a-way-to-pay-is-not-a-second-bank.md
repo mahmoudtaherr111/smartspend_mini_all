@@ -17,12 +17,14 @@ Joining too little counts money twice; joining too much loses a payment without 
    they share the reference within a day, or the account's digits or the person within five minutes, with one direction
    and one amount (InstaPay's folded fee apart). The bank's account wins. Each event takes one message of each channel, so
    two transfers of one amount stay two.
-3. **No proof, no guess.** When only the money and fifteen minutes agree, the second waits as a possible duplicate and is
+   A bank that writes the network itself as the shop ("FAWRY") names no shop. A channel already on a payment that says it
+   again with the same reference is that payment.
+3. **No proof, no guess.** When only the money (InstaPay's folded fee apart) and fifteen minutes agree, the second waits as a possible duplicate and is
    not counted until the person answers.
 4. **The same words again** from one channel are one message when they state a balance, or a clock time that has passed.
    Otherwise the person is asked: within five minutes for an SMS, within a day for an app's notification.
 5. **A one-time code is recognised by what names the number**, not by a warning. A payment that tells the person to
-   keep a secret is kept. Drops are counted per bank, with nothing of the message.
+   keep a secret is kept, whatever branch or machine number it carries. Drops are counted per bank, with nothing of the message.
 
 ## Consequences
 

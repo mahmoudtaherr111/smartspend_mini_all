@@ -51,7 +51,7 @@ import { purposeFromColumns, type PurposeColumns } from "../../services/recordin
 import { adoptEarlierFee, declaredFeeParent } from "./fees";
 import { enqueuePurposeQuestion, needsPurposeQuestion } from "./questions";
 import { contactFromIdentity } from "./identity-links";
-import { captureJobOutcome } from "./activity";
+import { captureJobOutcome, PENDING_MAX } from "./activity";
 import { chooseWallet, foldSender, senderHead, type WalletForChoice } from "./wallet-choice";
 import { cardKindOf, createAccountFromMessage, declineKeyOf, declinedAccountKeys, looksLikeSenderId, messageKeyOf, type CardKind } from "./accounts-from-messages";
 import { atmCashSetting, balanceFromMessage, walletLinksOf } from "./wallet-links";
@@ -633,6 +633,10 @@ const money = (value: string | null): number | null => (value === null ? null : 
 /** InstaPay, Fawry: a way to pay from an account, whose own message announces a payment the bank announces too. */
 const isRail = (catalog: CaptureCatalog, slug: string | null) => !!slug && catalog.sources.find((source) => source.slug === slug)?.kind === "payment_network";
 
+/** A shop's name that is a way to pay: "FAWRY", "FAWRY VODAFONE", «فوري». */
+const namesRail = (catalog: CaptureCatalog, merchant: string | null) => !!merchant && catalog.sources.some((source) =>
+  source.kind === "payment_network" && [source.slug, ...source.aliases].some((alias) => ` ${merchant}`.includes(` ${alias.toLowerCase()}`)));
+
 /** The person on the other side, as two messages of one payment can be compared on. */
 function personOf(reading: Pick<SignalReading, "counterparty"> | null): PersonKey | null {
   const party = reading?.counterparty;
@@ -663,6 +667,7 @@ function eventKeysOf(row: typeof captureEvents.$inferSelect, party: unknown, cat
     ownAccount: row.ownAccount,
     channels: Array.isArray(row.channels) ? (row.channels as string[]) : [],
     rail: isRail(catalog, row.sourceSlug),
+    merchantIsNetwork: namesRail(catalog, row.merchantKey),
     person: personOf({ counterparty }),
   };
 }
@@ -909,6 +914,7 @@ export async function placeSignal(tx: LedgerTx, run: IntakeRun, input: SignalToP
     balanceAfter: reading.balanceAfter?.value ?? null,
     ownAccount: reading.counterparty?.type === "own_account",
     rail: isRail(catalog, input.sourceSlug),
+    merchantIsNetwork: namesRail(catalog, reading.counterparty?.merchantKey ?? null),
     statesTime: reading.statesTime === true,
     person: personOf(reading),
   };
@@ -1482,7 +1488,7 @@ export interface PendingEvent {
   suggestion: LedgerSuggestion & { category: string; subCategory: string };
 }
 
-export async function pendingEvents(owner: CaptureOwner, limit = 50): Promise<PendingEvent[]> {
+export async function pendingEvents(owner: CaptureOwner, limit = PENDING_MAX): Promise<PendingEvent[]> {
   const catalog = await getCaptureCatalog();
   const rows = await getDb()
     .select({ event: captureEvents, reading: captureSignals.reading })

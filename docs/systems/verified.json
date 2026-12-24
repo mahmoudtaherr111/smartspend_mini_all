@@ -10,7 +10,7 @@
         "api/lib/access-control.ts": "3c0c9fbb7412",
         "api/lib/admin-audit.ts": "6e3a0d07448e",
         "api/lib/admin-safe-fields.ts": "cfb73d6bbe66",
-        "api/lib/anonymizer.ts": "1a971b98c6dc",
+        "api/lib/anonymizer.ts": "66506b41c0ac",
         "api/lib/current-session.ts": "93585a8e942f",
         "api/lib/get-client-ip.ts": "2c33f3fb534a",
         "api/lib/google-id-token.ts": "219f290d6998",
@@ -59,7 +59,7 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-24 e6f07997",
+      "checked": "2026-12-24 4056562f",
       "arabic": "7c722314f04c",
       "arabicChecked": "2026-12-24 e6f07997"
     },
@@ -226,7 +226,7 @@
         "api/lib/capture/access.ts": "23da3d33aebd",
         "api/lib/capture/account-removal.ts": "410b95ae6aea",
         "api/lib/capture/accounts-from-messages.ts": "672fc2f9b8ac",
-        "api/lib/capture/activity.ts": "9dbcf5aee4e5",
+        "api/lib/capture/activity.ts": "f6e901fe3928",
         "api/lib/capture/admission.ts": "d87f0e998605",
         "api/lib/capture/ai-queue.ts": "b981b3416850",
         "api/lib/capture/atm-cash.ts": "190c195914ee",
@@ -236,11 +236,11 @@
         "api/lib/capture/consent.ts": "208ada0119ba",
         "api/lib/capture/devices.ts": "717cd5ce004c",
         "api/lib/capture/drops.ts": "85db81c679ee",
-        "api/lib/capture/events.ts": "bda3fd296212",
+        "api/lib/capture/events.ts": "5efee178b3e5",
         "api/lib/capture/fees.ts": "def96c5f138b",
         "api/lib/capture/identity-links.ts": "098288d84314",
         "api/lib/capture/instruments.ts": "249badfdb480",
-        "api/lib/capture/intake.ts": "bcec6002a427",
+        "api/lib/capture/intake.ts": "1075a524b65a",
         "api/lib/capture/ios-shortcuts.ts": "48cdeafdd6ad",
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
@@ -250,7 +250,7 @@
         "api/lib/capture/own-pairs.ts": "39e5da8f72a6",
         "api/lib/capture/privacy.ts": "b47ee6e1da78",
         "api/lib/capture/questions.ts": "0e10e3bd8cda",
-        "api/lib/capture/same-payment-question.ts": "8c0c0f5070ae",
+        "api/lib/capture/same-payment-question.ts": "cd9857d5be7e",
         "api/lib/capture/same-payment.ts": "e8b9cb563286",
         "api/lib/capture/samples.ts": "81b7408d5ac8",
         "api/lib/capture/schema-state.ts": "f35686735395",
@@ -263,9 +263,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-24 e6f07997",
-      "arabic": "86fd8428ffe4",
-      "arabicChecked": "2026-12-24 e6f07997"
+      "checked": "2026-12-24 4056562f",
+      "arabic": "a20fff0c4bf7",
+      "arabicChecked": "2026-12-24 4056562f"
     },
     "billing": {
       "files": {

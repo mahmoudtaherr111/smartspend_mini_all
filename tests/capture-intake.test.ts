@@ -325,6 +325,42 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
   });
 
+  it("asks when the bank folds InstaPay's fee into its amount and names no person", async () => {
+    await send(sms("signal-fee-01", "تم تحويل 500 جم إلى Mona Adel.", "InstaPay"));
+    await send(sms("signal-fee-02", "تم تحويل 500.50 جم من حساب رقم 87654321 بنجاح إلى فرد", "NBE"));
+    expect((await ledger()).map((row) => Number(row.amount))).toEqual([500]);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("asks about a Fawry payment the card's bank announces with Fawry as the shop", async () => {
+    await send(sms("signal-fawry-01", "تم خصم EGP 500.00 من بطاقتك رقم 1234 عند FAWRY.", "NBE"));
+    await send(sms("signal-fawry-02", "تم دفع EGP 500.00 عند VODAFONE.", "Fawry"));
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([expect.objectContaining({ possibleDuplicate: true })]);
+  });
+
+  it("keeps one row when InstaPay or the bank says a joined transfer again in other words", async () => {
+    await send(sms("signal-again-01", "تم تحويل 500 جم إلى Mona Adel. رقم مرجعي 990470670167", "InstaPay"));
+    await send(sms("signal-again-02", "تم تحويل 500.50 جم من حساب رقم 87654321 بنجاح إلى فرد. رقم مرجعي 990470670167", "NBE"));
+    expect(await ledger()).toHaveLength(1);
+    await send(sms("signal-again-03", "عملية ناجحة: تم تحويل 500 جم إلى Mona Adel. رقم مرجعي 990470670167", "InstaPay"));
+    await send(sms("signal-again-04", "عملية ناجحة: تم تحويل 500.50 جم من حساب رقم 87654321 إلى فرد. رقم مرجعي 990470670167", "NBE"));
+    expect(await ledger()).toHaveLength(1);
+    expect(await caller.pending()).toEqual([]);
+  });
+
+  it("lists a payment that waits for an answer after any number of newer ones", async () => {
+    await send(sms("signal-old-01", "Purchase USD 9.99 at NETFLIX."));
+    const [waiting] = await caller.pending();
+    const [row] = await events();
+    const rest = { ...row, id: undefined };
+    await db.insert(captureEvents).values(Array.from({ length: 31 }, (_, n) => ({ ...rest, primarySignalId: 2_000_000_000 + n, status: "recorded", createdAt: new Date(row.createdAt.getTime() + (n + 1) * 1000) })));
+    const list = await caller.activity({ limit: 30 });
+    expect(list).toHaveLength(31);
+    expect(list.filter((item) => item.state === "review").map((item) => item.eventId)).toEqual([waiting.eventId]);
+    expect(list.at(-1)!.eventId).toBe(waiting.eventId);
+  });
+
   it("does not record an app's notification again when the app posts it again", async () => {
     const first = purchase("signal-post-01");
     const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -605,6 +641,15 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     const { id } = await createLedgerEntry(owner, { type: "expense", amount: 15, category: "مواصلات", description: "مترو", source: "manual", date: day(1) });
     const [asked] = (await ledger()).filter((row) => row.id !== id && ledgerEntryWithPurpose(row).needsSameCheck);
     expect(asked.description).toContain("METRO LINE B");
+  });
+
+  it("asks about one of two equal payments of the day when the person types one of them", async () => {
+    await send(sms("signal-pair-01", "تم خصم EGP 45.00 من بطاقتك رقم 1234 عند COSTA MAADI."));
+    await send(sms("signal-pair-02", "تم خصم EGP 45.00 من بطاقتك رقم 1234 عند CILANTRO."));
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 45, category: "أكل وشرب", description: "قهوة", source: "manual", date: new Date() });
+    expect(await caller.samePayments({ ids: [id!] })).toEqual([{ expenseId: id, amount: 45 }]);
+    expect(await caller.answerSamePayment({ expenseId: id!, same: true })).toMatchObject({ result: "merged" });
+    expect((await ledger()).filter((row) => Number(row.amount) === 45)).toHaveLength(2);
   });
 
   it("moves a card's wallet to the balance a balance-only message gives, and records nothing", async () => {

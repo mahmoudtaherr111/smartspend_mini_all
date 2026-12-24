@@ -169,6 +169,33 @@ describe("one payment, one event", () => {
       expect(matchSignal(instapay({ receivedAt: at(20) }), [bank()], [], true)).toEqual({ type: "new" });
     });
 
+    it("are asked about when the bank folded the fee into its amount, whichever came first", () => {
+      const asked = { type: "possible_duplicate", eventId: 7 };
+      const nobody = { person: null, amount: 50.5, amountEgp: 50.5 };
+      expect(matchSignal(instapay({ person: { phone: null, name: "Mona Adel" } }), [bank(nobody)], [], true)).toEqual(asked);
+      expect(matchSignal(signal({ sourceSlug: "cib", accountSuffix: "5678", cardSuffix: null, merchantKey: null, receivedAt: at(1), ...nobody }),
+        [bank({ sourceSlug: "instapay", rail: true, accountSuffix: null, channels: ["1:notification:instapay"] })], [], true)).toEqual(asked);
+      expect(matchSignal(instapay({ referenceHmac: "a", person: { phone: null, name: "Mona Adel" } }), [bank({ amount: 50.5, amountEgp: 50.5, referenceHmac: "b" })], [], true)).toEqual(asked);
+      // More than the fee is another payment.
+      expect(matchSignal(instapay(), [bank({ ...nobody, amount: 53, amountEgp: 53 })], [], true)).toEqual({ type: "new" });
+    });
+
+    it("are compared without the shop when the bank writes the network as the shop", () => {
+      const fawry = (overrides: Partial<SignalKeys> = {}) => instapay({ sourceSlug: "fawry", channelKey: "1:notification:fawry", kind: "bill_payment", merchantKey: "vodafone", ...overrides });
+      const card = bank({ kind: "card_purchase", person: null, accountSuffix: null, cardSuffix: "1234", merchantKey: "fawry", merchantIsNetwork: true });
+      expect(matchSignal(fawry(), [card], [], true)).toEqual({ type: "possible_duplicate", eventId: 7 });
+      expect(matchSignal(fawry({ cardSuffix: "1234" }), [card], [], true)).toEqual({ type: "merge", eventId: 7, rule: "payment_network" });
+      expect(matchSignal(fawry(), [{ ...card, merchantKey: "metro", merchantIsNetwork: false }], [], true)).toEqual({ type: "new" });
+    });
+
+    it("stay one payment when either says it again in other words with the same reference", () => {
+      const joinedEvent = bank({ referenceHmac: "r", amount: 50.5, amountEgp: 50.5, channels: ["1:sms:CIB", "1:notification:instapay"], person: { phone: null, name: "منى عادل" } });
+      const again = instapay({ referenceHmac: "r", receivedAt: at(3), person: { phone: null, name: "Mona Adel" } });
+      expect(matchSignal(again, [joinedEvent], [], true)).toEqual({ type: "merge", eventId: 7, rule: "reference" });
+      expect(matchSignal({ ...again, amount: 60, amountEgp: 60 }, [joinedEvent], [], true)).toEqual({ type: "new" });
+      expect(matchSignal({ ...again, kind: "reversal" }, [joinedEvent], [], true)).toEqual({ type: "new" });
+    });
+
     it("stay two payments for another account, person, direction, amount or a payment already announced on both", () => {
       expect(matchSignal(instapay({ accountSuffix: "9999" }), [bank()], [], true)).toEqual({ type: "new" });
       expect(matchSignal(instapay({ person: { phone: null, name: "Karim Fathy" } }), [bank()], [], true)).toEqual({ type: "new" });

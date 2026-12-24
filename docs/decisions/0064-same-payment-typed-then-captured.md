@@ -25,5 +25,5 @@ are asked about, which is the price of not guessing.
 
 Since 2026-12-24 the question works in both orders: the ledger writer looks for the pair whichever row comes second
 (`api/lib/capture/same-payment-question.ts`), and a payment typed after its bank message is asked about in the notice of
-its saving. Among several rows of that amount, the only one of the same Cairo day is taken. Deleting one of the two rows
+its saving. Among several rows of that amount, the nearest in time of the same Cairo day is taken. Deleting one of the two rows
 closes the question on the other.
