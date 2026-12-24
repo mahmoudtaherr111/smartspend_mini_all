@@ -10,6 +10,7 @@ import {
   recordingUsageMonthly,
   userPurposeCounts,
 } from "../db/schema";
+import { adminGrowthSourcesQuery } from "../api/admin-console-router";
 import { expenseRouter, parseExpenseCursor, resolveSearchDateWindow } from "../api/expense-router";
 import { standaloneLedgerRowSql } from "../api/services/ledger-bundles";
 import { createLedgerEntry } from "../api/services/ledger-writer";
@@ -363,26 +364,31 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
     const contactOuter = contactPlan.find((row) => row.table === "expenses")!;
     expect(contactOuter.key).toBe("expenses_owner_contact_idx");
 
-    // Admin growth source breakdown drives from daily rollups into each active user's clustered PRIMARY slice.
+    // Admin growth source breakdown drives from daily rollups into each active user's clustered PRIMARY range.
     const growthFromDay = "2026-11-21";
     const growthFrom = new Date("2026-11-21T00:00:00.000Z");
-    const growthPlan = await explainRows(sql`
-      EXPLAIN
-      SELECT e.source AS source, COUNT(*) AS count
-      FROM (
-        SELECT DISTINCT user_id, user_type
-        FROM expense_daily_rollups
-        WHERE day >= ${growthFromDay}
-          AND txn_count > 0
-      ) active
-      STRAIGHT_JOIN expenses e
-        ON e.user_id = active.user_id
-        AND e.user_type = active.user_type
-        AND e.date >= ${growthFrom}
-      GROUP BY e.source
-    `);
+    const growthQuery = adminGrowthSourcesQuery(growthFromDay, growthFrom);
+    const growthPlan = await explainRows(sql`EXPLAIN ${growthQuery}`);
     const growthExpensesRow = growthPlan.find((row) => row.table === "e")!;
-    expect(growthExpensesRow.key).toBe("PRIMARY");
-    expect(growthExpensesRow.type).not.toBe("ALL");
+    expect(growthExpensesRow.Extra ?? "").toContain("Range checked for each record (index map: 0x1)");
+
+    // EXPLAIN ANALYZE proves the per-user PRIMARY range only reads the recent 30-day slice (~123 rows),
+    // never the full 14,600-entry ten-year history or any secondary index.
+    const [growthAnalyzedRows] = await db.execute(sql`EXPLAIN ANALYZE ${growthQuery}`);
+    const growthAnalyzedText = (growthAnalyzedRows as unknown as Array<Record<string, string>>)
+      .map((r) => Object.values(r).join("\n"))
+      .join("\n");
+    const rangeLine = growthAnalyzedText
+      .split("\n")
+      .find((line) => line.includes(" on e ") && line.includes("actual "));
+    expect(rangeLine, growthAnalyzedText).toBeDefined();
+    const rangeMatch = rangeLine!.match(/\(actual [^)]*rows=([0-9.]+)\s+loops=(\d+)\)/);
+    expect(rangeMatch, growthAnalyzedText).not.toBeNull();
+    expect(Number(rangeMatch![1])).toBeLessThan(500);
+    // Also verify the query returns the expected source counts for the 30-day window.
+    const [sourceResult] = await db.execute(growthQuery);
+    const sourceRows = sourceResult as unknown as Array<{ source: string; count: number | string }>;
+    expect(sourceRows.some((r) => r.source === "manual" && Number(r.count) > 0)).toBe(true);
+    expect(sourceRows.some((r) => r.source === "sms" && Number(r.count) >= 2)).toBe(true);
   }, 60_000);
 });

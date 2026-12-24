@@ -75,6 +75,31 @@ export function adminRollupDayKeys(now = new Date()) {
   };
 }
 
+/**
+ * Admin Growth source breakdown: drives from indexed daily rollups into each active user's clustered
+ * PRIMARY `(user_id, user_type, date, id)` range. Using range bounds (`>=` / `<=`) with `FORCE INDEX (PRIMARY)`
+ * activates MySQL's per-row dynamic range scan (`Range checked for each record (index map: 0x1)`) so each
+ * active user jumps straight to `(user_id, user_type, from)` instead of scanning all 10 years via `ref`.
+ */
+export function adminGrowthSourcesQuery(fromDay: string, from: Date) {
+  return sql`
+    SELECT e.source AS source, COUNT(*) AS count
+    FROM (
+      SELECT DISTINCT user_id, user_type
+      FROM expense_daily_rollups
+      WHERE day >= ${fromDay}
+        AND txn_count > 0
+    ) active
+    STRAIGHT_JOIN expenses e FORCE INDEX (PRIMARY)
+      ON e.user_id >= active.user_id
+      AND e.user_id <= active.user_id
+      AND e.user_type >= active.user_type
+      AND e.user_type <= active.user_type
+      AND e.date >= ${from}
+    GROUP BY e.source
+  `;
+}
+
 export const adminConsoleRouter = router({
   // Who is signed in to the console, and what they may open: moderators answer support only.
   session: moderatorProcedure.query(({ ctx }) => ({
@@ -737,22 +762,7 @@ export const adminConsoleRouter = router({
         });
 
       const [sourcesRaw, platforms, versions, subscriptions] = await Promise.all([
-        // Drive from indexed daily rollups into each active user's clustered (user_id, user_type, date, id) slice
-        // so Growth never performs an owner-less full-table scan of `expenses`.
-        db.execute(sql`
-          SELECT e.source AS source, COUNT(*) AS count
-          FROM (
-            SELECT DISTINCT user_id, user_type
-            FROM expense_daily_rollups
-            WHERE day >= ${fromDay}
-              AND txn_count > 0
-          ) active
-          STRAIGHT_JOIN expenses e
-            ON e.user_id = active.user_id
-            AND e.user_type = active.user_type
-            AND e.date >= ${from}
-          GROUP BY e.source
-        `),
+        db.execute(adminGrowthSourcesQuery(fromDay, from)),
         db
           .select({
             platform: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${userAnalytics.metadata}, '$.platform'))`,

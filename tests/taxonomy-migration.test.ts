@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
+import { TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { db } from "../api/queries/connection";
 import { expenseDailyRollups, expenses, systemSettings, userPurposeCounts } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
@@ -66,11 +67,69 @@ describe("taxonomy migration job against MySQL", () => {
       .select()
       .from(userPurposeCounts)
       .where(and(eq(userPurposeCounts.userId, userId), eq(userPurposeCounts.userType, userType)));
-    expect(purposeCounts.some((row) => row.purposeCategoryId === car.purposeCategoryId && row.purposeSubId === car.purposeSubId && row.saveCount >= 1)).toBe(true);
+    // "تحويل / جمعية" is an unambiguous v2 pair (gam3eya/other), while "مواصلات / صيانة عربية" is shared
+    // by car/maintenance and car/other so it intentionally leaves purpose columns null and adds no count.
+    expect(car.purposeCategoryId).toBeNull();
+    expect(purposeCounts).toContainEqual(expect.objectContaining({
+      purposeCategoryId: "gam3eya",
+      purposeSubId: "other",
+      saveCount: 1,
+    }));
 
     // A second run finds nothing to do.
     const again = await runTaxonomyMigrationJob();
     expect(again.expenses).toBe(0);
+  });
+
+  itWithDatabase("moves user_purpose_counts from old to new purpose for unambiguous migrated spending rows", async () => {
+    const [inserted] = await db.insert(expenses).values({
+      userId,
+      userType,
+      date: when,
+      source: "manual",
+      status: "confirmed",
+      type: "expense",
+      category: "ترفيه",
+      subCategory: "كافيه",
+      amount: "85.00",
+      purposeCategoryId: "entertainment",
+      purposeSubId: "outing",
+      purposeVersion: TAXONOMY_VERSION,
+    });
+    const cafeId = Number((inserted as { insertId?: number }).insertId);
+    await db.insert(userPurposeCounts).values({
+      userId,
+      userType,
+      scope: "personal",
+      purposeCategoryId: "entertainment",
+      purposeSubId: "outing",
+      saveCount: 1,
+    });
+
+    await runTaxonomyMigrationJob();
+
+    const [cafe] = await db.select().from(expenses).where(eq(expenses.id, cafeId));
+    expect(cafe).toMatchObject({
+      category: "أكل وشرب",
+      subCategory: "قهوة وكافيه",
+      purposeCategoryId: "dining",
+      purposeSubId: "cafe",
+    });
+
+    const purposeCounts = await db
+      .select()
+      .from(userPurposeCounts)
+      .where(and(eq(userPurposeCounts.userId, userId), eq(userPurposeCounts.userType, userType)));
+    expect(purposeCounts).toContainEqual(expect.objectContaining({
+      purposeCategoryId: "entertainment",
+      purposeSubId: "outing",
+      saveCount: 0,
+    }));
+    expect(purposeCounts).toContainEqual(expect.objectContaining({
+      purposeCategoryId: "dining",
+      purposeSubId: "cafe",
+      saveCount: 1,
+    }));
   });
 
   itWithDatabase("stops reading the ledger once a scheduled run finds nothing", async () => {

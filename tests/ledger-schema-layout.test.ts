@@ -96,6 +96,7 @@ describe("owner-scoped scans, DST day keys, and migration backfills", () => {
     const adminSrc = readFileSync(resolve("api/admin-console-router.ts"), "utf8");
     expect(adminSrc).not.toMatch(/\.from\(expenses\)\s*\.where\(gte\(expenses\.date/);
     expect(adminSrc).toContain("STRAIGHT_JOIN expenses");
+    expect(adminSrc).toContain("FORCE INDEX (PRIMARY)");
   });
 
   it("computes Cairo rollup day keys without DST off-by-one drift across April spring-forward", async () => {
