@@ -130,7 +130,8 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
   (`api/services/ledger-semantics.ts#ledgerDateRange`, shared with the export; an end that names only a day includes
   that whole day). Linked bank fees carry `parent_expense_id` pointing to their principal entry so fee grouping filters
-  on `parent_expense_id IS NULL` and joins on `(user_id, user_type, parent_expense_id)` without a subquery. An answer
+  standalone rows with `COALESCE(parent_expense_id, 0) = 0` (keeping MySQL on the clustered primary key) and joins on
+  `(user_id, user_type, parent_expense_id)` without a subquery. An answer
   carries `nextCursor`, where the next page starts, or null after the earliest entry; `total` is counted only when the
   call asks with `count`. `expense.getMonthlyStats` finds the earliest entry through `expenses_owner_business_date_idx`
   and returns `firstEntryMonth` so the mobile month picker on Stats, Calendar, Transactions and Search reaches any

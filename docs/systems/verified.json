@@ -447,7 +447,7 @@
         "api/expense-router.ts#expense.getMonthlyStats": "b1390a0cec21",
         "api/expense-router.ts#expense.getSeasonSpending": "f319d9e81c51",
         "api/expense-router.ts#expense.getYearlyStats": "6d543ca15ce5",
-        "api/expense-router.ts#expense.list": "3c8283423be0",
+        "api/expense-router.ts#expense.list": "58584efd9039",
         "api/expense-router.ts#expense.listInstallmentPlans": "115b08de9c7a",
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "7127a829a635",
@@ -480,7 +480,7 @@
         "api/services/financial-migration.ts": "3b6f7024e0a5",
         "api/services/financial-month.ts": "b9b532b0dd06",
         "api/services/installments.ts": "c8bdc9de1497",
-        "api/services/ledger-bundles.ts": "f54074d1eb2e",
+        "api/services/ledger-bundles.ts": "6867ebd04ee0",
         "api/services/ledger-semantics.ts": "64bde67197d5",
         "api/services/ledger-writer.ts": "a67577b762b0",
         "api/services/wallet-balance-now.ts": "02028c84c347",
@@ -510,9 +510,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-23 fd75bc15",
-      "arabic": "6990ca390f26",
-      "arabicChecked": "2026-12-23 fd75bc15"
+      "checked": "2026-12-24 0f40d33d",
+      "arabic": "85088402ff7e",
+      "arabicChecked": "2026-12-24 0f40d33d"
     },
     "notifications": {
       "files": {

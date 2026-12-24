@@ -11,6 +11,7 @@ import {
   userPurposeCounts,
 } from "../db/schema";
 import { expenseRouter, parseExpenseCursor, resolveSearchDateWindow } from "../api/expense-router";
+import { standaloneLedgerRowSql } from "../api/services/ledger-bundles";
 import { createLedgerEntry } from "../api/services/ledger-writer";
 import { loadReadingContext } from "../api/lib/understanding/context";
 import { getRecordingUsage, recordingKey, reserveRecording, settleRecording } from "../api/services/recording/admission";
@@ -202,7 +203,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
         AND linked_ledger_fee.parent_expense_id = expenses.id
       WHERE expenses.user_id = ${TEN_YEAR_USER}
         AND expenses.user_type = 'local'
-        AND expenses.parent_expense_id IS NULL
+        AND ${standaloneLedgerRowSql}
         AND expenses.date <= ${parsed.date}
         AND (expenses.date < ${parsed.date} OR expenses.id < ${parsed.id})
       ORDER BY expenses.date DESC, expenses.id DESC
@@ -216,7 +217,32 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
     const feeJoin = plan.find((row) => row.table === "linked_ledger_fee")!;
     expect(feeJoin.key).toBe("expenses_owner_parent_idx");
     expect(feeJoin.type).toBe("ref");
-    expect(Number(feeJoin.rows ?? 0)).toBeLessThanOrEqual(5);
+
+    // EXPLAIN ANALYZE proves actual inner loops and rows read are bounded by the page size (not 14,600).
+    const [analyzedRows] = await db.execute(sql`
+      EXPLAIN ANALYZE
+      SELECT expenses.id, linked_ledger_fee.id
+      FROM expenses
+      LEFT JOIN expenses AS linked_ledger_fee
+        ON linked_ledger_fee.user_id = expenses.user_id
+        AND linked_ledger_fee.user_type = expenses.user_type
+        AND linked_ledger_fee.parent_expense_id = expenses.id
+      WHERE expenses.user_id = ${TEN_YEAR_USER}
+        AND expenses.user_type = 'local'
+        AND ${standaloneLedgerRowSql}
+        AND expenses.date <= ${parsed.date}
+        AND (expenses.date < ${parsed.date} OR expenses.id < ${parsed.id})
+      ORDER BY expenses.date DESC, expenses.id DESC
+      LIMIT 31
+    `);
+    const analyzedText = (analyzedRows as unknown as Array<Record<string, string>>)
+      .map((r) => Object.values(r).join("\n"))
+      .join("\n");
+    const feeLine = analyzedText.split("\n").find((line) => line.includes("linked_ledger_fee"));
+    const feeLoopMatch = feeLine?.match(/\(actual [^)]*rows=([0-9.]+)\s+loops=(\d+)\)/);
+    expect(feeLoopMatch, analyzedText).not.toBeNull();
+    expect(Number(feeLoopMatch![1])).toBeLessThanOrEqual(2);
+    expect(Number(feeLoopMatch![2])).toBeLessThanOrEqual(31);
   }, 60_000);
 
   itWithDatabase("bounds search to the owner's clustered primary key and date window without scanning whole history", async () => {
@@ -232,7 +258,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
       WHERE expenses.user_id = ${TEN_YEAR_USER}
         AND expenses.user_type = 'local'
         AND expenses.date >= ${start}
-        AND expenses.parent_expense_id IS NULL
+        AND ${standaloneLedgerRowSql}
         AND (expenses.description LIKE '%كلمة_غير_موجودة_اطلاقا%')
       ORDER BY expenses.date DESC, expenses.id DESC
       LIMIT 20

@@ -1,5 +1,5 @@
 /** Display a fee bundle from one SQL snapshot, keeping the stored principal and fee separate. */
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import Decimal from "decimal.js";
 import { expenses } from "../../db/schema";
@@ -15,8 +15,12 @@ export const ledgerBundleJoin = and(
   eq(linkedLedgerFee.parentExpenseId, expenses.id),
 );
 
-/** Linked fee rows carry `parent_expense_id` pointing to their principal entry; standalone rows leave it null. */
-export const standaloneLedgerRowSql = isNull(expenses.parentExpenseId);
+/**
+ * Linked fee rows carry `parent_expense_id` pointing to their principal entry; standalone rows leave it null.
+ * Wrapping in `COALESCE(..., 0) = 0` keeps MySQL on the clustered `PRIMARY (user_id, user_type, date, id)` key
+ * instead of picking `expenses_owner_parent_idx` (which matches every standalone row and forces a filesort).
+ */
+export const standaloneLedgerRowSql = sql`COALESCE(${expenses.parentExpenseId}, 0) = 0`;
 
 /**
  * A row as the apps list it: its purpose ids and labels when the stored filing agrees with them, and `needsPurpose`

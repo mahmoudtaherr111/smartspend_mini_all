@@ -29,7 +29,8 @@ regardless of how many years of history a person has accumulated.
    - `expenses_owner_cls_log_idx (user_id, user_type, classification_log_id)` — admin understanding quality linkage.
    Admin dashboard and growth recorder counts read from `expense_daily_rollups` instead of `expenses`.
 3. **Store linked fees on a real column.** `expenses.parent_expense_id` links a captured bank fee row to its principal
-   entry when written or adopted. Standalone filtering is `parent_expense_id IS NULL` and fee bundling joins directly on
+   entry when written or adopted. Standalone filtering uses `COALESCE(parent_expense_id, 0) = 0` (so MySQL stays on
+   the clustered primary key instead of picking the parent index and sorting), and fee bundling joins directly on
    `(user_id, user_type, parent_expense_id)` with no correlated subquery or JSON extraction.
 4. **Order and page lists by `(date DESC, id DESC)`.** `expense.list` returns and accepts a two-part cursor
    `"<iso>|<id>"` over the clustered primary key so backdated entries appear under their own day and every page reads

@@ -1489,7 +1489,7 @@ export const expenseRouter = router({
         if (input?.spendingCategory) {
           const scope = input.businessId
             ? eq(expenses.businessId, input.businessId)
-            : isNull(expenses.businessId);
+            : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
           conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
         } else if (input?.businessId) {
           conditions.push(eq(expenses.businessId, input.businessId));

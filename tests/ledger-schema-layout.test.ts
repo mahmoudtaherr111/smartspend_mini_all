@@ -71,7 +71,8 @@ describe("ledger storage layout and indexes", () => {
 describe("linked fee filtering and join", () => {
   it("filters standalone rows using the stored parent_expense_id column without a correlated subquery", () => {
     const query = dialect.sqlToQuery(standaloneLedgerRowSql);
-    expect(query.sql).toContain("`parent_expense_id` is null");
+    expect(query.sql).toContain("`parent_expense_id`");
+    expect(query.sql.toUpperCase()).toContain("COALESCE");
     expect(query.sql.toUpperCase()).not.toContain("NOT EXISTS");
     expect(query.sql.toUpperCase()).not.toContain("JSON_EXTRACT");
   });
