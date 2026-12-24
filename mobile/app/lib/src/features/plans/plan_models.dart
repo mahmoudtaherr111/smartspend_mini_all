@@ -15,6 +15,7 @@ final class UserPlanInfo {
     this.offlineLimit,
     this.captureMonthlyLimit,
     this.included = const [],
+    this.confirmed = true,
   }) : _rawReceipts = receiptsEnabled,
        _rawBusiness = businessEnabled,
        _rawProReport = proReportEnabled,
@@ -23,7 +24,10 @@ final class UserPlanInfo {
        _rawCommitments = commitmentsEnabled,
        _rawAds = adsEnabled;
 
-  factory UserPlanInfo.fromJson(Map<String, Object?> json) {
+  factory UserPlanInfo.fromJson(
+    Map<String, Object?> json, {
+    bool confirmed = true,
+  }) {
     final features = json['features'] as Map<String, Object?>? ?? const {};
     final limits = json['limits'] as Map<String, Object?>? ?? const {};
     final includedRaw = json['included'] as List<Object?>? ?? const [];
@@ -32,6 +36,7 @@ final class UserPlanInfo {
     int? number(String key) => (limits[key] as num?)?.toInt();
 
     return UserPlanInfo(
+      confirmed: confirmed,
       plan: json['plan'] as String? ?? 'free',
       role: json['role'] as String? ?? 'user',
       receiptsEnabled: flag('receipts'),
@@ -67,6 +72,9 @@ final class UserPlanInfo {
   final int? captureMonthlyLimit;
   final List<PlanCatalogItem> included;
 
+  /// False for the last plan kept on this phone, shown while the server cannot be asked.
+  final bool confirmed;
+
   bool get isPro => plan == 'pro' || plan == 'ultra' || role == 'admin';
   bool get isUltra => plan == 'ultra' || role == 'admin';
 
@@ -96,4 +104,11 @@ final class PlanCatalogItem {
   final String key;
   final String label;
   final Object value;
+
+  /// The row as a line of what the plan includes; null when it does not include it.
+  String? get line => switch (value) {
+    true => label,
+    final String amount when amount.isNotEmpty => '$label: $amount',
+    _ => null,
+  };
 }

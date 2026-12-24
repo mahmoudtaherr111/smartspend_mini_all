@@ -114,17 +114,18 @@
       "id": "billing",
       "title": "Plans and payments",
       "titleAr": "الباقات والدفع",
-      "summary": "The Free, Pro and Ultra plans and the Ultra members page, checkout through Paymob and its webhook, and the daily job that ends expired subscriptions.",
-      "summaryAr": "باقات Free وPro وUltra وصفحة مشتركي Ultra، والدفع عن طريق Paymob وإشعاره للسيرفر، والمهمة اليومية اللي بتنهي الاشتراكات المنتهية.",
+      "summary": "The Free, Pro and Ultra plans and the Ultra members page, checkout through Paymob and its webhook, purchases in Google Play and the App Store with their notices, and the hourly job that asks the stores and ends expired subscriptions.",
+      "summaryAr": "باقات Free وPro وUltra وصفحة مشتركي Ultra، والدفع عن طريق Paymob وإشعاره للسيرفر، والشراء من Google Play وApp Store وإشعاراتهم، والمهمة اللي كل ساعة بتسأل المتاجر وتنهي الاشتراكات المنتهية.",
       "clusters": ["billing"],
       "routers": ["pro"],
+      "procedures": ["ai.getAllowances"],
       "pages": ["Pro", "UltraLounge"],
       "routes": [
         "POST /api/webhooks/paymob",
         "POST /api/webhooks/google-play",
         "POST /api/webhooks/apple-asn"
       ],
-      "jobs": ["daily-subscription-expiry"],
+      "jobs": ["subscription-expiry", "renewal-reminders"],
       "flows": ["flow_paymob_upgrade"]
     },
     {

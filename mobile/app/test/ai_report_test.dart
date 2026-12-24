@@ -160,7 +160,8 @@ void main() {
     );
 
     testWidgets('export button prompts upgrade for free user', (tester) async {
-      final fakeApi = FakeApi();
+      final fakeApi = FakeApi()
+        ..answer('pro.myPlan', (_) => {'plan': 'free', 'role': 'user'});
 
       await tester.pumpWidget(
         ProviderScope(

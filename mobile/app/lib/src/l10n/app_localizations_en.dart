@@ -1949,11 +1949,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPasswordSuccess => 'Password reset successfully';
 
   @override
-  String planBuy(String price) {
-    return 'Get Pro for $price';
-  }
-
-  @override
   String get planStoreSoon => 'Subscribing inside the app is coming soon.';
 
   @override
@@ -1966,9 +1961,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planPurchaseFailed =>
       'The subscription did not go through. Please try again.';
-
-  @override
-  String get planRestore => 'Restore my purchases';
 
   @override
   String get planRestored => 'Your subscription is back.';
@@ -4048,32 +4040,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appSave => 'Save';
 
   @override
-  String get appYourPlanSMonthlyUsage => 'Your plan\'s monthly usage';
-
-  @override
   String get appLimitReached => 'Limit reached';
 
   @override
   String get appAlmostUsed => 'Almost used';
 
   @override
-  String get appVoiceRecording => 'Voice recording';
-
-  @override
   String get appUnlimited => 'Unlimited';
-
-  @override
-  String appP0OfP1SecondsLeft(String p0, String p1) {
-    return '$p0 of $p1 seconds left';
-  }
-
-  @override
-  String get appDailyAi => 'Daily AI';
-
-  @override
-  String appP0OfP1Left(String p0, String p1) {
-    return '$p0 of $p1 left';
-  }
 
   @override
   String get appUpgradeToPro => 'Upgrade to Pro';
@@ -7643,4 +7616,89 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get voiceSecondsMonthExhausted =>
       'You\'ve used this month\'s voice minutes. You can still type normally.';
+
+  @override
+  String get planPurchaseConfirming =>
+      'The store took your payment and we\'re confirming it now. Your plan turns on by itself; you don\'t need to pay again.';
+
+  @override
+  String get planPurchaseOtherAccount =>
+      'This subscription belongs to another SmartSpend account. Sign in with the account you subscribed from.';
+
+  @override
+  String get planNotConfirmed =>
+      'We can\'t check your plan right now. This is the last one we knew, and we\'ll try again by ourselves.';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price every month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price every year';
+  }
+
+  @override
+  String get planOfferGivesPro => 'Everything in the Pro list above.';
+
+  @override
+  String planRenewsMonthly(String store) {
+    return 'A one-month subscription. It renews by itself every month at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String planRenewsYearly(String store) {
+    return 'A one-year subscription. It renews by itself every year at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String get planSubscribeUltra => 'Get Ultra';
+
+  @override
+  String get leftTitle => 'What\'s left in your plan';
+
+  @override
+  String get leftRecordingsDay => 'Smart recording today';
+
+  @override
+  String get leftRecordingsMonth => 'Smart recording this month';
+
+  @override
+  String get leftVoiceMonth => 'Voice recording this month';
+
+  @override
+  String get leftChatDay => 'Assistant messages today';
+
+  @override
+  String get leftChatMonth => 'Assistant allowance this month';
+
+  @override
+  String get leftCallsDay => 'Assistant calls today';
+
+  @override
+  String get leftCallMonth => 'Assistant call time this month';
+
+  @override
+  String get leftBankMonth => 'Payments from bank messages this month';
+
+  @override
+  String leftOf(String left, String limit) {
+    return '$left of $limit left';
+  }
+
+  @override
+  String leftMinutes(String left, String limit) {
+    return '$left of $limit min left';
+  }
+
+  @override
+  String leftSeconds(String left) {
+    return '$left sec left';
+  }
+
+  @override
+  String leftPercent(String left) {
+    return '$left% left';
+  }
 }

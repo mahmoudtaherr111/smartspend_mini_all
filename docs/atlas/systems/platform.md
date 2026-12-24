@@ -183,6 +183,7 @@ flowchart LR
   mod_api_routers -.-> tbl_onboarding_questions
   mod_api_routers -.-> tbl_sessions
   mod_api_routers -.-> tbl_store_events
+  mod_api_routers -.-> tbl_store_purchases
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -217,7 +218,6 @@ flowchart LR
   mod_api_routers ==> tbl_push_subscriptions
   mod_api_routers ==> tbl_scheduled_cashflows
   mod_api_routers ==> tbl_seo_pages
-  mod_api_routers ==> tbl_store_purchases
   mod_api_routers ==> tbl_subscription_catalog
   mod_api_routers ==> tbl_support_assignments
   mod_api_routers ==> tbl_support_tickets
@@ -241,15 +241,16 @@ flowchart LR
   mod_jobs --> mod_api_routers
   mod_jobs --> mod_contracts
   mod_jobs --> mod_platform
-  mod_jobs --> sys_accounts
   mod_jobs --> sys_ai_center
   mod_jobs --> sys_bank_messages
+  mod_jobs --> sys_billing
   mod_jobs --> sys_expense_capture
   mod_jobs --> sys_insights
   mod_jobs --> sys_money
   mod_jobs --> sys_notifications
   mod_jobs -.-> tbl_expense_daily_rollups
   mod_jobs -.-> tbl_local_users
+  mod_jobs -.-> tbl_store_purchases
   mod_jobs -.-> tbl_user_profiles
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
@@ -279,7 +280,6 @@ flowchart LR
   mod_jobs ==> tbl_profile_learning_events
   mod_jobs ==> tbl_recording_requests
   mod_jobs ==> tbl_scheduled_job_runs
-  mod_jobs ==> tbl_store_purchases
   mod_jobs ==> tbl_system_settings
   mod_jobs ==> tbl_user_analytics
   mod_jobs ==> tbl_user_budgets
@@ -410,7 +410,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `seo_pages` | A | `api-routers` | `api-routers` |
 | `sessions` | D | — | `api-routers` |
 | `store_events` | E | — | `api-routers` |
-| `store_purchases` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `store_purchases` | A | — | `api-routers`, `jobs` |
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
 | `support_assignments` | A | `api-routers` | `api-routers` |
 | `support_tickets` | A | `api-routers` | `api-routers` |
@@ -429,7 +429,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_line_stats` | E | `jobs` | — |
 | `voice_projects` | A | `api-routers` | `api-routers` |
-| `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
+| `voice_usage` | E | `api-routers`, `jobs` | — |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
 | `whatsapp_inbound` | E | `jobs` | `api-routers` |

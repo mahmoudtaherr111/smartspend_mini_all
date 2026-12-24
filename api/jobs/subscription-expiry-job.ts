@@ -1,7 +1,7 @@
 import { db } from "../queries/connection";
 import { proSubscriptions, storePurchases } from "../../db/schema";
-import { and, eq, lte, or, inArray, gt } from "drizzle-orm";
-import { setPlan } from "../lib/access-control";
+import { and, asc, eq, lte, or, inArray, gt } from "drizzle-orm";
+import { endStorePurchase, PAYING_STATES, refreshStorePurchase, setPlanFromPayments } from "../lib/store-billing";
 import { createLogger } from "../lib/log";
 
 const log = createLogger("subscription-expiry");
@@ -74,142 +74,81 @@ export async function runRenewalReminders(now = new Date()): Promise<number> {
   return sent;
 }
 
+/** How many subscriptions of each kind one run reads at a time, and how many stores it asks at once. */
+const BATCH = 200;
+const STORE_CALLS = 5;
+
 /**
- * Daily cron job to expire pro subscriptions and downgrade users to free (§3.4 Decision 3).
- * Offloads subscription expiry check from the hot request path.
+ * Ends subscriptions whose period is over. A store subscription renews at the store, so the store is asked first; while
+ * it does not answer, the person keeps the plan for the margin in `grantsAccess`.
  */
-export async function runSubscriptionExpiryJob(): Promise<{
-  expiredCount: number;
-}> {
-  const now = new Date();
+export async function runSubscriptionExpiryJob(
+  options: { now?: Date; fetcher?: typeof fetch; trustedRootPem?: string } = {},
+): Promise<{ expiredCount: number }> {
+  const now = options.now ?? new Date();
+  const webExpired = await endWebSubscriptions(now);
+  const storeExpired = await endStoreSubscriptions(now, options);
+  log.info({ webExpired, storeExpired }, "Subscription expiry job finished");
+  return { expiredCount: webExpired + storeExpired };
+}
 
-  // 1. Find active or cancelled web subscriptions past their end date
-  const expiredSubs = await db
-    .select({
-      id: proSubscriptions.id,
-      userId: proSubscriptions.userId,
-      userType: proSubscriptions.userType,
-    })
-    .from(proSubscriptions)
-    .where(
-      and(
-        or(
-          eq(proSubscriptions.status, "active"),
-          eq(proSubscriptions.status, "cancelled"),
-        ),
-        lte(proSubscriptions.endDate, now),
-      ),
-    )
-    .limit(500);
-
-  if (expiredSubs.length > 0) {
-    const expiredIds = expiredSubs.map((s) => s.id);
+/** Paymob subscriptions and admin grants: their own end date is the end. */
+async function endWebSubscriptions(now: Date): Promise<number> {
+  let ended = 0;
+  for (;;) {
+    const due = await db
+      .select({ id: proSubscriptions.id, userId: proSubscriptions.userId, userType: proSubscriptions.userType })
+      .from(proSubscriptions)
+      .where(and(inArray(proSubscriptions.status, ["active", "cancelled"]), lte(proSubscriptions.endDate, now)))
+      .limit(BATCH);
+    if (due.length === 0) return ended;
     await db
       .update(proSubscriptions)
       .set({ status: "expired" })
-      .where(inArray(proSubscriptions.id, expiredIds));
-  }
-
-  // 2. Find active or cancelled mobile store purchases past their expiresAt date
-  const expiredStoreSubs = await db
-    .select({
-      id: storePurchases.id,
-      userId: storePurchases.userId,
-      userType: storePurchases.userType,
-    })
-    .from(storePurchases)
-    .where(
-      and(
-        or(
-          eq(storePurchases.status, "active"),
-          eq(storePurchases.status, "cancelled"),
-        ),
-        lte(storePurchases.expiresAt, now),
-      ),
-    )
-    .limit(500);
-
-  if (expiredStoreSubs.length > 0) {
-    const expiredStoreIds = expiredStoreSubs.map((s) => s.id);
-    await db
-      .update(storePurchases)
-      .set({ status: "expired" })
-      .where(inArray(storePurchases.id, expiredStoreIds));
-  }
-
-  // 3. For each user, check if they have any active renewal subscription across web or store before downgrading
-  const userMap = new Map<string, { userId: number; userType: "oauth" | "local" }>();
-  for (const sub of [...expiredSubs, ...expiredStoreSubs]) {
-    if (sub.userId) {
-      const key = `${sub.userType}:${sub.userId}`;
-      if (!userMap.has(key)) {
-        userMap.set(key, { userId: sub.userId, userType: sub.userType as "oauth" | "local" });
+      .where(inArray(proSubscriptions.id, due.map((row) => row.id)));
+    ended += due.length;
+    const owners = new Map(due.map((row) => [`${row.userType}:${row.userId}`, row]));
+    for (const { userId, userType } of owners.values()) {
+      try {
+        await setPlanFromPayments({ userId, userType: userType === "oauth" ? "oauth" : "local" }, now);
+      } catch (err) {
+        log.error({ userId, userType, err }, "Failed to process downgrade for user");
       }
     }
   }
+}
 
-  for (const { userId, userType } of userMap.values()) {
-    try {
-      // Check active or non-expired cancelled web/admin-grant subscriptions
-      const activeRenewals = await db
-        .select({ plan: proSubscriptions.plan })
-        .from(proSubscriptions)
-        .where(
-          and(
-            eq(proSubscriptions.userId, userId),
-            eq(proSubscriptions.userType, userType),
-            inArray(proSubscriptions.status, ["active", "cancelled"]),
-            gt(proSubscriptions.endDate, now),
-          ),
-        );
-
-      // Check active, grace-period, or non-expired cancelled store subscriptions
-      const activeStoreRenewals = await db
-        .select({ storeProductId: storePurchases.storeProductId })
-        .from(storePurchases)
-        .where(
-          and(
-            eq(storePurchases.userId, userId),
-            eq(storePurchases.userType, userType),
-            or(
-              eq(storePurchases.status, "in_grace_period"),
-              and(
-                inArray(storePurchases.status, ["active", "cancelled"]),
-                gt(storePurchases.expiresAt, now),
-              ),
-            ),
-          ),
-        );
-
-      const hasUltra =
-        activeRenewals.some((r) => r.plan.toLowerCase().includes("ultra")) ||
-        activeStoreRenewals.some((r) => r.storeProductId.toLowerCase().includes("ultra"));
-      const nextPlan: "free" | "pro" | "ultra" = hasUltra
-        ? "ultra"
-        : activeRenewals.length > 0 || activeStoreRenewals.length > 0
-          ? "pro"
-          : "free";
-
-      await setPlan(userType, userId, nextPlan);
-      if (nextPlan !== "free") {
-        log.info(
-          { userId, userType, nextPlan },
-          "User still holds an active entitlement; updated plan without downgrading to free",
-        );
-      }
-    } catch (err) {
-      log.error(
-        { userId, userType, err },
-        "Failed to process downgrade for user",
+async function endStoreSubscriptions(now: Date, options: { fetcher?: typeof fetch; trustedRootPem?: string }): Promise<number> {
+  let ended = 0;
+  let after = 0;
+  for (;;) {
+    const due = await db
+      .select()
+      .from(storePurchases)
+      .where(
+        and(inArray(storePurchases.status, [...PAYING_STATES]), lte(storePurchases.expiresAt, now), gt(storePurchases.id, after)),
+      )
+      .orderBy(asc(storePurchases.id))
+      .limit(BATCH);
+    if (due.length === 0) return ended;
+    after = due[due.length - 1].id;
+    for (let start = 0; start < due.length; start += STORE_CALLS) {
+      const results = await Promise.all(
+        due.slice(start, start + STORE_CALLS).map(async (purchase) => {
+          try {
+            await refreshStorePurchase(purchase, options);
+          } catch (err) {
+            log.warn({ event: "store_check.no_answer", purchaseId: purchase.id, store: purchase.store, err }, "A store did not answer about a subscription");
+          }
+          try {
+            return await endStorePurchase(purchase.id, now);
+          } catch (err) {
+            log.error({ purchaseId: purchase.id, err }, "Failed to end a store subscription");
+            return false;
+          }
+        }),
       );
+      ended += results.filter(Boolean).length;
     }
   }
-
-  const totalExpired = expiredSubs.length + expiredStoreSubs.length;
-  log.info(
-    { totalExpired, webExpired: expiredSubs.length, storeExpired: expiredStoreSubs.length },
-    "Subscription expiry job finished",
-  );
-
-  return { expiredCount: totalExpired };
 }

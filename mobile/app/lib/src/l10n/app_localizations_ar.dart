@@ -1941,11 +1941,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resetPasswordSuccess => 'اتغيّر الباسورد.';
 
   @override
-  String planBuy(String price) {
-    return 'اشترك في Pro بـ $price';
-  }
-
-  @override
   String get planStoreSoon => 'الاشتراك من جوه التطبيق هيتاح قريب.';
 
   @override
@@ -1956,11 +1951,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'عملية الدفع لسه بتتراجع. هنفعّل الاشتراك أول ما تتأكد.';
 
   @override
-  String get planPurchaseFailed =>
-      'الاشتراك ما اتمّش، ومفيش فلوس اتخصمت من عندنا. جرّب تاني.';
-
-  @override
-  String get planRestore => 'رجّع مشترياتي';
+  String get planPurchaseFailed => 'الاشتراك ما اتمّش. جرّب تاني.';
 
   @override
   String get planRestored => 'اشتراكك رجع.';
@@ -4012,32 +4003,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appSave => 'احفظ القسط';
 
   @override
-  String get appYourPlanSMonthlyUsage => 'استهلاك باقتك الشهرية';
-
-  @override
   String get appLimitReached => 'وصلت للحد';
 
   @override
   String get appAlmostUsed => 'قربت تخلص';
 
   @override
-  String get appVoiceRecording => 'التسجيل الصوتي';
-
-  @override
   String get appUnlimited => 'من غير حد';
-
-  @override
-  String appP0OfP1SecondsLeft(String p0, String p1) {
-    return 'باقي $p0 ثانية من $p1';
-  }
-
-  @override
-  String get appDailyAi => 'الذكاء الاصطناعي اليومي';
-
-  @override
-  String appP0OfP1Left(String p0, String p1) {
-    return 'باقي $p0 عملية من $p1';
-  }
 
   @override
   String get appUpgradeToPro => 'اشترك في Pro';
@@ -7594,4 +7566,89 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get voiceSecondsMonthExhausted =>
       'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.';
+
+  @override
+  String get planPurchaseConfirming =>
+      'المتجر أخد الدفع، وبنأكّده دلوقتي. اشتراكك هيشتغل لوحده، ومش محتاج تدفع تاني.';
+
+  @override
+  String get planPurchaseOtherAccount =>
+      'الاشتراك ده متسجل على حساب تاني في SmartSpend. ادخل بالحساب اللي اشتركت منه.';
+
+  @override
+  String get planNotConfirmed =>
+      'مش قادرين نتأكد من باقتك دلوقتي. دي آخر باقة عرفناها، وهنجرّب تاني لوحدنا.';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price كل شهر';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price كل سنة';
+  }
+
+  @override
+  String get planOfferGivesPro => 'كل مميزات Pro اللي فوق.';
+
+  @override
+  String planRenewsMonthly(String store) {
+    return 'اشتراك لمدة شهر، بيتجدد لوحده كل شهر بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في $store.';
+  }
+
+  @override
+  String planRenewsYearly(String store) {
+    return 'اشتراك لمدة سنة، بيتجدد لوحده كل سنة بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في $store.';
+  }
+
+  @override
+  String get planSubscribeUltra => 'اشترك في Ultra';
+
+  @override
+  String get leftTitle => 'الباقي في باقتك';
+
+  @override
+  String get leftRecordingsDay => 'التسجيل الذكي النهارده';
+
+  @override
+  String get leftRecordingsMonth => 'التسجيل الذكي الشهر ده';
+
+  @override
+  String get leftVoiceMonth => 'التسجيل بالصوت الشهر ده';
+
+  @override
+  String get leftChatDay => 'رسايل المساعد النهارده';
+
+  @override
+  String get leftChatMonth => 'رصيد المساعد الشهر ده';
+
+  @override
+  String get leftCallsDay => 'مكالمات المساعد النهارده';
+
+  @override
+  String get leftCallMonth => 'وقت مكالمات المساعد الشهر ده';
+
+  @override
+  String get leftBankMonth => 'عمليات رسايل البنك الشهر ده';
+
+  @override
+  String leftOf(String left, String limit) {
+    return 'باقي $left من $limit';
+  }
+
+  @override
+  String leftMinutes(String left, String limit) {
+    return 'باقي $left من $limit دقيقة';
+  }
+
+  @override
+  String leftSeconds(String left) {
+    return 'باقي $left ثانية';
+  }
+
+  @override
+  String leftPercent(String left) {
+    return 'باقي $left%';
+  }
 }

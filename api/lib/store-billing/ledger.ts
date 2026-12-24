@@ -5,7 +5,7 @@
  */
 import { createHmac } from "node:crypto";
 import { and, eq, gt, inArray } from "drizzle-orm";
-import { proSubscriptions, storeEvents, storePurchases } from "../../../db/schema";
+import { localUsers, proSubscriptions, storeAccounts, storeEvents, storePurchases, users } from "../../../db/schema";
 import { db } from "../../queries/connection";
 import { setPlan } from "../access-control";
 import { env } from "../env";
@@ -13,6 +13,7 @@ import { createLogger } from "../log";
 import {
   entitlementForStoreProduct,
   grantsAccess,
+  PAYING_STATES,
   type EntitlementState,
   type StoreId,
 } from "./entitlement";
@@ -35,8 +36,10 @@ export interface StoreEvent {
   eventId: string;
   eventType: string;
   eventTime: Date;
-  /** Who is claiming it. Null for a store notification, which can only update a purchase already owned. */
+  /** Who is claiming it. Null for what a store says by itself. */
   owner: StoreOwner | null;
+  /** The value the purchase was made with: it names the account of a purchase no phone has reported. */
+  accountToken?: string | null;
 }
 
 export type StoreEventResult =
@@ -45,8 +48,6 @@ export type StoreEventResult =
   | { outcome: "owned_by_another_account" };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const PAYING_STATES: EntitlementState[] = ["active", "cancelled", "in_grace_period"];
 
 /** The plan a person has from everything they pay for now, the website's subscriptions included. */
 async function planFromPayments(tx: Tx, owner: StoreOwner, now: Date): Promise<"free" | "pro" | "ultra"> {
@@ -74,7 +75,7 @@ async function planFromPayments(tx: Tx, owner: StoreOwner, now: Date): Promise<"
       and(
         eq(storePurchases.userId, owner.userId),
         eq(storePurchases.userType, owner.userType),
-        inArray(storePurchases.status, PAYING_STATES),
+        inArray(storePurchases.status, [...PAYING_STATES]),
       ),
     );
   const activeStore = store.filter((row) => grantsAccess(row.status as EntitlementState, row.expiresAt, now));
@@ -85,7 +86,57 @@ async function planFromPayments(tx: Tx, owner: StoreOwner, now: Date): Promise<"
   return "free";
 }
 
+async function lockOwner(tx: Tx, owner: StoreOwner): Promise<void> {
+  const table = owner.userType === "oauth" ? users : localUsers;
+  await tx.select({ id: table.id }).from(table).where(eq(table.id, owner.userId)).for("update");
+}
+
+/** Sets the person's plan from everything they pay for now. */
+export async function setPlanFromPayments(owner: StoreOwner, now = new Date()): Promise<"free" | "pro" | "ultra"> {
+  let afterCommit: (() => Promise<void>) | undefined;
+  const plan = await db.transaction(async (tx) => {
+    await lockOwner(tx, owner);
+    const paid = await planFromPayments(tx, owner, now);
+    const invalidate = await setPlan(owner.userType, owner.userId, paid, { tx, deferInvalidation: true });
+    if (invalidate) afterCommit = invalidate;
+    return paid;
+  });
+  await afterCommit?.();
+  return plan;
+}
+
+/** Ends a purchase whose time is up, unless it changed meanwhile. Whether it ended. */
+export async function endStorePurchase(id: number, now = new Date()): Promise<boolean> {
+  let afterCommit: (() => Promise<void>) | undefined;
+  const ended = await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(storePurchases).where(eq(storePurchases.id, id)).for("update");
+    const state = row?.status as EntitlementState | undefined;
+    if (!row || !(PAYING_STATES as readonly string[]).includes(row.status) || grantsAccess(state!, row.expiresAt, now)) return false;
+    await tx.update(storePurchases).set({ status: "expired" }).where(eq(storePurchases.id, id));
+    const owner: StoreOwner = { userId: row.userId, userType: row.userType === "oauth" ? "oauth" : "local" };
+    await lockOwner(tx, owner);
+    const plan = await planFromPayments(tx, owner, now);
+    const invalidate = await setPlan(owner.userType, owner.userId, plan, { tx, deferInvalidation: true });
+    if (invalidate) afterCommit = invalidate;
+    return true;
+  });
+  await afterCommit?.();
+  return ended;
+}
+
+/** A phone's report and the store's notice of one purchase arrive together: the one MySQL turned back goes again. */
 export async function applyStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await writeStoreEvent(event);
+    } catch (error) {
+      const code = (error as { cause?: { code?: string }; code?: string }).cause?.code ?? (error as { code?: string }).code;
+      if (attempt >= 5 || (code !== "ER_LOCK_DEADLOCK" && code !== "ER_DUP_ENTRY")) throw error;
+    }
+  }
+}
+
+async function writeStoreEvent(event: StoreEvent): Promise<StoreEventResult> {
   const now = new Date();
   let afterCommit: (() => Promise<void>) | undefined;
 
@@ -138,7 +189,8 @@ export async function applyStoreEvent(event: StoreEvent): Promise<StoreEventResu
         return { outcome: "owned_by_another_account" };
       }
     }
-    if (!purchase && !event.owner) return { outcome: "unknown_purchase" };
+    const buyer = purchase ? null : event.owner ?? (await storeAccountOwner(event.accountToken, tx));
+    if (!purchase && !buyer) return { outcome: "unknown_purchase" };
 
     if (purchase?.lastEventAt && purchase.lastEventAt.getTime() > event.eventTime.getTime()) {
       return { outcome: "stale", state: purchase.status as EntitlementState, plan: null };
@@ -146,7 +198,7 @@ export async function applyStoreEvent(event: StoreEvent): Promise<StoreEventResu
 
     const owner: StoreOwner = purchase
       ? { userId: purchase.userId, userType: purchase.userType === "oauth" ? "oauth" : "local" }
-      : event.owner!;
+      : buyer!;
     const values = {
       storeProductId: event.productId,
       purchaseToken: event.purchaseToken,
@@ -189,4 +241,28 @@ export function storeAccountToken(owner: StoreOwner): string {
     .digest("hex");
   const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** Keeps the value an account buys with, before it buys: from then on a store's notice alone finds the account. */
+export async function rememberStoreAccount(owner: StoreOwner): Promise<string> {
+  const token = storeAccountToken(owner);
+  await db.insert(storeAccounts).ignore().values({ token, userId: owner.userId, userType: owner.userType });
+  return token;
+}
+
+/** The account a purchase was made with, or null when the value is none of ours. */
+export async function storeAccountOwner(
+  token: string | null | undefined,
+  reader: Pick<typeof db, "select"> = db,
+): Promise<StoreOwner | null> {
+  if (!token || token.length > 36) return null;
+  const [row] = await reader.select().from(storeAccounts).where(eq(storeAccounts.token, token.toLowerCase())).limit(1);
+  return row ? { userId: row.userId, userType: row.userType === "oauth" ? "oauth" : "local" } : null;
+}
+
+/** Whether a purchase made with this value is the account's own. One made without a value belongs to who holds it. */
+export async function isOwnStoreAccount(owner: StoreOwner, token: string | null): Promise<boolean> {
+  if (!token || token.toLowerCase() === storeAccountToken(owner)) return true;
+  const holder = await storeAccountOwner(token);
+  return holder !== null && holder.userId === owner.userId && holder.userType === owner.userType;
 }

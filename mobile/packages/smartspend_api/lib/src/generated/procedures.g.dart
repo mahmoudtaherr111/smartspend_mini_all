@@ -57,6 +57,7 @@ final class AiProcedures {
   ApiMutation get compareMonths => const ApiMutation('ai.compareMonths', builder: 'aiProcedure', hasInput: true);
   ApiMutation get generateMonthlyInsights => const ApiMutation('ai.generateMonthlyInsights', builder: 'aiProcedure', hasInput: true);
   ApiMutation get generateYearlyInsights => const ApiMutation('ai.generateYearlyInsights', builder: 'aiProcedure', hasInput: true);
+  ApiQuery get getAllowances => const ApiQuery('ai.getAllowances', builder: 'authedProcedure');
   ApiQuery get getCachedMonthlyInsights => const ApiQuery('ai.getCachedMonthlyInsights', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getUserLimits => const ApiQuery('ai.getUserLimits', builder: 'authedProcedure');
   ApiMutation get learnWord => const ApiMutation('ai.learnWord', builder: 'authedProcedure', hasInput: true);
@@ -309,7 +310,6 @@ final class ProProcedures {
   ApiMutation get createCheckoutSession => const ApiMutation('pro.createCheckoutSession', builder: 'authedProcedure', hasInput: true);
   ApiQuery get myPlan => const ApiQuery('pro.myPlan', builder: 'authedProcedure');
   ApiQuery get planCatalog => const ApiQuery('pro.planCatalog', builder: 'authedProcedure');
-  ApiMutation get restorePurchases => const ApiMutation('pro.restorePurchases', builder: 'authedProcedure', hasInput: true);
   ApiQuery get storeBilling => const ApiQuery('pro.storeBilling', builder: 'authedProcedure');
   ApiMutation get upgrade => const ApiMutation('pro.upgrade', builder: 'authedProcedure', hasInput: true);
   ApiMutation get verifyStorePurchase => const ApiMutation('pro.verifyStorePurchase', builder: 'authedProcedure', hasInput: true);

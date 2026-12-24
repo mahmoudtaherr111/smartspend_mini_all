@@ -14,6 +14,9 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `ALERT_WEBHOOK_URL` | no | — | `api/services/admin-alerts.ts` |
 | `ALLOWED_ORIGINS` | no | — | `api/lib/origin-policy.ts` |
 | `APPLE_BUNDLE_ID` | no | `com.smartspend.app` | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_ISSUER_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_KEY_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_PRIVATE_KEY` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APPLE_STORE_BILLING_ENABLED` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APP_TIMEZONE` | no | `Africa/Cairo` | `api/boot.ts`, `api/lib/app-time.ts`, `api/lib/seasons.ts`, `api/services/server-status.ts` |
 | `APP_URL` | no | `http://localhost:5173` | `api/boot.ts`, `api/lib/origin-policy.ts`, `api/notification-engine.ts`, `api/seo-router.ts`, `api/webauthn-router.ts` |

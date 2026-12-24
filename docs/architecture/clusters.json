@@ -103,12 +103,13 @@
     {
       "id": "billing",
       "title": "Billing",
-      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen.",
+      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.",
       "paths": [
         "api/lib/paymob.ts",
         "api/lib/subscription-service.ts",
         "api/lib/plan-catalog.ts",
-        "api/lib/store-billing/**"
+        "api/lib/store-billing/**",
+        "api/services/plan-allowances.ts"
       ]
     },
     {

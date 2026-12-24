@@ -3350,12 +3350,6 @@ abstract class AppLocalizations {
   /// **'اتغيّر الباسورد.'**
   String get resetPasswordSuccess;
 
-  /// No description provided for @planBuy.
-  ///
-  /// In ar, this message translates to:
-  /// **'اشترك في Pro بـ {price}'**
-  String planBuy(String price);
-
   /// No description provided for @planStoreSoon.
   ///
   /// In ar, this message translates to:
@@ -3377,14 +3371,8 @@ abstract class AppLocalizations {
   /// No description provided for @planPurchaseFailed.
   ///
   /// In ar, this message translates to:
-  /// **'الاشتراك ما اتمّش، ومفيش فلوس اتخصمت من عندنا. جرّب تاني.'**
+  /// **'الاشتراك ما اتمّش. جرّب تاني.'**
   String get planPurchaseFailed;
-
-  /// No description provided for @planRestore.
-  ///
-  /// In ar, this message translates to:
-  /// **'رجّع مشترياتي'**
-  String get planRestore;
 
   /// No description provided for @planRestored.
   ///
@@ -6974,12 +6962,6 @@ abstract class AppLocalizations {
   /// **'احفظ القسط'**
   String get appSave;
 
-  /// No description provided for @appYourPlanSMonthlyUsage.
-  ///
-  /// In ar, this message translates to:
-  /// **'استهلاك باقتك الشهرية'**
-  String get appYourPlanSMonthlyUsage;
-
   /// No description provided for @appLimitReached.
   ///
   /// In ar, this message translates to:
@@ -6992,35 +6974,11 @@ abstract class AppLocalizations {
   /// **'قربت تخلص'**
   String get appAlmostUsed;
 
-  /// No description provided for @appVoiceRecording.
-  ///
-  /// In ar, this message translates to:
-  /// **'التسجيل الصوتي'**
-  String get appVoiceRecording;
-
   /// No description provided for @appUnlimited.
   ///
   /// In ar, this message translates to:
   /// **'من غير حد'**
   String get appUnlimited;
-
-  /// No description provided for @appP0OfP1SecondsLeft.
-  ///
-  /// In ar, this message translates to:
-  /// **'باقي {p0} ثانية من {p1}'**
-  String appP0OfP1SecondsLeft(String p0, String p1);
-
-  /// No description provided for @appDailyAi.
-  ///
-  /// In ar, this message translates to:
-  /// **'الذكاء الاصطناعي اليومي'**
-  String get appDailyAi;
-
-  /// No description provided for @appP0OfP1Left.
-  ///
-  /// In ar, this message translates to:
-  /// **'باقي {p0} عملية من {p1}'**
-  String appP0OfP1Left(String p0, String p1);
 
   /// No description provided for @appUpgradeToPro.
   ///
@@ -13087,6 +13045,138 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.'**
   String get voiceSecondsMonthExhausted;
+
+  /// No description provided for @planPurchaseConfirming.
+  ///
+  /// In ar, this message translates to:
+  /// **'المتجر أخد الدفع، وبنأكّده دلوقتي. اشتراكك هيشتغل لوحده، ومش محتاج تدفع تاني.'**
+  String get planPurchaseConfirming;
+
+  /// No description provided for @planPurchaseOtherAccount.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاشتراك ده متسجل على حساب تاني في SmartSpend. ادخل بالحساب اللي اشتركت منه.'**
+  String get planPurchaseOtherAccount;
+
+  /// No description provided for @planNotConfirmed.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نتأكد من باقتك دلوقتي. دي آخر باقة عرفناها، وهنجرّب تاني لوحدنا.'**
+  String get planNotConfirmed;
+
+  /// No description provided for @planPricePerMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'{price} كل شهر'**
+  String planPricePerMonth(String price);
+
+  /// No description provided for @planPricePerYear.
+  ///
+  /// In ar, this message translates to:
+  /// **'{price} كل سنة'**
+  String planPricePerYear(String price);
+
+  /// No description provided for @planOfferGivesPro.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل مميزات Pro اللي فوق.'**
+  String get planOfferGivesPro;
+
+  /// No description provided for @planRenewsMonthly.
+  ///
+  /// In ar, this message translates to:
+  /// **'اشتراك لمدة شهر، بيتجدد لوحده كل شهر بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.'**
+  String planRenewsMonthly(String store);
+
+  /// No description provided for @planRenewsYearly.
+  ///
+  /// In ar, this message translates to:
+  /// **'اشتراك لمدة سنة، بيتجدد لوحده كل سنة بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.'**
+  String planRenewsYearly(String store);
+
+  /// No description provided for @planSubscribeUltra.
+  ///
+  /// In ar, this message translates to:
+  /// **'اشترك في Ultra'**
+  String get planSubscribeUltra;
+
+  /// No description provided for @leftTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الباقي في باقتك'**
+  String get leftTitle;
+
+  /// No description provided for @leftRecordingsDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل الذكي النهارده'**
+  String get leftRecordingsDay;
+
+  /// No description provided for @leftRecordingsMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل الذكي الشهر ده'**
+  String get leftRecordingsMonth;
+
+  /// No description provided for @leftVoiceMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل بالصوت الشهر ده'**
+  String get leftVoiceMonth;
+
+  /// No description provided for @leftChatDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسايل المساعد النهارده'**
+  String get leftChatDay;
+
+  /// No description provided for @leftChatMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'رصيد المساعد الشهر ده'**
+  String get leftChatMonth;
+
+  /// No description provided for @leftCallsDay.
+  ///
+  /// In ar, this message translates to:
+  /// **'مكالمات المساعد النهارده'**
+  String get leftCallsDay;
+
+  /// No description provided for @leftCallMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'وقت مكالمات المساعد الشهر ده'**
+  String get leftCallMonth;
+
+  /// No description provided for @leftBankMonth.
+  ///
+  /// In ar, this message translates to:
+  /// **'عمليات رسايل البنك الشهر ده'**
+  String get leftBankMonth;
+
+  /// No description provided for @leftOf.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي {left} من {limit}'**
+  String leftOf(String left, String limit);
+
+  /// No description provided for @leftMinutes.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي {left} من {limit} دقيقة'**
+  String leftMinutes(String left, String limit);
+
+  /// No description provided for @leftSeconds.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي {left} ثانية'**
+  String leftSeconds(String left);
+
+  /// No description provided for @leftPercent.
+  ///
+  /// In ar, this message translates to:
+  /// **'باقي {left}%'**
+  String leftPercent(String left);
 }
 
 class _AppLocalizationsDelegate

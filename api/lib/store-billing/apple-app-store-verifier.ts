@@ -4,9 +4,9 @@
  */
 
 import crypto from "crypto";
+import { importPKCS8, SignJWT } from "jose";
 import { env } from "../env";
-import type { EntitlementState } from "./entitlement";
-
+import { STORE_PRODUCT_IDS, type EntitlementState } from "./entitlement";
 
 export interface AppleJWSTransactionDecodedPayload {
   transactionId: string;
@@ -101,6 +101,9 @@ MGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4
 at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM
 6BgD56KyKA==
 -----END CERTIFICATE-----`;
+
+/** A store that does not answer in this time has not answered. */
+const STORE_TIMEOUT_MS = 10_000;
 
 export const APPLE_APP_STORE_OID = "1.2.840.113635.100.6.11.1";
 const APPLE_APP_STORE_OID_BYTES = Buffer.from("2a864886f76364060b01", "hex");
@@ -249,6 +252,21 @@ export function decodeAndVerifyJWS<T>(
   }
 }
 
+function readRenewal(signed: string | undefined, trustedRootPem?: string): AppleJWSRenewalInfoDecodedPayload | null {
+  if (!signed) return null;
+  return decodeAndVerifyJWS<AppleJWSRenewalInfoDecodedPayload>(signed, trustedRootPem)?.payload ?? null;
+}
+
+/** When the plan ends in this state: a grace period runs past the paid one, to a date only the renewal info has. */
+function periodEnd(
+  state: EntitlementState,
+  tx: AppleJWSTransactionDecodedPayload,
+  renewal: AppleJWSRenewalInfoDecodedPayload | null,
+): Date | null {
+  const end = (state === "in_grace_period" && renewal?.gracePeriodExpiresDate) || tx.expiresDate;
+  return end ? new Date(end) : null;
+}
+
 export interface ParsedAppleEvent {
   notificationUUID: string;
   originalTransactionId: string;
@@ -308,12 +326,13 @@ export function parseAndVerifyAppleASN(envelope: AppleASNEnvelope, trustedRootPe
 
   const state = stateOf(notification);
   if (!state) return null;
+  const renewal = readRenewal(notification.data.signedRenewalInfo, trustedRootPem);
   return {
     notificationUUID: notification.notificationUUID,
     originalTransactionId: tx.originalTransactionId,
     transactionId: tx.transactionId,
     productId: tx.productId,
-    expiresAt: tx.expiresDate ? new Date(tx.expiresDate) : null,
+    expiresAt: periodEnd(state, tx, renewal),
     signedAt: new Date(notification.signedDate),
     accountToken: tx.appAccountToken ?? null,
     notificationType: notification.notificationType,
@@ -328,6 +347,11 @@ export interface VerifiedAppleTransaction {
   expiresAt: Date | null;
   accountToken: string | null;
   revoked: boolean;
+  /**
+   * When what the transaction says happened: the purchase, or the refund. A phone holds a transaction long after later
+   * ones, so the time it is sent says nothing.
+   */
+  happenedAt: Date;
 }
 
 /** Verifies a StoreKit 2 signed transaction from the app. There is no unsigned form. */
@@ -342,5 +366,88 @@ export function verifyAppleStoreKitTransaction(jws: string, trustedRootPem?: str
     expiresAt: tx.expiresDate ? new Date(tx.expiresDate) : null,
     accountToken: tx.appAccountToken ?? null,
     revoked: Boolean(tx.revocationDate),
+    happenedAt: new Date(tx.revocationDate ?? tx.purchaseDate ?? tx.signedDate),
   };
+}
+
+/** Production first; a purchase made in TestFlight is known only to the sandbox. */
+const APPLE_SERVER_APIS = ["https://api.storekit.itunes.apple.com", "https://api.storekit-sandbox.itunes.apple.com"];
+
+/** Whether the server can ask Apple about a subscription, and not only listen to it. */
+export function isAppStoreApiConfigured(): boolean {
+  return Boolean(env.APPLE_IAP_ISSUER_ID && env.APPLE_IAP_KEY_ID && env.APPLE_IAP_PRIVATE_KEY);
+}
+
+export interface AppleSubscription {
+  state: EntitlementState;
+  productId: string;
+  transactionId: string;
+  expiresAt: Date | null;
+  readAt: Date;
+}
+
+/** Apple's `status` of a subscription: 1 active, 2 expired, 3 billing retry, 4 grace period, 5 revoked. */
+function stateOfStatus(status: number, renewal: AppleJWSRenewalInfoDecodedPayload | null): EntitlementState | null {
+  switch (status) {
+    case 1:
+      return renewal?.autoRenewStatus === 0 ? "cancelled" : "active";
+    case 2:
+      return "expired";
+    case 3:
+      return "on_hold";
+    case 4:
+      return "in_grace_period";
+    case 5:
+      return "revoked";
+    default:
+      return null;
+  }
+}
+
+/** The subscription as Apple records it now (App Store Server API), or null when Apple does not know it. */
+export async function fetchAppleSubscription(
+  originalTransactionId: string,
+  options: { fetcher?: typeof fetch; trustedRootPem?: string } = {},
+): Promise<AppleSubscription | null> {
+  const fetcher = options.fetcher ?? fetch;
+  const key = await importPKCS8((env.APPLE_IAP_PRIVATE_KEY ?? "").replaceAll("\\n", "\n"), "ES256");
+  const bearer = await new SignJWT({ bid: env.APPLE_BUNDLE_ID })
+    .setProtectedHeader({ alg: "ES256", kid: env.APPLE_IAP_KEY_ID, typ: "JWT" })
+    .setIssuer(env.APPLE_IAP_ISSUER_ID ?? "")
+    .setAudience("appstoreconnect-v1")
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(key);
+
+  for (const api of APPLE_SERVER_APIS) {
+    const readAt = new Date();
+    const response = await fetcher(`${api}/inApps/v1/subscriptions/${encodeURIComponent(originalTransactionId)}`, {
+      headers: { authorization: `Bearer ${bearer}` },
+      signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
+    });
+    if (response.status === 404) continue;
+    if (!response.ok) throw new Error(`App Store answered ${response.status}`);
+    const body = (await response.json()) as {
+      data?: {
+        lastTransactions?: {
+          originalTransactionId?: string;
+          status?: number;
+          signedTransactionInfo?: string;
+          signedRenewalInfo?: string;
+        }[];
+      }[];
+    };
+    const last = body.data
+      ?.flatMap((group) => group.lastTransactions ?? [])
+      .find((entry) => entry.originalTransactionId === originalTransactionId);
+    if (!last) return null;
+    const tx = decodeAndVerifyJWS<AppleJWSTransactionDecodedPayload>(last.signedTransactionInfo ?? "", options.trustedRootPem)?.payload;
+    const renewal = readRenewal(last.signedRenewalInfo, options.trustedRootPem);
+    const state = stateOfStatus(last.status ?? 0, renewal);
+    if (!tx || !state || !verifyAppleBundle(tx.bundleId) || !(STORE_PRODUCT_IDS as readonly string[]).includes(tx.productId)) {
+      throw new Error("App Store answered with a subscription that cannot be read");
+    }
+    return { state, productId: tx.productId, transactionId: tx.transactionId, expiresAt: periodEnd(state, tx, renewal), readAt };
+  }
+  return null;
 }

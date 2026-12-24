@@ -651,6 +651,19 @@ export const storePurchases = mysqlTable(
   ],
 );
 
+// The value an account buys with in the stores (`pro.storeBilling`). A store's notice carries it, so a purchase finds
+// its account even when the phone never reported it. An account keeps every value it was ever given.
+export const storeAccounts = mysqlTable(
+  "store_accounts",
+  {
+    token: varchar("token", { length: 36 }).primaryKey(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("store_accounts_user_idx").on(t.userId, t.userType)],
+);
+
 // Every store event once, so a replay cannot change a subscription twice.
 export const storeEvents = mysqlTable(
   "store_events",

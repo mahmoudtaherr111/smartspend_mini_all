@@ -54,10 +54,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
 
   Future<void> _handleExport(String month) async {
     final plan = ref.read(userPlanProvider).value;
-    final canExport = plan != null
-        ? plan.proReportEnabled
-        : ref.read(isProUserProvider);
-    if (!canExport) {
+    // A plan that cannot be known now stops nobody: the server decides.
+    if (plan != null && !plan.proReportEnabled) {
       await showUpgradePromptSheet(
         context: context,
         reason: UpgradeLimitReason.export,
@@ -90,6 +88,8 @@ class _AiReportViewState extends ConsumerState<AiReportView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Loaded with the page, so exporting already knows what the plan has.
+    ref.listen(userPlanProvider, (_, _) {});
     final current = ref.watch(serverMonthProvider);
     final monthsBack = ref.watch(reportMonthsBackProvider);
     final months = ref.read(reportMonthsBackProvider.notifier);

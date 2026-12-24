@@ -143,7 +143,7 @@ export async function getRecordingUsage(owner: Owner, now = new Date()) {
   return monthUsage(getDb(), owner, day.slice(0, 7), day);
 }
 
-async function requestsWithoutReservation(tx: Tx, owner: Owner, now: Date) {
+async function requestsWithoutReservation(tx: Tx | ReturnType<typeof getDb>, owner: Owner, now: Date) {
   const { start, endExclusive } = businessDayRange(now);
   const [row] = await tx.select({ count: sql<number>`COUNT(*)` }).from(classificationLogs).where(and(
     eq(classificationLogs.userId, owner.id), eq(classificationLogs.userType, owner.type),
@@ -153,6 +153,24 @@ async function requestsWithoutReservation(tx: Tx, owner: Owner, now: Date) {
       AND r.user_type = ${classificationLogs.userType} AND r.classification_log_id = ${classificationLogs.id})`,
   ));
   return Number(row?.count ?? 0);
+}
+
+/**
+ * How many more recordings `reserveRecording` will take today and this month. The month's tokens are counted as
+ * recordings, by what this person's have cost: when they cannot pay for one more reading, none is left.
+ */
+export async function recordingRoom(owner: Owner, settings: Record<string, string>, readingReserve: number, now = new Date()) {
+  const limits = recordingLimits(settings, owner);
+  const [usage, unreserved] = await Promise.all([getRecordingUsage(owner, now), requestsWithoutReservation(getDb(), owner, now)]);
+  const tokensLeft = limits.tokens - usage.chargedTokens - usage.reservedTokens;
+  const usual = usage.requests > 0 && usage.chargedTokens > 0 ? usage.chargedTokens / usage.requests : readingReserve;
+  const byTokens = limits.tokens <= 0 || tokensLeft < readingReserve ? 0 : 1 + Math.floor((tokensLeft - readingReserve) / Math.max(1, usual));
+  const byCount = limits.monthly > 0 ? Math.max(0, limits.monthly - usage.requests) : Number.POSITIVE_INFINITY;
+  const monthLeft = Math.min(byTokens, byCount);
+  return {
+    day: limits.daily > 0 ? { limit: limits.daily, remaining: Math.max(0, limits.daily - usage.daily - unreserved) } : null,
+    month: { limit: byTokens < byCount ? usage.requests + byTokens : limits.monthly, remaining: monthLeft },
+  };
 }
 
 export function assertRecordingTokens(limit: number, remaining: number, required: number) {

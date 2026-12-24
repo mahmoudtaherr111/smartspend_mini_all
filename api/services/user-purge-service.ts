@@ -34,6 +34,7 @@ import {
   pendingClarifications,
   profileLearningEvents,
   proSubscriptions,
+  storeAccounts,
   storePurchases,
   pushSubscriptions,
   referrals,
@@ -205,6 +206,7 @@ export async function purgeUserData(
   await tx.delete(supportTickets).where(userScope(supportTickets, userId, userType));
   await tx.delete(proSubscriptions).where(userScope(proSubscriptions, userId, userType));
   await tx.delete(storePurchases).where(userScope(storePurchases, userId, userType));
+  await tx.delete(storeAccounts).where(userScope(storeAccounts, userId, userType));
   await tx.delete(aiSummaries).where(userScope(aiSummaries, userId, userType));
   await tx.delete(profileLearningEvents).where(userScope(profileLearningEvents, userId, userType));
   await tx.delete(monthlyBehaviorSnapshots).where(userScope(monthlyBehaviorSnapshots, userId, userType));

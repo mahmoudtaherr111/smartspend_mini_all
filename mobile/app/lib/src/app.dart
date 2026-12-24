@@ -29,7 +29,6 @@ class SmartSpendApp extends ConsumerStatefulWidget {
 
 class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
   bool _pushInitScheduled = false;
-  StreamSubscription<void>? _storeSub;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -37,14 +36,13 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     super.initState();
     final session = ref.read(sessionProvider);
     _schedulePushInitIfSignedIn(session);
-    _syncStoreListener(session);
+    _followStore(session);
     _lifecycle = AppLifecycleListener(onResume: _onResume);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
-    unawaited(_storeSub?.cancel());
     super.dispose();
   }
 
@@ -60,22 +58,21 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
     // Notifications turned on in the phone's settings start now; a token unheard of for half a day registers again.
     if (mounted && ref.read(sessionProvider) is SignedIn) {
       unawaited(ref.read(pushNotificationServiceProvider).refreshOnResume());
+      // A payment that completed while the app was away, and the plan as the server has it now.
+      unawaited(ref.read(storePurchasesProvider).sendWaiting());
+      ref.invalidate(userPlanProvider);
     }
   }
 
-  void _syncStoreListener(SessionState session) {
-    if (session is SignedIn) {
-      _storeSub ??= ref.read(storePurchasesProvider).observeBackgroundUpdates(
-        () {
-          if (!mounted) return;
-          ref.invalidate(userPlanProvider);
-          ref.invalidate(userLimitsProvider);
-        },
-      );
-    } else {
-      unawaited(_storeSub?.cancel());
-      _storeSub = null;
-    }
+  void _followStore(SessionState session) {
+    final purchases = ref.read(storePurchasesProvider);
+    if (session is! SignedIn) return purchases.stop();
+    purchases.start(() {
+      if (!mounted) return;
+      ref.invalidate(userPlanProvider);
+      ref.invalidate(userLimitsProvider);
+    });
+    unawaited(purchases.sendWaiting());
   }
 
   void _schedulePushInitIfSignedIn(SessionState session) {
@@ -91,7 +88,7 @@ class _SmartSpendAppState extends ConsumerState<SmartSpendApp> {
   @override
   Widget build(BuildContext context) {
     ref.listen(sessionProvider, (previous, next) {
-      _syncStoreListener(next);
+      if (previous is! SignedIn || next is! SignedIn) _followStore(next);
       if (next is SignedIn) {
         _schedulePushInitIfSignedIn(next);
       } else if (next is SignedOut) {

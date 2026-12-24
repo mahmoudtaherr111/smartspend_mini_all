@@ -24,6 +24,13 @@ final class StoreBilling {
     accountToken: json['accountToken'] as String? ?? '',
   );
 
+  static Future<StoreBilling> ask(TrpcClient client) async {
+    final data = await client.query(Procedures.pro.storeBilling);
+    return StoreBilling.fromJson(
+      data is Map<String, Object?> ? data : const {},
+    );
+  }
+
   final bool available;
   final List<String> productIds;
 
@@ -31,25 +38,78 @@ final class StoreBilling {
   final String accountToken;
 }
 
-enum PurchaseOutcome { active, pending, cancelled, failed }
+enum PurchaseOutcome {
+  /// The server confirmed it: the plan is on.
+  active,
+
+  /// The store has not taken the money yet (cash, or a parent's approval).
+  pending,
+
+  /// The store took the payment and the server has not confirmed it yet; it is sent again until it does.
+  confirming,
+
+  /// The person closed the store's sheet.
+  cancelled,
+  failed,
+
+  /// The purchase belongs to another SmartSpend account.
+  anotherAccount,
+}
 
 /// Buying and restoring Pro. The store sells; the server decides. Nothing here grants a plan: a purchase counts only
 /// after `pro.verifyStorePurchase` confirms it with the store.
 abstract interface class StorePurchases {
   Future<List<ProductDetails>> products(List<String> ids);
-  Future<PurchaseOutcome> buy(ProductDetails product, String accountToken);
-  Future<bool> restore();
-  StreamSubscription<void>? observeBackgroundUpdates(
-    void Function() onVerified,
-  );
+  Future<PurchaseOutcome> buy(ProductDetails product);
+
+  /// Sends the server every purchase this phone's store account holds; null when it holds none.
+  Future<PurchaseOutcome?> restore();
+
+  /// Follows the store while an account is signed in, and calls [onConfirmed] when the server confirms a purchase.
+  void start(void Function() onConfirmed);
+
+  /// Sends what the server has not confirmed yet: when the app starts and each time it comes back.
+  Future<void> sendWaiting();
+  void stop();
 }
 
+/// The states in which `pro.verifyStorePurchase` says a purchase pays for the plan now.
+const _paying = {'active', 'cancelled', 'in_grace_period'};
+
 final class InAppStorePurchases implements StorePurchases {
-  InAppStorePurchases(this._client);
+  InAppStorePurchases(
+    this._client, {
+    this.retryDelays = const [
+      Duration(seconds: 10),
+      Duration(seconds: 30),
+      Duration(minutes: 2),
+      Duration(minutes: 10),
+    ],
+  });
 
   final TrpcClient _client;
   final _store = InAppPurchase.instance;
-  bool _activeBuyInFlight = false;
+
+  /// How long to wait before a payment the server did not confirm is sent again, longer each time.
+  final List<Duration> retryDelays;
+
+  StreamSubscription<List<PurchaseDetails>>? _updates;
+  void Function()? _onConfirmed;
+
+  /// The purchase the person is making now, waiting for its answer.
+  ({String productId, Completer<PurchaseOutcome> answer})? _buying;
+
+  /// While the store is asked for what was bought before: what became of each purchase it named.
+  List<Future<PurchaseOutcome>>? _asked;
+
+  /// Paid for, and not confirmed by the server yet, by token.
+  final _waiting = <String, PurchaseDetails>{};
+
+  /// Tokens the server answered about since the app started.
+  final _answered = <String>{};
+  Future<void> _tail = Future.value();
+  Timer? _retry;
+  int _failures = 0;
 
   String get _storeId => Platform.isIOS ? 'app_store' : 'google_play';
 
@@ -60,159 +120,222 @@ final class InAppStorePurchases implements StorePurchases {
     return answer.productDetails;
   }
 
-  Future<bool> _confirm(PurchaseDetails purchase) async {
-    await _client.mutate(
-      Procedures.pro.verifyStorePurchase,
-      input: {
-        'store': _storeId,
-        'purchaseToken': purchase.verificationData.serverVerificationData,
-      },
-    );
-    return true;
+  @override
+  void start(void Function() onConfirmed) {
+    _onConfirmed = onConfirmed;
+    _listen();
   }
 
   @override
-  Future<PurchaseOutcome> buy(
-    ProductDetails product,
-    String accountToken,
-  ) async {
-    final done = Completer<PurchaseOutcome>();
-    late final StreamSubscription<List<PurchaseDetails>> subscription;
-    subscription = _store.purchaseStream.listen((purchases) async {
-      for (final purchase in purchases) {
-        if (purchase.productID != product.id) continue;
-        switch (purchase.status) {
-          case PurchaseStatus.pending:
-            if (!done.isCompleted) done.complete(PurchaseOutcome.pending);
-          case PurchaseStatus.canceled:
-            if (!done.isCompleted) done.complete(PurchaseOutcome.cancelled);
-          case PurchaseStatus.error:
-            if (!done.isCompleted) done.complete(PurchaseOutcome.failed);
-          case PurchaseStatus.purchased:
-          case PurchaseStatus.restored:
-            try {
-              await _confirm(purchase);
-              // Finished only after the server has it, so a lost answer is delivered again by the store.
-              if (purchase.pendingCompletePurchase) {
-                await _store.completePurchase(purchase);
-              }
-              if (!done.isCompleted) done.complete(PurchaseOutcome.active);
-            } on Object {
-              if (!done.isCompleted) done.complete(PurchaseOutcome.failed);
-            }
-        }
+  void stop() {
+    _onConfirmed = null;
+    _retry?.cancel();
+    unawaited(_updates?.cancel());
+    _updates = null;
+    _waiting.clear();
+    _answered.clear();
+  }
+
+  void _listen() {
+    if (_updates != null) return;
+    try {
+      _updates = _store.purchaseStream.listen(_received, onError: (_) {});
+    } on Object {
+      // A phone without a store has nothing to follow.
+    }
+  }
+
+  void _received(List<PurchaseDetails> purchases) {
+    for (final purchase in purchases) {
+      final token = purchase.verificationData.serverVerificationData;
+      switch (purchase.status) {
+        case PurchaseStatus.pending:
+          _answer(purchase, PurchaseOutcome.pending);
+        case PurchaseStatus.canceled:
+          _answer(purchase, PurchaseOutcome.cancelled);
+        case PurchaseStatus.purchased || PurchaseStatus.restored
+            when token.isNotEmpty:
+          final asked = _asked;
+          if (asked == null &&
+              purchase.status == PurchaseStatus.restored &&
+              _answered.contains(token)) {
+            continue;
+          }
+          final outcome = _inTurn(() => _report(purchase));
+          asked?.add(outcome);
+        case PurchaseStatus.purchased ||
+            PurchaseStatus.restored ||
+            PurchaseStatus.error:
+          _answerFromPast(purchase);
       }
-    });
-    _activeBuyInFlight = true;
+    }
+  }
+
+  /// Gives the purchase in progress its answer. Google Play names no product when its sheet closes without a sale.
+  void _answer(PurchaseDetails purchase, PurchaseOutcome outcome) {
+    final buying = _buying;
+    if (buying == null || buying.answer.isCompleted) return;
+    if (purchase.productID.isNotEmpty &&
+        purchase.productID != buying.productId) {
+      return;
+    }
+    buying.answer.complete(outcome);
+  }
+
+  /// The store sold nothing now. When that is because the person already has it, the earlier purchase is the answer.
+  void _answerFromPast(PurchaseDetails purchase) {
+    final buying = _buying;
+    if (buying == null || buying.answer.isCompleted) return;
+    final owned = purchase.error?.message.contains('itemAlreadyOwned') ?? true;
+    if (!owned) return _answer(purchase, PurchaseOutcome.failed);
+    unawaited(
+      restore().then(
+        (outcome) => _answer(purchase, outcome ?? PurchaseOutcome.failed),
+        onError: (Object _) => _answer(purchase, PurchaseOutcome.failed),
+      ),
+    );
+  }
+
+  /// One purchase at a time reaches the server, in the order the store gave them.
+  Future<T> _inTurn<T>(Future<T> Function() task) {
+    final run = _tail.then((_) => task());
+    _tail = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  Future<PurchaseOutcome> _report(PurchaseDetails purchase) async {
+    final outcome = await _confirm(purchase);
+    if (outcome == PurchaseOutcome.active) _onConfirmed?.call();
+    _answer(purchase, outcome);
+    return outcome;
+  }
+
+  Future<PurchaseOutcome> _confirm(PurchaseDetails purchase) async {
+    final token = purchase.verificationData.serverVerificationData;
+    final String? state;
+    try {
+      final data = await _client.mutate(
+        Procedures.pro.verifyStorePurchase,
+        input: {'store': _storeId, 'purchaseToken': token},
+      );
+      state = data is Map<String, Object?> ? data['state'] as String? : null;
+    } on ApiException catch (error) {
+      if (error.code == 'FORBIDDEN') {
+        _waiting.remove(token);
+        return PurchaseOutcome.anotherAccount;
+      }
+      return _keep(token, purchase);
+    } on Object {
+      return _keep(token, purchase);
+    }
+    _waiting.remove(token);
+    if (_waiting.isEmpty) _failures = 0;
+    if (state == 'pending') return PurchaseOutcome.pending;
+    _answered.add(token);
+    // Finished only after the server has it, so a lost answer is delivered again by the store.
+    if (purchase.pendingCompletePurchase) {
+      try {
+        await _store.completePurchase(purchase);
+      } on Object {
+        // The server has it and tells Google itself; the App Store delivers it again.
+      }
+    }
+    return _paying.contains(state)
+        ? PurchaseOutcome.active
+        : PurchaseOutcome.failed;
+  }
+
+  PurchaseOutcome _keep(String token, PurchaseDetails purchase) {
+    if (_onConfirmed == null) return PurchaseOutcome.confirming;
+    _waiting[token] = purchase;
+    if (_retry?.isActive != true && _failures < retryDelays.length) {
+      _retry = Timer(retryDelays[_failures++], _sendAgain);
+    }
+    return PurchaseOutcome.confirming;
+  }
+
+  void _sendAgain() {
+    for (final purchase in [..._waiting.values]) {
+      unawaited(_inTurn(() => _report(purchase)));
+    }
+  }
+
+  @override
+  Future<PurchaseOutcome> buy(ProductDetails product) async {
+    _listen();
+    // Asked now, not when the page opened: the store keeps this value with the money.
+    final billing = await StoreBilling.ask(_client);
+    if (!billing.available || billing.accountToken.isEmpty) {
+      return PurchaseOutcome.failed;
+    }
+    final answer = Completer<PurchaseOutcome>();
+    _buying = (productId: product.id, answer: answer);
     try {
       final started = await _store.buyNonConsumable(
         purchaseParam: PurchaseParam(
           productDetails: product,
-          applicationUserName: accountToken,
+          applicationUserName: billing.accountToken,
         ),
       );
-      if (!started) return PurchaseOutcome.failed;
-      return await done.future;
+      // The store opened no sheet: the person may already have the subscription.
+      if (!started) return await restore() ?? PurchaseOutcome.failed;
+      return await answer.future;
     } finally {
-      _activeBuyInFlight = false;
-      await subscription.cancel();
+      _buying = null;
     }
   }
 
   @override
-  StreamSubscription<void>? observeBackgroundUpdates(
-    void Function() onVerified,
-  ) {
+  Future<PurchaseOutcome?> restore() async {
+    _listen();
+    if (!await _store.isAvailable()) return null;
+    final asked = _asked ??= [];
     try {
-      return _store.purchaseStream.listen((purchases) async {
-        if (_activeBuyInFlight) return;
-        var changed = false;
-        for (final purchase in purchases) {
-          if (purchase.status != PurchaseStatus.purchased &&
-              purchase.status != PurchaseStatus.restored) {
-            continue;
-          }
-          try {
-            await _confirm(purchase);
-            if (purchase.pendingCompletePurchase) {
-              await _store.completePurchase(purchase);
-            }
-            changed = true;
-          } on Object {
-            // Keep pendingCompletePurchase untouched so the store retries later.
-          }
-        }
-        if (changed) onVerified();
-      }, onError: (_) {});
-    } on Object {
-      return null;
+      await _store.restorePurchases();
+      // The App Store reports what it restored on the stream with no end marker; Google Play has already done so.
+      await Future<void>.delayed(
+        Platform.isIOS ? const Duration(seconds: 2) : Duration.zero,
+      );
+    } finally {
+      _asked = null;
     }
+    final outcomes = await Future.wait(asked);
+    for (final best in const [
+      PurchaseOutcome.active,
+      PurchaseOutcome.confirming,
+      PurchaseOutcome.pending,
+      PurchaseOutcome.anotherAccount,
+    ]) {
+      if (outcomes.contains(best)) return best;
+    }
+    return null;
   }
 
   @override
-  Future<bool> restore() async {
-    final tokens = <String>[];
-    final toComplete = <PurchaseDetails>[];
-    StreamSubscription<List<PurchaseDetails>>? subscription;
+  Future<void> sendWaiting() async {
+    _failures = 0;
+    _retry?.cancel();
+    _sendAgain();
+    // The App Store delivers what is unfinished by itself. Google Play tells only who asks: a purchase made while the
+    // app was closed, or one whose answer was lost, is found here.
+    if (Platform.isIOS) return;
     try {
-      if (await _store.isAvailable()) {
-        subscription = _store.purchaseStream.listen((purchases) {
-          for (final purchase in purchases) {
-            if (purchase.status != PurchaseStatus.restored &&
-                purchase.status != PurchaseStatus.purchased) {
-              continue;
-            }
-            final token = purchase.verificationData.serverVerificationData;
-            if (token.isNotEmpty && !tokens.contains(token)) {
-              tokens.add(token);
-            }
-            if (purchase.pendingCompletePurchase) {
-              toComplete.add(purchase);
-            }
-          }
-        });
-        await _store.restorePurchases();
-        // The store reports restored purchases on its stream with no end marker.
-        await Future<void>.delayed(const Duration(seconds: 2));
-      }
+      if (await _store.isAvailable()) await _store.restorePurchases();
     } on Object {
-      // Proceed to server restore call with any collected tokens.
-    } finally {
-      await subscription?.cancel();
+      // Asked again the next time the app opens.
     }
-
-    final data = await _client.mutate(
-      Procedures.pro.restorePurchases,
-      input: {'store': _storeId, 'tokens': tokens.take(20).toList()},
-    );
-    final restored = data is Map<String, Object?> && data['restored'] == true;
-    if (restored) {
-      for (final purchase in toComplete) {
-        try {
-          await _store.completePurchase(purchase);
-        } on Object {
-          // Ignore store completion errors once server confirmed entitlement.
-        }
-      }
-    }
-    return restored;
   }
 }
 
-final storePurchasesProvider = Provider<StorePurchases>(
-  (ref) => InAppStorePurchases(ref.watch(trpcClientProvider)),
-);
-
-final storeBillingProvider = FutureProvider<StoreBilling>((ref) async {
-  final data = await ref
-      .watch(trpcClientProvider)
-      .query(Procedures.pro.storeBilling);
-  return StoreBilling.fromJson(data is Map<String, Object?> ? data : const {});
+final storePurchasesProvider = Provider<StorePurchases>((ref) {
+  final purchases = InAppStorePurchases(ref.watch(trpcClientProvider));
+  ref.onDispose(purchases.stop);
+  return purchases;
 });
 
-/// The Pro products as the store prices them, or empty while the store cannot sell here.
+/// The products as the store prices them, or empty while the store cannot sell here.
 final storeProductsProvider = FutureProvider<List<ProductDetails>>((ref) async {
-  final billing = await ref.watch(storeBillingProvider.future);
+  final billing = await StoreBilling.ask(ref.watch(trpcClientProvider));
   if (!billing.available) return const [];
   return ref.watch(storePurchasesProvider).products(billing.productIds);
 });

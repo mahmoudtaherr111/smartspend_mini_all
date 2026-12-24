@@ -12,6 +12,8 @@ import { STORE_PRODUCT_IDS, type EntitlementState } from "./entitlement";
 
 const GOOGLE_CERTS_URL = new URL("https://www.googleapis.com/oauth2/v3/certs");
 const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
+/** A store that does not answer in this time has not answered. */
+const STORE_TIMEOUT_MS = 10_000;
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const PUBLISHER_API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
@@ -96,6 +98,8 @@ export interface GoogleSubscription {
   acknowledged: boolean;
   linkedPurchaseToken: string | null;
   accountToken: string | null;
+  /** When Google was asked: this answer is newer than anything written before it. */
+  readAt: Date;
 }
 
 type Fetch = typeof fetch;
@@ -121,6 +125,7 @@ async function accessToken(fetcher: Fetch): Promise<string> {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+    signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Google token request failed with ${response.status}`);
   const body = (await response.json()) as { access_token: string; expires_in: number };
@@ -154,9 +159,11 @@ export async function fetchGoogleSubscription(
   options: { notificationType?: number; fetcher?: Fetch } = {},
 ): Promise<GoogleSubscription | null> {
   const fetcher = options.fetcher ?? fetch;
+  const readAt = new Date();
   const url = `${PUBLISHER_API}/${env.GOOGLE_PLAY_PACKAGE_NAME}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`;
   const response = await fetcher(url, {
     headers: { authorization: `Bearer ${await accessToken(fetcher)}` },
+    signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
   });
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) throw new Error(`Google Play answered ${response.status}`);
@@ -178,6 +185,7 @@ export async function fetchGoogleSubscription(
     acknowledged: body.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
     linkedPurchaseToken: body.linkedPurchaseToken ?? null,
     accountToken: body.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+    readAt,
   };
 }
 
@@ -192,6 +200,7 @@ export async function acknowledgeGooglePurchase(
     method: "POST",
     headers: { authorization: `Bearer ${await accessToken(fetcher)}`, "content-type": "application/json" },
     body: "{}",
+    signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Google Play acknowledge answered ${response.status}`);
 }

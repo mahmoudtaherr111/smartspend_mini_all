@@ -512,6 +512,13 @@
       "when": 1798110836446,
       "tag": "0072_account_security",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "5",
+      "when": 1798111754867,
+      "tag": "0073_store_accounts",
+      "breakpoints": true
     }
   ]
 }

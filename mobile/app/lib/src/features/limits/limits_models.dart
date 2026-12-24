@@ -1,32 +1,45 @@
 import 'package:flutter/foundation.dart';
 
+/// One row of `ai.getAllowances`: how much is left of a limit that can refuse the person.
 @immutable
-class AiBudgetInfo {
-  const AiBudgetInfo({
+class PlanAllowance {
+  const PlanAllowance({
+    required this.key,
+    required this.unit,
     required this.limit,
-    required this.used,
     required this.remaining,
-    required this.maxPerRequest,
   });
 
-  final int limit;
-  final int used;
-  final int remaining;
-  final int maxPerRequest;
-
-  bool get isUnlimited => limit <= 0;
-  bool get isLow => !isUnlimited && remaining <= 5;
-  bool get isExhausted => !isUnlimited && remaining <= 0;
-
-  double get fraction =>
-      isUnlimited ? 0.0 : (limit > 0 ? (used / limit).clamp(0.0, 1.0) : 1.0);
-
-  factory AiBudgetInfo.fromJson(Map<String, Object?> json) => AiBudgetInfo(
-    limit: (json['limit'] as num?)?.toInt() ?? 0,
-    used: (json['used'] as num?)?.toInt() ?? 0,
-    remaining: (json['remaining'] as num?)?.toInt() ?? 0,
-    maxPerRequest: (json['maxPerRequest'] as num?)?.toInt() ?? 0,
+  factory PlanAllowance.fromJson(Map<String, Object?> json) => PlanAllowance(
+    key: json['key'] as String? ?? '',
+    unit: json['unit'] as String? ?? 'count',
+    limit: (json['limit'] as num?)?.toInt(),
+    remaining: (json['remaining'] as num?)?.toInt(),
   );
+
+  final String key;
+
+  /// `count`, `seconds` or `percent`.
+  final String unit;
+
+  /// Null when the plan sets no limit.
+  final int? limit;
+  final int? remaining;
+
+  bool get isExhausted => remaining != null && remaining! <= 0;
+
+  /// The last fifth.
+  bool get isLow =>
+      !isExhausted &&
+      remaining != null &&
+      limit != null &&
+      remaining! * 5 <= limit!;
+
+  double get usedFraction {
+    final (limit, remaining) = (this.limit, this.remaining);
+    if (limit == null || remaining == null) return 0;
+    return limit <= 0 ? 1 : (1 - remaining / limit).clamp(0.0, 1.0);
+  }
 }
 
 @immutable
@@ -105,13 +118,11 @@ class RecordingLimitInfo {
 @immutable
 class UserLimits {
   const UserLimits({
-    required this.ai,
     required this.voice,
     required this.offlineLimit,
     this.recording,
   });
 
-  final AiBudgetInfo ai;
   final VoiceLimitInfo voice;
   final int offlineLimit;
   final RecordingLimitInfo? recording;
@@ -121,12 +132,10 @@ class UserLimits {
       voice.isExhausted || (recording?.isExhausted ?? false);
 
   factory UserLimits.fromJson(Map<String, Object?> json) {
-    final aiJson = json['ai'] as Map<String, Object?>? ?? const {};
     final voiceJson = json['voice'] as Map<String, Object?>? ?? const {};
     final offlineJson = json['offline'] as Map<String, Object?>? ?? const {};
     final recordingJson = json['recording'];
     return UserLimits(
-      ai: AiBudgetInfo.fromJson(aiJson),
       voice: VoiceLimitInfo.fromJson(voiceJson),
       offlineLimit: (offlineJson['limit'] as num?)?.toInt() ?? 50,
       recording: recordingJson is Map<String, Object?>
