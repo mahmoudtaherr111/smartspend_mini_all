@@ -3,11 +3,11 @@
  * durable model job, the checks, matching, recording, the user's answers and the admin's tools. The model is a stub
  * that reads these invented messages (the repository is public); everything after it is production code.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiDays, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -21,10 +21,10 @@ import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capt
 import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
 import { invalidateSettingsCache, getSystemSettings } from "../api/lib/settings-cache";
 import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
-import { drainCaptureModel, nudgeCaptureJobs, readSignalNow } from "../api/lib/capture/ai-queue";
+import { drainCaptureModel, nudgeCaptureJobs, readGivenUpAgain, readSignalNow } from "../api/lib/capture/ai-queue";
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
-import { applyBulkUndo, captureFunnel, captureTimeline, checkModelQueue, notifyAdmins, previewBulkUndo, runCaptureBreaker } from "../api/lib/capture/operations";
+import { applyBulkUndo, captureFunnel, captureTimeline, checkCaptureBudget, checkModelQueue, notifyAdmins, previewBulkUndo, resumeSource, runCaptureBreaker } from "../api/lib/capture/operations";
 import { ledgerEntryWithPurpose } from "../api/services/ledger-bundles";
 import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
@@ -265,6 +265,25 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     await db.update(captureAiJobs).set({ nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
     await settle();
     expect(await ledger()).toHaveLength(1);
+  });
+
+  it("keeps trying for as long as the message is kept, says who sent one that was given up, and reads it again when asked", async () => {
+    const aged = (days: number) => db.update(captureAiJobs).set({ createdAt: new Date(Date.now() - days * 86_400_000), nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
+    model.fail = 1;
+    await send(purchase("signal-key-expired"));
+    // The key is renewed days later, after more failures.
+    model.fail = 1;
+    await aged(5);
+    expect(await settle()).toMatchObject([{ status: "queued", outcome: "failed" }]);
+    model.fail = 1;
+    await aged(29);
+    expect(await settle()).toMatchObject([{ status: "done", outcome: "expired_failed" }]);
+    expect(await caller.activity()).toMatchObject([{ state: "failed", reason: "expired", source: "cib", sourceName: { ar: "البنك التجاري الدولي" } }]);
+    expect(await ledger()).toHaveLength(0);
+    expect(await readGivenUpAgain()).toBeGreaterThanOrEqual(1);
+    await settle();
+    expect(await ledger()).toMatchObject([{ amount: "450.00" }]);
+    expect(await readGivenUpAgain()).toBe(0);
   });
 
   it("records once for a payment that arrives as the bank's SMS and its app's notification", async () => {
@@ -710,16 +729,63 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       return all;
     };
 
-    it("stops recording a bank on its own when too many of its recordings are taken back", async () => {
+    const PEOPLE = [88831, 88832, 88833, 88834];
+    /** Payments other people's phones recorded on their own from the bank, some of them taken back. */
+    const othersRecorded = async (people: number[], auto: number, undone: number) => {
+      const now = new Date();
+      await db.insert(captureEvents).values(people.flatMap((userId) => Array.from({ length: auto }, (_, i) => ({
+        userId, userType: "local", status: i < undone ? "dismissed" : "recorded", kind: "card_purchase", direction: "out", amount: `${200 + i}.00`, currency: "EGP",
+        occurredAt: now, firstReceivedAt: now, autoRecorded: true, sourceSlug: "cib", channels: [], primarySignalId: 1, deviceId: 1,
+      }))));
+    };
+    afterEach(async () => {
+      await db.delete(captureEvents).where(inArray(captureEvents.userId, PEOPLE));
+      await clearSetting("capture_paused_sources");
+      await clearSetting("capture_breaker_since");
+    });
+
+    it("never stops a bank for what one person takes back, however much", async () => {
+      await othersRecorded(PEOPLE.slice(1), 10, 0);
+      await othersRecorded([PEOPLE[0]], 100, 100);
+      expect(await runCaptureBreaker()).toEqual([]);
+      // Two people are still not several.
+      await othersRecorded([PEOPLE[1]], 5, 5);
+      expect(await runCaptureBreaker()).toEqual([]);
+    });
+
+    it("does not count a recording taken back because the same payment stands in the ledger", async () => {
+      await othersRecorded(PEOPLE, 10, 3);
+      await db.insert(expenses).values(PEOPLE.flatMap((userId) => [200, 201, 202].map((amount) => ({ userId, userType: "local", type: "expense", amount: `${amount}.00`, category: "طعام", date: new Date() }))));
+      try {
+        expect(await runCaptureBreaker()).toEqual([]);
+      } finally {
+        await db.delete(expenses).where(inArray(expenses.userId, PEOPLE));
+      }
+      expect(await runCaptureBreaker()).toEqual(["cib"]);
+    });
+
+    it("lets a stopped bank go, and judges it on what it records from there", async () => {
+      await othersRecorded(PEOPLE, 10, 3);
+      expect(await runCaptureBreaker()).toEqual(["cib"]);
+      const later = new Date(Date.now() + 5000);
+      expect(await resumeSource("cib", later)).toBe(true);
+      expect(await resumeSource("cib", later)).toBe(false);
+      expect(autoPolicyOf(await getSystemSettings()).paused.has("cib")).toBe(false);
+      expect(await runCaptureBreaker(later)).toEqual([]);
+    });
+
+    it("stops recording a bank on its own when several people take too many of its recordings back", async () => {
       const recorded = await recordMany(20);
       for (const [i, event] of recorded.slice(0, 2).entries()) {
         await post("/api/capture/v1/actions", { actionId: `action-ops-undo-${i}`, eventId: event.id, action: "undo" });
       }
+      expect(await runCaptureBreaker()).toEqual([]);
+      await othersRecorded(PEOPLE, 5, 1);
       try {
         expect(await runCaptureBreaker()).toEqual(["cib"]);
         expect(autoPolicyOf(await getSystemSettings()).paused.has("cib")).toBe(true);
         const funnel = await captureFunnel(1);
-        expect(funnel.rows.find((row) => row.sourceSlug === "cib" && row.kind === "card_purchase")).toMatchObject({ auto: 20, autoUndone: 2, recorded: 18 });
+        expect(funnel.rows.find((row) => row.sourceSlug === "cib" && row.kind === "card_purchase")).toMatchObject({ auto: 40, autoUndone: 6, recorded: 34 });
         // Paused: the next one waits for the user instead of being recorded.
         await send(purchase("signal-ops-paused", "500.00", "PAUSED SHOP"));
         expect((await caller.pending()).length).toBe(1);
@@ -998,6 +1064,36 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
       await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_001));
     });
 
+    it("does not call the queue stuck for a message waiting for its person's next day", async () => {
+      const other = { userId: 910_000 + (Date.now() % 80_000), userType: "local" };
+      await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+      await db.insert(captureAiJobs).values({ ...other, deviceId, signalId: 999_002, outcome: "daily_share", nextAt: new Date(Date.now() + 3600_000), createdAt: new Date(Date.now() - 10 * 60_000) });
+      await stateDel("capture:alert:model-queue");
+      expect(await checkModelQueue()).toBe(false);
+      expect(await nudgeCaptureJobs(other)).toBe(1);
+      const [job] = await db.select().from(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+      expect(job.nextAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
+      await db.delete(captureAiJobs).where(eq(captureAiJobs.signalId, 999_002));
+    });
+
+    it("tells the admins once a day when 70% of the day's reading money is used", async () => {
+      const at = new Date("2044-05-03T09:00:00Z");
+      const key = "capture:alert:capture-budget:2044-05-03";
+      await stateDel(key);
+      await db.insert(captureAiDays).values({ day: "2044-05-03", costUsd: "34.00000000", freeCostUsd: "20.00000000" });
+      try {
+        expect(await checkCaptureBudget(at)).toBe(false);
+        // 28 of the free plan's 40 dollars.
+        await db.update(captureAiDays).set({ freeCostUsd: "28.00000000" }).where(eq(captureAiDays.day, "2044-05-03"));
+        expect(await checkCaptureBudget(at)).toBe(true);
+        await checkCaptureBudget(at);
+        expect(await adminNotices()).toHaveLength(1);
+      } finally {
+        await stateDel(key);
+        await db.delete(captureAiDays).where(eq(captureAiDays.day, "2044-05-03"));
+      }
+    });
+
     it("tells the admins when the breaker stops a bank", async () => {
       expect(await notifyAdmins("اختبار", "تنبيه")).toBeGreaterThanOrEqual(1);
       const [note] = await adminNotices();
@@ -1033,6 +1129,20 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     // A message the phone would never send is shown as such.
     expect((await simulateCaptureMessage(owner, { text: "هتيجي امتى النهارده؟", sender: "CIB", channel: "sms" })).admission).toEqual({ result: "ignored", reason: "no_keyword" });
     expect(await db.select().from(captureDevices).where(and(mine(captureDevices), eq(captureDevices.installationId, "admin-message-simulator")))).toHaveLength(1);
+  });
+
+  it("tells phones to go on keeping messages while it is closed or waits for a new yes, and to stop after a no", async () => {
+    const config = async () => (await app.request("/api/capture/v1/config", { headers: { "x-capture-device": token } })).json();
+    expect(await config()).toMatchObject({ enabled: true, keep: true });
+    await setting("capture_enabled", "false");
+    expect(await config()).toMatchObject({ enabled: false, keep: true });
+    await setting("capture_enabled", "true");
+    // The person agreed to an earlier text: nothing is taken before they agree to today's.
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    expect((await post("/api/capture/v1/signals", { signals: [purchase("signal-old-yes")] })).status).toBe(403);
+    expect(await config()).toMatchObject({ enabled: false, keep: true });
+    await setCaptureConsent(owner, "ai_reading", false, CAPTURE_CONSENT_TEXT_VERSION);
+    expect(await config()).toMatchObject({ enabled: false, keep: false });
   });
 
   it("refuses without consent, while switched off, and without a device token", async () => {

@@ -85,6 +85,35 @@ describe("outbound checks", () => {
     "482913 لتأكيد شراء بمبلغ 500 جنيه. لا تشارك الرقم مع أحد",
     "Code 482913 sent for EGP 500 payment at NOON. Do not share",
     "رمز السحب النقدي 482913 بمبلغ 500 جنيه",
+    "الرقم السري لمرة واحدة 482913 لإتمام عملية شراء بمبلغ 500 جنيه",
+    "الرقم السري المتغير لعملية بمبلغ 500 جنيه من NOON هو 482913",
+    "رقم التأكيد 482913 لعملية شراء بمبلغ 500 جنيه",
+    "استخدم الكود 482913 لإتمام عملية بمبلغ 500 جنيه",
+    "Use 482913 to authorize your EGP 500 transaction",
+    "كود التأكيد 482913 لعملية دفع 500 جم",
+    "رمز الأمان 482913 لعملية بقيمة 500 جنيه لدى JUMIA",
+    "أدخل الرمز 482913 لتأكيد التحويل 500 جنيه",
+    "رمز المرور لمرة واحدة 482913 عملية شراء 500.00 EGP",
+    "482913 رمز تأكيد عملية الشراء بمبلغ EGP 500",
+    "Your authentication code is 482913 for EGP 500 at AMAZON",
+    "Enter 482913 to approve your EGP 500 payment",
+    "482913 to authorize EGP 500 purchase at NOON",
+    "Dynamic password 482913 for transaction EGP 500",
+    "Your security code: 482913. Transaction EGP 500 at NOON",
+    "Secure code for EGP 500.00 purchase: 482913",
+    "CIB: 482913 for online purchase of EGP 500.00 at NOON. Valid for 5 minutes",
+    "الرقم المتغير 482913 لعملية شراء 500 جنيه",
+    "رقم سري مؤقت 482913 لشراء بمبلغ 500 جنيه",
+    "كود العملية 482913 صالح لمدة 5 دقائق بمبلغ 500 جنيه",
+    "لإتمام عملية شراء 500 جنيه ادخل 482913",
+    "لتأكيد دفع مبلغ 500 جنيه اكتب 482913",
+    "Confirm your EGP 500 payment with 482913",
+    "Authorization code 482913 to complete your payment of EGP 500",
+    "رمز التفويض 482913 لإتمام الدفع بمبلغ 500 جنيه",
+    "الرمز السري: ٤٨٢٩١٣ لعملية الشراء بمبلغ ٥٠٠ جنيه",
+    "رقم المرور المؤقت الخاص بعملية الشراء بمبلغ 500 جنيه هو 482913",
+    "OTP: 482 913 for EGP 500 at NOON",
+    "Your OTP is 482-913 for EGP 500 purchase",
   ])("drops the code message %s", (text) => {
     expect(prepareCaptureText(text)).toEqual({ ok: false, codes: ["otp"] });
   });
@@ -115,12 +144,33 @@ describe("outbound checks", () => {
     "Cash withdrawal EGP 2000 at Maadi 45678. Do not share your PIN",
     "Debit card purchase EGP 1500 at STORE 4521. Do not share your card details",
     "Purchase EGP 1500 at METRO 4521. Do not share your card details",
+    "Purchase EGP 500 at NOON. Auth code 482913. Balance EGP 2400",
+    "تمت عملية شراء بمبلغ 500 جنيه كود الموافقة 482913",
+    "Payment of EGP 300 confirmed. Confirmation number 482913",
+    "تم تأكيد تحويل 500 جنيه. رقم التأكيد 482913",
+    "Use your card to get 10% cashback on EGP 1000 purchase",
+    "تم خصم 1500 جنيه رصيدك المتاح 12500 صالح حتى 2027",
+    "Your payment of EGP 500 at NOON 4521 was approved. Do not share your PIN",
+    "تم سحب 2000 من حسابك",
+    "debited 1500 from account ending 1234",
+    "تم الخصم 1500 جنيه. المتبقي 12500. لا تشارك الرقم السري",
+    "Purchase EGP 500 approval code 482913 at NOON on 22/12",
+    "EGP 500 paid. Trace 482913. Never share your PIN",
   ])("keeps the payment %s", (text) => {
     expect(prepareCaptureText(text)).toMatchObject({ ok: true });
   });
   it("hides the number a payment writes after a code word, and leaves its amounts", () => {
     expect(prepareCaptureText("تم دفع 230.50 جنيه. كود السداد 45821")).toMatchObject({ ok: true, value: { text: "تم دفع 230.50 جنيه. كود السداد [REF_1]" } });
     expect(prepareCaptureText("تم خصم 500 جنيه. الكود ٤٨٢٩١٣")).toMatchObject({ ok: true, value: { text: "تم خصم 500 جنيه. الكود [REF_1]" } });
+  });
+  it.each([
+    ["EGP 500 paid. Trace 482913. Never share your PIN", "EGP 500 paid. Trace [REF_1]. Never share your PIN"],
+    ["Paid 1500 at METRO 4521, fee EGP 5. Never share your PIN", null],
+    ["تم الخصم 1500 جنيه. المتبقي 12500. لا تشارك الرقم السري", null],
+    ["تم الخصم بمبلغ 750 رسوم 5 جنيه 22-12-2026 14:05. لا تشارك الرقم السري", null],
+    ["Paid EGP 500 at NOON 482913 22-12-2026", null],
+  ])("in a payment that speaks of secrets, hides only the number nothing names: %s", (text, kept) => {
+    expect(prepareCaptureText(text)).toMatchObject({ ok: true, value: { text: kept ?? text } });
   });
   it("hides what follows a card's secret in a payment", () => {
     const result = prepareCaptureText("حوالة واردة 5000 جنيه من منى عادل. لا تشارك الرقم السري 16664");

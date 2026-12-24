@@ -62,7 +62,7 @@ internal object SmsCapture {
         val token = settings.token ?: return false
         if (!settings.connected) return false
         val config = settings.config ?: return false
-        if (!config.enabled || !config.consented) return false
+        if (!config.keep) return false
         if (!config.gate.keeps(null, text)) return false
         synchronized(CaptureOwnerGuard.lock) {
             if (!CaptureOwnerGuard.matches(settings, owner, token)) return false

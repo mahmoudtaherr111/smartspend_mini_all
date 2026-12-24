@@ -445,6 +445,8 @@ class _ActivityRow extends ConsumerWidget {
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final title =
         item.title ?? pending?.party ?? pending?.sourceName(arabic: arabic);
+    // A message that could not be read says who sent it and when, so the person can find it on the phone.
+    final sender = title == null ? item.sourceName(arabic: arabic) : null;
     final answer = item.waitsForPerson && eventId != null;
     final open = item.state == 'recorded' && expenseId != null;
     final (icon, iconColor, iconBg) = _iconStyle(colors);
@@ -522,6 +524,13 @@ class _ActivityRow extends ConsumerWidget {
                     runSpacing: SmartSpendSpacing.xs,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (sender != null)
+                        Text(
+                          inlineName(sender),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
                       if (timeLabel != null)
                         Text(
                           timeLabel,

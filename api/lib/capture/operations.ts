@@ -5,23 +5,27 @@
  * version after the signals are gone) and `capture_ai_jobs`; a one-time code is stored nowhere, so what was dropped as
  * one is counted apart, per bank and day (`capture_drop_days`).
  */
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import {
+  captureAiDays,
   captureAiJobs,
   captureConsents,
   captureDevices,
   captureEvents,
   captureMarkers,
   captureUsage,
+  expenses,
   systemSettings,
 } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
 import { notifyAdmins } from "../../services/admin-alerts";
 import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner } from "../../services/ledger-writer";
+import { businessDateKey, businessDayRange } from "../app-time";
 import { createLogger } from "../log";
 import { getSystemSettings, invalidateSettingsCache } from "../settings-cache";
 import { autoPolicyOf, releaseQuota } from "./intake";
 import { captureDropsSince } from "./drops";
+import { captureDailyCaps } from "./model-reader";
 
 const log = createLogger("capture-operations");
 
@@ -31,47 +35,105 @@ export const BREAKER_MIN_AUTO = 20;
 export const BREAKER_MAX_UNDONE = 0.05;
 const DAY_MS = 24 * 3600 * 1000;
 
+/** Recordings of one person that count: a busy phone, or a script, weighs no more than this. */
+export const BREAKER_MAX_PER_PERSON = 5;
+/** Different people who took a recording back before a bank is judged: one person's habit is not a bank's fault. */
+export const BREAKER_MIN_PEOPLE = 3;
+
 export interface SourceAutoStats {
   sourceSlug: string;
+  /** Recordings on their own, at most `BREAKER_MAX_PER_PERSON` of each person. */
   auto: number;
+  /** Of those, the ones taken back, in the share each person took back. */
   undone: number;
+  /** How many people took one back. */
+  people: number;
 }
 
 /** The banks whose recordings on their own were taken back too often to keep recording them without a question. */
 export function breakerTrips(stats: SourceAutoStats[]): string[] {
-  return stats.filter((row) => row.auto >= BREAKER_MIN_AUTO && row.undone / row.auto > BREAKER_MAX_UNDONE).map((row) => row.sourceSlug);
+  return stats.filter((row) => row.auto >= BREAKER_MIN_AUTO && row.people >= BREAKER_MIN_PEOPLE && row.undone / row.auto > BREAKER_MAX_UNDONE).map((row) => row.sourceSlug);
 }
 
+/** When each bank was last stopped or let go again (`capture_breaker_since`, slug to ISO time): it is judged from there. */
+async function judgedSince(): Promise<Record<string, string>> {
+  try {
+    const kept = JSON.parse((await getSystemSettings()).capture_breaker_since || "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(kept).filter((entry): entry is [string, string] => typeof entry[1] === "string" && !Number.isNaN(Date.parse(entry[1]))));
+  } catch {
+    return {};
+  }
+}
+
+/** Writes the stopped banks and, from `now`, a clean slate for `slugs`. */
+async function savePaused(paused: string[], slugs: string[], now: Date): Promise<void> {
+  const recent = Object.entries(await judgedSince()).filter(([, at]) => now.getTime() - Date.parse(at) < DAY_MS);
+  const since = JSON.stringify(Object.fromEntries([...recent, ...slugs.map((slug) => [slug, now.toISOString()])]));
+  for (const [key, value] of [["capture_paused_sources", paused.join(",")], ["capture_breaker_since", since]]) {
+    await getDb().insert(systemSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
+  }
+  invalidateSettingsCache();
+}
+
+/**
+ * What each bank recorded on its own since `since`, person by person. A recording that was taken back while the same
+ * amount, the same way, stands in the person's ledger within a day of it was a repeat, or was typed again: the message
+ * was read right, so it does not count against the bank.
+ */
 async function autoStatsSince(since: Date): Promise<SourceAutoStats[]> {
-  const rows = await getDb()
+  const from = Object.entries(await judgedSince()).filter(([, at]) => Date.parse(at) > since.getTime());
+  const repeated = sql`EXISTS (SELECT 1 FROM ${expenses} WHERE ${expenses.userId} = ${captureEvents.userId} AND ${expenses.userType} = ${captureEvents.userType}
+    AND ${expenses.date} BETWEEN ${captureEvents.occurredAt} - INTERVAL 1 DAY AND ${captureEvents.occurredAt} + INTERVAL 1 DAY
+    AND ${expenses.amount} = COALESCE(${captureEvents.amountEgp}, ${captureEvents.amount}) AND ${expenses.type} = IF(${captureEvents.direction} = 'in', 'income', 'expense'))`;
+  const people = getDb()
     .select({
       sourceSlug: captureEvents.sourceSlug,
-      auto: count(),
-      undone: sql<number>`SUM(CASE WHEN ${captureEvents.status} <> 'recorded' THEN 1 ELSE 0 END)`,
+      auto: count().as("auto"),
+      undone: sql<number>`SUM(CASE WHEN ${captureEvents.status} = 'recorded' THEN 0 WHEN ${repeated} THEN 0 ELSE 1 END)`.as("undone"),
     })
     .from(captureEvents)
-    .where(and(eq(captureEvents.autoRecorded, true), gte(captureEvents.createdAt, since), isNotNull(captureEvents.sourceSlug)))
-    .groupBy(captureEvents.sourceSlug);
-  return rows.map((row) => ({ sourceSlug: row.sourceSlug!, auto: Number(row.auto), undone: Number(row.undone ?? 0) }));
+    .where(and(eq(captureEvents.autoRecorded, true), gte(captureEvents.createdAt, since), isNotNull(captureEvents.sourceSlug),
+      ...from.map(([slug, at]) => or(ne(captureEvents.sourceSlug, slug), gte(captureEvents.createdAt, new Date(at))))))
+    .groupBy(captureEvents.sourceSlug, captureEvents.userType, captureEvents.userId)
+    .as("people");
+  const counted = sql`LEAST(${people.auto}, ${BREAKER_MAX_PER_PERSON})`;
+  const rows = await getDb()
+    .select({
+      sourceSlug: people.sourceSlug,
+      auto: sql<number>`SUM(${counted})`,
+      undone: sql<number>`SUM(${counted} * ${people.undone} / ${people.auto})`,
+      people: sql<number>`SUM(${people.undone} > 0)`,
+    })
+    .from(people)
+    .groupBy(people.sourceSlug);
+  return rows.map((row) => ({ sourceSlug: row.sourceSlug!, auto: Number(row.auto), undone: Number(row.undone), people: Number(row.people) }));
 }
 
 /**
  * Adds every bank that tripped in the last 24 hours to `capture_paused_sources`: its payments are asked about again.
- * The admin takes a bank out of the list once its messages are read right again. Returns the banks it added.
+ * The admin lets a bank go (`resumeSource`) once its messages are read right again; it is then judged on what it
+ * records from there. Returns the banks it added.
  */
 export async function runCaptureBreaker(now = new Date()): Promise<string[]> {
   const paused = autoPolicyOf(await getSystemSettings()).paused;
   const trips = breakerTrips(await autoStatsSince(new Date(now.getTime() - DAY_MS))).filter((slug) => !paused.has(slug));
   if (trips.length === 0) return [];
-  const value = [...paused, ...trips].join(",");
-  await getDb().insert(systemSettings).values({ key: "capture_paused_sources", value }).onDuplicateKeyUpdate({ set: { value } });
-  invalidateSettingsCache();
+  await savePaused([...paused, ...trips], trips, now);
   log.warn({ event: "capture.breaker.tripped", sources: trips }, "Capture stopped recording these banks on their own");
   await notifyAdmins(
     "بنك وقف عن التسجيل لوحده",
-    `عمليات ${trips.join("، ")} اللي اتسجلت لوحدها اترجع فيها كتير في آخر يوم، فبقت بتتسأل تاني. شوف «الأرقام» في رسايل البنوك، ولما تتصلح شيله من البنوك الموقفة في الإعدادات.`,
+    `عمليات ${trips.join("، ")} اللي اتسجلت لوحدها رجّعها ناس كتير في آخر يوم، فبقت بتتسأل تاني. شوف «الأرقام» في رسايل البنوك، ولما تتصلح دوس «رجّعه يسجّل لوحده» هناك.`,
   );
   return trips;
+}
+
+/** Lets a stopped bank record on its own again. False when it was not stopped. */
+export async function resumeSource(slug: string, now = new Date()): Promise<boolean> {
+  const paused = autoPolicyOf(await getSystemSettings()).paused;
+  if (!paused.delete(slug)) return false;
+  await savePaused([...paused], [slug], now);
+  log.info({ event: "capture.breaker.resumed", source: slug }, "A bank records on its own again");
+  return true;
 }
 
 /** Admin alerts moved to `api/services/admin-alerts.ts`; capture's callers keep this name. */
@@ -80,12 +142,40 @@ export { notifyAdmins };
 /** The model's queue has a job waiting longer than this: the worker or the provider is stuck. */
 export const QUEUE_STALL_MS = 5 * 60 * 1000;
 
+/** Waits that are one person's own allowance, not a stuck queue. */
+const OWN_ALLOWANCE = ["daily_share", "monthly_budget"];
+/** The share of the day's reading money that tells the admins while there is still time to raise it. */
+export const BUDGET_ALERT_AT = 0.7;
+
+/**
+ * Tells the admins, once a day, that 70% of what reading may cost today is used (in all, or by free people), with what
+ * the day would need at this pace.
+ */
+export async function checkCaptureBudget(now = new Date()): Promise<boolean> {
+  const caps = captureDailyCaps(await getSystemSettings());
+  const key = businessDateKey(now);
+  const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, key));
+  if (!caps || !day) return false;
+  const all = Number(day.costUsd) / caps.all;
+  const free = Number(day.freeCostUsd) / caps.free;
+  if (Math.max(all, free) < BUDGET_ALERT_AT) return false;
+  const passed = Math.max((now.getTime() - businessDayRange(now).start.getTime()) / DAY_MS, 1 / 24);
+  await notifyAdmins(
+    "فلوس قراية رسايل البنوك قربت تخلص",
+    `استخدمنا ${Math.round(Math.max(all, free) * 100)}% من سقف النهارده${free > all ? " للباقة المجانية" : ""} (${Number(day.costUsd).toFixed(2)}$ من ${caps.all}$). بالمعدل ده اليوم محتاج حوالي ${(Number(day.costUsd) / passed).toFixed(0)}$. لو السقف خلص، الرسايل بتستنى لبكره. تقدر تزوّده من إعدادات رسايل البنوك.`,
+    `capture-budget:${key}`,
+    24 * 3600,
+  );
+  log.warn({ event: "capture.ai.budget_near", all, free }, "Capture reading is near its daily cost cap");
+  return true;
+}
+
 /** Alerts the admins when the oldest job waiting for the model is older than five minutes (once an hour). */
 export async function checkModelQueue(now = new Date()): Promise<boolean> {
   const [oldest] = await getDb()
     .select({ at: sql<Date | null>`MIN(${captureAiJobs.createdAt})` })
     .from(captureAiJobs)
-    .where(eq(captureAiJobs.status, "queued"));
+    .where(and(eq(captureAiJobs.status, "queued"), or(isNull(captureAiJobs.outcome), notInArray(captureAiJobs.outcome, OWN_ALLOWANCE))));
   if (!oldest?.at || now.getTime() - new Date(oldest.at).getTime() < QUEUE_STALL_MS) return false;
   await notifyAdmins(
     "قراية الذكاء الاصطناعي متأخرة",

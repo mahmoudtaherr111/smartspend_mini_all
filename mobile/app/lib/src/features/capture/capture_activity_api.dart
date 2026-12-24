@@ -14,6 +14,8 @@ final class CaptureActivityItem {
     this.title,
     this.walletId,
     this.source,
+    this.sourceNameAr,
+    this.sourceNameEn,
     this.kind,
     this.at,
     this.needsPurpose = false,
@@ -33,6 +35,8 @@ final class CaptureActivityItem {
         title: json['title'] as String?,
         walletId: (json['walletId'] as num?)?.toInt(),
         source: json['source'] as String?,
+        sourceNameAr: _name(json['sourceName'], 'ar'),
+        sourceNameEn: _name(json['sourceName'], 'en'),
         kind: json['kind'] as String?,
         at: json['at'] != null
             ? DateTime.tryParse(json['at'].toString())
@@ -60,6 +64,15 @@ final class CaptureActivityItem {
 
   /// Bank/wallet catalog source slug when known.
   final String? source;
+
+  /// Who sent a message that has no payment yet: its bank's name in each language, or its sender id.
+  final String? sourceNameAr;
+  final String? sourceNameEn;
+  String? sourceName({required bool arabic}) =>
+      arabic ? sourceNameAr : sourceNameEn;
+
+  static String? _name(Object? names, String language) =>
+      names is Map ? names[language] as String? : null;
 
   /// Movement kind reported by capture (e.g. transfer_in, transfer_out, purchase, bill).
   final String? kind;

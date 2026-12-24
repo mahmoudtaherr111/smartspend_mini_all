@@ -496,7 +496,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/access.ts` | `database`, `platform` | — | — | `capture_usage` |
 | `api/lib/capture/account-removal.ts` | `capture-catalog`, `database`, `finance-semantic-layer`, `ledger` | — | `capture_events`, `capture_markers`, `expenses`, `user_wallets` | `capture_markers`, `expenses`, `user_wallets` |
 | `api/lib/capture/accounts-from-messages.ts` | `arabic-nlp`, `database`, `security` | — | `capture_markers`, `user_wallets` | `capture_markers`, `user_wallets` |
-| `api/lib/capture/activity.ts` | `database`, `ledger` | — | `capture_ai_jobs`, `capture_events` | — |
+| `api/lib/capture/activity.ts` | `database`, `ledger` | — | `capture_ai_jobs`, `capture_events`, `capture_signals` | — |
 | `api/lib/capture/ai-queue.ts` | `capture-ai-reader`, `coaching`, `contracts`, `database`, `ledger`, `platform`, `security` | — | `capture_ai_jobs`, `capture_events`, `capture_signals`, `local_users`, `users` | `capture_ai_jobs`, `capture_signals` |
 | `api/lib/capture/atm-cash.ts` | `contracts`, `database`, `ledger` | — | `expenses` | `expenses` |
 | `api/lib/capture/care.ts` | `capture-catalog`, `database`, `ledger`, `platform` | — | `capture_devices`, `capture_events`, `capture_markers`, `user_wallets` | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_memory`, `capture_questions`, `capture_samples`, `capture_signals`, `capture_user_pairs`, `in_app_notifications`, `user_wallets` |
@@ -511,7 +511,7 @@ Where captured bank and wallet messages come in and become ledger rows (decision
 | `api/lib/capture/ios-shortcuts.ts` | `contracts`, `database`, `platform` | — | `capture_events` | — |
 | `api/lib/capture/markers.ts` | `arabic-nlp`, `contracts`, `database`, `finance-semantic-layer`, `ledger`, `security` | — | `capture_markers`, `user_wallets` | `capture_markers` |
 | `api/lib/capture/memory.ts` | `contracts`, `database`, `platform` | — | `capture_memory`, `capture_user_pairs` | `capture_memory`, `capture_user_pairs` |
-| `api/lib/capture/operations.ts` | `database`, `ledger`, `platform` | — | `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage` | `capture_events`, `system_settings` |
+| `api/lib/capture/operations.ts` | `capture-ai-reader`, `database`, `ledger`, `platform` | — | `capture_ai_days`, `capture_ai_jobs`, `capture_consents`, `capture_devices`, `capture_events`, `capture_markers`, `capture_usage` | `capture_events`, `system_settings` |
 | `api/lib/capture/own-pairs.ts` | `database`, `ledger` | — | `capture_events`, `capture_markers`, `expenses` | `capture_markers`, `expenses` |
 | `api/lib/capture/questions.ts` | `contracts`, `database`, `ledger`, `platform`, `understanding` | — | `capture_questions`, `expenses` | `capture_questions` |
 | `api/lib/capture/same-payment-question.ts` | `contracts`, `database`, `platform` | — | `expenses` | `expenses` |
@@ -527,9 +527,9 @@ How capture reads a message (decision 0049): the code labels every amount in the
 
 | File | Imports from clusters | External systems referenced | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `api/lib/capture/admission.ts` | `database`, `platform` | — | `capture_ai_accounts`, `capture_ai_days`, `capture_ai_reservations`, `local_users`, `users` | `capture_ai_accounts`, `capture_ai_days`, `capture_ai_reservations` |
+| `api/lib/capture/admission.ts` | `database`, `platform` | — | `capture_ai_accounts`, `capture_ai_days`, `capture_ai_reservations`, `capture_usage`, `local_users`, `users` | `capture_ai_accounts`, `capture_ai_days`, `capture_ai_reservations` |
 | `api/lib/capture/model-contract.ts` | `contracts`, `security` | — | — | — |
-| `api/lib/capture/model-reader.ts` | `ai-governance`, `ai-providers`, `capture-intake`, `database`, `platform` | — | `local_users`, `users` | — |
+| `api/lib/capture/model-reader.ts` | `ai-governance`, `ai-providers`, `capture-intake`, `contracts`, `database`, `platform` | — | `local_users`, `users` | — |
 | `api/lib/capture/privacy.ts` | `contracts`, `security` | — | — | — |
 | `api/lib/capture/samples.ts` | `capture-intake`, `database`, `platform` | — | `capture_samples` | `capture_samples` |
 | `api/lib/capture/vault.ts` | `ai-providers` | — | — | — |

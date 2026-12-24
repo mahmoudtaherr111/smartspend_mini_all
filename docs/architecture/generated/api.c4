@@ -1518,7 +1518,7 @@ model {
       }
     }
     captureAdmin = router 'captureAdmin' {
-      description 'api/capture-admin-router.ts — 14 procedures.'
+      description 'api/capture-admin-router.ts — 16 procedures.'
       metadata {
         file 'api/capture-admin-router.ts'
       }
@@ -1552,6 +1552,16 @@ model {
           procedureKind 'query'
         }
       }
+      readAgain = procedure 'captureAdmin.readAgain' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
       refreshMissingSubscriptionLogos = procedure 'captureAdmin.refreshMissingSubscriptionLogos' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
@@ -1573,6 +1583,16 @@ model {
         }
       }
       restoreSeed = procedure 'captureAdmin.restoreSeed' {
+        #mutation #admin #uncalled
+        technology 'adminProcedure'
+        description 'mutation · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/capture-admin-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'mutation'
+        }
+      }
+      resumeSource = procedure 'captureAdmin.resumeSource' {
         #mutation #admin #uncalled
         technology 'adminProcedure'
         description 'mutation · adminProcedure · no caller in src/'

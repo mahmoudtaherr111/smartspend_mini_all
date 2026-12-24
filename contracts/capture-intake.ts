@@ -166,8 +166,13 @@ export interface CaptureGateConfig {
 
 export interface CaptureConfig {
   apiVersion: number;
-  /** The admin's switch (`capture_enabled`): when false the phone stops capturing. */
+  /** Whether the server takes signals from this person now: the admin's switch and the consent to today's text. */
   enabled: boolean;
+  /**
+   * Whether the phone goes on keeping messages to send: the person's last word is yes, whichever text they read. It
+   * stays true while the server is closed or waits for a yes to a new text; the messages go once it takes them.
+   */
+  keep: boolean;
   consent: { capture: boolean; aiReading: boolean };
   /** Builds older than this stop and ask for an update. */
   minClientVersion: string;

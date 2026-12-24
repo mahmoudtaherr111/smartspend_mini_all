@@ -132,6 +132,34 @@ void main() {
     },
   );
 
+  testWidgets('a message that could not be read says who sent it and when', (
+    tester,
+  ) async {
+    final app = TestApp(
+      token: 'synthetic-session',
+      api: _api()
+        ..answer(
+          'capture.activity',
+          (_) => [
+            {
+              'key': 'job:9',
+              'state': 'failed',
+              'reason': 'expired',
+              'source': 'cib',
+              'sourceName': {'ar': 'البنك التجاري الدولي', 'en': 'CIB'},
+              'at': '2026-12-20T10:15:00.000Z',
+            },
+          ],
+        ),
+    );
+    await app.pump(tester);
+    await _openBankMessages(app, tester);
+
+    expect(find.textContaining('ماقدرناش نقراها'), findsOneWidget);
+    expect(find.textContaining('البنك التجاري الدولي'), findsOneWidget);
+    expect(find.textContaining(':15'), findsOneWidget);
+  });
+
   testWidgets(
     'opens the payment on a tap and saves its category with the subcategory',
     (tester) async {

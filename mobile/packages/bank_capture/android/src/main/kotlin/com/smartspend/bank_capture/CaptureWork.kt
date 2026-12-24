@@ -27,6 +27,7 @@ internal object CaptureScheduler {
     private const val UPLOAD = "smartspend.capture.upload"
     private const val PERIODIC = "smartspend.capture.periodic"
     private const val NOTICES = "smartspend.capture.notices"
+    private const val LATER = "smartspend.capture.later"
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -38,6 +39,16 @@ internal object CaptureScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(UPLOAD, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
+    /** Sends in half an hour: the server takes nothing now, and says nothing when it opens again. */
+    fun sendLater(context: Context) {
+        val request = OneTimeWorkRequestBuilder<UploadWorker>()
+            .setConstraints(online)
+            .setInitialDelay(LATER_DELAY_MIN, TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, request)
     }
 
     /** A send every six hours, in case a notification's own send was lost. */
@@ -70,9 +81,11 @@ internal object CaptureScheduler {
         WorkManager.getInstance(context).cancelUniqueWork(UPLOAD)
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         WorkManager.getInstance(context).cancelUniqueWork(NOTICES)
+        WorkManager.getInstance(context).cancelUniqueWork(LATER)
     }
 
     private const val NOTICE_DELAY_S = 10L
+    private const val LATER_DELAY_MIN = 30L
 }
 
 /** Shared by the two workers: the foreground notice expedited work needs on Android 11 and older. */
@@ -127,6 +140,18 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
                     return@withContext Result.success()
                 }
                 val reply = api.signals(request(batch, settings.language))
+                if (reply.code == 403 || reply.code == 503) {
+                    // Closed for now, or waiting for a yes to a new text: what waits stays, and what comes is kept
+                    // with it as long as the server says the person agreed.
+                    val config = api.config()
+                    synchronized(CaptureOwnerGuard.lock) {
+                        if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
+                        settings.lastError = reply.error ?: "capture_disabled"
+                        if (config.code == 200 && config.body != null) settings.config = CaptureConfig.parse(config.body) else settings.readConfigAgain()
+                        if (settings.config?.keep != false) CaptureScheduler.sendLater(context)
+                    }
+                    return@withContext Result.success()
+                }
                 synchronized(CaptureOwnerGuard.lock) {
                     if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
                     when (reply.code) {
@@ -135,12 +160,6 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
                         426 -> {
                             // This build is too old: keep the queue for the updated app, and say so on the card.
                             settings.lastError = "update_required"
-                            return@withContext Result.success()
-                        }
-                        403, 503 -> {
-                            // Consent taken back or capture switched off: keep the queue, and read the config again.
-                            settings.lastError = reply.error ?: "capture_disabled"
-                            settings.config = null
                             return@withContext Result.success()
                         }
                         400, 413 -> {

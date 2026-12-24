@@ -1,6 +1,6 @@
 /** User-visible progress without exposing raw signals, private token maps, or pretending unresolved money was saved. */
-import { and, desc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
-import { captureAiJobs, captureEvents, expenses } from "../../../db/schema";
+import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { captureAiJobs, captureEvents, captureSignals, expenses } from "../../../db/schema";
 import { ledgerBundle, selectLedgerBundles } from "../../services/ledger-bundles";
 import { getDb } from "../../queries/connection";
 import type { CaptureOutcome } from "../../../contracts/capture-intake";
@@ -14,6 +14,7 @@ const DELAYS: Record<string, string> = {
   unpriced: "paused",
   monthly_budget: "over_budget",
   daily_cap: "over_budget",
+  daily_share: "over_budget",
   capacity: "retrying",
   failed: "retrying",
   error: "retrying",
@@ -37,6 +38,13 @@ export function captureJobOutcome(job: { status: string; outcome: string | null 
   }
   const delay = job.outcome ? DELAYS[job.outcome] : undefined;
   return delay ? { state: "delayed", reason: delay } : { state: "reading" };
+}
+
+/** A message's sender in both languages: its bank's name, or the sender id as the phone gave it. */
+function senderNames(name: unknown, sender: string | null): { ar: string; en: string } | null {
+  const named = (typeof name === "string" ? JSON.parse(name) : name) as { ar?: string; en?: string } | null;
+  if (named?.ar && named.en) return { ar: named.ar, en: named.en };
+  return sender && sender !== "null" ? { ar: sender, en: sender } : null;
 }
 
 /** Payments waiting for the person that the app lists and `capture.pending` describes, newest first. */
@@ -69,8 +77,14 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         status: captureAiJobs.status,
         outcome: captureAiJobs.outcome,
         at: captureAiJobs.createdAt,
+        // When the phone received it and who sent it: what a person needs to find a message nobody could read.
+        receivedAt: captureSignals.receivedAt,
+        source: captureSignals.sourceSlug,
+        sourceName: sql<unknown>`JSON_EXTRACT(${captureSignals.reading}, '$.sourceName')`,
+        sender: sql<string | null>`JSON_UNQUOTE(JSON_EXTRACT(${captureSignals.reading}, '$.sender'))`,
       })
       .from(captureAiJobs)
+      .leftJoin(captureSignals, and(eq(captureSignals.id, captureAiJobs.signalId), eq(captureSignals.userId, captureAiJobs.userId), eq(captureSignals.userType, captureAiJobs.userType)))
       .where(
         and(
           eq(captureAiJobs.userId, owner.userId),
@@ -123,6 +137,7 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
                 : ("review" as const),
       reason: event.status === "waiting" ? "duplicate_evidence" : null,
       source: event.source,
+      sourceName: null as { ar: string; en: string } | null,
       kind: event.kind,
       amountEgp: current.has(event.expenseId ?? 0) ? Math.abs(Number(current.get(event.expenseId!)!.bundle?.totalAmount ?? current.get(event.expenseId!)!.amount)) : event.amountEgp === null ? null : Number(event.amountEgp),
       at: event.at,
@@ -146,10 +161,11 @@ export async function captureActivity(owner: CaptureOwner, limit = 30) {
         // waiting.
         state: outcome.state === "reading" ? ("processing" as const) : outcome.state === "delayed" ? ("delayed" as const) : ("failed" as const),
         reason: outcome.reason ?? null,
-        source: null,
+        source: job.source,
+        sourceName: senderNames(job.sourceName, job.sender),
         kind: null,
         amountEgp: null,
-        at: job.at,
+        at: job.receivedAt ?? job.at,
       };
       }),
   ]

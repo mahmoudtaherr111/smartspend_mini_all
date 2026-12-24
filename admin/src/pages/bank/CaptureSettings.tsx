@@ -94,7 +94,7 @@ export function CaptureSettings() {
           <section className="rounded-xl border p-4">
             <h3 className="font-semibold">التشغيل</h3>
             <ul className="divide-y">
-              <OnUnlessOff {...props} name="capture_enabled" label="تسجيل رسايل البنك" hint="لو قفلته، الموبايلات بتبطّل تبعت والرسايل اللي في الطابور بتستنى." />
+              <OnUnlessOff {...props} name="capture_enabled" label="تسجيل رسايل البنك" hint="لو قفلته، مفيش رسالة بتتسجل، وكل موبايل بيحتفظ برسايله لحد 30 يوم. لما تفتحه، الأندرويد بيبعتها لوحده في خلال نص ساعة، والآيفون لما صاحبه يفتح التطبيق." />
               <OnUnlessOff {...props} name="sms_ai_enabled" label="قراءة الذكاء الاصطناعي" hint="هو اللي بيقرا كل رسالة. لو قفلته، الرسايل بتستنى ومابتتسجلش." />
               <OnUnlessOff {...props} name="capture_questions_enabled" label="أسئلة «صرفتها في إيه»" hint="تسمح للمستخدم يفتح الأسئلة بعد الحفظ من إعداداته. كل مستخدم بيقرر لنفسه." />
             </ul>
@@ -116,6 +116,8 @@ export function CaptureSettings() {
             <NumberField {...props} name="capture_daily_signal_limit" fallback="1000" label="رسايل في اليوم لكل مستخدم" hint="حماية من موبايل بيبعت رسايل كتير غلط. بعدها الموبايل بيستنى لنص الليل." />
             <NumberField {...props} name="capture_daily_question_notices" fallback="2" label="إشعارات الأسئلة في اليوم" hint="الباقي بيستنى جوه التطبيق." />
             <NumberField {...props} name="capture_ai_daily_cost_cap_usd" fallback="50" prefix="$" label="سقف تكلفة القراية في اليوم" hint={`لكل المستخدمين مع بعض، والباقة المجانية لحد ${props.formData.ai_daily_free_share_percent || "80"}% منه (من صفحة التشغيل). بعده الرسايل بتستنى لبكره، ومابتضيعش. لازم أكبر من صفر.`} />
+            <NumberField {...props} name="capture_ai_daily_reads_free" fallback="40" label="رسايل بتتقري في اليوم للشخص (المجانية)" hint="الباقي بيستنى لبكره، عشان موبايل واحد ماياخدش من نصيب غيره. 0 = من غير حد." />
+            <NumberField {...props} name="capture_ai_daily_reads_paid" fallback="200" label="رسايل بتتقري في اليوم للشخص (المدفوعة)" hint="زي اللي فوق، لـ Pro وUltra. 0 = من غير حد." />
             <NumberField {...props} name="capture_ai_tokens_free_new_account" fallback="0" label="رصيد توكنز الحساب المجاني الجديد" hint="رصيد أقل لقراية الرسايل في أول أيام الحساب. 0 = رصيد الباقة كله." />
             <NumberField {...props} name="capture_ai_concurrency" fallback="64" label="قرايات في نفس الوقت" hint="أقصى عدد نداءات للموديل شغالة مع بعض." />
           </section>
@@ -137,7 +139,7 @@ export function CaptureSettings() {
             <div className="space-y-1">
               <label className="text-sm font-semibold" htmlFor="capture_paused_sources">بنوك موقفة عن التسجيل لوحدها</label>
               <Input id="capture_paused_sources" dir="ltr" placeholder="cib, nbe" value={props.formData.capture_paused_sources ?? ""} onChange={(e) => props.updateField("capture_paused_sources", e.target.value)} />
-              <p className="text-xs text-muted-foreground">رسايلها بتتقري وبتستنى المستخدم يأكدها. النظام بيوقف بنك لوحده لو المستخدمين لغوا عمليات كتير منه.</p>
+              <p className="text-xs text-muted-foreground">رسايلها بتتقري وبتستنى المستخدم يأكدها. النظام بيوقف بنك لوحده لو كذا شخص لغوا عمليات كتير منه، وبترجّعه من «الأرقام».</p>
             </div>
           </section>
         </div>

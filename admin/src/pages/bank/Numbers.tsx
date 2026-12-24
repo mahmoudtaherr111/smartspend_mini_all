@@ -15,7 +15,7 @@ const KIND: Record<string, string> = {
 const OUTCOME: Record<string, string> = {
   recorded: "اتسجلت", review: "مستنية المستخدم", merged: "اتضمت لعملية تانية", not_transaction: "مش عملية فلوس", declined: "مرفوضة",
   on_hold: "محجوزة", failed: "الموديل مابيردش", invalid_reply: "رد غلط", financial_upgrade: "مستنية الدفتر", disabled: "مقفول",
-  capacity: "زحمة", daily_cap: "سقف التكلفة", gone: "اتمسحت", held: "فوق حد الباقة",
+  capacity: "زحمة", daily_cap: "سقف التكلفة", daily_share: "حد الشخص في اليوم", monthly_budget: "رصيد الشخص في الشهر", expired_failed: "عدّى وقتها", gone: "اتمسحت", held: "فوق حد الباقة",
 };
 
 /** What capture did per bank and kind of message, the model's queue, and taking back one bank's recordings. */
@@ -25,6 +25,18 @@ export function Numbers() {
   const [undo, setUndo] = useState({ sourceSlug: "", hours: "24" });
   const [preview, setPreview] = useState<{ rows: number; users: number; range: { sourceSlug: string; from: string; to: string; onlyAuto: boolean } } | null>(null);
   const bulk = trpc.captureAdmin.bulkUndo.useMutation({ onError: (error) => toast.error(error.message) });
+
+  const resume = trpc.captureAdmin.resumeSource.useMutation({
+    onSuccess: () => { toast.success("رجع يسجّل لوحده"); void funnel.refetch(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const again = trpc.captureAdmin.readAgain.useMutation({
+    onSuccess: ({ queued, more }) => {
+      toast.success(queued ? `${queued} رسالة رجعت للقراية${more ? "، ولسه فيه غيرها" : ""}` : "مفيش رسايل اتسابت من غير قراية");
+      void funnel.refetch();
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   if (funnel.isLoading) return <Loading />;
   if (!funnel.data) return <LoadError message="ماقدرناش نجيب الأرقام." onRetry={() => funnel.refetch()} />;
@@ -60,7 +72,15 @@ export function Numbers() {
         <Stat label="مستنية الموديل دلوقتي" value={waiting} hint={data.oldestWaitingAt ? `أقدم واحدة من ${new Date(data.oldestWaitingAt).toLocaleTimeString("ar-EG")}` : undefined} />
       </div>
       {data.paused.length > 0 && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">بنوك موقفة عن التسجيل لوحدها (رسايلها بتستنى المستخدم): {data.paused.join("، ")}</p>
+        <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <p>بنوك موقفة عن التسجيل لوحدها، ورسايلها بتستنى المستخدم:</p>
+          {data.paused.map((slug) => (
+            <div key={slug} className="flex items-center justify-between gap-3">
+              <span dir="ltr">{slug}</span>
+              <Button size="sm" variant="outline" disabled={resume.isPending} onClick={() => resume.mutate({ sourceSlug: slug })}>رجّعه يسجّل لوحده</Button>
+            </div>
+          ))}
+        </div>
       )}
 
       <section className="overflow-x-auto rounded-xl border">
@@ -103,7 +123,10 @@ export function Numbers() {
       </section>
 
       <section className="rounded-xl border p-4">
-        <h3 className="font-semibold">طابور الذكاء الاصطناعي</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-semibold">طابور الذكاء الاصطناعي</h3>
+          <Button size="sm" variant="outline" disabled={again.isPending} onClick={() => again.mutate()}>اقرا اللي مااتقراش تاني</Button>
+        </div>
         <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
           {data.model.length === 0 ? <li className="text-muted-foreground">مفيش.</li> : data.model.map((row) => (
             <li key={`${row.status}:${row.outcome}`} className="flex justify-between border-b py-1">

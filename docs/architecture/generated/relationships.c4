@@ -441,6 +441,7 @@ model {
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_ai_reservations
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_samples
+  smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.capture_usage
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.capture-ai-reader -[reads]-> smartspend.mysql.users
   smartspend.api.modules.capture-ai-reader -[uses]-> gemini
@@ -467,6 +468,7 @@ model {
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.security
   smartspend.api.modules.capture-intake -[imports]-> smartspend.api.modules.understanding
   smartspend.api.modules.capture-intake -[imports]-> smartspend.shared.contracts
+  smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_ai_days
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_ai_jobs
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_consents
   smartspend.api.modules.capture-intake -[reads]-> smartspend.mysql.capture_devices
@@ -1235,6 +1237,8 @@ model {
   smartspend.api.trpc.captureAdmin.catalog -[reads]-> smartspend.mysql.subscription_catalog
   smartspend.api.trpc.captureAdmin.catalog -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.funnel -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.readAgain -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.readAgain -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.refreshMissingSubscriptionLogos -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.refreshMissingSubscriptionLogos -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.refreshSubscriptionLogo -[reads]-> smartspend.mysql.subscription_catalog
@@ -1246,6 +1250,8 @@ model {
   smartspend.api.trpc.captureAdmin.restoreSeed -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.restoreSeed -[writes]-> smartspend.mysql.capture_sources
   smartspend.api.trpc.captureAdmin.restoreSeed -[writes]-> smartspend.mysql.subscription_catalog
+  smartspend.api.trpc.captureAdmin.resumeSource -[uses]-> smartspend.api.modules.capture-intake
+  smartspend.api.trpc.captureAdmin.resumeSource -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.captureAdmin.saveSource -[reads]-> smartspend.mysql.capture_sources
   smartspend.api.trpc.captureAdmin.saveSource -[uses]-> smartspend.api.modules.capture-catalog
   smartspend.api.trpc.captureAdmin.saveSource -[uses]-> smartspend.api.modules.security

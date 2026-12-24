@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const state = vi.hoisted(() => ({ settings: {} as Record<string, string>, replies: [] as string[], requests: [] as unknown[], reservation: true, adminRoutes: true }));
+const state = vi.hoisted(() => ({ settings: {} as Record<string, string>, replies: [] as (string | number)[], requests: [] as unknown[], reservation: true, adminRoutes: true }));
 vi.mock("../settings-cache", () => ({ getSystemSettings: async () => state.settings }));
 vi.mock("../ai-gateway", () => ({ resolveAdminRoutes: async () => ({ preferred: null, routes: state.adminRoutes ? ["primary", "backup"].map((slug) => ({ slug, model: "synthetic-model", apiKey: "synthetic", baseUrl: "https://synthetic.invalid", protocol: "openai", priority: 0 })) : [] }) }));
 vi.mock("./admission", () => ({ reserveCaptureCall: vi.fn(async () => state.reservation ? { ok: true, reservation: { id: "reservation", userId: 1, userType: "local" } } : { ok: false, reason: "daily_cap" }), settleCaptureCall: vi.fn(async () => {}) }));
 vi.mock("../ai-pricing", () => ({ ratesFor: async () => ({ input: 0.25, output: 1.5, cached: 0.025 }), costAtRates: (_: unknown, usage: { promptTokens: number; completionTokens: number }) => (usage.promptTokens * 0.25 + usage.completionTokens * 1.5) / 1e6 }));
 vi.mock("../ai-ledger", () => ({ recordAiLedger: vi.fn(async () => {}) }));
 vi.mock("./consent", () => ({ CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION: "2026-11-05", captureConsentsOf: vi.fn(async () => ({ capture: true, aiReading: true })) }));
-vi.mock("../llm-router", async (load) => ({ ...await load<typeof import("../llm-router")>(), executeLlmChain: vi.fn(async (routes, request) => {
+vi.mock("../llm-router", async (load) => { const real = await load<typeof import("../llm-router")>(); return { ...real, executeLlmChain: vi.fn(async (routes, request) => {
   state.requests.push({ ...request, route: routes[0] });
   const text = state.replies.shift(); if (!text) throw new Error("synthetic outage");
+  if (typeof text === "number") throw new real.LlmChainError("synthetic", [{ slug: routes[0].slug, model: routes[0].model, ok: false, status: text, latencyMs: 1 }]);
   return { text, route: routes[0], attempts: [{ slug: routes[0].slug, model: routes[0].model, ok: true, promptTokens: 1000, completionTokens: 200, latencyMs: 1 }] };
-}) }));
+}) }; });
 import { captureRoutes, readCaptureWithModel } from "./model-reader";
 import { prepareCaptureText } from "./privacy";
 import { reserveCaptureCall, settleCaptureCall } from "./admission";
@@ -50,6 +51,14 @@ describe("sms-v6 transport", () => {
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "failed" });
     expect(settleCaptureCall).toHaveBeenLastCalledWith(expect.anything(), null);
   });
+  it("spends nothing of the day on a provider that refuses the key, and keeps the cost of one that failed midway", async () => {
+    state.replies.push(401, 401);
+    expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "failed" });
+    expect(vi.mocked(settleCaptureCall).mock.calls.map(([, actual]) => actual)).toEqual([{ tokens: 0, costUsd: 0 }, { tokens: 0, costUsd: 0 }]);
+    state.replies.push(500, 500);
+    await readCaptureWithModel(prepared(), user);
+    expect(settleCaptureCall).toHaveBeenLastCalledWith(expect.anything(), null);
+  });
   it("answers on the server's Gemini key when the admin set no route", async () => {
     state.adminRoutes = false;
     state.settings.ai_api_key = "synthetic-gemini";
@@ -77,7 +86,8 @@ describe("sms-v6 transport", () => {
     await readCaptureWithModel(prepared(), user);
     await readCaptureWithModel(prepared(), { ...user, plan: "pro" });
     const [free, pro] = vi.mocked(reserveCaptureCall).mock.calls.map(([request]) => request);
-    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12 });
+    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12, dailyReads: 40, monthlyPayments: 50 });
+    expect(pro.dailyReads).toBe(200);
     expect(pro.dailyCapUsd).toBe(20);
     expect(pro.freeDailyCapUsd).toBeUndefined();
   });
