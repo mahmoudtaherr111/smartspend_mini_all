@@ -187,7 +187,7 @@
         "api/lib/ai-ledger.ts": "0e36e6c96efa",
         "api/lib/ai-pricing.ts": "566315f06545",
         "api/lib/ai-provider-registry.ts": "1d2a9e6e02b7",
-        "api/lib/ai-usage-policy.ts": "cedffd94f272",
+        "api/lib/ai-usage-policy.ts": "250859df8137",
         "api/lib/anthropic-client.ts": "02ba9867d01f",
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
@@ -205,9 +205,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-24 05822548",
-      "arabic": "3dece8b93875",
-      "arabicChecked": "2026-12-24 05822548"
+      "checked": "2026-12-24 9261d299",
+      "arabic": "101c5c85cf97",
+      "arabicChecked": "2026-12-24 9261d299"
     },
     "bank-messages": {
       "files": {
@@ -262,8 +262,8 @@
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
       "checked": "2026-12-24 05822548",
-      "arabic": "e31282174af5",
-      "arabicChecked": "2026-12-24 05822548"
+      "arabic": "e980b424e74e",
+      "arabicChecked": "2026-12-24 9261d299"
     },
     "billing": {
       "files": {
@@ -296,7 +296,7 @@
         "api/ai-router.ts#ai.speechToText": "a4a30a72956b",
         "api/ai-router.ts#rest-of-file": "61da4f0dee07",
         "api/expense-router.ts#expense.answerClarification": "8bf4fb499fb0",
-        "api/expense-router.ts#expense.batchCreate": "8d31241ed268",
+        "api/expense-router.ts#expense.batchCreate": "03df99d76837",
         "api/expense-router.ts#expense.byClientRequestIds": "70cbab2949b7",
         "api/expense-router.ts#expense.commitPartialReading": "bc438f00ad2a",
         "api/expense-router.ts#expense.create": "69d35841034d",
@@ -304,7 +304,7 @@
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "5a10ffdacd16",
+        "api/expense-router.ts#rest-of-file": "29ec1c3e6a90",
         "api/image-router.ts": "ef18d3cdac92",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -377,7 +377,7 @@
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "c0b803a5ce45",
+        "api/services/recording/admission.ts": "be4e376384ab",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "a4281e8ddf24",
         "api/services/recording/read-sentence.ts": "94defd65ecb0",
@@ -389,9 +389,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-24 220f0732",
-      "arabic": "ae915ed34b7a",
-      "arabicChecked": "2026-12-24 220f0732"
+      "checked": "2026-12-24 9261d299",
+      "arabic": "f7dd8007f21c",
+      "arabicChecked": "2026-12-24 9261d299"
     },
     "insights": {
       "files": {
@@ -456,7 +456,7 @@
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "6e3f46d47815",
         "api/expense-router.ts#expense.update": "948774b7d8e0",
-        "api/expense-router.ts#rest-of-file": "5a10ffdacd16",
+        "api/expense-router.ts#rest-of-file": "29ec1c3e6a90",
         "api/export-router.ts#export.myExpenses": "f41dbd995a7e",
         "api/export-router.ts#rest-of-file": "71dbf2375e36",
         "api/goals-router.ts": "3eeea3f5a30c",
@@ -486,7 +486,7 @@
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "cb201daf113e",
         "api/services/ledger-semantics.ts": "64bde67197d5",
-        "api/services/ledger-writer.ts": "d29fea5cd6d1",
+        "api/services/ledger-writer.ts": "a8e904cca1cd",
         "api/services/wallet-balance-now.ts": "02028c84c347",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
         "api/wallet-router.ts": "77371e067cab",
@@ -514,9 +514,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-24 05822548",
-      "arabic": "71c30d1a0fa9",
-      "arabicChecked": "2026-12-24 0b2e4779"
+      "checked": "2026-12-24 9261d299",
+      "arabic": "cca6e102e2ae",
+      "arabicChecked": "2026-12-24 9261d299"
     },
     "notifications": {
       "files": {
@@ -572,7 +572,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "10b951419f8f",
+        "api/lib/messages/english.ts": "664dac128ed0",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "ca92abce0408",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -580,7 +580,7 @@
         "api/lib/shared-generation.ts": "2d53bf30e567",
         "api/lib/system-settings-registry.ts": "cdd4252ed38f",
         "api/lib/voice-settings.ts": "db868263971b",
-        "api/middleware.ts": "954ba158d02e",
+        "api/middleware.ts": "3457bdea3a69",
         "api/queries/connection.ts": "7423a9cdc9fe",
         "api/queries/limits.ts": "8bbed6e5fb66",
         "api/router.ts": "9a924c0ee273",
@@ -620,14 +620,14 @@
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
         "db/relations.ts": "459e9733fb3e",
-        "db/schema.ts": "9c03bd3ba754",
+        "db/schema.ts": "99f6c3d8a289",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
-        "db/table-classes.ts": "22e320e0df60"
+        "db/table-classes.ts": "32094a4a0400"
       },
-      "checked": "2026-12-24 05822548",
-      "arabic": "3d094d74c850",
-      "arabicChecked": "2026-12-24 05822548"
+      "checked": "2026-12-24 9261d299",
+      "arabic": "b8a16c57c7ff",
+      "arabicChecked": "2026-12-24 9261d299"
     },
     "voice-calls": {
       "files": {
