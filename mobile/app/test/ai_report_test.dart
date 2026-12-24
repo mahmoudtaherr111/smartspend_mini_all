@@ -21,6 +21,8 @@ import 'support/test_app.dart';
 List<Override> _testOverrides(
   FakeApi fakeApi, [
   List<Override> extra = const [],
+  DateTime? today,
+  int? salaryDay,
 ]) {
   final trpc = TrpcClient(
     baseUri: Uri.parse('http://localhost'),
@@ -31,8 +33,8 @@ List<Override> _testOverrides(
     aiApiProvider.overrideWithValue(AiApi(trpc)),
     installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
     sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
-    todayProvider.overrideWith((ref) async => DateTime(2026, 10, 15)),
-    salaryDayProvider.overrideWith((ref) async => null),
+    todayProvider.overrideWith((ref) async => today ?? DateTime(2026, 10, 15)),
+    salaryDayProvider.overrideWith((ref) async => salaryDay),
     ...extra,
   ];
 }
@@ -348,10 +350,13 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
-            overrides: _testOverrides(fakeApi, [
-              todayProvider.overrideWith((ref) async => DateTime(2026, 12, 22)),
-              salaryDayProvider.overrideWith((ref) async => 25),
-            ]),
+            key: const ValueKey('salary-day-report'),
+            overrides: _testOverrides(
+              fakeApi,
+              const [],
+              DateTime(2026, 12, 22),
+              25,
+            ),
             child: MaterialApp(
               locale: const Locale('ar'),
               supportedLocales: AppLocalizations.supportedLocales,
@@ -369,10 +374,13 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
-            overrides: _testOverrides(fakeApi, [
-              todayProvider.overrideWith((ref) async => DateTime(2026, 12, 22)),
-              salaryDayProvider.overrideWith((ref) async => 25),
-            ]),
+            key: const ValueKey('salary-day-compare'),
+            overrides: _testOverrides(
+              fakeApi,
+              const [],
+              DateTime(2026, 12, 22),
+              25,
+            ),
             child: MaterialApp(
               locale: const Locale('ar'),
               supportedLocales: AppLocalizations.supportedLocales,
@@ -387,6 +395,7 @@ void main() {
           'month1': '2026-11',
           'month2': '2026-10',
         });
+        expect(find.textContaining('25 نوفمبر – 24 ديسمبر'), findsWidgets);
       },
     );
 

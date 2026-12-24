@@ -4,10 +4,7 @@ import '../../core/preferences.dart';
 import '../../core/providers.dart';
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
-import '../calendar/calendar_providers.dart';
 import '../goals/goals_providers.dart';
-import '../ledger/ledger_providers.dart';
-import '../stats/stats_providers.dart';
 import 'business_api.dart';
 import 'business_models.dart';
 
@@ -50,15 +47,10 @@ class BusinessModeActiveNotifier extends Notifier<bool> {
   }
 
   void _refreshWorkspaceData() {
+    // Ledger, stats and calendar providers watch [activeBusinessIdProvider] directly,
+    // so Riverpod recomputes them automatically when this notifier changes; invalidating
+    // them from here would form a circular dependency.
     ref
-      ..invalidate(monthSummaryProvider)
-      ..invalidate(recentEntriesProvider)
-      ..invalidate(allEntriesProvider)
-      ..invalidate(monthStatsProvider)
-      ..invalidate(monthStatsByMonthProvider)
-      ..invalidate(yearlyStatsProvider)
-      ..invalidate(calendarMonthStatsProvider)
-      ..invalidate(categoryTransactionsProvider)
       ..invalidate(budgetsProvider)
       ..invalidate(goalsProvider);
   }
