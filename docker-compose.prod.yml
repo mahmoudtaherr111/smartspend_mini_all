@@ -21,6 +21,7 @@ x-app-environment: &app-environment
   TRUSTED_PROXY_IPS: "127.0.0.1,172.16.0.0/12,10.0.0.0/8"
   TRUSTED_PROXY_HEADER: "x-forwarded-for"
   APP_URL: https://${SMARTSPEND_DOMAIN:?SMARTSPEND_DOMAIN must be set in .env}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
   SENTRY_DSN: ${SENTRY_DSN:?SENTRY_DSN must be set in .env, errors are reported there}
   ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:?ALERT_WEBHOOK_URL must be set in .env, alerts ring there}
 
@@ -84,7 +85,8 @@ services:
       start_period: 10s
 
   # Brings the database to this build's schema before the app starts. scripts/vps/update.sh runs it on its own first,
-  # while the app that is running goes on answering; `up` alone removes that app before this step starts.
+  # while the app that is running goes on answering, or stopped when a migration needs it; `up` alone removes that app
+  # before this step starts.
   migrate:
     image: smartspend-api:latest
     container_name: smartspend-migrate

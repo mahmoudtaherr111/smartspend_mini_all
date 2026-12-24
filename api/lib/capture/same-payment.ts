@@ -11,11 +11,11 @@
  */
 import { TRPCError } from "@trpc/server";
 import Decimal from "decimal.js";
-import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { cashflowSettlements, expenses } from "../../../db/schema";
 import { movementOf } from "../../../contracts/ledger-movement";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, deleteLedgerEntryInTx, ledgerRowKey, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, deleteLedgerEntryInTx, patchLedgerRowInTx, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
 import { purposeFromColumns } from "../../services/recording/saved-reading";
 import type { CaptureOwner } from "./devices";
 
@@ -28,13 +28,12 @@ type Metadata = { capture?: { details?: Details } & Record<string, unknown>; sam
 
 const metadataOf = (row: { parsedMetadata: unknown }) => (row.parsedMetadata ?? {}) as Metadata;
 
-async function mark(tx: LedgerTx, owner: CaptureOwner, row: LedgerRow, patch: Record<string, unknown>): Promise<void> {
+async function mark(tx: LedgerTx, row: LedgerRow, patch: Record<string, unknown>): Promise<void> {
   const metadata = metadataOf(row);
   const next = metadata.capture
     ? { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } }
     : { ...metadata, ...patch };
-  await tx.update(expenses).set({ parsedMetadata: next })
-    .where(ledgerRowKey(row));
+  await patchLedgerRowInTx(tx, row, { parsedMetadata: next });
 }
 
 const flagsOf = (row: { parsedMetadata: unknown }) => {
@@ -56,12 +55,11 @@ export async function proposeSamePayment(tx: LedgerTx, owner: CaptureOwner, expe
     eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.source, TYPED),
     isNull(expenses.businessId), gte(expenses.date, from), lte(expenses.date, to),
     or(eq(expenses.amount, size.toFixed(2)), eq(expenses.amount, size.negated().toFixed(2))),
-    sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture') IS NULL`,
-  )).limit(5);
-  const same = typed.filter((row) => movementOf(row) === movement && flagsOf(row).samePaymentOf === undefined && flagsOf(row).sameDeclined !== true);
+  ));
+  const same = typed.filter((row) => !metadataOf(row).capture && movementOf(row) === movement && flagsOf(row).samePaymentOf === undefined && flagsOf(row).sameDeclined !== true);
   if (same.length !== 1) return;
-  await mark(tx, owner, bank, { samePaymentOf: same[0].id, samePending: true });
-  await mark(tx, owner, same[0], { samePaymentOf: bank.id, samePending: true });
+  await mark(tx, bank, { samePaymentOf: same[0].id, samePending: true });
+  await mark(tx, same[0], { samePaymentOf: bank.id, samePending: true });
 }
 
 /** The person's answer, from the bank row or the typed one. */
@@ -75,12 +73,12 @@ export async function answerSamePayment(owner: CaptureOwner, expenseId: number, 
     if (flags.samePending !== true || typeof flags.samePaymentOf !== "number") return { result: "answered" as const };
     const [other] = await tx.select().from(expenses).where(own(flags.samePaymentOf)).limit(1).for("update");
     if (!other || flagsOf(other).samePaymentOf !== row.id) {
-      await mark(tx, owner, row, { samePending: false });
+      await mark(tx, row, { samePending: false });
       return { result: "answered" as const };
     }
     const [bank, typed] = metadataOf(row).capture ? [row, other] : [other, row];
     if (!same) {
-      for (const item of [bank, typed]) await mark(tx, owner, item, { samePending: false, sameDeclined: true });
+      for (const item of [bank, typed]) await mark(tx, item, { samePending: false, sameDeclined: true });
       return { result: "kept" as const, keptId: bank.id };
     }
     // What the typed row paid toward a commitment, the bank's row pays now: the date stays paid.
@@ -95,7 +93,7 @@ export async function answerSamePayment(owner: CaptureOwner, expenseId: number, 
       captureCategoryResolved: true,
     });
     const [fresh] = await tx.select().from(expenses).where(own(bank.id)).limit(1);
-    await mark(tx, owner, fresh, { samePending: false });
+    await mark(tx, fresh, { samePending: false });
     await deleteLedgerEntryInTx(tx, owner, typed.id);
     return { result: "merged" as const, keptId: bank.id };
   });

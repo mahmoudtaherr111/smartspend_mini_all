@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
-import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../limits/limits_api.dart';
 import '../limits/limits_card.dart';
+import '../privacy/legal_links.dart';
 import 'cancel_plan_screen.dart';
 import 'plan_models.dart';
 import 'plan_providers.dart';
+import 'store_offer_card.dart';
 import 'store_purchases.dart';
 
 /// Plan comparison, native store billing purchase (Google Play & App Store), and restore screen.
@@ -35,13 +36,7 @@ class PlanScreen extends ConsumerStatefulWidget {
     final source = planInfo.isPro && planInfo.included.isNotEmpty
         ? planInfo.included
         : (catalog['pro'] ?? const <PlanCatalogItem>[]);
-    final lines = <String>[
-      for (final item in source)
-        if (item.value == true)
-          item.label
-        else if (item.value is String && (item.value as String).isNotEmpty)
-          '${item.label}: ${item.value}',
-    ];
+    final lines = [for (final item in source) ?item.line];
     return lines.isNotEmpty ? lines : _fallbackProFeatures(context);
   }
 
@@ -53,29 +48,48 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
   bool _purchasing = false;
   bool _restoring = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // What the More tab was told may be old.
+    final kept = ref.exists(planAllowancesProvider);
+    // Opening the page again asks for what failed the last time.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (kept) ref.invalidate(planAllowancesProvider);
+      for (final provider in [planCatalogProvider, storeProductsProvider]) {
+        if (ref.read(provider).hasError) ref.invalidate(provider);
+      }
+    });
+  }
+
+  /// What became of a purchase or a restore, in words; null when there is nothing to say.
+  String? _saying(AppLocalizations l10n, PurchaseOutcome? outcome) =>
+      switch (outcome) {
+        PurchaseOutcome.pending => l10n.planPurchasePending,
+        PurchaseOutcome.confirming => l10n.planPurchaseConfirming,
+        PurchaseOutcome.anotherAccount => l10n.planPurchaseOtherAccount,
+        _ => null,
+      };
+
+  void _planMayHaveChanged() {
+    ref.invalidate(userPlanProvider);
+    ref.invalidate(userLimitsProvider);
+  }
+
   Future<void> _buy(ProductDetails product) async {
     final l10n = AppLocalizations.of(context);
     setState(() => _purchasing = true);
     try {
-      final billing = await ref.read(storeBillingProvider.future);
-      final outcome = await ref
-          .read(storePurchasesProvider)
-          .buy(product, billing.accountToken);
-      if (outcome == PurchaseOutcome.active) {
-        ref.invalidate(userPlanProvider);
-        ref.invalidate(userLimitsProvider);
-      }
+      final outcome = await ref.read(storePurchasesProvider).buy(product);
       if (!mounted) return;
-      switch (outcome) {
-        case PurchaseOutcome.active:
-          showSmartSpendNotice(context, l10n.planActivated);
-        case PurchaseOutcome.pending:
-          showSmartSpendNotice(context, l10n.planPurchasePending);
-        case PurchaseOutcome.failed:
-          showSmartSpendNotice(context, l10n.planPurchaseFailed);
-        case PurchaseOutcome.cancelled:
-          break;
-      }
+      if (outcome == PurchaseOutcome.active) _planMayHaveChanged();
+      final text = switch (outcome) {
+        PurchaseOutcome.active => l10n.planActivated,
+        PurchaseOutcome.failed => l10n.planPurchaseFailed,
+        _ => _saying(l10n, outcome),
+      };
+      if (text != null) showSmartSpendNotice(context, text);
     } on Object {
       if (mounted) showSmartSpendNotice(context, l10n.planPurchaseFailed);
     } finally {
@@ -87,21 +101,17 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     final l10n = AppLocalizations.of(context);
     setState(() => _restoring = true);
     try {
-      final restored = await ref.read(storePurchasesProvider).restore();
-      if (restored) {
-        ref.invalidate(userPlanProvider);
-        ref.invalidate(userLimitsProvider);
-      }
-      if (mounted) {
-        showSmartSpendNotice(
-          context,
-          restored ? l10n.planRestored : l10n.planNothingToRestore,
-        );
-      }
-    } on ApiException catch (e) {
-      if (mounted) showSmartSpendNotice(context, e.message);
+      final outcome = await ref.read(storePurchasesProvider).restore();
+      if (!mounted) return;
+      if (outcome == PurchaseOutcome.active) _planMayHaveChanged();
+      showSmartSpendNotice(
+        context,
+        outcome == PurchaseOutcome.active
+            ? l10n.planRestored
+            : _saying(l10n, outcome) ?? l10n.planNothingToRestore,
+      );
     } on Object {
-      if (mounted) showSmartSpendNotice(context, l10n.planPurchaseFailed);
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
@@ -221,6 +231,13 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                     ),
                   ),
                 ),
+                if (!planInfo.confirmed) ...[
+                  const SizedBox(height: SmartSpendSpacing.md),
+                  InlineMessage(
+                    l10n.planNotConfirmed,
+                    tone: MessageTone.warning,
+                  ),
+                ],
                 const LimitsCard(),
                 const SizedBox(height: SmartSpendSpacing.xl),
                 Text(l10n.planFeaturesTitle, style: textTheme.titleMedium),
@@ -246,16 +263,17 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                 ),
                 if (!isPro) ...[
                   const SizedBox(height: SmartSpendSpacing.xl),
-                  for (final product in products) ...[
-                    SmartSpendButton(
-                      label: product.title.isNotEmpty
-                          ? '${product.title} — ${product.price}'
-                          : l10n.planBuy(product.price),
-                      busy: _purchasing,
-                      onPressed: _restoring ? null : () => _buy(product),
-                    ),
-                    const SizedBox(height: SmartSpendSpacing.sm),
-                  ],
+                  for (final product in products)
+                    if (StoreOffer.of(product, catalog) case final offer?) ...[
+                      StoreOfferCard(
+                        offer: offer,
+                        busy: _purchasing,
+                        onBuy: _restoring || _purchasing
+                            ? null
+                            : () => _buy(product),
+                      ),
+                      const SizedBox(height: SmartSpendSpacing.md),
+                    ],
                   if (products.isEmpty) ...[
                     Text(
                       l10n.planStoreSoon,
@@ -270,6 +288,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                     busy: _restoring,
                     onPressed: _purchasing ? null : _restorePurchases,
                   ),
+                  if (products.isNotEmpty) const LegalLinks(),
                 ],
               ],
             ),

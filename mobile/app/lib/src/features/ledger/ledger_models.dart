@@ -486,6 +486,9 @@ final class LedgerEntry {
     this.source,
     this.walletId,
     this.contactId,
+    this.movementKind,
+    this.movement,
+    this.parentExpenseId,
     this.parsedMetadata,
     this.purposeLabels,
     this.reportPurposeCategoryId,
@@ -513,6 +516,9 @@ final class LedgerEntry {
     source: json['source'] as String?,
     walletId: (json['walletId'] as num?)?.toInt(),
     contactId: (json['contactId'] as num?)?.toInt(),
+    movementKind: json['movementKind'] as String?,
+    movement: json['movement'] as String?,
+    parentExpenseId: (json['parentExpenseId'] as num?)?.toInt(),
     parsedMetadata: json['parsedMetadata'] is Map<String, Object?>
         ? json['parsedMetadata'] as Map<String, Object?>
         : null,
@@ -557,6 +563,13 @@ final class LedgerEntry {
   final String? source;
   final int? walletId;
   final int? contactId;
+
+  /// What the row is as the server keeps it (`contracts/ledger-movement.ts`): its kind, and `in` or `out`.
+  final String? movementKind;
+  final String? movement;
+
+  /// The payment this row is the bank's fee of.
+  final int? parentExpenseId;
   final Map<String, Object?>? parsedMetadata;
   final ParsedPurposeLabels? purposeLabels;
   final String? reportPurposeCategoryId;
@@ -588,14 +601,11 @@ final class LedgerEntry {
       : null;
 
   /// The money came in: income, a refund, or the incoming side of a movement.
-  bool get incoming {
-    final value = parsedMetadata?['financial'];
-    if (value is Map<String, Object?> && value['version'] == 1) {
-      if (value['movement'] == 'in') return true;
-      if (value['movement'] == 'out') return false;
-    }
-    return type == 'income' || isRefund;
-  }
+  bool get incoming => switch (movement) {
+    'in' => true,
+    'out' => false,
+    _ => type == 'income' || isRefund,
+  };
 
   final String? status;
   final String? clientRequestId;
@@ -605,38 +615,26 @@ final class LedgerEntry {
 
   /// Whether deleting [removed] takes this row away: itself, or the captured payment it is the fee of, since the
   /// server deletes a payment with its fee.
-  bool goneWith(Set<int> removed) {
-    if (removed.isEmpty) return false;
-    final capture = parsedMetadata?['capture'];
-    return removed.contains(id) ||
-        (capture is Map && removed.contains(capture['parentExpenseId']));
-  }
+  bool goneWith(Set<int> removed) =>
+      removed.contains(id) || removed.contains(parentExpenseId);
 
-  /// Versioned economic meaning from the server; never infer exclusions from a category name.
-  String? get financialKind {
-    final value = parsedMetadata?['financial'];
-    if (value is! Map<String, Object?> ||
-        value['version'] != 1 ||
-        !const ['in', 'out'].contains(value['movement'])) {
-      return null;
-    }
-    final kind = value['kind'];
-    return kind is String &&
-            const [
-              'spending',
-              'income',
-              'personal_transfer',
-              'loan',
-              'gam3eya',
-              'own_transfer',
-              'cash_transfer',
-              'card_payment',
-              'investment',
-              'refund',
-            ].contains(kind)
-        ? kind
-        : null;
-  }
+  /// The economic meaning the server gave the row; never infer exclusions from a category name.
+  String? get financialKind =>
+      const ['in', 'out'].contains(movement) &&
+          const [
+            'spending',
+            'income',
+            'personal_transfer',
+            'loan',
+            'gam3eya',
+            'own_transfer',
+            'cash_transfer',
+            'card_payment',
+            'investment',
+            'refund',
+          ].contains(movementKind)
+      ? movementKind
+      : null;
 
   bool get excludedFromTotals => const [
     'own_transfer',
@@ -669,6 +667,9 @@ final class LedgerEntry {
     'source': source,
     'walletId': walletId,
     'contactId': contactId,
+    'movementKind': ?movementKind,
+    'movement': ?movement,
+    'parentExpenseId': ?parentExpenseId,
     if (parsedMetadata != null) 'parsedMetadata': parsedMetadata,
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     if (reportPurposeCategoryId != null)
@@ -764,7 +765,7 @@ final class PendingClarification {
   final bool restateSentence;
 }
 
-/// A page of `expense.list`.
+/// A page of `expense.list` or `wallet.getWalletTransactions`.
 final class LedgerPage {
   const LedgerPage({required this.entries, this.nextCursor, this.total});
 

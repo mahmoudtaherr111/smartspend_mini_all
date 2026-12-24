@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_widgets.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/wallets/wallet_models.dart';
 import 'package:smartspend_app/src/features/wallets/wallet_providers.dart';
@@ -311,6 +312,60 @@ void main() {
     expect(find.text('آخر العمليات'), findsOneWidget);
     await tester.scrollUntilVisible(find.textContaining('Talabat'), 200);
     expect(find.textContaining('Talabat'), findsOneWidget);
+    // Everything is shown: nothing older to ask for.
+    expect(find.byType(OlderEntriesFooter), findsNothing);
+  });
+
+  testWidgets('older transactions of a wallet come a page at a time', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    answerSampleMonth(api);
+    Map<String, Object?> row(int id, String description) => {
+      'id': id,
+      'amount': '10.00',
+      'type': 'expense',
+      'category': 'أكل وشرب',
+      'description': description,
+      'walletId': 1,
+      'date': '2026-10-0${id}T10:00:00.000Z',
+    };
+    var fail = true;
+    api.answer('wallet.getWalletTransactions', (input) {
+      final cursor = (input! as Map)['cursor'];
+      if (cursor == null) {
+        return {
+          'items': [row(9, 'الأحدث')],
+          'nextCursor': 'page-2',
+        };
+      }
+      expect(cursor, 'page-2');
+      if (fail) throw const ApiNetworkException('down');
+      return {
+        'items': [row(3, 'الأقدم')],
+        'nextCursor': null,
+      };
+    });
+    await _openCib(tester, api);
+
+    final more = find.text('اعرض العمليات الأقدم');
+    await tester.scrollUntilVisible(more, 200);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    // What was shown stays when the next page does not come.
+    expect(find.byType(InlineMessage), findsOneWidget);
+    expect(find.textContaining('الأحدث'), findsOneWidget);
+
+    fail = false;
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الأحدث'), findsOneWidget);
+    expect(find.textContaining('الأقدم'), findsOneWidget);
+    expect(more, findsNothing);
   });
 
   testWidgets(

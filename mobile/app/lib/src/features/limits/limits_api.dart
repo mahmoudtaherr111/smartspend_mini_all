@@ -16,6 +16,15 @@ class LimitsApi {
     final response = _object(await _client.query(Procedures.ai.getUserLimits));
     return UserLimits.fromJson(response);
   }
+
+  Future<List<PlanAllowance>> getAllowances() async {
+    final rows = await _client.query(Procedures.ai.getAllowances);
+    return [
+      if (rows is List<Object?>)
+        for (final row in rows)
+          if (row is Map<String, Object?>) PlanAllowance.fromJson(row),
+    ];
+  }
 }
 
 final limitsApiProvider = Provider<LimitsApi>((ref) {
@@ -26,4 +35,17 @@ final limitsApiProvider = Provider<LimitsApi>((ref) {
 final userLimitsProvider = FutureProvider<UserLimits>((ref) async {
   final api = ref.watch(limitsApiProvider);
   return api.getUserLimits();
+});
+
+/// What is left of the plan, for the usage card. It follows [userLimitsProvider], which is asked again after every
+/// recording; it is also asked again when the app comes back, and when the More tab or the plans page is opened.
+final planAllowancesProvider = FutureProvider.autoDispose<List<PlanAllowance>>((
+  ref,
+) {
+  ref.listen(userLimitsProvider, (before, after) {
+    if (before?.value != null && after.hasValue && !after.isLoading) {
+      ref.invalidateSelf();
+    }
+  });
+  return ref.watch(limitsApiProvider).getAllowances();
 });

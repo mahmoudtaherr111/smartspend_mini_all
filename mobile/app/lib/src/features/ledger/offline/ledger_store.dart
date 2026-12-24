@@ -192,6 +192,7 @@ final class StoredLedger {
     this.statsByMonth = const {},
     this.wallets,
     this.offlineLimit,
+    this.plan,
   });
 
   factory StoredLedger.fromJson(Map<String, Object?> json) => StoredLedger(
@@ -230,6 +231,10 @@ final class StoredLedger {
       _ => null,
     },
     offlineLimit: (json['offlineLimit'] as num?)?.toInt(),
+    plan: switch (json['plan']) {
+      final Map<String, Object?> plan => plan,
+      _ => null,
+    },
   );
 
   /// Whose data this is ("phone:42"); a different account signing in on the phone starts from nothing.
@@ -247,6 +252,9 @@ final class StoredLedger {
   /// How many sentences the plan lets wait offline (`ai.getUserLimits`); the web's 3 when unknown.
   final int? offlineLimit;
 
+  /// The last answer of `pro.myPlan`, as the server wrote it.
+  final Map<String, Object?>? plan;
+
   StoredLedger copyWith({
     String? accountKey,
     List<OutboxItem>? outbox,
@@ -257,6 +265,7 @@ final class StoredLedger {
     Map<String, MonthStats>? statsByMonth,
     List<Wallet>? wallets,
     int? offlineLimit,
+    Map<String, Object?>? plan,
   }) => StoredLedger(
     accountKey: accountKey ?? this.accountKey,
     outbox: outbox ?? this.outbox,
@@ -267,6 +276,7 @@ final class StoredLedger {
     statsByMonth: statsByMonth ?? this.statsByMonth,
     wallets: wallets ?? this.wallets,
     offlineLimit: offlineLimit ?? this.offlineLimit,
+    plan: plan ?? this.plan,
   );
 
   Map<String, Object?> toJson() => {
@@ -288,6 +298,7 @@ final class StoredLedger {
       null => null,
     },
     'offlineLimit': offlineLimit,
+    'plan': plan,
   };
 }
 

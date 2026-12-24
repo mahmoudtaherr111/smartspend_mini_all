@@ -13,13 +13,13 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/admin-router.ts` | [admin](admin.md) |
 | `api/admin-whatsapp-router.ts` | [notifications](notifications.md) |
 | `api/ads-router.ts` | [admin](admin.md) |
-| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [expense-capture](expense-capture.md): `ai.learnWord`, `ai.parseExpense`, `ai.parseVoiceExpense`, `ai.speechToText` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [expense-capture](expense-capture.md), [insights](insights.md) |
+| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [billing](billing.md): `ai.getAllowances` · [expense-capture](expense-capture.md): `ai.learnWord`, `ai.parseExpense`, `ai.parseVoiceExpense`, `ai.speechToText` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [billing](billing.md), [expense-capture](expense-capture.md), [insights](insights.md) |
 | `api/ai-setup-router.ts` | [admin](admin.md) |
 | `api/analytics-router.ts` | [admin](admin.md) |
 | `api/app-config-router.ts` | [platform](platform.md) |
 | `api/assistant-router.ts` | [ai-center](ai-center.md) |
 | `api/auth-router.ts` | [accounts](accounts.md) |
-| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:daily-subscription-expiry` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /ready`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `job:voice-line-watch`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
+| `api/boot.ts` | [accounts](accounts.md): `GET /api/auth/google/callback`, `GET /api/auth/google/start`, `job:daily-auth-cleanup` · [admin](admin.md): `GET /admin` · [ai-center](ai-center.md): `POST /api/chat/stream`, `job:memory-consolidation`, `job:memory-embedding-backfill` · [bank-messages](bank-messages.md): `GET /api/brand-logos/:file`, `job:brand-logos`, `job:capture-ai-sweep`, `job:capture-breaker`, `job:capture-silent-devices`, `job:cashflow-cutover`, `job:cashflow-cutover-at-boot`, `job:seed-capture-catalog` · [billing](billing.md): `POST /api/webhooks/apple-asn`, `POST /api/webhooks/google-play`, `POST /api/webhooks/paymob`, `job:renewal-reminders`, `job:subscription-expiry` · [insights](insights.md): `job:monthly-behavior-snapshots`, `job:monthly-report-generation`, `job:yearly-report` · [money](money.md): `job:coaching-reminders`, `job:commitment-match-sweep`, `job:commitment-reminders`, `job:nightly-rollup-reconciliation`, `job:taxonomy-migration` · [notifications](notifications.md): `GET /api/webhooks/whatsapp`, `POST /api/webhooks/whatsapp`, `job:scheduled-notifications`, `job:seed-default-templates`, `job:smart-activity-notifications`, `job:whatsapp-inbound`, `job:whatsapp-outbox` · [platform](platform.md): `ALL /api/trpc/*`, `GET /`, `GET /health`, `GET /ready`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /sw.js`, `job:data-retention-lifecycle`, `job:ops-watch` · [voice-calls](voice-calls.md): `job:voice-abandoned-calls`, `job:voice-call-memory`, `job:voice-line-watch`, `ws:/api/voice/v2` · rest of the file: [platform](platform.md) |
 | `api/budget-router.ts` | [money](money.md) |
 | `api/business-router.ts` | [money](money.md) |
 | `api/capture-admin-router.ts` | [bank-messages](bank-messages.md) |
@@ -46,6 +46,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/admin-audit.ts` | [accounts](accounts.md) |
 | `api/lib/admin-safe-fields.ts` | [accounts](accounts.md) |
 | `api/lib/admissibility-gate.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/ai-consent.ts` | [accounts](accounts.md) |
 | `api/lib/ai-gateway.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ai-ledger.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ai-pricing.ts` | [ai-platform](ai-platform.md) |
@@ -195,6 +196,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/store-billing/google-play-verifier.ts` | [billing](billing.md) |
 | `api/lib/store-billing/index.ts` | [billing](billing.md) |
 | `api/lib/store-billing/ledger.ts` | [billing](billing.md) |
+| `api/lib/store-billing/store-sync.ts` | [billing](billing.md) |
 | `api/lib/stt-corrections.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/subscription-service.ts` | [billing](billing.md) |
 | `api/lib/system-settings-registry.ts` | [platform](platform.md) |
@@ -225,8 +227,10 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/local-auth-utils.ts` | [accounts](accounts.md) |
 | `api/middleware.ts` | [platform](platform.md) |
 | `api/notification-engine.ts` | [notifications](notifications.md) |
+| `api/privacy-router.ts` | [accounts](accounts.md) |
 | `api/pro-router.ts` | [billing](billing.md) |
 | `api/profile-router.ts` | [accounts](accounts.md): `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.getMyProfile`, `profile.requestPhoneChange`, `profile.updateProfile`, `profile.updateUserInfo` · [insights](insights.md): `profile.dismissOnboarding`, `profile.getNextOnboardingQuestion`, `profile.getQuestions`, `profile.getSmartProfile`, `profile.refreshInferences`, `profile.submitOnboardingAnswer`, `profile.updateSmartProfile` · [money](money.md): `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` · [notifications](notifications.md): `profile.getInAppNotifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead`, `profile.savePushSubscription` · rest of the file: [accounts](accounts.md), [insights](insights.md), [money](money.md), [notifications](notifications.md) |
+| `api/public-pages.ts` | [accounts](accounts.md) |
 | `api/queries/connection.ts` | [platform](platform.md) |
 | `api/queries/limits.ts` | [platform](platform.md) |
 | `api/router.ts` | [platform](platform.md) |
@@ -350,6 +354,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/personas/index.ts` | [ai-center](ai-center.md) |
 | `api/services/personas/switch.ts` | [ai-center](ai-center.md) |
 | `api/services/phone-challenge.ts` | [accounts](accounts.md) |
+| `api/services/plan-allowances.ts` | [billing](billing.md) |
 | `api/services/pro-report-engine.ts` | [insights](insights.md) |
 | `api/services/recording/admission.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/engine-switch.ts` | [expense-capture](expense-capture.md) |
@@ -358,8 +363,10 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/reading-log.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/saved-reading.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/types.ts` | [expense-capture](expense-capture.md) |
+| `api/services/recording/voice-seconds.ts` | [expense-capture](expense-capture.md) |
 | `api/services/report-language.ts` | [insights](insights.md) |
 | `api/services/report-personalization-engine.ts` | [insights](insights.md) |
+| `api/services/rollup-reconciliation.ts` | [money](money.md) |
 | `api/services/scheduler-lock.ts` | [platform](platform.md) |
 | `api/services/server-status.ts` | [platform](platform.md) |
 | `api/services/site-guide/embedding.ts` | [ai-center](ai-center.md) |
@@ -437,6 +444,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/whatsapp-router.ts` | [notifications](notifications.md) |
 | `contracts/account-deletion.ts` | [platform](platform.md) |
 | `contracts/agent-blocks.ts` | [platform](platform.md) |
+| `contracts/ai-consent.ts` | [accounts](accounts.md) |
 | `contracts/ai-models.ts` | [platform](platform.md) |
 | `contracts/app-language.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
@@ -460,6 +468,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/voice-faults.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |
 | `contracts/voice-protocol.ts` | [platform](platform.md) |
+| `db/app-stop.ts` | [platform](platform.md) |
 | `db/relations.ts` | [platform](platform.md) |
 | `db/schema.ts` | [platform](platform.md) |
 | `db/seed.ts` | [platform](platform.md) |

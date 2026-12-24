@@ -15,7 +15,7 @@ import { aiSummaries, expenses, users, localUsers } from "../db/schema";
 import { eq, and, desc, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
 import { businessDateKey } from "./lib/app-time";
 import { XlsxWriter } from "./lib/xlsx-writer";
-import { financialBucket } from "../contracts/ledger-movement";
+import { financialBucket, type StoredMovement } from "../contracts/ledger-movement";
 import { ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
 import { labelsFromColumns, type PurposeColumns } from "./services/recording/saved-reading";
 
@@ -97,8 +97,7 @@ type ExportedRow = Record<(typeof EXPORT_HEADERS)[number], string | number>;
  * spending, a refund (an expense saved negative, decision 0010) is named مرتجع with its signed amount so a column sum
  * is still the net, and every source keeps its own name.
  */
-export function exportRow(e: PurposeColumns & {
-  parsedMetadata?: unknown;
+export function exportRow(e: PurposeColumns & StoredMovement & {
   date: Date;
   type: string;
   amount: string | number;
@@ -129,7 +128,8 @@ const EXPORT_COLUMNS = {
   subCategory: expenses.subCategory,
   description: expenses.description,
   source: expenses.source,
-  parsedMetadata: expenses.parsedMetadata,
+  movementKind: expenses.movementKind,
+  movement: expenses.movement,
   purposeCategoryId: expenses.purposeCategoryId,
   purposeSubId: expenses.purposeSubId,
   purposeVersion: expenses.purposeVersion,

@@ -48,6 +48,8 @@ export interface CaptureSourceForPhone {
   nameEn: string;
   androidPackages: string[];
   senderIds: string[];
+  /** Every name it sends messages under; none for a messaging app. */
+  senderNames: string[];
 }
 /**
  * A wallet's balance type: money of the person's own (cash and mobile wallets, a bank account, a debit or a prepaid

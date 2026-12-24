@@ -24,6 +24,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { isPlanFeatureEnabled, planNumber } from "../../../../contracts/plan-features";
 import { whatsappContacts, whatsappInbound, whatsappMessages } from "../../../../db/schema";
+import { hasAiConsent } from "../../../lib/ai-consent";
 import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
@@ -731,6 +732,15 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
 
   // Someone in danger is answered over any cap: the reply is fixed words, not a model's.
   const urgent = content.some((row) => row.kind === "text" && row.body !== null && distressIn(row.body) !== null);
+  // Nothing is read, transcribed or answered by a model before the person's yes, which only the app takes. Said
+  // again to whoever goes on writing, so nobody takes silence for "recorded".
+  if (!urgent && !(await hasAiConsent(user))) {
+    if (await stateClaim(`wa:noconsent:${owner.userType}:${owner.userId}`, 600)) {
+      tell(to, worded("الرسالة دي ماتسجلتش. عشان أقدر أقرا رسايلك، افتح التطبيق ووافق من «الإعدادات» ثم «البيانات والخصوصية». بعدها ابعتلي تاني كل اللي بعته هنا قبل الموافقة."));
+    }
+    return { outcome: "ignored", owner, sends };
+  }
+
   const todayKey = businessDateKey(new Date());
   const globalCap = urgent ? 0 : Math.max(0, Number.parseInt(settings.whatsapp_global_daily_cap || "0", 10) || 0);
   if (globalCap > 0 && (await messagesTodayGlobal()) >= globalCap) {

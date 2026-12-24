@@ -59,6 +59,14 @@ model {
         storageClass 'F'
       }
     }
+    ai_consents = table 'ai_consents' {
+      #classA #dualOwner
+      description '7 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'aiConsents'
+        storageClass 'A'
+      }
+    }
     ai_conversation_summaries = table 'ai_conversation_summaries' {
       #classF #dualOwner
       description '10 columns, 3 indexes, storage class F.'
@@ -389,7 +397,7 @@ model {
     }
     expenses = table 'expenses' {
       #classB #dualOwner
-      description '26 columns, 9 indexes, storage class B.'
+      description '29 columns, 10 indexes, storage class B.'
       metadata {
         export 'expenses'
         storageClass 'B'
@@ -424,6 +432,14 @@ model {
       description '4 columns, 2 indexes, storage class D.'
       metadata {
         export 'ledgerCommitmentJobs'
+        storageClass 'D'
+      }
+    }
+    ledger_day_checks = table 'ledger_day_checks' {
+      #classD #dualOwner
+      description '3 columns, 1 indexes, storage class D.'
+      metadata {
+        export 'ledgerDayChecks'
         storageClass 'D'
       }
     }
@@ -569,6 +585,14 @@ model {
       metadata {
         export 'sessions'
         storageClass 'D'
+      }
+    }
+    store_accounts = table 'store_accounts' {
+      #classA #dualOwner
+      description '4 columns, 1 indexes, storage class A.'
+      metadata {
+        export 'storeAccounts'
+        storageClass 'A'
       }
     }
     store_events = table 'store_events' {

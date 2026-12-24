@@ -10,6 +10,7 @@ import { aiRouter } from "./ai-router";
 import { analyticsRouter } from "./analytics-router";
 import { adminRouter } from "./admin-router";
 import { adminWhatsappRouter } from "./admin-whatsapp-router";
+import { privacyRouter } from "./privacy-router";
 import { whatsappRouter } from "./whatsapp-router";
 import { adminAgentRouter } from "./admin-agent-router";
 import { supportRouter } from "./support-router";
@@ -47,6 +48,7 @@ export const appRouter = router({
   analytics: analyticsRouter,
   admin: adminRouter,
   adminWhatsapp: adminWhatsappRouter,
+  privacy: privacyRouter,
   whatsapp: whatsappRouter,
   adminAgent: adminAgentRouter,
   support: supportRouter,

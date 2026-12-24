@@ -11,6 +11,7 @@ import { db } from "../api/queries/connection";
 import { budgetRouter } from "../api/budget-router";
 import { expenseRouter } from "../api/expense-router";
 import { aiRouter } from "../api/ai-router";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { budgetCycle, listBudgetStatuses } from "../api/services/budget-status";
 import { commitmentsOverview, createCommitment } from "../api/services/coach/commitments";
 import { updateSmartProfile } from "../api/services/user-profile-service";
@@ -75,6 +76,7 @@ describe("payday alignment in budgets, commitments, and yearly stats", () => {
     if (process.env.RUN_DB_INTEGRATION !== "1") return;
     await clean();
     await seedUser();
+    await setAiConsent({ id: user.userId, type: user.userType }, true);
   });
   afterAll(async () => {
     if (process.env.RUN_DB_INTEGRATION !== "1") return;

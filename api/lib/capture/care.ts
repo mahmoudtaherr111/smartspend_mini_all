@@ -17,6 +17,7 @@ import {
   inAppNotifications,
   userWallets,
 } from "../../../db/schema";
+import { notificationType } from "../../../contracts/notification-types";
 import type { CaptureHeartbeat } from "../../../contracts/capture-intake";
 import { getDb } from "../../queries/connection";
 import { createLogger } from "../log";
@@ -34,12 +35,24 @@ const DAY_MS = 24 * 3600 * 1000;
 /** A phone silent this long, or one that lost notification access, is told about once. */
 export const SILENT_AFTER_MS = 2 * DAY_MS;
 
+/** Access granted but the listener not bound for this long: the phone keeps the app asleep. */
+const ASLEEP_AFTER_MS = DAY_MS;
+
 const STOPPED_NOTICE = {
   title: "تسجيل رسايل البنك واقف",
-  body: "موبايلك بطّل يبعت رسايل البنك. افتح التطبيق من الموبايل ده ورجّع صلاحية قراية الإشعارات من كارت رسايل البنك.",
+  body: "موبايلك بطّل يبعت رسايل البنك. افتح التطبيق من الموبايل ده، وهتلاقي الخطوات في كارت رسايل البنك.",
 };
 
-/** Keeps a phone's report; a phone that lost access tells its user once, until it reports access again. */
+/** In the app and on the phone: a person who does not open the app is the one who does not know. */
+async function tellStopped(owner: CaptureOwner): Promise<void> {
+  const { destination } = notificationType("bank_capture_stopped");
+  await getDb().insert(inAppNotifications).values({ ...owner, ...STOPPED_NOTICE, actionUrl: destination });
+  const { sendPushToUser } = await import("../../notification-engine");
+  await sendPushToUser(owner.userId, owner.userType, { ...STOPPED_NOTICE, actionUrl: destination, type: "bank_capture_stopped" }).catch((err) =>
+    log.warn({ err, event: "capture.stopped_push_failed", userId: owner.userId }, "Pushing the stopped-capture notice failed"));
+}
+
+/** Keeps a phone's report; one that lost access, or sleeps, tells its user once, until it reports that it reads again. */
 export async function recordHeartbeat(device: CaptureDevice, report: CaptureHeartbeat, now = new Date()): Promise<void> {
   const db = getDb();
   const [row] = await db
@@ -47,18 +60,20 @@ export async function recordHeartbeat(device: CaptureDevice, report: CaptureHear
     .from(captureDevices)
     .where(and(eq(captureDevices.id, device.deviceId), eq(captureDevices.userId, device.userId), eq(captureDevices.userType, device.userType)));
   if (!row) return;
-  const tell = !report.access && !row.silentNoticeAt;
+  const asleep = Boolean(report.listenerSeenAt) && now.getTime() - Date.parse(report.listenerSeenAt!) > ASLEEP_AFTER_MS;
+  const reading = report.access && !asleep;
+  const tell = !reading && !row.silentNoticeAt;
   await db
     .update(captureDevices)
     .set({
       lastHeartbeatAt: now,
       lastSeenAt: now,
       health: report,
-      silentNoticeAt: report.access ? null : tell ? now : row.silentNoticeAt,
+      silentNoticeAt: reading ? null : tell ? now : row.silentNoticeAt,
       ...(report.appVersion ? { appVersion: report.appVersion } : {}),
     })
     .where(eq(captureDevices.id, device.deviceId));
-  if (tell) await db.insert(inAppNotifications).values({ userId: device.userId, userType: device.userType, ...STOPPED_NOTICE });
+  if (tell) await tellStopped({ userId: device.userId, userType: device.userType });
 }
 
 /**
@@ -84,7 +99,7 @@ export async function runSilentDevices(now = new Date()): Promise<number> {
     const owner = { userId: device.userId, userType: device.userType };
     await getDb().update(captureDevices).set({ silentNoticeAt: now }).where(eq(captureDevices.id, device.id));
     if (!(await captureConsentsOf(owner)).capture) continue;
-    await getDb().insert(inAppNotifications).values({ ...owner, ...STOPPED_NOTICE });
+    await tellStopped(owner);
     told++;
   }
   if (told > 0) log.info({ event: "capture.silent_devices", told }, "Users told their phone stopped capturing");

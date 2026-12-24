@@ -2,8 +2,10 @@
  * Vectors for memory search by meaning, from the shared embedding provider (api/lib/embedding-provider.ts: the admin's
  * providers for "embedding", else Google gemini-embedding-2), cached in Redis for two weeks per model, dimensions,
  * user and text. When no provider answers, a deterministic local vector stands in and says so (`fallback`): it is
- * never stored, and it matches no stored vector because its model is its own.
+ * never stored, and it matches no stored vector because its model is its own. So it does for a person whose yes to AI
+ * reading does not hold: their words go to no provider (decision 0096).
  */
+import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { embedTexts, type EmbeddingTask } from "../../lib/embedding-provider";
 import { getRedisClient } from "../../lib/redis-client";
@@ -59,17 +61,20 @@ export class MemoryEmbeddingClient {
       }
     }
 
+    const owner = Number(input.userId);
+    const owned = Boolean(input.userId && input.userType) && Number.isInteger(owner);
+    if (owned && !(await hasAiConsent({ id: owner, type: String(input.userType) }))) return fallback(input, dimensions, "no_ai_consent");
+
     const batch = await embedTexts([input.text], { dimensions, task }).catch(() => null);
     const vector = batch?.vectors[0];
     if (!batch || !vector) return fallback(input, dimensions, "no_embedding_provider_answered");
     if (redis) await redis.setEx(cacheKey(batch.model, dimensions, input, task), CACHE_SECONDS, JSON.stringify(vector)).catch(() => undefined);
     // A paid call for a user's memory goes in the AI ledger (a cache hit and a local stand-in cost nothing). The provider
     // reports no token count here, so the input is estimated from its length and the row says so.
-    const userId = Number(input.userId);
-    if (input.userId !== undefined && input.userId !== "" && Number.isInteger(userId) && input.userType) {
+    if (owned) {
       void recordAiLedger({
-        userId,
-        userType: input.userType,
+        userId: owner,
+        userType: String(input.userType),
         channel: "embedding",
         providerSlug: batch.provider,
         modelId: batch.model,

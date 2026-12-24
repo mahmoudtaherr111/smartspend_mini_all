@@ -11,6 +11,7 @@ import '../infrastructure/remote_config.dart';
 import '../ledger/category_names.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/outbox.dart';
+import '../privacy/ai_consent.dart';
 import '../stats/stats_providers.dart';
 import 'agent_blocks_view.dart';
 import 'ai_action_card.dart';
@@ -34,6 +35,7 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   @override
   void initState() {
     super.initState();
+    warmAiConsent(ref);
     final savedDraft = ref.read(chatDraftProvider);
     if (savedDraft.isNotEmpty) {
       _textController.text = savedDraft;
@@ -64,7 +66,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
   bool get _chatStopped =>
       ref.read(remoteConfigProvider).value?.aiOff.contains('chat') ?? false;
 
-  Future<void> _handleSend([String? prompt]) async {
+  /// [asked]: the question about AI reading was just asked again for this message, so it is not asked a third time.
+  Future<void> _handleSend([String? prompt, bool asked = false]) async {
     final text = (prompt ?? _textController.text).trim();
     if (text.isEmpty || _chatStopped) return;
     final l10n = AppLocalizations.of(context);
@@ -74,6 +77,8 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
       showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       return;
     }
+
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
 
     final typed = prompt == null;
     if (typed) _textController.clear();
@@ -98,6 +103,10 @@ class _AiChatViewState extends ConsumerState<AiChatView> {
         showSmartSpendNotice(context, l10n.aiWeNeedInternetToAnswer);
       case ChatSendFailureKind.server:
         showSmartSpendNotice(context, failure.message ?? l10n.aiNoAnswer);
+      case ChatSendFailureKind.consent:
+        if (asked || !await askAiConsentAgain(context, ref) || !mounted) return;
+        // Words typed meanwhile joined the message, and go when the person sends them.
+        if (since.trim().isEmpty) await _handleSend(prompt, true);
       case ChatSendFailureKind.busy:
         showSmartSpendNotice(context, l10n.aiStillAnswering);
       case ChatSendFailureKind.earlierArrived:

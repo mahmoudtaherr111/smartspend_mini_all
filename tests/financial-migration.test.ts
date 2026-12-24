@@ -1,3 +1,4 @@
+import { movementColumns } from "../contracts/ledger-movement";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "../api/queries/connection";
@@ -10,7 +11,7 @@ const owner = { userId: 900120, userType: "local" };
 const date = new Date("2026-10-20T10:00:00Z");
 const own = <T extends { userId: unknown; userType: unknown }>(table: T) => and(eq(table.userId as never, owner.userId), eq(table.userType as never, owner.userType));
 async function seed(direction?: string) {
-  const row = { ...owner, type: "transfer", amount: "100.00", category: "تحويل", subCategory: "دين/سلفة", date, source: "manual", parsedMetadata: direction ? { direction } : null };
+  const row = { ...owner, type: "transfer", amount: "100.00", category: "تحويل", subCategory: "دين/سلفة", date, source: "manual", ...movementColumns({ type: "transfer", direction }, null) };
   const [inserted] = await db.insert(expenses).values(row);
   const id = Number(inserted.insertId);
   await applyExpenseRollupDelta(db, expenseToRollupDelta(row, 1)); return id;
@@ -40,7 +41,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("financial migration agai
     await migrateFinancialBatch({ owner, apply: true });
     expect((await rollbackFinancialBatch({ owner })).restored).toBe(1);
     const [row] = await db.select().from(expenses).where(eq(expenses.id, id));
-    expect(row.type).toBe("transfer"); expect(row.parsedMetadata).toEqual({ direction: "incoming" });
+    expect(row.type).toBe("transfer"); expect(row).toMatchObject({ movementKind: null, movement: "in", parsedMetadata: null });
     const [day] = await db.select().from(expenseDailyRollups).where(own(expenseDailyRollups));
     expect(Number(day.income)).toBe(0); expect(Number(day.transfer)).toBe(100);
   });

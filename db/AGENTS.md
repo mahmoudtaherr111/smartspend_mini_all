@@ -21,7 +21,10 @@ the pool and data retention.
 5. Run `npm run db:generate`, read the generated SQL, run `npm run db:migrate`, then `npm run atlas`.
    `db:migrate` (`scripts/db-migrate.ts`) refuses a change that would copy a table of a million rows or more
    (`tests/database-migrate.test.ts`). Write a migration the running release survives: add first, and remove what it
-   replaced a release later, so going back is a change of code only (unenforced).
+   replaced a release later, so going back is a change of code only (unenforced). One it cannot survive says so on a
+   line of its own, `-- needs: app stopped` (`db/app-stop.ts`): on a database in use `db:migrate` then asks for
+   `-- --app-stopped`, the update script stops the app first, and the rollback script refuses an older release on that
+   data (`tests/database-migrate.test.ts`, `tests/server-scripts.test.ts`).
    A migration written by hand checks `information_schema` before each change, as `0027_reconcile_schema.sql` does,
    and keeps the snapshot equal to the schema. `npm run db:doctor` shows what a database lacks; CI builds one
    from the migrations and fails on any difference from `schema.ts`.

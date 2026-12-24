@@ -14,9 +14,8 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { captureEvents, captureMarkers, expenses, userWallets } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner, moveWalletEntriesInTx, type LedgerTx } from "../../services/ledger-writer";
 import { bumpFinanceCacheGen } from "../../services/finance-semantic-layer";
-import { counterWalletSql, ledgerMovementSql } from "../../services/ledger-semantics";
 import { getCaptureCatalog, type CaptureCatalog } from "./catalog";
 import type { CaptureOwner } from "./devices";
 import { declineKeyOf, messageKeyOf } from "./accounts-from-messages";
@@ -39,7 +38,6 @@ type Reader = Pick<LedgerTx, "select">;
  */
 export async function deleteWalletInTx(tx: LedgerTx, owner: CaptureOwner, walletId: number, options: { decline: boolean }): Promise<void> {
   const mineWallet = and(eq(userWallets.id, walletId), eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType));
-  const mineRows = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
   if (options.decline) {
     const links = (await walletLinksOf(owner, tx)).get(walletId);
     if (links?.auto) {
@@ -49,10 +47,8 @@ export async function deleteWalletInTx(tx: LedgerTx, owner: CaptureOwner, wallet
     }
   }
   await removeWalletLinks(tx, owner, walletId);
-  await tx.update(expenses).set({ parsedMetadata: sql`JSON_REMOVE(${expenses.parsedMetadata}, '$.financial.counterWalletId')` })
-    .where(and(mineRows, sql`${counterWalletSql} = ${walletId}`));
   // The rows stay, with no account.
-  await tx.update(expenses).set({ walletId: null }).where(and(mineRows, eq(expenses.walletId, walletId)));
+  await moveWalletEntriesInTx(tx, owner, walletId, null);
   await tx.delete(userWallets).where(mineWallet);
 }
 
@@ -189,7 +185,7 @@ interface PastRows {
  */
 async function pastOf(tx: Reader, owner: CaptureOwner, target: IgnoreTarget, catalog: CaptureCatalog): Promise<PastRows> {
   const mineRows = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
-  const columns = { id: expenses.id, amount: expenses.amount, movement: ledgerMovementSql, request: expenses.clientRequestId };
+  const columns = { id: expenses.id, amount: expenses.amount, movement: expenses.movement, request: expenses.clientRequestId };
   const found = new Map<number, { id: number; amount: string; movement: string | null; request: string | null }>();
   if (target.walletId) {
     for (const row of await tx.select(columns).from(expenses).where(and(mineRows, eq(expenses.walletId, target.walletId)))) found.set(row.id, row);

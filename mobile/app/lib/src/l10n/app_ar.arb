@@ -24,10 +24,6 @@
     "description": "Button on the More screen that starts the consent and setup of bank notification capture."
   },
   "captureConsentTitle": "قبل ما نبدأ",
-  "captureConsentBody": "التطبيق بيبعت لنا بس الرسايل والإشعارات اللي فيها كلام عن فلوس (خصم، تحويل، رصيد، دفع وغيرها) من البنوك والمحافظ ورسايل SMS. الذكاء الاصطناعي بيقرا كل رسالة عشان يعرف المبلغ والنوع ومين الطرف التاني، وأرقام موبايلك وكروتك وحساباتك بتتخبّى قبل ما يشوفها، وأسماء المحلات والناس بتفضل عشان يقدر يصنّفها. أكواد التحقق مابتتحفظش ومابتتقريش. العملية بتتسجل لوحدها ويوصلك إشعار تقدر منه تلغيها، والرسالة بتتمسح بعد 30 يوم.",
-  "@captureConsentBody": {
-    "description": "What the person agrees to before capture starts; its version is CAPTURE_CONSENT_TEXT_VERSION on the server."
-  },
   "captureConsentAgree": "موافق، كمّل",
   "captureUnavailable": "تسجيل رسايل البنك لسه مش متاح. هنقولك أول ما يبقى جاهز.",
   "captureConnectFailed": "ماقدرناش نشغّله دلوقتي. اتأكد من النت وجرّب تاني.",
@@ -48,7 +44,7 @@
   "captureQuestionsBody": "لما عملية تتسجل في «عام» أو تحويل لحد، نسألك لما تفتح التطبيق صرفتها في إيه أو بعتها لمين، وإجابتك بتتحفظ للمرة الجاية.",
   "captureQuestionsTitle": "اسألني اتصرفت في إيه",
   "captureSmsTitle": "قراءة رسايل البنك SMS",
-  "captureSmsBody": "بنقرا رسايل البنوك والمحافظ أول ما توصل، ورسايلك الشخصية مش بتتقري.",
+  "captureSmsBody": "الموبايل بيبص على الرسايل وهي عليه، ومابيبعتش غير رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.",
   "captureSmsOn": "شغالة: رسايل البنك بتتسجل أول ما توصل.",
   "captureSmsAllow": "اسمح",
   "captureSmsImport": "سجّل رسايل آخر 30 يوم",
@@ -1025,20 +1021,10 @@
   "resetPasswordConfirm": "اكتب الباسورد تاني",
   "resetPasswordSubmit": "غيّر الباسورد وادخل",
   "resetPasswordSuccess": "اتغيّر الباسورد.",
-  "planBuy": "اشترك في Pro بـ {price}",
-  "@planBuy": {
-    "placeholders": {
-      "price": {
-        "type": "String",
-        "example": "99 ج.م"
-      }
-    }
-  },
   "planStoreSoon": "الاشتراك من جوه التطبيق هيتاح قريب.",
   "planActivated": "اشتراك Pro اتفعّل.",
   "planPurchasePending": "عملية الدفع لسه بتتراجع. هنفعّل الاشتراك أول ما تتأكد.",
-  "planPurchaseFailed": "الاشتراك ما اتمّش، ومفيش فلوس اتخصمت من عندنا. جرّب تاني.",
-  "planRestore": "رجّع مشترياتي",
+  "planPurchaseFailed": "الاشتراك ما اتمّش. جرّب تاني.",
   "planRestored": "اشتراكك رجع.",
   "planNothingToRestore": "مش لاقيين اشتراك سابق على الحساب ده في المتجر.",
   "exportShare": "شارك الملف",
@@ -1206,7 +1192,6 @@
   "calMyPlan": "باقتي",
   "calComparePlansAndManageYour": "قارن الباقات واتحكم في اشتراكك",
   "calShareYourInviteCode": "شارك كود الدعوة بتاعك",
-  "calWhatTheAppStoresAbout": "ما يخزنه التطبيق عني",
   "calYourDataAndYourRights": "بياناتك وحقوقك",
   "calTermsAndPrivacy": "الشروط والخصوصية",
   "calTermsOfUseAndPrivacy": "شروط الاستخدام وسياسة الخصوصية",
@@ -2067,7 +2052,7 @@
   "appYouReOfflineYourSaved": "إنت من غير نت. بياناتك المحفوظة موجودة.",
   "appUpdateNow2": "حدّث دلوقتي",
   "appContinueOffline": "كمّل من غير نت",
-  "appThisPageExplainsWhatThe": "الصفحة دي بتوضح التطبيق بيحتفظ بإيه عنك وحقوقك طبقًا لقانون 151 لسنة 2020.",
+  "appThisPageExplainsWhatThe": "الصفحة دي بتقولك التطبيق بيحتفظ بإيه عنك، ومين بيقراه، وتوقفه إزاي.",
   "appYouReOfflineChangesSave": "إنت من غير نت. التغييرات بتتحفظ هنا وبتتبعت بعدين.",
   "appConnectionError": "مشكلة في الاتصال.",
   "appHaveMonthlyInstallmentsFollowThem": "عندك أقساط شهرية؟ تابعها من هنا",
@@ -2208,34 +2193,9 @@
   "appLike12": "زي: 12",
   "appAlreadyPaid": "مدفوع منه كام",
   "appSave": "احفظ القسط",
-  "appYourPlanSMonthlyUsage": "استهلاك باقتك الشهرية",
   "appLimitReached": "وصلت للحد",
   "appAlmostUsed": "قربت تخلص",
-  "appVoiceRecording": "التسجيل الصوتي",
   "appUnlimited": "من غير حد",
-  "appP0OfP1SecondsLeft": "باقي {p0} ثانية من {p1}",
-  "@appP0OfP1SecondsLeft": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      },
-      "p1": {
-        "type": "String"
-      }
-    }
-  },
-  "appDailyAi": "الذكاء الاصطناعي اليومي",
-  "appP0OfP1Left": "باقي {p0} عملية من {p1}",
-  "@appP0OfP1Left": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      },
-      "p1": {
-        "type": "String"
-      }
-    }
-  },
   "appUpgradeToPro": "اشترك في Pro",
   "appNotificationSettingsSaved": "إعدادات الإشعارات اتحفظت",
   "appWeCanTCancelRight": "مش قادرين نلغي دلوقتي.",
@@ -2502,10 +2462,9 @@
   "captureFeeInvalid": "اكتب رسوم صحيحة أو صفر.",
   "capturePrincipalLabel": "المبلغ قبل الرسوم",
   "captureFeeLabel": "الرسوم",
-  "captureAutomaticConsentBody": "هنقرا رسايل البنوك والمحافظ المفعّلة بس ونبعتها لسيرفر SmartSpend. هنخفي أرقام التليفونات والكروت والحسابات قبل ما مزوّد الذكاء الاصطناعي المعتمد يقرا كل رسالة. أسماء المحلات والأشخاص بتفضل في الرسالة عشان يعرف الفلوس راحت فين، ومش بتتسجل في الدفتر غير كاسم العملية. الأكواد والرسايل الشخصية المعروفة بتتفلتر. العملية اللي بياناتها واضحة بتتسجل تلقائيًا مع تراجع؛ والناقصة بتستنى. الرسايل المنقّحة وبيانات التصنيف المؤقتة بتتنسى بعد 30 يوم، والمحجوزة بسبب حد الباقة بعد 60 يوم. دفتر العمليات بيحتفظ بالتسجيلات. تقدر توقف الإرسال وتسحب موافقتك وتمسح بيانات الالتقاط من الإعدادات.",
-  "captureRenewConsent": "التسجيل التلقائي محتاج موافقة جديدة على قراءة كل رسايل البنك المنقّحة.",
+  "captureRenewConsent": "كلام الموافقة على رسايل البنك اتغيّر. اقراه ووافق عشان التسجيل يكمّل.",
   "captureAutomaticAiTitle": "قراءة الذكاء الاصطناعي",
-  "captureAutomaticAiBody": "كل رسالة بنك من المصادر المفعّلة بتمر على المزوّد المعتمد بعد إخفاء البيانات المكتشفة. إيقاف الاختيار بيوقف التسجيل التلقائي.",
+  "captureAutomaticAiBody": "كل رسالة بنك بتتقري بالذكاء الاصطناعي بعد ما نخفي الأرقام اللي بنتعرّف عليها. لو قفلته، التسجيل التلقائي بيقف.",
   "walletBalanceKindGuessed": "على حسب نوع الكارت. غيّره لو مش مظبوط.",
   "walletKindFailed": "ماقدرناش نحفظ نوع الرصيد، جرّب تاني.",
   "walletKindUnknown": "مش محدد",
@@ -3369,9 +3328,9 @@
   "sessionsDeviceUnknown": "جهاز غير معروف",
   "iosShortcutsGuideTitle": "إعداد اختصارات آيفون",
   "iosShortcutsGuideIntro": "وصّل تطبيق الاختصارات عشان رسايل البنك والمحفظة تتبعت لـ SmartSpend أول ما توصل:",
-  "iosShortcutsGuideStep1": "1. افتح تطبيق الاختصارات واختار تبويب الأتمتة، وبعدين دوس + واعمل أتمتة للرسايل.",
-  "iosShortcutsGuideStep2": "2. اختار إن الأتمتة تشتغل فورًا لما توصلك رسالة من البنك أو المحفظة.",
-  "iosShortcutsGuideStep3": "3. اختار إجراء SmartSpend لتسجيل رسالة البنك ومرّر نص الرسالة.",
+  "iosShortcutsGuideStep1": "1. افتح تطبيق الاختصارات، واختار الأتمتة، ودوس + واختار «رسالة».",
+  "iosShortcutsGuideStep2": "2. في «الرسالة تحتوي على» اكتب الكلمة اللي بنكك بيكتبها جنب المبلغ، زي «جم» أو «EGP»، أو اختار البنك في «المرسل». وبعدين اختار «تشغيل فوري».",
+  "iosShortcutsGuideStep3": "3. دور على إجراء SmartSpend «تسجيل رسالة بنك»، وحط في «نص الرسالة» محتوى الرسالة، وفي «المرسل» مرسلها.",
   "iosShortcutsConnectAction": "وصّل الاختصارات",
   "iosShortcutsConnectedNotice": "اتوصّل تطبيق الاختصارات بالموبايل ده.",
   "iosShortcutsReadyTitle": "بنكك بيكتب المبلغ إزاي؟ ضيف الاختصار اللي زي رسايله",
@@ -3415,18 +3374,18 @@
   "iosShortcutsSetupHow": "طريقة الإعداد",
   "voicePermissionAllowCta": "متابعة",
   "termsSectionUsageTitle": "1. استخدام التطبيق",
-  "termsSectionUsageBody": "باستخدامك SmartSpend AI بتوافق على الشروط دي وسياسة الخصوصية المطبقة في مصر وفقًا للقانون رقم 151 لسنة 2020.",
+  "termsSectionUsageBody": "SmartSpend بيساعدك تسجّل فلوسك وتفهمها. مش بنك ومابيحركش فلوس. سجّل بيانات تخصّك أو من حقك تسجّلها، وحافظ على الباسورد بتاعك.",
   "termsSectionAiTitle": "2. الذكاء الاصطناعي والميزانية",
-  "termsSectionAiBody": "التطبيق بيساعدك تتابع مصاريفك وتنظم ميزانيتك، وتحليلات المساعد إرشادية ومش نصيحة مالية أو بنكية معتمدة.",
+  "termsSectionAiBody": "الذكاء الاصطناعي ممكن يغلط، فراجع اللي بيتسجّل. كلام المساعد إرشاد مش نصيحة مالية أو بنكية معتمدة.",
   "termsSectionPrivacyTitle": "3. حماية البيانات والرسايل",
-  "termsSectionPrivacyBody": "التطبيق مش بيطلب أو يحفظ باسورد البنك أو أرقام الكروت السرية (CVV/PIN)، وبياناتك محمية وتقدر تصدّرها أو تمسحها في أي وقت.",
+  "termsSectionPrivacyBody": "التطبيق مش بيطلب باسورد البنك ولا الرقم السري بتاع الكارت. تقدر تنزّل بياناتك أو تمسحها في أي وقت. التفاصيل كلها في سياسة الخصوصية.",
   "dataStoredSectionServerTitle": "اللي محفوظ على السيرفر",
-  "dataStoredSectionServerBody": "عملياتك، محافظك، ميزانياتك، التزاماتك، وذاكرة المساعد اللي بتختار تحتفظ بيها عشان نقدم لك الخدمة.",
+  "dataStoredSectionServerBody": "اسمك ورقم موبايلك أو إيميلك، وعملياتك ومحافظك وميزانياتك والتزاماتك، ومحادثاتك مع المساعد واللي بيفتكره عنك، وعنوان الـ IP ونوع الجهاز مع كل دخول.",
   "dataStoredSectionPhoneTitle": "اللي محفوظ على الموبايل",
   "dataStoredSectionPhoneBody": "جلسة الدخول المشفرة، قفل التطبيق، ونسخة أوفلاين من آخر عملياتك والعمليات المستنية النت.",
   "dataStoredSectionDeleteTitle": "حقوقك في التصدير والمسح",
-  "dataStoredSectionDeleteBody": "تقدر تنزّل نسخة من كل بياناتك أو تمسح حسابك نهائيًا في أي وقت وفقًا لقانون حماية البيانات 151 لسنة 2020.",
-  "dataStoredSectionBankBody": "لو شغّلت تسجيل رسايل البنك، بنقرا رسايل البنوك والمحافظ بس: الأكواد والرسايل من أرقام أشخاص مابتتقراش. أرقام التليفونات والكروت والحسابات بتتخفي قبل ما الذكاء الاصطناعي يقرا الرسالة. وتقدر تلغي أي عملية اتسجلت، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.",
+  "dataStoredSectionDeleteBody": "تقدر تنزّل نسخة من بياناتك أو تمسح حسابك نهائيًا في أي وقت من الإعدادات.",
+  "dataStoredSectionBankBody": "مقفولة لحد ما تشغّلها. على أندرويد، الموبايل نفسه بيختار: بيبعت بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم. على الآيفون، بيوصلنا اللي الاختصار بيبعته. بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها قبل ما الذكاء الاصطناعي يقرا الرسالة، وأسماء الناس والمحلات بتفضل. تقدر تلغي أي عملية، أو توقف التسجيل وتمسح بياناته من إعدادات رسايل البنك.",
   "dataStoredSectionBankTitle": "رسايل البنك",
   "manualRecordTypeInvestment": "استثمار",
   "manualRecordTypeRefund": "مرتجع",
@@ -3461,7 +3420,6 @@
   "iosSetupWordOf": "اختصار {index} من {total}",
   "@iosSetupWordOf": {"placeholders": {"index": {"type": "String"}, "total": {"type": "String"}}},
   "iosSetupConsentTitle": "قبل ما نبدأ",
-  "iosSetupConsentBody": "رسايل البنوك والمحافظ اللي بتوصلك هتتبعت لـ SmartSpend عشان تتسجل لوحدها. تقدر توقف ده وتمسح بياناته في أي وقت.",
   "iosSetupConsentAgree": "موافق، يلا",
   "iosSetupConsentDetails": "إزاي بنتعامل مع رسايلك",
   "iosSetupPickTitle": "رسايلك مكتوب فيها أنهي كلمة؟",
@@ -4000,6 +3958,10 @@
   "monthPickerTitle": "اختار الشهر",
   "monthPickerAllMonths": "كل الشهور",
   "monthFilterTooltip": "صفّي بالشهر",
+  "showOlderAction": "اعرض العمليات الأقدم",
+  "@showOlderAction": {
+    "description": "The button under an account's transactions that adds the older ones."
+  },
   "searchOlderAction": "دوّر في العمليات الأقدم",
   "searchedBackTo": "دوّرنا لحد {date}.",
   "@searchedBackTo": {
@@ -4020,5 +3982,145 @@
     }
   },
   "recordingTokensLimitReached": "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
-  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي."
+  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.",
+  "aiConsentTitle": "قبل ما الذكاء الاصطناعي يقرا اللي بتبعته",
+  "aiConsentWhatTitle": "إيه اللي بيتبعت؟",
+  "aiConsentWhatBody": "الجمل اللي بتكتبها، وتسجيلات صوتك، وصور الفواتير، وأسئلتك، والأرقام اللي محتاجها من عملياتك عشان يرد.",
+  "aiConsentWhoTitle": "بيروح لمين؟",
+  "aiConsentWhoBody": "{companies}. دي شركات ذكاء اصطناعي وسيرفراتها بره مصر. لو زادت عليهم شركة هنسألك تاني.",
+  "@aiConsentWhoBody": {"placeholders": {"companies": {"type": "String"}}},
+  "aiConsentWhyTitle": "ليه؟",
+  "aiConsentWhyBody": "عشان يعرف المبلغ والنوع من كلامك، ويرد على أسئلتك عن فلوسك.",
+  "aiConsentStopTitle": "ولو مش عايز؟",
+  "aiConsentStopBody": "سجّل بإيدك من غيره. ولو وافقت، تقدر توقفه في أي وقت من «الإعدادات» ثم «البيانات والخصوصية».",
+  "aiConsentAgree": "موافق، كمّل",
+  "aiConsentNotNow": "مش دلوقتي",
+  "aiConsentGoogle": "Google (Gemini)",
+  "aiConsentAnd": "، ",
+  "aiConsentNeedsNetwork": "محتاجين النت لحظة عشان نتأكد من موافقتك على الذكاء الاصطناعي. جرّب تاني.",
+  "aiConsentNotSaved": "ماقدرناش نحفظ اختيارك. اتأكد من النت وجرّب تاني.",
+  "aiConsentGateTitle": "الجزء ده محتاج موافقتك",
+  "aiConsentGateBody": "الذكاء الاصطناعي بيقرا أرقامك عشان يكتب التقرير.",
+  "aiConsentGateAction": "شوف التفاصيل",
+  "aiConsentSwitchTitle": "الذكاء الاصطناعي يقرا اللي ببعته",
+  "aiConsentSwitchOn": "شغّال. اقفله لو مش عايز كلامك يتبعت لشركات الذكاء الاصطناعي.",
+  "aiConsentSwitchOff": "مقفول. التسجيل بالكلام والصوت والصور والمساعد واقفين، والتسجيل بإيدك شغّال.",
+  "legalPrivacyPolicy": "سياسة الخصوصية",
+  "legalOpenFailed": "ماقدرناش نفتح الصفحة. اتأكد من النت وجرّب تاني.",
+  "dataStoredSectionAiTitle": "الذكاء الاصطناعي",
+  "captureConsentWhatAndroid": "الموبايل بيبص على الإشعارات والرسايل وهي عليه، ويبعت لسيرفر SmartSpend بس رسايل البنوك والمحافظ اللي نعرفها والمرسلين اللي تختارهم.",
+  "captureConsentWhatIos": "الاختصار اللي هتعمله بيدّي التطبيق كل رسالة فيها الكلمة اللي تختارها، والتطبيق بيبعتها لسيرفر SmartSpend. اللي جاية من رقم موبايل أو إيميل أو اسم بالعربي مابتتبعتش.",
+  "captureConsentWho": "بعدها شركة ذكاء اصطناعي بتقرا كل رسالة عشان تعرف المبلغ والنوع ومين الطرف التاني: {companies}. سيرفراتها بره مصر.",
+  "@captureConsentWho": {"placeholders": {"companies": {"type": "String"}}},
+  "captureConsentHidden": "قبل ما تقراها بنخفي أرقام الموبايلات والكروت والحسابات اللي بنتعرّف عليها. أسماء الناس والمحلات والمبالغ بتفضل. رسايل أكواد التحقق بنتجاهلها لما نتعرّف عليها.",
+  "captureConsentAfter": "العملية الواضحة بتتسجل لوحدها وتقدر تلغيها، والناقصة بتستناك. نص الرسالة بعد الإخفاء بيتمسح بعد 30 يوم، أو 60 لو مستنية بسبب حد الباقة.",
+  "captureConsentStop": "تقدر توقف ده وتمسح بياناته في أي وقت من إعدادات رسايل البنك.",
+  "iosManualTooOldTitle": "محتاج iOS 17 أو أحدث",
+  "iosManualTooOldBody": "نسخة iOS على الآيفون ده مابتخليش الاختصارات تشتغل لوحدها مع الرسايل. حدّث الآيفون من الإعدادات، أو سجّل بإيدك.",
+  "iosManualDone": "خلاص، عملتها",
+  "iosManualConnected": "التطبيق اتوصّل بحسابك. فاضل تعمل الأتمتة في تطبيق الاختصارات:",
+  "captureNewSendersTitle": "مرسلين جداد: بنك ولا لأ؟",
+  "captureNewSendersBody": "رسايلهم فيها كلام عن فلوس، وإحنا مانعرفهمش. الرسايل لسه على موبايلك ومتبعتتش. اختار مين فيهم بنك أو محفظة.",
+  "captureNewSenderYes": "بنك أو محفظة",
+  "captureNewSenderNo": "لأ",
+  "capturePickedSendersTitle": "مرسلين اخترتهم",
+  "capturePickedSendersBody": "رسايلهم اللي فيها كلام عن فلوس بتتبعت وتتسجل.",
+  "capturePickedSenderRemove": "وقّف",
+  "captureNewSendersRow": "رسايل من مرسل جديد مش بتتسجل لحد ما تقول هو بنك ولا لأ",
+  "captureNewSendersValue": "مستنية ردك",
+  "captureKeepRunningTitle": "خلّي التسجيل شغّال دايمًا",
+  "captureKeepRunningBody": "الموبايل ممكن يوقف التطبيق في الخلفية عشان يوفّر البطارية، وساعتها رسايل البنك مابتتسجلش.",
+  "captureBatteryStep": "افتح صفحة التطبيق، ادخل على البطارية، واختار «غير مقيّد».",
+  "captureBatteryDone": "البطارية مظبوطة",
+  "captureAutostartStep": "اسمح للتطبيق يشتغل لوحده من قايمة «التشغيل التلقائي».",
+  "captureAutostartSamsung": "ضيف التطبيق لقايمة «التطبيقات اللي مابتنامش» من إعدادات البطارية.",
+  "captureAutostartDone": "فتحت القايمة. لو لسه ماسمحتش للتطبيق، افتحها تاني.",
+  "captureSleeping": "الموبايل موقّف التطبيق من {when}. اعمل الخطوات دي عشان التسجيل يرجع.",
+  "@captureSleeping": {"placeholders": {"when": {"type": "String"}}},
+  "captureRefusedSendersTitle": "مرسلين قلت لأ عليهم",
+  "captureRefusedSendersBody": "رسايلهم مابتتحفظش ومابتتبعتش.",
+  "planPurchaseConfirming": "المتجر أخد الدفع، وبنأكّده دلوقتي. اشتراكك هيشتغل لوحده، ومش محتاج تدفع تاني.",
+  "planPurchaseOtherAccount": "الاشتراك ده متسجل على حساب تاني في SmartSpend. ادخل بالحساب اللي اشتركت منه.",
+  "planNotConfirmed": "مش قادرين نتأكد من باقتك دلوقتي. دي آخر باقة عرفناها، وهنجرّب تاني لوحدنا.",
+  "planPricePerMonth": "{price} كل شهر",
+  "@planPricePerMonth": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "planPricePerYear": "{price} كل سنة",
+  "@planPricePerYear": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "planOfferGivesPro": "كل مميزات Pro اللي فوق.",
+  "planRenewsMonthly": "اشتراك لمدة شهر، بيتجدد لوحده كل شهر بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.",
+  "@planRenewsMonthly": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "planRenewsYearly": "اشتراك لمدة سنة، بيتجدد لوحده كل سنة بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.",
+  "@planRenewsYearly": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "planSubscribeUltra": "اشترك في Ultra",
+  "leftTitle": "الباقي في باقتك",
+  "leftRecordingsDay": "التسجيل الذكي النهارده",
+  "leftRecordingsMonth": "التسجيل الذكي الشهر ده",
+  "leftVoiceMonth": "التسجيل بالصوت الشهر ده",
+  "leftChatDay": "رسايل المساعد النهارده",
+  "leftChatMonth": "رصيد المساعد الشهر ده",
+  "leftCallsDay": "مكالمات المساعد النهارده",
+  "leftCallMonth": "وقت مكالمات المساعد الشهر ده",
+  "leftBankMonth": "عمليات رسايل البنك الشهر ده",
+  "leftOf": "باقي {left} من {limit}",
+  "@leftOf": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "leftMinutes": "باقي {left} من {limit} دقيقة",
+  "@leftMinutes": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "leftSeconds": "باقي {left} ثانية",
+  "@leftSeconds": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "leftPercent": "باقي {left}%",
+  "@leftPercent": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  }
 }

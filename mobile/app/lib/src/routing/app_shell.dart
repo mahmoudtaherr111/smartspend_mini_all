@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ios_liquid_glass/ios_liquid_glass.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../features/ai/voice/voice_call_bar.dart';
 import '../features/commitments/due_prompt.dart';
+import '../features/limits/limits_api.dart';
+import '../features/more/more_screen.dart';
 import '../l10n/app_localizations.dart';
 import 'app_router.dart';
 
@@ -19,21 +22,28 @@ const _tabSfSymbols = <String>[
 
 /// The frame around every tab: the screen, and the bottom bar under it; it also asks about commitment dates that
 /// passed (CommitmentPromptHost).
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     // A limit prompt without its own action sends the person to the plan screen.
     SmartSpendUpgradePrompt.defaultOnUpgrade = (ctx) => ctx.push('/more/plan');
-    void onSelected(int index) => navigationShell.goBranch(
-      index,
-      // Tapping the open tab again takes it back to its first screen.
-      initialLocation: index == navigationShell.currentIndex,
-    );
+    void onSelected(int index) {
+      // Calls and bank payments use up the plan while this tab is kept in the background.
+      if (appTabs[index].path == MoreScreen.path) {
+        ref.invalidate(planAllowancesProvider);
+      }
+      navigationShell.goBranch(
+        index,
+        // Tapping the open tab again takes it back to its first screen.
+        initialLocation: index == navigationShell.currentIndex,
+      );
+    }
+
     // System back on another tab's first screen returns to the record tab, as Android's tab apps do; only there
     // does it leave the app. A screen inside a tab is popped by its own navigator before this is asked.
     return PopScope(

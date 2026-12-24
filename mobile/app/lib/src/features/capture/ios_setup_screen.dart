@@ -15,6 +15,7 @@ import '../../l10n/app_localizations.dart';
 import '../infrastructure/data_stored_screen.dart';
 import '../wallets/wallets_screen.dart';
 import 'capture_api.dart';
+import 'capture_consent_text.dart';
 import 'capture_controller.dart';
 import 'capture_review_screen.dart';
 import 'capture_settings_screen.dart';
@@ -277,9 +278,13 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
         .where((item) => item.url != null)
         .toList();
     final ready = (status.iosMajorVersion ?? 0) >= 27 && published.isNotEmpty;
-    final step = _step ??= ready
-        ? _firstStep(status, server, preferences)
-        : _Step.manual;
+    // Before iOS 17 no automation runs on its own for a message; until iOS 27, and without a published link, the person
+    // makes it by hand. The consent and the connection come first either way.
+    final tooOld = (status.iosMajorVersion ?? 17) < 17;
+    final first = _step ??= tooOld
+        ? _Step.manual
+        : _firstStep(status, server, preferences);
+    final step = ready || first == _Step.consent ? first : _Step.manual;
     final word = _word;
     final shortcut = published.where((item) => item.word == word).firstOrNull;
     final labels = IosUiLabels.ofPlatform();
@@ -289,7 +294,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
 
     final (Widget body, Widget? actions) = switch (step) {
       _Step.consent => (
-        const _Consent(),
+        _Consent(companies: server?.companies ?? const []),
         _Actions(
           primary: l10n.iosSetupConsentAgree,
           onPrimary: _consent,
@@ -395,7 +400,16 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
           onPrimary: () => _go(_Step.done),
         ),
       ),
-      _Step.manual => (const _Manual(), null),
+      _Step.manual when tooOld => (const _TooOld(), null),
+      _Step.manual => (
+        const _Manual(),
+        _Actions(
+          primary: l10n.captureOpenShortcuts,
+          onPrimary: () => ref.read(bankCaptureProvider).openAccessSettings(),
+          secondary: l10n.iosManualDone,
+          onSecondary: () => context.pop(),
+        ),
+      ),
     };
 
     return Scaffold(
@@ -411,7 +425,7 @@ class _IosSetupScreenState extends ConsumerState<IosSetupScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (step != _Step.manual && step != _Step.banner)
+            if (ready && step != _Step.manual && step != _Step.banner)
               _Progress(step: step),
             Expanded(
               child: ListView(
@@ -518,7 +532,9 @@ class _Actions extends StatelessWidget {
 }
 
 class _Consent extends StatelessWidget {
-  const _Consent();
+  const _Consent({required this.companies});
+
+  final List<String> companies;
 
   @override
   Widget build(BuildContext context) {
@@ -529,12 +545,7 @@ class _Consent extends StatelessWidget {
       children: [
         Text(l10n.iosSetupConsentTitle, style: textTheme.headlineSmall),
         const SizedBox(height: SmartSpendSpacing.sm),
-        Text(
-          l10n.iosSetupConsentBody,
-          style: textTheme.bodyLarge?.copyWith(
-            color: context.smartSpendColors.mutedForeground,
-          ),
-        ),
+        CaptureConsentText(ios: true, companies: companies),
       ],
     );
   }
@@ -816,12 +827,31 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Before iOS 27, or before the links are published: the automation is made by hand.
-class _Manual extends ConsumerWidget {
+/// An iPhone whose system runs no automation on its own for a message.
+class _TooOld extends StatelessWidget {
+  const _TooOld();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.iosManualTooOldTitle, style: textTheme.headlineSmall),
+        const SizedBox(height: SmartSpendSpacing.sm),
+        Text(l10n.iosManualTooOldBody, style: textTheme.bodyLarge),
+      ],
+    );
+  }
+}
+
+/// Before iOS 27, or before the links are published: the automation is made by hand, on a phone already connected.
+class _Manual extends StatelessWidget {
   const _Manual();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final muted = textTheme.bodyMedium?.copyWith(
@@ -832,19 +862,13 @@ class _Manual extends ConsumerWidget {
       children: [
         Text(l10n.iosShortcutsGuideTitle, style: textTheme.titleMedium),
         const SizedBox(height: SmartSpendSpacing.xs),
-        Text(l10n.iosShortcutsGuideIntro, style: muted),
+        Text(l10n.iosManualConnected, style: muted),
         const SizedBox(height: SmartSpendSpacing.sm),
         Text(l10n.iosShortcutsGuideStep1, style: textTheme.bodyMedium),
         const SizedBox(height: SmartSpendSpacing.xs),
         Text(l10n.iosShortcutsGuideStep2, style: textTheme.bodyMedium),
         const SizedBox(height: SmartSpendSpacing.xs),
         Text(l10n.iosShortcutsGuideStep3, style: textTheme.bodyMedium),
-        const SizedBox(height: SmartSpendSpacing.lg),
-        SmartSpendButton(
-          label: l10n.captureOpenShortcuts,
-          variant: ButtonVariant.secondary,
-          onPressed: () => ref.read(bankCaptureProvider).openAccessSettings(),
-        ),
       ],
     );
   }

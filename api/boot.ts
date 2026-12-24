@@ -47,6 +47,7 @@ import { registerJobSchedule } from "./services/job-runs";
 import { watchOperations } from "./services/admin-alerts";
 import { finishScheduledJobs, withScheduledJobLock } from "./services/scheduler-lock";
 import { syncCaptureSeed } from "./lib/capture/catalog";
+import { registerPublicPages } from "./public-pages";
 import { registerCaptureRoutes } from "./capture-v1-routes";
 import { runMonthlyReportJob } from "./jobs/monthly-report-job";
 import { runMonthlyBehaviorJob } from "./jobs/monthly-behavior-job";
@@ -291,10 +292,11 @@ scheduleProtectedJob("0 5 * * *", "data-retention-lifecycle", async () => {
   await runDataRetentionJob();
 });
 
-// 5. Subscription Expiry & Downgrade (Daily at 6:00 AM) - §3.4 & §3.8
-scheduleProtectedJob("0 6 * * *", "daily-subscription-expiry", async () => {
-  console.log("[Cron] Starting daily subscription expiry check...");
+// 5. Subscriptions whose period ended: the store is asked first (every hour), and the reminders before an end (daily).
+scheduleProtectedJob("20 * * * *", "subscription-expiry", async () => {
   await runSubscriptionExpiryJob();
+});
+scheduleProtectedJob("0 6 * * *", "renewal-reminders", async () => {
   await runRenewalReminders();
 });
 
@@ -459,7 +461,7 @@ app.notFound(async (c) => {
 /** A path on this site to land on after signing in; anything else (another host, a protocol-relative URL) is ignored. */
 function safeReturnPath(value: string | undefined): string | null {
   if (!value) return null;
-  return /^\/admin\/[\w\-/]*$/.test(value) ? value : null;
+  return /^\/admin\/[\w\-/]*$/.test(value) || /^\/delete-account(\?lang=en)?$/.test(value) ? value : null;
 }
 
 function readCookie(
@@ -576,7 +578,8 @@ app.get("/api/auth/google/callback", async (c) => {
     );
     return c.redirect(next ?? `/dashboard`);
   } catch (error) {
-    return c.redirect(`/login?error=auth_failed`);
+    const next = safeReturnPath(readCookie(c.req.header("cookie"), "oauth_next"));
+    return c.redirect(next ?? `/login?error=auth_failed`);
   }
 });
 
@@ -602,6 +605,9 @@ app.post("/api/chat/stream", async (c) => {
 
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
+
+// ─── The privacy policy, the terms and deleting an account without the app ───
+registerPublicPages(app, directPeerAddress);
 
 const PAYMOB_MAX_BODY_BYTES = 64 * 1024;
 const PAYMOB_HMAC_HEX = /^[0-9a-f]{128}$/i;
@@ -830,8 +836,7 @@ app.post("/api/webhooks/whatsapp", async (c) => {
 
 // ─── Store Billing Webhooks (Google Play & Apple App Store) ───
 app.post("/api/webhooks/google-play", async (c) => {
-  const { applyStoreEvent, fetchGoogleSubscription, googlePurchaseKey, parseGooglePlayPush, verifyGooglePlayWebhookAuth } =
-    await import("./lib/store-billing");
+  const { parseGooglePlayPush, recordGooglePurchase, verifyGooglePlayWebhookAuth } = await import("./lib/store-billing");
   if (!(await verifyGooglePlayWebhookAuth(c.req.header("authorization")))) {
     storeBillingLog.warn({ event: "google_play.webhook.unauthorized" }, "Rejected a Google Play notification");
     return c.json({ error: "Unauthorized" }, 401);
@@ -840,43 +845,26 @@ app.post("/api/webhooks/google-play", async (c) => {
   // A push that is not ours is acknowledged, or Pub/Sub would deliver it for a week.
   if (!push) return c.json({ ok: true });
 
-  const purchase = await fetchGoogleSubscription(push.purchaseToken, { notificationType: push.notificationType });
-  if (!purchase) return c.json({ ok: true });
-  const result = await applyStoreEvent({
-    store: "google_play",
-    purchaseKey: googlePurchaseKey(push.purchaseToken),
-    replacesPurchaseKey: purchase.linkedPurchaseToken ? googlePurchaseKey(purchase.linkedPurchaseToken) : null,
+  const { result, acknowledged } = await recordGooglePurchase({
     purchaseToken: push.purchaseToken,
-    productId: purchase.productId,
-    state: purchase.state,
-    expiresAt: purchase.expiresAt,
+    owner: null,
     eventId: push.messageId,
     eventType: `rtdn:${push.notificationType}`,
-    eventTime: push.eventTime,
-    owner: null,
+    notificationType: push.notificationType,
   });
+  // Delivered again until Google has been told the purchase arrived.
+  if (!acknowledged) return c.json({ error: "Not acknowledged" }, 503);
   return c.json({ ok: true, outcome: result.outcome });
 });
 
 app.post("/api/webhooks/apple-asn", async (c) => {
-  const { applyStoreEvent, parseAndVerifyAppleASN } = await import("./lib/store-billing");
+  const { parseAndVerifyAppleASN, recordAppleNotice } = await import("./lib/store-billing");
   const parsed = parseAndVerifyAppleASN(await c.req.json().catch(() => null));
   if (!parsed) {
     storeBillingLog.warn({ event: "apple_asn.webhook.rejected" }, "Rejected an App Store notification");
     return c.json({ error: "Invalid notification" }, 400);
   }
-  const result = await applyStoreEvent({
-    store: "app_store",
-    purchaseKey: parsed.originalTransactionId,
-    purchaseToken: parsed.transactionId,
-    productId: parsed.productId,
-    state: parsed.state,
-    expiresAt: parsed.expiresAt,
-    eventId: parsed.notificationUUID,
-    eventType: `asn:${parsed.notificationType}`,
-    eventTime: parsed.signedAt,
-    owner: null,
-  });
+  const result = await recordAppleNotice(parsed);
   return c.json({ ok: true, outcome: result.outcome });
 });
 

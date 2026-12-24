@@ -268,6 +268,38 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     description: "Notification dispatch history for rate-limit and deduplication.",
   },
   {
+    tableName: "in_app_notifications",
+    class: "E",
+    retainDays: 180,
+    dateColumn: "created_at",
+    description: "The app's notification inbox, which shows the latest ones.",
+  },
+  {
+    tableName: "ad_impressions",
+    class: "E",
+    retainDays: 30,
+    dateColumn: "created_at",
+    description: "Ad views: only today's are counted, for the daily cap (api/ads-router.ts).",
+  },
+  {
+    tableName: "commitment_reminders",
+    class: "E",
+    retainDays: 400,
+    dateColumn: "sent_at",
+    description: "Which reminder of which due date was sent, so none is sent twice.",
+  },
+  {
+    tableName: "commitment_questions",
+    class: "D",
+    retainDays: 400,
+    dateColumn: "created_at",
+    // «None of them» is the only record that a payment is not of a debt, which is read when the debt is stopped
+    // (`claimRepayments`), however many years later: it stays as long as the payment does.
+    whereClause: "status <> 'open' AND (answer IS NULL OR answer <> 'none' OR NOT EXISTS (SELECT 1 FROM `expenses` e WHERE e.`id` = `commitment_questions`.`expense_id`"
+      + " AND e.`user_id` = `commitment_questions`.`user_id` AND e.`user_type` = `commitment_questions`.`user_type`))",
+    description: "Answered or skipped questions about a commitment's payment, except a payment said to be of none.",
+  },
+  {
     tableName: "ad_clicks",
     class: "E",
     retainDays: 90,

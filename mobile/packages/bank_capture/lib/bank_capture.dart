@@ -7,7 +7,12 @@ library;
 import 'src/bank_capture_api.g.dart';
 
 export 'src/bank_capture_api.g.dart'
-    show CaptureAccess, CaptureMethod, CaptureSetup, CaptureStatus;
+    show
+        CaptureAccess,
+        CaptureMethod,
+        CaptureSender,
+        CaptureSetup,
+        CaptureStatus;
 
 /// The app's view of message capture on this phone.
 class BankCapture {
@@ -36,6 +41,16 @@ class BankCapture {
   /// The API's origin changed (a test server's new host): what the phone sends goes there from now on. Does nothing
   /// while capture is not connected.
   Future<void> updateBaseUrl(String baseUrl) => _hostApi.updateBaseUrl(baseUrl);
+
+  /// The person's word on a sender the phone does not know ([CaptureStatus.newSenders]), or a change of mind.
+  Future<void> decideSender(String name, {required bool send}) =>
+      _hostApi.decideSender(name, send);
+
+  /// Opens the app's page in the phone's settings, where its battery use is chosen (Android).
+  Future<void> openBatterySettings() => _hostApi.openBatterySettings();
+
+  /// Opens the maker's list of apps allowed to start by themselves (Android).
+  Future<void> openAutostartSettings() => _hostApi.openAutostartSettings();
 
   /// Sends what is waiting now.
   Future<void> sendNow() => _hostApi.sendNow();

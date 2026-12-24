@@ -140,7 +140,8 @@ async function takeTurnLock(user: ChatUser, signal: AbortSignal): Promise<StateL
   return null;
 }
 
-async function todayMessageCount(user: ChatUser): Promise<number> {
+/** The messages the person sent the assistant today, on every channel. */
+export async function todayMessageCount(user: Pick<ChatUser, "id" | "type">): Promise<number> {
   const today = businessDayRange();
   const [row] = await db
     .select({ count: sql<number>`COUNT(*)` })

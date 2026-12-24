@@ -68,10 +68,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureConsentTitle => 'Before we start';
 
   @override
-  String get captureConsentBody =>
-      'The app sends us only the messages and notifications that talk about money (debit, transfer, balance, payment and the like) from banks, wallets and SMS. AI reads each message to find the amount, the kind and the other side; your phone, card and account numbers are hidden before it sees them, while shop and people names stay so it can file them. Verification codes are never stored or read. Payments are recorded on their own and you get a notification to undo; the message is deleted after 30 days.';
-
-  @override
   String get captureConsentAgree => 'I agree, continue';
 
   @override
@@ -125,7 +121,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureSmsBody =>
-      'We read bank and wallet SMS as they arrive; personal messages are never read.';
+      'The phone looks at messages on the phone itself and sends only those of banks and wallets we know and of senders you pick.';
 
   @override
   String get captureSmsOn => 'On: bank SMS are recorded as they arrive.';
@@ -1704,7 +1700,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'All your personal transactions, ledger entries, and records will be deleted immediately and permanently. In accordance with Egyptian Personal Data Protection Law 151/2020, certain statutory compliance logs may be retained only for the legally mandated period.';
+      'We will delete your account and all its data from the server at once: your transactions, wallets, goals, conversations and bank messages. This cannot be undone.';
 
   @override
   String get deleteAccountPhrase => 'delete my account';
@@ -1949,11 +1945,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetPasswordSuccess => 'Password reset successfully';
 
   @override
-  String planBuy(String price) {
-    return 'Get Pro for $price';
-  }
-
-  @override
   String get planStoreSoon => 'Subscribing inside the app is coming soon.';
 
   @override
@@ -1966,9 +1957,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planPurchaseFailed =>
       'The subscription did not go through. Please try again.';
-
-  @override
-  String get planRestore => 'Restore my purchases';
 
   @override
   String get planRestored => 'Your subscription is back.';
@@ -2293,9 +2281,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calShareYourInviteCode => 'Share your invite code';
-
-  @override
-  String get calWhatTheAppStoresAbout => 'What the app stores about me';
 
   @override
   String get calYourDataAndYourRights => 'Your data and your rights';
@@ -3870,7 +3855,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appThisPageExplainsWhatThe =>
-      'This page explains what the app keeps about you and your rights under Law 151 of 2020.';
+      'This page says what the app keeps about you, who reads it, and how to stop it.';
 
   @override
   String get appYouReOfflineChangesSave =>
@@ -4048,32 +4033,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appSave => 'Save';
 
   @override
-  String get appYourPlanSMonthlyUsage => 'Your plan\'s monthly usage';
-
-  @override
   String get appLimitReached => 'Limit reached';
 
   @override
   String get appAlmostUsed => 'Almost used';
 
   @override
-  String get appVoiceRecording => 'Voice recording';
-
-  @override
   String get appUnlimited => 'Unlimited';
-
-  @override
-  String appP0OfP1SecondsLeft(String p0, String p1) {
-    return '$p0 of $p1 seconds left';
-  }
-
-  @override
-  String get appDailyAi => 'Daily AI';
-
-  @override
-  String appP0OfP1Left(String p0, String p1) {
-    return '$p0 of $p1 left';
-  }
 
   @override
   String get appUpgradeToPro => 'Upgrade to Pro';
@@ -4464,19 +4430,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureFeeLabel => 'Fees';
 
   @override
-  String get captureAutomaticConsentBody =>
-      'We read messages from enabled bank and wallet sources and send them to SmartSpend. Phone, card and account numbers are hidden before each message is read by the approved AI provider. Shop and people\'s names stay in the message so it can tell where the money went; they reach your ledger only as the transaction\'s name. Known codes and personal messages are filtered. Clear financial movements are recorded automatically with undo; incomplete facts wait. Redacted messages and temporary classification data expire after 30 days; over-limit held movements after 60 days. Saved ledger entries remain. You can stop sending, withdraw consent and delete capture data in settings.';
-
-  @override
   String get captureRenewConsent =>
-      'Automatic recording needs renewed consent to read every redacted bank message.';
+      'The bank messages agreement has changed. Read it and agree so recording can go on.';
 
   @override
   String get captureAutomaticAiTitle => 'AI message reading';
 
   @override
   String get captureAutomaticAiBody =>
-      'Each enabled bank message is read by the approved provider after detected private data is hidden. Turning this off stops automatic recording.';
+      'AI reads each bank message after we hide the numbers we recognise. Turning this off stops automatic recording.';
 
   @override
   String get walletBalanceKindGuessed =>
@@ -5986,15 +5948,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosShortcutsGuideStep1 =>
-      '1. Open the Shortcuts app, go to Automation, tap +, and create a Message automation.';
+      '1. Open Shortcuts, go to Automation, tap + and choose Message.';
 
   @override
   String get iosShortcutsGuideStep2 =>
-      '2. Set it to run immediately when you receive a message from your bank or wallet.';
+      '2. In “Message Contains” write the word your bank puts next to the amount, such as “EGP” or “جم”, or pick the bank in “Sender”. Then choose Run Immediately.';
 
   @override
   String get iosShortcutsGuideStep3 =>
-      '3. Choose the SmartSpend bank message action and pass the message text.';
+      '3. Find the SmartSpend action “تسجيل رسالة بنك” (record a bank message), put the message content in its text field, and the message sender in its sender field.';
 
   @override
   String get iosShortcutsConnectAction => 'Connect Shortcuts';
@@ -6079,28 +6041,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termsSectionUsageBody =>
-      'By using SmartSpend AI, you agree to these terms and our privacy policy under Egyptian Law 151 of 2020.';
+      'SmartSpend helps you record and understand your money. It is not a bank and moves no money. Record data that is yours or that you have the right to record, and keep your password safe.';
 
   @override
   String get termsSectionAiTitle => '2. AI and budgeting';
 
   @override
   String get termsSectionAiBody =>
-      'The app helps you track spending and organize budgets. Assistant insights are guidance, not certified financial or banking advice.';
+      'AI can be wrong, so check what is recorded. What the assistant says is guidance, not certified financial or banking advice.';
 
   @override
   String get termsSectionPrivacyTitle => '3. Data and message protection';
 
   @override
   String get termsSectionPrivacyBody =>
-      'The app never asks for or stores banking passwords or card PIN/CVV numbers. You can export or delete your data anytime.';
+      'The app never asks for your bank password or card PIN. You can download or delete your data at any time. All the details are in the privacy policy.';
 
   @override
   String get dataStoredSectionServerTitle => 'Stored on our servers';
 
   @override
   String get dataStoredSectionServerBody =>
-      'Your transactions, wallets, budgets, commitments, and assistant preferences needed to run the service.';
+      'Your name and phone number or email, your transactions, wallets, budgets and commitments, your conversations with the assistant and what it remembers about you, and the IP address and kind of device of each sign-in.';
 
   @override
   String get dataStoredSectionPhoneTitle => 'Stored on your phone';
@@ -6114,11 +6076,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataStoredSectionDeleteBody =>
-      'You can export a copy of all your data or permanently delete your account anytime under Law 151 of 2020.';
+      'You can download a copy of your data or delete your account for good at any time from settings.';
 
   @override
   String get dataStoredSectionBankBody =>
-      'If you turn on bank messages, we read messages from banks and wallets only: codes and messages from people\'s numbers are not read. Phone, card and account numbers are hidden before the AI reads a message. You can undo any recorded transaction, or stop recording and delete its data from the bank messages settings.';
+      'Off until you turn it on. On Android the phone itself chooses: it sends only messages of banks and wallets we know and of senders you pick. On iPhone we receive what the shortcut sends. We hide the phone, card and account numbers we recognise before AI reads a message; names of people and shops stay. You can undo any transaction, or stop recording and delete its data from the bank messages settings.';
 
   @override
   String get dataStoredSectionBankTitle => 'Bank messages';
@@ -6218,10 +6180,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get iosSetupConsentTitle => 'Before we start';
-
-  @override
-  String get iosSetupConsentBody =>
-      'Bank and wallet messages you get will be sent to SmartSpend and recorded on their own. You can stop this and delete its data at any time.';
 
   @override
   String get iosSetupConsentAgree => 'I agree, let\'s go';
@@ -7619,6 +7577,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get monthFilterTooltip => 'Filter by month';
 
   @override
+  String get showOlderAction => 'Show older transactions';
+
+  @override
   String get searchOlderAction => 'Search older transactions';
 
   @override
@@ -7643,4 +7604,278 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get voiceSecondsMonthExhausted =>
       'You\'ve used this month\'s voice minutes. You can still type normally.';
+
+  @override
+  String get aiConsentTitle => 'Before AI reads what you send';
+
+  @override
+  String get aiConsentWhatTitle => 'What is sent?';
+
+  @override
+  String get aiConsentWhatBody =>
+      'The sentences you write, your voice recordings, receipt photos, your questions, and the figures from your records needed to answer them.';
+
+  @override
+  String get aiConsentWhoTitle => 'Who receives it?';
+
+  @override
+  String aiConsentWhoBody(String companies) {
+    return '$companies. These are AI companies with servers outside Egypt. If a company is added, we ask you again.';
+  }
+
+  @override
+  String get aiConsentWhyTitle => 'Why?';
+
+  @override
+  String get aiConsentWhyBody =>
+      'To find the amount and kind in your words, and answer questions about your money.';
+
+  @override
+  String get aiConsentStopTitle => 'And if you would rather not?';
+
+  @override
+  String get aiConsentStopBody =>
+      'Record by hand without it. If you agree, you can stop it at any time from “Settings” then “Data & Privacy”.';
+
+  @override
+  String get aiConsentAgree => 'I agree, continue';
+
+  @override
+  String get aiConsentNotNow => 'Not now';
+
+  @override
+  String get aiConsentGoogle => 'Google (Gemini)';
+
+  @override
+  String get aiConsentAnd => ', ';
+
+  @override
+  String get aiConsentNeedsNetwork =>
+      'We need the internet for a moment to check your answer about AI. Try again.';
+
+  @override
+  String get aiConsentNotSaved =>
+      'We couldn\'t save your choice. Check your internet and try again.';
+
+  @override
+  String get aiConsentGateTitle => 'This part needs your agreement';
+
+  @override
+  String get aiConsentGateBody => 'AI reads your figures to write the report.';
+
+  @override
+  String get aiConsentGateAction => 'See the details';
+
+  @override
+  String get aiConsentSwitchTitle => 'AI reads what I send';
+
+  @override
+  String get aiConsentSwitchOn =>
+      'On. Turn it off if you do not want your words sent to AI companies.';
+
+  @override
+  String get aiConsentSwitchOff =>
+      'Off. Recording by sentence, voice and photo and the assistant are stopped; recording by hand still works.';
+
+  @override
+  String get legalPrivacyPolicy => 'Privacy policy';
+
+  @override
+  String get legalOpenFailed =>
+      'We couldn\'t open the page. Check your internet and try again.';
+
+  @override
+  String get dataStoredSectionAiTitle => 'Artificial intelligence';
+
+  @override
+  String get captureConsentWhatAndroid =>
+      'The phone looks at notifications and messages on the phone itself, and sends to the SmartSpend server only those of banks and wallets we know and of senders you pick.';
+
+  @override
+  String get captureConsentWhatIos =>
+      'The shortcut you set up hands the app every message holding the word you pick, and the app sends it to the SmartSpend server. One from a phone number, an email or a name in Arabic is not sent.';
+
+  @override
+  String captureConsentWho(String companies) {
+    return 'Then an AI company reads each message to find the amount, the kind and the other side: $companies. Its servers are outside Egypt.';
+  }
+
+  @override
+  String get captureConsentHidden =>
+      'Before it reads, we hide the phone, card and account numbers we recognise. Names of people and shops and the amounts stay. Verification code messages are ignored when we recognise them.';
+
+  @override
+  String get captureConsentAfter =>
+      'A clear payment is recorded on its own and you can undo it; an incomplete one waits for you. The text, after hiding, is deleted after 30 days, or 60 when it waits because of the plan’s limit.';
+
+  @override
+  String get captureConsentStop =>
+      'You can stop this and delete its data at any time from the bank messages settings.';
+
+  @override
+  String get iosManualTooOldTitle => 'iOS 17 or later is needed';
+
+  @override
+  String get iosManualTooOldBody =>
+      'The iOS version on this iPhone does not let shortcuts run on their own for messages. Update the iPhone in Settings, or record by hand.';
+
+  @override
+  String get iosManualDone => 'Done, I made it';
+
+  @override
+  String get iosManualConnected =>
+      'The app is connected to your account. What is left is making the automation in Shortcuts:';
+
+  @override
+  String get captureNewSendersTitle => 'New senders: a bank or not?';
+
+  @override
+  String get captureNewSendersBody =>
+      'Their messages talk about money, but we do not know them. The messages are still on your phone and were not sent. Pick the ones that are a bank or wallet.';
+
+  @override
+  String get captureNewSenderYes => 'A bank or wallet';
+
+  @override
+  String get captureNewSenderNo => 'No';
+
+  @override
+  String get capturePickedSendersTitle => 'Senders you picked';
+
+  @override
+  String get capturePickedSendersBody =>
+      'Their messages about money are sent and recorded.';
+
+  @override
+  String get capturePickedSenderRemove => 'Stop';
+
+  @override
+  String get captureNewSendersRow =>
+      'A new sender\'s messages are not recorded until you say if it is a bank';
+
+  @override
+  String get captureNewSendersValue => 'Needs you';
+
+  @override
+  String get captureKeepRunningTitle => 'Keep recording running';
+
+  @override
+  String get captureKeepRunningBody =>
+      'The phone may stop the app in the background to save battery, and then bank messages are not recorded.';
+
+  @override
+  String get captureBatteryStep =>
+      'Open the app’s page, go to Battery, and choose “Unrestricted”.';
+
+  @override
+  String get captureBatteryDone => 'Battery is set';
+
+  @override
+  String get captureAutostartStep =>
+      'Let the app start on its own from the “Autostart” list.';
+
+  @override
+  String get captureAutostartSamsung =>
+      'Add the app to “Never sleeping apps” in Battery settings.';
+
+  @override
+  String get captureAutostartDone =>
+      'You opened the list. If the app is not allowed yet, open it again.';
+
+  @override
+  String captureSleeping(String when) {
+    return 'The phone has kept the app asleep since $when. Follow these steps so recording comes back.';
+  }
+
+  @override
+  String get captureRefusedSendersTitle => 'Senders you said no to';
+
+  @override
+  String get captureRefusedSendersBody =>
+      'Their messages are not kept or sent.';
+
+  @override
+  String get planPurchaseConfirming =>
+      'The store took your payment and we\'re confirming it now. Your plan turns on by itself; you don\'t need to pay again.';
+
+  @override
+  String get planPurchaseOtherAccount =>
+      'This subscription belongs to another SmartSpend account. Sign in with the account you subscribed from.';
+
+  @override
+  String get planNotConfirmed =>
+      'We can\'t check your plan right now. This is the last one we knew, and we\'ll try again by ourselves.';
+
+  @override
+  String planPricePerMonth(String price) {
+    return '$price every month';
+  }
+
+  @override
+  String planPricePerYear(String price) {
+    return '$price every year';
+  }
+
+  @override
+  String get planOfferGivesPro => 'Everything in the Pro list above.';
+
+  @override
+  String planRenewsMonthly(String store) {
+    return 'A one-month subscription. It renews by itself every month at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String planRenewsYearly(String store) {
+    return 'A one-year subscription. It renews by itself every year at the same price until you cancel. Cancel any time in your $store subscriptions.';
+  }
+
+  @override
+  String get planSubscribeUltra => 'Get Ultra';
+
+  @override
+  String get leftTitle => 'What\'s left in your plan';
+
+  @override
+  String get leftRecordingsDay => 'Smart recording today';
+
+  @override
+  String get leftRecordingsMonth => 'Smart recording this month';
+
+  @override
+  String get leftVoiceMonth => 'Voice recording this month';
+
+  @override
+  String get leftChatDay => 'Assistant messages today';
+
+  @override
+  String get leftChatMonth => 'Assistant allowance this month';
+
+  @override
+  String get leftCallsDay => 'Assistant calls today';
+
+  @override
+  String get leftCallMonth => 'Assistant call time this month';
+
+  @override
+  String get leftBankMonth => 'Payments from bank messages this month';
+
+  @override
+  String leftOf(String left, String limit) {
+    return '$left of $limit left';
+  }
+
+  @override
+  String leftMinutes(String left, String limit) {
+    return '$left of $limit min left';
+  }
+
+  @override
+  String leftSeconds(String left) {
+    return '$left sec left';
+  }
+
+  @override
+  String leftPercent(String left) {
+    return '$left% left';
+  }
 }

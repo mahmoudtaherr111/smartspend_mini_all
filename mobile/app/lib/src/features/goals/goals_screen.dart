@@ -23,7 +23,7 @@ class GoalsScreen extends ConsumerWidget {
     GoalsListResponse data,
   ) async {
     final activeCount = data.goals.where((g) => g.isActive).length;
-    final planInfo = ref.read(userPlanProvider).asData?.value;
+    final planInfo = ref.read(userPlanProvider).value;
     final limit = planInfo?.goalsActiveLimit ?? (data.isPro ? 0 : 3);
     if (limit > 0 && activeCount >= limit) {
       await showUpgradePromptSheet(

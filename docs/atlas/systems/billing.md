@@ -2,7 +2,7 @@
 
 # Plans and payments
 
-The Free, Pro and Ultra plans and the Ultra members page, checkout through Paymob and its webhook, and the daily job that ends expired subscriptions.
+The Free, Pro and Ultra plans and the Ultra members page, checkout through Paymob and its webhook, purchases in Google Play and the App Store with their notices, and the hourly job that asks the stores and ends expired subscriptions.
 
 How it works: [docs/systems/billing.md](../../systems/billing.md) · بالعربي: [docs/ar/systems/billing.md](../../ar/systems/billing.md) · [All systems](README.md)
 
@@ -21,43 +21,67 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     http__api_webhooks["HTTP /api/webhooks/… · 3 routes"]
-    job_daily_subscription_expiry["Job · daily-subscription-expiry"]
-    router_pro["pro API · 9 procedures"]
+    job_renewal_reminders["Job · renewal-reminders"]
+    job_subscription_expiry["Job · subscription-expiry"]
+    router_ai["ai API · 1 procedure"]
+    router_pro["pro API · 8 procedures"]
   end
   subgraph g_modules["Code modules"]
     mod_billing["Billing"]
   end
   subgraph g_tables["MySQL tables"]
+    tbl_capture_usage[("capture_usage")]
     tbl_local_users[("local_users")]
     tbl_pro_subscriptions[("pro_subscriptions")]
+    tbl_store_accounts[("store_accounts")]
     tbl_store_events[("store_events")]
     tbl_store_purchases[("store_purchases")]
     tbl_user_analytics[("user_analytics")]
     tbl_users[("users")]
   end
+  ext_app_store{{"App Store Server API"}}
   ext_google_oauth{{"Google OAuth 2.0"}}
+  ext_google_play{{"Google Play Developer API"}}
   ext_paymob{{"Paymob (Accept)"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
+  sys_ai_center[["AI Center (system)"]]
+  sys_ai_platform[["AI providers and usage limits (system)"]]
+  sys_bank_messages[["Bank and wallet messages (system)"]]
+  sys_expense_capture[["Recording spending (system)"]]
   sys_platform[["Server platform and data (system)"]]
+  sys_voice_calls[["Live voice assistant (system)"]]
   http__api_webhooks --> mod_billing
   http__api_webhooks --> sys_platform
-  job_daily_subscription_expiry --> sys_platform
+  job_renewal_reminders --> sys_platform
+  job_subscription_expiry --> sys_platform
+  mod_billing --> ext_app_store
   mod_billing --> ext_google_oauth
+  mod_billing --> ext_google_play
   mod_billing --> ext_paymob
   mod_billing --> sys_accounts
+  mod_billing --> sys_ai_center
+  mod_billing --> sys_ai_platform
+  mod_billing --> sys_bank_messages
+  mod_billing --> sys_expense_capture
   mod_billing --> sys_platform
+  mod_billing --> sys_voice_calls
+  mod_billing -.-> tbl_capture_usage
+  mod_billing -.-> tbl_local_users
+  mod_billing -.-> tbl_users
   mod_billing ==> tbl_pro_subscriptions
+  mod_billing ==> tbl_store_accounts
   mod_billing ==> tbl_store_events
   mod_billing ==> tbl_store_purchases
   mod_billing ==> tbl_user_analytics
   page_Pro --> router_pro
+  router_ai --> mod_billing
   router_pro --> mod_billing
   router_pro --> sys_accounts
   router_pro --> sys_platform
   router_pro -.-> tbl_local_users
+  router_pro -.-> tbl_store_purchases
   router_pro -.-> tbl_users
   router_pro ==> tbl_pro_subscriptions
-  router_pro ==> tbl_store_purchases
   screens_accounts --> router_pro
   screens_money --> router_pro
   screens_web_app --> router_pro
@@ -98,18 +122,18 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 
 | Module | What it does | Files |
 | --- | --- | --- |
-| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen. | 8 |
+| `billing` — Billing | Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them. | 10 |
 
 ## API procedures
 
 | Procedure | Kind | Builder | Reads | Writes | Screens that call it |
 | --- | --- | --- | --- | --- | --- |
+| `ai.getAllowances` | query | `authedProcedure` | — | — | — |
 | `pro.cancel` | mutation | `authedProcedure` | — | `pro_subscriptions` | `More`, `Pro` |
 | `pro.createCheckoutSession` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
 | `pro.listSubscriptions` | query | `adminProcedure` | `pro_subscriptions` | — | — |
-| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions`, `store_purchases` | `Home`, `More`, `Pro`, `Settings` |
+| `pro.myPlan` | query | `authedProcedure` | `local_users`, `pro_subscriptions`, `store_purchases`, `users` | `pro_subscriptions` | `Home`, `More`, `Pro`, `Settings` |
 | `pro.planCatalog` | query | `authedProcedure` | — | — | `More`, `Pro` |
-| `pro.restorePurchases` | mutation | `authedProcedure` | — | — | — |
 | `pro.storeBilling` | query | `authedProcedure` | — | — | — |
 | `pro.upgrade` | mutation | `authedProcedure` | — | — | `More`, `Pro` |
 | `pro.verifyStorePurchase` | mutation | `authedProcedure` | — | — | — |
@@ -121,7 +145,8 @@ Drawn in `docs/architecture/flows/paymob-upgrade.c4`; in the interactive map it 
 | `POST /api/webhooks/apple-asn` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/google-play` | webhook | `api/boot.ts` |
 | `POST /api/webhooks/paymob` | webhook | `api/boot.ts` |
-| `daily-subscription-expiry` | job, `0 6 * * *` | `api/boot.ts` |
+| `renewal-reminders` | job, `0 6 * * *` | `api/boot.ts` |
+| `subscription-expiry` | job, `20 * * * *` | `api/boot.ts` |
 
 ## Data
 
@@ -129,23 +154,27 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 | Table | Storage class | Written by | Read by |
 | --- | --- | --- | --- |
-| `local_users` | A | — | `pro.myPlan` |
+| `capture_usage` | C | — | `billing` |
+| `local_users` | A | — | `billing`, `pro.myPlan` |
 | `pro_subscriptions` | A | `billing`, `pro.cancel`, `pro.myPlan` | `billing`, `pro.listSubscriptions`, `pro.myPlan` |
+| `store_accounts` | A | `billing` | `billing` |
 | `store_events` | E | `billing` | — |
-| `store_purchases` | A | `billing`, `pro.myPlan` | `billing`, `pro.myPlan` |
+| `store_purchases` | A | `billing` | `billing`, `pro.myPlan` |
 | `user_analytics` | E | `billing` | — |
-| `users` | A | — | `pro.myPlan` |
+| `users` | A | — | `billing`, `pro.myPlan` |
 
 ## Outside systems
 
 | System | Kind | Modules |
 | --- | --- | --- |
+| App Store Server API | payments | `billing` |
 | Google OAuth 2.0 | identity | `billing` |
+| Google Play Developer API | payments | `billing` |
 | Paymob (Accept) | payments | `billing` |
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [Server platform and data](platform.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Recording spending](expense-capture.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
@@ -154,6 +183,9 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | Variable | Validated in api/lib/env.ts | Read by |
 | --- | --- | --- |
 | `APPLE_BUNDLE_ID` | yes | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_ISSUER_ID` | yes | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_KEY_ID` | yes | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_PRIVATE_KEY` | yes | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APPLE_STORE_BILLING_ENABLED` | yes | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `GOOGLE_PLAY_PACKAGE_NAME` | yes | `api/lib/store-billing/google-play-verifier.ts` |
 | `GOOGLE_PLAY_PUBSUB_AUDIENCE` | yes | `api/lib/store-billing/google-play-verifier.ts` |
@@ -168,12 +200,15 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/billing.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>16 files and declarations</summary>
+<details><summary>21 files and declarations</summary>
 
+- `api/ai-router.ts#ai.getAllowances`
+- `api/ai-router.ts#rest-of-file`
 - `api/boot.ts#POST /api/webhooks/apple-asn`
 - `api/boot.ts#POST /api/webhooks/google-play`
 - `api/boot.ts#POST /api/webhooks/paymob`
-- `api/boot.ts#job:daily-subscription-expiry`
+- `api/boot.ts#job:renewal-reminders`
+- `api/boot.ts#job:subscription-expiry`
 - `api/jobs/subscription-expiry-job.ts`
 - `api/lib/paymob.ts`
 - `api/lib/plan-catalog.ts`
@@ -182,8 +217,10 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/store-billing/google-play-verifier.ts`
 - `api/lib/store-billing/index.ts`
 - `api/lib/store-billing/ledger.ts`
+- `api/lib/store-billing/store-sync.ts`
 - `api/lib/subscription-service.ts`
 - `api/pro-router.ts`
+- `api/services/plan-allowances.ts`
 - `src/pages/Pro.tsx`
 - `src/pages/UltraLounge.tsx`
 

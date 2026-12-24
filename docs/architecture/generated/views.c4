@@ -122,6 +122,11 @@ views {
     include *
   }
 
+  view router_privacy of smartspend.api.trpc.privacy {
+    title 'tRPC router · privacy'
+    include *
+  }
+
   view router_pro of smartspend.api.trpc.pro {
     title 'tRPC router · pro'
     include *
@@ -184,6 +189,11 @@ views {
 
   view module_ai_agent of smartspend.api.modules.ai-agent {
     title 'Module · AI assistant agent (chat and WhatsApp)'
+    include *
+  }
+
+  view module_ai_consent of smartspend.api.modules.ai-consent {
+    title 'Module · Consent to AI reading and the public pages'
     include *
   }
 

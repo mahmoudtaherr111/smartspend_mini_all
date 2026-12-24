@@ -26,7 +26,8 @@ the per-plan token budget every paid call is measured against, and the two place
 | Budgets | `api/lib/ai-usage-policy.ts` | Per-plan monthly limits, per-request ceilings, the burst guard, and the token estimate |
 | Cost metrics | `api/services/ai-cost-policy.ts` | A second, lighter accounting of AI work as `ai_cost_*` events |
 | Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center's chat kernel and by the monthly analysis when the admin assigned it no report model |
-| Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the user has left this cycle: AI tokens, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
+| Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the recorder and the forms check before they start: the recordings used and their limits, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
+| What is left, for the usage card | `ai.getAllowances` in `api/ai-router.ts`, `api/services/plan-allowances.ts` | One row for each limit that can refuse the person, in recordings, seconds, messages, calls and payments, never in tokens ([Plans and payments](billing.md)) |
 
 ## Choosing a provider
 1. The caller asks for a purpose and a tier. `resolveAdminRoutes` returns every active model of an active connector

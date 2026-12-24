@@ -71,6 +71,15 @@ table_counts() {
   [ -z "$sql" ] || query "$sql" | tr '\t' '='
 }
 
+# The migrations this database went through, wholly or in part, that the release before them cannot work beside
+# (db/app-stop.ts), one name a line.
+app_stops() {
+  local journal
+  journal="$(query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_name = '__drizzle_migrations'")"
+  [ "$journal" = 0 ] ||
+    query "SELECT SUBSTRING(hash, 13) FROM \`$DB_NAME\`.__drizzle_migrations WHERE hash LIKE 'app-stopped:%'"
+}
+
 # seal <file>: encrypts standard input into <file>, with a key of its own that only the private key can open. The
 # server holds the public key alone, so it cannot read back what it sealed.
 seal() {

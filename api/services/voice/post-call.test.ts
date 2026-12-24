@@ -28,6 +28,7 @@ function fakeDeps(overrides: Partial<PostCallDeps> & { answer?: string } = {}) {
     deleteTranscript: async () => {
       state.transcript = null;
     },
+    agreed: async () => true,
     existing: async () => existing,
     ask: vi.fn(async () => ({
       text:

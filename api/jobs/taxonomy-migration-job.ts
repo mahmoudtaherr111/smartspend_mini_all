@@ -19,10 +19,10 @@
  * rollback is to restore them from there (and reverse the rollup delta the same way).
  */
 import { createHash } from "node:crypto";
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
-import { financialMovement, normalizeFinancialMovement } from "../../contracts/ledger-movement";
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import { financialMovement, movementColumns, normalizeFinancialMovement, type StoredMovement } from "../../contracts/ledger-movement";
 import { purposeColumnsFor } from "../services/recording/saved-reading";
-import { applyPurposeCountDeltasInTx, ledgerRowKey } from "../services/ledger-writer";
+import { patchLedgerRowInTx } from "../services/ledger-writer";
 import { getSystemSettings, invalidateSettingsCache } from "../lib/settings-cache";
 import { db } from "../queries/connection";
 import {
@@ -37,14 +37,13 @@ import {
   resolveLegacyTaxonomy,
   type LegacyTaxonomyResult,
 } from "../../contracts/categories";
-import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "../services/expense-rollups";
+import { ledgerAmount } from "../services/expense-rollups";
 import { bumpFinanceCacheGen } from "../services/finance-semantic-layer";
 import { createLogger } from "../lib/log";
 
 const log = createLogger("taxonomy-migration");
 
-export interface StoredTaxonomyRow {
-  parsedMetadata?: unknown;
+export interface StoredTaxonomyRow extends Partial<StoredMovement> {
   category: string;
   subCategory: string | null;
   type: string;
@@ -68,7 +67,7 @@ export function planTaxonomyChange(row: StoredTaxonomyRow): TaxonomyRowChange | 
   const change: TaxonomyRowChange = {
     category: resolved.category,
     subCategory: resolved.subCategory,
-    type: financialMovement(row) ? row.type : resolved.type ?? row.type,
+    type: financialMovement({ movementKind: row.movementKind, movement: row.movement }) ? row.type : resolved.type ?? row.type,
     ...(resolved.direction ? { direction: resolved.direction } : {}),
   };
   const unchanged =
@@ -95,14 +94,14 @@ function legacyRowFilter(
       // A pair that stays where it is only changes when it was booked as spending or income.
       if (!typeColumn) continue;
       parts.push(inArray(typeColumn, ["expense", "income"]));
-      if (ledger) parts.push(sql`COALESCE(JSON_EXTRACT(${expenses.parsedMetadata}, '$.financial.version'), 0) <> 1`);
+      if (ledger) parts.push(isNull(expenses.movementKind));
     }
     clauses.push(and(...parts) as SQL);
   }
   return or(...clauses) as SQL;
 }
 
-function withLegacy(metadata: unknown, row: StoredTaxonomyRow, change: TaxonomyRowChange): Record<string, unknown> {
+function withLegacy(metadata: unknown, row: StoredTaxonomyRow): Record<string, unknown> {
   const base = metadata && typeof metadata === "object" && !Array.isArray(metadata)
     ? { ...(metadata as Record<string, unknown>) }
     : {};
@@ -110,7 +109,6 @@ function withLegacy(metadata: unknown, row: StoredTaxonomyRow, change: TaxonomyR
   if (!base.legacy_taxonomy) {
     base.legacy_taxonomy = { category: row.category, subCategory: row.subCategory, type: row.type };
   }
-  if (change.direction && !base.direction) base.direction = change.direction;
   return base;
 }
 
@@ -144,15 +142,6 @@ export async function runTaxonomyMigrationJob(batchSize = 500): Promise<{
       id: expenses.id,
       userId: expenses.userId,
       userType: expenses.userType,
-      businessId: expenses.businessId,
-      date: expenses.date,
-      type: expenses.type,
-      amount: expenses.amount,
-      category: expenses.category,
-      subCategory: expenses.subCategory,
-      source: expenses.source,
-      status: expenses.status,
-      parsedMetadata: expenses.parsedMetadata,
     })
     .from(expenses)
     .where(legacyRowFilter(expenses.category, expenses.subCategory, expenses.type, true))
@@ -168,26 +157,21 @@ export async function runTaxonomyMigrationJob(batchSize = 500): Promise<{
       if (!current) return false;
       const change = planTaxonomyChange(current);
       if (!change) return false;
-      const metadata = withLegacy(current.parsedMetadata, current, change);
+      const metadata = withLegacy(current.parsedMetadata, current);
+      // Spending or income that was a movement all along goes the way its rule says; any other row keeps its own.
+      const stored = current.movement === "in" ? "incoming" as const : current.movement === "out" ? "outgoing" as const : undefined;
+      const direction = financialMovement(current) ? stored : change.direction ?? stored;
       const mode = (await getSystemSettings(tx, { keys: ["capture_financial_version"], lock: true })).capture_financial_version;
       const financial = mode === "cashflow-v1" || financialMovement(current)
-        ? normalizeFinancialMovement({ ...current, ...change, parsedMetadata: metadata, direction: String(metadata.direction ?? change.direction ?? "") }) : null;
-      if (financial) {
-        metadata.financial = financial.financial;
-        metadata.direction = financial.financial.movement === "in" ? "incoming" : "outgoing";
-      }
+        ? normalizeFinancialMovement({ ...current, ...change, direction }) : null;
       const after = { ...current, category: change.category, subCategory: change.subCategory,
         type: financial?.type ?? change.type,
         amount: financial ? ledgerAmount(financial.type, financial.financial.movement === "in" ? "incoming" : "outgoing", current.amount).toString() : current.amount,
+        ...movementColumns({ ...current, type: change.type, direction }, financial?.financial ?? null),
         parsedMetadata: metadata };
       const nextPurpose = purposeColumnsFor(after);
-      await tx.update(expenses).set({ ...nextPurpose, category: after.category, subCategory: after.subCategory, type: after.type, amount: after.amount, parsedMetadata: metadata }).where(ledgerRowKey(current));
-      await applyExpenseRollupDelta(tx, expenseToRollupDelta(current, -1));
-      await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
-      await applyPurposeCountDeltasInTx(tx, { userId: current.userId, userType: current.userType }, [
-        { row: current, delta: -1 },
-        { row: { ...after, ...nextPurpose }, delta: 1 },
-      ]);
+      await patchLedgerRowInTx(tx, current, { ...nextPurpose, category: after.category, subCategory: after.subCategory, type: after.type, amount: after.amount,
+        movementKind: after.movementKind, movement: after.movement, counterWalletId: after.counterWalletId, parsedMetadata: metadata });
       return true;
     });
     if (!changed) continue;

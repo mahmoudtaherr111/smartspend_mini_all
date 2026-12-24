@@ -33,6 +33,7 @@ import {
   TRANSCRIPT_TTL_SECONDS,
   type TranscriptLine,
 } from "./gateway/store";
+import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { textModelCostUsd } from "./gateway/pricing";
 import { askTextModel } from "./text-model";
@@ -280,6 +281,8 @@ export interface PostCallDeps {
   setStatus(callId: string, status: string, usage?: MemoryUsage): Promise<void>;
   readTranscript(callId: string): Promise<TranscriptLine[] | null>;
   deleteTranscript(callId: string): Promise<void>;
+  /** Whether the person's yes to AI reading holds now (decision 0096). */
+  agreed(user: CallRow): Promise<boolean>;
   existing(user: CallRow): Promise<ExistingMemory[]>;
   ask(
     user: CallRow,
@@ -309,6 +312,12 @@ export async function summarizeCall(
   if (!words) {
     await deps.setStatus(callId, "expired");
     return "expired";
+  }
+  // Taken back since the call: its words go to no model, now or later.
+  if (!(await deps.agreed(call))) {
+    await deps.deleteTranscript(callId);
+    await deps.setStatus(callId, "suppressed");
+    return "skipped";
   }
   const lines = withoutDistress(words, (line) => line.text);
   const userChars = lines
@@ -466,6 +475,8 @@ export const databaseDeps: PostCallDeps = {
 
   readTranscript,
   deleteTranscript,
+
+  agreed: (user) => hasAiConsent({ id: user.userId, type: user.userType }),
 
   async existing(user) {
     const rows = await db

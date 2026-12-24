@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../api/queries/connection";
 import {
+  aiConsents,
   aiMemoryEmbeddings,
   aiMemoryItems,
   localUsers,
   userProfiles,
   users,
 } from "../db/schema";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { databaseDeps } from "../api/services/voice/post-call";
 import { memoryBrief } from "../api/services/voice/brain/snapshot";
 import { putMemory, withMemoryOwnerLock } from "../api/services/ai-memory/slot-store";
@@ -38,6 +40,7 @@ const limits = memoryLimitsFrom({});
 
 async function clean() {
   for (const who of [user, other]) {
+    await db.delete(aiConsents).where(and(eq(aiConsents.userId, who.userId), eq(aiConsents.userType, who.userType)));
     await db.delete(aiMemoryEmbeddings).where(and(eq(aiMemoryEmbeddings.userId, who.userId), eq(aiMemoryEmbeddings.userType, who.userType)));
     await db.delete(aiMemoryItems).where(and(eq(aiMemoryItems.userId, who.userId), eq(aiMemoryItems.userType, who.userType)));
     await db.delete(userProfiles).where(and(eq(userProfiles.userId, who.userId), eq(userProfiles.userType, who.userType)));
@@ -260,6 +263,11 @@ describe("memory sections and caps", () => {
     expect(await db.select().from(aiMemoryItems).where(and(scope(), eq(aiMemoryItems.memoryType, "summary")))).toHaveLength(7);
 
     const asked: string[] = [];
+    // Without a yes to AI reading the joined text stays, and no model is asked.
+    const unasked = await runMemoryConsolidation({ force: true, ask: async (_o, month) => { asked.push(month); return null; } });
+    expect(asked).toEqual([]);
+    expect(unasked?.modelCalls).toBe(0);
+    await setAiConsent({ id: user.userId, type: user.userType }, true);
     const totals = await runMemoryConsolidation({
       force: true,
       ask: async (_owner, month, source) => {

@@ -17,6 +17,9 @@ const settings = vi.hoisted(() => ({
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: undefined as string | undefined,
   GOOGLE_PLAY_PACKAGE_NAME: "com.smartspend.app",
   APPLE_BUNDLE_ID: "com.smartspend.app",
+  APPLE_IAP_ISSUER_ID: "issuer" as string | undefined,
+  APPLE_IAP_KEY_ID: "key" as string | undefined,
+  APPLE_IAP_PRIVATE_KEY: undefined as string | undefined,
   APPLE_STORE_BILLING_ENABLED: "true",
   JWT_SECRET: "test-secret-test-secret-test-secret-test",
 }));
@@ -28,6 +31,7 @@ vi.mock("../api/lib/env", async (importOriginal) => {
 
 import { parseServerEnv } from "../api/lib/env";
 import {
+  fetchAppleSubscription,
   fetchGoogleSubscription,
   grantsAccess,
   parseAndVerifyAppleASN,
@@ -254,10 +258,75 @@ describe("App Store signatures", () => {
         data: { bundleId: "com.smartspend.app", signedTransactionInfo: jws(transaction) },
       }),
     });
-    expect(parseAndVerifyAppleASN(notification("REFUND"), rootPem)?.state).toBe("refunded");
+    expect(parseAndVerifyAppleASN(notification("REFUND"), rootPem)).toMatchObject({ state: "refunded", paidAt: new Date(1), signedAt: new Date(1_800_000_000_000) });
     expect(parseAndVerifyAppleASN(notification("DID_FAIL_TO_RENEW", "GRACE_PERIOD"), rootPem)?.state).toBe("in_grace_period");
     expect(parseAndVerifyAppleASN(notification("DID_FAIL_TO_RENEW"), rootPem)?.state).toBe("on_hold");
     expect(parseAndVerifyAppleASN(notification("TEST"), rootPem)).toBeNull();
+  });
+
+  it("dates a transaction by what it says happened, not by when it arrives", () => {
+    const bought = Date.parse("2026-10-01T00:00:00Z");
+    const refunded = Date.parse("2026-10-09T00:00:00Z");
+    const sent = { ...transaction, purchaseDate: bought, signedDate: refunded + 1 };
+    expect(verifyAppleStoreKitTransaction(jws(sent), rootPem)?.happenedAt).toEqual(new Date(bought));
+    expect(verifyAppleStoreKitTransaction(jws({ ...sent, revocationDate: refunded }), rootPem)).toMatchObject({ happenedAt: new Date(refunded), paidAt: new Date(bought) });
+  });
+
+  describe("asking Apple about a subscription", () => {
+    const answer = (status: number, renewal: object = { autoRenewStatus: 1 }, tx: object = transaction, chain = x5c) =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              lastTransactions: [
+                {
+                  originalTransactionId: "o1",
+                  status,
+                  signedTransactionInfo: jws(tx, chain),
+                  signedRenewalInfo: jws({ originalTransactionId: "o1", autoRenewProductId: "pro_monthly", signedDate: 1, ...renewal }),
+                },
+              ],
+            },
+          ],
+        }),
+      );
+    const ask = (respond: (url: string) => Response) =>
+      fetchAppleSubscription("o1", { trustedRootPem: rootPem, fetcher: (async (url: string) => respond(String(url))) as unknown as typeof fetch });
+
+    beforeAll(() => {
+      settings.APPLE_IAP_PRIVATE_KEY = leafKeyPem.replaceAll("\n", "\\n");
+    });
+
+    it("reads each status, and a grace period to its own end", async () => {
+      await expect(ask(() => answer(1))).resolves.toMatchObject({ state: "active", productId: "pro_monthly", expiresAt: inTheFuture });
+      await expect(ask(() => answer(1, { autoRenewStatus: 0 }))).resolves.toMatchObject({ state: "cancelled" });
+      await expect(ask(() => answer(2))).resolves.toMatchObject({ state: "expired" });
+      await expect(ask(() => answer(3))).resolves.toMatchObject({ state: "on_hold" });
+      await expect(ask(() => answer(5))).resolves.toMatchObject({ state: "revoked" });
+      const graceEnd = Date.parse("2099-01-17T00:00:00Z");
+      await expect(ask(() => answer(4, { autoRenewStatus: 1, gracePeriodExpiresDate: graceEnd }))).resolves.toMatchObject({
+        state: "in_grace_period",
+        expiresAt: new Date(graceEnd),
+      });
+    });
+
+    it("looks in the sandbox for what production does not know, and knows nothing when neither does", async () => {
+      const asked: string[] = [];
+      await expect(
+        ask((url) => {
+          asked.push(new URL(url).host);
+          return url.includes("sandbox") ? answer(1) : new Response("{}", { status: 404 });
+        }),
+      ).resolves.toMatchObject({ state: "active" });
+      expect(asked).toEqual(["api.storekit.itunes.apple.com", "api.storekit-sandbox.itunes.apple.com"]);
+      await expect(ask(() => new Response("{}", { status: 404 }))).resolves.toBeNull();
+    });
+
+    it("saves nothing when Apple is down or the answer is not signed by Apple", async () => {
+      await expect(ask(() => new Response("{}", { status: 500 }))).rejects.toThrow("500");
+      await expect(ask(() => answer(1, undefined, transaction, foreignX5c))).rejects.toThrow();
+      await expect(ask(() => answer(1, undefined, { ...transaction, bundleId: "com.other" }))).rejects.toThrow();
+    });
   });
 });
 
@@ -265,14 +334,19 @@ describe("which states pay", () => {
   const now = new Date("2026-11-02T00:00:00Z");
   const later = new Date("2026-12-02T00:00:00Z");
   const before = new Date("2026-10-02T00:00:00Z");
+  const yesterday = new Date("2026-11-01T00:00:00Z");
 
   it("grants the plan only while it is paid for", () => {
     expect(grantsAccess("active", later, now)).toBe(true);
     expect(grantsAccess("active", before, now)).toBe(false);
     expect(grantsAccess("active", null, now)).toBe(false);
+    // One that renews waits two days for the store's word; one that was cancelled ends on its day.
+    expect(grantsAccess("active", yesterday, now)).toBe(true);
+    expect(grantsAccess("in_grace_period", yesterday, now)).toBe(true);
+    expect(grantsAccess("cancelled", yesterday, now)).toBe(false);
     expect(grantsAccess("cancelled", later, now)).toBe(true);
     expect(grantsAccess("cancelled", before, now)).toBe(false);
-    expect(grantsAccess("in_grace_period", before, now)).toBe(true);
+    expect(grantsAccess("in_grace_period", before, now)).toBe(false);
     for (const state of ["on_hold", "paused", "expired", "refunded", "revoked", "pending"] as const) {
       expect(grantsAccess(state, later, now)).toBe(false);
     }

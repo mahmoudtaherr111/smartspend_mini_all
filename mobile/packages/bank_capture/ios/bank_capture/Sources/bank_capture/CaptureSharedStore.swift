@@ -18,6 +18,16 @@ public enum CaptureSharedStore {
 
   private static let lock = NSLock()
 
+  /// Whether a sender is a person: a phone number, an e-mail address or a name in Arabic letters. Such a message never
+  /// leaves the phone and is not kept. The rule of `SenderGate.isPerson` (Kotlin) and the server's `isPersonalSender`.
+  public static func isPerson(_ sender: String) -> Bool {
+    if sender.contains("@") { return true }
+    let letters = sender.unicodeScalars.filter { $0.properties.isAlphabetic }
+    if letters.contains(where: { (0x0600...0x06FF).contains($0.value) }) { return true }
+    let digits = sender.unicodeScalars.filter { $0.properties.numericType == .decimal }
+    return letters.isEmpty && digits.count >= 8
+  }
+
   // MARK: - The queue
 
   /// The messages waiting to be sent, oldest first.

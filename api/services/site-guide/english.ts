@@ -171,7 +171,7 @@ export const SITE_GUIDE_ENGLISH: Record<string, { title: string; steps: string[]
     title: "My data, privacy and deleting the account",
     steps: [
       "Open “More”, then “Settings”.",
-      "Choose “What the app stores about me” or “Terms and privacy”.",
+      "Choose “Data & Privacy” (where AI reading can be turned off) or “Terms and privacy”.",
       "To delete your account, tap “Delete my account” in “Settings”; it asks you to confirm.",
     ],
   },

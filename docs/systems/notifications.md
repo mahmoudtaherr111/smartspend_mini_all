@@ -49,7 +49,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
   in the user's profile, which the app keeps up to date (`api/lib/app-language-choice.ts`), and falls back to Arabic.
 - `sendPushToUser` given no language uses the saved one and translates a notice written in Arabic. A row of the bell is
   stored as it was written and `profile.getInAppNotifications` translates it for an app in English (decision 0088).
-- A templated notification is also stored in `in_app_notifications` for the bell and logged in `notification_logs`,
+- A templated notification is also stored in `in_app_notifications` for the bell (kept 180 days) and logged in `notification_logs`,
   one row per person: `push` when they have a device, `in_app` when they have none, and `failed` with the refusal codes
   when no device of theirs took it. A scheduled or activity run writes its log before sending, so a run that stops
   halfway never sends twice.
@@ -71,7 +71,7 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 | Trigger | When | Who gets it |
 | --- | --- | --- |
 | `budget_near_limit`, `budget_category_exceeded`, from `checkUserBudgetExceeded` | after an item is saved | a user with budgets: once per budget cycle when a budget reaches its alert threshold, and once when it passes its limit ([Money](money.md#budgets)) |
-| `subscription_ending`, from `runRenewalReminders` in the job `daily-subscription-expiry` | daily at 06:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
+| `subscription_ending`, from `runRenewalReminders` in the job `renewal-reminders` | daily at 06:00 | a subscriber whose plan ends in three days, and again on its last day, unless a paid renewal runs past it ([Plans and payments](billing.md)) |
 | `budget_exceeded`, from `checkUserBudgetExceeded` | after an item is saved ([Recording spending](expense-capture.md)) | a user without budgets whose spending in this Cairo calendar month passed the monthly income in the profile; once a month |
 | `manual_scheduled` templates, from `processScheduledNotifications` in the job `scheduled-notifications` | every minute, for active templates whose send time has passed | one user, or every user filtered by plan and a minimum number of transactions; the template is then switched off |
 | `inactivity_reminder`, from `checkAndTriggerSmartActivityNotifications` in the job `smart-activity-notifications` | daily at 20:00 Cairo time | users whose streak meets the template threshold (default 1) and last recorded 12 to 36 hours ago; once a day |
@@ -226,6 +226,9 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   (`savedAppLanguage`, decision 0091), with their English in `api/lib/messages/english.ts`. Each reply and reaction is a
   `whatsapp_messages` row (`reply`, `reaction`) whose status webhook sets `pricing_category` and `billable`. A receipt
   push (`expense_receipt`) carries an Android tag and an iOS collapse id, so each one replaces the one before it.
+- **The yes to AI reading** ([accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)): linking needs it, and an inbound
+  message from a person who has not given it is read by no model; WhatsApp answers, at most once in ten minutes, that it
+  was not recorded, where to give the yes, and to send it again after.
 - **The person's settings** (`api/whatsapp-router.ts`): `whatsapp.status` (linked, masked number, consents, whether
   the business number is set), `whatsapp.setConsents` (reports, reminders, marketing, with when and where).
 
@@ -272,8 +275,7 @@ Checked against the code; each one names where it lives.
    recorded gets none.
 7. **Gap.** A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount
    that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-8. **Gap.** A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`.
-   It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no
+8. **Gap.** A device cannot be removed from the web. Bell items keep no
    type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts
    (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
 9. **Gap.** iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push

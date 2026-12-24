@@ -9,6 +9,12 @@ model {
       hosts 'api.anthropic.com'
     }
   }
+  app-store = external 'App Store Server API' {
+    technology 'payments'
+    metadata {
+      hosts 'api.storekit.itunes.apple.com, api.storekit-sandbox.itunes.apple.com'
+    }
+  }
   capacitor = external 'Capacitor native shell' {
     technology 'native-runtime'
     metadata {
@@ -56,6 +62,12 @@ model {
     technology 'identity'
     metadata {
       hosts 'accounts.google.com, oauth2.googleapis.com, www.googleapis.com'
+    }
+  }
+  google-play = external 'Google Play Developer API' {
+    technology 'payments'
+    metadata {
+      hosts 'androidpublisher.googleapis.com'
     }
   }
   groq = external 'Groq' {
