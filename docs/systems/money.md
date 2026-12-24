@@ -18,7 +18,7 @@ deals with, and the expense export. Saving a new item belongs to [Recording spen
 | Calendar tab | `src/components/dashboard/MonthlyCalendar.tsx` | Spending per day of the calendar month, and the items of a chosen day |
 | Ledger API | `api/expense-router.ts` (`expense.list`, `expense.searchTransactions`, `expense.getById`, `expense.update`, `expense.delete`, `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`) | Reads, edits and deletes items and computes the month and year figures |
 | Ledger writer | `api/services/ledger-writer.ts` | Adds, changes and removes a row with everything that moves with it (decision 0027) |
-| Daily rollups | `api/services/expense-rollups.ts`, `api/jobs/rollup-reconciliation-job.ts#runRollupReconciliationJob` | Per-day totals kept in step with every write, and repaired every night |
+| Daily rollups | `api/services/expense-rollups.ts`, `api/services/rollup-reconciliation.ts`, `api/jobs/rollup-reconciliation-job.ts#runRollupReconciliationJob` | Per-day totals kept in step with every write, and compared with the ledger every night |
 | Taxonomy migration | `api/jobs/taxonomy-migration-job.ts#runTaxonomyMigrationJob` | Moves stored rows still filed under an old category to the current taxonomy |
 | Financial month | `api/services/financial-month.ts#getFinancialMonthDayRange` | Month boundaries from a salary day, in Cairo business days |
 | Wallets, budgets, goals, business | `api/wallet-router.ts`, `api/budget-router.ts`, `api/goals-router.ts`, `api/business-router.ts` | Their own records and rules |
@@ -37,6 +37,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   (`raw_text`) and parsed metadata (`parsed_metadata`) on the same row. A side table that copied those two,
   `expense_details`, was read by nothing and kept the text of deleted expenses; migration
   `db/migrations/0025_drop_expense_details.sql` removed it.
+- **What a row is** lives in three columns the ledger writer fills: `movement_kind` (spending, loan, own_transfer...),
+  `movement` (`in` or `out`) and `counter_wallet_id`, the other account of a move between the person's own (decision
+  0095). Totals, debts and wallets read these columns; `parsed_metadata` keeps only details that nothing filters or adds
+  up, and `asRead` when the row is filed as its reading proposed.
 - **Refunds.** An expense whose money came back (direction `incoming`) is stored with a negative amount in the
   category it was bought from (`ledgerAmount` in `api/services/expense-rollups.ts`), so the rollups, the category
   breakdown, budgets and the AI Center net it without knowing about refunds. `expense.update` takes `refund` and keeps
@@ -49,7 +53,7 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - Every write that adds, changes or removes an item runs in a transaction that applies a delta to
   `expense_daily_rollups`, one row per user, business (0 for personal) and Cairo business day
   (`expenseToRollupDelta`, `applyExpenseRollupDelta`). Only confirmed items count; items recorded from bank messages
-  (source `sms`, saved by the old intake) also count as automated income or spending. A negative net-spending day can be a legitimate refund and does not raise a corruption alert. Negative non-spending totals or transaction counts request reconciliation; the log records ids and the day, never financial totals.
+  (source `sms`, saved by the old intake) also count as automated income or spending. A day whose refunds exceed its spending is negative, and stays so. Each change also leaves its day in `ledger_day_checks` for the nightly check.
 - **The ledger writer** (`api/services/ledger-writer.ts`, decision 0027) holds these steps for `expense.create`,
   `expense.batchCreate`, `expense.update`, `expense.delete` and the clarification saves. `createLedgerEntry` inserts
   the row with its signed amount, rollup delta, `user_purpose_counts` delta, contact count and (unless the caller says
@@ -58,7 +62,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   budgets for new spending.
   Changing the category of a row recorded from a bank message also teaches the user's capture memory where that
   merchant goes ([bank and wallet messages](bank-messages.md)).
-  `insertLedgerEntriesInTx` and `bumpStreakInTx` are the same steps inside a caller's own transaction. The caller
+  `insertLedgerEntriesInTx` and `bumpStreakInTx` are the same steps inside a caller's own transaction;
+  `patchLedgerRowInTx` writes what a rule or a repair changes on a stored row, and `moveWalletEntriesInTx`,
+  `moveContactEntriesInTx` and `moveBusinessEntriesToPersonalInTx` move the entries of an account, a person or a
+  business. No other server code writes the table, except account deletion (`tests/ledger-one-writer.test.ts`). The caller
   still checks ownership, finds or creates the contact and normalizes the category.
 - `expense.update` checks that a referenced wallet, business or contact belongs to the user and normalizes the
   category through the registry; `updateLedgerEntry` locks the row, keeps its sign in line with its kind and refund,
@@ -72,17 +79,18 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
 - After a write, the user's cache generation is bumped (`invalidateLedgerCaches`), which drops the month summaries and
   statistics cached in Redis and the finance facts of the [AI Center](ai-center.md). So do deleting a wallet and
   deleting or merging a person, which change expense rows too.
-- **Nightly repair.** `nightly-rollup-reconciliation` runs at 04:00 on replicas with `ENABLE_CRONS=true`, gathers
-  candidate accounts from indexed `expense_daily_rollups` and recently active `users`/`local_users` (never an owner-less
-  scan of `expenses`), and recomputes each day in the last 60 days from the confirmed items
-  (`reconcileRollupsForRange`): missing days are inserted, wrong days rewritten, days without items deleted, and the
-  caches bumped when anything changed.
+- **Nightly check.** `nightly-rollup-reconciliation` runs at 04:00 on replicas with `ENABLE_CRONS=true` and compares
+  with the confirmed items the days written since the last run, however old (`ledger_day_checks`), and for each account
+  once in thirty nights its last 60 days. `reconcileRollupsForRange` (`api/services/rollup-reconciliation.ts`) reads and
+  repairs one person in one transaction under the same lock every ledger write takes, so an entry saved meanwhile waits
+  and is counted: missing days are inserted, wrong days rewritten, days without items deleted, the compared days cleared
+  from `ledger_day_checks`, and the caches bumped when anything changed. The log names the account and how many days.
 - **Streak.** Saving an item updates the user's streak in the same transaction (`bumpStreakInTx`): the same Cairo
   day keeps it, the next day adds one, a gap restarts it. The writer's caller decides whether a save counts
   (`countsForStreak`); every save the user makes does.
 - **Money movements.** A gam3eya payment or payout, a loan given, taken or repaid, and an ATM withdrawal are
   `transfer` items (تحويل/جمعية, تحويل/دين/سلفة, تحويل/سحب ATM), so they count as neither spending nor income. Which
-  way the money went is in `parsed_metadata.direction` (`incoming` or `outgoing`)
+  way the money went is in `movement` (`in` or `out`)
   (docs/decisions/0008-money-movements-and-taxonomy.md).
 - **Taxonomy migration.** `taxonomy-migration` runs every 30 minutes on replicas with `ENABLE_CRONS=true` and moves
   up to 500 stored items still filed in an old place (`LEGACY_TAXONOMY` in `contracts/categories.ts`: a retired
@@ -181,7 +189,11 @@ thousands separators read, anything else refused by `walletBalanceSchema`), `wal
 and the wallet its rows name; an account made from messages is never made again). «مش بتاعي» on a wallet's page is not
 a delete: it ignores the card's messages from then on, and removes its rows and the wallet only when the person asks
 ([bank messages](bank-messages.md), decision 0084).
-`wallet.getWalletTransactions` pages through the items of one wallet. `wallet.getWalletMonth` sums a wallet's money in
+`wallet.getWalletTransactions` answers the items filed on one wallet and the moves into it from the person's other wallets
+(seen from it, so their direction turns), newest first, with the `nextCursor` of the next page; the mobile wallet page
+adds the older ones with a button. Each side is read as a range of an index in the page's order (`walletEntryPage` in
+`api/services/ledger-bundles.ts`), so a page of a wallet used once in ten years costs no more than one of the main card.
+`wallet.getWalletMonth` sums a wallet's money in
 and out over one Cairo month (from payday when the caller passes a salary day): income and refunds are money in,
 spending and outgoing transfers are money out, incoming transfers are money in, and items waiting for confirmation are left out. The web card and the
 mobile wallet screen both show this sum, over every row of the month rather than a page of them. The [AI Center](ai-center.md) can also create and
@@ -194,7 +206,7 @@ on the wallet after its time, the receiving side of a move between own accounts 
 day-only stamp (times are bound as the columns store them, whatever zone the server runs in), the recording timestamp (`created_at`,
 written by the ledger writer) decides
 whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
-without card or bank evidence defaults to the person's hand-cash account when one exists (`cashAccountOf` in
+without card or bank evidence defaults to the person's hand-cash account when one exists (`defaultsToHandCash` in
 `api/services/ledger-writer.ts`), shown on the entry and changeable on edit. The evidence
 (`api/services/payment-evidence.ts`) is the way of paying the entry carries (a receipt's printed method, or the
 commitment's own when «دفعته» names no account), else its words: a card, a bank account, a mobile wallet, a payment
@@ -554,7 +566,8 @@ The business types of `business.types` come in the app's language (decision 0088
 | To change | Edit | Check with |
 | --- | --- | --- |
 | What moves with a saved, edited or deleted row | `api/services/ledger-writer.ts` | `tests/ledger-writer.test.ts`, `tests/ledger-row-locks.test.ts`, `tests/expense-rollups.test.ts` (`npm run test:db`) |
-| How a write updates the daily totals | `api/services/expense-rollups.ts` | `tests/expense-rollups.test.ts` |
+| How a write updates the daily totals, and the nightly check | `api/services/expense-rollups.ts`, `api/services/rollup-reconciliation.ts` | `tests/expense-rollups.test.ts`, `tests/ledger-totals-scale.test.ts` |
+| What a wallet's page, balances and debts read | `api/services/ledger-bundles.ts#walletEntryPage`, `api/services/wallet-balance-now.ts`, `api/services/debt-ledger.ts` | `tests/ledger-totals-scale.test.ts`, `tests/wallet-balance-now.test.ts`, `mobile/app/test/wallets_screen_test.dart` |
 | Where old categories move, and how stored rows follow | `LEGACY_TAXONOMY` in `contracts/categories.ts`; the job in `api/jobs/taxonomy-migration-job.ts` | `api/jobs/taxonomy-migration-job.test.ts`, `tests/taxonomy-migration.test.ts` (`npm run test:db`) |
 | The month summary or the statistics | `expense.getMonthSummary`, `expense.getMonthlyStats` in `api/expense-router.ts` | |
 | Search and the expense list | `expense.searchTransactions`, `expense.list` in `api/expense-router.ts` | `api/expense-router.test.ts`, `tests/ledger-paging-and-export.test.ts` and `tests/ledger-scale-explain.test.ts` (`npm run test:db`), `mobile/app/test/ledger_paging_test.dart`, `mobile/app/test/transaction_search_screen_test.dart` |
@@ -576,8 +589,8 @@ The business types of `business.types` come in the app's language (decision 0088
 
 ## Rules for changes here
 1. Every write to `expenses` runs in a transaction with its rollup delta (`api/AGENTS.md`, rule 4) and bumps the
-   cache generation afterwards; the nightly repair is a safety net, not the mechanism. A new writer uses
-   `api/services/ledger-writer.ts` (decision 0027) instead of writing these steps again.
+   cache generation afterwards; the nightly check is a safety net, not the mechanism. A new write goes into
+   `api/services/ledger-writer.ts` (decisions 0027 and 0095), which is the only file that writes the table.
 2. Filter by `userId` and `userType`, and check referenced wallets, businesses, goals and contacts with
    `api/lib/ownership-guard.ts`.
 3. Build alternatives with `or(...)`: `and()` does not parenthesize a raw fragment, and an `OR` left bare inside it
@@ -589,7 +602,9 @@ The business types of `business.types` come in the app's language (decision 0088
 `api/expense-router.test.ts` (including the search's user filter and the person a saved item names),
 `tests/ledger-writer.test.ts` (retries, the streak choice, refunds, several rows for one contact, edits, deletes and
 the user-type pair), `tests/ledger-row-locks.test.ts` (other accounts save while one ledger is being written),
-`tests/ledger-scale-explain.test.ts` (what a page, a search and a deletion read in a ten-year ledger), `tests/expense-rollups.test.ts`, `tests/taxonomy-migration.test.ts` and `tests/coach-follow-up.test.ts` (partial and
+`tests/ledger-scale-explain.test.ts` (what a page, a search and a deletion read in a ten-year ledger), `tests/ledger-totals-scale.test.ts` (the same for a
+wallet's page, balances, debts, the first suggestions and the budget check, and the nightly check beside a save),
+`tests/ledger-one-writer.test.ts`, `tests/expense-rollups.test.ts`, `tests/taxonomy-migration.test.ts` and `tests/coach-follow-up.test.ts` (partial and
 over-allocated payments, release on delete and edit, another account's ids, one schedule per installment plan, one
 active plan, a reminder delivered once under two concurrent runs and never after it moved or was cancelled), whose
 database cases run with
@@ -620,18 +635,13 @@ Checked against the code; each one names where it lives.
     `scheduled_cashflows` and `coaching_plans` but nothing writes or reads it yet (`api/services/coach/`).
 7. **Gap.** Coaching-plan step reminders reach the in-app notifications only, not push
     (`api/services/coach/plans.ts#deliverDueReminders`); commitment reminders do reach push.
-8. **Debt.** Writers outside `api/expense-router.ts` still write `expenses` with their own steps instead of the ledger
-    writer: receipts (`api/image-router.ts#parseReceipt`), the AI Center's actions
-    (`api/services/action-runtime/extended-actions.ts`), business, profile and wallet changes
-    (`api/business-router.ts`, `api/profile-router.ts`, `api/wallet-router.ts`), the taxonomy migration and account
-    purge. Each moves to it as its own change (decision 0027).
-9. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
+8. **Gap.** A service an admin adds without an Android app, a Microsoft Store app or a site icon shows its initials on
     its brand colour until the admin sets a logo (`mobile/app/lib/src/features/commitments/subscription_brands.dart`,
     [bank messages](bank-messages.md)); every service the seed ships has its real logo.
-10. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
+9. **Gap.** WhatsApp commitment reminders stay off until the admin sets an approved Utility template
     (`commitments_whatsapp_template`) and turns them on; the template's two variables are the title and the text
     (`api/services/coach/reminders.ts`).
-11. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
+10. **Gap.** The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through
     `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 ## Related systems
@@ -648,7 +658,7 @@ Checked against the code; each one names where it lives.
 ## Versioned financial meaning and guarded cutover
 `contracts/ledger-movement.ts` separates physical direction from economic kind. With
 `capture_financial_version=cashflow-v1`, every new shared-writer row is income or expense, with
-`parsedMetadata.financial` version 1. Loans and gam3eya payments/payouts enter expense/income respectively.
+its kind and direction in `movement_kind` and `movement`. Loans and gam3eya payments/payouts enter expense/income respectively.
 Own-account, cash, card-repayment and investment movements are excluded from those totals; their real direction
 still enters wallet movement. Linked refunds remain negative expense in the purchase category. The SQL lens,
 rollup deltas/reconciliation, direct expense/analytics/budget/goal queries, AI finance facts, export filters and
@@ -658,7 +668,7 @@ legacy row is left; with rows it cannot resolve it tells the admins (decision 00
 (`promptVersion` sms-v4 or later) keep their linked fee and canonical kind.
 
 Every ledger mutation locks the identity first. Both wallets of an internal movement are checked against the
-owner pair; the destination is a metadata link, not a second ledger row. Wallet views reverse that leg, and wallet
+owner pair; the destination is `counter_wallet_id` of the same row, not a second ledger row. Wallet views reverse that leg, and wallet
 month sums include internal movement. Deleting a wallet removes its reverse links and balance-kind policy under
 the same identity lock. Debt/gam3eya readers retain direction without requiring the old physical transfer type.
 Taxonomy migration re-reads locked rows and does not rewrite canonical rows back to legacy types.
@@ -676,7 +686,7 @@ Wallet balance semantics are deliberately explicit: `capture.walletKind` and `ca
 balance only for known cash, bank, debit and prepaid accounts. On a credit card with `credit_position` and a known
 limit it sets the position from the credit available; otherwise a credit limit or an unknown balance never overwrites
 available cash.
-Web and Flutter retain versioned metadata for display/editing and offline copies. A category-only edit preserves
+Web and Flutter read the kind and direction of a row from its columns, and Flutter keeps them in its offline copies. A category-only edit preserves
 economic nature; a deliberate kind change can supply `movementKind`. A chosen taxonomy purpose decides the kind with
 one rule (`kindForPurpose` in `contracts/taxonomy.ts`, applied by `updateLedgerEntryInTx`): a transfer or investment
 purpose names its kind (own_money/card_payment is a card repayment, own_money/cash a cash move, debts a loan); else
@@ -706,8 +716,9 @@ still be displayed as available credit. Legacy untyped manual balances retain th
 observations still require a known kind. Conflicting policies do not make known credit into cash.
 Wallet-kind data is retained when capture data is erased because the wallet itself remains.
 
-Loan/gam3eya standing follows validated financial kind instead of mutable category text; legacy categories remain
-the fallback. A deliberate nature change can remove the standing. Unlinked rows without a complete private phone
+Loan/gam3eya standing follows the stored kind instead of mutable category text; legacy categories speak only for a row
+without a kind. MySQL sums each person's loans, all of them (`getDebtAndGam3eyaStanding`), and a loan that names nobody is
+listed on its own. A deliberate nature change can remove the standing. Unlinked rows without a complete private phone
 identity no longer cancel unrelated people. An explicitly chosen owned contact can teach a private full-phone alias;
 plain names never make that link. Contact counts follow reassignment, and contact merge/delete take the identity
 lock before updating ledger links. These rules are exercised against the disposable MySQL, not customer data.

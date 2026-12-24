@@ -80,6 +80,8 @@ async function seed(): Promise<string[]> {
       userType: "local" as const,
       amount: String(20 + (index % 40) * 15),
       type: "expense" as const,
+      movementKind: "spending" as const,
+      movement: "out" as const,
       category: categories[index % categories.length],
       description: "عملية تجربة",
       source: "manual" as const,

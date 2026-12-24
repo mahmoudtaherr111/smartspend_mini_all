@@ -66,6 +66,7 @@ flowchart LR
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_expense_capture[["Recording spending (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
+  sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
   http__api_brand_logos --> mod_capture_catalog
@@ -99,7 +100,9 @@ flowchart LR
   mod_capture_intake --> sys_ai_center
   mod_capture_intake --> sys_expense_capture
   mod_capture_intake --> sys_money
+  mod_capture_intake --> sys_notifications
   mod_capture_intake --> sys_platform
+  mod_capture_intake -.-> tbl_expenses
   mod_capture_intake -.-> tbl_local_users
   mod_capture_intake -.-> tbl_user_contacts
   mod_capture_intake -.-> tbl_users
@@ -115,13 +118,13 @@ flowchart LR
   mod_capture_intake ==> tbl_capture_usage
   mod_capture_intake ==> tbl_capture_user_pairs
   mod_capture_intake ==> tbl_cashflow_settlements
-  mod_capture_intake ==> tbl_expenses
   mod_capture_intake ==> tbl_in_app_notifications
   mod_capture_intake ==> tbl_system_settings
   mod_capture_intake ==> tbl_user_wallets
   mod_web_bank_capture --> sys_web_app
   router_capture --> mod_capture_catalog
   router_capture --> mod_capture_intake
+  router_capture --> sys_accounts
   router_capture --> sys_platform
   router_captureAdmin --> mod_capture_catalog
   router_captureAdmin --> mod_capture_intake
@@ -225,7 +228,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `capture_usage` | C | `capture-intake` | `capture-intake` |
 | `capture_user_pairs` | A | `capture-intake` | `capture-intake` |
 | `cashflow_settlements` | C | `capture-intake` | — |
-| `expenses` | B | `capture-intake` | `capture-intake` |
+| `expenses` | B | — | `capture-intake` |
 | `in_app_notifications` | D | `capture-intake` | — |
 | `local_users` | A | — | `capture-ai-reader`, `capture-intake` |
 | `subscription_catalog` | A | `capture-catalog`, `captureAdmin.restoreSeed`, `captureAdmin.saveSubscription`, `captureAdmin.setSubscriptionStatus` | `capture-catalog`, `captureAdmin.catalog`, `captureAdmin.refreshSubscriptionLogo`, `captureAdmin.restoreSeed`, `captureAdmin.saveSubscription`, `captureAdmin.setSubscriptionStatus` |
@@ -242,7 +245,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Recording spending](expense-capture.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Notifications and WhatsApp](notifications.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [Plans and payments](billing.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Web and mobile app shell](web-app.md).
 

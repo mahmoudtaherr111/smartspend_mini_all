@@ -5,6 +5,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../notifications/push_notification_service.dart';
+import '../../privacy/ai_consent.dart';
 import '../ai_providers.dart';
 import '../assistant/assistant_picker_sheet.dart';
 import '../assistant/assistant_providers.dart';
@@ -28,6 +29,7 @@ Future<void> startVoiceCallFlow(
     await openVoiceCallScreen(context);
     return;
   }
+  if (!await ensureAiConsent(context, ref) || !context.mounted) return;
   final l10n = AppLocalizations.of(context);
   final audio = ref.read(callAudioProvider);
   final api = ref.read(aiApiProvider);
@@ -60,8 +62,13 @@ Future<void> startVoiceCallFlow(
       permission = await audio.requestMicrophonePermission();
     }
 
-    final result = await api.startVoiceCall(persona: persona);
     if (!context.mounted) return;
+    final result = await withAiConsent(
+      context,
+      ref,
+      () => api.startVoiceCall(persona: persona),
+    );
+    if (!context.mounted || result == null) return;
     switch (result) {
       case VoiceStartBlocked(canNotify: true, :final message):
         final choice = await showVoiceBusySheet(

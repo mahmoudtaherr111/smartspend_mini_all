@@ -2,6 +2,7 @@
  * `wallet.getWalletMonth` against a real `expenses`: a wallet's money in and out over one Cairo month, every row of
  * it, only the caller's, with transfers counted in neither and a refund counted as money in.
  */
+import { movementColumns } from "../contracts/ledger-movement";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "../api/context";
@@ -37,6 +38,7 @@ async function row(
     source: "manual",
     date: new Date(values.date),
     walletId: values.walletId === undefined ? WALLET : values.walletId,
+    ...movementColumns(values, null),
     ...(values.status ? { status: values.status } : {}),
   });
 }

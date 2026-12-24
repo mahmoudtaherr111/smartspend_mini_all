@@ -5,10 +5,9 @@ import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../infrastructure/data_stored_screen.dart';
-import '../infrastructure/terms_screen.dart';
 import '../limits/limits_api.dart';
 import '../limits/limits_card.dart';
+import '../privacy/legal_links.dart';
 import 'cancel_plan_screen.dart';
 import 'plan_models.dart';
 import 'plan_providers.dart';
@@ -289,20 +288,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                     busy: _restoring,
                     onPressed: _purchasing ? null : _restorePurchases,
                   ),
-                  if (products.isNotEmpty)
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      children: [
-                        TextButton(
-                          onPressed: () => context.push(TermsScreen.path),
-                          child: Text(l10n.termsTitle),
-                        ),
-                        TextButton(
-                          onPressed: () => context.push(DataStoredScreen.path),
-                          child: Text(l10n.dataStoredTitle),
-                        ),
-                      ],
-                    ),
+                  if (products.isNotEmpty) const LegalLinks(),
                 ],
               ],
             ),

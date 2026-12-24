@@ -62,7 +62,7 @@ export function Connectors() {
     <div>
       <PageHeader
         title="الموصلات"
-        description="خدمات الذكاء اللي التطبيق بيكلمها، ومفتاح كل واحدة. التطبيق بيجرب الموصلات بالترتيب، ولو واحد وقع بيروح للي بعده."
+        description="خدمات الذكاء اللي التطبيق بيكلمها، ومفتاح كل واحدة. التطبيق بيجرب الموصلات بالترتيب، ولو واحد وقع بيروح للي بعده. أول ما تشغّل شركة جديدة، التطبيق بيسأل كل الناس عن موافقتهم تاني قبل ما يقرا كلامهم."
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => health.mutate()} disabled={health.isPending}>

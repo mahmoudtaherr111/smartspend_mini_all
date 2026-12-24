@@ -10,6 +10,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../plans/plan_models.dart';
 import '../../plans/plan_providers.dart';
+import '../../privacy/ai_consent.dart';
 import '../ledger_models.dart';
 import '../ledger_providers.dart';
 import '../offline/outbox.dart';
@@ -53,7 +54,8 @@ Future<SubmitOutcome?> startReceiptIntake({
     return null;
   }
 
-  // 3. Source selection: camera or gallery
+  // 3. The person's yes to AI reading, then the source: camera or gallery
+  if (!context.mounted || !await ensureAiConsent(context, ref)) return null;
   if (!context.mounted) return null;
   final source = await ReceiptSourceSheet.show(context);
   if (source == null || !context.mounted) return null;
@@ -88,53 +90,13 @@ Future<SubmitOutcome?> startReceiptIntake({
 
   final base64String = base64Encode(picked.bytes);
 
-  // 5. Progress past 1s, cancel past 10s dialog
-  final completer = Completer<ReceiptData?>();
-  // A refusal can arrive before the scanning dialog listens (it shows the server's words itself); without this it
-  // would also be reported as an unhandled error.
-  completer.future.ignore();
-
-  // Execute parsing mutation
-  final api = ref.read(ledgerApiProvider);
-  unawaited(() async {
-    try {
-      final receipt = await api.parseReceipt(
-        imageBase64: base64String,
-        mimeType: picked!.mimeType,
-        saveExpense: false,
-      );
-      if (!completer.isCompleted) completer.complete(receipt);
-    } on ApiException catch (e) {
-      if (!completer.isCompleted) completer.completeError(e);
-    } catch (e) {
-      if (!completer.isCompleted) completer.completeError(e);
-    }
-  }());
-
-  // Show processing sheet with progress past 1s and cancel past 10s
-  ReceiptData? parsedReceipt;
-  try {
-    parsedReceipt = await showDialog<ReceiptData>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        return _ReceiptScanningDialog(
-          future: completer.future,
-          onCancel: () {
-            if (!completer.isCompleted) {
-              completer.complete(null);
-            }
-          },
-        );
-      },
-    );
-  } catch (_) {
-    parsedReceipt = null;
-  } finally {
-    if (!completer.isCompleted) {
-      completer.complete(null);
-    }
+  // 5. The photo is kept while the question is asked again, when the server says the yes no longer holds.
+  var scan = await _scan(context, ref, base64String, picked.mimeType);
+  if (scan.needsConsent && context.mounted) {
+    if (!await askAiConsentAgain(context, ref) || !context.mounted) return null;
+    scan = await _scan(context, ref, base64String, picked.mimeType);
   }
+  final parsedReceipt = scan.receipt;
 
   if (parsedReceipt == null || !context.mounted) return null;
 
@@ -165,7 +127,7 @@ Future<SubmitOutcome?> startReceiptIntake({
       builder: (_) => MoneyPrivacy(
         hidden: false,
         child: ReceiptReviewSheet(
-          receipt: parsedReceipt!,
+          receipt: parsedReceipt,
           imageBytes: picked!.bytes,
         ),
       ),
@@ -192,6 +154,67 @@ Future<SubmitOutcome?> startReceiptIntake({
           source: 'image',
         ),
       );
+}
+
+/// Reads the photo behind a dialog that shows progress past 1s and a cancel past 10s, and says itself why a photo was
+/// not read. [needsConsent] when the server first wants the person's yes to AI reading.
+Future<({ReceiptData? receipt, bool needsConsent})> _scan(
+  BuildContext context,
+  WidgetRef ref,
+  String imageBase64,
+  String mimeType,
+) async {
+  var needsConsent = false;
+  final completer = Completer<ReceiptData?>();
+  // A refusal can arrive before the scanning dialog listens (it shows the server's words itself); without this it
+  // would also be reported as an unhandled error.
+  completer.future.ignore();
+
+  // Execute parsing mutation
+  final api = ref.read(ledgerApiProvider);
+  unawaited(() async {
+    try {
+      final receipt = await api.parseReceipt(
+        imageBase64: imageBase64,
+        mimeType: mimeType,
+        saveExpense: false,
+      );
+      if (!completer.isCompleted) completer.complete(receipt);
+    } on ApiException catch (e) {
+      needsConsent = e.limitKind == aiConsentLimitKind;
+      if (completer.isCompleted) return;
+      needsConsent ? completer.complete(null) : completer.completeError(e);
+    } catch (e) {
+      if (!completer.isCompleted) completer.completeError(e);
+    }
+  }());
+
+  // Show processing sheet with progress past 1s and cancel past 10s
+  ReceiptData? parsedReceipt;
+  try {
+    parsedReceipt = await showDialog<ReceiptData>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) {
+        return _ReceiptScanningDialog(
+          future: completer.future,
+          onCancel: () {
+            if (!completer.isCompleted) {
+              completer.complete(null);
+            }
+          },
+        );
+      },
+    );
+  } catch (_) {
+    parsedReceipt = null;
+  } finally {
+    if (!completer.isCompleted) {
+      completer.complete(null);
+    }
+  }
+
+  return (receipt: parsedReceipt, needsConsent: needsConsent);
 }
 
 class _ReceiptScanningDialog extends StatefulWidget {

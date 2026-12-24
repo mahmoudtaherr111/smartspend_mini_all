@@ -1,10 +1,10 @@
+import { reconcileRollupsForRange } from "../api/services/rollup-reconciliation";
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import {
   toDayString,
   expenseToRollupDelta,
   applyExpenseRollupDelta,
   transferBusinessRollupsToPersonal,
-  reconcileRollupsForRange,
 } from "../api/services/expense-rollups";
 import Decimal from "decimal.js";
 import { db } from "../api/queries/connection";
@@ -146,6 +146,8 @@ describe("Expense Daily Rollups Architecture & Reconciliation (P3 Overhaul)", ()
         type: "expense",
         amount: "500.00",
         status: "pending_clarification",
+        movementKind: "spending",
+        movement: "out",
       },
       1,
     );

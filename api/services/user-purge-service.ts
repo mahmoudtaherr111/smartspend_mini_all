@@ -7,6 +7,7 @@ import {
   aiActionAuditLogs,
   aiActionMemory,
   aiCostMonthly,
+  aiConsents,
   aiConversationSummaries,
   aiMemoryEmbeddings,
   aiMemoryItems,
@@ -25,6 +26,7 @@ import {
   expenseDailyRollups,
   expenses,
   userPurposeCounts,
+  ledgerDayChecks,
   financialGoals,
   inAppNotifications,
   localUsers,
@@ -132,6 +134,8 @@ export async function purgeUserData(
   await tx.delete(aiActionMemory).where(userScope(aiActionMemory, userId, userType));
   await tx.delete(pendingClarifications).where(userScope(pendingClarifications, userId, userType));
 
+  await tx.delete(aiConsents).where(userScope(aiConsents, userId, userType));
+
   // Capture: the notifications waiting for an answer, the consents and the phones (decision 0028).
   await tx.delete(captureAiJobs).where(userScope(captureAiJobs, userId, userType));
   const captureTables = await optionalCaptureTables(tx);
@@ -153,6 +157,7 @@ export async function purgeUserData(
 
   await tx.delete(ledgerCommitmentJobs).where(userScope(ledgerCommitmentJobs, userId, userType));
   await tx.delete(userPurposeCounts).where(userScope(userPurposeCounts, userId, userType));
+  await tx.delete(ledgerDayChecks).where(userScope(ledgerDayChecks, userId, userType));
   await tx.delete(expenses).where(userScope(expenses, userId, userType));
   await tx.delete(expenseDailyRollups).where(userScope(expenseDailyRollups, userId, userType));
   await tx.delete(aiCostMonthly).where(userScope(aiCostMonthly, userId, userType));

@@ -88,6 +88,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   subscription_catalog: "A",
   capture_devices: "A",
   capture_consents: "A",
+  ai_consents: "A",
 
   // Class B: Core Ledger (Forever, Never auto-deleted)
   expenses: "B",
@@ -96,6 +97,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   // Class C: Derived / Rollup (Rebuildable from B)
   expense_daily_rollups: "C",
   user_purpose_counts: "C",
+  ledger_day_checks: "D",
   recording_usage_monthly: "C",
   monthly_reports: "C",
   monthly_behavior_snapshots: "C",

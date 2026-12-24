@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildBehaviorSnapshot } from "./lifestyle-inference-engine";
-import { buildDefaultSmartProfile } from "./user-profile-service";
+import { buildBehaviorSnapshot as build, type BehaviorSnapshotOptions, type TransactionLike } from "./lifestyle-inference-engine";
+import { buildDefaultSmartProfile, type SmartUserProfile } from "./user-profile-service";
+
+/** Rows without a kind are ones saved before kinds were kept. */
+type Item = Omit<TransactionLike, "movementKind" | "movement"> & Partial<TransactionLike>;
+const rows = (items: Item[]): TransactionLike[] => items.map((item) => ({ movementKind: null, movement: null, ...item }));
+const buildBehaviorSnapshot = (items: Item[], previous: Item[] = [], profile?: SmartUserProfile, options?: BehaviorSnapshotOptions) =>
+  build(rows(items), rows(previous), profile, options);
 
 describe("lifestyle inference engine", () => {
   it("builds monthly behavior snapshot and detects spikes", () => {
@@ -83,28 +89,28 @@ describe("the days of a behaviour snapshot", () => {
           type: "expense",
           category: "تحويل",
           date: "2026-11-03",
-          parsedMetadata: { financial: { version: 1, kind: "own_transfer", movement: "out", excluded: true } },
+          movementKind: "own_transfer", movement: "out",
         },
         {
           amount: 2000,
           type: "expense",
           category: "تحويل",
           date: "2026-11-04",
-          parsedMetadata: { financial: { version: 1, kind: "cash_transfer", movement: "out", excluded: true } },
+          movementKind: "cash_transfer", movement: "out",
         },
         {
           amount: 5000,
           type: "expense",
           category: "فواتير",
           date: "2026-11-05",
-          parsedMetadata: { financial: { version: 1, kind: "card_payment", movement: "out", excluded: true } },
+          movementKind: "card_payment", movement: "out",
         },
         {
           amount: 10000,
           type: "expense",
           category: "استثمار",
           date: "2026-11-06",
-          parsedMetadata: { financial: { version: 1, kind: "investment", movement: "out", excluded: true } },
+          movementKind: "investment", movement: "out",
         },
         // Business and pending rows
         { amount: 4000, type: "expense", category: "تسوق", date: "2026-11-07", businessId: 42 },

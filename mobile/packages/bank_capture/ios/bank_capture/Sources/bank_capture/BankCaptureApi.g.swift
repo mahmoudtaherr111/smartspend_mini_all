@@ -202,6 +202,49 @@ enum CaptureAccess: Int, CaseIterable {
   case unknown = 2
 }
 
+/// A sender of messages the phone does not know, whose messages it keeps to itself until the person says.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct CaptureSender: Hashable, CustomStringConvertible {
+  var name: String
+  /// How many of its messages wait on the phone.
+  var messages: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CaptureSender? {
+    let name = pigeonVar_list[0] as! String
+    let messages = pigeonVar_list[1] as! Int64
+
+    return CaptureSender(
+      name: name,
+      messages: messages
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      name,
+      messages,
+    ]
+  }
+  static func == (lhs: CaptureSender, rhs: CaptureSender) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return BankCaptureApiPigeonInternal.deepEquals(lhs.name, rhs.name) && BankCaptureApiPigeonInternal.deepEquals(lhs.messages, rhs.messages)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CaptureSender")
+    BankCaptureApiPigeonInternal.deepHash(value: name, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: messages, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CaptureSender(name: \(String(describing: name)), messages: \(String(describing: messages)))"
+  }
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct CaptureStatus: Hashable, CustomStringConvertible {
   var method: CaptureMethod
@@ -231,6 +274,19 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
   var shortcutVersions: [String: Int64]? = nil
   /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
   var iosMajorVersion: Int64? = nil
+  /// Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused.
+  var newSenders: [CaptureSender]? = nil
+  var pickedSenders: [String]? = nil
+  var refusedSenders: [String]? = nil
+  /// Android: when the system last had the notification listener bound (milliseconds since the epoch). Access may be
+  /// granted while the system keeps the app asleep.
+  var listenerSeenAt: Int64? = nil
+  /// Android: the battery setting lets the app run in the background.
+  var batteryUnrestricted: Bool? = nil
+  /// Android: whose steps apply to keep the app running ("xiaomi", "oppo", "vivo", "huawei", "samsung", "other").
+  var maker: String? = nil
+  /// Android: the person opened the maker's own list of apps that start by themselves; null when it has none we know.
+  var autostartOpened: Bool? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -249,6 +305,13 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     let shortcutRuns: [String: Int64]? = nilOrValue(pigeonVar_list[11])
     let shortcutVersions: [String: Int64]? = nilOrValue(pigeonVar_list[12])
     let iosMajorVersion: Int64? = nilOrValue(pigeonVar_list[13])
+    let newSenders: [CaptureSender]? = nilOrValue(pigeonVar_list[14])
+    let pickedSenders: [String]? = nilOrValue(pigeonVar_list[15])
+    let refusedSenders: [String]? = nilOrValue(pigeonVar_list[16])
+    let listenerSeenAt: Int64? = nilOrValue(pigeonVar_list[17])
+    let batteryUnrestricted: Bool? = nilOrValue(pigeonVar_list[18])
+    let maker: String? = nilOrValue(pigeonVar_list[19])
+    let autostartOpened: Bool? = nilOrValue(pigeonVar_list[20])
 
     return CaptureStatus(
       method: method,
@@ -264,7 +327,14 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
       smsAccess: smsAccess,
       shortcutRuns: shortcutRuns,
       shortcutVersions: shortcutVersions,
-      iosMajorVersion: iosMajorVersion
+      iosMajorVersion: iosMajorVersion,
+      newSenders: newSenders,
+      pickedSenders: pickedSenders,
+      refusedSenders: refusedSenders,
+      listenerSeenAt: listenerSeenAt,
+      batteryUnrestricted: batteryUnrestricted,
+      maker: maker,
+      autostartOpened: autostartOpened
     )
   }
   func toList() -> [Any?] {
@@ -283,13 +353,20 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
       shortcutRuns,
       shortcutVersions,
       iosMajorVersion,
+      newSenders,
+      pickedSenders,
+      refusedSenders,
+      listenerSeenAt,
+      batteryUnrestricted,
+      maker,
+      autostartOpened,
     ]
   }
   static func == (lhs: CaptureStatus, rhs: CaptureStatus) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.ownerKey, rhs.ownerKey) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutRuns, rhs.shortcutRuns) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutVersions, rhs.shortcutVersions) && BankCaptureApiPigeonInternal.deepEquals(lhs.iosMajorVersion, rhs.iosMajorVersion)
+    return BankCaptureApiPigeonInternal.deepEquals(lhs.method, rhs.method) && BankCaptureApiPigeonInternal.deepEquals(lhs.access, rhs.access) && BankCaptureApiPigeonInternal.deepEquals(lhs.connected, rhs.connected) && BankCaptureApiPigeonInternal.deepEquals(lhs.ownerKey, rhs.ownerKey) && BankCaptureApiPigeonInternal.deepEquals(lhs.notificationsAllowed, rhs.notificationsAllowed) && BankCaptureApiPigeonInternal.deepEquals(lhs.waiting, rhs.waiting) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastCaptureAt, rhs.lastCaptureAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastUploadAt, rhs.lastUploadAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.lastError, rhs.lastError) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsSupported, rhs.smsSupported) && BankCaptureApiPigeonInternal.deepEquals(lhs.smsAccess, rhs.smsAccess) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutRuns, rhs.shortcutRuns) && BankCaptureApiPigeonInternal.deepEquals(lhs.shortcutVersions, rhs.shortcutVersions) && BankCaptureApiPigeonInternal.deepEquals(lhs.iosMajorVersion, rhs.iosMajorVersion) && BankCaptureApiPigeonInternal.deepEquals(lhs.newSenders, rhs.newSenders) && BankCaptureApiPigeonInternal.deepEquals(lhs.pickedSenders, rhs.pickedSenders) && BankCaptureApiPigeonInternal.deepEquals(lhs.refusedSenders, rhs.refusedSenders) && BankCaptureApiPigeonInternal.deepEquals(lhs.listenerSeenAt, rhs.listenerSeenAt) && BankCaptureApiPigeonInternal.deepEquals(lhs.batteryUnrestricted, rhs.batteryUnrestricted) && BankCaptureApiPigeonInternal.deepEquals(lhs.maker, rhs.maker) && BankCaptureApiPigeonInternal.deepEquals(lhs.autostartOpened, rhs.autostartOpened)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -308,10 +385,17 @@ struct CaptureStatus: Hashable, CustomStringConvertible {
     BankCaptureApiPigeonInternal.deepHash(value: shortcutRuns, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: shortcutVersions, hasher: &hasher)
     BankCaptureApiPigeonInternal.deepHash(value: iosMajorVersion, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: newSenders, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: pickedSenders, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: refusedSenders, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: listenerSeenAt, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: batteryUnrestricted, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: maker, hasher: &hasher)
+    BankCaptureApiPigeonInternal.deepHash(value: autostartOpened, hasher: &hasher)
   }
 
   public var description: String {
-    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), ownerKey: \(String(describing: ownerKey)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)), shortcutRuns: \(String(describing: shortcutRuns)), shortcutVersions: \(String(describing: shortcutVersions)), iosMajorVersion: \(String(describing: iosMajorVersion)))"
+    return "CaptureStatus(method: \(String(describing: method)), access: \(String(describing: access)), connected: \(String(describing: connected)), ownerKey: \(String(describing: ownerKey)), notificationsAllowed: \(String(describing: notificationsAllowed)), waiting: \(String(describing: waiting)), lastCaptureAt: \(String(describing: lastCaptureAt)), lastUploadAt: \(String(describing: lastUploadAt)), lastError: \(String(describing: lastError)), smsSupported: \(String(describing: smsSupported)), smsAccess: \(String(describing: smsAccess)), shortcutRuns: \(String(describing: shortcutRuns)), shortcutVersions: \(String(describing: shortcutVersions)), iosMajorVersion: \(String(describing: iosMajorVersion)), newSenders: \(String(describing: newSenders)), pickedSenders: \(String(describing: pickedSenders)), refusedSenders: \(String(describing: refusedSenders)), listenerSeenAt: \(String(describing: listenerSeenAt)), batteryUnrestricted: \(String(describing: batteryUnrestricted)), maker: \(String(describing: maker)), autostartOpened: \(String(describing: autostartOpened)))"
   }
 }
 
@@ -387,8 +471,10 @@ private class BankCaptureApiPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 131:
-      return CaptureStatus.fromList(self.readValue() as! [Any?])
+      return CaptureSender.fromList(self.readValue() as! [Any?])
     case 132:
+      return CaptureStatus.fromList(self.readValue() as! [Any?])
+    case 133:
       return CaptureSetup.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -404,11 +490,14 @@ private class BankCaptureApiPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? CaptureAccess {
       super.writeByte(130)
       super.writeValue(value.rawValue)
-    } else if let value = value as? CaptureStatus {
+    } else if let value = value as? CaptureSender {
       super.writeByte(131)
       super.writeValue(value.toList())
-    } else if let value = value as? CaptureSetup {
+    } else if let value = value as? CaptureStatus {
       super.writeByte(132)
+      super.writeValue(value.toList())
+    } else if let value = value as? CaptureSetup {
+      super.writeByte(133)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -446,6 +535,12 @@ protocol BankCaptureHostApi {
   /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
   /// nothing while capture is not connected.
   func updateBaseUrl(baseUrl: String) throws
+  /// The person's word on a sender: its messages are sent from now on, those waiting included, or never kept.
+  func decideSender(name: String, send: Bool) throws
+  /// Opens the app's page in the phone's settings, where its battery use is chosen.
+  func openBatterySettings() throws
+  /// Opens the maker's list of apps allowed to start by themselves, or the app's page when it has none.
+  func openAutostartSettings() throws
   /// Sends what is waiting now.
   func sendNow() throws
   /// Asks for permission to show notifications (Android 13 and newer). True when the app may show them.
@@ -553,6 +648,51 @@ class BankCaptureHostApiSetup {
       }
     } else {
       updateBaseUrlChannel.setMessageHandler(nil)
+    }
+    /// The person's word on a sender: its messages are sent from now on, those waiting included, or never kept.
+    let decideSenderChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.decideSender\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      decideSenderChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let nameArg = args[0] as! String
+        let sendArg = args[1] as! Bool
+        do {
+          try api.decideSender(name: nameArg, send: sendArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      decideSenderChannel.setMessageHandler(nil)
+    }
+    /// Opens the app's page in the phone's settings, where its battery use is chosen.
+    let openBatterySettingsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openBatterySettings\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openBatterySettingsChannel.setMessageHandler { _, reply in
+        do {
+          try api.openBatterySettings()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openBatterySettingsChannel.setMessageHandler(nil)
+    }
+    /// Opens the maker's list of apps allowed to start by themselves, or the app's page when it has none.
+    let openAutostartSettingsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openAutostartSettings\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openAutostartSettingsChannel.setMessageHandler { _, reply in
+        do {
+          try api.openAutostartSettings()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openAutostartSettingsChannel.setMessageHandler(nil)
     }
     /// Sends what is waiting now.
     let sendNowChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.sendNow\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

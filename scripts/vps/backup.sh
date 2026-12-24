@@ -43,7 +43,7 @@ room_for_full() {
 }
 
 take_full() {
-  local stamp work closing position ended
+  local stamp work closing position ended stops
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   work="$BACKUP_DIR/.work/$stamp"
   [ ! -e "$BACKUP_DIR/full/$stamp" ] || fail "a full backup named $stamp exists"
@@ -66,6 +66,9 @@ take_full() {
   # then, so never one that already holds what came after it.
   ended="$(date +%s)"
 
+  # Read after the dump: a migration it may hold is named, never missed.
+  stops="$(app_stops)"
+
   closing="$(gzip -dc "$work/db.sql.gz" | tail -n 3)"
   case "$closing" in
     *"-- Dump completed"*) ;;
@@ -85,6 +88,7 @@ take_full() {
     echo "binlog_pos=$(printf '%s' "$position" | sed -E 's/.*SOURCE_LOG_POS=([0-9]+).*/\1/')"
     echo "sha256=$(checksum "$work/db.sql.gz.enc")"
     echo "bytes=$(wc -c <"$work/db.sql.gz.enc" | tr -d ' ')"
+    [ -z "$stops" ] || printf '%s\n' "$stops" | sed 's/^/app_stop=/'
     cat "$work/counts"
   } >"$work/manifest"
   rm -- "${work:?}/counts"

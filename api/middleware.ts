@@ -1,6 +1,7 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import { Context } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
+import { assertAiConsent } from "./lib/ai-consent";
 import { noteAppLanguage } from "./lib/app-language-choice";
 import { noteAppSeen } from "./lib/client-platform";
 import { createLogger } from "./lib/log";
@@ -110,12 +111,19 @@ export const authedProcedure = procedure.use(async ({ ctx, next }) => {
   return result;
 });
 
-export const aiProcedure = authedProcedure.use(async ({ ctx, next }) => {
+/** The AI rate limit without a model: a tap on what an answer already offered (confirm, cancel, undo). */
+export const aiFollowUpProcedure = authedProcedure.use(async ({ ctx, next }) => {
   await aiRateLimiter.hit(
     `ai:${ctx.user.type}:${ctx.user.id}`,
     "طلبات الذكاء الاصطناعي كتير جداً! استنى شوية وحاول تاني.",
   );
 
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
+
+/** Sends the person's words to a model: only after they agreed to it (lib/ai-consent.ts). */
+export const aiProcedure = aiFollowUpProcedure.use(async ({ ctx, next }) => {
+  await assertAiConsent(ctx.user);
   return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
@@ -179,6 +187,7 @@ export const proProcedure = authedProcedure.use(async ({ ctx, next }) => {
 
 // Pro AI Procedure: requires Pro subscription + AI rate limit
 export const proAiProcedure = proProcedure.use(async ({ ctx, next }) => {
+  await assertAiConsent(ctx.user);
   await aiRateLimiter.hit(
     `ai:${ctx.user.type}:${ctx.user.id}`,
     "طلبات الذكاء الاصطناعي كتير جداً! استنى شوية وحاول تاني.",
@@ -226,6 +235,7 @@ function planFeatureProcedure(feature: PlanFeature) {
 /** A plan feature that calls a model: the feature gate plus the AI rate limit. */
 function planFeatureAiProcedure(feature: PlanFeature) {
   return planFeatureProcedure(feature).use(async ({ ctx, next }) => {
+    await assertAiConsent(ctx.user);
     await aiRateLimiter.hit(
       `ai:${ctx.user.type}:${ctx.user.id}`,
       "طلبات الذكاء الاصطناعي كتير جداً! استنى شوية وحاول تاني.",
@@ -237,8 +247,14 @@ function planFeatureAiProcedure(feature: PlanFeature) {
 // One builder per plan feature, so every procedure names what gates it.
 export const businessProcedure = planFeatureProcedure("business");
 export const businessAiProcedure = planFeatureAiProcedure("business");
-export const receiptsProcedure = planFeatureProcedure("receipts");
+export const receiptsProcedure = planFeatureProcedure("receipts").use(async ({ ctx, next }) => {
+  await assertAiConsent(ctx.user);
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
 export const proReportProcedure = planFeatureProcedure("pro_report");
-export const goalAnalysisProcedure = planFeatureProcedure("goal_analysis");
+export const goalAnalysisProcedure = planFeatureProcedure("goal_analysis").use(async ({ ctx, next }) => {
+  await assertAiConsent(ctx.user);
+  return next({ ctx: { ...ctx, user: ctx.user } });
+});
 /** The commitments ecosystem (docs/decisions/0051-commitments-ecosystem.md), on for every plan unless the admin says. */
 export const commitmentsProcedure = planFeatureProcedure("commitments");

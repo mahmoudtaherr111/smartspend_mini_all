@@ -18,6 +18,15 @@ class _FakeBankCapture implements BankCapture {
   int opened = 0;
 
   @override
+  Future<void> decideSender(String name, {required bool send}) async {}
+
+  @override
+  Future<void> openBatterySettings() async {}
+
+  @override
+  Future<void> openAutostartSettings() async {}
+
+  @override
   Future<CaptureStatus> status() async => answer;
 
   @override

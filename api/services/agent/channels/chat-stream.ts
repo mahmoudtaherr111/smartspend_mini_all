@@ -10,8 +10,10 @@ import type { Context as HonoContext } from "hono";
 import { streamSSE } from "hono/streaming";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { AI_CONSENT_LIMIT_KIND } from "../../../../contracts/ai-consent";
 import type { AppLanguage } from "../../../../contracts/app-language";
 import { aiRateLimiter } from "../../../middleware";
+import { AI_CONSENT_NEEDED, hasAiConsent } from "../../../lib/ai-consent";
 import { createLogger } from "../../../lib/log";
 import { translateBlock, translateText } from "../../../lib/messages/translate";
 import type { AgentEvent } from "../types";
@@ -40,6 +42,9 @@ export async function streamChatTurn(
     await aiRateLimiter.hit(`ai:${user.type}:${user.id}`, "طلبات الذكاء الاصطناعي كتير جداً! استنى شوية وحاول تاني.");
   } catch (error) {
     return c.json({ error: { code: "TOO_MANY_REQUESTS", message: translateText(error instanceof Error ? error.message : "استنى شوية.", language) } }, 429);
+  }
+  if (!(await hasAiConsent(user))) {
+    return c.json({ error: { code: "FORBIDDEN", limitKind: AI_CONSENT_LIMIT_KIND, message: translateText(AI_CONSENT_NEEDED, language) } }, 403);
   }
   const chatUser: ChatUser = {
     id: user.id,

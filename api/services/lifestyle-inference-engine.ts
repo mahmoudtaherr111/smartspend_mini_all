@@ -4,18 +4,17 @@ import { getDb } from "../queries/connection";
 import { expenses, monthlyBehaviorSnapshots } from "../../db/schema";
 import { and, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { DISCRETIONARY_CATEGORIES } from "../../contracts/categories";
-import { financialBucket } from "../../contracts/ledger-movement";
+import { financialBucket, type StoredMovement } from "../../contracts/ledger-movement";
 import { businessDateKey, businessWeekday } from "../lib/app-time";
 import { calculateSpendingBehavior } from "../lib/spending-behavior";
 
-export interface TransactionLike {
+export interface TransactionLike extends StoredMovement {
   amount: string | number;
   type: string;
   category: string;
   subCategory?: string | null;
   description?: string | null;
   date: Date | string;
-  parsedMetadata?: unknown;
   businessId?: number | null;
   status?: string | null;
 }

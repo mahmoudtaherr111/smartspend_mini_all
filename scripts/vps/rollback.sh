@@ -5,11 +5,14 @@
 #   rollback.sh --git-ref <ref> --db-backup <name> the data too, from that full backup (what was saved since is set aside)
 #
 # The code alone is the usual way: a migration only adds, so the release before it still runs on the new schema
-# (db/AGENTS.md).
+# (db/AGENTS.md). One that does not is named in the database, and in the backups taken after it (db/app-stop.ts): a
+# release from before it is refused, unless the data goes back to before it too.
 set -eo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# shellcheck source=lib.sh
+. "${SCRIPT_DIR}/lib.sh"
 APP_CONTAINER="${APP_CONTAINER:-smartspend-app}"
 WORKER_CONTAINER="${WORKER_CONTAINER:-smartspend-worker}"
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/health}"
@@ -44,6 +47,21 @@ if [ -z "${TARGET_COMMIT_OR_TAG}" ] && [ -z "${DB_BACKUP}" ]; then
   exit 1
 fi
 
+if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
+  git -C "${PROJECT_ROOT}" rev-parse --verify --quiet "${TARGET_COMMIT_OR_TAG}^{commit}" >/dev/null ||
+    fail "no such release: ${TARGET_COMMIT_OR_TAG}"
+  if [ -n "${DB_BACKUP}" ]; then
+    [ -f "${BACKUP_DIR}/full/${DB_BACKUP}/manifest" ] || fail "no whole full backup named ${DB_BACKUP} in ${BACKUP_DIR}/full"
+    stops="$(sed -n 's/^app_stop=//p' "${BACKUP_DIR}/full/${DB_BACKUP}/manifest")"
+  else
+    stops="$(app_stops)" || fail "the database does not say which migrations it went through, so nothing was changed"
+  fi
+  for stop in ${stops}; do
+    git -C "${PROJECT_ROOT}" cat-file -e "${TARGET_COMMIT_OR_TAG}:db/migrations/${stop}.sql" 2>/dev/null ||
+      fail "${TARGET_COMMIT_OR_TAG} cannot read this data: it is from before ${stop}. Nothing was changed. Go back to the data from before that update too (docs/guides/vps-move-plan.md, \"Updating and going back\")"
+  done
+fi
+
 if [ "${FORCE_ROLLBACK}" != "true" ]; then
   echo "Target Code Ref:  ${TARGET_COMMIT_OR_TAG:-'(none - keeping current code)'}"
   echo "Database Backup:  ${DB_BACKUP:-'(none - keeping current database)'}"
@@ -55,7 +73,13 @@ if [ "${FORCE_ROLLBACK}" != "true" ]; then
 fi
 
 if [ -n "${DB_BACKUP}" ]; then
-  bash "${SCRIPT_DIR}/restore.sh" --yes --backup "${DB_BACKUP}"
+  if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then
+    # The release that is running now does not run on the older data.
+    bash "${SCRIPT_DIR}/restore.sh" --yes --leave-stopped --backup "${DB_BACKUP}"
+    trap 'status=$?; [ "$status" = 0 ] || echo "The data is back and the app is stopped: run rollback.sh --git-ref ${TARGET_COMMIT_OR_TAG} once this is solved." >&2' EXIT
+  else
+    bash "${SCRIPT_DIR}/restore.sh" --yes --backup "${DB_BACKUP}"
+  fi
 fi
 
 if [ -n "${TARGET_COMMIT_OR_TAG}" ]; then

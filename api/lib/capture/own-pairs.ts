@@ -14,7 +14,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNotNull, lte, ne, or } from "drizzle-orm";
 import { captureEvents, captureMarkers, expenses } from "../../../db/schema";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, ledgerRowKey, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, patchLedgerRowInTx, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 
 const PAIR_WINDOW_MS = 60 * 60_000;
@@ -47,11 +47,10 @@ export async function isSelf(tx: LedgerTx, owner: CaptureOwner, memoryKey: strin
   return !!row;
 }
 
-async function setDetails(tx: LedgerTx, owner: CaptureOwner, row: LedgerRow, patch: Details): Promise<void> {
+async function setDetails(tx: LedgerTx, row: LedgerRow, patch: Details): Promise<void> {
   const metadata = (row.parsedMetadata ?? {}) as Metadata;
   if (!metadata.capture) return;
-  await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } } })
-    .where(ledgerRowKey(row));
+  await patchLedgerRowInTx(tx, row, { parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } } });
 }
 
 /**
@@ -86,9 +85,9 @@ export async function proposeOwnPair(
   const rows = await Promise.all(ids.map(async (id) => (await tx.select().from(expenses)
     .where(and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType))).limit(1))[0]));
   if (rows.some((row) => !row || detailsOf(row)?.ownPairDeclined === true || detailsOf(row)?.ownPairOf !== undefined
-    || (row.parsedMetadata as { financial?: { kind?: string } } | null)?.financial?.kind === "own_transfer")) return;
-  await setDetails(tx, owner, rows[0]!, { ownPairOf: rows[1]!.id, ownPairPending: true });
-  await setDetails(tx, owner, rows[1]!, { ownPairOf: rows[0]!.id, ownPairPending: true });
+    || row.movementKind === "own_transfer")) return;
+  await setDetails(tx, rows[0]!, { ownPairOf: rows[1]!.id, ownPairPending: true });
+  await setDetails(tx, rows[1]!, { ownPairOf: rows[0]!.id, ownPairPending: true });
 }
 
 /**
@@ -106,11 +105,11 @@ export async function answerOwnPair(owner: CaptureOwner, expenseId: number, own:
     if (details?.ownPairPending !== true || typeof details.ownPairOf !== "number") return "answered" as const;
     const [other] = await tx.select().from(expenses).where(mine(details.ownPairOf)).limit(1).for("update");
     if (!other || detailsOf(other)?.ownPairOf !== row.id) {
-      await setDetails(tx, owner, row, { ownPairPending: false });
+      await setDetails(tx, row, { ownPairPending: false });
       return "answered" as const;
     }
     if (!own) {
-      for (const item of [row, other]) await setDetails(tx, owner, item, { ownPairPending: false, ownPairDeclined: true });
+      for (const item of [row, other]) await setDetails(tx, item, { ownPairPending: false, ownPairDeclined: true });
       return "kept" as const;
     }
     for (const [item, counter] of [[row, other], [other, row]] as const) {
@@ -121,7 +120,7 @@ export async function answerOwnPair(owner: CaptureOwner, expenseId: number, own:
         captureCategoryResolved: true,
       });
       const [fresh] = await tx.select().from(expenses).where(mine(item.id)).limit(1);
-      await setDetails(tx, owner, fresh, { ownPairPending: false });
+      await setDetails(tx, fresh, { ownPairPending: false });
       const key = personKey(detailsOf(item));
       if (key) await tx.insert(captureMarkers).ignore().values({ userId: owner.userId, userType: owner.userType, kind: SELF_KIND, value: key });
     }

@@ -20,7 +20,7 @@ import { WalletBalanceKind } from "./WalletBalanceKind";
 
 type WalletOutputs = inferRouterOutputs<AppRouter>["wallet"];
 type Wallet = WalletOutputs["getWallets"][number];
-type WalletTransaction = WalletOutputs["getWalletTransactions"][number];
+type WalletTransaction = WalletOutputs["getWalletTransactions"]["items"][number];
 
 export function DigitalBankingSuite() {
   const utils = trpc.useUtils();
@@ -38,11 +38,13 @@ export function DigitalBankingSuite() {
   // Queries
   const { data: wallets = [], isLoading: isLoadingWallets } =
     trpc.wallet.getWallets.useQuery();
-  const { data: transactions = [], isLoading: isLoadingTx } =
+  const { data: walletPage, isLoading: isLoadingTx } =
     trpc.wallet.getWalletTransactions.useQuery(
       { walletId: selectedWalletId || 0 },
       { enabled: !!selectedWalletId },
     );
+
+  const transactions = walletPage?.items ?? [];
 
   // Mutations
   const createWalletMutation = trpc.wallet.createWallet.useMutation({

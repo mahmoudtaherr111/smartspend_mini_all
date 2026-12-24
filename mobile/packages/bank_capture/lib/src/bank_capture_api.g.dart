@@ -118,6 +118,54 @@ enum CaptureAccess {
   unknown,
 }
 
+/// A sender of messages the phone does not know, whose messages it keeps to itself until the person says.
+class CaptureSender {
+  CaptureSender({required this.name, required this.messages});
+
+  String name;
+
+  /// How many of its messages wait on the phone.
+  int messages;
+
+  List<Object?> _toList() {
+    return <Object?>[name, messages];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static CaptureSender decode(Object result) {
+    result as List<Object?>;
+    return CaptureSender(
+      name: result[0]! as String,
+      messages: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! CaptureSender || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(name, other.name) &&
+        _deepEquals(messages, other.messages);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'CaptureSender(name: $name, messages: $messages)';
+  }
+}
+
 class CaptureStatus {
   CaptureStatus({
     required this.method,
@@ -134,6 +182,13 @@ class CaptureStatus {
     this.shortcutRuns,
     this.shortcutVersions,
     this.iosMajorVersion,
+    this.newSenders,
+    this.pickedSenders,
+    this.refusedSenders,
+    this.listenerSeenAt,
+    this.batteryUnrestricted,
+    this.maker,
+    this.autostartOpened,
   });
 
   CaptureMethod method;
@@ -177,6 +232,26 @@ class CaptureStatus {
   /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
   int? iosMajorVersion;
 
+  /// Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused.
+  List<CaptureSender>? newSenders;
+
+  List<String>? pickedSenders;
+
+  List<String>? refusedSenders;
+
+  /// Android: when the system last had the notification listener bound (milliseconds since the epoch). Access may be
+  /// granted while the system keeps the app asleep.
+  int? listenerSeenAt;
+
+  /// Android: the battery setting lets the app run in the background.
+  bool? batteryUnrestricted;
+
+  /// Android: whose steps apply to keep the app running ("xiaomi", "oppo", "vivo", "huawei", "samsung", "other").
+  String? maker;
+
+  /// Android: the person opened the maker's own list of apps that start by themselves; null when it has none we know.
+  bool? autostartOpened;
+
   List<Object?> _toList() {
     return <Object?>[
       method,
@@ -193,6 +268,13 @@ class CaptureStatus {
       shortcutRuns,
       shortcutVersions,
       iosMajorVersion,
+      newSenders,
+      pickedSenders,
+      refusedSenders,
+      listenerSeenAt,
+      batteryUnrestricted,
+      maker,
+      autostartOpened,
     ];
   }
 
@@ -218,6 +300,13 @@ class CaptureStatus {
       shortcutVersions: (result[12] as Map<Object?, Object?>?)
           ?.cast<String, int>(),
       iosMajorVersion: result[13] as int?,
+      newSenders: (result[14] as List<Object?>?)?.cast<CaptureSender>(),
+      pickedSenders: (result[15] as List<Object?>?)?.cast<String>(),
+      refusedSenders: (result[16] as List<Object?>?)?.cast<String>(),
+      listenerSeenAt: result[17] as int?,
+      batteryUnrestricted: result[18] as bool?,
+      maker: result[19] as String?,
+      autostartOpened: result[20] as bool?,
     );
   }
 
@@ -243,7 +332,14 @@ class CaptureStatus {
         _deepEquals(smsAccess, other.smsAccess) &&
         _deepEquals(shortcutRuns, other.shortcutRuns) &&
         _deepEquals(shortcutVersions, other.shortcutVersions) &&
-        _deepEquals(iosMajorVersion, other.iosMajorVersion);
+        _deepEquals(iosMajorVersion, other.iosMajorVersion) &&
+        _deepEquals(newSenders, other.newSenders) &&
+        _deepEquals(pickedSenders, other.pickedSenders) &&
+        _deepEquals(refusedSenders, other.refusedSenders) &&
+        _deepEquals(listenerSeenAt, other.listenerSeenAt) &&
+        _deepEquals(batteryUnrestricted, other.batteryUnrestricted) &&
+        _deepEquals(maker, other.maker) &&
+        _deepEquals(autostartOpened, other.autostartOpened);
   }
 
   @override
@@ -252,7 +348,7 @@ class CaptureStatus {
 
   @override
   String toString() {
-    return 'CaptureStatus(method: $method, access: $access, connected: $connected, ownerKey: $ownerKey, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess, shortcutRuns: $shortcutRuns, shortcutVersions: $shortcutVersions, iosMajorVersion: $iosMajorVersion)';
+    return 'CaptureStatus(method: $method, access: $access, connected: $connected, ownerKey: $ownerKey, notificationsAllowed: $notificationsAllowed, waiting: $waiting, lastCaptureAt: $lastCaptureAt, lastUploadAt: $lastUploadAt, lastError: $lastError, smsSupported: $smsSupported, smsAccess: $smsAccess, shortcutRuns: $shortcutRuns, shortcutVersions: $shortcutVersions, iosMajorVersion: $iosMajorVersion, newSenders: $newSenders, pickedSenders: $pickedSenders, refusedSenders: $refusedSenders, listenerSeenAt: $listenerSeenAt, batteryUnrestricted: $batteryUnrestricted, maker: $maker, autostartOpened: $autostartOpened)';
   }
 }
 
@@ -333,11 +429,14 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is CaptureAccess) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    } else if (value is CaptureStatus) {
+    } else if (value is CaptureSender) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is CaptureSetup) {
+    } else if (value is CaptureStatus) {
       buffer.putUint8(132);
+      writeValue(buffer, value.encode());
+    } else if (value is CaptureSetup) {
+      buffer.putUint8(133);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -354,8 +453,10 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : CaptureAccess.values[value];
       case 131:
-        return CaptureStatus.decode(readValue(buffer)!);
+        return CaptureSender.decode(readValue(buffer)!);
       case 132:
+        return CaptureStatus.decode(readValue(buffer)!);
+      case 133:
         return CaptureSetup.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -493,6 +594,65 @@ class BankCaptureHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[baseUrl],
     );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// The person's word on a sender: its messages are sent from now on, those waiting included, or never kept.
+  Future<void> decideSender(String name, bool send) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.bank_capture.BankCaptureHostApi.decideSender$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[name, send],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Opens the app's page in the phone's settings, where its battery use is chosen.
+  Future<void> openBatterySettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openBatterySettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Opens the maker's list of apps allowed to start by themselves, or the app's page when it has none.
+  Future<void> openAutostartSettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openAutostartSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(

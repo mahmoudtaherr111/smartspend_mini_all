@@ -3,11 +3,12 @@
  * transactions after it, only the owner's, a move between two own accounts counted on both, and a balance whose time
  * is unknown left alone.
  */
+import { movementColumns } from "../contracts/ledger-movement";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { db, mysqlPool } from "../api/queries/connection";
-import { walletBalanceSinceSql, walletBalancesNow } from "../api/services/wallet-balance-now";
+import { entriesSinceBalance, walletBalancesNow } from "../api/services/wallet-balance-now";
 import { createLedgerEntry } from "../api/services/ledger-writer";
 import type { Context } from "../api/context";
 import { expenseRouter } from "../api/expense-router";
@@ -35,7 +36,7 @@ async function clean() {
 }
 
 async function row(
-  values: { type: string; amount: number; date: string; createdAt?: string; walletId?: number | null; status?: string; metadata?: unknown },
+  values: { type: string; amount: number; date: string; createdAt?: string; walletId?: number | null; status?: string; movement?: Partial<typeof expenses.$inferInsert> },
   who: typeof owner = owner,
 ) {
   await db.insert(expenses).values({
@@ -51,7 +52,8 @@ async function row(
     ...(values.createdAt ? { createdAt: new Date(values.createdAt) } : {}),
     walletId: values.walletId === undefined ? CARD : values.walletId,
     ...(values.status ? { status: values.status } : {}),
-    ...(values.metadata ? { parsedMetadata: values.metadata } : {}),
+    ...movementColumns(values, null),
+    ...values.movement,
   });
 }
 
@@ -85,7 +87,7 @@ describe("a card's balance now", () => {
       type: "transfer",
       amount: 200,
       date: "2026-12-07T10:00:00Z",
-      metadata: { direction: "outgoing", financial: { version: 1, kind: "own_transfer", movement: "out", counterWalletId: WALLET } },
+      movement: { movementKind: "own_transfer", movement: "out", counterWalletId: WALLET },
     });
     const now = await walletBalancesNow(owner, [
       { id: CARD, balance: "1000", balanceObservedAt: OBSERVED },
@@ -137,6 +139,14 @@ describe("a card's balance now", () => {
       { id: CARD, balance: "1000.00", balanceObservedAt: new Date("2026-12-23T18:00:00Z") },
     ]);
     expect(evening.get(CARD)).toEqual({ now: 800, moved: -200 });
+  });
+
+  itWithDatabase("goes by the recording time of a day-stamped move on the account that received it too", async () => {
+    const moved = { type: "expense", amount: 200, date: "2026-12-23T12:00:00Z", movement: { movementKind: "own_transfer" as const, movement: "out" as const, counterWalletId: WALLET } };
+    await row({ ...moved, createdAt: "2026-12-23T07:20:00Z" });
+    await row({ ...moved, amount: 50, createdAt: "2026-12-23T19:00:00Z" });
+    const now = await walletBalancesNow(owner, [{ id: WALLET, balance: "800.00", balanceObservedAt: new Date("2026-12-23T18:00:00Z") }]);
+    expect(now.get(WALLET)).toEqual({ now: 850, moved: 50 });
   });
 
   itWithDatabase("defaults personal spending without a wallet or card evidence to the hand-cash account", async () => {
@@ -408,7 +418,7 @@ describe("a card's balance now", () => {
 
   it("compares same-day noon-UTC stamps with a bound Date parameter instead of TIME() = '12:00:00'", () => {
     const at = new Date("2026-12-23T22:30:00.000Z"); // 2026-12-24 00:30 Cairo
-    const expr = walletBalanceSinceSql(expenses.walletId, new Map([[CARD, at]]));
+    const expr = entriesSinceBalance(expenses.walletId, CARD, at);
     const { sql, params } = new MySqlDialect().sqlToQuery(expr);
     expect(sql).not.toContain("TIME(");
     expect(sql).not.toContain("12:00:00");

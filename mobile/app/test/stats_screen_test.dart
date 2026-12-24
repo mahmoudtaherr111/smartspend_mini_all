@@ -314,10 +314,7 @@ void main() {
         'category': 'أكل وشرب',
         'description': 'رقم $id',
         'date': today,
-        if (feeOf != null)
-          'parsedMetadata': {
-            'capture': {'parentExpenseId': feeOf},
-          },
+        'parentExpenseId': ?feeOf,
       };
       final rows = [row(9, 180), row(8, 5, feeOf: 9), row(7, 15)];
       List<Map<String, Object?>> there() => [

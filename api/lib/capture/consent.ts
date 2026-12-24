@@ -15,8 +15,10 @@ import type { CaptureOwner } from "./devices";
  * The version of the consent text the app shows; a new text gets a new version and older grants stop counting.
  * 2026-11-05: every message is read by the model with names in it and recorded on its own (decision 0049).
  * 2026-12-09: the app's text no longer says names are hidden; it says which numbers are (decision 0069).
+ * 2026-12-24: one text for both phones (`CaptureConsentText` in the app), naming the AI companies that read, what is
+ * hidden and what is not, how the phone chooses a message, and for how long the text is kept.
  */
-export const CAPTURE_CONSENT_TEXT_VERSION = "2026-12-09";
+export const CAPTURE_CONSENT_TEXT_VERSION = "2026-12-24";
 /** One text since decision 0049; the name stays for the callers that check the automatic grant. */
 export const CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION = CAPTURE_CONSENT_TEXT_VERSION;
 

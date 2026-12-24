@@ -63,6 +63,7 @@ flowchart LR
   ext_fireworks{{"Fireworks AI"}}
   ext_gemini{{"Google Gemini API"}}
   ext_qdrant{{"Qdrant vector store"}}
+  sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
   sys_bank_messages[["Bank and wallet messages (system)"]]
   sys_billing[["Plans and payments (system)"]]
@@ -102,6 +103,7 @@ flowchart LR
   mod_ai_agent --> mod_finance_semantic_layer
   mod_ai_agent --> mod_personas
   mod_ai_agent --> mod_site_guide
+  mod_ai_agent --> sys_accounts
   mod_ai_agent --> sys_ai_platform
   mod_ai_agent --> sys_billing
   mod_ai_agent --> sys_expense_capture
@@ -122,6 +124,7 @@ flowchart LR
   mod_ai_agent ==> tbl_whatsapp_inbound
   mod_ai_agent ==> tbl_whatsapp_messages
   mod_ai_memory --> ext_qdrant
+  mod_ai_memory --> sys_accounts
   mod_ai_memory --> sys_ai_platform
   mod_ai_memory --> sys_expense_capture
   mod_ai_memory --> sys_insights
@@ -220,11 +223,11 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | `assistant.get` | query | `authedProcedure` | — | — | — |
 | `assistant.set` | mutation | `authedProcedure` | — | — | — |
 | `chat.agentInfo` | query | `authedProcedure` | — | — | — |
-| `chat.cancelAction` | mutation | `aiProcedure` | — | — | `AICenter` |
+| `chat.cancelAction` | mutation | `aiFollowUpProcedure` | — | — | `AICenter` |
 | `chat.clearAllMemories` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
 | `chat.clearConversation` | mutation | `authedProcedure` | `chat_conversations` | `ai_conversation_summaries`, `ai_pending_actions`, `chat_conversations`, `chat_messages`, `pending_clarifications` | `AICenter` |
-| `chat.confirmAction` | mutation | `aiProcedure` | — | — | `AICenter` |
-| `chat.draftAction` | mutation | `aiProcedure` | — | — | — |
+| `chat.confirmAction` | mutation | `aiFollowUpProcedure` | — | — | `AICenter` |
+| `chat.draftAction` | mutation | `aiFollowUpProcedure` | — | — | — |
 | `chat.forgetMemory` | mutation | `authedProcedure` | `ai_memory_items` | `ai_memory_embeddings`, `ai_memory_items` | `AICenter` |
 | `chat.getConversation` | query | `authedProcedure` | `chat_conversations`, `chat_messages` | — | `AICenter` |
 | `chat.getConversations` | query | `authedProcedure` | `chat_conversations` | — | `AICenter` |
@@ -232,7 +235,7 @@ Drawn in `docs/architecture/flows/ai-chat.c4`; in the interactive map it is the 
 | `chat.listMemories` | query | `authedProcedure` | `ai_memory_items` | — | `AICenter` |
 | `chat.sendMessage` | mutation | `aiProcedure` | — | — | `AICenter` |
 | `chat.turnStatus` | query | `authedProcedure` | — | — | — |
-| `chat.undoReceipt` | mutation | `aiProcedure` | — | — | — |
+| `chat.undoReceipt` | mutation | `aiFollowUpProcedure` | — | — | — |
 
 ## HTTP routes, WebSockets and scheduled jobs
 

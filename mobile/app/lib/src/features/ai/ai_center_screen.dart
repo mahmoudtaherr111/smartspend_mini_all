@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
-
+import '../privacy/ai_consent.dart';
 import 'ai_chat_view.dart';
 import 'ai_compare_view.dart';
 import 'ai_conversations_sheet.dart';
@@ -163,16 +163,16 @@ class _AiCenterScreenState extends ConsumerState<AiCenterScreen>
           const AiChatView(),
 
           // 2. Monthly Financial Report (AI-06, AI-08)
-          const AiReportView(),
+          const AiConsentGate(child: AiReportView()),
 
           // 3. Month-over-Month Comparison (AI-07)
-          const AiCompareView(),
+          const AiConsentGate(child: AiCompareView()),
 
           // 4. Past Voice Calls History (AI-10)
           if (_showCalls) PastCallsView(onStartNewCall: _startCall),
 
           // 5. Yearly Insights (AI-11)
-          const AiYearlyInsightsView(),
+          const AiConsentGate(child: AiYearlyInsightsView()),
         ],
       ),
     );

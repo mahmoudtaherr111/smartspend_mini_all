@@ -419,13 +419,13 @@ export const SITE_GUIDE_CHUNKS: SiteGuideChunk[] = [
       "تقدر تعرف التطبيق بيحفظ إيه عنك وفين، وتنزّل نسخة من بياناتك، أو تمسح حسابك نهائيًا. المسح بيشيل كل بياناتك من السيرفر.",
     steps: [
       "افتح «المزيد» ثم «الإعدادات».",
-      "اختار «ما يخزنه التطبيق عني» أو «الشروط والخصوصية».",
+      "اختار «البيانات والخصوصية» (ومنها توقف قراية الذكاء الاصطناعي) أو «الشروط والخصوصية».",
       "عشان تمسح حسابك، من «الإعدادات» دوس «امسح حسابي»، وهيطلب منك تأكيد.",
     ],
     screens: [
       { key: "navMore", name: "المزيد", route: "/more" },
       { key: "settingsTitle", name: "الإعدادات", route: "/more/settings" },
-      { key: "calWhatTheAppStoresAbout", name: "ما يخزنه التطبيق عني", route: "/more/data-stored" },
+      { key: "dataStoredTitle", name: "البيانات والخصوصية", route: "/more/data-stored" },
       { key: "calTermsAndPrivacy", name: "الشروط والخصوصية", route: "/more/terms" },
       { key: "calDeleteMyAccount", name: "امسح حسابي" },
     ],

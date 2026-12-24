@@ -5,10 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import mysql from "mysql2/promise";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrate, type MigrateOptions } from "../scripts/db-migrate";
+import { needsAppStopped } from "../db/app-stop";
+import { AppMustStop, migrate, type MigrateOptions } from "../scripts/db-migrate";
 
 const url = process.env.DATABASE_URL ?? "";
 const JOURNAL = "__migrate_probe_journal";
+
+it("the migration that moves what an entry is out of its metadata needs the app stopped", () => {
+  const text = (tag: string) => fs.readFileSync(`db/migrations/${tag}.sql`, "utf8");
+  expect(needsAppStopped(text("0074_ledger_movement_columns"))).toBe(true);
+  expect(needsAppStopped(text("0069_people_and_debts"))).toBe(false);
+});
 
 describe.skipIf(!process.env.RUN_DB_INTEGRATION)("applying migrations to a database in use", () => {
   let other: mysql.Connection;
@@ -73,6 +80,26 @@ describe.skipIf(!process.env.RUN_DB_INTEGRATION)("applying migrations to a datab
     expect(await columns()).toContain("note int");
     expect(longest).toBeLessThan(2_000);
   }, 30_000);
+
+  it("changes nothing until told the app is stopped, when a migration needs it, and leaves its name in the database", async () => {
+    const stops = async () => {
+      const [rows] = await other.query(`SELECT hash FROM \`${JOURNAL}\` WHERE created_at IS NULL`);
+      return (rows as Array<{ hash: string }>).map((row) => row.hash);
+    };
+    const failing = migration("-- needs: app stopped\nALTER TABLE `migrate_probe` ADD `kind` int;\n--> statement-breakpoint\nSELECT * FROM `migrate_probe_missing`;");
+    await expect(migrate(url, failing)).rejects.toBeInstanceOf(AppMustStop);
+    expect(await columns()).not.toContain("kind int");
+    expect(await stops()).toEqual([]);
+
+    // One that stopped part way is named as well: the older release must not run on what it left.
+    await expect(migrate(url, { ...failing, appStopped: true })).rejects.toThrow("migrate_probe_missing");
+    expect(await stops()).toEqual(["app-stopped:0000_probe"]);
+
+    const whole = migration("-- needs: app stopped\nALTER TABLE `migrate_probe` DROP `kind`;");
+    await expect(migrate(url, { ...whole, appStopped: true })).resolves.toBe(1);
+    await expect(migrate(url, whole)).resolves.toBe(0);
+    expect(await stops()).toEqual(["app-stopped:0000_probe"]);
+  });
 
   it("refuses to copy a large table, and records nothing", async () => {
     const [before] = await other.query(`SELECT COUNT(*) AS n FROM \`${JOURNAL}\``);

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_accent">#00D09E</color>
+    <!-- The launcher icon's tile. -->
+    <color name="launcher_background">#18262E</color>
+    <!-- The start screen: `background` of the app's own light and dark palettes (smartspend_ui, tokens.dart). -->
+    <color name="launch_background">#F3F5F8</color>
 </resources>

@@ -19,7 +19,7 @@ import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
 import { financialMovement } from "../../../contracts/ledger-movement";
-import { applyPurposeCountDeltasInTx, createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId, ledgerRowKey } from "../ledger-writer";
+import { createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId, patchLedgerRowInTx } from "../ledger-writer";
 
 type Caller = ReturnType<AppRouter["createCaller"]>;
 
@@ -193,13 +193,13 @@ export function createVoiceAppCalls(router: {
       const owner = { userId: identity.userId, userType: identity.userType };
       const row = removed as unknown as Omit<typeof expenses.$inferSelect, "date"> & { date: string | Date };
       const metadata = (row.parsedMetadata ?? null) as Record<string, unknown> | null;
-      const financial = financialMovement({ ...row, date: undefined } as Parameters<typeof financialMovement>[0]);
+      const financial = financialMovement(row);
       const { id, existing } = await createLedgerEntry(owner, {
         type: row.type,
         amount: Math.abs(Number(row.amount)),
         direction: row.type === "expense" && Number(row.amount) < 0
           ? "incoming"
-          : metadata?.direction === "incoming" || metadata?.direction === "outgoing" ? metadata.direction : undefined,
+          : row.movement === "in" ? "incoming" : row.movement === "out" ? "outgoing" : undefined,
         movementKind: financial?.kind,
         counterWalletId: financial?.counterWalletId,
         category: row.category,
@@ -234,22 +234,7 @@ export function createVoiceAppCalls(router: {
           ) {
             return;
           }
-          await tx
-            .update(expenses)
-            .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
-            .where(ledgerRowKey(inserted));
-          await applyPurposeCountDeltasInTx(tx, owner, [
-            { row: inserted, delta: -1 },
-            {
-              row: {
-                ...inserted,
-                purposeVersion: row.purposeVersion,
-                purposeCategoryId: row.purposeCategoryId,
-                purposeSubId: row.purposeSubId,
-              },
-              delta: 1,
-            },
-          ]);
+          await patchLedgerRowInTx(tx, inserted, { purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId });
         });
       }
       return { id };

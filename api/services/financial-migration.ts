@@ -1,15 +1,15 @@
 /** Bounded, owner-scoped conversion of legacy movement rows. Default callers should preview before applying. */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import Decimal from "decimal.js";
-import { and, asc, count, eq, gt, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { expenses, systemSettings } from "../../db/schema";
 import { getDb } from "../queries/connection";
-import { financialMovement, normalizeFinancialMovement } from "../../contracts/ledger-movement";
+import { financialMovement, movementColumns, normalizeFinancialMovement } from "../../contracts/ledger-movement";
 import { getSystemSettings, invalidateSettingsCache } from "../lib/settings-cache";
 import { keyRing } from "../lib/provider-key-crypto";
-import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
-import { afterLedgerWrite, assertWalletsInTx, ledgerRowKey, lockLedgerOwner, type LedgerOwner, type LedgerRow } from "./ledger-writer";
+import { ledgerAmount } from "./expense-rollups";
+import { afterLedgerWrite, assertWalletsInTx, lockLedgerOwner, patchLedgerRowInTx, type LedgerOwner, type LedgerRow } from "./ledger-writer";
 
 const FLAG = "capture_financial_version";
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
@@ -19,11 +19,14 @@ function canonical(value: unknown, depth = 0): string {
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key], depth + 1)}`).join(",")}}`;
   return JSON.stringify(value ?? null);
 }
+const directionOf = (movement: string | null) => movement === "in" ? "incoming" : movement === "out" ? "outgoing" : undefined;
+/** The protected fields in the form the first snapshots were signed with, so an old snapshot is still checked against its row. */
 function fingerprint(row: LedgerRow): string {
+  const financial = financialMovement(row);
   return createHash("sha256").update(canonical({ id: row.id, userId: row.userId, userType: row.userType,
     type: row.type, amount: new Decimal(row.amount).toFixed(2), category: row.category, subCategory: row.subCategory,
     description: row.description, date: row.date.toISOString(), walletId: row.walletId, businessId: row.businessId,
-    contactId: row.contactId, financial: financialMovement(row), direction: object(row.parsedMetadata).direction })).digest("hex");
+    contactId: row.contactId, financial: financial && { version: 1, ...financial }, direction: directionOf(row.movement) })).digest("hex");
 }
 const snapshotSchema = z.strictObject({
   version: z.literal(1),
@@ -73,18 +76,15 @@ export async function migrateFinancialBatch(options: FinancialMigrationOptions =
         if (new Decimal(row.amount).isNegative()) return "negative_legacy_amount";
         const base = object(row.parsedMetadata);
         const original = { type: row.type as "transfer" | "investment", amount: new Decimal(row.amount).toFixed(2),
-          hasDirection: Object.hasOwn(base, "direction"), direction: base.direction ?? null,
-          hasFinancial: Object.hasOwn(base, "financial"), financial: base.financial ?? null };
+          hasDirection: row.movement !== null, direction: directionOf(row.movement) ?? null, hasFinancial: false, financial: null };
         if (canonical(original).length > 8192) return "metadata_size";
-        const metadata = { ...base, direction: normalized.financial.movement === "in" ? "incoming" : "outgoing", financial: normalized.financial };
-        const amount = new Decimal(ledgerAmount(normalized.type, metadata.direction, row.amount)).toFixed(2);
-        const after: LedgerRow = { ...row, type: normalized.type, amount, parsedMetadata: metadata };
+        const amount = new Decimal(ledgerAmount(normalized.type, directionOf(normalized.financial.movement), row.amount)).toFixed(2);
+        const patch = { type: normalized.type, amount, ...movementColumns(normalized, normalized.financial) };
+        const after: LedgerRow = { ...row, ...patch };
         if (!options.apply) return "preview";
         const data = { version: 1 as const, before: original, afterHash: fingerprint(after) };
         const snapshot: Snapshot = { ...data, signature: signature(row, data, keyRing().sealing.key) };
-        await tx.update(expenses).set({ type: after.type, amount, parsedMetadata: { ...metadata, cashflowMigration: snapshot } }).where(ledgerRowKey(row));
-        await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
-        await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
+        await patchLedgerRowInTx(tx, row, { ...patch, parsedMetadata: { ...base, cashflowMigration: snapshot } });
         return "changed";
       });
       if (result === "changed" || result === "preview") { changed++; owners.set(`${owner.userType}:${owner.userId}`, owner); }
@@ -122,11 +122,12 @@ export async function rollbackFinancialBatch(options: Omit<FinancialMigrationOpt
     await tx.insert(systemSettings).values({ key: FLAG, value: "" }).onDuplicateKeyUpdate({ set: { value: "" } });
   });
   invalidateSettingsCache();
-  const rows = await getDb().select().from(expenses).where(and(gt(expenses.id, options.cursor ?? 0), sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.cashflowMigration.version') = 1`,
+  const rows = await getDb().select().from(expenses).where(and(gt(expenses.id, options.cursor ?? 0), isNotNull(expenses.movementKind),
     ...(options.owner ? [eq(expenses.userId, options.owner.userId), eq(expenses.userType, options.owner.userType)] : []))).orderBy(asc(expenses.id)).limit(size);
   const skipped: Array<{ id: number; reason: string }> = [];
   let restored = 0;
   for (const candidate of rows) {
+    if (!object(candidate.parsedMetadata).cashflowMigration) continue;
     if (!["oauth", "local"].includes(candidate.userType)) { skipped.push({ id: candidate.id, reason: "owner_type" }); continue; }
     const owner = { userId: candidate.userId, userType: candidate.userType };
     try {
@@ -140,13 +141,10 @@ export async function rollbackFinancialBatch(options: Omit<FinancialMigrationOpt
       if (!parsed.success || !validSignature(row, parsed.data)) return "invalid_snapshot";
       if (fingerprint(row) !== parsed.data.afterHash) return "changed_after_migration";
       const before = parsed.data.before;
-      if (before.hasDirection) metadata.direction = before.direction; else delete metadata.direction;
-      if (before.hasFinancial) metadata.financial = before.financial; else delete metadata.financial;
       delete metadata.cashflowMigration;
-      const after = { ...row, type: before.type, amount: before.amount, parsedMetadata: metadata };
-      await tx.update(expenses).set({ type: after.type, amount: after.amount, parsedMetadata: metadata }).where(ledgerRowKey(row));
-      await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
-      await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
+      await patchLedgerRowInTx(tx, row, { type: before.type, amount: before.amount,
+        ...movementColumns({ type: before.type, amount: before.amount, direction: typeof before.direction === "string" ? before.direction : null }, null),
+        parsedMetadata: Object.keys(metadata).length ? metadata : null });
       return "restored";
     });
     if (result === "restored") { restored++; await afterLedgerWrite(owner); }

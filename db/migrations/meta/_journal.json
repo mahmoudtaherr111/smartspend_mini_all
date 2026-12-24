@@ -519,6 +519,20 @@
       "when": 1798111754867,
       "tag": "0073_store_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "5",
+      "when": 1798128828741,
+      "tag": "0074_ledger_movement_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "5",
+      "when": 1798143821214,
+      "tag": "0075_ai_consents",
+      "breakpoints": true
     }
   ]
 }

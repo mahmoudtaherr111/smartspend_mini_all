@@ -46,6 +46,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/admin-audit.ts` | [accounts](accounts.md) |
 | `api/lib/admin-safe-fields.ts` | [accounts](accounts.md) |
 | `api/lib/admissibility-gate.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/ai-consent.ts` | [accounts](accounts.md) |
 | `api/lib/ai-gateway.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ai-ledger.ts` | [ai-platform](ai-platform.md) |
 | `api/lib/ai-pricing.ts` | [ai-platform](ai-platform.md) |
@@ -228,8 +229,10 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/local-auth-utils.ts` | [accounts](accounts.md) |
 | `api/middleware.ts` | [platform](platform.md) |
 | `api/notification-engine.ts` | [notifications](notifications.md) |
+| `api/privacy-router.ts` | [accounts](accounts.md) |
 | `api/pro-router.ts` | [billing](billing.md) |
 | `api/profile-router.ts` | [accounts](accounts.md): `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.getMyProfile`, `profile.requestPhoneChange`, `profile.updateProfile`, `profile.updateUserInfo` · [insights](insights.md): `profile.dismissOnboarding`, `profile.getNextOnboardingQuestion`, `profile.getQuestions`, `profile.getSmartProfile`, `profile.refreshInferences`, `profile.submitOnboardingAnswer`, `profile.updateSmartProfile` · [money](money.md): `profile.addContact`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` · [notifications](notifications.md): `profile.getInAppNotifications`, `profile.markAllInAppNotificationsRead`, `profile.markInAppNotificationRead`, `profile.savePushSubscription` · rest of the file: [accounts](accounts.md), [insights](insights.md), [money](money.md), [notifications](notifications.md) |
+| `api/public-pages.ts` | [accounts](accounts.md) |
 | `api/queries/connection.ts` | [platform](platform.md) |
 | `api/queries/limits.ts` | [platform](platform.md) |
 | `api/router.ts` | [platform](platform.md) |
@@ -368,6 +371,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/voice-seconds.ts` | [expense-capture](expense-capture.md) |
 | `api/services/report-language.ts` | [insights](insights.md) |
 | `api/services/report-personalization-engine.ts` | [insights](insights.md) |
+| `api/services/rollup-reconciliation.ts` | [money](money.md) |
 | `api/services/scheduler-lock.ts` | [platform](platform.md) |
 | `api/services/server-status.ts` | [platform](platform.md) |
 | `api/services/site-guide/embedding.ts` | [ai-center](ai-center.md) |
@@ -445,6 +449,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/whatsapp-router.ts` | [notifications](notifications.md) |
 | `contracts/account-deletion.ts` | [platform](platform.md) |
 | `contracts/agent-blocks.ts` | [platform](platform.md) |
+| `contracts/ai-consent.ts` | [accounts](accounts.md) |
 | `contracts/ai-models.ts` | [platform](platform.md) |
 | `contracts/app-language.ts` | [platform](platform.md) |
 | `contracts/capture-intake.ts` | [platform](platform.md) |
@@ -468,6 +473,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/voice-faults.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |
 | `contracts/voice-protocol.ts` | [platform](platform.md) |
+| `db/app-stop.ts` | [platform](platform.md) |
 | `db/relations.ts` | [platform](platform.md) |
 | `db/schema.ts` | [platform](platform.md) |
 | `db/seed.ts` | [platform](platform.md) |

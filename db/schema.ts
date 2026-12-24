@@ -9,6 +9,7 @@ import {
   boolean,
   json,
   decimal,
+  mysqlEnum,
   timestamp,
   index,
   uniqueIndex,
@@ -16,6 +17,7 @@ import {
   customType,
 } from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
+import { MOVEMENT_KINDS } from "../contracts/ledger-movement";
 
 export const binary32 = customType<{ data: string; driverData: Buffer }>({
   dataType() {
@@ -124,6 +126,11 @@ export const expenses = mysqlTable(
     businessId: int("business_id"), // null = personal, non-null = business expense
     walletId: int("wallet_id"), // FK to userWallets — replaces LIKE-based wallet matching
     parentExpenseId: int("parent_expense_id"), // Linked bank fee points to its principal entry
+    // What the row is, written by the ledger writer (contracts/ledger-movement.ts, decision 0095). A kind is added at
+    // the end of the list, which MySQL does without touching the table.
+    movementKind: mysqlEnum("movement_kind", MOVEMENT_KINDS),
+    movement: mysqlEnum("movement", ["in", "out"]),
+    counterWalletId: int("counter_wallet_id"), // The other account of a move between the person's own
     clientRequestId: varchar("client_request_id", { length: 64 }), // Idempotency key for retry safety
     date: datetime("date").notNull(),
     status: varchar("status", { length: 50 }).notNull().default("confirmed"), // confirmed | pending_clarification
@@ -140,10 +147,13 @@ export const expenses = mysqlTable(
       t.userType,
       t.clientRequestId,
     ),
+    // `id` is named in the indexes that serve a page: MySQL holds it there either way, but follows the page's order
+    // (date, id) only through columns an index names.
     index("expenses_owner_parent_idx").on(t.userId, t.userType, t.parentExpenseId),
-    index("expenses_owner_purpose_idx").on(t.userId, t.userType, t.purposeCategoryId, t.date),
-    index("expenses_owner_wallet_idx").on(t.userId, t.userType, t.walletId, t.date),
-    index("expenses_owner_contact_idx").on(t.userId, t.userType, t.contactId, t.date),
+    index("expenses_owner_purpose_idx").on(t.userId, t.userType, t.purposeCategoryId, t.date, t.id),
+    index("expenses_owner_wallet_idx").on(t.userId, t.userType, t.walletId, t.date, t.id),
+    index("expenses_owner_contact_idx").on(t.userId, t.userType, t.contactId, t.date, t.id),
+    index("expenses_owner_movement_idx").on(t.userId, t.userType, t.movementKind, t.counterWalletId, t.date, t.id),
     index("expenses_owner_business_date_idx").on(t.userId, t.userType, t.businessId, t.date),
     index("expenses_owner_cls_log_idx").on(t.userId, t.userType, t.classificationLogId),
   ],
@@ -1385,6 +1395,22 @@ export const captureDevices = mysqlTable(
   ],
 );
 
+// The person's yes to AI companies reading what they send, one row per grant: the version of the text they read, the
+// companies it named, and when they took it back. Kept as a record of consent; the current one is the row not revoked.
+export const aiConsents = mysqlTable(
+  "ai_consents",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    textVersion: varchar("text_version", { length: 20 }).notNull(),
+    companies: json("companies").$type<string[]>().notNull(),
+    grantedAt: datetime("granted_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    revokedAt: datetime("revoked_at"),
+  },
+  (t) => [index("ai_consents_user_idx").on(t.userId, t.userType)],
+);
+
 // What the user agreed to for capture, one row per grant: the scope, the version of the text they read, and when
 // they took it back. Kept as a record of consent (Law 151/2020).
 export const captureConsents = mysqlTable(
@@ -2368,6 +2394,17 @@ export const expenseDailyRollups = mysqlTable(
     ),
     index("expense_daily_rollups_day_idx").on(t.day),
   ],
+);
+
+/** The days whose totals changed since the nightly check last compared them with the ledger; the check empties it. */
+export const ledgerDayChecks = mysqlTable(
+  "ledger_day_checks",
+  {
+    userId: int("user_id").notNull(),
+    userType: varchar("user_type", { length: 50 }).notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+  },
+  (t) => [primaryKey({ name: "ledger_day_checks_pk", columns: [t.userId, t.userType, t.day] })],
 );
 
 // ─── AI Cost Monthly Rollup (§3.7) ───

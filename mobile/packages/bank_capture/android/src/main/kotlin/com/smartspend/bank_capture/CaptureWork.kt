@@ -18,6 +18,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -113,7 +114,13 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
             synchronized(CaptureOwnerGuard.lock) {
                 if (!CaptureOwnerGuard.matches(settings, owner, token)) return@withContext Result.success()
                 queue.prune(owner)
+                // A bank the catalog learned since: what it wrote meanwhile goes now.
+                settings.config?.let { queue.settleHeld(owner, settings.senderGate(it)) }
             }
+            BankNotificationListener.rebindIfNeeded(context)
+            // The system answers on the main thread a moment later; what it brings is read before the report below.
+            var waited = 0
+            while (!BankNotificationListener.connected && waited++ < REBIND_TRIES && listenerGranted(context)) delay(REBIND_WAIT_MS)
             CaptureHealth.reportIfDue(context, api, settings, queue.count(), owner, token)
             val batchMax = settings.config?.batchMax ?: 20
             repeat(MAX_BATCHES) {
@@ -211,6 +218,8 @@ internal class UploadWorker(context: Context, params: WorkerParameters) : Corout
 
     private companion object {
         const val MAX_BATCHES = 5
+        const val REBIND_TRIES = 10
+        const val REBIND_WAIT_MS = 300L
         const val TEXT_MAX = 2_000
         const val CONFIG_MAX_AGE_MS = 6L * 3600 * 1000
     }

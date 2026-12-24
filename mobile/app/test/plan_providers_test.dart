@@ -7,8 +7,6 @@ import 'package:smartspend_app/src/core/preferences.dart';
 import 'package:smartspend_app/src/core/providers.dart';
 import 'package:smartspend_app/src/features/auth/auth_api.dart';
 import 'package:smartspend_app/src/features/auth/session_controller.dart';
-import 'package:smartspend_app/src/features/infrastructure/data_stored_screen.dart';
-import 'package:smartspend_app/src/features/infrastructure/terms_screen.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/plans/plan_models.dart';
 import 'package:smartspend_app/src/features/plans/plan_providers.dart';
@@ -395,7 +393,7 @@ void main() {
           'بيتجدد لوحده كل سنة',
           'اشتراكاتك في Google Play',
         ],
-        ['شروط الخدمة', 'البيانات والخصوصية'],
+        ['شروط الخدمة', 'سياسة الخصوصية'],
       ),
       (
         AppLanguage.english,
@@ -406,7 +404,7 @@ void main() {
           'renews by itself every year',
           'your Google Play subscriptions',
         ],
-        ['Terms of Service', 'Data & Privacy'],
+        ['Terms of Service', 'Privacy policy'],
       ),
     ]) {
       testWidgets('says the price, the period, the renewal and what it gives, '
@@ -418,16 +416,9 @@ void main() {
         expect(find.textContaining('ULTRA-VOICE: 99'), findsOneWidget);
         expect(find.textContaining('NOT-IN-ULTRA'), findsNothing);
         expect(find.textContaining('EGP 1 '), findsNothing);
-        for (final (link, screen) in [
-          (links[0], TermsScreen),
-          (links[1], DataStoredScreen),
-        ]) {
-          await tester.ensureVisible(find.widgetWithText(TextButton, link));
-          await tester.tap(find.widgetWithText(TextButton, link));
-          await tester.pumpAndSettle();
-          expect(find.byType(screen), findsOneWidget);
-          await tester.tap(find.byType(BackButton));
-          await tester.pumpAndSettle();
+        // They open the server's public pages (`legal_links.dart`).
+        for (final link in links) {
+          expect(find.widgetWithText(TextButton, link), findsOneWidget);
         }
       });
     }

@@ -20,6 +20,7 @@ import mysql from "mysql2/promise";
 import { is } from "drizzle-orm";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../db/schema";
+import { appStopRow, needsAppStopped } from "../db/app-stop";
 import { withPasswordSignIn } from "../db/sign-in";
 
 dotenv.config();
@@ -117,12 +118,12 @@ function compare(expected: Map<string, Shape>, actual: Map<string, Shape>) {
 
 type JournalEntry = { idx: number; when: number; tag: string };
 
-function migrationFiles(): Array<JournalEntry & { hash: string }> {
+function migrationFiles(): Array<JournalEntry & { hash: string; stops: boolean }> {
   const journal = JSON.parse(fs.readFileSync(path.join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8")) as { entries: JournalEntry[] };
   return journal.entries.map((entry) => {
     const text = fs.readFileSync(path.join(MIGRATIONS_DIR, `${entry.tag}.sql`), "utf8");
     // The hash drizzle's migrator records for a file.
-    return { ...entry, hash: createHash("sha256").update(text).digest("hex") };
+    return { ...entry, hash: createHash("sha256").update(text).digest("hex"), stops: needsAppStopped(text) };
   });
 }
 
@@ -186,6 +187,7 @@ async function main() {
         `CREATE TABLE IF NOT EXISTS \`${JOURNAL_TABLE}\` (id serial primary key, hash text not null, created_at bigint)`,
       );
       for (const file of files) {
+        if (file.stops) await connection.query(`INSERT INTO \`${JOURNAL_TABLE}\` (hash, created_at) VALUES (?, NULL)`, [appStopRow(file.tag)]);
         await connection.query(`INSERT INTO \`${JOURNAL_TABLE}\` (hash, created_at) VALUES (?, ?)`, [file.hash, file.when]);
       }
       console.log(`\nBaseline: recorded ${files.length} migrations as applied. From now on use \`npm run db:migrate\`.`);

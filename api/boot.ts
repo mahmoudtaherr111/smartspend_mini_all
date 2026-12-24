@@ -47,6 +47,7 @@ import { registerJobSchedule } from "./services/job-runs";
 import { watchOperations } from "./services/admin-alerts";
 import { finishScheduledJobs, withScheduledJobLock } from "./services/scheduler-lock";
 import { syncCaptureSeed } from "./lib/capture/catalog";
+import { registerPublicPages } from "./public-pages";
 import { registerCaptureRoutes } from "./capture-v1-routes";
 import { runMonthlyReportJob } from "./jobs/monthly-report-job";
 import { runMonthlyBehaviorJob } from "./jobs/monthly-behavior-job";
@@ -460,7 +461,7 @@ app.notFound(async (c) => {
 /** A path on this site to land on after signing in; anything else (another host, a protocol-relative URL) is ignored. */
 function safeReturnPath(value: string | undefined): string | null {
   if (!value) return null;
-  return /^\/admin\/[\w\-/]*$/.test(value) ? value : null;
+  return /^\/admin\/[\w\-/]*$/.test(value) || /^\/delete-account(\?lang=en)?$/.test(value) ? value : null;
 }
 
 function readCookie(
@@ -577,7 +578,8 @@ app.get("/api/auth/google/callback", async (c) => {
     );
     return c.redirect(next ?? `/dashboard`);
   } catch (error) {
-    return c.redirect(`/login?error=auth_failed`);
+    const next = safeReturnPath(readCookie(c.req.header("cookie"), "oauth_next"));
+    return c.redirect(next ?? `/login?error=auth_failed`);
   }
 });
 
@@ -603,6 +605,9 @@ app.post("/api/chat/stream", async (c) => {
 
 // ─── Captured bank and wallet notifications from phones, with a device token (decision 0028) ───
 registerCaptureRoutes(app);
+
+// ─── The privacy policy, the terms and deleting an account without the app ───
+registerPublicPages(app, directPeerAddress);
 
 const PAYMOB_MAX_BODY_BYTES = 64 * 1024;
 const PAYMOB_HMAC_HEX = /^[0-9a-f]{128}$/i;

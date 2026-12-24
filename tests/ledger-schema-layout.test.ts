@@ -47,9 +47,10 @@ describe("ledger storage layout and indexes", () => {
     }
 
     expect(indexMap.get("expenses_owner_parent_idx")).toEqual(["user_id", "user_type", "parent_expense_id"]);
-    expect(indexMap.get("expenses_owner_purpose_idx")).toEqual(["user_id", "user_type", "purpose_category_id", "date"]);
-    expect(indexMap.get("expenses_owner_wallet_idx")).toEqual(["user_id", "user_type", "wallet_id", "date"]);
-    expect(indexMap.get("expenses_owner_contact_idx")).toEqual(["user_id", "user_type", "contact_id", "date"]);
+    expect(indexMap.get("expenses_owner_purpose_idx")).toEqual(["user_id", "user_type", "purpose_category_id", "date", "id"]);
+    expect(indexMap.get("expenses_owner_wallet_idx")).toEqual(["user_id", "user_type", "wallet_id", "date", "id"]);
+    expect(indexMap.get("expenses_owner_contact_idx")).toEqual(["user_id", "user_type", "contact_id", "date", "id"]);
+    expect(indexMap.get("expenses_owner_movement_idx")).toEqual(["user_id", "user_type", "movement_kind", "counter_wallet_id", "date", "id"]);
     expect(indexMap.get("expenses_owner_business_date_idx")).toEqual(["user_id", "user_type", "business_id", "date"]);
     expect(indexMap.get("expenses_owner_cls_log_idx")).toEqual(["user_id", "user_type", "classification_log_id"]);
     expect(indexMap.get("expenses_user_client_request_unique")).toEqual(["user_id", "user_type", "client_request_id"]);
@@ -91,8 +92,8 @@ describe("linked fee filtering and join", () => {
 describe("owner-scoped scans, DST day keys, and migration backfills", () => {
   it("avoids owner-less date scans on expenses in nightly reconciliation and admin growth", () => {
     const reconcileSrc = readFileSync(resolve("api/jobs/rollup-reconciliation-job.ts"), "utf8");
-    expect(reconcileSrc).not.toMatch(/FROM\s+expenses\s+WHERE\s+date/i);
-    expect(reconcileSrc).toContain("expense_daily_rollups");
+    expect(reconcileSrc).not.toMatch(/\bexpenses\b/);
+    expect(reconcileSrc).toContain("ledgerDayChecks");
 
     const adminSrc = readFileSync(resolve("api/admin-console-router.ts"), "utf8");
     expect(adminSrc).not.toMatch(/\.from\(expenses\)\s*\.where\(gte\(expenses\.date/);
@@ -117,18 +118,19 @@ describe("owner-scoped scans, DST day keys, and migration backfills", () => {
   it("maintains user_purpose_counts across business deletion, assistant undo, voice undo-delete, and taxonomy migration", async () => {
     const writer = await import("../api/services/ledger-writer");
     expect(typeof writer.applyPurposeCountDeltasInTx).toBe("function");
-    expect(typeof writer.transferBusinessPurposeCountsToPersonal).toBe("function");
+    expect(typeof writer.moveBusinessEntriesToPersonalInTx).toBe("function");
+    expect(typeof writer.patchLedgerRowInTx).toBe("function");
 
     const businessSrc = readFileSync(resolve("api/business-router.ts"), "utf8");
-    expect(businessSrc).toContain("transferBusinessPurposeCountsToPersonal");
+    expect(businessSrc).toContain("moveBusinessEntriesToPersonalInTx");
 
     const actionsSrc = readFileSync(resolve("api/services/action-runtime/extended-actions.ts"), "utf8");
     expect(actionsSrc).toContain("deleteLedgerEntryInTx");
 
     const voiceSrc = readFileSync(resolve("api/services/voice/app-calls.ts"), "utf8");
-    expect(voiceSrc).toContain("applyPurposeCountDeltasInTx");
+    expect(voiceSrc).toContain("patchLedgerRowInTx");
 
     const taxonomySrc = readFileSync(resolve("api/jobs/taxonomy-migration-job.ts"), "utf8");
-    expect(taxonomySrc).toContain("applyPurposeCountDeltasInTx");
+    expect(taxonomySrc).toContain("patchLedgerRowInTx");
   });
 });

@@ -448,7 +448,8 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
 ### After the call
 `api/services/voice/post-call.ts#summarizeCall` runs as soon as a call ends, on the server that ran it
 (`createVoiceGateway` in `api/services/voice/gateway/index.ts`). It claims the call (`memory_status` from
-`pending` to `writing`, so two servers never both do it), reads the words from Redis, and, when the user said more
+`pending` to `writing`, so two servers never both do it) and reads the words from Redis. When the person's yes to AI reading
+no longer holds, the words are deleted and the call is `suppressed`. Otherwise, when the user said more
 than a few words, asks a text model once for a summary of at most two sentences and at most six things to remember
 (plans, agreements, preferences, stable facts, offers the user declined, things to pick up next call), with the
 user's 30 latest live memories, their slots and days, so it does not repeat them and can name one a new fact replaces.

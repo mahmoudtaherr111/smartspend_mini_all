@@ -28,6 +28,7 @@ abstract final class Procedures {
   static const goals = GoalsProcedures._();
   static const image = ImageProcedures._();
   static const localAuth = LocalAuthProcedures._();
+  static const privacy = PrivacyProcedures._();
   static const pro = ProProcedures._();
   static const profile = ProfileProcedures._();
   static const seo = SeoProcedures._();
@@ -164,11 +165,11 @@ final class ChatProcedures {
   const ChatProcedures._();
 
   ApiQuery get agentInfo => const ApiQuery('chat.agentInfo', builder: 'authedProcedure');
-  ApiMutation get cancelAction => const ApiMutation('chat.cancelAction', builder: 'aiProcedure', hasInput: true);
+  ApiMutation get cancelAction => const ApiMutation('chat.cancelAction', builder: 'aiFollowUpProcedure', hasInput: true);
   ApiMutation get clearAllMemories => const ApiMutation('chat.clearAllMemories', builder: 'authedProcedure');
   ApiMutation get clearConversation => const ApiMutation('chat.clearConversation', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get confirmAction => const ApiMutation('chat.confirmAction', builder: 'aiProcedure', hasInput: true);
-  ApiMutation get draftAction => const ApiMutation('chat.draftAction', builder: 'aiProcedure', hasInput: true);
+  ApiMutation get confirmAction => const ApiMutation('chat.confirmAction', builder: 'aiFollowUpProcedure', hasInput: true);
+  ApiMutation get draftAction => const ApiMutation('chat.draftAction', builder: 'aiFollowUpProcedure', hasInput: true);
   ApiMutation get forgetMemory => const ApiMutation('chat.forgetMemory', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getConversation => const ApiQuery('chat.getConversation', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getConversations => const ApiQuery('chat.getConversations', builder: 'authedProcedure');
@@ -176,7 +177,7 @@ final class ChatProcedures {
   ApiQuery get listMemories => const ApiQuery('chat.listMemories', builder: 'authedProcedure');
   ApiMutation get sendMessage => const ApiMutation('chat.sendMessage', builder: 'aiProcedure', hasInput: true);
   ApiQuery get turnStatus => const ApiQuery('chat.turnStatus', builder: 'authedProcedure', hasInput: true);
-  ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiProcedure', hasInput: true);
+  ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiFollowUpProcedure', hasInput: true);
 }
 
 /// The `clientReport` router, `api/client-report-router.ts`.
@@ -299,6 +300,14 @@ final class LocalAuthProcedures {
   ApiMutation get resetPassword => const ApiMutation('localAuth.resetPassword', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyOtp => const ApiMutation('localAuth.verifyOtp', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get waitingPasswordReset => const ApiQuery('localAuth.waitingPasswordReset', builder: 'authedProcedure');
+}
+
+/// The `privacy` router, `api/privacy-router.ts`.
+final class PrivacyProcedures {
+  const PrivacyProcedures._();
+
+  ApiQuery get aiConsent => const ApiQuery('privacy.aiConsent', builder: 'authedProcedure');
+  ApiMutation get setAiConsent => const ApiMutation('privacy.setAiConsent', builder: 'authedProcedure', hasInput: true);
 }
 
 /// The `pro` router, `api/pro-router.ts`.

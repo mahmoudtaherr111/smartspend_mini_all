@@ -48,9 +48,10 @@ import type {
   ResolvedFinancePeriod,
 } from "./types";
 
-/** The columns the layer reads from an expense; parsed metadata and bookkeeping columns stay in MySQL. */
+/** The columns the layer reads from an expense; metadata and bookkeeping columns stay in MySQL. */
 const ROW_COLUMNS = {
-  parsedMetadata: expenses.parsedMetadata,
+  movementKind: expenses.movementKind,
+  movement: expenses.movement,
   id: expenses.id,
   type: expenses.type,
   amount: expenses.amount,

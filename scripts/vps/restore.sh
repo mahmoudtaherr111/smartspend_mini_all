@@ -6,6 +6,7 @@
 #   restore.sh --backup <name>              a named full backup
 #   restore.sh --from-remote ...            fetch from BACKUP_REMOTE first (a new machine)
 #   restore.sh --drill ...                  load and check the copy, then drop it; nothing is stopped or switched
+#   restore.sh --leave-stopped ...          do not start the app and the jobs again: another release will run on this copy
 #   restore.sh --accept-fewer-rows ...      take a copy with fewer rows than were counted, after you checked why
 #
 # The copy is loaded into an empty database beside the live one while the app and the jobs are stopped, checked, and
@@ -19,7 +20,7 @@ APP_CONTAINERS="${APP_CONTAINERS-smartspend-app smartspend-worker smartspend-ops
 HEALTH_ENDPOINT="${HEALTH_ENDPOINT:-http://127.0.0.1:3000/ready}"
 MYSQLBINLOG="${MYSQLBINLOG:-mysqlbinlog}"
 
-stamp="" until="" from_remote=false drill=false assume_yes=false accept_fewer=false
+stamp="" until="" from_remote=false drill=false assume_yes=false accept_fewer=false leave_stopped=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --backup) stamp="${2:?--backup needs a name}" && shift 2 ;;
@@ -27,6 +28,7 @@ while [ $# -gt 0 ]; do
     --from-remote) from_remote=true && shift ;;
     --drill) drill=true && shift ;;
     --accept-fewer-rows) accept_fewer=true && shift ;;
+    --leave-stopped) leave_stopped=true && shift ;;
     -y | --yes | -f | --force) assume_yes=true && shift ;;
     *) fail "unknown argument: $1" ;;
   esac
@@ -204,6 +206,17 @@ touch "$BACKUP_DIR/.work/full-now"
 log "Switched. What was there before is in $old; drop it once you are sure: DROP DATABASE \`$old\`"
 
 trap - EXIT
+if $leave_stopped; then
+  # The backups go on; the app and the jobs wait for the release that reads this copy.
+  for container in $APP_CONTAINERS; do
+    case "$container" in
+      *-app | *-worker) ;;
+      *) if container_exists "$container"; then docker start "$container" >/dev/null; fi ;;
+    esac
+  done
+  log "Restore finished. The app and the jobs are stopped until a release is started"
+  exit 0
+fi
 healthy=true
 for container in $APP_CONTAINERS; do
   if container_exists "$container"; then docker start "$container" >/dev/null; fi

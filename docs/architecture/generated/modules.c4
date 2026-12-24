@@ -24,6 +24,13 @@ model {
         paths 'api/services/agent/**'
       }
     }
+    ai-consent = module 'Consent to AI reading and the public pages' {
+      description 'The person’s yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session.'
+      metadata {
+        files '3'
+        paths 'api/lib/ai-consent.ts, api/public-pages.ts, contracts/ai-consent.ts'
+      }
+    }
     ai-governance = module 'AI usage and cost governance' {
       description 'Per-plan token limits and per-request caps, burst counting, the day’s cost ceilings with their alerts and what the active accounts would need of them, AI cost metrics, and the check of model-written numbers against facts.'
       metadata {
@@ -69,7 +76,7 @@ model {
     api-routers = module 'tRPC routers and HTTP sub-apps' {
       description 'One file per router mounted in api/router.ts, plus the SMS Hono sub-app mounted in api/boot.ts.'
       metadata {
-        files '34'
+        files '35'
         paths 'api/*-router.ts'
       }
     }
@@ -139,7 +146,7 @@ model {
     database = module 'Database schema and access' {
       description 'Drizzle schema, relations, storage classes and the MySQL connection pool.'
       metadata {
-        files '7'
+        files '8'
         paths 'db/**, api/queries/**'
       }
     }
@@ -158,10 +165,10 @@ model {
       }
     }
     ledger = module 'Ledger writer and aggregates' {
-      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, reconciliation against the ledger, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
+      description 'The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner’s lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card’s balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.'
       metadata {
-        files '14'
-        paths 'api/services/ledger-writer.ts, api/services/payment-evidence.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
+        files '15'
+        paths 'api/services/ledger-writer.ts, api/services/payment-evidence.ts, api/services/ledger-bundles.ts, api/services/wallet-balance-policy.ts, api/services/wallet-balance-now.ts, api/services/ledger-semantics.ts, api/lib/xlsx-writer.ts, api/services/financial-migration.ts, api/services/expense-rollups.ts, api/services/rollup-reconciliation.ts, api/services/financial-month.ts, api/services/budget-status.ts, api/services/debt-ledger.ts, api/services/installments.ts, api/lib/seasons.ts'
       }
     }
     market-data = module 'Market data' {

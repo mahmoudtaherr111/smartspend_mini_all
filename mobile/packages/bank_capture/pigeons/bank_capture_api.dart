@@ -33,6 +33,16 @@ enum CaptureAccess {
   unknown,
 }
 
+/// A sender of messages the phone does not know, whose messages it keeps to itself until the person says.
+class CaptureSender {
+  CaptureSender({required this.name, required this.messages});
+
+  String name;
+
+  /// How many of its messages wait on the phone.
+  int messages;
+}
+
 class CaptureStatus {
   CaptureStatus({
     required this.method,
@@ -80,6 +90,24 @@ class CaptureStatus {
 
   /// iOS: the system's major version (27 can add a shortcut with its automation). Null on Android.
   int? iosMajorVersion;
+
+  /// Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused.
+  List<CaptureSender>? newSenders;
+  List<String>? pickedSenders;
+  List<String>? refusedSenders;
+
+  /// Android: when the system last had the notification listener bound (milliseconds since the epoch). Access may be
+  /// granted while the system keeps the app asleep.
+  int? listenerSeenAt;
+
+  /// Android: the battery setting lets the app run in the background.
+  bool? batteryUnrestricted;
+
+  /// Android: whose steps apply to keep the app running ("xiaomi", "oppo", "vivo", "huawei", "samsung", "other").
+  String? maker;
+
+  /// Android: the person opened the maker's own list of apps that start by themselves; null when it has none we know.
+  bool? autostartOpened;
 }
 
 /// What the native side needs to send signals on its own, while the app is closed.
@@ -124,6 +152,15 @@ abstract class BankCaptureHostApi {
   /// The API's origin changed (a test server's new host): what the shortcut sends goes there from now on. Does
   /// nothing while capture is not connected.
   void updateBaseUrl(String baseUrl);
+
+  /// The person's word on a sender: its messages are sent from now on, those waiting included, or never kept.
+  void decideSender(String name, bool send);
+
+  /// Opens the app's page in the phone's settings, where its battery use is chosen.
+  void openBatterySettings();
+
+  /// Opens the maker's list of apps allowed to start by themselves, or the app's page when it has none.
+  void openAutostartSettings();
 
   /// Sends what is waiting now.
   void sendNow();

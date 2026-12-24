@@ -100,7 +100,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 GroupedRow(
                   icon: Icons.folder_shared_outlined,
-                  title: l10n.calWhatTheAppStoresAbout,
+                  title: l10n.dataStoredTitle,
                   subtitle: l10n.calYourDataAndYourRights,
                   onTap: () => context.push(DataStoredScreen.path),
                 ),
