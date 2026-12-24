@@ -13,7 +13,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/admin-router.ts` | [admin](admin.md) |
 | `api/admin-whatsapp-router.ts` | [notifications](notifications.md) |
 | `api/ads-router.ts` | [admin](admin.md) |
-| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [billing](billing.md): `ai.getAllowances` · [expense-capture](expense-capture.md): `ai.learnWord`, `ai.parseExpense`, `ai.parseVoiceExpense`, `ai.speechToText` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [billing](billing.md), [expense-capture](expense-capture.md), [insights](insights.md) |
+| `api/ai-router.ts` | [ai-platform](ai-platform.md): `ai.getUserLimits` · [billing](billing.md): `ai.getAllowances` · [expense-capture](expense-capture.md): `ai.learnWord`, `ai.parseExpense`, `ai.parseVoiceExpense` · [insights](insights.md): `ai.compareMonths`, `ai.generateMonthlyInsights`, `ai.generateYearlyInsights`, `ai.getCachedMonthlyInsights` · rest of the file: [ai-platform](ai-platform.md), [billing](billing.md), [expense-capture](expense-capture.md), [insights](insights.md) |
 | `api/ai-setup-router.ts` | [admin](admin.md) |
 | `api/analytics-router.ts` | [admin](admin.md) |
 | `api/app-config-router.ts` | [platform](platform.md) |
@@ -60,6 +60,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/app-time.ts` | [platform](platform.md) |
 | `api/lib/arabic-number-parser.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/arabic-token-match.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/audio-length.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/benchmark-taxonomy-assert.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/cache-keys.ts` | [platform](platform.md) |
 | `api/lib/capture/access.ts` | [bank-messages](bank-messages.md) |
@@ -173,6 +174,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/lib/receipts/prompt.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/receipts/routes.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/receipts/verifier.ts` | [expense-capture](expense-capture.md) |
+| `api/lib/recordings-for.ts` | [billing](billing.md) |
 | `api/lib/redis-client.ts` | [platform](platform.md) |
 | `api/lib/refund-context.ts` | [expense-capture](expense-capture.md) |
 | `api/lib/relationship-normalizer.ts` | [expense-capture](expense-capture.md) |
@@ -274,6 +276,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/agent/turn-record.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/turn.ts` | [ai-center](ai-center.md) |
 | `api/services/agent/types.ts` | [ai-center](ai-center.md) |
+| `api/services/ai-ceiling.ts` | [ai-platform](ai-platform.md) |
 | `api/services/ai-cost-policy.ts` | [ai-platform](ai-platform.md) |
 | `api/services/ai-kernel/types.ts` | [ai-center](ai-center.md) |
 | `api/services/ai-memory/call-brief.ts` | [ai-center](ai-center.md) |
@@ -352,6 +355,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/personas/switch.ts` | [ai-center](ai-center.md) |
 | `api/services/phone-challenge.ts` | [accounts](accounts.md) |
 | `api/services/plan-allowances.ts` | [billing](billing.md) |
+| `api/services/plan-costs.ts` | [billing](billing.md) |
 | `api/services/pro-report-engine.ts` | [insights](insights.md) |
 | `api/services/recording/admission.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/engine-switch.ts` | [expense-capture](expense-capture.md) |
@@ -359,6 +363,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/recording/read-sentence.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/reading-log.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/saved-reading.ts` | [expense-capture](expense-capture.md) |
+| `api/services/recording/speech.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/types.ts` | [expense-capture](expense-capture.md) |
 | `api/services/recording/voice-seconds.ts` | [expense-capture](expense-capture.md) |
 | `api/services/report-language.ts` | [insights](insights.md) |
@@ -379,6 +384,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `api/services/turnstile-service.ts` | [accounts](accounts.md) |
 | `api/services/user-profile-service.ts` | [insights](insights.md) |
 | `api/services/user-purge-service.ts` | [accounts](accounts.md) |
+| `api/services/usual-costs.ts` | [billing](billing.md) |
 | `api/services/voice/admin-stats.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/analyst/gemini.ts` | [voice-calls](voice-calls.md) |
 | `api/services/voice/analyst/index.ts` | [voice-calls](voice-calls.md) |

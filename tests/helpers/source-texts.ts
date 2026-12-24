@@ -21,7 +21,7 @@ const OUTCOME_FILES = /voice\/brain\/tools\/(record|coach)\.ts$|action-runtime\/
 /** `error` is a sentence for the user in these files; elsewhere it is a code or a line for the model. */
 const ERROR_SENTENCES = /capture\/markers\.ts$/;
 /** `factCard` and `barCard` build the cards of the suggested questions; `coverage.push` gathers a card's note. */
-const READ_CALLS = /(^|\.)(hit|refuse|bad|translateText|factCard|barCard|coverage\.push)$/;
+const READ_CALLS = /(^|\.)(hit|refuse|reject|bad|translateText|factCard|barCard|coverage\.push)$/;
 /** On WhatsApp `worded` puts a text in the language of the person's app; the others gather texts said through it. */
 const WHATSAPP_FILE = /channels\/whatsapp\.ts$/;
 const WHATSAPP_CALLS = /^(worded|mediaRefusal|refusals\.push|notes\.push)$/;
@@ -52,6 +52,8 @@ function textsOf(node: ts.Expression): string[] {
   if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
     return [...textsOf(node.left), ...textsOf(node.right)];
   }
+  // `on && "..."`: the text when it is on.
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return textsOf(node.right);
   const inner = ts.isTemplateExpression(node)
     ? node.templateSpans.flatMap((span) => textsOf(span.expression))
     : ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken
@@ -72,6 +74,7 @@ function nameOf(node: ts.Expression): string | null {
   if (ts.isIdentifier(node)) return node.text;
   if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return nameOf(node.expression);
   if (ts.isCallExpression(node)) return nameOf(node.expression);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return nameOf(node.right);
   return null;
 }
 

@@ -61,8 +61,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(UpgradePromptSheet), findsOneWidget);
-      expect(find.text('تصوير الفواتير بالذكاء الاصطناعي'), findsOneWidget);
-      expect(find.text('اشترك الآن في برو'), findsOneWidget);
+      expect(find.text('صوّر فواتيرك مع برو'), findsOneWidget);
+      expect(find.text('اشترك في برو'), findsOneWidget);
     },
   );
 

@@ -45,11 +45,14 @@ interface AiBudgetOptions {
   switchName?: AiSwitch;
 }
 
+/** A recording is held to its plan's seconds by its measured length (api/lib/voice-intake-gate.ts), not by a token figure. */
+const MEASURED_SPEECH = Number.POSITIVE_INFINITY;
+
 /** Hard per-request token ceiling — prevents 10k+ spikes regardless of admin settings */
 const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
   free: {
     parse: 1_500,
-    speech: 2_000,
+    speech: MEASURED_SPEECH,
     report: 2_000,
     // Receipts stay off for free through feature_receipts_free and image_max_tokens_free
     // (0 by default); this ceiling only lets an admin who turns them on be obeyed.
@@ -60,7 +63,7 @@ const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
   },
   pro: {
     parse: 6_000,
-    speech: 4_000,
+    speech: MEASURED_SPEECH,
     report: 8_000,
     image: 4_000,
     sms: 1_500,
@@ -69,7 +72,7 @@ const HARD_REQUEST_TOKEN_CAP: Record<PlanId, Record<AiUsageChannel, number>> = {
   },
   ultra: {
     parse: 8_000,
-    speech: 5_000,
+    speech: MEASURED_SPEECH,
     report: 10_000,
     image: 5_000,
     sms: 2_000,

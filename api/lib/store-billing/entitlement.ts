@@ -28,6 +28,9 @@ export type EntitlementState =
 /** The states a person is paying in; each ends by its date. */
 export const PAYING_STATES = ["active", "cancelled", "in_grace_period"] as const satisfies readonly EntitlementState[];
 
+/** The states in which the store still takes money, or will as soon as it can: only cancelling at the store ends that. */
+export const CHARGING_STATES = ["active", "in_grace_period", "on_hold", "paused"] as const satisfies readonly EntitlementState[];
+
 /**
  * How long a renewing subscription keeps its plan past the end of its period while the store has not said what became
  * of it. Google keeps a declined renewal active for a day before it says anything.

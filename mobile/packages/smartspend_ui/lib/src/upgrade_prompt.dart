@@ -14,6 +14,14 @@ import 'typography.dart';
 /// does not pass an explicit `onUpgrade` callback.
 abstract final class SmartSpendUpgradePrompt {
   static void Function(BuildContext context)? defaultOnUpgrade;
+
+  /// What Pro includes, in lines the server wrote from the limits it applies, the one about the reason first. The
+  /// sheet lists nothing until they come, and never a figure of its own.
+  static Future<List<String>> Function(
+    BuildContext context,
+    UpgradeLimitReason reason,
+  )?
+  highlights;
 }
 
 /// Which quota or feature boundary triggered the upgrade prompt.
@@ -21,7 +29,6 @@ enum UpgradeLimitReason {
   voiceSeconds,
   receipts,
   goals,
-  budgets,
   dailyEntries,
   aiTokens,
   export,
@@ -48,44 +55,38 @@ _LimitCopy _defaultCopyFor(UpgradeLimitReason reason, {required bool english}) {
   if (english) {
     return switch (reason) {
       UpgradeLimitReason.voiceSeconds => const _LimitCopy(
-        title: 'Unlimited voice recording with Pro',
-        message: 'You used all your monthly voice seconds. Upgrade to Pro to record expenses by voice without monthly limits.',
+        title: 'More voice recording with Pro',
+        message: "You've used this month's voice recording time. You can type, or get more time with Pro.",
         icon: Icons.mic_rounded,
       ),
       UpgradeLimitReason.receipts => const _LimitCopy(
-        title: 'AI receipt scanning',
-        message: 'Scanning receipts and extracting line items automatically is available with Pro.',
+        title: 'Scan your receipts with Pro',
+        message: 'Take a photo of a receipt and Pro reads its items for you.',
         icon: Icons.receipt_long_rounded,
       ),
       UpgradeLimitReason.goals => const _LimitCopy(
-        title: 'Unlimited saving goals',
-        message: 'You reached the Free plan goal limit. Pro gives you unlimited goals with AI guidance.',
+        title: 'More savings goals with Pro',
+        message: "You've reached the number of goals on the Free plan. Pro lets you have more.",
         icon: Icons.flag_rounded,
       ),
-      UpgradeLimitReason.budgets => const _LimitCopy(
-        title: 'Custom category budgets',
-        message:
-            'Track every category closely and create custom budgets with Pro.',
-        icon: Icons.pie_chart_rounded,
-      ),
       UpgradeLimitReason.dailyEntries => const _LimitCopy(
-        title: 'Uninterrupted smart recording',
-        message: 'You reached the daily recording limit. Upgrade to Pro to log every transaction without waiting.',
+        title: 'More smart recordings with Pro',
+        message: "You've used today's smart recordings. You can add by hand, or get more each day with Pro.",
         icon: Icons.bolt_rounded,
       ),
       UpgradeLimitReason.aiTokens => const _LimitCopy(
-        title: 'More AI insights balance',
-        message: 'You used your monthly AI allowance. Upgrade to Pro for higher limits and deeper analysis.',
+        title: 'More of the assistant with Pro',
+        message: "You've used this month's share of the assistant. Pro gives you a bigger one.",
         icon: Icons.auto_awesome_rounded,
       ),
       UpgradeLimitReason.export => const _LimitCopy(
-        title: 'Export your financial reports',
-        message: 'Exporting transactions and reports to CSV and PDF is available for Pro members.',
+        title: 'The detailed report to print',
+        message: 'The detailed report you can print comes with Pro.',
         icon: Icons.file_download_rounded,
       ),
       UpgradeLimitReason.general => const _LimitCopy(
         title: 'Upgrade to SmartSpend Pro',
-        message: 'Unlock unlimited voice recording, receipt scanning, advanced AI analysis, and an ad-free experience.',
+        message: 'Higher limits, and more features.',
         icon: Icons.workspace_premium_rounded,
       ),
     };
@@ -93,62 +94,42 @@ _LimitCopy _defaultCopyFor(UpgradeLimitReason reason, {required bool english}) {
 
   return switch (reason) {
     UpgradeLimitReason.voiceSeconds => const _LimitCopy(
-      title: 'تسجيل صوتي بلا حدود مع برو',
-      message: 'استهلكت كل ثواني الصوت للشهر ده. اشترك في باقة برو وسجل كل مصاريفك بالصوت بدون أي قيود شهرية.',
+      title: 'وقت أطول للتسجيل بالصوت مع برو',
+      message: 'خلّصت وقت التسجيل بالصوت للشهر ده. تقدر تكتب، أو تشترك في برو وتاخد وقت أطول.',
       icon: Icons.mic_rounded,
     ),
     UpgradeLimitReason.receipts => const _LimitCopy(
-      title: 'تصوير الفواتير بالذكاء الاصطناعي',
-      message: 'ميزة تصوير الفواتير والإيصالات وقراءتها آلياً متاحة حصرياً لأعضاء باقة برو.',
+      title: 'صوّر فواتيرك مع برو',
+      message: 'صوّر الفاتورة، وبرو يقرا بنودها بدالك.',
       icon: Icons.receipt_long_rounded,
     ),
     UpgradeLimitReason.goals => const _LimitCopy(
-      title: 'أهداف مالية غير محدودة',
-      message: 'وصلت للحد الأقصى للأهداف المالية في الباقة المجانية. باقة برو تتيح لك إنشاء عدد لا نهائي من الأهداف وتحليلها.',
+      title: 'أهداف أكتر مع برو',
+      message: 'وصلت لعدد الأهداف في الباقة المجانية. مع برو تقدر تعمل أكتر.',
       icon: Icons.flag_rounded,
     ),
-    UpgradeLimitReason.budgets => const _LimitCopy(
-      title: 'ميزانيات مخصصة لكل فئة',
-      message: 'تحكم بمصاريفك بدقة واصنع ميزانيات مخصصة لكل جوانب حياتك مع باقة برو.',
-      icon: Icons.pie_chart_rounded,
-    ),
     UpgradeLimitReason.dailyEntries => const _LimitCopy(
-      title: 'تسجيل ذكي بلا توقف',
-      message: 'وصلت للحد الأقصى للتسجيل اليومي. مع برو، سجّل كل عملياتك يومياً بدون انتظار.',
+      title: 'تسجيلات ذكية أكتر مع برو',
+      message: 'خلّصت تسجيلاتك الذكية النهارده. تقدر تسجل يدوي، أو تشترك في برو وتاخد عدد أكبر كل يوم.',
       icon: Icons.bolt_rounded,
     ),
     UpgradeLimitReason.aiTokens => const _LimitCopy(
-      title: 'رصيد ذكاء اصطناعي إضافي',
-      message: 'استهلكت رصيد الذكاء الاصطناعي للشهر الحالي. اشترك في برو للحصول على رصيد أكبر وتحليلات أعمق.',
+      title: 'رصيد أكبر للمساعد مع برو',
+      message: 'خلّصت رصيد المساعد للشهر ده. برو بيديك رصيد أكبر.',
       icon: Icons.auto_awesome_rounded,
     ),
     UpgradeLimitReason.export => const _LimitCopy(
-      title: 'تصدير تقاريرك المالية',
-      message:
-          'تصدير كل معاملاتك وتقاريرك بصيغ Excel و PDF متاح لمشتركي باقة برو.',
+      title: 'التقرير المفصّل للطباعة',
+      message: 'التقرير المفصّل اللي تقدر تطبعه موجود في باقة برو.',
       icon: Icons.file_download_rounded,
     ),
     UpgradeLimitReason.general => const _LimitCopy(
-      title: 'ترقية الحساب لباقة برو',
-      message: 'افتح إمكانيات سمارت سبند الكاملة: تسجيل صوتي وفواتير وتحليلات ذكاء اصطناعي وبدون إعلانات.',
+      title: 'اشترك في سمارت سبند برو',
+      message: 'حدود أعلى ومميزات أكتر.',
       icon: Icons.workspace_premium_rounded,
     ),
   };
 }
-
-const List<String> _defaultArabicHighlights = [
-  'تسجيل صوتي غير محدود وبدون قيود شهرية',
-  'تصوير الفواتير والإيصالات واستخراج بنودها آلياً',
-  'عدد غير محدود من الأهداف والميزانيات المخصصة',
-  'تحليل مالي شهري متقدم بالذكاء الاصطناعي وبدون إعلانات',
-];
-
-const List<String> _defaultEnglishHighlights = [
-  'Unlimited voice recording with no monthly caps',
-  'Scan receipts and extract items automatically',
-  'Unlimited saving goals and custom category budgets',
-  'Advanced monthly AI analysis with zero ads',
-];
 
 /// A modal sheet presenting an upgrade prompt when a plan limit is reached (PLN-06).
 ///
@@ -156,7 +137,7 @@ const List<String> _defaultEnglishHighlights = [
 /// localization overrides (with Arabic and English defaults), omits hardcoded prices
 /// unless [priceText] is provided, and delegates to [SmartSpendUpgradePrompt.defaultOnUpgrade]
 /// when [onUpgrade] is omitted.
-class UpgradePromptSheet extends StatelessWidget {
+class UpgradePromptSheet extends StatefulWidget {
   const UpgradePromptSheet({
     super.key,
     required this.reason,
@@ -187,20 +168,42 @@ class UpgradePromptSheet extends StatelessWidget {
   final bool invokeDefaultOnPop;
 
   @override
+  State<UpgradePromptSheet> createState() => _UpgradePromptSheetState();
+}
+
+class _UpgradePromptSheetState extends State<UpgradePromptSheet> {
+  late List<String> _highlights = widget.highlights ?? const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.highlights == null) _loadHighlights();
+  }
+
+  Future<void> _loadHighlights() async {
+    try {
+      final lines = await SmartSpendUpgradePrompt.highlights?.call(
+        context,
+        widget.reason,
+      );
+      if (mounted && lines != null) setState(() => _highlights = lines);
+    } on Object {
+      // Offline, the sheet stands without the list.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.smartSpendColors;
     final english = _isEnglish(context);
-    final copy = _defaultCopyFor(reason, english: english);
-    final resolvedTitle = title ?? copy.title;
-    final resolvedMessage = customMessage ?? copy.message;
-    final resolvedHighlights =
-        highlights ??
-        (english ? _defaultEnglishHighlights : _defaultArabicHighlights);
+    final copy = _defaultCopyFor(widget.reason, english: english);
+    final resolvedTitle = widget.title ?? copy.title;
+    final resolvedMessage = widget.customMessage ?? copy.message;
     final resolvedUpgradeLabel =
-        upgradeLabel ?? (english ? 'Upgrade to Pro' : 'اشترك الآن في برو');
+        widget.upgradeLabel ?? (english ? 'Upgrade to Pro' : 'اشترك في برو');
     final resolvedDismissLabel =
-        dismissLabel ?? (english ? 'Maybe later' : 'ربما لاحقاً');
-    final displayedPrice = priceText?.trim();
+        widget.dismissLabel ?? (english ? 'Maybe later' : 'بعدين');
+    final displayedPrice = widget.priceText?.trim();
     final hasPrice = displayedPrice != null && displayedPrice.isNotEmpty;
 
     return SingleChildScrollView(
@@ -251,7 +254,7 @@ class UpgradePromptSheet extends StatelessWidget {
           ),
           const SizedBox(height: SmartSpendSpacing.lg),
 
-          if (resolvedHighlights.isNotEmpty) ...[
+          if (_highlights.isNotEmpty) ...[
             Container(
               padding: const EdgeInsets.all(SmartSpendSpacing.md),
               decoration: BoxDecoration(
@@ -262,7 +265,7 @@ class UpgradePromptSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final item in resolvedHighlights)
+                  for (final item in _highlights)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
@@ -309,9 +312,9 @@ class UpgradePromptSheet extends StatelessWidget {
             onPressed: () {
               SmartSpendHaptics.selection();
               Navigator.of(context).pop(true);
-              if (onUpgrade != null) {
-                onUpgrade!();
-              } else if (invokeDefaultOnPop) {
+              if (widget.onUpgrade != null) {
+                widget.onUpgrade!();
+              } else if (widget.invokeDefaultOnPop) {
                 SmartSpendUpgradePrompt.defaultOnUpgrade?.call(context);
               }
             },

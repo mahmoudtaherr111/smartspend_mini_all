@@ -26,13 +26,15 @@ import { ordinaryReadingReserve } from "./services/recording/read-sentence";
 import { readClient } from "./lib/client-platform";
 import { dailyAiCapUsd } from "./lib/feature-switches";
 import { businessDateKey, businessDayRange, businessMonthRange, startOfBusinessDay } from "./lib/app-time";
-import { getCacheRuntimeStatus } from "./lib/redis-client";
+import { getCacheRuntimeStatus, withCache } from "./lib/redis-client";
 import { getSystemSettings } from "./lib/settings-cache";
-import { averageRecordingTokens, getRecordingUsage, recordingLimits } from "./services/recording/admission";
+import { getRecordingUsage, recordingLimits } from "./services/recording/admission";
+import { averageRecordingTokens } from "./services/usual-costs";
 import { isAppStoreConfigured, isGooglePlayConfigured } from "./lib/store-billing";
 import { SETTINGS } from "./lib/system-settings-registry";
 import { adminProcedure, moderatorProcedure, router } from "./middleware";
 import { listAdminAlerts, markAdminAlertsRead } from "./services/admin-alerts";
+import { loadAiCeilingNeeds } from "./services/ai-ceiling";
 import { loadJobOverview } from "./services/job-runs";
 import { loadServerStatus } from "./services/server-status";
 import { db } from "./queries/connection";
@@ -801,6 +803,12 @@ export const adminConsoleRouter = router({
   // latest subscriptions with who holds them.
   /** The background jobs: what should run, when each last ran, and what failed in the last day. */
   jobs: adminProcedure.query(() => loadJobOverview()),
+
+  /** The day's AI ceilings beside what the active accounts would need of them. Kept ten minutes: it reads a week of calls. */
+  aiCeilings: adminProcedure.query(async () => {
+    const settings = await getSystemSettings();
+    return withCache(`admin:ai-ceilings:${settings.ai_daily_cost_cap_usd}:${settings.capture_ai_daily_cost_cap_usd}`, 600, () => loadAiCeilingNeeds(settings));
+  }),
 
   /**
    * Every setting the server knows (the registry), with its default, so the console can edit any of them. A secret's

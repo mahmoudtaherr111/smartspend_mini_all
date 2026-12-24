@@ -1704,7 +1704,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'All your personal transactions, ledger entries, and records will be deleted immediately and permanently. In accordance with Egyptian Personal Data Protection Law 151/2020, certain statutory compliance logs may be retained only for the legally mandated period.';
+      'We\'ll delete your account and all its data from our servers right away: your transactions, wallets, goals, conversations and bank messages. This can\'t be undone. The backup copies we keep for emergencies hold your data for up to 30 more days, then they are deleted too.';
+
+  @override
+  String deleteAccountStoreCharges(String store) {
+    return 'Your $store subscription is still running, and deleting the account doesn\'t stop it: you\'ll keep being charged until you cancel it there. Cancel it first, then delete your account.';
+  }
+
+  @override
+  String get deleteAccountStoreUnknown =>
+      'If you subscribed through Google Play or the App Store, cancel the subscription there first. Deleting the account doesn\'t stop it.';
+
+  @override
+  String deleteAccountStoreOpen(String store) {
+    return 'Open your $store subscriptions';
+  }
 
   @override
   String get deleteAccountPhrase => 'delete my account';

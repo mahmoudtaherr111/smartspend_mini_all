@@ -63,7 +63,6 @@ final class AiProcedures {
   ApiMutation get learnWord => const ApiMutation('ai.learnWord', builder: 'authedProcedure', hasInput: true);
   ApiMutation get parseExpense => const ApiMutation('ai.parseExpense', builder: 'aiProcedure', hasInput: true);
   ApiMutation get parseVoiceExpense => const ApiMutation('ai.parseVoiceExpense', builder: 'aiProcedure', hasInput: true);
-  ApiMutation get speechToText => const ApiMutation('ai.speechToText', builder: 'aiProcedure', hasInput: true);
 }
 
 /// The `analytics` router, `api/analytics-router.ts`.

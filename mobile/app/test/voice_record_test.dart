@@ -559,7 +559,7 @@ void main() {
       throw const TrpcFailure(
         'FORBIDDEN',
         403,
-        'استهلكت كل ثواني الصوت لهذا الشهر',
+        'خلّصت وقت التسجيل بالصوت لهذا الشهر',
         limitKind: 'voice_seconds',
       );
     });
@@ -572,8 +572,8 @@ void main() {
 
     // Verify upgrade prompt sheet opened
     expect(find.byType(UpgradePromptSheet), findsOneWidget);
-    expect(find.text('تسجيل صوتي بلا حدود مع برو'), findsOneWidget);
-    expect(find.textContaining('استهلكت كل ثواني الصوت'), findsOneWidget);
+    expect(find.text('وقت أطول للتسجيل بالصوت مع برو'), findsOneWidget);
+    expect(find.textContaining('خلّصت وقت التسجيل بالصوت'), findsOneWidget);
   });
 
   testWidgets(

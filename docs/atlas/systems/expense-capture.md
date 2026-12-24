@@ -16,7 +16,7 @@ flowchart LR
     screens_money["Screens of Money: expenses, wallets, budgets, goals and businesses"]
   end
   subgraph g_api["API, routes and jobs"]
-    router_ai["ai API · 4 procedures"]
+    router_ai["ai API · 3 procedures"]
     router_expense["expense API · 9 procedures"]
     router_image["image API · 1 procedure"]
     router_taxonomy["taxonomy API · 1 procedure"]
@@ -41,8 +41,10 @@ flowchart LR
     tbl_voice_usage[("voice_usage")]
   end
   ext_gemini{{"Google Gemini API"}}
+  ext_groq{{"Groq"}}
   sys_accounts[["Accounts, sign-in and security (system)"]]
   sys_ai_platform[["AI providers and usage limits (system)"]]
+  sys_billing[["Plans and payments (system)"]]
   sys_insights[["Reports, insights and the smart profile (system)"]]
   sys_money[["Money: expenses, wallets, budgets, goals and businesses (system)"]]
   sys_platform[["Server platform and data (system)"]]
@@ -62,29 +64,29 @@ flowchart LR
   mod_receipt_parsing --> mod_understanding
   mod_receipt_parsing --> sys_ai_platform
   mod_receipt_parsing --> sys_platform
+  mod_understanding --> ext_gemini
+  mod_understanding --> ext_groq
   mod_understanding --> mod_arabic_nlp
   mod_understanding --> mod_classification
   mod_understanding --> sys_ai_platform
+  mod_understanding --> sys_billing
   mod_understanding --> sys_money
   mod_understanding --> sys_platform
   mod_understanding --> sys_voice_calls
   mod_understanding -.-> tbl_more
   mod_understanding -.-> tbl_user_correction_rules
   mod_understanding -.-> tbl_user_dictionaries
-  mod_understanding -.-> tbl_voice_usage
   mod_understanding ==> tbl_classification_logs
   mod_understanding ==> tbl_pending_clarifications
   mod_understanding ==> tbl_recording_requests
   mod_understanding ==> tbl_recording_usage_monthly
+  mod_understanding ==> tbl_voice_usage
   mod_web_capture --> sys_platform
   mod_web_capture --> sys_web_app
-  router_ai --> mod_classification
   router_ai --> mod_understanding
   router_ai --> sys_ai_platform
   router_ai --> sys_platform
-  router_ai --> sys_voice_calls
   router_ai ==> tbl_user_dictionaries
-  router_ai ==> tbl_voice_usage
   router_expense --> mod_classification
   router_expense --> mod_understanding
   router_expense --> sys_accounts
@@ -151,10 +153,10 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | Module | What it does | Files |
 | --- | --- | --- |
 | `arabic-nlp` — Arabic and Egyptian text processing | Normalizers, dictionaries, Arabic number parsing, negation detection, the words of a refund after a cancellation, fuzzy matching, the spelling-proof consonant key that makes one name of «شاهد» and "shahed" (decision 0065), the one brand resolver that makes «شات جي بي تي», "chat gpt" and «جي بي تي» the catalog's ChatGPT (decision 0074) and speech-to-text corrections. | 12 |
-| `classification` — Expense classification pipeline | smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance. | 40 |
+| `classification` — Expense classification pipeline | smart-pipeline.ts and the modules it composes: financial events, the role of each number and of each word in a clause, admissibility, rules, muscle memory, taxonomy, confidence calibration, decomposition, verification and the final per-item acceptance. | 41 |
 | `classification-qa` — Classification benchmark helpers | Helpers used only by the classification benchmark and QA scripts: taxonomy assertions and simulated users. | 2 |
 | `receipt-parsing` — Receipt parsing | Single-call multimodal receipt engine (`api/lib/receipts/`): compact structured schema without verbatim OCR echo, Taxonomy v2 prompt built from `contracts/taxonomy.ts`, deterministic verifier (math reconciliation, Largest Remainder tax/service/discount allocation, Arabic tafqeet cross-check, foreign-currency rejection, and smart single/by-category/itemized mode selection), and multi-key high-RPD vision route resolution. | 6 |
-| `understanding` — Sentence understanding engine | Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard's exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user's context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points. | 19 |
+| `understanding` — Sentence understanding engine | Reads a typed or spoken sentence into money events with a model and verifies the reading in code: the reply contract and its parser, the numbers and quotes the code reads on its own, the guard's exact checks, the save, show or ask policy, the prompt built from taxonomy v2, the user's context for a reading, route resolution, the bridge from taxonomy v2 to the names the ledger stores, and the recording service that puts a reading behind the entry points. | 20 |
 | `web-capture` — Expense entry UI | The expense form on the home screen: typed, spoken and photographed entries, the review and clarification steps, the offline text queue, local suggestions and offline input checks, and image compression before a receipt is uploaded. | 3 |
 
 ## API procedures
@@ -163,8 +165,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | --- | --- | --- | --- | --- | --- |
 | `ai.learnWord` | mutation | `authedProcedure` | — | `user_dictionaries` | — |
 | `ai.parseExpense` | mutation | `aiProcedure` | — | — | `Home` |
-| `ai.parseVoiceExpense` | mutation | `aiProcedure` | — | `voice_usage` | `Home` |
-| `ai.speechToText` | mutation | `aiProcedure` | — | `voice_usage` | — |
+| `ai.parseVoiceExpense` | mutation | `aiProcedure` | — | — | `Home` |
 | `expense.answerClarification` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `pending_clarifications` | `Home` |
 | `expense.batchCreate` | mutation | `authedProcedure` | `classification_logs`, `expenses`, `user_contacts` | `classification_logs` | `Home` |
 | `expense.byClientRequestIds` | query | `authedProcedure` | `classification_logs`, `expenses` | — | — |
@@ -204,17 +205,18 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_purpose_counts` | C | — | `understanding` |
 | `user_wallets` | A | — | `understanding` |
 | `users` | A | — | `understanding` |
-| `voice_usage` | E | `ai.parseVoiceExpense`, `ai.speechToText` | `understanding` |
+| `voice_usage` | E | `understanding` | `understanding` |
 
 ## Outside systems
 
 | System | Kind | Modules |
 | --- | --- | --- |
-| Google Gemini API | ai-provider | `classification` |
+| Google Gemini API | ai-provider | `classification`, `understanding` |
+| Groq | ai-provider | `understanding` |
 
 ## Other systems
 
-Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
+Depends on: [Accounts, sign-in and security](accounts.md), [AI providers and usage limits](ai-platform.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
 Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-center.md), [AI providers and usage limits](ai-platform.md), [Bank and wallet messages](bank-messages.md), [Plans and payments](billing.md), [Reports, insights and the smart profile](insights.md), [Money: expenses, wallets, budgets, goals and businesses](money.md), [Server platform and data](platform.md), [Live voice assistant](voice-calls.md), [Web and mobile app shell](web-app.md).
 
@@ -232,12 +234,11 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>99 files and declarations</summary>
+<details><summary>100 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
 - `api/ai-router.ts#ai.parseVoiceExpense`
-- `api/ai-router.ts#ai.speechToText`
 - `api/ai-router.ts#rest-of-file`
 - `api/expense-router.ts#expense.answerClarification`
 - `api/expense-router.ts#expense.batchCreate`
@@ -256,6 +257,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/amount-roles.ts`
 - `api/lib/arabic-number-parser.ts`
 - `api/lib/arabic-token-match.ts`
+- `api/lib/audio-length.ts`
 - `api/lib/benchmark-taxonomy-assert.ts`
 - `api/lib/category-registry.ts`
 - `api/lib/classification-cache.ts`
@@ -327,6 +329,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/recording/read-sentence.ts`
 - `api/services/recording/reading-log.ts`
 - `api/services/recording/saved-reading.ts`
+- `api/services/recording/speech.ts`
 - `api/services/recording/types.ts`
 - `api/services/recording/voice-seconds.ts`
 - `api/taxonomy-router.ts`

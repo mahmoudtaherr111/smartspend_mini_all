@@ -12,12 +12,14 @@ import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import '../lock/app_lock.dart';
 import '../lock/step_up_auth.dart';
+import '../plans/cancel_plan_screen.dart';
+import '../plans/plan_providers.dart';
 import 'account_providers.dart';
 
 /// Unswipeable Account Deletion Sheet (ACC-05, SEC-F1, SEC-F2).
 ///
-/// Discloses immediate data erasure vs Egyptian Law 151/2020 retention,
-/// requires typed confirmation phrase «احذف حسابي», requires password for
+/// Says first when a store goes on charging after the account is gone, then what
+/// is deleted and how long backups hold it; requires typed confirmation phrase «احذف حسابي», requires password for
 /// phone-based accounts, triggers Step-Up Authentication, and executes
 /// full account purge on confirmation.
 class DeleteAccountSheet extends ConsumerStatefulWidget {
@@ -48,6 +50,10 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
     super.initState();
     _deviceLock = ref.read(deviceLockProvider);
     unawaited(_deviceLock.setScreenProtected(true));
+    // They may have subscribed, or cancelled at the store, since the plan was last asked for.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(userPlanProvider);
+    });
   }
 
   @override
@@ -183,6 +189,7 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
                     ),
                   ],
                 ),
+                const _StoreGoesOnCharging(),
                 const SizedBox(height: SmartSpendSpacing.lg),
                 Container(
                   padding: const EdgeInsets.all(SmartSpendSpacing.md),
@@ -301,6 +308,47 @@ class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Deleting the account does not end a subscription bought from a store: the person hears it before anything else, with
+/// the way to its page there. When the plan could not be read, the same is said as a condition.
+class _StoreGoesOnCharging extends ConsumerWidget {
+  const _StoreGoesOnCharging();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final plan = ref.watch(userPlanProvider);
+    final store = plan.value?.chargingStore;
+    final known = plan.value?.confirmed ?? false;
+    if (store == null && (known || (plan.isLoading && !plan.hasError))) {
+      return const SizedBox.shrink();
+    }
+    final name = store == 'app_store' ? 'App Store' : 'Google Play';
+    return Padding(
+      padding: const EdgeInsets.only(top: SmartSpendSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InlineMessage(
+            store == null
+                ? l10n.deleteAccountStoreUnknown
+                : l10n.deleteAccountStoreCharges(name),
+            tone: MessageTone.warning,
+          ),
+          if (store != null) ...[
+            const SizedBox(height: SmartSpendSpacing.sm),
+            SmartSpendButton(
+              label: l10n.deleteAccountStoreOpen(name),
+              icon: Icons.open_in_new_rounded,
+              variant: ButtonVariant.secondary,
+              onPressed: () => openStoreSubscriptions(context, store: store),
+            ),
+          ],
+        ],
       ),
     );
   }

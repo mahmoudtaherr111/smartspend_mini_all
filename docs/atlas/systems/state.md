@@ -10,18 +10,18 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 68310cb7 | 2026-12-24 68310cb7 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 05822548 | 2026-12-24 9261d299 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 9d0c15a6 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 1c538c29 | 2026-12-24 9d0c15a6 | 12 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 68310cb7 | 2026-12-24 9d0c15a6 | 9 | — | 1 | 2 | 3 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 75e69eea | 2026-12-24 75e69eea | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 13 | — | — | 9 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 12 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 9 | — | 1 | 2 | 3 |
 | [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 68310cb7 | 2026-12-24 68310cb7 | 14 | — | 1 | 9 | 1 |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 1c538c29 | 2026-12-24 05822548 | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 68310cb7 | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 1c538c29 | 2026-12-24 1c538c29 | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 8e9a251f | 2026-12-24 ba06bfec | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 68310cb7 | 2026-12-24 1c538c29 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 68310cb7 | 2026-12-24 1c538c29 | 11 | — | — | — | 6 |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 7 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 5 | — | — | 8 | 1 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 75e69eea | 2026-12-24 75e69eea | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -131,7 +131,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 
 **AI providers and usage limits** — [docs/systems/ai-platform.md](../../systems/ai-platform.md)
 - Two accountings remain: the `ai_cost_*` events of `recordAICostMetric` estimate tokens on their own and the screen that would show them is not mounted ([admin](admin.md)); the ledger is the priced one.
-- Speech-to-text reports one token count, so its row is priced at the model's text input rate although the input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
+- Speech-to-text is priced at the model's text input rate although its input is audio, and models the admin adds without a price are recorded as unpriced until a price is entered.
 - Nobody has called Claude with a real key from this code yet: the adapter is tested against recorded response shapes, and a call with an invented key reached Anthropic and came back as `auth`.
 - The prompt cache has been seen working only as far as a free Gemini key goes: Gemini refused to create a cache (429, no caching on the free tier) and the calls went on without one, and its own caching served 5,479 of 9,012 input tokens on back-to-back calls to 3.1 Flash-Lite and none on 3.5 Flash-Lite (2026-11-30). A created cache, Claude's mark (direct and behind OpenRouter) and OpenAI's breakpoint are tested against recorded shapes only. DeepSeek's `prompt_tokens` is taken to include the cached part, which its page does not say.
 - A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is short by the storage of each cache that exists.

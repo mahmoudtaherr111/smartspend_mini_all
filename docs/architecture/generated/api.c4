@@ -346,11 +346,21 @@ model {
       }
     }
     adminConsole = router 'adminConsole' {
-      description 'api/admin-console-router.ts — 18 procedures.'
+      description 'api/admin-console-router.ts — 19 procedures.'
       metadata {
         file 'api/admin-console-router.ts'
       }
       aiCalls = procedure 'adminConsole.aiCalls' {
+        #query #admin #uncalled
+        technology 'adminProcedure'
+        description 'query · adminProcedure · no caller in src/'
+        metadata {
+          file 'api/admin-console-router.ts'
+          builder 'adminProcedure'
+          procedureKind 'query'
+        }
+      }
+      aiCeilings = procedure 'adminConsole.aiCeilings' {
         #query #admin #uncalled
         technology 'adminProcedure'
         description 'query · adminProcedure · no caller in src/'
@@ -764,7 +774,7 @@ model {
       }
     }
     ai = router 'ai' {
-      description 'api/ai-router.ts — 10 procedures.'
+      description 'api/ai-router.ts — 9 procedures.'
       metadata {
         file 'api/ai-router.ts'
       }
@@ -852,16 +862,6 @@ model {
         #mutation #ai
         technology 'aiProcedure'
         description 'mutation · aiProcedure'
-        metadata {
-          file 'api/ai-router.ts'
-          builder 'aiProcedure'
-          procedureKind 'mutation'
-        }
-      }
-      speechToText = procedure 'ai.speechToText' {
-        #mutation #ai #uncalled
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure · no caller in src/'
         metadata {
           file 'api/ai-router.ts'
           builder 'aiProcedure'

@@ -9,6 +9,7 @@ import {
   grantsAccess,
   isAppStoreConfigured,
   isGooglePlayConfigured,
+  CHARGING_STATES,
   PAYING_STATES,
   STORE_IDS,
   STORE_PRODUCT_IDS,
@@ -33,6 +34,7 @@ import { BILLING_PLAN_IDS } from "../contracts/plans";
 import { setPlan } from "./lib/access-control";
 import { getSystemSettings } from "./lib/settings-cache";
 import { buildPlanCatalog, buildPlanCatalogEntry } from "./lib/plan-catalog";
+import { loadPlanCosts } from "./services/plan-costs";
 import { asPlanId, isPlanFeatureEnabled, planNumber } from "../contracts/plan-features";
 
 /** The plan features the screens gate on, from the admin's settings. Admins get all. */
@@ -234,16 +236,18 @@ export const proRouter = router({
       plan,
       role,
       subscription: effectiveSubscription,
+      // The store that goes on charging until the person cancels there, whatever happens to the account here.
+      chargingStore: storeSubs.find((row) => (CHARGING_STATES as readonly string[]).includes(row.status))?.store ?? null,
       features: planFeatures(settings, plan, role),
       limits: planLimits(settings, plan),
-      included: buildPlanCatalogEntry(settings, asPlanId(plan), ctx.language),
+      included: buildPlanCatalogEntry(settings, asPlanId(plan), await loadPlanCosts(settings), ctx.language),
     };
   }),
 
   /** What every plan includes, from the settings the server enforces (the plans screen). */
   planCatalog: authedProcedure.query(async ({ ctx }) => {
     const settings = await getSystemSettings().catch(() => ({} as Record<string, string>));
-    return buildPlanCatalog(settings, ctx.language);
+    return buildPlanCatalog(settings, await loadPlanCosts(settings), ctx.language);
   }),
 
   /** Starts hosted checkout when Paymob is configured; otherwise signals client to use simulate upgrade. */

@@ -18,7 +18,7 @@ const requestSchema = z.strictObject({
 });
 export type CaptureAdmissionRequest = z.infer<typeof requestSchema>;
 export type CaptureReservation = { id: string; userId: number; userType: "oauth" | "local"; free?: boolean };
-export type CaptureAdmission = { ok: true; reservation: CaptureReservation } | { ok: false; reason: "capacity" | "daily_cap" | "monthly_budget" | "gone" };
+export type CaptureAdmission = { ok: true; reservation: CaptureReservation; /** The day's cost with this call in it. */ dayUsd: number } | { ok: false; reason: "capacity" | "daily_cap" | "monthly_budget" | "gone" };
 
 /** No provider or external I/O is permitted inside this transaction. Pending/expired calls retain their cost. */
 export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = new Date()): Promise<CaptureAdmission> {
@@ -49,7 +49,7 @@ export async function reserveCaptureCall(input: CaptureAdmissionRequest, now = n
       ...(free ? { freeCostUsd: new Decimal(daily.freeCostUsd).plus(cost).toFixed(8) } : {}),
     }).where(eq(captureAiDays.day, day));
     await tx.update(captureAiAccounts).set({ tokens: account.tokens + request.tokens }).where(mine);
-    return { ok: true, reservation } as const;
+    return { ok: true, reservation, dayUsd: new Decimal(daily.costUsd).plus(cost).toNumber() } as const;
   });
 }
 

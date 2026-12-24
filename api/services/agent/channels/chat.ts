@@ -30,6 +30,7 @@ import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
 import { executeDraft, dropRuntimeAction, settleDraft } from "../../voice/brain/tools/record";
 import type { ToolContext } from "../../voice/brain/tools/types";
+import { AGENT_SPEND_CHANNELS } from "../../usual-costs";
 import { agentApp } from "../app";
 import { agentModelStep } from "../model";
 import { runAgentTurn, type AgentState, type AgentTurnResult } from "../turn";
@@ -155,20 +156,6 @@ export async function todayMessageCount(user: Pick<ChatUser, "id" | "type">): Pr
     );
   return Number(row?.count ?? 0);
 }
-
-/** Every AI ledger channel billed to the chat/WhatsApp assistant (including its analyst and market tool calls). */
-export const AGENT_SPEND_CHANNELS: readonly string[] = [
-  "chat",
-  "whatsapp",
-  "chat_analyst",
-  "whatsapp_analyst",
-  "chat_market",
-  "whatsapp_market",
-  "chat_market_search",
-  "whatsapp_market_search",
-  "chat_memory",
-  "whatsapp_memory",
-];
 
 /** What the assistant's model calls cost the user this Cairo month, in pounds (the AI ledger's own sum). */
 export async function agentSpendThisMonth(

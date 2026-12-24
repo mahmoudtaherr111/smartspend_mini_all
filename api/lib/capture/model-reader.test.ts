@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ settings: {} as Record<string, string>, replies: [] as string[], requests: [] as unknown[], reservation: true, adminRoutes: true }));
 vi.mock("../settings-cache", () => ({ getSystemSettings: async () => state.settings }));
 vi.mock("../ai-gateway", () => ({ resolveAdminRoutes: async () => ({ preferred: null, routes: state.adminRoutes ? ["primary", "backup"].map((slug) => ({ slug, model: "synthetic-model", apiKey: "synthetic", baseUrl: "https://synthetic.invalid", protocol: "openai", priority: 0 })) : [] }) }));
-vi.mock("./admission", () => ({ reserveCaptureCall: vi.fn(async () => state.reservation ? { ok: true, reservation: { id: "reservation", userId: 1, userType: "local" } } : { ok: false, reason: "daily_cap" }), settleCaptureCall: vi.fn(async () => {}) }));
+vi.mock("./admission", () => ({ reserveCaptureCall: vi.fn(async () => state.reservation ? { ok: true, dayUsd: 0, reservation: { id: "reservation", userId: 1, userType: "local" } } : { ok: false, reason: "daily_cap" }), settleCaptureCall: vi.fn(async () => {}) }));
 vi.mock("../ai-pricing", () => ({ ratesFor: async () => ({ input: 0.25, output: 1.5, cached: 0.025 }), costAtRates: (_: unknown, usage: { promptTokens: number; completionTokens: number }) => (usage.promptTokens * 0.25 + usage.completionTokens * 1.5) / 1e6 }));
 vi.mock("../ai-ledger", () => ({ recordAiLedger: vi.fn(async () => {}) }));
 vi.mock("./consent", () => ({ CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION: "2026-11-05", captureConsentsOf: vi.fn(async () => ({ capture: true, aiReading: true })) }));

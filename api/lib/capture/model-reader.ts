@@ -8,7 +8,7 @@ import { recordAiLedger } from "../ai-ledger";
 import { costAtRates, ratesFor } from "../ai-pricing";
 import { asPlan, estimateTokensFromText } from "../ai-usage-policy";
 import { env } from "../env";
-import { freePlanShare } from "../feature-switches";
+import { freePlanShare, warnOfDailyCost } from "../feature-switches";
 import { asLlmProtocol, executeLlmChain, LlmChainError, type LlmAttempt, type LlmRoute, type StructuredSchema } from "../llm-router";
 import { mapModelName } from "../model-mapper";
 import { getSystemSettings } from "../settings-cache";
@@ -102,7 +102,12 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
       userId: user.userId, userType: user.userType, tokens: inputTokens + maxOutput, costUsd: Math.max(worstCost, 0.00000001),
       dailyCapUsd: dailyCap, ...(plan === "free" ? { freeDailyCapUsd: dailyCap * freePlanShare(settings) } : {}), monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
-    if (!reservation.ok) return { outcome: reservation.reason };
+    if (!reservation.ok) {
+      // Paying people's calls stop only at the whole ceiling; a free person's may have met the free plan's share.
+      if (reservation.reason === "daily_cap" && plan !== "free") warnOfDailyCost("capture", dailyCap, dailyCap);
+      return { outcome: reservation.reason };
+    }
+    warnOfDailyCost("capture", dailyCap, reservation.dayUsd);
     let attempts: LlmAttempt[] = [];
     let sent = false;
     try {

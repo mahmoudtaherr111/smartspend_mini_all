@@ -1700,7 +1700,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountBody =>
-      'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.';
+      'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع. النسخ الاحتياطية اللي بنعملها للطوارئ بتفضل فيها بياناتك لحد 30 يوم، وبعدها بتتمسح هي كمان.';
+
+  @override
+  String deleteAccountStoreCharges(String store) {
+    return 'اشتراكك من $store لسه شغال، ومسح الحساب مش بيوقفه: هيفضل ياخد منك الفلوس لحد ما تلغيه من هناك. الغيه الأول، وبعدين امسح حسابك.';
+  }
+
+  @override
+  String get deleteAccountStoreUnknown =>
+      'لو مشترك من Google Play أو App Store، الغي الاشتراك من هناك الأول. مسح الحساب مش بيوقفه.';
+
+  @override
+  String deleteAccountStoreOpen(String store) {
+    return 'افتح اشتراكاتك في $store';
+  }
 
   @override
   String get deleteAccountPhrase => 'احذف حسابي';

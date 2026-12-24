@@ -232,7 +232,6 @@ flowchart LR
   mod_api_routers ==> tbl_user_wallets
   mod_api_routers ==> tbl_users
   mod_api_routers ==> tbl_voice_projects
-  mod_api_routers ==> tbl_voice_usage
   mod_api_routers ==> tbl_voice_user_overrides
   mod_api_routers ==> tbl_whatsapp_contacts
   mod_api_routers ==> tbl_whatsapp_messages
@@ -429,7 +428,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_line_stats` | E | `jobs` | — |
 | `voice_projects` | A | `api-routers` | `api-routers` |
-| `voice_usage` | E | `api-routers`, `jobs` | — |
+| `voice_usage` | E | `jobs` | — |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
 | `whatsapp_inbound` | E | `jobs` | `api-routers` |

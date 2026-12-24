@@ -8,6 +8,7 @@ import '../features/ai/voice/voice_call_bar.dart';
 import '../features/commitments/due_prompt.dart';
 import '../features/limits/limits_api.dart';
 import '../features/more/more_screen.dart';
+import '../features/plans/plan_providers.dart';
 import '../l10n/app_localizations.dart';
 import 'app_router.dart';
 
@@ -32,6 +33,13 @@ class AppShell extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     // A limit prompt without its own action sends the person to the plan screen.
     SmartSpendUpgradePrompt.defaultOnUpgrade = (ctx) => ctx.push('/more/plan');
+    SmartSpendUpgradePrompt.highlights = (ctx, reason) async => proHighlights(
+      await ProviderScope.containerOf(
+        ctx,
+        listen: false,
+      ).read(planCatalogProvider.future),
+      reason,
+    );
     void onSelected(int index) {
       // Calls and bank payments use up the plan while this tab is kept in the background.
       if (appTabs[index].path == MoreScreen.path) {

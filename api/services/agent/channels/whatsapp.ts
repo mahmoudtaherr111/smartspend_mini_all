@@ -12,9 +12,9 @@
  * minute, which also picks up what a restart left; when all fail the person is told their message did not get through.
  *
  * What a batch does, cheapest first: a link code links the WhatsApp to the account that showed it; a button runs what
- * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words through
- * the app's speech procedure; a
- * receipt photo goes through the app's receipt reader; words go to the agent on the account's WhatsApp conversation.
+ * it says (confirm, cancel, undo) with no model, or sends the question it suggests; a voice note becomes words the way
+ * the app's do (api/services/recording/speech.ts); a receipt photo goes through the app's receipt reader; words go to
+ * the agent on the account's WhatsApp conversation.
  * A recording is acknowledged with ✅ on the person's message and the details in a push notification
  * (`whatsapp_ack_mode`); anything else is one reply, with up to three next questions as buttons. Our own words are in
  * the language of the person's app. Every message we send is recorded with what Meta billed for it.
@@ -46,6 +46,7 @@ import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
 import { db } from "../../../queries/connection";
 import { ledgerEntriesByRequestId } from "../../ledger-writer";
+import { hearVoiceNote } from "../../recording/speech";
 import { unifiedUser } from "../../voice/app-calls";
 import { agentCaller } from "../app";
 import type { AgentBlock } from "../../../../contracts/agent-blocks";
@@ -473,18 +474,6 @@ async function messagesToday(owner: Owner): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
-/** The bytes of an OGG voice note give its length: the last page's granule position over Opus's 48 kHz. */
-export function oggDurationSeconds(bytes: Uint8Array): number {
-  for (let i = bytes.length - 27; i >= 0; i -= 1) {
-    if (bytes[i] === 0x4f && bytes[i + 1] === 0x67 && bytes[i + 2] === 0x67 && bytes[i + 3] === 0x53) {
-      let granule = 0;
-      for (let b = 7; b >= 0; b -= 1) granule = granule * 256 + bytes[i + 6 + b];
-      return granule > 0 ? Math.ceil(granule / 48_000) : 0;
-    }
-  }
-  return 0;
-}
-
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
 function base64Data(mimeType: string, bytes: Uint8Array): string {
@@ -534,14 +523,9 @@ async function wordsOf(
       }
       try {
         const media = await downloadMedia(config, row.mediaId);
-        const caller = await agentCaller(identity);
-        const heard = (await caller.ai.speechToText({
-          audioBase64: base64Data(media.mimeType, media.bytes),
-          mimeType: media.mimeType,
-          durationSeconds: Math.max(1, oggDurationSeconds(media.bytes)),
-        })) as { text?: string };
-        if (heard.text?.trim()) {
-          words.push(heard.text.trim());
+        const heard = await hearVoiceNote({ id: owner.userId, type: owner.userType, plan }, media);
+        if (heard) {
+          words.push(heard);
           spoken = true;
         }
         else refusals.push("مسمعتش كلام واضح في الفويس. ابعته تاني أو اكتبه.");

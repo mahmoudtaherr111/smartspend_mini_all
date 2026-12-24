@@ -20,7 +20,7 @@ if (fs.existsSync(envPath)) {
 }
 
 async function main() {
-  const { runSTTPipeline } = await import("../api/ai-router");
+  const { runSTTPipeline } = await import("../api/services/recording/speech");
 
   console.log("==================================================");
   console.log(" TESTING INTEGRATED STT PIPELINE VIA GROQ WHISPER ");

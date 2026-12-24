@@ -26,9 +26,13 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
   for the caller's plan; an admin always passes. `proProcedure` and `ultraProcedure` remain for plan checks without a
   setting. The plan-dependent limits of AI features are settings, described in
   [AI providers and usage limits](ai-platform.md) and the systems that use them.
-- `pro.myPlan` reconciles the caller's highest active entitlement (`ultra`, `pro`, or `free`) across `pro_subscriptions` (including timed `admin_grant` rows created by `admin.updateUserPlanV2`) and `store_purchases`, and returns the caller's feature switches (`features`), numeric `limits` (`goalsActiveLimit`, `commitmentsActiveLimit`, `offlineLimit`, `captureMonthlyLimit`, `captureDevicesLimit`, `dailyParseLimit`, `chatbotDailyLimit`, `voiceMonthlySeconds`, `monthlyTokenLimit`)
+- `pro.myPlan` reconciles the caller's highest active entitlement (`ultra`, `pro`, or `free`) across `pro_subscriptions` (including timed `admin_grant` rows created by `admin.updateUserPlanV2`) and `store_purchases`, and returns the caller's feature switches (`features`), the store that goes on charging until the person cancels there (`chargingStore`, from `CHARGING_STATES`), numeric `limits` (`goalsActiveLimit`, `commitmentsActiveLimit`, `offlineLimit`, `captureMonthlyLimit`, `captureDevicesLimit`, `dailyParseLimit`, `chatbotDailyLimit`, `voiceMonthlySeconds`, `monthlyTokenLimit`)
   and what the plan includes (`included`); `pro.planCatalog` returns that list for every plan, built by
-  `api/lib/plan-catalog.ts#buildPlanCatalog` from the same settings the server enforces (`ads` appears inverted as `no_ads` — "بدون إعلانات"; the live call is on for a plan only when
+  `api/lib/plan-catalog.ts#buildPlanCatalog` from the same settings the server enforces, in things a person can count: smart recordings, call minutes and assistant
+  messages, each by the limit that is met first. A limit kept in tokens or dollars is turned into those by what one
+  usually costs (`api/services/usual-costs.ts`, measured hourly from everybody's use, with a known figure until there is
+  enough of it), and the line then says "about". Voice recording is said as part of the recordings, and "no limit" only
+  where nothing stops the person (`ads` appears inverted as `no_ads` — "بدون إعلانات"; the live call is on for a plan only when
   `voice_call_enabled_<plan>` is exactly "true", read by `api/lib/voice-settings.ts#voiceEnabledSetting` here, in
   `pro.myPlan`'s `voiceCall` feature and in the call's own entitlements), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render
   it instead of fixed text.
@@ -158,10 +162,17 @@ the owner configures a store and leaves its gateway switch (`store_google_play_e
   gates from that and the plans page says it is not confirmed; with none kept, the page says it cannot check. It asks again
   within a minute, when another call gets through, and when the app comes back. A person whose plan is unknown is never
   offered Pro.
+- The upgrade sheet (`mobile/packages/smartspend_ui/lib/src/upgrade_prompt.dart`) names the limit that was met and lists what
+  Pro includes in the server's own lines (`proHighlights` over `pro.planCatalog`); it holds no figure of its own.
+- The delete-account sheet says first that a running store subscription goes on charging, with a button to that store's
+  subscriptions page (`openStoreSubscriptions`); when the plan cannot be read, it says the same as a condition.
 - The usage card (`LimitsCard`) draws `ai.getAllowances` (`api/services/plan-allowances.ts`): one row for each limit that can
   refuse the person — recordings today and this month, voice recording, assistant messages, the assistant's month as a
   percentage, calls, and payments from bank messages. The month's recordings already count what is left of the token budget, by
-  what a recording usually costs: the person's average this month, or last month's, or everyone's over the last day. The card
+  what a recording usually costs: the person's average this month, or last month's, or everyone's over the last day. It
+  counts call minutes by what the plan's dollar caps still pay for when they end before the minutes do, and the day's calls
+  in minutes when the day's cap ends first. A count the plan does not set has no row: the month's row of the same thing says
+  what stops the person. The card
   is asked again after a recording or an assistant's answer, when the app comes back, and when the More tab or the plans page opens.
   The card turns to a warning in the last fifth of a limit; the More tab shows only those rows.
 
@@ -171,8 +182,8 @@ webhook: refused without the secret, unsigned, signed with another secret, chang
 amount; granted only when correctly signed, settled and of the plan's amount (the grant itself is mocked).
 `tests/store-billing.test.ts` attacks the store verifiers; `tests/store-billing-ledger.test.ts` and
 `tests/store-purchase-journey.test.ts` run the ledger, late notices, lost renewals and the expiry job against MySQL with the
-stores faked, and `tests/plan-allowances.test.ts` the usage card. In the app, `store_purchases_test.dart` runs the real
-Android store plugin with Google's side faked, and a fake that refuses as the App Store plugin does, and `plan_providers_test.dart` the plans page.
+stores faked, `tests/plan-allowances.test.ts` the usage card, and `api/lib/plan-catalog.test.ts` every counted line of the plans page. In the app, `store_purchases_test.dart` runs the real
+Android store plugin with Google's side faked, and a fake that refuses as the App Store plugin does, and `plan_providers_test.dart` the plans page and `delete_account_test.dart` the store warning.
 
 ## Known issues
 Checked against the code; each one names where it lives.

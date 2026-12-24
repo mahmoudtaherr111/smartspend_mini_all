@@ -12,7 +12,6 @@
       "procedures": [
         "ai.parseExpense",
         "ai.parseVoiceExpense",
-        "ai.speechToText",
         "ai.learnWord",
         "expense.create",
         "expense.batchCreate",

@@ -27,6 +27,7 @@ import { readSentence } from "../api/services/recording/read-sentence";
 import { advanceRecording, completeRecording, getRecordingReply, getRecordingUsage, recordingKey, recordingPayloadDigest, reserveRecording, settleRecording } from "../api/services/recording/admission";
 import { activeChatRecordingQuestion, chatRecordingReplay, runChatRecordingTurn } from "../api/services/action-runtime/chat-recording";
 import { cancelAction, confirmAction } from "../api/services/action-runtime";
+import { m4aOf } from "./helpers/audio-files";
 import { TAXONOMY_VERSION } from "../contracts/taxonomy";
 
 vi.mock("../api/services/recording/read-sentence", async (importOriginal) => ({
@@ -779,7 +780,7 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
 
   itWithDatabase("a voice note waiting out a speech outage does not use up the person's monthly tokens", async () => {
     const voice = aiRouter.createCaller(context);
-    const note = { audioBase64: Buffer.alloc(80_000, 7).toString("base64"), mimeType: "audio/mp4", durationSeconds: 20 };
+    const note = { audioBase64: m4aOf(20).toString("base64"), mimeType: "audio/mp4", durationSeconds: 20 };
     const usage = () => getRecordingUsage({ id: user.userId, type: "local" });
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

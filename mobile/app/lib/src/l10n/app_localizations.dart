@@ -2885,8 +2885,26 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountBody.
   ///
   /// In ar, this message translates to:
-  /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع.'**
+  /// **'هنمسح حسابك وكل بياناته من السيرفر على طول: عملياتك ومحافظك وأهدافك ومحادثاتك ورسايل البنك. المسح ده مالوش رجوع. النسخ الاحتياطية اللي بنعملها للطوارئ بتفضل فيها بياناتك لحد 30 يوم، وبعدها بتتمسح هي كمان.'**
   String get deleteAccountBody;
+
+  /// No description provided for @deleteAccountStoreCharges.
+  ///
+  /// In ar, this message translates to:
+  /// **'اشتراكك من {store} لسه شغال، ومسح الحساب مش بيوقفه: هيفضل ياخد منك الفلوس لحد ما تلغيه من هناك. الغيه الأول، وبعدين امسح حسابك.'**
+  String deleteAccountStoreCharges(String store);
+
+  /// No description provided for @deleteAccountStoreUnknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو مشترك من Google Play أو App Store، الغي الاشتراك من هناك الأول. مسح الحساب مش بيوقفه.'**
+  String get deleteAccountStoreUnknown;
+
+  /// No description provided for @deleteAccountStoreOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'افتح اشتراكاتك في {store}'**
+  String deleteAccountStoreOpen(String store);
 
   /// No description provided for @deleteAccountPhrase.
   ///

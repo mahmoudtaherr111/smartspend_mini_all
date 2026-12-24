@@ -211,8 +211,8 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
   `undo:<conversation>:<ids>` for a recording, `restore:<conversation>:<ids>` for a deletion) through `actOnDraft` and `undoReceipt` with no model, while a question button
   (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's
-  `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `ai.speechToText` (the plan's
-  `whatsapp_voice_notes` and voice seconds; length from the OGG pages), receipt photos through `image.parseReceipt`
+  `whatsapp_daily_messages_<plan>`; then the words: texts, voice notes through `api/services/recording/speech.ts#hearVoiceNote` (the plan's
+  `whatsapp_voice_notes` and voice seconds, by the length of the file's own frames), receipt photos through `image.parseReceipt`
   (the plan's `receipts`; a clear one is saved by the reader under a key made from Meta's message id, `photoKey`, and is
   not read again once saved; an unsure one goes to the agent as words). The words go to `runChatTurn` with channel
   `whatsapp` on the account's conversation (`whatsapp_contacts.conversation_id`), under the batch's own key. A download

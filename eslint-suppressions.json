@@ -17,16 +17,13 @@
   },
   "api/ai-router.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 8
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 9
+      "count": 7
     },
     "no-console": {
-      "count": 6
-    },
-    "no-empty": {
-      "count": 1
+      "count": 4
     },
     "prefer-const": {
       "count": 1

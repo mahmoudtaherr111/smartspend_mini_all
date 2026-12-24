@@ -132,6 +132,17 @@ withDatabase("what is left of the plan", () => {
     expect(await left("bank_month")).toMatchObject({ remaining: 0 });
   });
 
+  it("counts call minutes by what the dollar caps still pay for", async () => {
+    // 0.10 USD a day and 0.50 a month at 7.4 cents a minute.
+    expect(await left("call_month")).toEqual({ key: "call_month", unit: "seconds", limit: 405, remaining: 405 });
+    expect(await left("calls_day")).toEqual({ key: "calls_day", unit: "seconds", limit: 81, remaining: 81 });
+    await db.insert(voiceCalls).values({ id: `vc_allow_${id}`, userId: id, userType: "local", status: "ended", engine: "test", model: "m", month, billedSeconds: 60, costUsd: "0.074" });
+    expect(await left("call_month")).toMatchObject({ limit: 405, remaining: 345 });
+    expect(await left("calls_day")).toMatchObject({ limit: 81, remaining: 21 });
+    await db.update(voiceCalls).set({ costUsd: "0.10" }).where(eq(voiceCalls.id, `vc_allow_${id}`));
+    expect(await left("calls_day")).toMatchObject({ remaining: 0 });
+  });
+
   it("answers the app", async () => {
     const caller = aiRouter.createCaller({ user: { ...person, name: "test" }, req: new Request("http://localhost/"), ip: "10.0.0.8" } as never);
     await expect(caller.getAllowances()).resolves.toEqual(await planAllowances(person));

@@ -86,9 +86,13 @@ const BLOCKED_MESSAGES: Record<string, string> = {
 export async function callEntitlements(user: VoiceEntitlementUser): Promise<{ entitlements: VoiceEntitlements; freeOnly: boolean }> {
   const entitlements = await getVoiceEntitlements(user);
   const capped = entitlements.blockedReason === "daily_cost_cap" || entitlements.blockedReason === "monthly_cost_cap";
-  if (!capped || !(await freeSkipsCostCaps())) return { entitlements, freeOnly: false };
-  if (!(await loadVoiceProjects()).some((project) => project.free)) return { entitlements, freeOnly: false };
+  if (!capped || (await dollarCapsHold())) return { entitlements, freeOnly: false };
   return { entitlements: await getVoiceEntitlements(user, new Date(), { costCaps: false }), freeOnly: true };
+}
+
+/** Whether the plans' dollar caps end calls: not while a free Google project can take them (decision 0087). */
+export async function dollarCapsHold(): Promise<boolean> {
+  return !(await freeSkipsCostCaps()) || !(await loadVoiceProjects()).some((project) => project.free);
 }
 
 const freeSkipsCostCaps = async () => (await getSystemSettings()).voice_free_project_cost_caps !== "true";

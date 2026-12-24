@@ -15,6 +15,7 @@ final class UserPlanInfo {
     this.offlineLimit,
     this.captureMonthlyLimit,
     this.included = const [],
+    this.chargingStore,
     this.confirmed = true,
   }) : _rawReceipts = receiptsEnabled,
        _rawBusiness = businessEnabled,
@@ -50,6 +51,7 @@ final class UserPlanInfo {
       commitmentsActiveLimit: number('commitmentsActiveLimit'),
       offlineLimit: number('offlineLimit'),
       captureMonthlyLimit: number('captureMonthlyLimit'),
+      chargingStore: json['chargingStore'] as String?,
       included: [
         for (final item in includedRaw)
           if (item is Map<String, Object?>) PlanCatalogItem.fromJson(item),
@@ -71,6 +73,9 @@ final class UserPlanInfo {
   final int? offlineLimit;
   final int? captureMonthlyLimit;
   final List<PlanCatalogItem> included;
+
+  /// The store that goes on taking money until the person cancels there (`google_play` or `app_store`), or null.
+  final String? chargingStore;
 
   /// False for the last plan kept on this phone, shown while the server cannot be asked.
   final bool confirmed;
