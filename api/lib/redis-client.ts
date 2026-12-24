@@ -611,6 +611,12 @@ else
 end
 `;
 
+/** Extracts only the limiter prefix so rate-limit fallback logs never expose phone numbers or identifiers. */
+function rateLimiterName(key: string): string {
+  const prefix = key.split(":")[0]?.trim();
+  return prefix || "unknown";
+}
+
 export async function executeSlidingWindowRateLimit(
   key: string,
   max: number,
@@ -622,8 +628,9 @@ export async function executeSlidingWindowRateLimit(
   if (!client) {
     // In-memory sliding-window fallback
     if (env.NODE_ENV === "production") {
-      console.warn(
-        `[RateLimit] Warning: Using in-memory rate limiter in production for ${key}. Multiple replicas will not share limits.`,
+      log.warn(
+        { event: "rate_limit.memory_fallback", limiter: rateLimiterName(key) },
+        "Using in-memory rate limiter in production; multiple replicas will not share limits",
       );
     }
 
@@ -656,9 +663,9 @@ export async function executeSlidingWindowRateLimit(
     const resetMs = Number(result[2]);
     return { allowed, remaining, resetMs };
   } catch (err) {
-    console.warn(
-      `[Redis] Lua rate limit error for ${key}, falling back to memory:`,
-      err,
+    log.warn(
+      { event: "rate_limit.lua_fallback", limiter: rateLimiterName(key), err },
+      "Redis rate limit script failed, falling back to memory",
     );
     const clearBefore = now - windowMs;
     const windowTimestamps = (memoryRateWindows.get(key) || []).filter(

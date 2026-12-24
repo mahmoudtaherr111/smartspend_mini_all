@@ -96,7 +96,7 @@ void main() {
   });
 
   group('queries', () {
-    test('are a GET with the input as JSON in the query string', () async {
+    test('with input are a POST with the input as a JSON body and no query string', () async {
       final client = clientAnswering(
         (_) => _json({
           'result': {'data': <Object?>[]},
@@ -110,9 +110,11 @@ void main() {
       );
 
       final request = sent.single;
-      expect(request.method, 'GET');
+      expect(request.method, 'POST');
       expect(request.url.path, '/api/trpc/expense.list');
-      expect(jsonDecode(request.url.queryParameters['input']!), {
+      expect(request.url.hasQuery, isFalse);
+      expect(request.headers['content-type'], startsWith('application/json'));
+      expect(jsonDecode(request.body), {
         'month': '2026-10',
         'note': 'أكل وشرب',
       });

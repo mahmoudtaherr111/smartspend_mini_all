@@ -9,7 +9,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | # | Path | Handler |
 | --- | --- | --- |
 | 1 | `*` | `httpsRedirect()` |
-| 2 | `*` | `logger()` |
+| 2 | `*` | `inline handler` |
 | 3 | `*` | `compress()` |
 | 4 | `*` | `securityHeaders()` |
 | 5 | `*` | `inline handler` |

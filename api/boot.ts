@@ -6,7 +6,6 @@ import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import { TRPCError } from "@trpc/server";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
-import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { createContext } from "./context";
@@ -354,7 +353,17 @@ const allowedRedirectHosts = new Set(
 const isProduction = env.NODE_ENV === "production";
 app.use("*", httpsRedirect(isProduction, allowedRedirectHosts));
 
-app.use("*", logger());
+const httpLog = createLogger("http");
+app.use("*", async (c, next) => {
+  const startedAt = Date.now();
+  await next();
+  // Log only the route path without its query string so search terms and inputs never reach server logs.
+  const path = c.req.path.split("?")[0];
+  httpLog.info(
+    { event: "http.request", method: c.req.method, path, status: c.res.status, durationMs: Date.now() - startedAt },
+    "HTTP request",
+  );
+});
 app.use("*", compress());
 
 // The built page's inline scripts are allowed by hash, read once: a deploy starts a new process.
@@ -576,6 +585,7 @@ app.use(
   "/api/trpc/*",
   trpcServer({
     router: appRouter,
+    allowMethodOverride: true,
     createContext: async (opts, c) =>
       createContext({ ...opts, directIp: directPeerAddress(c) }),
     onError: reportRequestError,
