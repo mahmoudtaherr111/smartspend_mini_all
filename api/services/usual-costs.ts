@@ -1,8 +1,8 @@
 /**
  * What a recording, a minute of a call and a message to the assistant usually cost, measured from everybody's own use.
  * The plans page and the usage card turn limits kept in tokens and money into recordings, minutes and messages with
- * these. Each is asked of the database once an hour in a process; until there is enough to measure, a known figure
- * stands in.
+ * these. Each is asked of the database once an hour in a process, behind the requests that want it: nobody waits for it.
+ * Until there is an answer, or enough to measure, a known figure stands in.
  */
 import { and, eq, gt, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { aiTokenLedgers, chatMessages, recordingRequests, voiceCalls } from "../../db/schema";
@@ -11,6 +11,8 @@ import { getDb } from "../queries/connection";
 
 const log = createLogger("usual-costs");
 const HOUR = 3_600_000;
+/** A measurement that failed is asked again after this long, not by the next request. */
+const RETRY = 5 * 60_000;
 
 /** An everyday recording with the reader's instructions served from the provider's cache. */
 const RECORDING_TOKENS = 1_600;
@@ -33,20 +35,23 @@ export const AGENT_SPEND_CHANNELS: readonly string[] = [
   "whatsapp_memory",
 ];
 
-/** Keeps a measurement for an hour. A failed one is asked again next time and answers with the known figure. */
-function hourly<T>(name: string, known: T, measure: (now: Date) => Promise<T | null>): (now?: Date) => Promise<T> {
-  let kept: { at: number; value: Promise<T> } | undefined;
+/** Answers at once with the last measurement, or the known figure, and measures again behind it when an hour has passed. */
+export function hourly<T>(name: string, known: T, measure: (now: Date) => Promise<T | null>): (now?: Date) => T {
+  let value = known;
+  let asked = { at: Number.NEGATIVE_INFINITY, holds: HOUR };
   return (now = new Date()) => {
-    if (kept && Math.abs(now.getTime() - kept.at) < HOUR) return kept.value;
-    const value = measure(now).then(
-      (measured) => measured ?? known,
-      (error: unknown) => {
-        kept = undefined;
-        log.warn({ err: error, event: "usual_costs.unread", what: name }, "A usual cost could not be measured");
-        return known;
-      },
-    );
-    kept = { at: now.getTime(), value };
+    if (Math.abs(now.getTime() - asked.at) >= asked.holds) {
+      const mine = (asked = { at: now.getTime(), holds: HOUR });
+      void measure(now).then(
+        (measured) => {
+          value = measured ?? known;
+        },
+        (error: unknown) => {
+          mine.holds = RETRY;
+          log.warn({ err: error, event: "usual_costs.unread", what: name }, "A usual cost could not be measured");
+        },
+      );
+    }
     return value;
   };
 }

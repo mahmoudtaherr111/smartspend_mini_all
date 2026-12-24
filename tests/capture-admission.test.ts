@@ -34,7 +34,9 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     const free = { ...request, costUsd: 1.5, freeDailyCapUsd: 2 };
     const first = await reserveCaptureCall(free, NOW);
     if (!first.ok) throw new Error("a free message was refused for what paying people used");
-    expect(await reserveCaptureCall(free, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect(first).toMatchObject({ dayUsd: 6.5, freeDayUsd: 1.5 });
+    expect(await reserveCaptureCall(free, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: true });
+    expect(await reserveCaptureCall({ ...free, dailyCapUsd: 6.5 }, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
     // The share is used up for free people only.
     expect((await reserveCaptureCall({ ...request, userType: "oauth", costUsd: 1.5 }, NOW)).ok).toBe(true);
     // What the call really cost gives the rest of its reservation back.
@@ -75,9 +77,9 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     const first = await reserveCaptureCall({ ...request, concurrency: 1, costUsd: 0.6, dailyCapUsd: 1 }, NOW);
     if (!first.ok) throw new Error("fixture");
     expect(await reserveCaptureCall({ ...request, concurrency: 1 }, NOW)).toEqual({ ok: false, reason: "capacity" });
-    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, new Date(NOW.getTime() + 61_000))).toEqual({ ok: false, reason: "daily_cap" });
+    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, new Date(NOW.getTime() + 61_000))).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
     await settleCaptureCall(first.reservation, null);
-    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect(await reserveCaptureCall({ ...request, costUsd: 0.6, dailyCapUsd: 1 }, NOW)).toEqual({ ok: false, reason: "daily_cap", freeShare: false });
   });
   it("does not recreate budget rows after account deletion", async () => {
     await getDb().delete(localUsers).where(eq(localUsers.id, ids[0]));

@@ -192,7 +192,7 @@
         "api/lib/deepseek-client.ts": "25b94e78c4ee",
         "api/lib/embedding-provider.ts": "72fa42725bca",
         "api/lib/feature-routes.ts": "6c6bdbef21af",
-        "api/lib/feature-switches.ts": "8b0c7b83d913",
+        "api/lib/feature-switches.ts": "50ffcff21721",
         "api/lib/fireworks-client.ts": "0ff5cda683b6",
         "api/lib/groq-client.ts": "bdb495a8b189",
         "api/lib/llm-provider-chain.ts": "d14aa6cb7ba3",
@@ -203,12 +203,12 @@
         "api/lib/provider-health.ts": "56a6f6eb8217",
         "api/lib/provider-key-crypto.ts": "3c64d3f05284",
         "api/lib/speech-routes.ts": "315ca9c01b06",
-        "api/services/ai-ceiling.ts": "548f03c9cc17",
+        "api/services/ai-ceiling.ts": "a0e0369a79a0",
         "api/services/ai-cost-policy.ts": "d3e2141ca0e6"
       },
-      "checked": "2026-12-24 75e69eea",
-      "arabic": "f1c41176a2f3",
-      "arabicChecked": "2026-12-24 75e69eea"
+      "checked": "2026-12-24 caf27f92",
+      "arabic": "ee9bb61a1ddf",
+      "arabicChecked": "2026-12-24 caf27f92"
     },
     "bank-messages": {
       "files": {
@@ -228,7 +228,7 @@
         "api/lib/capture/account-removal.ts": "410b95ae6aea",
         "api/lib/capture/accounts-from-messages.ts": "672fc2f9b8ac",
         "api/lib/capture/activity.ts": "9dbcf5aee4e5",
-        "api/lib/capture/admission.ts": "618f5d544d90",
+        "api/lib/capture/admission.ts": "8ff31c5c6bd9",
         "api/lib/capture/ai-queue.ts": "b981b3416850",
         "api/lib/capture/atm-cash.ts": "190c195914ee",
         "api/lib/capture/brand-logos.ts": "51ecaf1a8d96",
@@ -245,7 +245,7 @@
         "api/lib/capture/markers.ts": "960b2aee9cb4",
         "api/lib/capture/memory.ts": "6dab8103c402",
         "api/lib/capture/model-contract.ts": "938da7a934c8",
-        "api/lib/capture/model-reader.ts": "3c9f16a0baf7",
+        "api/lib/capture/model-reader.ts": "63e979aadc66",
         "api/lib/capture/operations.ts": "c583d41ccfc2",
         "api/lib/capture/own-pairs.ts": "b48238289d42",
         "api/lib/capture/privacy.ts": "b7b6abc9101c",
@@ -262,9 +262,9 @@
         "api/lib/sms-ai-contract.ts": "34562a4b9e0c",
         "src/components/bank-capture/CaptureOverview.tsx": "30e973b0cfd2"
       },
-      "checked": "2026-12-24 75e69eea",
-      "arabic": "b17eb3ffd580",
-      "arabicChecked": "2026-12-24 75e69eea"
+      "checked": "2026-12-24 caf27f92",
+      "arabic": "407db921766b",
+      "arabicChecked": "2026-12-24 caf27f92"
     },
     "billing": {
       "files": {
@@ -289,13 +289,13 @@
         "api/pro-router.ts": "5cc2966fb297",
         "api/services/plan-allowances.ts": "9acc18056b46",
         "api/services/plan-costs.ts": "e9e9c2af6070",
-        "api/services/usual-costs.ts": "47fd262af1cc",
+        "api/services/usual-costs.ts": "f7c7e97d0f3d",
         "src/pages/Pro.tsx": "fe168b78b55e",
         "src/pages/UltraLounge.tsx": "394f7655307b"
       },
-      "checked": "2026-12-24 75e69eea",
-      "arabic": "14a68bd75986",
-      "arabicChecked": "2026-12-24 75e69eea"
+      "checked": "2026-12-24 caf27f92",
+      "arabic": "ffb71a72643a",
+      "arabicChecked": "2026-12-24 caf27f92"
     },
     "expense-capture": {
       "files": {
@@ -320,7 +320,7 @@
         "api/lib/amount-roles.ts": "d3d161a28558",
         "api/lib/arabic-number-parser.ts": "29ee22ce4e98",
         "api/lib/arabic-token-match.ts": "aee089e11d1e",
-        "api/lib/audio-length.ts": "f968e782171f",
+        "api/lib/audio-length.ts": "83fcfc5ea472",
         "api/lib/benchmark-taxonomy-assert.ts": "ed889341849d",
         "api/lib/category-registry.ts": "df1f56402d4e",
         "api/lib/classification-cache.ts": "cb360106c3ed",
@@ -384,7 +384,7 @@
         "api/lib/understanding/reading-context.ts": "faafdf1bd2a0",
         "api/lib/understanding/routes.ts": "8380964d9ba8",
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
-        "api/lib/voice-intake-gate.ts": "0a918aeb766c",
+        "api/lib/voice-intake-gate.ts": "999078515c2a",
         "api/services/parser-trace.ts": "aa8b5bad3877",
         "api/services/recording/admission.ts": "656e750ec6ee",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
@@ -400,9 +400,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-24 75e69eea",
-      "arabic": "aff390bfab90",
-      "arabicChecked": "2026-12-24 75e69eea"
+      "checked": "2026-12-24 caf27f92",
+      "arabic": "94a9d61305b6",
+      "arabicChecked": "2026-12-24 caf27f92"
     },
     "insights": {
       "files": {

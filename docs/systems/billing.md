@@ -30,8 +30,8 @@ codes ([decision 0042](../decisions/0042-no-codes-until-store-offers.md)).
   and what the plan includes (`included`); `pro.planCatalog` returns that list for every plan, built by
   `api/lib/plan-catalog.ts#buildPlanCatalog` from the same settings the server enforces, in things a person can count: smart recordings, call minutes and assistant
   messages, each by the limit that is met first. A limit kept in tokens or dollars is turned into those by what one
-  usually costs (`api/services/usual-costs.ts`, measured hourly from everybody's use, with a known figure until there is
-  enough of it), and the line then says "about". Voice recording is said as part of the recordings, and "no limit" only
+  usually costs (`api/services/usual-costs.ts`, measured hourly from everybody's use behind the requests that ask, with a known
+  figure until there is enough of it), and the line then says "about". Voice recording is said as part of the recordings, and "no limit" only
   where nothing stops the person (`ads` appears inverted as `no_ads` — "بدون إعلانات"; the live call is on for a plan only when
   `voice_call_enabled_<plan>` is exactly "true", read by `api/lib/voice-settings.ts#voiceEnabledSetting` here, in
   `pro.myPlan`'s `voiceCall` feature and in the call's own entitlements), and the mobile (`mobile/app/lib/src/features/plans/plan_screen.dart`) and web plans screens render

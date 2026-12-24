@@ -91,6 +91,14 @@ describe("the monthly balance is actually compared", () => {
     expect(verdict.message).toContain("20");
   });
 
+  it("takes a recording the phone stopped at what was left, with room for its own stop", () => {
+    const at = (measuredSeconds: number, usedSeconds: number) =>
+      checkVoiceIntake({ plan: "free", mimeType: "audio/mp4", audioBase64: audioOf(20), measuredSeconds, usedSeconds, limits: FREE });
+    expect(at(20.6, 280)).toMatchObject({ allowed: true, billableSeconds: 21, remainingAfter: 0 });
+    expect(at(23, 280)).toMatchObject({ allowed: false, reason: "monthly_limit_exceeded" });
+    expect(at(1, 300)).toMatchObject({ allowed: false, reason: "monthly_limit_reached" });
+  });
+
   it("lets an unlimited plan through and reports no remaining figure", () => {
     const verdict = checkVoiceIntake({
       plan: "ultra",

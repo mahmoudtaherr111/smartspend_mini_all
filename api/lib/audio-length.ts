@@ -1,6 +1,7 @@
 /**
  * How long a recording is, counted from the frames in its own bytes: what a phone or a message says about it is never
- * asked. Null for a file that is not one of the kinds read here, or that holds more than its frames account for.
+ * asked. Null for a file that is not one of the kinds read here, or that holds far more than its frames account for.
+ * What follows the last frame that could be read is counted as sound too: a decoder may find more frames in it.
  *
  * Read: m4a/mp4 (the app), Ogg Opus (WhatsApp voice notes), ADTS AAC, MP3 and PCM WAV.
  */
@@ -9,6 +10,14 @@
 const MAX_COMPRESSED_BYTES_PER_SECOND = 40_000;
 /** Room for headers, tags and a cover picture. */
 const EXTRA_BYTES = 200_000;
+/** The thinnest speech a voice codec makes, 6 kbit/s: how bytes nobody could read as frames are turned into seconds. */
+const THINNEST_BYTES_PER_SECOND = 750;
+
+/** Counted frames, and where the last of them ended. */
+interface Frames {
+  seconds: number;
+  end: number;
+}
 
 const ascii = (bytes: Buffer, at: number, length: number) => bytes.toString("latin1", at, at + length);
 
@@ -21,7 +30,7 @@ function opusPacketSeconds(first: number, second: number): number {
   return (frameMs * frames) / 1000;
 }
 
-function oggOpusSeconds(bytes: Buffer): number | null {
+function oggOpusFrames(bytes: Buffer): Frames | null {
   let at = 0;
   let seconds = 0;
   let opus = false;
@@ -31,6 +40,8 @@ function oggOpusSeconds(bytes: Buffer): number | null {
     let packet = at + 27 + segments;
     if (packet > bytes.length) return null;
     let size = 0;
+    // A page that does not say it goes on with the last packet begins a new one, whatever the page before left open.
+    continued &&= (bytes[at + 5] & 1) === 1;
     for (let i = 0; i < segments; i += 1) {
       const lace = bytes[at + 27 + i];
       size += lace;
@@ -48,7 +59,7 @@ function oggOpusSeconds(bytes: Buffer): number | null {
     }
     at = packet;
   }
-  return opus ? seconds : null;
+  return opus ? { seconds, end: at } : null;
 }
 
 /** The boxes inside `[from, to)` of an MP4 file: name and the range of what each holds. */
@@ -100,7 +111,7 @@ function trackSeconds(bytes: Buffer, track: { from: number; to: number }): numbe
   return Math.max(ticks / clock, (frames * 1024) / Math.min(clock, 48_000));
 }
 
-function mp4Seconds(bytes: Buffer): number | null {
+function mp4Frames(bytes: Buffer): Frames | null {
   const file = { from: 0, to: bytes.length };
   // A file cut into fragments keeps its frames elsewhere.
   if ([...boxes(bytes, 0, bytes.length)].some((box) => box.name === "moof")) return null;
@@ -115,12 +126,13 @@ function mp4Seconds(bytes: Buffer): number | null {
     if (length === null) return null;
     seconds += length;
   }
-  return seconds > 0 ? seconds : null;
+  // A player takes only the frames the tables point at: bytes outside them are never heard.
+  return seconds > 0 ? { seconds, end: bytes.length } : null;
 }
 
 const AAC_RATES = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350];
 
-function adtsSeconds(bytes: Buffer, from: number): number | null {
+function adtsFrames(bytes: Buffer, from: number): Frames | null {
   let at = from;
   let seconds = 0;
   while (at + 7 <= bytes.length && bytes[at] === 0xff && (bytes[at + 1] & 0xf6) === 0xf0) {
@@ -130,7 +142,7 @@ function adtsSeconds(bytes: Buffer, from: number): number | null {
     seconds += (((bytes[at + 6] & 3) + 1) * 1024) / rate;
     at += size;
   }
-  return seconds > 0 ? seconds : null;
+  return seconds > 0 ? { seconds, end: at } : null;
 }
 
 const MP3_KBPS: Record<string, number[]> = {
@@ -141,7 +153,7 @@ const MP3_KBPS: Record<string, number[]> = {
   "2-2": [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
 };
 
-function mp3Seconds(bytes: Buffer, from: number): number | null {
+function mp3Frames(bytes: Buffer, from: number): Frames | null {
   let at = from;
   let seconds = 0;
   while (at + 4 <= bytes.length && bytes[at] === 0xff && (bytes[at + 1] & 0xe0) === 0xe0) {
@@ -158,7 +170,7 @@ function mp3Seconds(bytes: Buffer, from: number): number | null {
     at += layer === 1 ? (Math.floor((12 * kbps * 1000) / hertz) + padding) * 4 : Math.floor(((samples / 8) * kbps * 1000) / hertz) + padding;
     seconds += samples / hertz;
   }
-  return seconds > 0 ? seconds : null;
+  return seconds > 0 ? { seconds, end: at } : null;
 }
 
 /** Plain PCM only: the length is the file's own size over what a second of it takes. */
@@ -183,14 +195,15 @@ export function audioSeconds(bytes: Buffer): number | null {
   if (ascii(bytes, 0, 3) === "ID3") {
     start = 10 + ((bytes[6] & 127) << 21) + ((bytes[7] & 127) << 14) + ((bytes[8] & 127) << 7) + (bytes[9] & 127);
   }
-  const seconds =
+  const frames =
     ascii(bytes, 0, 4) === "OggS"
-      ? oggOpusSeconds(bytes)
+      ? oggOpusFrames(bytes)
       : ascii(bytes, 4, 4) === "ftyp"
-        ? mp4Seconds(bytes)
+        ? mp4Frames(bytes)
         : bytes[start] === 0xff
-          ? (adtsSeconds(bytes, start) ?? mp3Seconds(bytes, start))
+          ? (adtsFrames(bytes, start) ?? mp3Frames(bytes, start))
           : null;
-  if (seconds === null || !(seconds > 0)) return null;
-  return bytes.length <= seconds * MAX_COMPRESSED_BYTES_PER_SECOND + EXTRA_BYTES ? seconds : null;
+  if (!frames || !(frames.seconds > 0)) return null;
+  if (bytes.length > frames.seconds * MAX_COMPRESSED_BYTES_PER_SECOND + EXTRA_BYTES) return null;
+  return frames.seconds + Math.max(0, bytes.length - frames.end) / THINNEST_BYTES_PER_SECOND;
 }

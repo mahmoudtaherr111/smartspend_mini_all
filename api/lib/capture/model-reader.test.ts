@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const state = vi.hoisted(() => ({ settings: {} as Record<string, string>, replies: [] as string[], requests: [] as unknown[], reservation: true, adminRoutes: true }));
+const state = vi.hoisted(() => ({ settings: {} as Record<string, string>, replies: [] as string[], requests: [] as unknown[], reservation: true, freeShare: true, adminRoutes: true }));
 vi.mock("../settings-cache", () => ({ getSystemSettings: async () => state.settings }));
 vi.mock("../ai-gateway", () => ({ resolveAdminRoutes: async () => ({ preferred: null, routes: state.adminRoutes ? ["primary", "backup"].map((slug) => ({ slug, model: "synthetic-model", apiKey: "synthetic", baseUrl: "https://synthetic.invalid", protocol: "openai", priority: 0 })) : [] }) }));
-vi.mock("./admission", () => ({ reserveCaptureCall: vi.fn(async () => state.reservation ? { ok: true, dayUsd: 0, reservation: { id: "reservation", userId: 1, userType: "local" } } : { ok: false, reason: "daily_cap" }), settleCaptureCall: vi.fn(async () => {}) }));
+vi.mock("./admission", () => ({ reserveCaptureCall: vi.fn(async () => state.reservation ? { ok: true, dayUsd: 0, reservation: { id: "reservation", userId: 1, userType: "local" } } : { ok: false, reason: "daily_cap", freeShare: state.freeShare }), settleCaptureCall: vi.fn(async () => {}) }));
 vi.mock("../ai-pricing", () => ({ ratesFor: async () => ({ input: 0.25, output: 1.5, cached: 0.025 }), costAtRates: (_: unknown, usage: { promptTokens: number; completionTokens: number }) => (usage.promptTokens * 0.25 + usage.completionTokens * 1.5) / 1e6 }));
+vi.mock("../feature-switches", async (load) => ({ ...await load<typeof import("../feature-switches")>(), warnOfDailyCost: vi.fn() }));
 vi.mock("../ai-ledger", () => ({ recordAiLedger: vi.fn(async () => {}) }));
 vi.mock("./consent", () => ({ CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION: "2026-11-05", captureConsentsOf: vi.fn(async () => ({ capture: true, aiReading: true })) }));
 vi.mock("../llm-router", async (load) => ({ ...await load<typeof import("../llm-router")>(), executeLlmChain: vi.fn(async (routes, request) => {
@@ -15,6 +16,7 @@ import { captureRoutes, readCaptureWithModel } from "./model-reader";
 import { prepareCaptureText } from "./privacy";
 import { reserveCaptureCall, settleCaptureCall } from "./admission";
 import { recordAiLedger } from "../ai-ledger";
+import { warnOfDailyCost } from "../feature-switches";
 
 const user = { userId: 1, userType: "local" as const, plan: "free", sender: "SYNTHBANK" };
 const text = "Paid EGP 85 at SYNTHETIC SHOP. Balance EGP 600";
@@ -64,6 +66,17 @@ describe("sms-v6 transport", () => {
     state.settings.sms_ai_enabled = "false";
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "disabled" });
     expect(state.requests).toHaveLength(0);
+  });
+  it("tells the admins which ceiling stopped a message: the free plan's share, or the whole day's", async () => {
+    state.settings.capture_ai_daily_cost_cap_usd = "20";
+    state.settings.ai_daily_free_share_percent = "50";
+    state.reservation = false;
+    await readCaptureWithModel(prepared(), user);
+    expect(vi.mocked(warnOfDailyCost).mock.calls).toEqual([["capture_free", 10, 10]]);
+    vi.mocked(warnOfDailyCost).mockClear();
+    state.freeShare = false;
+    await readCaptureWithModel(prepared(), user);
+    expect(vi.mocked(warnOfDailyCost).mock.calls).toEqual([["capture", 20, 20]]);
   });
   it.each(["0", "-1", "not-a-number"])("fails closed on invalid cost cap %s", async (value) => {
     state.settings.capture_ai_daily_cost_cap_usd = value;

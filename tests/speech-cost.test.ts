@@ -6,14 +6,17 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { aiRouter } from "../api/ai-router";
+import { businessDateKey } from "../api/lib/app-time";
 import { forgetDailyCostReading } from "../api/lib/feature-switches";
+import { cacheDel } from "../api/lib/redis-client";
 import { appRouter } from "../api/router";
 import { db } from "../api/queries/connection";
 import { getSystemSettings } from "../api/lib/settings-cache";
 import { ceilingNeed, loadAiCeilingNeeds } from "../api/services/ai-ceiling";
+import { addDays } from "../api/services/coach/schedule";
 import { admitVoiceNote, hearVoiceNote, transcribeVoiceNote } from "../api/services/recording/speech";
 import { getVoiceSecondsThisMonth } from "../api/services/recording/voice-seconds";
-import { aiTokenLedgers, localUsers, recordingRequests, recordingUsageMonthly, voiceUsage } from "../db/schema";
+import { aiTokenLedgers, expenseDailyRollups, localUsers, recordingRequests, recordingUsageMonthly, voiceUsage } from "../db/schema";
 import { m4aOf, oggOf } from "./helpers/audio-files";
 
 // Needs a migrated MySQL database: npm run test:db (docs/guides/testing.md).
@@ -24,7 +27,7 @@ const person = { id, type: "local" as const, plan: "free" };
 const route = { provider: "gemini" as const, model: "gemini-3.5-flash-lite", apiKey: "k", slot: "key1" as const };
 
 async function clean() {
-  for (const table of [aiTokenLedgers, recordingRequests, recordingUsageMonthly, voiceUsage]) {
+  for (const table of [aiTokenLedgers, expenseDailyRollups, recordingRequests, recordingUsageMonthly, voiceUsage]) {
     await db.delete(table).where(and(eq(table.userId, id), eq(table.userType, "local")));
   }
   await db.delete(localUsers).where(eq(localUsers.id, id));
@@ -96,12 +99,26 @@ withDatabase("a voice note is paid for by its real length", () => {
       traceId: randomUUID(), userId: id, userType: "local", billingPeriod: "2026-01", channel: "parse", providerSlug: "gemini", modelId: "m",
       costUsd: "0.02000000", createdAt: yesterday,
     });
+    await db.insert(expenseDailyRollups).values({ userId: id, userType: "local", day: businessDateKey(yesterday), txnCount: 1 });
+    for (const key of await kept()) await cacheDel(key);
     const needs = await loadAiCeilingNeeds({ ai_daily_cost_cap_usd: "50" });
     expect(needs.general.capUsd).toBe(50);
     expect(needs.general.personDayUsd).toBeGreaterThan(0);
     expect(needs.bank.capUsd).toBe(50);
+    expect(needs.activeAccounts).toBeGreaterThanOrEqual(1);
+
+    // A finished day is read once.
+    await db.delete(aiTokenLedgers).where(and(eq(aiTokenLedgers.userId, id), eq(aiTokenLedgers.userType, "local")));
+    expect((await loadAiCeilingNeeds({ ai_daily_cost_cap_usd: "50" })).general.personDayUsd).toBe(needs.general.personDayUsd);
+    for (const key of await kept()) await cacheDel(key);
   });
 });
+
+/** What `loadAiCeilingNeeds` keeps between openings of the page. */
+async function kept(): Promise<string[]> {
+  const today = businessDateKey(new Date());
+  return [`admin:active-accounts:${today}`, ...[1, 2, 3, 4, 5, 6, 7].map((days) => `admin:ai-day-cost:${addDays(today, -days)}`)];
+}
 
 async function loadToday(): Promise<number> {
   const { generalCostUsdSince } = await import("../api/lib/ai-ledger");

@@ -25,7 +25,7 @@ const ALLOWED_AUDIO_TYPES = new Set([
 /** ~10MB of base64. Kept here so both endpoints cannot drift apart on it. */
 export const MAX_AUDIO_BASE64_LENGTH = 13_333_333;
 
-/** The phone stops a recording at the plan's limit by its own clock; the file may hold a little more. */
+/** The phone stops a recording at the plan's limit, or at what is left of the month, by its own clock; the file may hold a little more. */
 const RECORDER_SLACK_SECONDS = 2;
 
 export interface VoicePlanLimits {
@@ -148,7 +148,7 @@ export function checkVoiceIntake(input: VoiceIntakeInput): VoiceIntakeVerdict {
     );
   }
 
-  if (!unlimited && input.usedSeconds + billableSeconds > input.limits.monthly) {
+  if (!unlimited && input.usedSeconds + billableSeconds > input.limits.monthly + RECORDER_SLACK_SECONDS) {
     return reject(
       "monthly_limit_exceeded",
       `فاضلك ${Math.max(0, input.limits.monthly - input.usedSeconds)} ثانية تسجيل بالصوت الشهر ده. سجّل أقصر أو اكتب.`,

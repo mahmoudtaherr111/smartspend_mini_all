@@ -85,6 +85,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
       }
     }
   }
+  const freeCap = plan === "free" && dailyCap !== null ? dailyCap * freePlanShare(settings) : null;
   const capacity = positive(settings.capture_ai_concurrency, 64, 1000);
   if (dailyCap === null || tokenCap === null || capacity === null) return { outcome: "configuration" };
   const routes = await captureRoutes(plan);
@@ -100,14 +101,17 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
     const worstCost = costAtRates(rates, { promptTokens: inputTokens, completionTokens: maxOutput });
     const reservation = await reserveCaptureCall({
       userId: user.userId, userType: user.userType, tokens: inputTokens + maxOutput, costUsd: Math.max(worstCost, 0.00000001),
-      dailyCapUsd: dailyCap, ...(plan === "free" ? { freeDailyCapUsd: dailyCap * freePlanShare(settings) } : {}), monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
+      dailyCapUsd: dailyCap, ...(freeCap !== null ? { freeDailyCapUsd: freeCap } : {}), monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
     if (!reservation.ok) {
-      // Paying people's calls stop only at the whole ceiling; a free person's may have met the free plan's share.
-      if (reservation.reason === "daily_cap" && plan !== "free") warnOfDailyCost("capture", dailyCap, dailyCap);
+      if (reservation.reason === "daily_cap") {
+        if (reservation.freeShare && freeCap !== null) warnOfDailyCost("capture_free", freeCap, freeCap);
+        else warnOfDailyCost("capture", dailyCap, dailyCap);
+      }
       return { outcome: reservation.reason };
     }
     warnOfDailyCost("capture", dailyCap, reservation.dayUsd);
+    if (freeCap !== null && freeCap < dailyCap) warnOfDailyCost("capture_free", freeCap, reservation.freeDayUsd ?? 0);
     let attempts: LlmAttempt[] = [];
     let sent = false;
     try {

@@ -176,11 +176,11 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
   The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince` (excluding bank messages and live calls, which have their
   own daily caps: `capture_ai_daily_cost_cap_usd`, with the same Free share, for bank messages and
   `voice_daily_global_cost_cap_usd` via `assertDailyVoiceCost` for paid live voice calls). Admins are alerted
-  once a day (`warnOfDailyCost`) at 50%, at 80% and at the end of each ceiling, bank messages' included, and of the Free share.
+  once a day (`warnOfDailyCost`) at 50%, at 80% and at the end of each ceiling, bank messages' included, and of the Free share of the AI ceiling and of the bank messages' one.
   A voice note first takes the most it may cost out of the day (`reserveDailyAiCost`, in this process until the ledger
   has its row), so notes sent together stop at the ceiling together. The Operations page also shows what the ceilings
   would need for the active accounts (`api/services/ai-ceiling.ts`): what a person who used AI cost on a day of the last
-  week, times everybody who recorded in the last 30 days. All of these are edited on the
+  week, times everybody who recorded in the last 30 days (kept an hour; a finished day's cost is read once). All of these are edited on the
   console's Operations page.
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is

@@ -36,6 +36,37 @@ describe("the length of a recording, from its own frames", () => {
     expect(audioSeconds(mp3)).toBeCloseTo((100 * 1152) / 44_100, 3);
   });
 
+  it("counts sound that goes on behind a byte that is not a frame", () => {
+    // 8 kbit/s at 16 kHz: 64 bytes a frame of 64 ms.
+    const aac = (frames: number) =>
+      Buffer.concat(Array.from({ length: frames }, () => Buffer.from([0xff, 0xf1, 8 << 2, 0, 64 >> 3, (64 & 7) << 5, 0, ...Array(57).fill(0)])));
+    const mp3 = (frames: number) =>
+      Buffer.concat(Array.from({ length: frames }, () => Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0]), Buffer.alloc(413)])));
+    const junk = Buffer.from([0]);
+    expect(audioSeconds(Buffer.concat([aac(16), junk, aac(3_000)]))).toBeGreaterThan(192);
+    expect(audioSeconds(Buffer.concat([mp3(40), junk, mp3(400)]))).toBeGreaterThan(11);
+    expect(audioSeconds(Buffer.concat([oggOf(1), junk, oggOf(60)]))).toBeGreaterThan(61);
+    // A small tag at the end adds next to nothing.
+    expect(audioSeconds(Buffer.concat([mp3(100), Buffer.from("TAG"), Buffer.alloc(125)]))).toBeCloseTo((100 * 1152) / 44_100, 0);
+  });
+
+  it("counts the first packet of a page that does not go on with the one before", () => {
+    const page = (laces: number[], body: Buffer) => {
+      const head = Buffer.alloc(27);
+      head.write("OggS", 0, "latin1");
+      head[26] = laces.length;
+      return Buffer.concat([head, Buffer.from(laces), body]);
+    };
+    // 60 ms packets: one left open at the end of its page, then a page of its own.
+    const open = page([255], Buffer.concat([Buffer.from([3 << 3]), Buffer.alloc(254)]));
+    const whole = page([40], Buffer.concat([Buffer.from([3 << 3]), Buffer.alloc(39)]));
+    const start = oggOf(1);
+    expect(audioSeconds(Buffer.concat([start, ...Array.from({ length: 50 }, () => [open, whole]).flat()]))).toBeCloseTo(1 + 100 * 0.06, 5);
+    // Marked as going on, it is the same packet.
+    whole[5] = 1;
+    expect(audioSeconds(Buffer.concat([start, ...Array.from({ length: 50 }, () => [open, whole]).flat()]))).toBeCloseTo(1 + 50 * 0.06, 5);
+  });
+
   it("knows no length for noise, or for a file with far more in it than its frames", () => {
     expect(audioSeconds(Buffer.alloc(9_000, 7))).toBeNull();
     expect(audioSeconds(Buffer.concat([oggOf(1), Buffer.alloc(5_000_000)]))).toBeNull();

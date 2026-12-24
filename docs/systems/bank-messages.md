@@ -87,7 +87,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    the admin's routes for `sms`, or the server's Gemini key with gemini-3.5-flash-lite then gemini-3.1-flash-lite.
    What Free people's readings cost in a day is counted apart (`capture_ai_days.free_cost_usd`) and may take
    `ai_daily_free_share_percent` of the daily cap, 80 by default: past it their messages wait for the next day and paying
-   people's go on, and what paying people use never counts against it. The admins are told at half of the daily cap, at 80% and when it ends. Capture devices carry the phone's `installation_id` and are revoked
+   people's go on, and what paying people use never counts against it. The admins are told at half of the daily cap, at 80% and when it ends, and the same for the Free share. Capture devices carry the phone's `installation_id` and are revoked
    alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for a day; nothing is lost while it is down. A wait that is not the model's doing (the

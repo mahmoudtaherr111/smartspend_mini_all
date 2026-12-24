@@ -10,8 +10,9 @@ const log = createLogger("feature-switches");
 /** What an admin can stop for everyone without a deployment, each named as the app knows it. */
 export const AI_SWITCHES = ["parse", "chat", "speech", "image", "report", "goal", "business"] as const;
 export type AiSwitch = (typeof AI_SWITCHES)[number];
-/** What a day's ceiling covers: all AI work, the free plan's share of it, the live calls, or reading bank messages. */
-type CostScope = "all" | "free" | "voice" | "capture";
+/** What a day's ceiling covers: all AI work, the free plan's share of it, the live calls, or reading bank messages and the
+ * free plan's share of that. */
+type CostScope = "all" | "free" | "voice" | "capture" | "capture_free";
 type Level = "half" | "high" | "cap";
 
 /** How long one process trusts its reading of the day's cost: fresh enough to hold ceilings tightly without a query per request. */
@@ -58,6 +59,13 @@ const CEILINGS: Record<CostScope, { read?: (since: Date) => Promise<number>; wha
     full: "قراية رسايل البنك وقفت النهارده",
     setting: "سقف تكلفة القراية في اليوم",
     page: "رسايل البنك",
+    message: "",
+  },
+  capture_free: {
+    what: "تكلفة قراية رسايل البنك للباقة المجانية",
+    full: "قراية رسايل البنك وقفت النهارده للباقة المجانية",
+    setting: "نصيب الباقة المجانية من السقف",
+    page: "التشغيل",
     message: "",
   },
 };
