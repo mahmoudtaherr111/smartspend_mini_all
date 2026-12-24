@@ -7,7 +7,6 @@ import 'package:smartspend_api/smartspend_api.dart';
 
 import '../config/app_config.dart';
 import '../features/auth/session_controller.dart';
-import '../features/capture/capture_controller.dart';
 import 'preferences.dart';
 import 'session_store.dart';
 
@@ -17,6 +16,20 @@ final appConfigProvider = Provider<AppConfig>(
 );
 
 final sessionStoreProvider = Provider<SessionStore>((ref) => SessionStore());
+
+/// This phone's stable installation id, sent as `x-installation-id` so session revocation ends pushes and capture on
+/// the same phone. `bootstrap()` loads or creates it once before the first frame; `CaptureConnector` updates it if
+/// capture creates one later.
+final installationIdProvider = NotifierProvider<InstallationId, String?>(
+  InstallationId.new,
+);
+
+class InstallationId extends Notifier<String?> {
+  @override
+  String? build() => ref.read(initialPreferencesProvider).captureInstallationId;
+
+  void set(String id) => state = id;
+}
 
 /// The HTTP client every call to the API goes through. Tests answer it with `MockClient`.
 final httpClientProvider = Provider<http.Client>((ref) {
@@ -34,13 +47,7 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     baseUri: config.apiBaseUri,
     httpClient: ref.watch(httpClientProvider),
     readSessionToken: sessions.readToken,
-    readInstallationId: () async {
-      final prefs = await ref.read(preferencesStoreProvider).read();
-      if (prefs.captureInstallationId != null) {
-        return prefs.captureInstallationId;
-      }
-      return ref.read(captureInstallationIdStoreProvider).read();
-    },
+    readInstallationId: () => ref.read(installationIdProvider),
     readLanguage: () => ref.read(languageProvider).code,
     userAgent: config.userAgent,
     // A late answer to the account that left says nothing about the one signed in now.

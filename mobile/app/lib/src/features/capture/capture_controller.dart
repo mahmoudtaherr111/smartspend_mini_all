@@ -68,6 +68,46 @@ class MemoryCaptureInstallationIdStore implements CaptureInstallationIdStore {
   Future<void> write(String id) async => installationId = id;
 }
 
+/// Loads this phone's stable installation id from preferences or Keychain/Keystore, creating and storing one on first
+/// use. Called once in `bootstrap()` so sessions, push subscriptions and capture devices share the same id.
+Future<String> ensureDeviceInstallationId({
+  required PreferencesStore preferencesStore,
+  required CaptureInstallationIdStore secureStore,
+  DevicePreferences? currentPreferences,
+}) async {
+  final preferences = currentPreferences ?? await preferencesStore.read();
+  final existing = preferences.captureInstallationId;
+  if (existing != null) {
+    await secureStore.write(existing);
+    return existing;
+  }
+  final persisted = await secureStore.read();
+  if (persisted != null) {
+    try {
+      await preferencesStore.write(
+        preferences.copyWith(captureInstallationId: persisted),
+      );
+    } on Object {
+      // Best-effort: Keychain/Keystore already holds the id.
+    }
+    return persisted;
+  }
+  final random = Random.secure();
+  final id = [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+  await secureStore.write(id);
+  try {
+    await preferencesStore.write(
+      preferences.copyWith(captureInstallationId: id),
+    );
+  } on Object {
+    // Best-effort: Keychain/Keystore holds the id and memory carries it for this run.
+  }
+  return id;
+}
+
 final captureInstallationIdStoreProvider = Provider<CaptureInstallationIdStore>(
   (ref) => SecureCaptureInstallationIdStore(),
 );
@@ -225,26 +265,11 @@ class CaptureConnector {
       '${user.kind == AccountKind.google ? 'oauth' : 'local'}:${user.id}';
 
   Future<String> _installationId() async {
-    final store = _ref.read(preferencesStoreProvider);
-    final persistent = _ref.read(captureInstallationIdStoreProvider);
-    final preferences = await store.read();
-    final existing = preferences.captureInstallationId;
-    if (existing != null) {
-      await persistent.write(existing);
-      return existing;
-    }
-    final persisted = await persistent.read();
-    if (persisted != null) {
-      await store.write(preferences.copyWith(captureInstallationId: persisted));
-      return persisted;
-    }
-    final random = Random.secure();
-    final id = [
-      for (var i = 0; i < 16; i++)
-        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-    await persistent.write(id);
-    await store.write(preferences.copyWith(captureInstallationId: id));
+    final id = await ensureDeviceInstallationId(
+      preferencesStore: _ref.read(preferencesStoreProvider),
+      secureStore: _ref.read(captureInstallationIdStoreProvider),
+    );
+    _ref.read(installationIdProvider.notifier).set(id);
     return id;
   }
 }

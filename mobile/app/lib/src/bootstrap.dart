@@ -14,6 +14,7 @@ import 'core/account_scope.dart';
 import 'core/crash_reporter.dart';
 import 'core/preferences.dart';
 import 'core/providers.dart';
+import 'features/capture/capture_controller.dart';
 import 'routing/app_router.dart';
 
 /// Starts the app: reads this build's configuration and the phone's preferences (the interface language must be
@@ -24,7 +25,16 @@ Future<void> bootstrap() async {
       .then((info) => info.version)
       .catchError((Object _) => '');
   final config = AppConfig.fromEnvironment(appVersion: version);
-  final preferences = await FilePreferencesStore().read();
+  final preferencesStore = FilePreferencesStore();
+  var preferences = await preferencesStore.read();
+  final installationId = await ensureDeviceInstallationId(
+    preferencesStore: preferencesStore,
+    secureStore: SecureCaptureInstallationIdStore(),
+    currentPreferences: preferences,
+  );
+  if (preferences.captureInstallationId != installationId) {
+    preferences = preferences.copyWith(captureInstallationId: installationId);
+  }
   ProviderContainer? current;
   _crashReporter(() => current, appVersion: version).listen();
   runApp(
