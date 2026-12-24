@@ -119,6 +119,7 @@ class _ForgotPasswordSheetState extends ConsumerState<ForgotPasswordSheet> {
           .startPhoneChallenge(
             phone: phone,
             turnstileToken: hasTurnstileKey ? turnstileToken : null,
+            purpose: 'reset',
           );
       if (!mounted) return;
       setState(() {

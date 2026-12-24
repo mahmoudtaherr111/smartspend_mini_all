@@ -4,24 +4,24 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 97 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 96 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 02995252 | 2026-12-23 4ae2accc | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-23 8d779205 | 2026-12-23 8d779205 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 02995252 | 2026-12-23 51c27c2f | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 02995252 | 2026-12-24 02995252 | 12 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 02995252 | 2026-12-24 02995252 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 02995252 | 2026-12-24 02995252 | 12 | — | 1 | 9 | 1 |
-| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-23 4ae2accc | 2026-12-23 7ceb70a9 | 16 | **1** | — | 7 | — |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 05822548 | 2026-12-24 9d0c15a6 | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 9d0c15a6 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 02995252 | 2026-12-24 9d0c15a6 | 12 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 9 | — | 1 | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 14 | — | 1 | 9 | 1 |
+| [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 9d0c15a6 | 2026-12-24 05822548 | 17 | **1** | — | 7 | — |
 | [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-22 020cee9e | 2026-12-22 020cee9e | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-23 4ae2accc | 2026-12-23 fc9a7c5c | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 8e9a251f | 2026-12-23 8d779205 | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 02995252 | 2026-12-22 7cb7ed7c | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 02995252 | 2026-12-23 7ceb70a9 | 5 | — | — | 1 | 6 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 9d0c15a6 | 2026-12-24 05822548 | 5 | — | — | 8 | 1 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 8e9a251f | 2026-12-24 ba06bfec | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 11 | — | — | — | 6 |
 | [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
 
 
@@ -29,7 +29,7 @@ Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (97 issue(s))
+## What is waiting (96 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -50,7 +50,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - `executeAiGateway`'s OpenAI-shape branch (`api/lib/ai-gateway.ts`) passes `completion_tokens`, which already includes the thinking, and `reasoning_tokens` both to the price and the ledger, so a reasoning model's thinking is billed twice on that path.
 - The chat's model from the settings (`api/chat-router.ts`) sends `chatbot_api_key || fireworks_api_key` to `chatbot_base_url`, so with no chat key the Fireworks key goes to whatever host that URL names.
 
-### Gaps (68)
+### Gaps (67)
 
 **Recording spending** — [docs/systems/expense-capture.md](../../systems/expense-capture.md)
 - Conversational corrections and references still need speaker-level acceptance data, particularly an omitted wallet or an ambiguous installment. A suspect amount with no number in the quoted clause is treated as missing. Explicit incoming purchase refunds and outgoing loan repayments that conflict with the reading require a fresh statement. This guard does not infer a missing counterparty, wallet or direction from a similar amount.
@@ -100,7 +100,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The parked website's «خطتك والتزاماتك» page (`src/pages/PlanPage.tsx`) still adds and settles through `coach.*` and knows nothing of shapes, overrides or questions (decision 0050 parks it).
 
 **Accounts, sign-in and security** — [docs/systems/accounts.md](../../systems/accounts.md)
-- Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab, [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person.
+- Verification is the setting `whatsapp_otp_enabled` (shown and switched in the admin console's WhatsApp tab, [notifications](notifications.md)): while it is off any number registers without proof that it belongs to the person (though unproved numbers never match WhatsApp messages or receive WhatsApp reports, and whoever proves the number can take it).
 - In production, verification needs both Turnstile keys: `TURNSTILE_SECRET_KEY` on the server and `VITE_TURNSTILE_SITE_KEY` in the web build. With verification on and either missing, nobody can sign up with a phone number.
 - Changing a phone number and seeing sessions have screens in the mobile app only; the website shows the number read-only and has no sessions screen. A phone change needs WhatsApp to be configured.
 - The `localAuth` admin procedures and `session.trackEvent` have no screen or caller.
@@ -137,9 +137,6 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - A Gemini cache's storage is billed by the hour and no ledger row records it; only the calls' cached input is in the ledger. The gate keeps a cache to prompts busy enough to pay for it, but the console's cost is short by the storage of each cache that exists.
 - The OpenAI reasoning-model fields, OpenRouter's reasoning switch and its retry for a model whose reasoning is mandatory, DeepSeek's thinking switch on `lowThinking`, and the 400 wordings they react to (`reasoning_effort`, `reasoning`) are tested against recorded request and error shapes in `api/lib/llm-router.test.ts` only, not with a real key. A 400 whose wording differs is handled as a refused structure instead.
 - Gemini has no working fallback vendor for recordings on the current keys (checked 2026-12-09). The recording prompt is about 9,500 tokens. A free-tier Groq key allows 8,000 tokens a minute, so Groq answers 413. The Fireworks account behind `FIREWORKS_API_KEY` is suspended for billing. Only the other Gemini models of `geminiFallbackChain` take over (`api/lib/llm-provider-chain.ts`). A paid Groq key (Dev tier) or a restored Fireworks account closes it. Shrinking the prompt for the fallback (`understanding_prompt_detail=compact`) was rejected by the owner as less accurate.
-
-**Server platform and data** — [docs/systems/platform.md](../../systems/platform.md)
-- The only alert channel is the in-app notification: an admin who opens neither the app nor the console learns nothing, and there is no e-mail or chat channel yet.
 
 **Web and mobile app shell** — [docs/systems/web-app.md](../../systems/web-app.md)
 - `/ultra` sends anyone not on Ultra to the plans page itself, while the page tells the reader it is protected by `UltraFeatureRoute`. Both gates in gate components are unused, so the plan is checked on the server only.

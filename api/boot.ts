@@ -4,8 +4,8 @@ import { Hono, type Context as HonoContext } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
+import { TRPCError } from "@trpc/server";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
-import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { createContext } from "./context";
@@ -16,6 +16,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { hasValidSignature, parseWebhook, subscriptionChallenge } from "./lib/whatsapp/webhook";
 import { grantProSubscription } from "./lib/subscription-service";
 import { buildGoogleAuthorizationUrl, createOAuthState } from "./auth-router";
+import { SESSION_SECONDS } from "./local-auth-utils";
 import {
   getBillingPlan,
   hasExactPlanAmount,
@@ -35,6 +36,7 @@ import { purgeExpiredPhoneChallenges } from "./services/phone-challenge";
 import { purgeExpiredSessions } from "./lib/access-control";
 import { createLogger } from "./lib/log";
 import { initErrorReporting } from "./lib/error-reporting";
+import { reportRequestError } from "./lib/request-errors";
 import { startHttpServer } from "./lib/http-server";
 import {
   processScheduledNotifications,
@@ -73,6 +75,7 @@ registerAgentApp(createAppCallsForAgent(appRouter), async (identity) =>
 const paymobLog = createLogger("paymob-webhook");
 const whatsappWebhookLog = createLogger("whatsapp-webhook");
 const storeBillingLog = createLogger("store-billing");
+const jobLog = createLogger("jobs");
 
 const cronsEnabled = env.ENABLE_CRONS === "true";
 
@@ -89,8 +92,8 @@ function scheduleProtectedJob(
   cron.schedule(
     expression,
     () =>
-      withScheduledJobLock(jobName, task).catch((error) => {
-        console.error(`[Cron] ${jobName} failed:`, error);
+      withScheduledJobLock(jobName, task).catch((err) => {
+        jobLog.error({ err, event: "job.failed", jobName }, "A scheduled job failed");
       }),
     { timezone: env.APP_TIMEZONE, name: jobName },
   );
@@ -350,7 +353,17 @@ const allowedRedirectHosts = new Set(
 const isProduction = env.NODE_ENV === "production";
 app.use("*", httpsRedirect(isProduction, allowedRedirectHosts));
 
-app.use("*", logger());
+const httpLog = createLogger("http");
+app.use("*", async (c, next) => {
+  const startedAt = Date.now();
+  await next();
+  // Log only the route path without its query string so search terms and inputs never reach server logs.
+  const path = c.req.path.split("?")[0];
+  httpLog.info(
+    { event: "http.request", method: c.req.method, path, status: c.res.status, durationMs: Date.now() - startedAt },
+    "HTTP request",
+  );
+});
 app.use("*", compress());
 
 // The built page's inline scripts are allowed by hash, read once: a deploy starts a new process.
@@ -393,6 +406,10 @@ applyOriginSecurity(app, originPolicy);
 // Error handling
 app.onError((err, c) => {
   if (err instanceof HTTPException) return err.getResponse();
+  // Signing a request in outside tRPC (the streamed chat) could not reach the database: the same "try again".
+  if (err instanceof TRPCError && err.code === "SERVICE_UNAVAILABLE") {
+    return c.json({ error: { code: err.code, message: err.message } }, 503);
+  }
   // Through the logger, which writes an error without the values it carries (golden rule 10).
   createLogger("http").error({ err, event: "http.unhandled_error", method: c.req.method, path: c.req.path }, "Unhandled route error");
   const isProd = env.NODE_ENV === "production";
@@ -539,7 +556,7 @@ app.get("/api/auth/google/callback", async (c) => {
     // Set cookie and redirect to frontend
     c.header(
       "Set-Cookie",
-      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secureCookieSuffix(redirectUriCookie)}`,
+      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookieSuffix(redirectUriCookie)}`,
     );
     c.header(
       "Set-Cookie",
@@ -568,8 +585,10 @@ app.use(
   "/api/trpc/*",
   trpcServer({
     router: appRouter,
+    allowMethodOverride: true,
     createContext: async (opts, c) =>
       createContext({ ...opts, directIp: directPeerAddress(c) }),
+    onError: reportRequestError,
   }),
 );
 

@@ -70,4 +70,15 @@ describe("sms-v6 transport", () => {
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "configuration" });
     expect(state.requests).toHaveLength(0); expect(reserveCaptureCall).not.toHaveBeenCalled();
   });
+  it("holds a free person to the free plan's share of the day, and a paying one to the whole of it", async () => {
+    state.settings.capture_ai_daily_cost_cap_usd = "20";
+    state.settings.ai_daily_free_share_percent = "60";
+    state.replies.push(reply(), reply());
+    await readCaptureWithModel(prepared(), user);
+    await readCaptureWithModel(prepared(), { ...user, plan: "pro" });
+    const [free, pro] = vi.mocked(reserveCaptureCall).mock.calls.map(([request]) => request);
+    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12 });
+    expect(pro.dailyCapUsd).toBe(20);
+    expect(pro.freeDailyCapUsd).toBeUndefined();
+  });
 });

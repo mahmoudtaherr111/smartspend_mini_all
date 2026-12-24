@@ -158,6 +158,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
               purposeLabels: item.purposeLabels,
               purpose: item.purpose,
               readingItemId: item.readingItemId,
+              clientRequestId: item.clientRequestId,
               receiptMeta: item.receiptMeta,
             ),
         ];

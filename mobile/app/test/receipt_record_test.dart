@@ -2,7 +2,9 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:smartspend_api/smartspend_api.dart';
+import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_image_service.dart';
 import 'package:smartspend_app/src/features/ledger/receipts/receipt_review_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/record_composer.dart';
@@ -508,6 +510,218 @@ void main() {
             containsPair('date', '2026-12-23T22:30:00.000Z'),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'cancelling a slow receipt scan keeps the record screen mounted',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => {'amount': 100.0, 'description': 'فاتورة', 'category': 'عام'},
+      );
+      final held = fakeApi.hold('image.parseReceipt');
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pump();
+
+      // After 10 seconds the cancel button appears.
+      await tester.pump(const Duration(seconds: 11));
+      expect(find.text('إلغاء'), findsOneWidget);
+
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+
+      // The dialog closed once and the record screen stays mounted.
+      expect(find.byType(RecordComposer), findsOneWidget);
+      expect(find.byType(Scaffold), findsWidgets);
+
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecordComposer), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'confirmed v2 receipt whose save fails queues cleanly and flushes once on reconnect',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => {
+          'amount': 250.0,
+          'description': 'صيدلية العزبي',
+          'category': 'صحة',
+          'subCategory': 'أدوية',
+          'purpose': {'category': 'health', 'sub': 'medicine'},
+          'type': 'expense',
+          'merchant': 'صيدلية العزبي',
+          'confidence': 95,
+          'ocrText': null,
+          'tokensUsed': 1200,
+          'parsedBy': 'receipt:v2',
+          'expenseId': null,
+          'saved': false,
+          'receiptV2': {
+            'version': 2,
+            'receiptGroupId': 'rcpt-grp-net',
+            'docType': 'pharmacy',
+            'merchant': 'صيدلية العزبي',
+            'description': 'صيدلية العزبي',
+            'receiptDate': '2026-12-16',
+            'dateSuggested': '2026-12-16',
+            'dateOld': false,
+            'currency': 'EGP',
+            'currencyConfidence': 'explicit',
+            'paymentMethod': 'cash',
+            'totals': {
+              'subtotal': 250,
+              'tax': 0,
+              'serviceCharge': 0,
+              'deliveryFee': 0,
+              'discount': 0,
+              'adjustment': 0,
+              'finalTotal': 250,
+            },
+            'mathStatus': 'verified',
+            'warnings': <String>[],
+            'recommendedMode': 'single',
+            'availableModes': ['single'],
+            'items': [
+              {
+                'id': 'i1',
+                'name': 'دواء',
+                'rawAmount': 250,
+                'allocatedAmount': 250,
+                'category': 'صحة',
+                'subCategory': 'أدوية',
+                'purpose': {'category': 'health', 'sub': 'medicine'},
+              },
+            ],
+            'categoryGroups': <Object?>[],
+          },
+        },
+      );
+      final savedByKey = <String, Map<String, Object?>>{};
+      var attempts = 0;
+      fakeApi.answer('expense.create', (input) {
+        final map = Map<String, Object?>.from(input! as Map);
+        final key = map['clientRequestId']! as String;
+        savedByKey.putIfAbsent(key, () => {'id': 701, ...map});
+        if (++attempts == 1) throw http.ClientException('Lost reply');
+        return {'id': 701, 'duplicate': true};
+      });
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('receipt-save-button')));
+      await tester.pumpAndSettle();
+
+      // Queued (never stuck in `sending`), and flushes automatically on reconnect.
+      expect(app.ledgerStore.ledger.outbox, hasLength(1));
+      expect(app.ledgerStore.ledger.outbox.single.state, OutboxState.queued);
+      final key = app.ledgerStore.ledger.outbox.single.id;
+
+      app.connection.add(true);
+      await tester.pumpAndSettle();
+
+      expect(app.ledgerStore.ledger.outbox, isEmpty);
+      expect(savedByKey.keys, [key]);
+    },
+  );
+
+  testWidgets(
+    'Pro user hitting token limit on receipt scan sees server message, not Pro receipts offer',
+    (tester) async {
+      final fakeApi = FakeApi();
+      fakeApi.answer('localAuth.me', (_) => phoneUser());
+      answerSampleMonth(fakeApi);
+      fakeApi.answer(
+        'image.parseReceipt',
+        (_) => throw const TrpcFailure(
+          'FORBIDDEN',
+          403,
+          'استهلكت حد الذكاء الاصطناعي المتاح (500,000 توكن). الترقية إلى Ultra تفتح حدًا أعلى.',
+          limitKind: 'ai_tokens',
+        ),
+      );
+
+      final fakePicker = FakeReceiptImagePickerService(
+        mockImage: PickedReceiptImage(
+          bytes: Uint8List.fromList(List.filled(200, 42)),
+          mimeType: 'image/jpeg',
+        ),
+      );
+
+      final app = TestApp(
+        token: 'stored-token',
+        api: fakeApi,
+        overrides: [
+          userPlanProvider.overrideWith(
+            (ref) async => const UserPlanInfo(plan: 'pro', role: 'user'),
+          ),
+          receiptImagePickerProvider.overrideWithValue(fakePicker),
+        ],
+      );
+      await app.pump(tester);
+
+      await tester.tap(find.byTooltip('صوّر فاتورة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الكاميرا'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UpgradePromptSheet), findsNothing);
+      expect(
+        find.textContaining('استهلكت حد الذكاء الاصطناعي'),
+        findsOneWidget,
       );
     },
   );

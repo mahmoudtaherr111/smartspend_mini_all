@@ -3604,6 +3604,8 @@
   "outboxEditSentence": "عدّل الجملة",
   "outboxDismissTooltip": "شيلها من القايمة",
   "outboxDismissedNotice": "اتشالت من القايمة.",
+  "outboxCheckFirst": "لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.",
+  "outboxVoiceExpired": "عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.",
   "pendingTrayCount": "{count, plural, =1{عملية واحدة لسه ماتسجّلتش} =2{عمليتين لسه ماتسجّلتش} few{{count} عمليات لسه ماتسجّلتش} other{{count} عملية لسه ماتسجّلتش}}",
   "@pendingTrayCount": {"placeholders": {"count": {"type": "int"}}},
   "pendingTrayNeedsReplyCount": "{count, plural, =1{واحدة محتاجة ردك} =2{اتنين محتاجين ردك} few{{count} محتاجين ردك} other{{count} محتاجين ردك}}",
@@ -3640,6 +3642,25 @@
   "sessionsRevokeOthers": "اخرج من كل الأجهزة التانية",
   "sessionsRevokeOthersConfirm": "تخرج من كل الأجهزة التانية وتسيب الموبايل ده بس؟",
   "sessionsRevokeOthersDone": "خرجت من كل الأجهزة التانية.",
+  "passwordResetAskedTitle": "حد طلب باسورد جديد لحسابك",
+  "passwordResetAskedBody": "الطلب جه بكود على رقم تليفونك. لو إنت، وافق وكمّل من التليفون التاني. لو مش إنت، ارفض وغيّر الباسورد من «الملف الشخصي».",
+  "passwordResetMine": "ده أنا، وافق",
+  "passwordResetNotMine": "مش أنا، ارفض",
+  "passwordResetApproved": "وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.",
+  "passwordResetRefused": "رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.",
+  "changePasswordTitle": "غيّر الباسورد",
+  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك.",
+  "changePasswordCurrent": "الباسورد الحالي",
+  "changePasswordDone": "اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.",
+  "changePasswordFields": "اكتب الباسورد الحالي والجديد.",
+  "numberHasAccountTitle": "الرقم ده عليه حساب",
+  "numberHasAccountBody": "ممكن يكون حسابك القديم، ومصاريفك لسه فيه. لو نسيت الباسورد، اختار «نسيت الباسورد؟» من صفحة الدخول. لو بدأت حساب جديد، مش هتقدر تدخل الحساب القديم بالرقم ده.",
+  "numberHasAccountMine": "ده حسابي، هدخل عليه",
+  "numberHasAccountNew": "مش حسابي، ابدأ حساب جديد",
+  "numberOnOtherAccountTitle": "الرقم ده على حساب تاني",
+  "numberOnOtherAccountBody": "لو الحساب التاني بتاعك، ادخل عليه وهتلاقي مصاريفك. لو نقلت الرقم لحسابك ده، مش هتقدر تدخل الحساب التاني بيه.",
+  "numberOnOtherAccountMove": "انقل الرقم لحسابي ده",
+  "numberOnOtherAccountLeave": "سيبه مكانه",
   "sessionsDeviceBrowserNamed": "{browser} · {os}",
   "@sessionsDeviceBrowserNamed": {"placeholders": {"browser": {"type": "String"}, "os": {"type": "String"}}},
   "helpFaqCaptureQ": "إزاي أربط رسايل البنك عشان تتسجّل لوحدها؟",
@@ -3975,5 +3996,29 @@
     }
   },
   "assistantChatChange": "غيّر",
-  "assistantDefaultName": "لوجي"
+  "assistantDefaultName": "لوجي",
+  "monthPickerTitle": "اختار الشهر",
+  "monthPickerAllMonths": "كل الشهور",
+  "monthFilterTooltip": "صفّي بالشهر",
+  "searchOlderAction": "دوّر في العمليات الأقدم",
+  "searchedBackTo": "دوّرنا لحد {date}.",
+  "@searchedBackTo": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "recordingDailyLimitReached": "وصلت لحد التسجيلات الذكية بتاعة النهارده ({limit}). الحد بيتجدد بكرة.",
+  "@recordingDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingMonthlyLimitReached": "وصلت لحد التسجيلات الذكية الشهر ده ({limit}). الحد بيتجدد أول الشهر الجاي.",
+  "@recordingMonthlyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingTokensLimitReached": "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
+  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي."
 }

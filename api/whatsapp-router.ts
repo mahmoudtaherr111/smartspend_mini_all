@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { whatsappContacts } from "../db/schema";
+import { localUsers, whatsappContacts } from "../db/schema";
 import { authedProcedure, router } from "./middleware";
 import { getSystemSettings } from "./lib/settings-cache";
 import { whatsAppConfig } from "./lib/whatsapp/client";
@@ -32,11 +32,20 @@ export const whatsappRouter = router({
       .limit(1);
     const settings = await getSystemSettings();
     const linked = Boolean(contact?.linkedAt && (contact.bsuid || contact.waNumber));
+    let reachableByPhone = false;
+    if (ctx.user.type === "local") {
+      const [localUser] = await db
+        .select({ phoneVerifiedAt: localUsers.phoneVerifiedAt })
+        .from(localUsers)
+        .where(eq(localUsers.id, ctx.user.id))
+        .limit(1);
+      reachableByPhone = Boolean(localUser?.phoneVerifiedAt);
+    }
     return {
       available: Boolean(whatsAppConfig()) && settings.whatsapp_agent_enabled !== "false" && Boolean(settings.whatsapp_business_number),
       linked,
-      // A phone account is reached on its own number without linking.
-      reachableByPhone: ctx.user.type === "local",
+      // A phone account is reached on its own number only once that number was proved.
+      reachableByPhone,
       number: linked ? maskedNumber(contact?.waNumber ?? null) : null,
       linkedAt: contact?.linkedAt ?? null,
       consents: {

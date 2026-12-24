@@ -11,7 +11,8 @@ const date = new Date("2026-10-20T10:00:00Z");
 const own = <T extends { userId: unknown; userType: unknown }>(table: T) => and(eq(table.userId as never, owner.userId), eq(table.userType as never, owner.userType));
 async function seed(direction?: string) {
   const row = { ...owner, type: "transfer", amount: "100.00", category: "تحويل", subCategory: "دين/سلفة", date, source: "manual", parsedMetadata: direction ? { direction } : null };
-  const [{ id }] = await db.insert(expenses).values(row).$returningId();
+  const [inserted] = await db.insert(expenses).values(row);
+  const id = Number(inserted.insertId);
   await applyExpenseRollupDelta(db, expenseToRollupDelta(row, 1)); return id;
 }
 async function clean() {

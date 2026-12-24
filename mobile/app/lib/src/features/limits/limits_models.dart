@@ -62,25 +62,76 @@ class VoiceLimitInfo {
 }
 
 @immutable
+class RecordingLimitInfo {
+  const RecordingLimitInfo({
+    required this.dailyUsed,
+    required this.dailyLimit,
+    required this.monthlyUsed,
+    required this.monthlyLimit,
+    required this.tokensUsed,
+    required this.tokensLimit,
+    this.resetDate,
+  });
+
+  final int dailyUsed;
+  final int dailyLimit;
+  final int monthlyUsed;
+  final int monthlyLimit;
+  final int tokensUsed;
+  final int tokensLimit;
+  final String? resetDate;
+
+  bool get dailyExhausted => dailyLimit > 0 && dailyUsed >= dailyLimit;
+  bool get monthlyExhausted => monthlyLimit > 0 && monthlyUsed >= monthlyLimit;
+  bool get tokensExhausted => tokensLimit > 0 && tokensUsed >= tokensLimit;
+  bool get isExhausted => dailyExhausted || monthlyExhausted || tokensExhausted;
+
+  factory RecordingLimitInfo.fromJson(Map<String, Object?> json) {
+    final limits = json['limits'] as Map<String, Object?>? ?? const {};
+    final charged = (json['chargedTokens'] as num?)?.toInt() ?? 0;
+    final reserved = (json['reservedTokens'] as num?)?.toInt() ?? 0;
+    return RecordingLimitInfo(
+      dailyUsed: (json['daily'] as num?)?.toInt() ?? 0,
+      dailyLimit: (limits['daily'] as num?)?.toInt() ?? 0,
+      monthlyUsed: (json['requests'] as num?)?.toInt() ?? 0,
+      monthlyLimit: (limits['monthly'] as num?)?.toInt() ?? 0,
+      tokensUsed: charged + reserved,
+      tokensLimit: (limits['tokens'] as num?)?.toInt() ?? 0,
+      resetDate: json['resetDate'] as String?,
+    );
+  }
+}
+
+@immutable
 class UserLimits {
   const UserLimits({
     required this.ai,
     required this.voice,
     required this.offlineLimit,
+    this.recording,
   });
 
   final AiBudgetInfo ai;
   final VoiceLimitInfo voice;
   final int offlineLimit;
+  final RecordingLimitInfo? recording;
+
+  /// Whether the server would refuse a voice note now.
+  bool get stopsVoiceNotes =>
+      voice.isExhausted || (recording?.isExhausted ?? false);
 
   factory UserLimits.fromJson(Map<String, Object?> json) {
     final aiJson = json['ai'] as Map<String, Object?>? ?? const {};
     final voiceJson = json['voice'] as Map<String, Object?>? ?? const {};
     final offlineJson = json['offline'] as Map<String, Object?>? ?? const {};
+    final recordingJson = json['recording'];
     return UserLimits(
       ai: AiBudgetInfo.fromJson(aiJson),
       voice: VoiceLimitInfo.fromJson(voiceJson),
       offlineLimit: (offlineJson['limit'] as num?)?.toInt() ?? 50,
+      recording: recordingJson is Map<String, Object?>
+          ? RecordingLimitInfo.fromJson(recordingJson)
+          : null,
     );
   }
 }

@@ -356,8 +356,17 @@ export const SETTINGS: SettingDef[] = [
   // The model that reads every bank message (api/lib/capture/model-reader.ts, decision 0049). "false" stops
   // every call.
   { key: "sms_ai_enabled", default: "true" },
-  // USD a Cairo day across all AI work; past it AI stops until midnight (api/lib/feature-switches.ts). 0 means no cap.
+  // USD a Cairo day across all AI work; past it AI stops for everybody until midnight (api/lib/feature-switches.ts). 0
+  // means no cap.
   { key: "ai_daily_cost_cap_usd", default: "50" },
+  // How much of that ceiling, and of the bank messages' one, the free plan may use: past it free use waits for the next
+  // day and paying people go on. 100 means no share of its own.
+  { key: "ai_daily_free_share_percent", default: "80" },
+  // Global daily USD ceiling across all paid live voice calls (api/lib/feature-switches.ts). 0 means no cap.
+  { key: "voice_daily_global_cost_cap_usd", default: "25" },
+  // A smaller AI allowance, in tokens, during a free account's first days. 0 tokens means the plan's own allowance.
+  { key: "free_new_account_days", default: "3" },
+  { key: "free_new_account_token_limit", default: "0" },
   // "true" stops one AI feature for everyone (api/lib/feature-switches.ts, read by clients through appConfig.get).
   { key: "ai_off_parse", default: "false" },
   { key: "ai_off_chat", default: "false" },
@@ -399,9 +408,16 @@ export const SETTINGS: SettingDef[] = [
   // messages wait for the next day. Must be above 0.
   { key: "capture_ai_daily_cost_cap_usd", default: "50" },
   { key: "capture_ai_tokens_free", default: "2000000" },
+  // The same for bank messages in a free account's first days (`free_new_account_days`). 0 means the plan's own allowance.
+  { key: "capture_ai_tokens_free_new_account", default: "0" },
   { key: "capture_ai_concurrency", default: "64" },
   // Off until WhatsApp Cloud is set up: on without it, every phone sign-up fails.
   { key: "whatsapp_otp_enabled", default: "false" },
+  // Daily cap on verification codes sent across all users; alerts admins at half and at full capacity. 0 means no cap.
+  { key: "whatsapp_otp_daily_global_cap", default: "1000" },
+  // Hours a new password by code waits for the answer of the phones signed in to the account
+  // (api/services/account-security.ts). 0 means no wait.
+  { key: "password_reset_wait_hours", default: "24" },
   { key: "whatsapp_reports_enabled", default: "true" },
   { key: "whatsapp_marketing_paused", default: "false" },
   // The assistant on WhatsApp (decision 0078): off stops it answering; the business number's digits make the link

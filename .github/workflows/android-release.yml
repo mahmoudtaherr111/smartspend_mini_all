@@ -16,6 +16,16 @@ on:
         required: false
         type: string
         default: ""
+      api_url:
+        description: "Server for a test build (leave empty to use https://<repository variable SMARTSPEND_DOMAIN>)"
+        required: false
+        type: string
+        default: ""
+      store_build:
+        description: "A build for a store: it fails when any release setting is missing, as a tag does"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,6 +60,22 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Require the release settings
+        working-directory: .
+        env:
+          STORE_RUN: ${{ github.event_name == 'push' || inputs.store_build == true }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          SMARTSPEND_DOMAIN: ${{ vars.SMARTSPEND_DOMAIN }}
+        run: |
+          bash scripts/release/require-settings.sh "$STORE_RUN" SMARTSPEND_DOMAIN ANDROID_KEYSTORE_BASE64 \
+            KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD GOOGLE_SERVICES_JSON_B64 GOOGLE_SERVER_CLIENT_ID TURNSTILE_SITE_KEY
 
       - name: Configure Keystore signing
         env:
@@ -89,17 +115,31 @@ jobs:
       - name: Build dart-define flags file
         shell: bash
         env:
-          VAR_SMARTSPEND_API_URL: ${{ vars.SMARTSPEND_API_URL }}
-          VAR_VITE_API_URL: ${{ vars.VITE_API_URL }}
+          INPUT_API_URL: ${{ inputs.api_url }}
+          SMARTSPEND_DOMAIN: ${{ vars.SMARTSPEND_DOMAIN }}
+          STORE_RUN: ${{ github.event_name == 'push' || inputs.store_build == true }}
           GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           set -euo pipefail
-          RAW_API_URL="${VAR_SMARTSPEND_API_URL:-${VAR_VITE_API_URL:-https://api.smartspend.app}}"
+          # One setting names the server: the same SMARTSPEND_DOMAIN its proxy and certificate are made for. A test
+          # build may name another.
+          RAW_API_URL=""
+          if [ -n "$SMARTSPEND_DOMAIN" ]; then RAW_API_URL="https://${SMARTSPEND_DOMAIN}"; fi
+          if [ "$STORE_RUN" != "true" ] && [ -n "$INPUT_API_URL" ]; then RAW_API_URL="$INPUT_API_URL"; fi
           API_URL="${RAW_API_URL%/}"
+          if [ -z "$API_URL" ]; then
+            echo "::error::Set the repository variable SMARTSPEND_DOMAIN, or give the api_url input for a test build."
+            exit 1
+          fi
           if [[ "$API_URL" != https://* ]]; then
             echo "::error::Release Flutter Android builds require an HTTPS API URL (got: $API_URL)."
             exit 1
+          fi
+          # The app built here must be able to reach this address: asked before the long build, with its certificate.
+          if [ "$STORE_RUN" = "true" ]; then
+            curl -fsS --retry 3 --max-time 20 "$API_URL/health" >/dev/null ||
+              { echo "::error::$API_URL/health does not answer."; exit 1; }
           fi
           export API_URL
           python3 - <<'PY'

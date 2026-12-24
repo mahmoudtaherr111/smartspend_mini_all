@@ -9,7 +9,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | # | Path | Handler |
 | --- | --- | --- |
 | 1 | `*` | `httpsRedirect()` |
-| 2 | `*` | `logger()` |
+| 2 | `*` | `inline handler` |
 | 3 | `*` | `compress()` |
 | 4 | `*` | `securityHeaders()` |
 | 5 | `*` | `inline handler` |
@@ -27,7 +27,7 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/` | http | `api/boot.ts` | `api/lib/env.ts` | — | — |
 | GET | `/admin` | http | `api/boot.ts` | — | — | — |
-| GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/router.ts` | — | — |
+| GET | `/api/auth/google/callback` | http | `api/boot.ts` | `api/context.ts`, `api/lib/env.ts`, `api/local-auth-utils.ts`, `api/router.ts` | — | — |
 | GET | `/api/auth/google/start` | http | `api/boot.ts` | `api/auth-router.ts`, `api/lib/env.ts` | — | — |
 | GET | `/api/brand-logos/:file` | http | `api/boot.ts` | `api/lib/capture/brand-logos.ts`, `api/services/storage/index.ts` | — | — |
 | POST | `/api/chat/stream` | http | `api/boot.ts` | `api/context.ts`, `api/lib/messages/translate.ts`, `api/services/agent/channels/chat-stream.ts` | — | — |
@@ -74,7 +74,7 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | `expenses`, `user_profiles` | — |
 | `monthly-report-generation` | `5 * * * *` | `api/jobs/monthly-report-job.ts` | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `monthly_reports` |
-| `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `expense_daily_rollups`, `expenses` | — |
+| `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `expense_daily_rollups`, `local_users`, `users` | — |
 | `ops-watch` | `*/15 * * * *` | `api/services/admin-alerts.ts` | — | — |
 | `scheduled-notifications` | `* * * * *` | `api/notification-engine.ts` | — | — |
 | `seed-capture-catalog` | once at boot | `api/lib/capture/brand-logos.ts`, `api/lib/capture/catalog.ts` | — | — |

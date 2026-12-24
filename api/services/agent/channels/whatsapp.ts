@@ -28,7 +28,7 @@ import { businessDateKey, businessDayRange } from "../../../lib/app-time";
 import { savedAppLanguage } from "../../../lib/app-language-choice";
 import { createLogger } from "../../../lib/log";
 import { translateText } from "../../../lib/messages/translate";
-import { executeSlidingWindowRateLimit, stateClaim, stateLease, stateSet, stateTake } from "../../../lib/redis-client";
+import { executeSlidingWindowRateLimit, stateClaim, stateLease } from "../../../lib/redis-client";
 import { getSystemSettings } from "../../../lib/settings-cache";
 import {
   downloadMedia,
@@ -40,6 +40,7 @@ import {
   WhatsAppApiError,
   type WhatsAppCloudConfig,
 } from "../../../lib/whatsapp/client";
+import { issueLinkCode, linkCodeOfStranger, linkRequestIn, takeLinkCode } from "../../../lib/whatsapp/link-code";
 import { ownerOfSender } from "../../../lib/whatsapp/outbox";
 import { isOptOut, type WebhookEvent } from "../../../lib/whatsapp/webhook";
 import { sendPushToUser } from "../../../notification-engine";
@@ -61,8 +62,6 @@ type Owner = { userId: number; userType: "oauth" | "local" };
 
 /** A person's lock while their messages are handled: renewed while the work runs, free this long after a stop. */
 const DRAIN_LOCK_SECONDS = 30;
-const LINK_CODE = /(?:^|\s|:)([A-HJ-NP-Z2-9]{6})(?:\s|$)/;
-const LINK_TTL_SECONDS = 600;
 const UNLINK_WORDS = new Set(["الغاء الربط", "إلغاء الربط", "فك الربط", "unlink"]);
 
 function senderKey(owner: Owner | null, row: { bsuid: string | null; sender: string | null }): string {
@@ -85,7 +84,9 @@ export async function acceptWhatsAppMessages(events: WebhookEvent[]): Promise<vo
     if (event.kind !== "inbound") continue;
     if (event.messageType === "text" && isOptOut(event.text)) continue;
     try {
-      const owner = (await ownerOfSender(event)) as Owner | null;
+      // Explicit link commands are resolved before any existing account match so a link code never lands in another account.
+      const asksToLink = event.messageType === "text" && (await linkRequestIn(event.text)) !== null;
+      const owner = asksToLink ? null : ((await ownerOfSender(event)) as Owner | null);
       await db
         .insert(whatsappInbound)
         .values({
@@ -402,17 +403,12 @@ const LINK_ATTEMPT_WINDOW_MS = 15 * 60_000;
 
 /** A code the app shows and the person sends from WhatsApp: whoever sends it links that WhatsApp to the account. */
 export async function createLinkCode(owner: Owner): Promise<{ code: string; expiresInSeconds: number }> {
-  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  const code = [...bytes].map((byte) => alphabet[byte % alphabet.length]).join("");
-  await stateSet(`wa:link:${code}`, LINK_TTL_SECONDS, JSON.stringify(owner));
-  return { code, expiresInSeconds: LINK_TTL_SECONDS };
+  return issueLinkCode(owner);
 }
 
 async function linkWith(code: string, row: Row): Promise<Owner | null> {
-  const stored = await stateTake(`wa:link:${code}`);
-  if (!stored) return null;
-  const owner = JSON.parse(stored) as Owner;
+  const owner = await takeLinkCode(code);
+  if (!owner) return null;
   const now = new Date();
   // A WhatsApp belongs to one account: linking it here unlinks it from any other.
   if (row.bsuid) await db.update(whatsappContacts).set({ bsuid: null }).where(eq(whatsappContacts.bsuid, row.bsuid));
@@ -638,14 +634,14 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
   const settings = await getSystemSettings();
   const last = rows[rows.length - 1];
   const first = rows[0];
-  let owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
+  const owner: Owner | null = first.userId && first.userType ? { userId: first.userId, userType: first.userType as Owner["userType"] } : null;
 
-  // A link code, sent from WhatsApp, links it to the account that showed it.
-  if (!owner) {
+  // Read link codes before acting as any existing owner so linking to a new account always takes precedence.
+  {
     const senderId = last.bsuid ?? last.sender ?? "unknown";
     let triedCode = false;
     for (const row of rows) {
-      const code = row.kind === "text" ? row.body?.toUpperCase().match(LINK_CODE)?.[1] : undefined;
+      const code = row.kind === "text" ? await (owner ? linkRequestIn(row.body) : linkCodeOfStranger(row.body)) : null;
       if (!code) continue;
       triedCode = true;
       const attempt = await executeSlidingWindowRateLimit(`wa:link-try:${senderId}`, LINK_ATTEMPT_LIMIT, LINK_ATTEMPT_WINDOW_MS);
@@ -655,23 +651,30 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
         }
         return { outcome: "ignored", owner: null, sends };
       }
-      owner = await linkWith(code, row);
-      if (owner) {
-        const language = await savedAppLanguage(owner.userId, owner.userType);
-        const opening = await loadStarterContext(owner);
+      const linkedOwner = await linkWith(code, row);
+      if (linkedOwner) {
+        const language = await savedAppLanguage(linkedOwner.userId, linkedOwner.userType);
+        const opening = await loadStarterContext(linkedOwner);
         const questions = pickStarters(opening, language, { usedToday: [] }).map((starter) => starter.prompt);
         tell(row.sender ?? row.bsuid ?? "", translateText(WELCOME, language), questionButtons(questions, opening, language));
-        return { outcome: "done", owner, sends };
+        return { outcome: "done", owner: linkedOwner, sends };
       }
     }
-    const to = last.sender ?? last.bsuid;
-    if (triedCode && to) {
-      tell(to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+    if (triedCode) {
+      const to = last.sender ?? last.bsuid;
+      if (to) {
+        tell(to, "الكود ده غلط أو خلصت صلاحيته. افتح «المزيد» ← «المساعد على واتساب» في التطبيق واطلع كود جديد.");
+      }
       return { outcome: "ignored", owner: null, sends };
     }
+  }
+
+  if (!owner) {
+    const to = last.sender ?? last.bsuid;
     // Someone with no account here: one pointer to the app now and then, nothing else.
     const days = Math.max(1, Number.parseInt(settings.whatsapp_unlinked_reply_days || "7", 10) || 7);
-    if (to && (await stateClaim(`wa:unlinked:${to}`, days * 86_400))) {
+    const unlinkedKey = last.bsuid ?? to;
+    if (to && unlinkedKey && (await stateClaim(`wa:unlinked:${unlinkedKey}`, days * 86_400))) {
       tell(
         to,
         "أهلاً بيك! ده رقم SmartSpend. عشان نقدر نساعدك هنا، نزّل تطبيق SmartSpend واعمل حسابك، وبعدين من «المزيد» اربط الواتساب.",
@@ -770,8 +773,8 @@ async function handleBatch(rows: Row[], lastTry: boolean): Promise<Handled> {
     }
   } catch (error) {
     // «لسه بجاوب» is no answer: the turn before it, or this same one, is still running or stopped a moment ago. That,
-    // and any failure of our own, has the batch tried again; a plan's limit is the answer.
-    const refused = error instanceof TRPCError && !["CONFLICT", "INTERNAL_SERVER_ERROR"].includes(error.code);
+    // and any failure of our own (or a busy database), has the batch tried again; a plan's limit is the answer.
+    const refused = error instanceof TRPCError && !["CONFLICT", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"].includes(error.code);
     if (!refused && !lastTry) throw error;
     notes.push(refused ? error.message : NOT_HANDLED);
   } finally {

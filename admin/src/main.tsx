@@ -16,10 +16,12 @@ const queryClient = new QueryClient({
 });
 
 // Same origin as the API, with the session cookie: no token ever lives in the page.
+// Queries use POST method override so people searches (phones/names) never travel in URL query strings.
 const client = trpc.createClient({
   links: [
     httpBatchLink({
       url: "/api/trpc",
+      methodOverride: "POST",
       fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
     }),
   ],

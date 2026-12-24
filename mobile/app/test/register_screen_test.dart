@@ -86,6 +86,43 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
+  testWidgets(
+    'with verification off and robot check configured, sends turnstileToken on register',
+    (tester) async {
+      ValueChanged<String?>? giveToken;
+      final api = FakeApi()
+        ..answer('localAuth.register', (_) => _created())
+        ..answer('localAuth.me', (_) => phoneUser());
+      final app = TestApp(
+        api: api,
+        humanCheck: (onToken, _) {
+          giveToken = onToken;
+          return const SizedBox(key: Key('human-check'), height: 72);
+        },
+      );
+      await _fillForm(tester, app);
+      expect(find.byKey(const Key('human-check')), findsOneWidget);
+
+      await _tapRegister(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('استنى لحظة لحد ما التحقق يخلص.'), findsOneWidget);
+      expect(api.paths, isNot(contains('localAuth.register')));
+
+      giveToken!('signup-turnstile-token');
+      await tester.pump();
+      await _tapRegister(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.lastInput('localAuth.register'), {
+        'name': 'منى',
+        'phone': '01012345678',
+        'password': 'secret-pass',
+        'turnstileToken': 'signup-turnstile-token',
+      });
+      expect(app.store.token, 'new-account-token');
+    },
+  );
+
   testWidgets('a short password is caught before anything is sent', (
     tester,
   ) async {
@@ -122,6 +159,59 @@ void main() {
   });
 
   group('with WhatsApp verification on', () {
+    FakeApi numberInUse() => _verifyingApi()
+      ..answer(
+        'localAuth.register',
+        (input) => (input! as Map<String, Object?>)['startNew'] == true
+            ? _created()
+            : throw const TrpcFailure('PRECONDITION_FAILED', 412, 'عليه حساب'),
+      );
+
+    Future<void> typeCode(WidgetTester tester, TestApp app) async {
+      await _fillForm(tester, app);
+      await _tapRegister(tester);
+      await _frames(tester);
+      await tester.enterText(_codeField, '482913');
+      await _frames(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('الرقم ده عليه حساب'), findsOneWidget);
+    }
+
+    testWidgets('a forgotten account on the number is found, not replaced', (
+      tester,
+    ) async {
+      final api = numberInUse();
+      final app = TestApp(api: api);
+      await typeCode(tester, app);
+
+      await tester.tap(find.text('ده حسابي، هدخل عليه'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('نسيت الباسورد؟'), findsOneWidget);
+      expect(
+        api.paths.where((path) => path == 'localAuth.register'),
+        hasLength(1),
+      );
+      expect(app.store.token, isNull);
+    });
+
+    testWidgets('someone else’s account on the number starts a new one', (
+      tester,
+    ) async {
+      final api = numberInUse();
+      final app = TestApp(api: api);
+      await typeCode(tester, app);
+
+      await tester.tap(find.text('مش حسابي، ابدأ حساب جديد'));
+      await tester.pumpAndSettle();
+
+      expect(
+        api.lastInput('localAuth.register'),
+        containsPair('verificationTicket', '9.ticket'),
+      );
+      expect(app.store.token, 'new-account-token');
+    });
+
     testWidgets('the code sent on WhatsApp, typed back, creates the account', (
       tester,
     ) async {

@@ -9,7 +9,7 @@ import { financialMovement, normalizeFinancialMovement } from "../../contracts/l
 import { getSystemSettings, invalidateSettingsCache } from "../lib/settings-cache";
 import { keyRing } from "../lib/provider-key-crypto";
 import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount } from "./expense-rollups";
-import { afterLedgerWrite, assertWalletsInTx, lockLedgerOwner, type LedgerOwner, type LedgerRow } from "./ledger-writer";
+import { afterLedgerWrite, assertWalletsInTx, ledgerRowKey, lockLedgerOwner, type LedgerOwner, type LedgerRow } from "./ledger-writer";
 
 const FLAG = "capture_financial_version";
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
@@ -82,7 +82,7 @@ export async function migrateFinancialBatch(options: FinancialMigrationOptions =
         if (!options.apply) return "preview";
         const data = { version: 1 as const, before: original, afterHash: fingerprint(after) };
         const snapshot: Snapshot = { ...data, signature: signature(row, data, keyRing().sealing.key) };
-        await tx.update(expenses).set({ type: after.type, amount, parsedMetadata: { ...metadata, cashflowMigration: snapshot } }).where(scope);
+        await tx.update(expenses).set({ type: after.type, amount, parsedMetadata: { ...metadata, cashflowMigration: snapshot } }).where(ledgerRowKey(row));
         await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
         await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
         return "changed";
@@ -144,7 +144,7 @@ export async function rollbackFinancialBatch(options: Omit<FinancialMigrationOpt
       if (before.hasFinancial) metadata.financial = before.financial; else delete metadata.financial;
       delete metadata.cashflowMigration;
       const after = { ...row, type: before.type, amount: before.amount, parsedMetadata: metadata };
-      await tx.update(expenses).set({ type: after.type, amount: after.amount, parsedMetadata: metadata }).where(scope);
+      await tx.update(expenses).set({ type: after.type, amount: after.amount, parsedMetadata: metadata }).where(ledgerRowKey(row));
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(row, -1));
       await applyExpenseRollupDelta(tx, expenseToRollupDelta(after, 1));
       return "restored";

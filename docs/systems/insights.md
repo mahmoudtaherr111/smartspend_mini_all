@@ -101,7 +101,9 @@ the code writes itself (the basic report, its alerts, the comparison and the yea
 `ENABLE_CRONS=true`; it does nothing outside the Cairo hours from `whatsapp_report_hour` (10 by default) to 21:00 or
 when `whatsapp_reports_enabled` is `false`.
 1. It takes the people whose `whatsapp_contacts` row holds their reports consent and who did not opt out, whose plan has
-   `feature_whatsapp_report_<plan>` on (Pro and Ultra by default, `contracts/plan-features.ts`).
+   `feature_whatsapp_report_<plan>` on (Pro and Ultra by default, `contracts/plan-features.ts`), and queues a report
+   only to a linked WhatsApp number (`wa_number`) or a phone account whose number was proved (`phone_verified_at`),
+   never to an unproved sign-up number.
 2. Each person's own financial month (`closedCycle`): the current month, resolved with their payday as every other
    figure is (`resolveFinancePeriod` with `salary_cycle`), started at most three days ago; the month that closed is the
    finance layer's `previous_month` for them. A calendar month closes on the 1st, a payday month on payday.

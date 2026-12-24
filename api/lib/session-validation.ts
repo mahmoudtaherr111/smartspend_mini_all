@@ -6,7 +6,35 @@ import { db } from "../queries/connection";
 import { env } from "./env";
 import { CacheKeys } from "./cache-keys";
 import { cacheGet, cacheSet, cacheDel, cacheIncr } from "./redis-client";
+import { SESSION_SECONDS } from "../local-auth-utils";
 import type { UnifiedUser } from "../context";
+
+/** Renew an active session when less than 60 days remain (at most once every 30 days of use). */
+export const SESSION_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * Slides an active session's expiry forward to a fresh 90-day window when its remaining life drops below
+ * `SESSION_RENEW_THRESHOLD_MS`. Never fails the caller on a transient write hiccup.
+ */
+export async function maybeRenewSession(
+  tokenHashHex: string,
+  expiresAt: Date,
+  now: Date = new Date(),
+): Promise<Date> {
+  if (expiresAt.getTime() - now.getTime() >= SESSION_RENEW_THRESHOLD_MS) {
+    return expiresAt;
+  }
+  const renewed = new Date(now.getTime() + SESSION_SECONDS * 1000);
+  try {
+    await db
+      .update(sessions)
+      .set({ expiresAt: renewed })
+      .where(eq(sessions.tokenHash, tokenHashHex));
+    return renewed;
+  } catch {
+    return expiresAt;
+  }
+}
 
 export type SessionUserType = "oauth" | "local";
 
@@ -151,7 +179,7 @@ export async function invalidateCachedSession(
 
 /**
  * Verifies the signed JWT and checks database session by token_hash.
- * Fallback to plaintext token lookup for smooth rolling migration.
+ * Null means this token opens no session. A database that cannot answer throws: it says nothing about the session.
  */
 export async function validateActiveSessionToken(
   token: string,
@@ -159,40 +187,42 @@ export async function validateActiveSessionToken(
 ): Promise<ActiveSession | null> {
   if (!token) return null;
 
-  try {
-    const payload = await verify(token, env.JWT_SECRET, "HS256");
-    const userId = Number(payload?.userId);
-    if (!Number.isSafeInteger(userId) || userId <= 0) return null;
+  // Only a bad or expired signature is caught.
+  const payload = await verify(token, env.JWT_SECRET, "HS256").catch(() => null);
+  const userId = Number(payload?.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return null;
 
-    const tokenUserType = payload?.userType;
-    if (tokenUserType !== undefined && !isSessionUserType(tokenUserType)) return null;
-    if (expectedUserType && tokenUserType && tokenUserType !== expectedUserType) return null;
+  const tokenUserType = payload?.userType;
+  if (tokenUserType !== undefined && !isSessionUserType(tokenUserType)) return null;
+  if (expectedUserType && tokenUserType && tokenUserType !== expectedUserType) return null;
 
-    const userType = expectedUserType ?? (tokenUserType || "local");
-    if (!isSessionUserType(userType)) return null;
+  const userType = expectedUserType ?? (tokenUserType || "local");
+  if (!isSessionUserType(userType)) return null;
 
-    const { hex: tokenHashHex } = hashSessionToken(token);
+  const { hex: tokenHashHex } = hashSessionToken(token);
 
-    // Strictly lookup by tokenHash; plaintext fallback eliminated
-    const session = await db.query.sessions.findFirst({
-      where: and(
-        eq(sessions.tokenHash, tokenHashHex),
-        eq(sessions.userId, userId),
-        eq(sessions.userType, userType),
-        gt(sessions.expiresAt, new Date()),
-      ),
-    });
+  // Strictly lookup by tokenHash; plaintext fallback eliminated
+  const session = await db.query.sessions.findFirst({
+    where: and(
+      eq(sessions.tokenHash, tokenHashHex),
+      eq(sessions.userId, userId),
+      eq(sessions.userType, userType),
+      gt(sessions.expiresAt, new Date()),
+    ),
+  });
 
-    if (!session) return null;
+  if (!session) return null;
 
-    return {
-      userId,
-      userType,
-      token,
-      tokenHash: session.tokenHash || tokenHashHex,
-      expiresAt: new Date(session.expiresAt),
-    };
-  } catch {
-    return null;
-  }
+  const expiresAt = await maybeRenewSession(
+    session.tokenHash || tokenHashHex,
+    new Date(session.expiresAt),
+  );
+
+  return {
+    userId,
+    userType,
+    token,
+    tokenHash: session.tokenHash || tokenHashHex,
+    expiresAt,
+  };
 }

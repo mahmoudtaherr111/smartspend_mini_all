@@ -29,6 +29,7 @@ vi.mock("./queries/connection", () => ({
 vi.mock("./local-auth-utils", () => ({
   hashPassword: vi.fn(),
   comparePassword: mocks.comparePassword,
+  needsPasswordRehash: vi.fn(() => false),
   generateToken: vi.fn(async () => "signed-test-token"),
   createSession: mocks.createSession,
   validatePhone: vi.fn(() => ({ valid: true })),
@@ -56,6 +57,11 @@ vi.mock("./lib/login-protection", () => ({
 
 vi.mock("./lib/redis-client", () => ({
   executeSlidingWindowRateLimit: mocks.executeSlidingWindowRateLimit,
+  releaseSlidingWindowHit: vi.fn(async () => undefined),
+  stateGet: vi.fn(async () => null),
+  stateSet: vi.fn(async () => undefined),
+  stateDel: vi.fn(async () => undefined),
+  stateClaim: vi.fn(async () => true),
 }));
 
 vi.mock("./lib/settings-cache", () => ({
@@ -149,7 +155,7 @@ describe("local password login security boundary", () => {
 
     expect(mocks.comparePassword).toHaveBeenLastCalledWith(
       "wrong-password",
-      expect.stringMatching(/^\$2b\$12\$/),
+      expect.stringMatching(/^\$scrypt\$16384\$8\$1\$/),
     );
     expect(mocks.recordLoginFailure).toHaveBeenCalledTimes(1);
 
@@ -207,5 +213,52 @@ describe("local password login security boundary", () => {
     expect(mocks.completeSuccessfulLogin).toHaveBeenCalledTimes(1);
     expect(mocks.recordLoginFailure).not.toHaveBeenCalled();
     expect(mocks.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for a Turnstile check on a shared-IP burst and lets a valid password pass once verified", async () => {
+    mocks.beginLoginAttempt.mockResolvedValueOnce({
+      ...allowedAttempt,
+      allowed: false,
+      challengeRequired: true,
+      remaining: 0,
+      retryAfterMs: 60_000,
+      reason: "ip_burst_limit",
+    });
+
+    await expect(
+      localAuthRouter.createCaller(context()).login({
+        phone: "01022223333",
+        password: "correct-password",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+
+    // With a Turnstile token, login re-checks with humanCheckPassed: true and lets the valid password in.
+    mocks.beginLoginAttempt
+      .mockResolvedValueOnce({
+        ...allowedAttempt,
+        allowed: false,
+        challengeRequired: true,
+        remaining: 0,
+        retryAfterMs: 60_000,
+        reason: "ip_burst_limit",
+      })
+      .mockResolvedValueOnce({ ...allowedAttempt });
+    mocks.findLocalUser.mockResolvedValue({
+      id: 22,
+      phone: "01022223333",
+      password: "$scrypt$16384$8$1$00112233445566778899aabbccddeeff$00",
+      name: "Shared IP user",
+      role: "user",
+      plan: "free",
+    });
+    mocks.comparePassword.mockResolvedValue(true);
+
+    await expect(
+      localAuthRouter.createCaller(context()).login({
+        phone: "01022223333",
+        password: "correct-password",
+        turnstileToken: "1x0000000000000000000000000000000AA",
+      } as never),
+    ).resolves.toMatchObject({ success: true, user: { id: 22 } });
   });
 });

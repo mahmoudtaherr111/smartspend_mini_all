@@ -4,8 +4,8 @@
  * admin's cost views add up the same way whichever provider served the call. A row never carries what was said.
  */
 import { randomUUID } from "crypto";
-import { and, eq, gte, sql } from "drizzle-orm";
-import { aiTokenLedgers } from "../../db/schema";
+import { and, eq, gte, or, sql } from "drizzle-orm";
+import { aiTokenLedgers, localUsers, users } from "../../db/schema";
 import { db } from "../queries/connection";
 import { aiCallCost, type CallUsage } from "./ai-pricing";
 import type { LlmAttempt } from "./llm-router";
@@ -100,17 +100,42 @@ export async function ledgerTotalCostUsdSince(since: Date): Promise<number> {
 /**
  * What AI cost since [since] on everything the general daily ceiling guards: bank messages (`capture`) and the live call
  * (`voice`, `voice_*`) have daily caps of their own, so they never stop the chat, receipts or recordings.
+ * With `plan`, only what that plan's users cost.
  */
-export async function generalCostUsdSince(since: Date): Promise<number> {
+export async function generalCostUsdSince(since: Date, plan?: "free"): Promise<number> {
+  const baseWhere = and(
+    gte(aiTokenLedgers.createdAt, since),
+    sql`${aiTokenLedgers.channel} <> ${"capture"}`,
+    sql`${aiTokenLedgers.channel} <> ${"voice"}`,
+    sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
+  );
+  if (!plan) {
+    const [row] = await db
+      .select({ usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)` })
+      .from(aiTokenLedgers)
+      .where(baseWhere);
+    return Number(row?.usd ?? 0) || 0;
+  }
   const [row] = await db
     .select({ usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)` })
     .from(aiTokenLedgers)
-    .where(and(
-      gte(aiTokenLedgers.createdAt, since),
-      sql`${aiTokenLedgers.channel} <> ${"capture"}`,
-      sql`${aiTokenLedgers.channel} <> ${"voice"}`,
-      sql`${aiTokenLedgers.channel} NOT LIKE ${"voice\\_%"}`,
-    ));
+    .leftJoin(localUsers, and(eq(aiTokenLedgers.userType, "local"), eq(aiTokenLedgers.userId, localUsers.id)))
+    .leftJoin(users, and(eq(aiTokenLedgers.userType, "oauth"), eq(aiTokenLedgers.userId, users.id)))
+    .where(and(baseWhere, sql`COALESCE(${localUsers.plan}, ${users.plan}, 'free') = ${plan}`));
+  return Number(row?.usd ?? 0) || 0;
+}
+
+/** What all live voice calls (`voice` and `voice_*`) cost since [since] across every user. */
+export async function voiceCostUsdSince(since: Date): Promise<number> {
+  const [row] = await db
+    .select({ usd: sql<string>`COALESCE(SUM(${aiTokenLedgers.costUsd}), 0)` })
+    .from(aiTokenLedgers)
+    .where(
+      and(
+        gte(aiTokenLedgers.createdAt, since),
+        or(eq(aiTokenLedgers.channel, "voice"), sql`${aiTokenLedgers.channel} LIKE ${"voice\\_%"}`),
+      ),
+    );
   return Number(row?.usd ?? 0) || 0;
 }
 

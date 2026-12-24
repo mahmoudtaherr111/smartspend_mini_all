@@ -5,7 +5,7 @@ import { db } from "../api/queries/connection";
 import { expenseDailyRollups, expenses, localUsers, userBusinesses, userBudgets } from "../db/schema";
 import { getCategoryTotal, getFinanceBreakdown, getFinanceSummary, getTextSpendingTotal } from "../api/services/finance-semantic-layer/resolvers";
 import { TAXONOMY_VERSION, taxonomyCategory, taxonomySub } from "../contracts/taxonomy";
-import { expenseRouter } from "../api/expense-router";
+import { encodeExpenseCursor, expenseRouter } from "../api/expense-router";
 import { exportRouter } from "../api/export-router";
 import { budgetRouter } from "../api/budget-router";
 import { listBudgetStatuses } from "../api/services/budget-status";
@@ -81,7 +81,7 @@ describe("the finance layer's ledger scope", () => {
     const page = await ledger.list({ spendingCategory: diningFilter, limit: 1, count: true });
     expect(page.total).toBe(2);
     expect(page.items.map(row => Number(row.amount))).toEqual([-20]);
-    expect(page.nextCursor).toBe(page.items[0].id);
+    expect(page.nextCursor).toBe(encodeExpenseCursor(page.items[0].date, page.items[0].id));
     const nextPage = await ledger.list({ spendingCategory: diningFilter, cursor: page.nextCursor!, count: true });
     expect(nextPage.total).toBe(2);
     expect(nextPage.nextCursor).toBeNull();
@@ -175,11 +175,11 @@ describe("the finance layer's ledger scope", () => {
 
     // Search follows the scope too: personal search hides work rows, work search hides personal rows
     const personalSearch = await ledger.searchTransactions({ query: "بضاعة", businessId: null });
-    expect(personalSearch).toHaveLength(0);
+    expect(personalSearch).toMatchObject({ items: [], nextCursor: null });
     const bizSearch = await ledger.searchTransactions({ query: "بضاعة", businessId: bizId });
-    expect(bizSearch).toHaveLength(1);
-    expect(bizSearch[0].businessId).toBe(bizId);
+    expect(bizSearch.items).toHaveLength(1);
+    expect(bizSearch.items[0].businessId).toBe(bizId);
     const bizSearchPersonalWord = await ledger.searchTransactions({ query: "بقالة", businessId: bizId });
-    expect(bizSearchPersonalWord).toHaveLength(0);
+    expect(bizSearchPersonalWord).toMatchObject({ items: [], nextCursor: null });
   });
 });

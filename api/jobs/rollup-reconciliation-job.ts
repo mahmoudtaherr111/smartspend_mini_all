@@ -28,26 +28,28 @@ export async function runRollupReconciliationJob(options: {
   const [sY, sM, sD] = startDateStr.split("-").map(Number);
   const startUtc = startOfBusinessDay(new Date(Date.UTC(sY, sM - 1, sD, 12)));
 
-  const [eY, eM, eD] = endDateStr.split("-").map(Number);
-  const nextDayNoon = new Date(Date.UTC(eY, eM - 1, eD + 1, 12));
-  const endUtc = startOfBusinessDay(nextDayNoon);
-
   console.log(
     `[RollupReconciliationJob] Starting reconciliation for range ${startDateStr} to ${endDateStr}...`,
   );
 
-  // Find all distinct users with activity in either raw expenses or rollups in this date range
+  // Find candidate users via indexed daily rollups and recently active accounts instead of
+  // an owner-less range scan on `expenses` (which is clustered by `(user_id, user_type, date, id)`).
   const [candidateUsers] = (await db.execute(sql`
     SELECT DISTINCT user_id, user_type FROM (
-      SELECT user_id, user_type
-      FROM expenses
-      WHERE date >= ${startUtc}
-        AND date < ${endUtc}
-      UNION
       SELECT user_id, user_type
       FROM expense_daily_rollups
       WHERE day >= ${startDateStr}
         AND day <= ${endDateStr}
+      UNION
+      SELECT id AS user_id, 'oauth' AS user_type
+      FROM users
+      WHERE last_streak_at >= ${startUtc}
+        OR updated_at >= ${startUtc}
+      UNION
+      SELECT id AS user_id, 'local' AS user_type
+      FROM local_users
+      WHERE last_streak_at >= ${startUtc}
+        OR updated_at >= ${startUtc}
     ) AS candidate_users
   `)) as unknown as [[{ user_id: number; user_type: string }]];
 

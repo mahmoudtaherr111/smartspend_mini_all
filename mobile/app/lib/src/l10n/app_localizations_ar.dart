@@ -6616,6 +6616,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get outboxDismissedNotice => 'اتشالت من القايمة.';
 
   @override
+  String get outboxCheckFirst =>
+      'لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.';
+
+  @override
+  String get outboxVoiceExpired =>
+      'عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.';
+
+  @override
   String pendingTrayCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6745,6 +6753,69 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get sessionsRevokeOthersDone => 'خرجت من كل الأجهزة التانية.';
+
+  @override
+  String get passwordResetAskedTitle => 'حد طلب باسورد جديد لحسابك';
+
+  @override
+  String get passwordResetAskedBody =>
+      'الطلب جه بكود على رقم تليفونك. لو إنت، وافق وكمّل من التليفون التاني. لو مش إنت، ارفض وغيّر الباسورد من «الملف الشخصي».';
+
+  @override
+  String get passwordResetMine => 'ده أنا، وافق';
+
+  @override
+  String get passwordResetNotMine => 'مش أنا، ارفض';
+
+  @override
+  String get passwordResetApproved =>
+      'وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.';
+
+  @override
+  String get passwordResetRefused =>
+      'رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.';
+
+  @override
+  String get changePasswordTitle => 'غيّر الباسورد';
+
+  @override
+  String get changePasswordBody => 'هنخرّج كل الأجهزة التانية من حسابك.';
+
+  @override
+  String get changePasswordCurrent => 'الباسورد الحالي';
+
+  @override
+  String get changePasswordDone =>
+      'اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.';
+
+  @override
+  String get changePasswordFields => 'اكتب الباسورد الحالي والجديد.';
+
+  @override
+  String get numberHasAccountTitle => 'الرقم ده عليه حساب';
+
+  @override
+  String get numberHasAccountBody =>
+      'ممكن يكون حسابك القديم، ومصاريفك لسه فيه. لو نسيت الباسورد، اختار «نسيت الباسورد؟» من صفحة الدخول. لو بدأت حساب جديد، مش هتقدر تدخل الحساب القديم بالرقم ده.';
+
+  @override
+  String get numberHasAccountMine => 'ده حسابي، هدخل عليه';
+
+  @override
+  String get numberHasAccountNew => 'مش حسابي، ابدأ حساب جديد';
+
+  @override
+  String get numberOnOtherAccountTitle => 'الرقم ده على حساب تاني';
+
+  @override
+  String get numberOnOtherAccountBody =>
+      'لو الحساب التاني بتاعك، ادخل عليه وهتلاقي مصاريفك. لو نقلت الرقم لحسابك ده، مش هتقدر تدخل الحساب التاني بيه.';
+
+  @override
+  String get numberOnOtherAccountMove => 'انقل الرقم لحسابي ده';
+
+  @override
+  String get numberOnOtherAccountLeave => 'سيبه مكانه';
 
   @override
   String sessionsDeviceBrowserNamed(String browser, String os) {
@@ -7488,4 +7559,39 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'لوجي';
+
+  @override
+  String get monthPickerTitle => 'اختار الشهر';
+
+  @override
+  String get monthPickerAllMonths => 'كل الشهور';
+
+  @override
+  String get monthFilterTooltip => 'صفّي بالشهر';
+
+  @override
+  String get searchOlderAction => 'دوّر في العمليات الأقدم';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'دوّرنا لحد $date.';
+  }
+
+  @override
+  String recordingDailyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية بتاعة النهارده ($limit). الحد بيتجدد بكرة.';
+  }
+
+  @override
+  String recordingMonthlyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية الشهر ده ($limit). الحد بيتجدد أول الشهر الجاي.';
+  }
+
+  @override
+  String get recordingTokensLimitReached =>
+      'وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.';
+
+  @override
+  String get voiceSecondsMonthExhausted =>
+      'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.';
 }

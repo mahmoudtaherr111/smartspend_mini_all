@@ -15,12 +15,12 @@ import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import {
   businessCategories as businessCategoriesTable,
   cashflowSettlements,
-  expenses,
   scheduledCashflows,
   userBusinesses,
   userContacts,
   userCorrectionRules,
   userDictionaries,
+  userPurposeCounts,
   userWallets,
 } from "../../../db/schema";
 import { db } from "../../queries/connection";
@@ -33,7 +33,7 @@ import {
   CONTEXT_LIMITS,
   type CommitmentInput,
   type ContactRow,
-  type FilingRow,
+  type FamiliarPurposeRow,
   type ReadingContext,
   type VocabularyRow,
   type WalletRow,
@@ -205,30 +205,24 @@ export async function loadDictionaryRows(user: CoachUser): Promise<VocabularyRow
 }
 
 /**
- * The stored pairs of the user's latest ledger rows, newest first. Ordered by date so the
- * index is read in its own order and the query stops after the limit, whatever the user's
- * history holds. Outside business mode only personal rows count.
+ * The user's saved purpose counts from `user_purpose_counts`, maintained by the ledger writer.
+ * Reads one compact owner-prefixed range instead of scanning hundreds of ledger rows.
+ * Outside business mode only personal saves count.
  */
-export async function loadRecentFilings(user: CoachUser, businessMode: boolean): Promise<FilingRow[]> {
-  // personal: expenses_covering_rollup_idx (user_id, user_type, business_id, date, …) finds the rows in order;
-  // business mode: expenses_user_date_idx (user_id, user_type, date). The purpose columns are read from each row
-  // (at most CONTEXT_LIMITS.familiarRows): legacy names alone cannot tell salary's kinds apart.
+export async function loadFamiliarPurposeCounts(user: CoachUser, businessMode: boolean): Promise<FamiliarPurposeRow[]> {
   const rows = await db
     .select({
-      category: expenses.category,
-      subCategory: expenses.subCategory,
-      purposeCategory: expenses.purposeCategoryId,
-      purposeSub: expenses.purposeSubId,
-      purposeVersion: expenses.purposeVersion,
+      category: userPurposeCounts.purposeCategoryId,
+      sub: userPurposeCounts.purposeSubId,
+      count: userPurposeCounts.saveCount,
     })
-    .from(expenses)
-    .where(and(owns(expenses, user), ...(businessMode ? [] : [isNull(expenses.businessId)])))
-    .orderBy(desc(expenses.date))
+    .from(userPurposeCounts)
+    .where(and(owns(userPurposeCounts, user), ...(businessMode ? [] : [eq(userPurposeCounts.scope, "personal")])))
     .limit(CONTEXT_LIMITS.familiarRows);
   return rows.map((row) => ({
     category: row.category,
-    subCategory: row.subCategory,
-    purpose: { category: row.purposeCategory, sub: row.purposeSub, version: row.purposeVersion },
+    sub: row.sub,
+    count: Number(row.count ?? 0),
   }));
 }
 
@@ -279,13 +273,13 @@ export async function loadReadingContext(
     }
   };
 
-  const [contacts, commitments, wallets, corrections, dictionary, recentFilings, businessCategories] = await Promise.all([
+  const [contacts, commitments, wallets, corrections, dictionary, familiarPurposeCounts, businessCategories] = await Promise.all([
     part("contacts", () => loadContactRows(owner)),
     part("commitments", () => loadCommitmentInputs(owner, today, businessMode)),
     part("wallets", () => loadWalletRows(owner)),
     part("corrections", () => loadCorrectionRows(owner)),
     part("dictionary", () => loadDictionaryRows(owner)),
-    part("familiar", () => loadRecentFilings(owner, businessMode)),
+    part("familiar", () => loadFamiliarPurposeCounts(owner, businessMode)),
     businessMode ? part("business", () => loadBusinessCategoryNames(owner)) : Promise.resolve([] as string[]),
   ]);
 
@@ -297,7 +291,7 @@ export async function loadReadingContext(
     commitments,
     wallets,
     vocabulary: [...corrections, ...dictionary],
-    recentFilings,
+    familiarPurposeCounts,
     businessCategories,
     degraded: degraded.sort(),
   });

@@ -19,6 +19,7 @@ import {
   captureMarkers,
   localUsers,
   expenses,
+  userPurposeCounts,
   expenseCategories,
   sessions,
   userWallets,
@@ -28,6 +29,7 @@ import {
   businessCategories,
   classificationLogs,
   recordingRequests,
+  recordingUsageMonthly,
   ledgerCommitmentJobs,
   userCorrectionRules,
   pendingClarifications,
@@ -281,6 +283,16 @@ export const classificationLogsRelations = relations(classificationLogs, ({ one,
 export const recordingRequestsRelations = relations(recordingRequests, ({ one }) => ({
   localUser: one(localUsers, { fields: [recordingRequests.userId], references: [localUsers.id] }),
   oauthUser: one(users, { fields: [recordingRequests.userId], references: [users.id] }),
+}));
+
+export const recordingUsageMonthlyRelations = relations(recordingUsageMonthly, ({ one }) => ({
+  localUser: one(localUsers, { fields: [recordingUsageMonthly.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [recordingUsageMonthly.userId], references: [users.id] }),
+}));
+
+export const userPurposeCountsRelations = relations(userPurposeCounts, ({ one }) => ({
+  localUser: one(localUsers, { fields: [userPurposeCounts.userId], references: [localUsers.id] }),
+  oauthUser: one(users, { fields: [userPurposeCounts.userId], references: [users.id] }),
 }));
 
 export const ledgerCommitmentJobsRelations = relations(ledgerCommitmentJobs, ({ one }) => ({

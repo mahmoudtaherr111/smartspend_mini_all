@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -30,12 +31,14 @@ void main() {
     http.Response Function(http.Request request) answer, {
     String? token,
     Uri? baseUri,
+    InstallationIdReader? readInstallationId,
     String Function()? readLanguage,
   }) {
     sent = [];
     return TrpcClient(
       baseUri: baseUri ?? Uri.parse('https://api.example.test'),
       readSessionToken: () => token,
+      readInstallationId: readInstallationId,
       readLanguage: readLanguage,
       userAgent: 'SmartSpend/0.1.0 (test)',
       httpClient: MockClient((request) async {
@@ -96,29 +99,34 @@ void main() {
   });
 
   group('queries', () {
-    test('are a GET with the input as JSON in the query string', () async {
-      final client = clientAnswering(
-        (_) => _json({
-          'result': {'data': <Object?>[]},
-        }, 200),
-        token: 'session-token',
-      );
+    test(
+      'with input are a POST with the input as a JSON body and no query string',
+      () async {
+        final client = clientAnswering(
+          (_) => _json({
+            'result': {'data': <Object?>[]},
+          }, 200),
+          token: 'session-token',
+        );
 
-      await client.query(
-        _list,
-        input: {'month': '2026-10', 'note': 'أكل وشرب'},
-      );
+        await client.query(
+          _list,
+          input: {'month': '2026-10', 'note': 'أكل وشرب'},
+        );
 
-      final request = sent.single;
-      expect(request.method, 'GET');
-      expect(request.url.path, '/api/trpc/expense.list');
-      expect(jsonDecode(request.url.queryParameters['input']!), {
-        'month': '2026-10',
-        'note': 'أكل وشرب',
-      });
-      expect(request.headers['authorization'], 'Bearer session-token');
-      expect(request.headers['user-agent'], 'SmartSpend/0.1.0 (test)');
-    });
+        final request = sent.single;
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/trpc/expense.list');
+        expect(request.url.hasQuery, isFalse);
+        expect(request.headers['content-type'], startsWith('application/json'));
+        expect(jsonDecode(request.body), {
+          'month': '2026-10',
+          'note': 'أكل وشرب',
+        });
+        expect(request.headers['authorization'], 'Bearer session-token');
+        expect(request.headers['user-agent'], 'SmartSpend/0.1.0 (test)');
+      },
+    );
 
     test(
       'without input send no input parameter and, signed out, no token',
@@ -160,6 +168,38 @@ void main() {
 
       expect(await client.query(_me), {'total': 1250.5});
     });
+
+    test(
+      'send x-installation-id when provided synchronously or asynchronously',
+      () async {
+        final syncClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () => 'install-sync-1',
+        );
+        await syncClient.query(_me);
+        expect(sent.single.headers['x-installation-id'], 'install-sync-1');
+
+        final asyncClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () async => 'install-async-2',
+        );
+        await asyncClient.query(_me);
+        expect(sent.single.headers['x-installation-id'], 'install-async-2');
+
+        final emptyClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () => null,
+        );
+        await emptyClient.query(_me);
+        expect(sent.single.headers.containsKey('x-installation-id'), isFalse);
+      },
+    );
   });
 
   group('mutations', () {
@@ -353,6 +393,17 @@ void main() {
         baseUri: Uri.parse('https://api.example.test'),
         httpClient: MockClient(
           (_) async => throw http.ClientException('offline'),
+        ),
+      );
+
+      await expectLater(client.query(_me), throwsA(isA<ApiNetworkException>()));
+    });
+
+    test('of a refused certificate become ApiNetworkException too', () async {
+      final client = TrpcClient(
+        baseUri: Uri.parse('https://api.example.test'),
+        httpClient: MockClient(
+          (_) async => throw const HandshakeException('login page'),
         ),
       );
 

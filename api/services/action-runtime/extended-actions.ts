@@ -1,5 +1,5 @@
 import { financialMovement, movementOf, normalizeFinancialMovement } from "../../../contracts/ledger-movement";
-import { createLedgerEntry, updateLedgerEntry } from "../ledger-writer";
+import { createLedgerEntry, deleteLedgerEntryInTx, updateLedgerEntry } from "../ledger-writer";
 import { businessDateKey } from "../../lib/app-time";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
@@ -20,7 +20,6 @@ import {
 import { recordCorrection } from "../../lib/correction-rules";
 import { bumpFinanceCacheGen, invalidateFinanceUserCache } from "../finance-semantic-layer";
 import { getSmartProfile, saveSmartProfile } from "../user-profile-service";
-import { releaseSettlementsOf } from "../coach/cashflows";
 import { undoChatReading } from "./chat-recording";
 import type {
   ActionRuntimeContext,
@@ -965,41 +964,15 @@ async function undoAction(
     const expenseId = Number(targetPayload.expenseId);
     if (!expenseId) throw new Error("Expense action has no expenseId to undo");
 
-    const {
-      applyExpenseRollupDelta,
-      expenseToRollupDelta,
-    } = await import("../expense-rollups");
-
     await db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select()
-        .from(expenses)
-        .where(
-          and(
-            eq(expenses.id, expenseId),
-            eq(expenses.userId, ctx.userId),
-            eq(expenses.userType, ctx.userType),
-          ),
-        )
-        .for("update");
-
-      if (!existing) {
-        throw new Error(`Expense ${expenseId} not found to undo`);
+      try {
+        await deleteLedgerEntryInTx(tx, { userId: ctx.userId, userType: ctx.userType }, expenseId);
+      } catch (err) {
+        if ((err as { code?: unknown })?.code === "NOT_FOUND") {
+          throw new Error(`Expense ${expenseId} not found to undo`);
+        }
+        throw err;
       }
-
-      const delta = expenseToRollupDelta(existing, -1);
-      await applyExpenseRollupDelta(tx, delta);
-
-      await tx
-        .delete(expenses)
-        .where(
-          and(
-            eq(expenses.id, expenseId),
-            eq(expenses.userId, ctx.userId),
-            eq(expenses.userType, ctx.userType),
-          ),
-        );
-      await releaseSettlementsOf(tx, { userId: ctx.userId, userType: ctx.userType }, [expenseId]);
     });
     await bumpFinanceCacheGen(ctx.userId, ctx.userType);
     return { undoneActionMemoryId: target.id, undoneActionName: target.actionName, expenseId };

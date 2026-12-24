@@ -6,6 +6,9 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   /** How long one read may run in the database, in milliseconds; 0 is no limit (a process that only runs jobs). */
   DB_READ_TIMEOUT_MS: z.coerce.number().int().min(0).max(600_000).default(10_000),
+  /** How long a caller waits for a database connection, and for one statement, before it is answered; 0 is no limit. */
+  DB_POOL_WAIT_MS: z.coerce.number().int().min(0).max(600_000).default(5_000),
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).max(600_000).default(20_000),
 
   // Google OAuth
   GOOGLE_CLIENT_ID: z.string().min(1),
@@ -104,6 +107,11 @@ const envSchema = z.object({
   REDIS_URL: z.string().optional(),
   AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION: z.enum(["true", "false"]).optional(),
   SENTRY_DSN: z.string().optional(),
+  /**
+   * Where an alert to the admins also goes, so that it rings: a webhook that takes `{"text": "…"}` (Slack, Mattermost,
+   * or Telegram's sendMessage with the chat in the address). Unset, alerts stay in the app.
+   */
+  ALERT_WEBHOOK_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /** Share of requests Sentry traces and profiles, 0 to 1. */
   SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
 

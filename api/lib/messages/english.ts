@@ -70,6 +70,7 @@ export const ENGLISH: Record<string, string> = {
   "التاريخ غير صحيح": "The date isn't valid",
   "كل بند محتاج معرّف طلب مستقل.": "Each item needs its own request id.",
   "القائمة اتغيّرت. جرّب تحفظها تاني.": "The list has changed. Try saving it again.",
+  "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.": "This entry was already saved with different details. Edit it from your transactions list.",
   "الأقساط المدفوعة أكتر من عدد الأقساط كله": "More installments are paid than there are in total",
   "مش لاقيين {} في السنة دي": "We can't find {} in this year",
   "التوضيح لسه مش كافي لتسجيل العملية بدقة.": "The answer still isn't clear enough to record this accurately.",
@@ -145,6 +146,8 @@ export const ENGLISH: Record<string, string> = {
   "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.": "The assistant is off for today. Record your spending by hand; it's back tomorrow.",
   // api/lib/login-protection.ts
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
+  // api/lib/ownership-guard.ts
+  "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
   // api/lib/plan-catalog.ts
   "توكن في الشهر": "tokens per month",
   "بدون حد": "No limit",
@@ -185,6 +188,8 @@ export const ENGLISH: Record<string, string> = {
   "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.": "We can't send a WhatsApp code right now. Try again shortly.",
   "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.": "Too many codes were requested from this device. Try again shortly.",
   "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.": "Wait a minute before asking for a new code for the same number.",
+  "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.": "This number has reached the daily verification code limit. Try again tomorrow.",
+  "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.": "You've reached the daily verification code limit. Try again tomorrow.",
   "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني.": "This number isn't on WhatsApp. Check it and try again.",
   "الكود غلط. فاضل محاولة واحدة.": "Wrong code. One try left.",
   "الكود غلط. فاضل {} محاولات.": "Wrong code. {} tries left.",
@@ -195,11 +200,31 @@ export const ENGLISH: Record<string, string> = {
   "التوثيق ده اتستخدم قبل كده": "This verification was already used",
   "رقم التليفون أو الباسورد غلط": "Wrong phone number or password",
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
+  "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
+  // api/services/account-security.ts
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو اطلب كود جديد بعد {} ساعة.": "For your account's safety, we notified the device signed in to it. Approve from there, or ask for a new code in {} hours.",
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو استنى كام ساعة واطلب كود جديد.": "For your account's safety, we notified the device signed in to it. Approve from there, or wait a few hours and ask for a new code.",
+  "الباسورد اتغيّر من جهاز داخل على الحساب بعد ما طلبت تغيّره. ادخل بالباسورد، أو جرّب بعد أسبوع.": "The password was changed on a device signed in to the account after you asked for a new one. Sign in with the password, or try again in a week.",
+  "طلب تغيير باسورد حسابك": "A request to change your password",
+  "حد طلب باسورد جديد بكود على رقمك. وافق أو ارفض من «الأجهزة اللي داخل منها». ولو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone asked for a new password with a code sent to your number. Approve or refuse in \"Signed-in devices\". If the number is no longer yours, change it in \"Profile\".",
+  "رقم تليفونك اتنقل لحساب تاني": "Your phone number moved to another account",
+  "صاحب الرقم أكّده بكود واتساب. مصاريفك زي ما هي. ضيف رقمك من «الملف الشخصي» عشان تعرف تدخل حسابك بعدين.": "The number's owner confirmed it with a WhatsApp code. Your expenses are as they were. Add your number in \"Profile\" so you can sign in later.",
+  // api/local-auth-router.ts
+  "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.": "This number already has an account. If it's yours, sign in with the password or use \"Forgot password?\" and you'll find your expenses as they were.",
+  "محاولة دخول بكود واتساب": "A sign-in try with a WhatsApp code",
+  "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
+  "اتغيّر باسورد حسابك": "Your password was changed",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
+  "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
+  "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
   // api/local-auth-utils.ts
   "رقم التليفون لازم يكون 11 رقم ويبدأ بـ 01": "The phone number must be 11 digits and start with 01",
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
   // api/middleware.ts
   "حصلت مشكلة عندنا. جرّب تاني.": "Something went wrong on our side. Try again.",
+  "السيرفر مش قادر يكمّل الطلب دلوقتي. جرّب تاني بعد شوية.": "The server can't finish this right now. Try again shortly.",
+  "السيرفر اتأخر في الرد. بص الأول لو التغيير اتحفظ قبل ما تعيده.": "The server took too long to answer. Check whether the change was saved before you try again.",
   "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.": "Too many requests from the same network. Try again in a minute.",
   "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.": "Too many sign-in or sign-up attempts from the same network. Wait a little and try again.",
   "يجب تسجيل الدخول أولاً": "You need to sign in first",
@@ -258,6 +283,9 @@ export const ENGLISH: Record<string, string> = {
   "تم إلغاء العملية.": "Cancelled.",
   // api/services/agent/amend-receipt.ts
   "{} (قبل التعديل)": "{} (before the change)",
+  // api/expense-router.ts (search & paging)
+  "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.": "You're searching a little fast. Wait a few seconds and try again.",
+  "مؤشر الصفحة مش صحيح.": "The page cursor isn't valid.",
   // api/services/agent/channels/chat-stream.ts
   "الرسالة مش مفهومة.": "We couldn't read that message.",
   "استنى شوية.": "Wait a little.",
@@ -658,6 +686,7 @@ export const ENGLISH: Record<string, string> = {
   "إلغاء آخر تسجيل": "Undo the last record",
   "مبلغ المسودة": "Draft amount",
   "ماتمش": "It didn't go through",
+  "مش متأكد إنه اتحفظ. بص على سجلك قبل ما تعيده.": "I'm not sure it was saved. Check your records before you try again.",
   "تسجيل مرتجع": "Record a refund",
   "تسجيل مصروف": "Record an expense",
   "تسجيل {}": "Record {}",
@@ -734,6 +763,12 @@ export const ENGLISH: Record<string, string> = {
   "اختار حساب تاني.": "Choose a different account.",
   // api/webauthn-router.ts
   "مصدر الطلب غير مسموح به": "This request's origin isn't allowed",
+  "اتضاف مفتاح دخول لحسابك": "A passkey was added to your account",
+  "لو مش إنت اللي ضفته، غيّر الباسورد من «الملف الشخصي» دلوقتي، وده هيخرّج كل الأجهزة التانية.": "If you didn't add it, change your password in \"Profile\" now. That signs out all other devices.",
+  // api/profile-router.ts
+  "الرقم ده على حساب تاني. لو الحساب التاني بتاعك، ادخل بيه وهتلاقي مصاريفه زي ما هي.": "This number is on another account. If that account is yours, sign in to it and you'll find its expenses as they were.",
+  "مفاتيح الدخول مش متاحة دلوقتي.": "Passkeys aren't available right now.",
+  "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.": "Enter your current password to add a passkey.",
   // api/whatsapp-router.ts
   "الربط بالواتساب مش متاح دلوقتي.": "Linking WhatsApp isn't available right now.",
   // contracts/plan-features.ts

@@ -13,7 +13,8 @@ process on `PORT` (default 3000) that serves
 - the admin console from `dist/admin` at /admin/;
 - `/` with `{ service, console }`, `robots.txt` refusing every crawler, and 404 for any other path. With
   `SERVE_WEB_APP=true` and a `npm run build:web` build it serves the website from `dist/public` again;
-- GET /health, which returns `{ status, timestamp }`.
+- GET /health, which returns `{ status, timestamp }`, and GET /ready, which also stores a row in MySQL and pings
+  Redis and answers 503 when either fails to.
 
 Every route and scheduled job is listed in [entrypoints](../atlas/entrypoints.md).
 
@@ -28,8 +29,9 @@ website's build.
 The image starts from node:22-alpine, matching CI's Node 22 line, runs `npm run build`, and starts `node dist/boot.js`
 on port 3000 with `NODE_ENV=production` (not `npm start`, which goes through the development tool `cross-env`). Node 20
 has reached end of life ([Node.js release schedule](https://nodejs.org/en/about/previous-releases)). It contains `dist`,
-`package.json` and a `node_modules` installed with `npm ci --omit=dev` — the bundle reads only Sentry, node-cron and
-native binaries from it — so it cannot run migrations (see Database) and no development package reaches it.
+`db/migrations`, `package.json` and a `node_modules` installed with `npm ci --omit=dev` — the bundles read only Sentry,
+node-cron and native binaries from it — so no development package reaches it. `dist/migrate.js` and `dist/db-doctor.js`
+run the migrations and the schema check from the image (see Database).
 The build context excludes environment files, `.agents`, Playwright reports and test results, nested `node_modules`,
 and the native projects (`android/`, `ios/`), which the web and server image never uses.
 
@@ -55,49 +57,95 @@ Local services for development: `docker compose up -d mysql redis`. The whole st
 `docker compose --profile app up -d --build`. The app service mounts no volume.
 
 ### Production VPS Deployment (`docker-compose.prod.yml`)
-For production servers, use `docker-compose.prod.yml`. It provides a hardened, production-ready stack:
 
 | Service | Image | Ports / Network | Notes |
 | --- | --- | --- | --- |
-| proxy | Nginx 1.27-alpine | `80:80`, `443:443` | Reverse proxy terminating TLS; configures WebSocket upgrade for `/api/voice/v2` and a buffering-disabled location for `/api/admin/events` |
-| app | built from Dockerfile | `127.0.0.1:3000:3000` | Answers people; runs no jobs (`ENABLE_CRONS=false`); loopback-bound; healthcheck on `/health`; `/ready` also asks the database and Redis, for a monitor and for deploys |
-| worker | the same image | none | Runs the scheduled jobs (`ENABLE_CRONS=true`), with no limit on how long a read may take |
-| mysql | MySQL 8.4 | `127.0.0.1:3308:3306` | Loopback-bound; `--innodb-buffer-pool-size=3G`; internal backend network |
-| redis | Redis 7.4-alpine | `127.0.0.1:6379:6379` | Loopback-bound; `--maxmemory 1gb --maxmemory-policy volatile-lru`; AOF persistence |
-| certbot | Certbot latest | volume mounted | Runs a renewal loop every 12 hours while the container is running; `restart: "no"` |
+| migrate | built from the Dockerfile | none | Applies the pending migrations and ends; `app` and `worker` start only after it succeeded |
+| app | the same image | `127.0.0.1:3000:3000` | Answers people; runs no jobs (`ENABLE_CRONS=false`); healthcheck on `/health` |
+| worker | the same image | none | Runs the scheduled jobs (`ENABLE_CRONS=true`), with no time limit on the database |
+| mysql | MySQL 8.4 | none, internal network | `--innodb-buffer-pool-size=3G`; reach it with `docker exec smartspend-mysql mysql` |
+| redis | Redis 7.4-alpine | none, internal network | `--maxmemory 1gb --maxmemory-policy volatile-lru`; AOF persistence |
+| certs-init | MySQL 8.4 (for openssl) | none | Writes a self-signed certificate once, so the proxy can start before the real one exists |
+| proxy | Nginx 1.27-alpine | `80:80`, `443:443` | TLS for `SMARTSPEND_DOMAIN`; loads the certificate again whenever certbot writes a newer one; answers a plain "being worked on" message while the app is stopped |
+| certbot | Certbot latest | volume mounted | Issues the certificate for `SMARTSPEND_DOMAIN` and renews it |
+| ops | MySQL 8.4 (for its client and openssl) | none | Takes the backups and watches the server ("Backups and alerts") |
+| backup-offsite | rclone | none | Copies the backups to `BACKUP_REMOTE`, checks them and prunes old ones |
 
-Start production stack: `docker compose -f docker-compose.prod.yml up -d --build`.
-Full operational runbook, server hardening, and deployment procedures: see [VPS Move Plan](vps-move-plan.md).
+Start or update: `bash scripts/vps/update.sh`. It builds the image, runs `migrate` on its own while the running app
+goes on answering, and replaces the containers only after it succeeded; a failed migration leaves the running release
+in place. Do not update with `up -d --build`: Compose removes the old containers before the migration step runs. A
+`docker compose` command on this file stops with the missing name when a required setting is absent. The first install
+and the recovery drill: [VPS Move Plan](vps-move-plan.md).
 
-### Disaster Recovery & Backup Scripts (`scripts/vps/`)
-Production operational and disaster recovery tooling is located in `scripts/vps/`:
-- `scripts/load/day-one.ts`: The day-one load test (1,000 people, 100 at once, reads and saves, no model calls) on a throwaway database on port 3399.
-- `scripts/ops/backup-restore-check.sh`: Dumps the live database into a scratch database and compares table row counts; it does not test an existing backup archive.
-- `scripts/vps/backup.sh`: MySQL dump, gzip and SHA-256 metadata, best-effort Redis snapshot and rotation of old MySQL archives. Redis snapshot failure does not fail the backup.
-- `scripts/vps/restore.sh`: Checks gzip and, if metadata exists, its checksum; stops the app and the jobs' container, attempts a pre-restore dump, restores MySQL, then starts both and checks `/health`. When it fails half way both stay stopped. The pre-restore dump can fail without stopping the restore.
-- `scripts/vps/rollback.sh`: Optionally restores a snapshot and checks out a Git ref, rebuilds the image, restarts the app and the jobs' container and checks health. Restoring an older snapshot can lose subsequent writes.
-- `scripts/vps/preflight.sh`: Checks MySQL health, the age of a backup file and `npm run db:doctor -- --strict`; it does not validate that the backup can be restored.
+### What the owner sets up once
+In `.env` (see `.env.example`), besides the server's own variables:
 
+| Setting | What it is, and the step that only the owner can take |
+| --- | --- |
+| `SMARTSPEND_DOMAIN` | The server's domain. Buy it and point its DNS A record at the server before the first start. |
+| `CERT_EMAIL` | Where Let's Encrypt writes about the certificate. Setting it accepts Let's Encrypt's terms. |
+| `SENTRY_DSN` | A Sentry project (or a compatible service) for errors of the server and of the phone app. |
+| `ALERT_WEBHOOK_URL` | Something that rings: a Telegram bot (`https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`), Slack or Mattermost. |
+| `HEARTBEAT_URL` | A check at a monitoring service that alerts when it is not called for 5 minutes. Add a second check there on `https://<domain>/ready` and on the certificate's expiry. |
+| `BACKUP_PUBLIC_KEY_FILE` | On your own computer: `openssl genrsa -out backup-private.pem 4096` then `openssl rsa -in backup-private.pem -pubout -out backup.pub`. Copy only `backup.pub` to the server. Keep the private key in a password manager and on a second place: without it no backup opens. |
+| `BACKUP_REMOTE` | Storage at another provider than the server's (S3, R2, Backblaze...), such as `offsite:bucket/smartspend`. Its credentials go in `backup-remote.env` beside `.env`, as rclone reads them: `RCLONE_CONFIG_OFFSITE_TYPE`, `RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID` and so on. |
+
+Keep a copy of `.env` itself in the password manager too: `AI_GATEWAY_SECRET` opens the provider keys stored in the
+database.
 
 ## Database
 The schema is `db/schema.ts`. `npm run db:generate` writes SQL migrations to `db/migrations` (configured in
-`drizzle.config.ts`); review them, then `npm run db:migrate` applies them to `DATABASE_URL`. Run migrations from a checkout
-or a CI job before starting a new version. `npm run db:push` is only for a throwaway local database.
-A new version may ship ahead of its migration only where the code says it can wait: migration 0048
-(`scheduled_job_runs`) is one, as jobs run as before and «التشغيل» in the console says the table is missing until it is
-applied. Migration 0049 (`support_assignments`) can wait the same way: until it is applied, tickets work and only
-assigning them is unavailable. The console's «حالة السيرفر» lists any migration this build has and the database lacks.
+`drizzle.config.ts`); review them, then `npm run db:migrate` (`scripts/db-migrate.ts`) applies them to `DATABASE_URL`
+and records them as drizzle-kit does. In production the `migrate` service runs the same program from the image
+(`node dist/migrate.js`), from `scripts/vps/update.sh` and on every `up`; to run it alone: `docker compose -f docker-compose.prod.yml run --rm migrate`.
+`npm run db:push` is only for a throwaway local database.
 
-`npm run db:doctor` reads the database in `DATABASE_URL` and prints how it differs from `db/schema.ts` and which
-migrations it has recorded; it changes nothing. Run it before the first `npm run db:migrate` on an existing database:
+The program is written for a database in use. A change waits five seconds for the reads that are running, steps aside
+and tries again, so requests behind it are never held longer. On a table of a million rows or more
+(`MIGRATE_LARGE_TABLE_ROWS`) it makes a change only with `ALGORITHM=INSTANT`, or `INPLACE, LOCK=NONE`; a change that
+would copy the table is refused, to be made with an online schema tool or written with `ALGORITHM=COPY` and run with
+the app stopped. A migration adds; what it replaces is removed a release later, so the release before it still runs
+and going back is a change of code only (`scripts/vps/rollback.sh --git-ref <ref>`).
 
-- Migrations pending: `npm run db:migrate` applies them.
-- No journal (the database was made with `drizzle-kit push` or by hand): `npm run db:migrate` would start from the
-  first migration and fail on a table that exists. When the schema matches, `npm run db:doctor -- --baseline` records
-  every migration as applied; after that, `npm run db:migrate` works as usual. When it does not match, the doctor
-  lists the differences; bring them in line first.
-- `0027_reconcile_schema.sql` fails only if `pro_subscriptions.transaction_id` or `users.email` holds duplicate
-  values, which its unique indexes refuse.
+`npm run db:doctor` (in production `docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node
+dist/db-doctor.js`) reads the database and prints how it differs from `db/schema.ts` and which migrations it has
+recorded; it changes nothing. For a database made with `drizzle-kit push` or by hand, which has tables and no record of
+migrations: when the schema matches, `db-doctor.js --baseline` records every migration as applied; when it does not,
+the doctor lists the differences to bring in line first. `0027_reconcile_schema.sql` fails only if
+`pro_subscriptions.transaction_id` or `users.email` holds duplicate values, which its unique indexes refuse.
+
+## Backups and alerts
+The `ops` service seals every copy with the public key and `backup-offsite` takes it off the server:
+
+- a full logical dump every day at `BACKUP_FULL_HOUR_UTC`, in `BACKUP_DIR/full/<time>/`, moved into place only after
+  the dump's closing line was found, with a manifest holding its checksum, when the dump ended, its place in the binary
+  log and each table's row count. It is not started when the disk has no room for it, and one that fails is tried again
+  an hour later, with an alert;
+- the binary logs, closed and copied every five minutes, so the data can be brought back to a chosen minute;
+- locally the newest three fulls (`BACKUP_LOCAL_KEEP`), off the server `BACKUP_KEEP_DAYS` days (30). Each file is
+  compared with what arrived once, when it is copied.
+
+`scripts/vps/watch.sh` runs every minute and sends to `ALERT_WEBHOOK_URL`, at most once an hour each: no copy off the
+server, the newest full older than 26 hours or the newest changes older than 30 minutes, a disk past 70%, the app or
+the worker not ready, no scheduled job for 15 minutes, a certificate with under 14 days left. It calls
+`HEARTBEAT_URL` only when nothing is wrong. It also keeps a `disk.reserve` file (`BACKUP_DISK_RESERVE_GB`, 5) in
+`BACKUP_DIR` and deletes it when the disk passes 95%, which gives the database room to finish what it holds.
+
+Restore with `scripts/vps/restore.sh` (run it with `sudo`; [VPS Move Plan](vps-move-plan.md#restore)). It accepts only
+a full with a manifest whose checksum matches and whose dump ends properly, loads it into an empty database while the
+app and the jobs are stopped, compares the row counts, replays the binary logs up to `--until` when asked, and switches
+the two databases in one `RENAME TABLE`. A restore that stops part way leaves the app stopped and prints how to start
+it. A table with far fewer rows than were counted is refused; `--accept-fewer-rows` takes the copy after you checked
+why. `--drill` does everything but the switch, and drops the copy.
+
+## Releases
+`.github/workflows/android-release.yml` and `.github/workflows/ios-release.yml` build against `https://<SMARTSPEND_DOMAIN>`, read from
+the repository variable of that name, and on a `v*.*.*` tag (or a manual store run) they fail when a setting is missing
+(`scripts/release/require-settings.sh`) or `/health` on that address does not answer. Variables: `SMARTSPEND_DOMAIN`,
+`GOOGLE_SERVER_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `TURNSTILE_SITE_KEY`. Secrets: `ANDROID_KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `GOOGLE_SERVICES_JSON_B64`, `GOOGLE_SERVICE_INFO_PLIST_B64`,
+`APPLE_CERT_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_PROVISION_PROFILE_BASE64`, `APPLE_TEAM_ID`. A manual test build may
+name another server in the `api_url` input and goes without what is missing.
 
 ## Environment
 The server validates its environment at boot in `api/lib/env.ts` and exits when a required variable is missing. The
@@ -110,6 +158,8 @@ template. Decide these explicitly in production:
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Further exact origins allowed to call the API and open the voice WebSocket. |
 | `TRUST_PROXY`, `TRUSTED_PROXY_IPS`, `TRUSTED_PROXY_HEADER` | Client IPs behind a reverse proxy. The list takes addresses and ranges (172.16.0.0/12), and the server refuses to start on an entry it cannot read. Without them per-IP limits see the proxy's address; the server logs a warning. |
 | `DB_READ_TIMEOUT_MS` | How long one read may run in the database, 10 seconds unless set; 0 is no limit. |
+| `DB_POOL_WAIT_MS`, `DB_STATEMENT_TIMEOUT_MS` | How long a request waits for a database connection (5 seconds) and for one statement (20 seconds) before it is answered with "try again"; 0 is no limit. |
+| `ALERT_WEBHOOK_URL` | Where admin alerts also go, so that they ring. |
 | `REDIS_URL` | Shared rate limits and caches. Without Redis in production, the cache helpers in `api/lib/redis-client.ts` fall back to memory only when `AI_ALLOW_MEMORY_CACHE_IN_PRODUCTION` is true, and rate limits fall back to per-process memory with a warning. |
 | `ENABLE_CRONS` | Scheduled jobs run only where it is true. `.env.example` sets false and development compose does not override it; production compose sets it to true in the `worker` service only; without it nothing expires subscriptions, builds monthly reports, applies retention, reconciles rollups or deletes expired sessions. Each job takes a MySQL advisory lock, so enabling it on several instances is safe. |
 | `PAYMOB_API_KEY`, `PAYMOB_INTEGRATION_ID`, `PAYMOB_IFRAME_ID`, `PAYMOB_HMAC_SECRET` | Payments. The webhook answers 503 when `PAYMOB_HMAC_SECRET` is empty, in every environment, so set it wherever Paymob is set up. |
@@ -117,7 +167,7 @@ template. Decide these explicitly in production:
 | `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile in front of the WhatsApp verification code. In production the code request is refused without the secret, and Cloudflare's test values are not accepted; the site key is built into the web app and shows the widget on the sign-up form. |
 | `JWT_SECRET` | Signs sessions. While `AI_GATEWAY_SECRET` is unset it also seals the provider keys saved in the admin console, and rotating it then loses them. Production requires at least 32 characters; generate a long random value. |
 | `AI_GATEWAY_SECRET`, `AI_GATEWAY_SECRET_PREVIOUS` | Seal the provider keys saved in the admin console. Set `AI_GATEWAY_SECRET` before rotating `JWT_SECRET`: at the next boot every stored key moves to it, and the providers tab shows which secret each key is on. To rotate it, put the old value in `AI_GATEWAY_SECRET_PREVIOUS` and the new one in `AI_GATEWAY_SECRET`, deploy, and remove the old value once no key shows it. |
-| `SENTRY_DSN` | Optional error reporting. |
+| `SENTRY_DSN` | Error reporting: every error the server logs, a request or a job that fails, and the phone app's Dart errors (class, stack frames and screen only). Required by the production compose file. |
 
 ## More than one instance
 State kept in process memory does not cross processes: the classification result cache, muscle memory and the
@@ -140,7 +190,7 @@ stored in `whatsapp_otp_codes`, so replicas share their state. Meta sends the co
 - `mobile/` is the Flutter app. `.github/workflows/android-release.yml` (a `v*.*.*` tag or a manual run) builds the
   store bundle and APKs, which request no SMS permission, and the SMS build (`--android-project-arg=smartspend.sms=true`,
   artifact `smartspend-sms-apk`) for sideloading until Google Play approves the SMS declaration. Both call
-  `https://api.smartspend.app`. Both release workflows, Android and iOS, take the store version from the `v*` tag (or
+  `https://<SMARTSPEND_DOMAIN>` (see Releases). Both release workflows, Android and iOS, take the store version from the `v*` tag (or
   a manual input, then `mobile/app/pubspec.yaml`) and the build number from the run, so a store build is never older
   than `CAPTURE_MIN_CLIENT_VERSION` in `api/capture-v1-routes.ts`, which refuses bank messages from older builds
   (`tests/knowledge/release-version.test.ts`).

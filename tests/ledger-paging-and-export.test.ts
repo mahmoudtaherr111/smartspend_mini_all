@@ -63,7 +63,7 @@ describe("a long ledger", () => {
   itWithDatabase("is read to its first entry, a page at a time", async () => {
     const caller = expenseRouter.createCaller(contextOf(LONG));
     const ids = new Set<number>();
-    let cursor: number | undefined;
+    let cursor: string | undefined;
     do {
       const page = await caller.list({ limit: 100, cursor, groupLinkedFees: true });
       expect(page.total).toBeNull();

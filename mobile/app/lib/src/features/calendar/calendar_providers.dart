@@ -69,6 +69,10 @@ class CalendarMonthOffset extends Notifier<int> {
     if (state > -monthsAhead) state--;
   }
 
+  void setOffset(int offset) {
+    state = offset < -monthsAhead ? -monthsAhead : offset;
+  }
+
   void reset() => state = 0;
 }
 

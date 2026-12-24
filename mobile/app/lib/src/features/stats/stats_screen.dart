@@ -36,6 +36,7 @@ class StatsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final online = ref.watch(networkStatusProvider);
+    final currentMonth = ref.watch(currentMonthProvider).value;
     final month = ref.watch(statsMonthProvider).value;
     final salaryDay = ref.watch(salaryDayProvider).value;
     final stats = ref.watch(monthStatsProvider);
@@ -90,11 +91,29 @@ class StatsScreen extends ConsumerWidget {
               subtitle: cycleSubtitle,
               previousTooltip: l10n.statsPreviousMonth,
               nextTooltip: l10n.statsNextMonth,
+              pickTooltip: l10n.monthPickerTitle,
               onPrevious: () =>
                   ref.read(statsMonthOffsetProvider.notifier).previous(),
               onNext: offset == 0
                   ? null
                   : () => ref.read(statsMonthOffsetProvider.notifier).next(),
+              onPickMonth: month == null || currentMonth == null
+                  ? null
+                  : () async {
+                      final picked = await showSmartSpendMonthPicker(
+                        context: context,
+                        selectedMonth: month,
+                        maxMonth: currentMonth,
+                        minMonth: stats.value?.firstEntryMonth,
+                        title: l10n.monthPickerTitle,
+                      );
+                      if (!context.mounted) return;
+                      if (picked != null && picked.isNotEmpty) {
+                        ref
+                            .read(statsMonthOffsetProvider.notifier)
+                            .setOffset(monthsBetween(currentMonth, picked));
+                      }
+                    },
             ),
           ),
           Expanded(

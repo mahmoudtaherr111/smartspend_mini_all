@@ -1,19 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../business/business_providers.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
+import '../limits/limits_models.dart';
 import '../notifications/push_permission_offer.dart';
+import '../plans/plan_providers.dart';
 import 'category_names.dart';
 import 'category_style.dart';
-import 'ledger_models.dart';
 import 'ledger_providers.dart';
 import 'offline/offline_rules.dart';
 import 'offline/outbox.dart';
@@ -43,6 +43,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
   // Voice recording state
   bool _isRecording = false;
+
+  /// Between the tap on the mic and the recording: a second tap must not start another.
+  bool _startingRecording = false;
 
   /// Whether a finger is still on the mic in hold mode. A release that comes while the permission sheet is open or
   /// the recorder is starting must not leave the microphone on with nothing to send it.
@@ -125,8 +128,34 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     });
   }
 
+  /// What is left of the plan, asked again when it is unknown or says no: a limit read yesterday may have been renewed.
+  /// Null when the server does not say in time; it then decides on the recording itself.
+  Future<UserLimits?> _currentLimits() async {
+    final known = ref.read(userLimitsProvider);
+    if (known.value case final UserLimits limits when !limits.stopsVoiceNotes) {
+      return limits;
+    }
+    try {
+      return await (known.isLoading
+              ? ref.read(userLimitsProvider.future)
+              : ref.refresh(userLimitsProvider.future))
+          .timeout(const Duration(seconds: 2));
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _startVoiceRecording({bool oneShotTap = false}) async {
-    if (_busy || _isRecording) return;
+    if (_busy || _isRecording || _startingRecording) return;
+    _startingRecording = true;
+    try {
+      await _prepareVoiceRecording(oneShotTap: oneShotTap);
+    } finally {
+      _startingRecording = false;
+    }
+  }
+
+  Future<void> _prepareVoiceRecording({required bool oneShotTap}) async {
     FocusScope.of(context).unfocus();
     final isOnline = ref.read(networkStatusProvider);
     if (!isOnline) {
@@ -134,16 +163,35 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       return;
     }
 
-    // The plan's voice seconds, known before anything is recorded: a month used up says so before the person speaks.
-    final voice = ref.read(userLimitsProvider).value?.voice;
-    unawaited(
-      ref.read(userLimitsProvider.future).then((_) {}, onError: (_) {}),
-    );
+    // Check both recording counts and voice seconds before opening the microphone.
+    final limits = await _currentLimits();
+    if (!mounted) return;
+    final recording = limits?.recording;
+    if (recording != null) {
+      if (recording.dailyExhausted) {
+        _tell(_l10n.recordingDailyLimitReached(recording.dailyLimit));
+        return;
+      }
+      if (recording.monthlyExhausted) {
+        _tell(_l10n.recordingMonthlyLimitReached(recording.monthlyLimit));
+        return;
+      }
+      if (recording.tokensExhausted) {
+        _tell(_l10n.recordingTokensLimitReached);
+        return;
+      }
+    }
+    final voice = limits?.voice;
     if (voice != null && voice.isExhausted) {
-      await showUpgradePromptSheet(
-        context: context,
-        reason: UpgradeLimitReason.voiceSeconds,
-      );
+      final isPro = ref.read(isProUserProvider);
+      if (!isPro) {
+        await showUpgradePromptSheet(
+          context: context,
+          reason: UpgradeLimitReason.voiceSeconds,
+        );
+      } else {
+        _tell(_l10n.voiceSecondsMonthExhausted);
+      }
       return;
     }
     _maxSeconds = voice == null || voice.maxPerRequest <= 0
@@ -254,62 +302,34 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     final l10n = _l10n;
     final recorder = ref.read(audioRecorderServiceProvider);
-    final api = ref.read(ledgerApiProvider);
     final outbox = ref.read(outboxProvider.notifier);
     final outboxReady = ref.read(outboxProvider.future);
-    UpgradeLimitReason? upgradeReason;
     String? errorMessage;
 
     final outcome = await _working(() async {
-      final ParseResult parse;
+      final RecordingResult? result;
       try {
-        final result = await recorder.stopRecording();
-        if (result == null || result.audioBase64.trim().isEmpty) {
-          return const SubmitEmpty();
-        }
-        final isBiz = ref.read(isBusinessModeActiveProvider);
-        final requestId = api.newRequestId();
-        Future<ParseResult> send() => api.parseVoice(
-          audioBase64: result.audioBase64,
-          mimeType: result.mimeType,
-          durationSeconds: duration,
-          businessMode: isBiz ? true : null,
-          requestId: requestId,
-        );
-        ParseResult received;
-        try {
-          received = await send();
-        } on ApiNetworkException {
-          received = await send();
-        }
-        parse = received;
-      } on ApiException catch (e) {
-        final msg = e.message.toLowerCase();
-        if (e.code == 'FORBIDDEN' ||
-            msg.contains('voice') ||
-            msg.contains(l10n.monBalance) ||
-            msg.contains(l10n.monSeconds) ||
-            msg.contains(l10n.monPlan)) {
-          upgradeReason = UpgradeLimitReason.voiceSeconds;
-        } else {
-          errorMessage = e.message;
-        }
-        return null;
+        result = await recorder.stopRecording();
       } on Object {
         errorMessage = l10n.monWeCouldnTProcessThe;
         return null;
       }
+      if (result == null || result.audioBase64.trim().isEmpty) {
+        return const SubmitEmpty();
+      }
+      final bytes = base64Decode(result.audioBase64.trim());
+      if (bytes.isEmpty) return const SubmitEmpty();
       await outboxReady;
       if (!mounted) return null;
-      return outbox.submitVoice(l10n.monVoiceRecording, parse);
+      return outbox.submitVoiceAudio(
+        label: l10n.monVoiceRecording,
+        audioBytes: bytes,
+        mimeType: result.mimeType,
+        durationSeconds: duration,
+      );
     });
 
     if (!mounted) return;
-
-    if (upgradeReason != null) {
-      await showUpgradePromptSheet(context: context, reason: upgradeReason!);
-      return;
-    }
 
     if (errorMessage != null) {
       _tell(errorMessage!);
@@ -424,9 +444,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           _focusNode.requestFocus();
           _tell(question ?? l10n.clarifyDefault);
         }
-      case SubmitQueued():
+      case SubmitQueued(:final message):
         if (!isVoice) _text.clear();
-        _tell(l10n.queuedOffline);
+        _tell(message ?? l10n.queuedOffline);
       case SubmitRefused(:final reason, :final fullAt):
         _tell(switch ((reason, fullAt)) {
           (OfflineRefusal.tooShort, _) => l10n.offlineTooShort,
@@ -435,7 +455,28 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           (_, final int limit) => l10n.offlineFull(limit),
           _ => l10n.offlineNoAmount,
         });
-      case SubmitFailed(:final message, :final kept):
+      case SubmitFailed(
+        :final message,
+        :final kept,
+        :final code,
+        :final limitKind,
+      ):
+        if (isVoice) {
+          final isPro = ref.read(isProUserProvider);
+          final isVoiceSecondsLimit =
+              limitKind == 'voice_seconds' ||
+              (limitKind == null &&
+                  code == 'FORBIDDEN' &&
+                  (message.contains(l10n.monSeconds) ||
+                      message.toLowerCase().contains('voice')));
+          if (isVoiceSecondsLimit && !isPro) {
+            await showUpgradePromptSheet(
+              context: context,
+              reason: UpgradeLimitReason.voiceSeconds,
+            );
+            break;
+          }
+        }
         if (kept && !isVoice) _text.clear();
         _tell(message);
       case SubmitEmpty():
@@ -479,6 +520,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final colors = context.smartSpendColors;
     final isTapToRecord = ref.watch(tapToRecordModeProvider);
     final effectiveTapToRecord = isTapToRecord || _oneShotTapRecording;
+
+    // Loaded with the tab and kept fresh, so the first tap on the mic already knows what is left.
+    ref.listen(userLimitsProvider, (_, _) {});
 
     ref.listen(composerDraftProvider, (_, draft) {
       if (draft == null) return;

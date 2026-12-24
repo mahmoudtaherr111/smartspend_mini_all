@@ -135,7 +135,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   app reads the thread again in place, so the cards further up show it too.
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
-  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
+  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); a message that asks to link is read before
+  any existing account match, and it reaches receipts and speech through
   the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`), summarizing
   Receipt Engine v2 category groups when a receipt needs confirmation instead of auto-saving. A turn whose words came
   from a voice note is marked `spoken` (`ChatTurnRequest.spoken`, carried to the tools' `ToolContext.spoken`), so the
@@ -219,6 +220,12 @@ confirmation):
    an audit row, and after a new goal drafts a matching budget, unless the caller passes `suggestFollowUp: false`
    (the voice call, which has no card to show that draft on);
 5. on failure marks it `failed`. `cancelAction` marks it `cancelled`.
+
+A draft the assistant or the call runs whose save the database stopped answering is told as "check before trying
+again", never as "not saved" (`executeDraft`): the database may still write it. On WhatsApp a turn that fails with a
+permanent refusal (`TRPCError` other than `CONFLICT`, `INTERNAL_SERVER_ERROR` or `SERVICE_UNAVAILABLE`) is answered
+with the server's own refusal; any other failure (including a busy database) retries the batch and, on the last try,
+answers with one plain sentence.
 
 `action.undo` looks at the most recent executed actions (newest first, the id breaking a tie in the same second) and
 reverses the newest one that can be undone: creating, changing or stopping a goal, recording an expense, recategorizing

@@ -56,7 +56,8 @@ week), and the WhatsApp service that verifies phone numbers, sends messages and 
 
 ## The devices
 - `push_subscriptions` holds one row per device, found by `token_hash` (SHA-256 of the FCM token, or of the Web Push
-  endpoint) under a unique index, so the same phone is never saved twice and a registration is one indexed lookup.
+  endpoint) under a unique index, and carries the phone's `installation_id` (migration 0072) so signing out or revoking
+  sessions deletes the matching push rows on the server at once.
 - Every registration moves `last_seen_at` (Firebase's sign of a live device) and keeps the app's version, read from
   the user agent every build of the app sends (`readClient` in `api/lib/client-platform.ts`), so the people on an old
   build can be reached. A phone's token moves to whoever signs in on it; a web endpoint moves only with the same keys,
@@ -174,10 +175,13 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   code in the request that asks for it; `enqueueMessage` queues the rest for the protected job `whatsapp-outbox`
   (every minute), which claims each row, sends it, and retries what may pass after 1, 5, 30, 120 and 720 minutes before
   giving up. Status webhooks move a row forward only (sent, delivered, read) and end one that failed before delivery.
-- **People who write to us** (`recordInbound`, table `whatsapp_contacts`): found by Meta's user id or a phone account's
-  number; the time opens the 24-hour window, and a stop word alone («إيقاف», «STOP», «إلغاء الاشتراك» …) withdraws
-  marketing consent and is answered once inside the window. The text is never stored. The same row will hold the
-  report, reminder and marketing consents with when and where they were given (Law 151 of 2020).
+- **People who write to us** (`recordInbound`, table `whatsapp_contacts`): found by Meta's user id, a linked WhatsApp
+  number, or a phone account whose number was proved (`phone_verified_at`), never an unproved phone account; explicit
+  link commands are left to the link flow so they never bind a sender's identity to a prior account, and a different
+  Meta identity (`bsuid`) writing from a known number is refused rather than overwriting the saved identity. The time
+  opens the 24-hour window, and a stop word alone («إيقاف», «STOP», «إلغاء الاشتراك» …) withdraws marketing consent and
+  is answered once inside the window. The text is never stored. The same row holds the report, reminder and marketing
+  consents with when and where they were given (Law 151 of 2020).
 
 ## The assistant on WhatsApp (decision 0078)
 - **Kept, then handled.** `POST /api/webhooks/whatsapp` hands the events to the outbox (statuses, opt-outs) and then
@@ -195,11 +199,15 @@ Sending needs the Cloud API token and phone-number id; webhook and template oper
   soon as Meta takes a newer one (a push does not go through Meta and says nothing about it); such an early try that
   fails uses up none of the three. When handling fails every time the person is told to send the message again. A row
   still `processing` when the lease is free was left by a server that stopped, and is picked up first.
-- **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): Meta's user id in `whatsapp_contacts`, then a linked
-  number (`wa_number`), then a phone account's own number. Linking: `whatsapp.linkCode` stores a six-character code for
-  ten minutes and returns a `wa.me` link to `whatsapp_business_number` with «اربط حسابي: CODE» typed in; the WhatsApp that
-  sends it is linked (and unlinked from any other account) and welcomed once, with up to three questions to tap. «إلغاء الربط» or `whatsapp.unlink`
-  unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
+- **Who it is.** `ownerOfSender` (`api/lib/whatsapp/outbox.ts`): a message that asks to link is processed first, before any
+  existing account match (`api/lib/whatsapp/link-code.ts`): our phrase with a code, or a code alone while the app is
+  showing it, so a six-letter word such as «thanks» reaches the assistant. Otherwise it matches Meta's user id in `whatsapp_contacts`, then a linked number (`wa_number`),
+  then a phone account whose number was proved (`phone_verified_at IS NOT NULL`). If the matched account already holds
+  a different Meta identity (`bsuid`), `ownerOfSender` returns null and asks the sender to link from the app instead of
+  answering from the old account. Linking: `whatsapp.linkCode` stores a six-character code for ten minutes and returns
+  a `wa.me` link to `whatsapp_business_number` with «اربط حسابي: CODE» typed in; the WhatsApp that sends it is linked
+  (and unlinked from any other account) and welcomed once, with up to three questions to tap. «إلغاء الربط» or
+  `whatsapp.unlink` unlinks. Anyone not linked gets one pointer to the app every `whatsapp_unlinked_reply_days`.
 - **A batch** (`handleBatch`): the plan's `whatsapp_chat`; buttons (`draft:confirm|cancel:<conversation>:<draft>`,
   `undo:<conversation>:<ids>` for a recording, `restore:<conversation>:<ids>` for a deletion) through `actOnDraft` and `undoReceipt` with no model, while a question button
   (`say:<question>`, `api/services/agent/channels/whatsapp-buttons.ts`) goes on as the person's own words; the day's

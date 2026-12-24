@@ -78,6 +78,7 @@ interface Candidate {
   type: "oauth" | "local";
   plan: string;
   phone: string | null;
+  phoneVerifiedAt: Date | null;
   waNumber: string | null;
 }
 
@@ -94,15 +95,15 @@ async function candidates(reportPlans: string[]): Promise<Candidate[]> {
   const numbers = new Map(consented.map((row) => [`${row.userType}:${row.userId}`, row.waNumber]));
   const [localRows, oauthRows] = await Promise.all([
     local.length
-      ? db.select({ id: localUsers.id, plan: localUsers.plan, phone: localUsers.phone }).from(localUsers).where(and(inArray(localUsers.id, local), inArray(localUsers.plan, reportPlans)))
+      ? db.select({ id: localUsers.id, plan: localUsers.plan, phone: localUsers.phone, phoneVerifiedAt: localUsers.phoneVerifiedAt }).from(localUsers).where(and(inArray(localUsers.id, local), inArray(localUsers.plan, reportPlans)))
       : Promise.resolve([]),
     oauth.length
       ? db.select({ id: users.id, plan: users.plan }).from(users).where(and(inArray(users.id, oauth), inArray(users.plan, reportPlans)))
       : Promise.resolve([]),
   ]);
   return [
-    ...localRows.map((row) => ({ id: row.id, type: "local" as const, plan: String(row.plan), phone: row.phone ?? null, waNumber: numbers.get(`local:${row.id}`) ?? null })),
-    ...oauthRows.map((row) => ({ id: row.id, type: "oauth" as const, plan: String(row.plan), phone: null, waNumber: numbers.get(`oauth:${row.id}`) ?? null })),
+    ...localRows.map((row) => ({ id: row.id, type: "local" as const, plan: String(row.plan), phone: row.phone ?? null, phoneVerifiedAt: row.phoneVerifiedAt ?? null, waNumber: numbers.get(`local:${row.id}`) ?? null })),
+    ...oauthRows.map((row) => ({ id: row.id, type: "oauth" as const, plan: String(row.plan), phone: null, phoneVerifiedAt: null, waNumber: numbers.get(`oauth:${row.id}`) ?? null })),
   ];
 }
 
@@ -171,7 +172,8 @@ export async function runMonthlyReportJob(now = new Date()): Promise<MonthlyRepo
         run.skipped += 1;
         continue;
       }
-      const to = candidate.waNumber ?? candidate.phone ?? (smart?.basicInfo?.phone ? String(smart.basicInfo.phone) : null);
+      // Send only to a linked WhatsApp number or a proved phone number, never an unproved sign-up or profile number.
+      const to = candidate.waNumber ?? (candidate.phoneVerifiedAt ? candidate.phone : null);
       if (!to) {
         run.skipped += 1;
         continue;

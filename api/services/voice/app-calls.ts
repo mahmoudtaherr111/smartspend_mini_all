@@ -19,7 +19,7 @@ import { costAtRates, PUBLISHED_RATES, ratesFor } from "../../lib/ai-pricing";
 import { financeCacheKey, withFinanceCache } from "../finance-semantic-layer/cache";
 import { directionToSave, personToSave } from "../../../contracts/expense-save";
 import { financialMovement } from "../../../contracts/ledger-movement";
-import { createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId } from "../ledger-writer";
+import { applyPurposeCountDeltasInTx, createLedgerEntry, invalidateLedgerCaches, ledgerEntriesByRequestId, ledgerRowKey } from "../ledger-writer";
 
 type Caller = ReturnType<AppRouter["createCaller"]>;
 
@@ -223,9 +223,34 @@ export function createVoiceAppCalls(router: {
       if (!id) throw new Error("restore_failed");
       if (!existing) {
         // A purpose the person chose by hand is kept as it was, also where the category alone would not name it.
-        await db.update(expenses)
-          .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
-          .where(and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+        await db.transaction(async (tx) => {
+          const own = and(eq(expenses.id, id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType));
+          const [inserted] = await tx.select().from(expenses).where(own).limit(1).for("update");
+          if (!inserted) return;
+          if (
+            inserted.purposeVersion === row.purposeVersion &&
+            inserted.purposeCategoryId === row.purposeCategoryId &&
+            inserted.purposeSubId === row.purposeSubId
+          ) {
+            return;
+          }
+          await tx
+            .update(expenses)
+            .set({ purposeVersion: row.purposeVersion, purposeCategoryId: row.purposeCategoryId, purposeSubId: row.purposeSubId })
+            .where(ledgerRowKey(inserted));
+          await applyPurposeCountDeltasInTx(tx, owner, [
+            { row: inserted, delta: -1 },
+            {
+              row: {
+                ...inserted,
+                purposeVersion: row.purposeVersion,
+                purposeCategoryId: row.purposeCategoryId,
+                purposeSubId: row.purposeSubId,
+              },
+              delta: 1,
+            },
+          ]);
+        });
       }
       return { id };
     },

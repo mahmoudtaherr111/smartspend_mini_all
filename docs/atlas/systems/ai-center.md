@@ -84,12 +84,12 @@ flowchart LR
   mod_ai_actions --> sys_money
   mod_ai_actions --> sys_platform
   mod_ai_actions -.-> tbl_classification_logs
+  mod_ai_actions -.-> tbl_expenses
   mod_ai_actions ==> tbl_ai_action_audit_logs
   mod_ai_actions ==> tbl_ai_action_memory
   mod_ai_actions ==> tbl_ai_pending_actions
   mod_ai_actions ==> tbl_chat_conversations
   mod_ai_actions ==> tbl_chat_messages
-  mod_ai_actions ==> tbl_expenses
   mod_ai_actions ==> tbl_financial_goals
   mod_ai_actions ==> tbl_pending_clarifications
   mod_ai_actions ==> tbl_user_budgets
@@ -256,7 +256,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `chat_conversations` | G | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation` | `ai-actions`, `ai-agent`, `ai-memory`, `chat.clearConversation`, `chat.getConversation`, `chat.getConversations` |
 | `chat_messages` | G | `ai-actions`, `ai-agent`, `chat.clearConversation` | `adminAgent.stats`, `ai-agent`, `ai-memory`, `chat.getConversation` |
 | `classification_logs` | E | — | `ai-actions`, `finance-semantic-layer` |
-| `expenses` | B | `ai-actions` | `ai-actions`, `ai-agent`, `finance-semantic-layer` |
+| `expenses` | B | — | `ai-actions`, `ai-agent`, `finance-semantic-layer` |
 | `financial_goals` | C | `ai-actions` | `ai-actions`, `finance-semantic-layer` |
 | `local_users` | A | — | `ai-agent`, `ai-memory` |
 | `monthly_behavior_snapshots` | C | — | `finance-semantic-layer` |

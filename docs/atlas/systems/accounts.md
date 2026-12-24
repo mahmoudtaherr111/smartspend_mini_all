@@ -26,7 +26,7 @@ flowchart LR
     http__api_auth["HTTP /api/auth/… · 2 routes"]
     job_daily_auth_cleanup["Job · daily-auth-cleanup"]
     router_auth["auth API · 5 procedures"]
-    router_localAuth["localAuth API · 13 procedures"]
+    router_localAuth["localAuth API · 16 procedures"]
     router_profile["profile API · 6 procedures"]
     router_session["session API · 6 procedures"]
     router_webauthn["webauthn API · 6 procedures"]
@@ -92,6 +92,7 @@ flowchart LR
     tbl_profile_learning_events[("profile_learning_events")]
     tbl_push_subscriptions[("push_subscriptions")]
     tbl_recording_requests[("recording_requests")]
+    tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_referrals[("referrals")]
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_sessions[("sessions")]
@@ -106,6 +107,7 @@ flowchart LR
     tbl_user_credentials[("user_credentials")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_user_profiles[("user_profiles")]
+    tbl_user_purpose_counts[("user_purpose_counts")]
     tbl_user_wallets[("user_wallets")]
     tbl_users[("users")]
     tbl_voice_call_incidents[("voice_call_incidents")]
@@ -126,6 +128,7 @@ flowchart LR
   sys_notifications[["Notifications and WhatsApp (system)"]]
   sys_platform[["Server platform and data (system)"]]
   sys_web_app[["Web and mobile app shell (system)"]]
+  http__api_auth --> mod_auth
   http__api_auth --> sys_platform
   job_daily_auth_cleanup --> mod_auth
   job_daily_auth_cleanup ==> tbl_auth_challenges
@@ -183,6 +186,7 @@ flowchart LR
   mod_accounts ==> tbl_profile_learning_events
   mod_accounts ==> tbl_push_subscriptions
   mod_accounts ==> tbl_recording_requests
+  mod_accounts ==> tbl_recording_usage_monthly
   mod_accounts ==> tbl_referrals
   mod_accounts ==> tbl_scheduled_cashflows
   mod_accounts ==> tbl_sessions
@@ -197,6 +201,7 @@ flowchart LR
   mod_accounts ==> tbl_user_credentials
   mod_accounts ==> tbl_user_dictionaries
   mod_accounts ==> tbl_user_profiles
+  mod_accounts ==> tbl_user_purpose_counts
   mod_accounts ==> tbl_user_wallets
   mod_accounts ==> tbl_users
   mod_accounts ==> tbl_voice_call_incidents
@@ -210,10 +215,15 @@ flowchart LR
   mod_auth --> ext_google_oauth
   mod_auth --> mod_security
   mod_auth --> sys_bank_messages
+  mod_auth --> sys_notifications
   mod_auth --> sys_platform
+  mod_auth ==> tbl_in_app_notifications
   mod_auth ==> tbl_local_users
+  mod_auth ==> tbl_push_subscriptions
   mod_auth ==> tbl_sessions
+  mod_auth ==> tbl_user_credentials
   mod_auth ==> tbl_users
+  mod_auth ==> tbl_whatsapp_contacts
   mod_auth ==> tbl_whatsapp_otp_codes
   mod_security --> ext_turnstile
   mod_security --> sys_platform
@@ -238,7 +248,6 @@ flowchart LR
   router_localAuth --> mod_accounts
   router_localAuth --> mod_auth
   router_localAuth --> mod_security
-  router_localAuth --> sys_notifications
   router_localAuth --> sys_platform
   router_localAuth -.-> tbl_expenses
   router_localAuth ==> tbl_local_users
@@ -246,11 +255,11 @@ flowchart LR
   router_profile --> mod_auth
   router_profile --> sys_ai_center
   router_profile --> sys_insights
-  router_profile --> sys_notifications
   router_profile --> sys_platform
   router_profile ==> tbl_local_users
   router_profile ==> tbl_user_profiles
   router_profile ==> tbl_users
+  router_profile ==> tbl_whatsapp_contacts
   router_session --> mod_auth
   router_session --> mod_security
   router_session -.-> tbl_sessions
@@ -281,7 +290,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `accounts` — Account lifecycle | Account deletion: purgeUserData removes every row a user owns, inside the caller's transaction. | 1 |
-| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 6 |
+| `auth` — Authentication and sessions | Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids). | 9 |
 | `security` — Request security | HTTPS redirection and security headers, rate limiting, allowed origins, client IP resolution, ownership checks, checks that a URL the server will call is public HTTPS (and that a web push endpoint is a browser push service), upload signature checks, bot protection and security logging. | 14 |
 | `web-account` — Account UI | Biometric lock and passkeys, the smart profile, business and people settings, and the push prompt. | 14 |
 
@@ -294,6 +303,8 @@ flowchart LR
 | `auth.logout` | mutation | `authedProcedure` | — | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `auth.me` | query | `publicProcedure` | `users` | — | `AICenter`, `App shell`, `Home`, `Login`, `More`, `Settings`, `Support`, `UltraLounge` |
 | `auth.signInWithGoogle` | mutation | `strictPublicProcedure` | `users` | `users` | — |
+| `localAuth.answerPasswordReset` | mutation | `authedProcedure` | — | — | — |
+| `localAuth.changePassword` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
 | `localAuth.confirmVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
 | `localAuth.deleteUser` | mutation | `adminProcedure` | — | — | — |
 | `localAuth.generateVerificationCode` | mutation | `strictPublicProcedure` | — | — | `Login` |
@@ -306,8 +317,9 @@ flowchart LR
 | `localAuth.register` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | `Login` |
 | `localAuth.resetPassword` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
 | `localAuth.updateRole` | mutation | `adminProcedure` | — | — | — |
-| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | — | — |
-| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users` | — |
+| `localAuth.verifyOtp` | mutation | `strictPublicProcedure` | `local_users` | `local_users` | — |
+| `localAuth.waitingPasswordReset` | query | `authedProcedure` | — | — | — |
+| `profile.confirmPhoneChange` | mutation | `authedProcedure` | `local_users` | `local_users`, `whatsapp_contacts` | — |
 | `profile.deleteMyAccount` | mutation | `authedProcedure` | `local_users` | — | `More`, `Settings` |
 | `profile.getMyProfile` | query | `authedProcedure` | `user_profiles` | — | — |
 | `profile.requestPhoneChange` | mutation | `authedProcedure` | `local_users` | — | — |
@@ -382,18 +394,19 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `expense_daily_rollups` | C | `accounts` | — |
 | `expenses` | B | `accounts` | `localAuth.getStats`, `localAuth.listUsers` |
 | `financial_goals` | C | `accounts` | `security` |
-| `in_app_notifications` | D | `accounts` | — |
+| `in_app_notifications` | D | `accounts`, `auth` | — |
 | `installment_plans` | C | `accounts` | — |
 | `ledger_commitment_jobs` | D | `accounts` | — |
-| `local_users` | A | `accounts`, `auth`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
+| `local_users` | A | `accounts`, `auth`, `localAuth.changePassword`, `localAuth.login`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.updateUserInfo` | `accounts`, `auth`, `localAuth.changePassword`, `localAuth.getStats`, `localAuth.listUsers`, `localAuth.login`, `localAuth.me`, `localAuth.register`, `localAuth.resetPassword`, `localAuth.verifyOtp`, `profile.confirmPhoneChange`, `profile.deleteMyAccount`, `profile.requestPhoneChange`, `webauthn.generateRegistrationOptions` |
 | `monthly_behavior_snapshots` | C | `accounts` | — |
 | `monthly_reports` | C | `accounts` | — |
 | `notification_logs` | E | `accounts` | — |
 | `pending_clarifications` | D | `accounts` | — |
 | `pro_subscriptions` | A | `accounts` | — |
 | `profile_learning_events` | E | `accounts` | — |
-| `push_subscriptions` | A | `accounts` | — |
+| `push_subscriptions` | A | `accounts`, `auth` | `auth` |
 | `recording_requests` | D | `accounts` | — |
+| `recording_usage_monthly` | C | `accounts` | — |
 | `referrals` | A | `accounts` | — |
 | `scheduled_cashflows` | C | `accounts` | — |
 | `sessions` | D | `accounts`, `auth` | `auth`, `session.listAll`, `session.listMine`, `session.stats` |
@@ -405,9 +418,10 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_businesses` | A | `accounts` | `accounts`, `security` |
 | `user_contacts` | A | `accounts` | `security` |
 | `user_correction_rules` | F | `accounts` | — |
-| `user_credentials` | A | `accounts`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
+| `user_credentials` | A | `accounts`, `auth`, `webauthn.deletePasskey`, `webauthn.verifyAuthentication`, `webauthn.verifyRegistration` | `webauthn.checkHasPasskey`, `webauthn.generateRegistrationOptions`, `webauthn.verifyAuthentication` |
 | `user_dictionaries` | F | `accounts` | — |
 | `user_profiles` | A | `accounts`, `profile.updateProfile` | `profile.getMyProfile` |
+| `user_purpose_counts` | C | `accounts` | — |
 | `user_wallets` | A | `accounts` | `security` |
 | `users` | A | `accounts`, `auth`, `auth.googleCallback`, `auth.signInWithGoogle`, `profile.updateUserInfo` | `accounts`, `auth.googleCallback`, `auth.me`, `auth.signInWithGoogle`, `webauthn.generateRegistrationOptions` |
 | `voice_call_incidents` | E | `accounts` | — |
@@ -415,7 +429,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_line_waiters` | D | `accounts` | — |
 | `voice_usage` | E | `accounts` | — |
 | `voice_user_overrides` | A | `accounts` | — |
-| `whatsapp_contacts` | A | `accounts` | — |
+| `whatsapp_contacts` | A | `accounts`, `auth`, `profile.confirmPhoneChange` | — |
 | `whatsapp_inbound` | E | `accounts` | — |
 | `whatsapp_messages` | E | `accounts` | — |
 | `whatsapp_otp_codes` | D | `auth` | `auth` |
@@ -457,7 +471,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/accounts.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>52 files and declarations</summary>
+<details><summary>55 files and declarations</summary>
 
 - `api/auth-router.ts`
 - `api/boot.ts#GET /api/auth/google/callback`
@@ -467,6 +481,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/admin-audit.ts`
 - `api/lib/admin-safe-fields.ts`
 - `api/lib/anonymizer.ts`
+- `api/lib/current-session.ts`
 - `api/lib/get-client-ip.ts`
 - `api/lib/google-id-token.ts`
 - `api/lib/http-origin-security.ts`
@@ -474,6 +489,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/lib/login-protection.ts`
 - `api/lib/origin-policy.ts`
 - `api/lib/ownership-guard.ts`
+- `api/lib/password-guesses.ts`
 - `api/lib/proxy-list.ts`
 - `api/lib/rate-limit.ts`
 - `api/lib/security-headers.ts`
@@ -489,6 +505,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/profile-router.ts#profile.updateProfile`
 - `api/profile-router.ts#profile.updateUserInfo`
 - `api/profile-router.ts#rest-of-file`
+- `api/services/account-security.ts`
 - `api/services/phone-challenge.ts`
 - `api/services/turnstile-service.ts`
 - `api/services/user-purge-service.ts`

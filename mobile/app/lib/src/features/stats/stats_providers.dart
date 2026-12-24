@@ -76,6 +76,10 @@ class StatsMonthOffset extends Notifier<int> {
   void next() {
     if (state > 0) state = state - 1;
   }
+
+  void setOffset(int offset) {
+    state = offset < 0 ? 0 : offset;
+  }
 }
 
 /// "2026-10" moved back by [monthsBack] months.
@@ -83,6 +87,13 @@ String monthBefore(String month, int monthsBack) {
   final parts = month.split('-').map(int.parse).toList();
   final shifted = DateTime.utc(parts[0], parts[1] - monthsBack);
   return '${shifted.year}-${shifted.month.toString().padLeft(2, '0')}';
+}
+
+/// How many calendar months [olderMonth] is behind [newerMonth] (positive when older).
+int monthsBetween(String newerMonth, String olderMonth) {
+  final a = newerMonth.split('-').map(int.parse).toList();
+  final b = olderMonth.split('-').map(int.parse).toList();
+  return (a[0] - b[0]) * 12 + (a[1] - b[1]);
 }
 
 /// The month the stats tab shows, as a key.

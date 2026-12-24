@@ -32,11 +32,13 @@ import { coachRouter } from "./coach-router";
 import { commitmentsRouter } from "./commitments-router";
 import { captureRouter } from "./capture-router";
 import { captureAdminRouter } from "./capture-admin-router";
+import { clientReportRouter } from "./client-report-router";
 
 export const appRouter = router({
   adminConsole: adminConsoleRouter,
   aiSetup: aiSetupRouter,
   appConfig: appConfigRouter,
+  clientReport: clientReportRouter,
   auth: authRouter,
   localAuth: localAuthRouter,
   expense: expenseRouter,

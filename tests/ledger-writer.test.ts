@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts } from "../db/schema";
+import { expenseDailyRollups, expenses, localUsers, systemSettings, userContacts, userPurposeCounts } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { db } from "../api/queries/connection";
 import {
   createLedgerEntry,
   deleteLedgerEntry,
   insertLedgerEntriesInTx,
+  transferBusinessPurposeCountsToPersonal,
   updateLedgerEntry,
   type NewLedgerEntry,
 } from "../api/services/ledger-writer";
@@ -49,6 +50,7 @@ describeWithDatabase("the ledger writer", () => {
   const cleanUp = async () => {
     for (const userType of ["local", "oauth"]) {
       await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, owner.userId), eq(expenseDailyRollups.userType, userType)));
+      await db.delete(userPurposeCounts).where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, userType)));
       await db.delete(expenses).where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, userType)));
       await db.delete(userContacts).where(and(eq(userContacts.userId, owner.userId), eq(userContacts.userType, userType)));
     }
@@ -153,5 +155,85 @@ describeWithDatabase("the ledger writer", () => {
     await expect(deleteLedgerEntry(sameIdOtherKind, id!)).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await rowsOf()).toHaveLength(1);
     expect(await spentOn("2026-10-20")).toBe(120);
+  });
+
+  it("transfers business purpose counts to personal scope before clearing business_id", async () => {
+    await createLedgerEntry(
+      owner,
+      entry({
+        businessId: 77,
+        purpose: { category: "groceries", sub: "bakery" },
+      }),
+    );
+    await db.transaction(async (tx) => {
+      await transferBusinessPurposeCountsToPersonal(tx, owner, 77);
+      await tx
+        .update(expenses)
+        .set({ businessId: null })
+        .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.businessId, 77)));
+    });
+    const counts = await db
+      .select()
+      .from(userPurposeCounts)
+      .where(and(eq(userPurposeCounts.userId, owner.userId), eq(userPurposeCounts.userType, owner.userType)));
+    const businessCount = counts.find((c) => c.scope === "business" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    const personalCount = counts.find((c) => c.scope === "personal" && c.purposeCategoryId === "groceries" && c.purposeSubId === "bakery");
+    expect(businessCount?.saveCount ?? 0).toBe(0);
+    expect(personalCount?.saveCount).toBe(1);
+  });
+
+  it("saves manual transfers with direction and investments with a purpose (defaulting to outgoing)", async () => {
+    await db.insert(systemSettings).values({ key: "capture_financial_version", value: "cashflow-v1" }).onDuplicateKeyUpdate({ set: { value: "cashflow-v1" } });
+    invalidateSettingsCache();
+    onTestFinished(async () => {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "capture_financial_version"));
+      invalidateSettingsCache();
+    });
+
+    // Investment with a purpose and no explicit direction defaults to outgoing before the purpose check.
+    const invOut = await createLedgerEntry(owner, entry({
+      type: "investment",
+      amount: 5000,
+      category: "استثمار",
+      subCategory: "دهب",
+      purpose: { category: "investment", sub: "gold" },
+    }));
+    expect(invOut.id).toBeGreaterThan(0);
+
+    // Investment with incoming direction (selling an asset) is accepted too.
+    const invIn = await createLedgerEntry(owner, entry({
+      type: "investment",
+      amount: 2000,
+      direction: "incoming",
+      category: "استثمار",
+      subCategory: "دهب",
+      purpose: { category: "investment", sub: "gold" },
+    }));
+    expect(invIn.id).toBeGreaterThan(0);
+
+    // Transfer with explicit outgoing or incoming direction saves under cashflow-v1.
+    const xferOut = await createLedgerEntry(owner, entry({
+      type: "transfer",
+      amount: 400,
+      direction: "outgoing",
+      category: "تحويل",
+      subCategory: "دين/سلفة",
+    }));
+    const xferIn = await createLedgerEntry(owner, entry({
+      type: "transfer",
+      amount: 300,
+      direction: "incoming",
+      category: "تحويل",
+      subCategory: "دين/سلفة",
+    }));
+    expect(xferOut.id).toBeGreaterThan(0);
+    expect(xferIn.id).toBeGreaterThan(0);
+
+    const rows = await rowsOf();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect((byId.get(invOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "out" });
+    expect((byId.get(invIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "in" });
+    expect((byId.get(xferOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "out" });
+    expect((byId.get(xferIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "in" });
   });
 });

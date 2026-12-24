@@ -199,7 +199,7 @@ void main() {
         },
       );
 
-      api.answer('expense.searchTransactions', (_) => <Object?>[]);
+      api.answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
       api.answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
 
       final app = TestApp(token: 'test-token', api: api);
@@ -473,6 +473,29 @@ void main() {
           };
         });
 
+        // The server's search takes «على» for «علي»: only an entry that names him is shown.
+        Map<String, Object?> mention(int id, String words) => {
+          'id': id,
+          'amount': '25.00',
+          'type': 'expense',
+          'category': 'أكل وشرب',
+          'subCategory': 'قهوة',
+          'description': words,
+          'date': '2026-06-02T10:00:00.000Z',
+          'contactId': null,
+        };
+        api.answer(
+          'expense.searchTransactions',
+          (_) => {
+            'items': [
+              mention(12, 'قهوة على الصبح'),
+              mention(13, 'هدية لعلي'),
+              mention(14, 'اشتراك عليا'),
+            ],
+            'nextCursor': null,
+          },
+        );
+
         final app = TestApp(token: 'test-token', api: api);
         await app.pump(tester);
 
@@ -483,8 +506,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(listInput?['contactId'], 7);
-        expect(api.paths, isNot(contains('expense.searchTransactions')));
         expect(find.text('سلفة قديمة'), findsOneWidget);
+        expect(find.text('هدية لعلي'), findsOneWidget);
+        expect(find.text('قهوة على الصبح'), findsNothing);
+        expect(find.text('اشتراك عليا'), findsNothing);
       },
     );
 
@@ -532,8 +557,8 @@ void main() {
         expect(listInput?['contactId'], isNull);
         expect(listInput?['loanOnly'], isTrue);
         expect(listInput?.containsKey('type'), isFalse);
-        expect(entries, hasLength(1));
-        expect(entries.first.description, 'سلفة من غير اسم');
+        expect(entries.entries, hasLength(1));
+        expect(entries.entries.first.description, 'سلفة من غير اسم');
       },
     );
   });

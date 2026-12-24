@@ -45,7 +45,8 @@ amount left under the day's and the month's caps.
 
 ### One call, step by step
 1. `voice.startCall` (`api/voice-router.ts`, `api/services/voice/gateway/start-call.ts#startVoiceCall`) checks the
-   entitlements, twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
+   entitlements, the global daily USD ceiling across all paid live calls (`voice_daily_global_cost_cap_usd` via
+   `assertDailyVoiceCost`, alerting admins at half and full capacity), twelve starts per ten minutes per user, and that Redis (or the development memory fallback) can hold
    call state; closes the user's calls a crashed server left open (`closeAbandonedCalls`); takes a seat for the call on one of the
    admin's Google projects (`api/services/voice/gateway/projects.ts#admitToProject`, decision 0086); writes the
    `voice_calls` row; and returns a ticket that opens one call within 60 seconds. Google's Live limits are per project:
@@ -139,7 +140,8 @@ follow-up from the last call, payday or a commitment due this week) as a questio
    Each tool call is logged with its name, how long it took, whether it answered and a refusal's short code
    (`voice.tool`), never its arguments or its answer. A tool that outlasts 12 seconds (22 seconds for `analyze`) is stopped and answers an error,
    except a write (`confirm`, `CallBrain#writes`): its write may still land, so the model hears `still_running` and
-   the outcome follows as a note once known (`tool_slow_write` incident). When a pre-tool line ended while several tools
+   the outcome follows as a note once known (`tool_slow_write` incident). A write the database stopped answering is neither done nor failed (`unknown_outcome`, from `executeDraft`): it may
+   still happen, so the model asks the person to check the records before repeating it. When a pre-tool line ended while several tools
    ran in parallel, only the first result sent carries `INTERRUPT`, so a second tool finishing moments later never cuts
    off the first tool's reply.
    Notes from the app to the model (a tap on a card, the time warning, a write's late outcome) are complete user
@@ -392,11 +394,15 @@ counts as theirs. A number after «عيار» or before grams, ounces, shares or
   utterance, never the tail of an earlier one. Passing the gate claims the draft (`executing`), so a tap and a yes
   arriving together run it once; a claim whose write never started (the call stopped it) is released.
 - **A write with no answer.** An error after the write was sent does not mean it was not written.
-  `executeDraft` (`api/services/voice/brain/tools/record.ts`) reports a failure only when the app itself refused the
-  write or the records show it is not there (`api/services/voice/brain/tools/write-outcome.ts#fateOfWrite`: entries and
-  commitments by their request keys, budgets, accounts and payments by what the draft made, runtime actions by their
-  row). Found, the draft is `executed`; missing, the same draft is written once more under the same keys; and while the
-  records cannot be asked it stays `executing`, the tool answers `unsure`, and the model says it is checking. The next
+  When the database stopped answering a write (`isDatabaseBusy`), `executeDraft` (`api/services/voice/brain/tools/record.ts`)
+  neither retries blindly nor reports it as unsaved (reads can still answer empty while MySQL holds the write): it
+  returns `unknown` (`unknown_outcome`) and asks the person to check their records before trying again (including after
+  a screen tap in `CallBrain#onCardAction`). For any other error after the write was sent, `executeDraft` reports a
+  failure only when the app itself refused the write or the records show it is not there
+  (`api/services/voice/brain/tools/write-outcome.ts#fateOfWrite`: entries and commitments by their request keys,
+  budgets, accounts and payments by what the draft made, runtime actions by their row). Found, the draft is `executed`;
+  missing, the same draft is written once more under the same keys; and while the records cannot be asked it stays
+  `executing`, the tool answers `unsure`, and the model says it is checking. The next
   `confirm`, tap, `record_draft` or `change_draft` settles it first, and a recording that repeats one found this way
   answers `already_saved`. The call asks again by itself after 3, 10 and 30 seconds and on resume
   (`CallSession#settleWrites`, `CallBrain#settleWrites`), then shows the card and tells the model; at the end of the

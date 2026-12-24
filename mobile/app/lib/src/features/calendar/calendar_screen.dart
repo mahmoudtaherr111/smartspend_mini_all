@@ -14,6 +14,7 @@ import '../commitments/commitment_ui.dart' hide dayKeyOf;
 import '../commitments/commitments_screen.dart';
 import '../infrastructure/remote_config.dart';
 import '../ledger/ledger_providers.dart';
+import '../stats/stats_providers.dart';
 import '../wallets/quick_balance_sheet.dart';
 import '../wallets/wallet_providers.dart';
 import '../wallets/wallets_screen.dart';
@@ -45,6 +46,10 @@ class CalendarScreen extends ConsumerWidget {
     ref.watch(paydayTipProvider);
 
     // Compute month key and current target date
+    final currentMonth = calendarMonthKey(
+      ref.watch(serverMonthProvider).value,
+      0,
+    );
     final monthKey = calendarMonthKey(
       ref.watch(serverMonthProvider).value,
       offset,
@@ -96,12 +101,31 @@ class CalendarScreen extends ConsumerWidget {
               label: words.month(monthKey),
               previousTooltip: l10n.statsPreviousMonth,
               nextTooltip: l10n.statsNextMonth,
+              pickTooltip: l10n.monthPickerTitle,
               onPrevious: () =>
                   ref.read(calendarMonthOffsetProvider.notifier).previous(),
               // Months ahead show the commitment dates to come; their spending is simply empty.
               onNext: offset <= -CalendarMonthOffset.monthsAhead
                   ? null
                   : () => ref.read(calendarMonthOffsetProvider.notifier).next(),
+              onPickMonth: () async {
+                final maxMonth = monthBefore(
+                  currentMonth,
+                  -CalendarMonthOffset.monthsAhead,
+                );
+                final picked = await showSmartSpendMonthPicker(
+                  context: context,
+                  selectedMonth: monthKey,
+                  maxMonth: maxMonth,
+                  title: l10n.monthPickerTitle,
+                );
+                if (!context.mounted) return;
+                if (picked != null && picked.isNotEmpty) {
+                  ref
+                      .read(calendarMonthOffsetProvider.notifier)
+                      .setOffset(monthsBetween(currentMonth, picked));
+                }
+              },
             ),
           ),
 

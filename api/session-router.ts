@@ -6,40 +6,13 @@ import { sessions, userAnalytics } from "../db/schema";
 import { eq, desc, and, sql, count, gte } from "drizzle-orm";
 import { revokeOtherSessions, revokeSession } from "./lib/access-control";
 
-import { hashSessionToken } from "./lib/session-validation";
-
-function readCurrentTokenHash(req: unknown): string | null {
-  try {
-    const readHeader = (name: string): string | undefined =>
-      req && typeof req === "object" && "header" in req && typeof (req as { header?: unknown }).header === "function"
-        ? (req as { header(n: string): string | undefined }).header(name)
-        : (req as Request | undefined)?.headers?.get(name) ?? undefined;
-
-    const authHeader = readHeader("authorization");
-    let token: string | undefined;
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    }
-    if (!token) {
-      const cookie = readHeader("cookie") ?? "";
-      for (const name of ["smartspend_token", "google_session"]) {
-        const match = cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-        if (match?.[1]) {
-          token = decodeURIComponent(match[1]);
-          break;
-        }
-      }
-    }
-    return token ? hashSessionToken(token).hex : null;
-  } catch {
-    return null;
-  }
-}
+import { currentSessionHash } from "./lib/current-session";
+import { stopPasswordReset } from "./services/account-security";
 
 export const sessionRouter = router({
   // ─── My Sessions ───
   listMine: authedProcedure.query(async ({ ctx }) => {
-    const currentTokenHash = readCurrentTokenHash(ctx.req);
+    const currentTokenHash = currentSessionHash(ctx.req);
 
     const rows = await db
       .select({
@@ -83,9 +56,10 @@ export const sessionRouter = router({
 
   // ─── Revoke All Other Sessions ───
   revokeOthers: authedProcedure.mutation(async ({ ctx }) => {
-    const currentTokenHash = readCurrentTokenHash(ctx.req);
+    const currentTokenHash = currentSessionHash(ctx.req);
     if (!currentTokenHash) return { success: true, revoked: 0 };
     const revoked = await revokeOtherSessions(ctx.user.type, ctx.user.id, currentTokenHash);
+    if (ctx.user.type === "local") await stopPasswordReset(ctx.user.id);
     return { success: true, revoked };
   }),
 

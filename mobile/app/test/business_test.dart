@@ -312,13 +312,38 @@ void main() {
         expect(api.lastInput('expense.create'), containsPair('businessId', 42));
 
         // Work Mode transaction search sends businessId: 42; Personal Mode sends businessId: null.
-        api.answer('expense.searchTransactions', (_) => <Object?>[]);
+        api.answer(
+          'expense.searchTransactions',
+          (_) => {'items': <Object?>[], 'nextCursor': null},
+        );
         await app.container.read(
-          transactionSearchResultsProvider('بضاعة').future,
+          transactionSearchResultsProvider((
+            query: 'بضاعة',
+            startDate: null,
+            endDate: null,
+          )).future,
         );
         expect(
           api.lastInput('expense.searchTransactions'),
           containsPair('businessId', 42),
+        );
+
+        // A person's page and the full list stay in the business too.
+        await app.container.read(
+          personTransactionsProvider((contactId: 7, name: 'علي')).future,
+        );
+        expect(api.lastInput('expense.list'), containsPair('businessId', 42));
+        expect(
+          api.lastInput('expense.searchTransactions'),
+          containsPair('businessId', 42),
+        );
+        await app.container.read(allEntriesForMonthProvider('2026-10').future);
+        expect(
+          api.lastInput('expense.list'),
+          allOf(
+            containsPair('businessId', 42),
+            containsPair('startDate', '2026-10-01'),
+          ),
         );
 
         // Receipt confirmation in Work Mode stamps the active businessId onto items.
@@ -342,7 +367,11 @@ void main() {
         app.container.read(isBusinessModeActiveProvider.notifier).set(false);
         await tester.pumpAndSettle();
         await app.container.read(
-          transactionSearchResultsProvider('بقالة').future,
+          transactionSearchResultsProvider((
+            query: 'بقالة',
+            startDate: null,
+            endDate: null,
+          )).future,
         );
         expect(api.lastInput('expense.searchTransactions'), {
           'query': 'بقالة',

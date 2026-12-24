@@ -97,8 +97,14 @@ export async function extractDatabase(): Promise<DatabaseFacts> {
         unique: Boolean(col.isUnique),
       };
     });
-    const indexes: IndexInfo[] = config.indexes
-      .map((index) => {
+    const primaryIndexes: IndexInfo[] = config.primaryKeys.map((pk) => ({
+      name: "PRIMARY",
+      unique: true,
+      columns: pk.columns.map((column) => column.name),
+    }));
+    const indexes: IndexInfo[] = [
+      ...primaryIndexes,
+      ...config.indexes.map((index) => {
         const indexConfig = (index as unknown as {
           config: { name: string; unique?: boolean; columns: Array<{ name?: string }> };
         }).config;
@@ -107,8 +113,8 @@ export async function extractDatabase(): Promise<DatabaseFacts> {
           unique: Boolean(indexConfig.unique),
           columns: indexConfig.columns.map((column) => column?.name ?? "?"),
         };
-      })
-      .sort(byKey((index) => index.name));
+      }),
+    ].sort(byKey((index) => index.name));
     const sqlNames = new Set(columns.map((column) => column.sqlName));
     tables.push({
       exportName,

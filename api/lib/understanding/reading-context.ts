@@ -110,6 +110,12 @@ export interface FilingRow {
   purpose?: { category: string | null; sub: string | null; version: string | null } | null;
 }
 
+export interface FamiliarPurposeRow {
+  category: string;
+  sub: string;
+  count: number;
+}
+
 export interface ContextParts {
   today: string;
   weekday: string;
@@ -123,6 +129,8 @@ export interface ContextParts {
   vocabulary?: VocabularyRow[];
   /** The user's latest ledger rows, newest first. */
   recentFilings?: FilingRow[];
+  /** Compact per-owner counts maintained by the ledger writer (`user_purpose_counts`). */
+  familiarPurposeCounts?: readonly FamiliarPurposeRow[];
   businessCategories?: string[];
   degraded?: string[];
 }
@@ -229,14 +237,19 @@ const pairKey = (category: string, sub: string) => `${category}/${sub}`;
  * stand for. Legacy names several pairs share prove nothing: salary's base, pension and other are all «مرتب / مرتب
  * أساسي», and a salary saved by name only was never familiar, so every salary of 5,000 or more was shown first.
  */
-function filedPair(row: FilingRow): string | undefined {
+export function resolveStoredPurposePair(row: FilingRow): { category: string; sub: string } | null {
   const purpose = row.purpose;
   if (purpose?.category && purpose.sub && purpose.version === TAXONOMY_VERSION && taxonomySub(purpose.category, purpose.sub)) {
-    return pairKey(purpose.category, purpose.sub);
+    return { category: purpose.category, sub: purpose.sub };
   }
-  if (!isUnambiguousFiling({ category: row.category, subCategory: row.subCategory || "عام" })) return undefined;
+  if (!isUnambiguousFiling({ category: row.category, subCategory: row.subCategory || "عام" })) return null;
   const v2 = v2OfStored(row.category, row.subCategory);
-  return v2 ? pairKey(v2.category, v2.sub) : undefined;
+  return v2 ? { category: v2.category, sub: v2.sub } : null;
+}
+
+function filedPair(row: FilingRow): string | undefined {
+  const resolved = resolveStoredPurposePair(row);
+  return resolved ? pairKey(resolved.category, resolved.sub) : undefined;
 }
 
 /** The taxonomy pairs saved at least `CONTEXT_LIMITS.familiarSaves` times in the given rows. */
@@ -245,6 +258,17 @@ export function familiarPairs(rows: readonly FilingRow[]): ReadonlySet<string> {
   for (const row of rows.slice(0, CONTEXT_LIMITS.familiarRows)) {
     const key = filedPair(row);
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count >= CONTEXT_LIMITS.familiarSaves).map(([key]) => key));
+}
+
+/** The taxonomy pairs whose maintained save counts reach `CONTEXT_LIMITS.familiarSaves`. */
+export function familiarPairsFromCounts(rows: readonly FamiliarPurposeRow[]): ReadonlySet<string> {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!taxonomySub(row.category, row.sub)) continue;
+    const key = pairKey(row.category, row.sub);
+    counts.set(key, (counts.get(key) ?? 0) + Math.max(0, Number(row.count) || 0));
   }
   return new Set([...counts].filter(([, count]) => count >= CONTEXT_LIMITS.familiarSaves).map(([key]) => key));
 }
@@ -313,7 +337,9 @@ export function assembleContext(parts: ContextParts): ReadingContext {
       return { ref, name: wallet.name.trim() };
     });
 
-  const familiar = familiarPairs(parts.recentFilings ?? []);
+  const familiar = parts.familiarPurposeCounts !== undefined
+    ? familiarPairsFromCounts(parts.familiarPurposeCounts)
+    : familiarPairs(parts.recentFilings ?? []);
   const businessMode = Boolean(parts.businessMode);
   const businessCategories = businessMode
     ? [...new Set((parts.businessCategories ?? []).map((name) => String(name ?? "").trim()).filter(Boolean))].slice(0, CONTEXT_LIMITS.businessCategories)

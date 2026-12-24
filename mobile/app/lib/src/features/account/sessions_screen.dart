@@ -20,6 +20,7 @@ class SessionsScreen extends ConsumerStatefulWidget {
 
 class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   bool _revokingAll = false;
+  bool _answering = false;
 
   IconData _deviceIcon(String? userAgent) {
     final ua = userAgent?.toLowerCase() ?? '';
@@ -119,7 +120,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     try {
       await ref.read(accountRepositoryProvider).revokeOtherSessions();
       if (!mounted) return;
-      ref.invalidate(userSessionsProvider);
+      ref
+        ..invalidate(userSessionsProvider)
+        ..invalidate(passwordResetWaitingProvider);
       showSmartSpendNotice(context, l10n.sessionsRevokeOthersDone);
     } on ApiException catch (e) {
       if (mounted) showSmartSpendNotice(context, e.message);
@@ -130,6 +133,54 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     }
   }
 
+  Future<void> _answerReset({required bool mine}) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _answering = true);
+    try {
+      await ref.read(accountRepositoryProvider).answerPasswordReset(mine: mine);
+      if (!mounted) return;
+      showSmartSpendNotice(
+        context,
+        mine ? l10n.passwordResetApproved : l10n.passwordResetRefused,
+      );
+    } on ApiException catch (e) {
+      if (mounted) showSmartSpendNotice(context, e.message);
+    } on Object {
+      if (mounted) showSmartSpendNotice(context, l10n.genericActionFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _answering = false);
+        ref.invalidate(passwordResetWaitingProvider);
+      }
+    }
+  }
+
+  Widget _resetQuestion(AppLocalizations l10n, TextTheme textTheme) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SmartSpendSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.passwordResetAskedTitle, style: textTheme.titleMedium),
+          const SizedBox(height: SmartSpendSpacing.sm),
+          Text(l10n.passwordResetAskedBody, style: textTheme.bodyMedium),
+          const SizedBox(height: SmartSpendSpacing.md),
+          SmartSpendButton(
+            label: l10n.passwordResetNotMine,
+            busy: _answering,
+            onPressed: () => _answerReset(mine: false),
+          ),
+          const SizedBox(height: SmartSpendSpacing.sm),
+          SmartSpendButton(
+            label: l10n.passwordResetMine,
+            variant: ButtonVariant.secondary,
+            onPressed: _answering ? null : () => _answerReset(mine: true),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -138,6 +189,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final words = DateWords.of(context);
 
     final sessionsAsync = ref.watch(userSessionsProvider);
+    final resetWaiting = ref.watch(passwordResetWaitingProvider).value ?? false;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.sessionsTitle)),
@@ -159,10 +211,14 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
           final otherSessions = sessions.where((s) => !s.isCurrent).toList();
 
           return RefreshIndicator(
-            onRefresh: () => ref.refresh(userSessionsProvider.future),
+            onRefresh: () {
+              ref.invalidate(passwordResetWaitingProvider);
+              return ref.refresh(userSessionsProvider.future);
+            },
             child: ListView(
               padding: const EdgeInsets.all(SmartSpendSpacing.screen),
               children: [
+                if (resetWaiting) _resetQuestion(l10n, textTheme),
                 Padding(
                   padding: const EdgeInsets.only(bottom: SmartSpendSpacing.md),
                   child: Text(

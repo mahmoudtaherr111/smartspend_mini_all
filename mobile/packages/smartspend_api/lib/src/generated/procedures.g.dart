@@ -20,6 +20,7 @@ abstract final class Procedures {
   static const business = BusinessProcedures._();
   static const capture = CaptureProcedures._();
   static const chat = ChatProcedures._();
+  static const clientReport = ClientReportProcedures._();
   static const coach = CoachProcedures._();
   static const commitments = CommitmentsProcedures._();
   static const expense = ExpenseProcedures._();
@@ -178,6 +179,13 @@ final class ChatProcedures {
   ApiMutation get undoReceipt => const ApiMutation('chat.undoReceipt', builder: 'aiProcedure', hasInput: true);
 }
 
+/// The `clientReport` router, `api/client-report-router.ts`.
+final class ClientReportProcedures {
+  const ClientReportProcedures._();
+
+  ApiMutation get crash => const ApiMutation('clientReport.crash', builder: 'publicProcedure', hasInput: true);
+}
+
 /// The `coach` router, `api/coach-router.ts`.
 final class CoachProcedures {
   const CoachProcedures._();
@@ -225,6 +233,7 @@ final class ExpenseProcedures {
 
   ApiMutation get answerClarification => const ApiMutation('expense.answerClarification', builder: 'authedProcedure', hasInput: true);
   ApiMutation get batchCreate => const ApiMutation('expense.batchCreate', builder: 'authedProcedure', hasInput: true);
+  ApiQuery get byClientRequestIds => const ApiQuery('expense.byClientRequestIds', builder: 'authedProcedure', hasInput: true);
   ApiMutation get commitPartialReading => const ApiMutation('expense.commitPartialReading', builder: 'authedProcedure', hasInput: true);
   ApiMutation get create => const ApiMutation('expense.create', builder: 'authedProcedure', hasInput: true);
   ApiMutation get createCategory => const ApiMutation('expense.createCategory', builder: 'authedProcedure', hasInput: true);
@@ -278,6 +287,8 @@ final class ImageProcedures {
 final class LocalAuthProcedures {
   const LocalAuthProcedures._();
 
+  ApiMutation get answerPasswordReset => const ApiMutation('localAuth.answerPasswordReset', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get changePassword => const ApiMutation('localAuth.changePassword', builder: 'authedProcedure', hasInput: true);
   ApiMutation get confirmVerificationCode => const ApiMutation('localAuth.confirmVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get generateVerificationCode => const ApiMutation('localAuth.generateVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get getVerificationSettings => const ApiQuery('localAuth.getVerificationSettings', builder: 'publicProcedure');
@@ -287,6 +298,7 @@ final class LocalAuthProcedures {
   ApiMutation get register => const ApiMutation('localAuth.register', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get resetPassword => const ApiMutation('localAuth.resetPassword', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyOtp => const ApiMutation('localAuth.verifyOtp', builder: 'strictPublicProcedure', hasInput: true);
+  ApiQuery get waitingPasswordReset => const ApiQuery('localAuth.waitingPasswordReset', builder: 'authedProcedure');
 }
 
 /// The `pro` router, `api/pro-router.ts`.
@@ -397,7 +409,7 @@ final class WebauthnProcedures {
   ApiQuery get checkHasPasskey => const ApiQuery('webauthn.checkHasPasskey', builder: 'authedProcedure');
   ApiMutation get deletePasskey => const ApiMutation('webauthn.deletePasskey', builder: 'authedProcedure');
   ApiMutation get generateAuthenticationOptions => const ApiMutation('webauthn.generateAuthenticationOptions', builder: 'strictPublicProcedure', hasInput: true);
-  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure');
+  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure', hasInput: true);
   ApiMutation get verifyAuthentication => const ApiMutation('webauthn.verifyAuthentication', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyRegistration => const ApiMutation('webauthn.verifyRegistration', builder: 'authedProcedure', hasInput: true);
 }
