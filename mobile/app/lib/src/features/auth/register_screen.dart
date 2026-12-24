@@ -101,7 +101,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       final required =
           _verificationRequired ?? await _loadVerificationSetting();
       if (!required) {
-        await _createAccount();
+        final humanCheck = ref.read(humanCheckProvider);
+        final humanToken = _humanToken;
+        if (humanCheck != null && humanToken == null) {
+          throw _Shown(l10n.humanCheckPending);
+        }
+        if (humanCheck != null) {
+          setState(() {
+            _humanToken = null;
+            _humanReset++;
+          });
+        }
+        await _createAccount(turnstileToken: humanToken);
         return;
       }
       await _sendCode();
@@ -160,7 +171,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _createAccount({String? verificationTicket}) async {
+  Future<void> _createAccount({
+    String? verificationTicket,
+    String? turnstileToken,
+  }) async {
     final answer = await ref
         .read(authApiProvider)
         .register(
@@ -168,6 +182,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           phone: normalizePhoneNumber(_phone.text),
           password: _password.text,
           verificationTicket: verificationTicket,
+          turnstileToken: turnstileToken,
         );
     await ref.read(sessionProvider.notifier).signIn(answer);
   }
@@ -310,7 +325,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ],
         ),
       ),
-      if (_verificationRequired == true && humanCheck != null) ...[
+      if (humanCheck != null) ...[
         const SizedBox(height: SmartSpendSpacing.lg),
         humanCheck((token) => setState(() => _humanToken = token), _humanReset),
       ],

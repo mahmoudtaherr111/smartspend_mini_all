@@ -133,6 +133,7 @@ final class AuthApi {
     required String phone,
     required String password,
     String? verificationTicket,
+    String? turnstileToken,
   }) async {
     final data = await _client.mutate(
       Procedures.localAuth.register,
@@ -141,6 +142,7 @@ final class AuthApi {
         'phone': phone,
         'password': password,
         'verificationTicket': ?verificationTicket,
+        'turnstileToken': ?turnstileToken,
       },
     );
     return _signedIn(data, AccountKind.phone);

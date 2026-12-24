@@ -102,9 +102,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `ai_providers` | A | `ai-providers` | `ai-providers` |
 | `ai_token_ledgers` | E | `ai-providers` | `ai-governance`, `ai-providers` |
 | `classification_logs` | E | — | `ai-governance` |
-| `local_users` | A | `ai-governance`, `ai-providers` | — |
+| `local_users` | A | `ai-governance`, `ai-providers` | `ai-governance`, `ai-providers` |
 | `user_analytics` | E | `ai-governance` | `ai-governance` |
-| `users` | A | `ai-governance`, `ai-providers` | — |
+| `users` | A | `ai-governance`, `ai-providers` | `ai-governance`, `ai-providers` |
 | `voice_usage` | E | — | `ai.getUserLimits` |
 
 ## Outside systems

@@ -59,7 +59,7 @@ import {
   type PhoneChallenge,
 } from "./services/phone-challenge";
 import { createRateLimiter } from "./lib/rate-limit";
-import { verifyTurnstileToken } from "./services/turnstile-service";
+import { guardOtpGeneration, verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
 import { stateDel, stateGet, stateSet } from "./lib/redis-client";
@@ -84,6 +84,7 @@ const INVALID_LOGIN_MESSAGE = "رقم التليفون أو الباسورد غ�
 const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عبر واتساب أولاً";
 
 const changePasswordChecks = createRateLimiter(5, 15 * 60 * 1000);
+const registerPerIp = createRateLimiter(20, 15 * 60 * 1000);
 
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
 async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChallenge | null> {
@@ -155,9 +156,16 @@ export const localAuthRouter = router({
         password: z.string().min(6, "الباسورد لازم يكون 6 أحرف على الأقل"),
         /** From `generateVerificationCode`, once `confirmVerificationCode` accepted the code sent on WhatsApp. */
         verificationTicket: z.string().max(200).optional(),
+        /** Human check token when registering without a WhatsApp verification ticket. */
+        turnstileToken: z.string().max(2_048).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      await registerPerIp.hit(
+        `reg-ip:${ctx.ip}`,
+        "حصل تسجيل حسابات كتير من نفس الشبكة. استنى شوية وجرّب تاني.",
+      );
+
       const phoneValidation = validatePhone(input.phone);
       if (!phoneValidation.valid) {
         throw new TRPCError({
@@ -178,6 +186,9 @@ export const localAuthRouter = router({
         if (!proof || proof.phone !== cleanPhone) {
           throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
         }
+      } else {
+        // Without a verified OTP ticket, require Turnstile so automated scripts cannot mass-create accounts.
+        await guardOtpGeneration(input.turnstileToken, ctx.ip);
       }
 
       // Check if phone already exists in local users. Someone who proved this number via WhatsApp may reclaim it

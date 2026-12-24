@@ -356,8 +356,16 @@ export const SETTINGS: SettingDef[] = [
   // The model that reads every bank message (api/lib/capture/model-reader.ts, decision 0049). "false" stops
   // every call.
   { key: "sms_ai_enabled", default: "true" },
-  // USD a Cairo day across all AI work; past it AI stops until midnight (api/lib/feature-switches.ts). 0 means no cap.
+  // USD a Cairo day across all AI work (fallback) and per plan so free usage cannot exhaust paid plans (api/lib/feature-switches.ts). 0 means no cap.
   { key: "ai_daily_cost_cap_usd", default: "50" },
+  { key: "ai_daily_cost_cap_usd_free", default: "10" },
+  { key: "ai_daily_cost_cap_usd_pro", default: "30" },
+  { key: "ai_daily_cost_cap_usd_ultra", default: "50" },
+  // Global daily USD ceiling across all paid live voice calls (api/lib/feature-switches.ts). 0 means no cap.
+  { key: "voice_daily_global_cost_cap_usd", default: "25" },
+  // Ramp for newly created free accounts: smaller AI allowance during their first days.
+  { key: "free_new_account_days", default: "3" },
+  { key: "free_new_account_token_limit", default: "10000" },
   // "true" stops one AI feature for everyone (api/lib/feature-switches.ts, read by clients through appConfig.get).
   { key: "ai_off_parse", default: "false" },
   { key: "ai_off_chat", default: "false" },
@@ -398,7 +406,9 @@ export const SETTINGS: SettingDef[] = [
   // USD a Cairo day across all users for reading bank messages, priced from the admin's model prices; past it the
   // messages wait for the next day. Must be above 0.
   { key: "capture_ai_daily_cost_cap_usd", default: "50" },
+  { key: "capture_ai_daily_cost_cap_usd_free", default: "10" },
   { key: "capture_ai_tokens_free", default: "2000000" },
+  { key: "capture_ai_tokens_free_new_account", default: "50000" },
   { key: "capture_ai_concurrency", default: "64" },
   // Off until WhatsApp Cloud is set up: on without it, every phone sign-up fails.
   { key: "whatsapp_otp_enabled", default: "false" },

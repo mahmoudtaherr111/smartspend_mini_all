@@ -86,6 +86,42 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
+  testWidgets('with verification off and robot check configured, sends turnstileToken on register', (
+    tester,
+  ) async {
+    ValueChanged<String?>? giveToken;
+    final api = FakeApi()
+      ..answer('localAuth.register', (_) => _created())
+      ..answer('localAuth.me', (_) => phoneUser());
+    final app = TestApp(
+      api: api,
+      humanCheck: (onToken, _) {
+        giveToken = onToken;
+        return const SizedBox(key: Key('human-check'), height: 72);
+      },
+    );
+    await _fillForm(tester, app);
+    expect(find.byKey(const Key('human-check')), findsOneWidget);
+
+    await _tapRegister(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('استنى لحظة لحد ما التحقق يخلص.'), findsOneWidget);
+    expect(api.paths, isNot(contains('localAuth.register')));
+
+    giveToken!('signup-turnstile-token');
+    await tester.pump();
+    await _tapRegister(tester);
+    await tester.pumpAndSettle();
+
+    expect(api.lastInput('localAuth.register'), {
+      'name': 'منى',
+      'phone': '01012345678',
+      'password': 'secret-pass',
+      'turnstileToken': 'signup-turnstile-token',
+    });
+    expect(app.store.token, 'new-account-token');
+  });
+
   testWidgets('a short password is caught before anything is sent', (
     tester,
   ) async {

@@ -20,6 +20,7 @@ import { voiceGender } from "../brain/voices";
 import { pickPersona, savedPersona } from "../../personas/choice";
 import { personaForVoiceGender, type PersonaId } from "../../personas";
 import { getSystemSettings } from "../../../lib/settings-cache";
+import { assertDailyVoiceCost } from "../../../lib/feature-switches";
 import { admitToProject, loadVoiceProjects, releaseProjectSeat } from "./projects";
 import { countLine } from "./line-stats";
 import { alertOnRefusal, expectedWaitSeconds, leaveWaitList } from "./line-watch";
@@ -123,6 +124,15 @@ async function tryStartCall(
   const { entitlements, freeOnly } = await callEntitlements(user);
   const reason = entitlements.blockedReason;
   if (reason) return { kind: "blocked", reason, message: BLOCKED_MESSAGES[reason] };
+
+  if (!freeOnly) {
+    const settings = await getSystemSettings();
+    try {
+      await assertDailyVoiceCost(settings);
+    } catch {
+      return { kind: "blocked", reason: "daily_cost_cap", message: BLOCKED_MESSAGES.daily_cost_cap };
+    }
+  }
 
   const limit = await executeSlidingWindowRateLimit(`voice:start:${user.type}:${user.id}`, 12, 10 * 60_000);
   if (!limit.allowed) return { kind: "blocked", reason: "rate_limited", message: BLOCKED_MESSAGES.rate_limited };

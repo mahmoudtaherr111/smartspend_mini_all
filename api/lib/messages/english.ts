@@ -90,6 +90,7 @@ export const ENGLISH: Record<string, string> = {
   "استهلكت حد الذكاء الاصطناعي المتاح ({} توكن). الترقية إلى {} تفتح حدًا أعلى.": "You've used your AI allowance ({} tokens). Upgrading to {} gives you a higher limit.",
   "هذه الميزة غير مفعلة في خطتك الحالية.": "This feature isn't turned on in your current plan.",
   "حجم الطلب كبير جداً. قلّل النص أو الصورة وحاول مرة أخرى.": "The request is too large. Shorten the text or use a smaller image and try again.",
+  "وثّق رقم تليفونك على واتساب الأول عشان تستخدم المساعد.": "Verify your phone number on WhatsApp first to use the assistant.",
   // api/lib/capture/account-removal.ts
   "الحساب ده مش موجود في حسابك.": "This account isn't in your accounts.",
   "الحساب ده مش مربوط برسايل بنك، فمفيش رسايل نتجاهلها. لو مش بتاعك امسحه.": "This account isn't linked to bank messages, so there's nothing to ignore. If it isn't yours, delete it.",
@@ -201,6 +202,7 @@ export const ENGLISH: Record<string, string> = {
   "بعتنا تنبيه للتليفون المسجل عليه الحساب. استنى لحظة وجرّب تاني.": "We notified the phone signed in to this account. Wait a moment and try again.",
   "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
   "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
+  "حصل تسجيل حسابات كتير من نفس الشبكة. استنى شوية وجرّب تاني.": "Too many sign-ups from this network. Wait a little and try again.",
   // api/local-auth-utils.ts
   "رقم التليفون لازم يكون 11 رقم ويبدأ بـ 01": "The phone number must be 11 digits and start with 01",
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
