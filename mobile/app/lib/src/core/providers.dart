@@ -47,8 +47,9 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     baseUri: config.apiBaseUri,
     httpClient: ref.watch(httpClientProvider),
     readSessionToken: sessions.readToken,
-    readInstallationId: () => ref.read(installationIdProvider),
-    readLanguage: () => ref.read(languageProvider).code,
+    readInstallationId: () =>
+        ref.mounted ? ref.read(installationIdProvider) : null,
+    readLanguage: () => ref.mounted ? ref.read(languageProvider).code : 'ar',
     userAgent: config.userAgent,
     // A late answer to the account that left says nothing about the one signed in now.
     onSessionRejected: (_) {

@@ -30,12 +30,14 @@ void main() {
     http.Response Function(http.Request request) answer, {
     String? token,
     Uri? baseUri,
+    InstallationIdReader? readInstallationId,
     String Function()? readLanguage,
   }) {
     sent = [];
     return TrpcClient(
       baseUri: baseUri ?? Uri.parse('https://api.example.test'),
       readSessionToken: () => token,
+      readInstallationId: readInstallationId,
       readLanguage: readLanguage,
       userAgent: 'SmartSpend/0.1.0 (test)',
       httpClient: MockClient((request) async {
@@ -165,6 +167,38 @@ void main() {
 
       expect(await client.query(_me), {'total': 1250.5});
     });
+
+    test(
+      'send x-installation-id when provided synchronously or asynchronously',
+      () async {
+        final syncClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () => 'install-sync-1',
+        );
+        await syncClient.query(_me);
+        expect(sent.single.headers['x-installation-id'], 'install-sync-1');
+
+        final asyncClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () async => 'install-async-2',
+        );
+        await asyncClient.query(_me);
+        expect(sent.single.headers['x-installation-id'], 'install-async-2');
+
+        final emptyClient = clientAnswering(
+          (_) => _json({
+            'result': {'data': null},
+          }, 200),
+          readInstallationId: () => null,
+        );
+        await emptyClient.query(_me);
+        expect(sent.single.headers.containsKey('x-installation-id'), isFalse);
+      },
+    );
   });
 
   group('mutations', () {

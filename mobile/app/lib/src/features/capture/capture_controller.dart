@@ -269,7 +269,7 @@ class CaptureConnector {
       preferencesStore: _ref.read(preferencesStoreProvider),
       secureStore: _ref.read(captureInstallationIdStoreProvider),
     );
-    _ref.read(installationIdProvider.notifier).set(id);
+    if (_ref.mounted) _ref.read(installationIdProvider.notifier).set(id);
     return id;
   }
 }

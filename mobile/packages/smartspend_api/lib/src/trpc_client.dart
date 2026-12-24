@@ -104,13 +104,16 @@ final class TrpcClient {
     if (userAgent != null) request.headers['user-agent'] = userAgent;
     final language = this.language;
     if (_readLanguage != null) request.headers['x-app-language'] = language;
+    final rawInstallationId = _readInstallationId?.call();
+    final installationId = rawInstallationId is Future<String?>
+        ? await rawInstallationId
+        : rawInstallationId;
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
+    }
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
-    }
-    final installationId = await _readInstallationId?.call();
-    if (installationId != null && installationId.isNotEmpty) {
-      request.headers['x-installation-id'] = installationId;
     }
     if (input != null) request.body = jsonEncode(input);
 
@@ -191,13 +194,16 @@ final class TrpcClient {
     if (userAgent != null) request.headers['user-agent'] = userAgent;
     final language = this.language;
     if (_readLanguage != null) request.headers['x-app-language'] = language;
+    final rawInstallationId = _readInstallationId?.call();
+    final installationId = rawInstallationId is Future<String?>
+        ? await rawInstallationId
+        : rawInstallationId;
+    if (installationId != null && installationId.isNotEmpty) {
+      request.headers['x-installation-id'] = installationId;
+    }
     final token = await _readSessionToken?.call();
     if (token != null && token.isNotEmpty) {
       request.headers['authorization'] = 'Bearer $token';
-    }
-    final installationId = await _readInstallationId?.call();
-    if (installationId != null && installationId.isNotEmpty) {
-      request.headers['x-installation-id'] = installationId;
     }
 
     final http.Response response;
