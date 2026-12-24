@@ -6665,6 +6665,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outboxDismissedNotice => 'Removed from the list.';
 
   @override
+  String get outboxCheckFirst =>
+      'We need to check first that it isn\'t recorded already. Try again when you\'re back online.';
+
+  @override
+  String get outboxVoiceExpired =>
+      'It waited a day without being sent, so we deleted the audio from the phone. Record it again.';
+
+  @override
   String pendingTrayCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -7600,4 +7608,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'Loji';
+
+  @override
+  String get monthPickerTitle => 'Choose a month';
+
+  @override
+  String get monthPickerAllMonths => 'All months';
+
+  @override
+  String get monthFilterTooltip => 'Filter by month';
+
+  @override
+  String get searchOlderAction => 'Search older transactions';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'Searched back to $date.';
+  }
+
+  @override
+  String recordingDailyLimitReached(int limit) {
+    return 'You\'ve reached today\'s smart recording limit ($limit). It resets tomorrow.';
+  }
+
+  @override
+  String recordingMonthlyLimitReached(int limit) {
+    return 'You\'ve reached this month\'s smart recording limit ($limit). It resets on the first of next month.';
+  }
+
+  @override
+  String get recordingTokensLimitReached =>
+      'You\'ve reached this month\'s smart recording usage limit. It resets on the first of next month.';
+
+  @override
+  String get voiceSecondsMonthExhausted =>
+      'You\'ve used this month\'s voice minutes. You can still type normally.';
 }

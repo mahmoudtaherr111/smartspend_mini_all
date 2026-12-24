@@ -70,6 +70,7 @@ export const ENGLISH: Record<string, string> = {
   "التاريخ غير صحيح": "The date isn't valid",
   "كل بند محتاج معرّف طلب مستقل.": "Each item needs its own request id.",
   "القائمة اتغيّرت. جرّب تحفظها تاني.": "The list has changed. Try saving it again.",
+  "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.": "This entry was already saved with different details. Edit it from your transactions list.",
   "الأقساط المدفوعة أكتر من عدد الأقساط كله": "More installments are paid than there are in total",
   "مش لاقيين {} في السنة دي": "We can't find {} in this year",
   "التوضيح لسه مش كافي لتسجيل العملية بدقة.": "The answer still isn't clear enough to record this accurately.",
@@ -145,6 +146,8 @@ export const ENGLISH: Record<string, string> = {
   "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.": "The assistant is off for today. Record your spending by hand; it's back tomorrow.",
   // api/lib/login-protection.ts
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
+  // api/lib/ownership-guard.ts
+  "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
   // api/lib/plan-catalog.ts
   "توكن في الشهر": "tokens per month",
   "بدون حد": "No limit",
@@ -280,6 +283,9 @@ export const ENGLISH: Record<string, string> = {
   "تم إلغاء العملية.": "Cancelled.",
   // api/services/agent/amend-receipt.ts
   "{} (قبل التعديل)": "{} (before the change)",
+  // api/expense-router.ts (search & paging)
+  "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.": "You're searching a little fast. Wait a few seconds and try again.",
+  "مؤشر الصفحة مش صحيح.": "The page cursor isn't valid.",
   // api/services/agent/channels/chat-stream.ts
   "الرسالة مش مفهومة.": "We couldn't read that message.",
   "استنى شوية.": "Wait a little.",

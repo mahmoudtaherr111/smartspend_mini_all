@@ -9,6 +9,7 @@ final class ApiException implements Exception {
     required this.message,
     this.path,
     this.retryAfter,
+    this.limitKind,
   });
 
   /// The tRPC error code (`UNAUTHORIZED`, `BAD_REQUEST`, `TOO_MANY_REQUESTS`, ...), or `HTTP_<status>` when the
@@ -24,6 +25,10 @@ final class ApiException implements Exception {
 
   /// How long the server asks the client to wait, on rate limits.
   final Duration? retryAfter;
+
+  /// Which plan or usage limit the server refused on (`voice_seconds`, `daily_recordings`, `monthly_recordings`,
+  /// `recording_tokens`, `ai_tokens`, `feature_receipts`, ...), when present.
+  final String? limitKind;
 
   /// The session is missing, expired or revoked: the user has to sign in again.
   bool get isUnauthorized => code == 'UNAUTHORIZED' || httpStatus == 401;

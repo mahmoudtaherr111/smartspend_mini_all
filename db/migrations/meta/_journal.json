@@ -502,22 +502,15 @@
     {
       "idx": 71,
       "version": "5",
-      "when": 1798020509459,
-      "tag": "0071_phone_verified_at",
+      "when": 1798110355037,
+      "tag": "0071_ledger_layout_and_scale",
       "breakpoints": true
     },
     {
       "idx": 72,
       "version": "5",
-      "when": 1798021168016,
-      "tag": "0072_device_installation_id",
-      "breakpoints": true
-    },
-    {
-      "idx": 73,
-      "version": "5",
-      "when": 1798108838105,
-      "tag": "0073_capture_free_cost",
+      "when": 1798110836446,
+      "tag": "0072_account_security",
       "breakpoints": true
     }
   ]

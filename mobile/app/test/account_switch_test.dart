@@ -77,16 +77,18 @@ void main() {
         ..answer('localAuth.me', (_) => {...phoneUser(), 'id': userId})
         ..answer(
           'expense.searchTransactions',
-          (_) => [
-            {
-              'id': 1,
-              'amount': '185.00',
-              'type': 'expense',
-              'category': 'أكل وشرب',
-              'description': 'Talabat',
-              'date': '2026-10-18T10:00:00.000Z',
-            },
-          ],
+          (_) => {
+            'items': [
+              {
+                'id': 1,
+                'amount': '185.00',
+                'type': 'expense',
+                'category': 'أكل وشرب',
+                'description': 'Talabat',
+                'date': '2026-10-18T10:00:00.000Z',
+              },
+            ],
+          },
         )
         ..answer(
           'budget.list',

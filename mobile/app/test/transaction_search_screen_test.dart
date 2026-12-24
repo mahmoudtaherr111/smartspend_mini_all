@@ -1,10 +1,14 @@
 // Transaction search screen (REC-11): debounced search, Arabic letter folding,
 // empty query states, offline cache search with notice, and detail navigation.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartspend_app/src/features/contacts/person_transactions_sheet.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/features/ledger/transaction_search_screen.dart';
+import 'package:smartspend_ui/smartspend_ui.dart';
 
 import 'support/sample_month.dart';
 import 'support/test_app.dart';
@@ -28,20 +32,22 @@ void main() {
       String? queried;
       api.answer('expense.searchTransactions', (input) {
         if (input is Map) queried = input['query'] as String?;
-        return [
-          {
-            'id': 101,
-            'amount': 65,
-            'type': 'expense',
-            'category': 'مواصلات',
-            'subCategory': 'عام',
-            'description': 'مشوار أوبر',
-            'rawText': 'أوبر 65 جنيه',
-            'source': 'ai_parsed',
-            'date': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
-            'createdAt': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
-          },
-        ];
+        return {
+          'items': [
+            {
+              'id': 101,
+              'amount': 65,
+              'type': 'expense',
+              'category': 'مواصلات',
+              'subCategory': 'عام',
+              'description': 'مشوار أوبر',
+              'rawText': 'أوبر 65 جنيه',
+              'source': 'ai_parsed',
+              'date': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
+              'createdAt': DateTime.utc(2026, 10, 20, 12, 0).toIso8601String(),
+            },
+          ],
+        };
       });
 
       // Open search from RecordScreen AppBar
@@ -73,7 +79,7 @@ void main() {
     final api = FakeApi();
     await _openApp(tester, api: api);
 
-    api.answer('expense.searchTransactions', (_) => []);
+    api.answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
 
     await tester.tap(find.byIcon(Icons.search_rounded).first);
     await tester.pumpAndSettle();
@@ -136,6 +142,271 @@ void main() {
       // Cached entry matched despite 'ه' vs 'ة'
       expect(find.textContaining('علاج'), findsOneWidget);
       expect(find.textContaining('صيدلية'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'goes on past a full page and past empty months, and stops at the first entry',
+    (tester) async {
+      final api = FakeApi()
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'});
+      await _openApp(tester, api: api);
+
+      Map<String, Object?> coffee(int id, String date) => {
+        'id': id,
+        'amount': 40,
+        'type': 'expense',
+        'category': 'أكل وشرب',
+        'description': 'قهوة $id',
+        'date': '${date}T10:00:00.000Z',
+      };
+      final calls = <Map<Object?, Object?>>[];
+      var failNext = false;
+      api.answer('expense.searchTransactions', (input) {
+        final map = input! as Map<Object?, Object?>;
+        calls.add(map);
+        if (failNext) {
+          failNext = false;
+          throw const TrpcFailure(
+            'TOO_MANY_REQUESTS',
+            429,
+            'بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.',
+          );
+        }
+        if (map['startDate'] != null) return {'items': <Object?>[]};
+        return switch (map['cursor']) {
+          null => {
+            'items': [coffee(3, '2026-10-10')],
+            'nextCursor': 'a|3',
+            'searchedFrom': '2026-10-10T10:00:00.000Z',
+          },
+          'a|3' => {
+            'items': [coffee(2, '2026-10-09')],
+            'nextCursor': 'b|2',
+            'searchedFrom': '2026-04-12T10:00:00.000Z',
+          },
+          _ => {
+            'items': [coffee(1, '2024-01-05')],
+            'nextCursor': null,
+            'searchedFrom': '2023-08-01T10:00:00.000Z',
+          },
+        };
+      });
+
+      await tester.tap(find.byIcon(Icons.search_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'قهوة');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(calls.single['startDate'], isNull);
+      expect(calls.single['cursor'], isNull);
+
+      final older = find.text('دوّر في العمليات الأقدم');
+      await tester.tap(older);
+      await tester.pumpAndSettle();
+      expect(calls.last['cursor'], 'a|3');
+      expect(find.text('قهوة 3'), findsOneWidget);
+      expect(find.text('قهوة 2'), findsOneWidget);
+      expect(find.text('دوّرنا لحد 12 إبريل 2026.'), findsOneWidget);
+
+      // A refusal says why, and keeps what was found and the way on.
+      failNext = true;
+      await tester.tap(older);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.'),
+        findsOneWidget,
+      );
+      expect(find.text('قهوة 2'), findsOneWidget);
+
+      await tester.tap(older);
+      await tester.pumpAndSettle();
+      expect(calls.last['cursor'], 'b|2');
+      for (final id in [1, 2, 3]) {
+        expect(find.text('قهوة $id'), findsOneWidget);
+      }
+      expect(older, findsNothing);
+
+      // Pick a specific month from the filter icon.
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+      expect(calls.last['startDate'], '2026-03-01');
+      expect(calls.last['endDate'], '2026-03-31');
+    },
+  );
+
+  testWidgets(
+    'offline search respects selected month filter and surfaces API errors',
+    (tester) async {
+      final api = FakeApi()
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer(
+          'profile.getSmartProfile',
+          (_) => {
+            'profileCompleted': true,
+            'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
+          },
+        );
+      final app = await _openApp(tester, api: api);
+
+      api.answer('expense.searchTransactions', (_) {
+        throw const TrpcFailure(
+          'TOO_MANY_REQUESTS',
+          429,
+          'بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.',
+        );
+      });
+
+      await tester.tap(find.byIcon(Icons.search_rounded).first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).last, 'صيدليه');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.'),
+        findsOneWidget,
+      );
+
+      final local = app.container.read(localLedgerProvider);
+      await local.update(
+        (stored) => stored.copyWith(
+          recent: LedgerPage(
+            total: 1,
+            entries: [
+              LedgerEntry(
+                id: 303,
+                amount: 80,
+                type: 'expense',
+                category: 'علاج',
+                subCategory: 'صيدلية',
+                rawText: 'صيدلية 80 جنيه',
+                source: 'ai_parsed',
+                date: DateTime.utc(2026, 10, 21, 10, 0),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      api.offline = true;
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أكتوبر'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('صيدلية'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('صيدلية'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'personTransactionsProvider fetches older linked rows using contactId',
+    (tester) async {
+      final api = FakeApi();
+      Map<Object?, Object?>? listInput;
+      final app = await _openApp(tester, api: api);
+      api
+        ..answer('expense.list', (input) {
+          if (input is Map) listInput = input;
+          return {
+            'items': [
+              {
+                'id': 505,
+                'amount': '500',
+                'type': 'transfer',
+                'category': 'تحويل',
+                'subCategory': 'دين/سلفة',
+                'description': 'سلفة قديمة',
+                'contactId': 42,
+                'date': '2024-01-10T10:00:00.000Z',
+              },
+            ],
+            'nextCursor': null,
+            'total': null,
+          };
+        })
+        ..answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
+
+      final entries = await app.container.read(
+        personTransactionsProvider((contactId: 42, name: 'أحمد')).future,
+      );
+      expect(listInput?['contactId'], 42);
+      expect(entries.entries.map((e) => e.id), [505]);
+      expect(entries.hasMore, isFalse);
+    },
+  );
+
+  testWidgets(
+    'the older entries that only mention a person can be reached from their sheet',
+    (tester) async {
+      final api = FakeApi();
+      await _openApp(tester, api: api);
+      Map<String, Object?> entry(int id, String date, {int? contactId}) => {
+        'id': id,
+        'amount': '500',
+        'type': 'transfer',
+        'category': 'تحويل',
+        'subCategory': 'دين/سلفة',
+        'description': 'سلفة $id',
+        'contactId': contactId,
+        'date': '${date}T10:00:00.000Z',
+      };
+      var lists = 0;
+      api
+        ..answer('expense.list', (_) {
+          lists++;
+          return {
+            'items': [entry(9, '2026-10-01', contactId: 42)],
+            'nextCursor': null,
+          };
+        })
+        ..answer('expense.searchTransactions', (input) {
+          final cursor = (input! as Map<Object?, Object?>)['cursor'];
+          return cursor == null
+              ? {
+                  'items': <Object?>[],
+                  'nextCursor': 'x|8',
+                  'searchedFrom': '2026-04-21T10:00:00.000Z',
+                }
+              : {
+                  // The second is linked to somebody else of the same name.
+                  'items': [
+                    entry(7, '2024-02-01'),
+                    entry(6, '2024-01-01', contactId: 43),
+                  ],
+                  'nextCursor': null,
+                  'searchedFrom': '2023-08-01T10:00:00.000Z',
+                };
+        });
+
+      unawaited(
+        showSmartSpendSheet<void>(
+          context: tester.element(find.byType(Scaffold).first),
+          scrollable: true,
+          builder: (_) =>
+              const PersonTransactionsSheet(name: 'أحمد', contactId: 42),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سلفة 9'), findsOneWidget);
+      expect(find.text('سلفة 7'), findsNothing);
+
+      final older = find.text('دوّر في العمليات الأقدم');
+      await tester.ensureVisible(older);
+      await tester.tap(older);
+      await tester.pumpAndSettle();
+      expect(find.text('سلفة 7'), findsOneWidget);
+      expect(find.text('سلفة 6'), findsNothing);
+      expect(older, findsNothing);
+      // The linked entries were finished, so they are not read again.
+      expect(lists, 1);
     },
   );
 }

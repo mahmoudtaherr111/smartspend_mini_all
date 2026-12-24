@@ -1,12 +1,36 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:smartspend_api/smartspend_api.dart';
 
 import '../features/auth/session_controller.dart';
 import '../features/calendar/payday_tip.dart';
 import '../features/ledger/voice/voice_providers.dart';
 import 'preferences.dart';
 import 'providers.dart';
+
+final _retryRandom = Random();
+
+/// Root retry rule for every Riverpod provider in the app.
+///
+/// Server answers ([ApiException] — including 4xx refusals, 429 cooldowns and 5xx errors) are never retried by
+/// Riverpod; only a lost connection ([ApiNetworkException]) is retried, at most twice with a random wait so devices
+/// do not reconnect in lockstep.
+Duration? appProviderRetry(int retryCount, Object error) =>
+    providerRetryDelay(retryCount, error);
+
+/// Computes the retry delay for [appProviderRetry]; takes [random] so tests can check jitter deterministically.
+Duration? providerRetryDelay(int retryCount, Object error, {Random? random}) {
+  if (error is ApiException) return null;
+  if (error is! ApiNetworkException) return null;
+  if (retryCount >= 2) return null;
+  final rng = random ?? _retryRandom;
+  final baseMs = retryCount == 0 ? 400 : 1200;
+  final jitterMs = retryCount == 0 ? 500 : 1000;
+  return Duration(milliseconds: baseMs + rng.nextInt(jitterMs));
+}
 
 /// Holds every provider of the app for one account at a time.
 ///
@@ -46,6 +70,7 @@ class _AccountScopeState extends State<AccountScope> {
   @override
   Widget build(BuildContext context) => ProviderScope(
     key: ValueKey(_generation),
+    retry: appProviderRetry,
     overrides: [
       initialPreferencesProvider.overrideWithValue(_preferences),
       initialSessionProvider.overrideWithValue(_session),

@@ -200,7 +200,7 @@ marked `credit_position` keeps its position as its balance (minus what it owes);
 when the card's limit is known (`balanceFromMessage`). The line reads as a person would say it (`ledgerDescription`):
 "إرسال إلى Sara Mostafa · CIB", "استلام من Mona Adel · فودافون كاش", "شراء · TALABAT EGYPT · WE Pay"; a phone shows
 only its last four digits. The details keep the fee, the method, the party and its type, the card or account suffix,
-the balance after it and the original amount. A fee becomes a linked row bundled with its payment.
+the balance after it and the original amount. A fee becomes a linked row (`parent_expense_id`, decision 0094) bundled with its payment.
 
 Where it is filed: the user's memory of this merchant or person, then the subscription catalog (its statement tokens,
 else the service's own name however the message spells it: `nameIn`, decision 0065), then the model's

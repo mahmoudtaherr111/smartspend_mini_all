@@ -3604,6 +3604,8 @@
   "outboxEditSentence": "عدّل الجملة",
   "outboxDismissTooltip": "شيلها من القايمة",
   "outboxDismissedNotice": "اتشالت من القايمة.",
+  "outboxCheckFirst": "لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.",
+  "outboxVoiceExpired": "عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.",
   "pendingTrayCount": "{count, plural, =1{عملية واحدة لسه ماتسجّلتش} =2{عمليتين لسه ماتسجّلتش} few{{count} عمليات لسه ماتسجّلتش} other{{count} عملية لسه ماتسجّلتش}}",
   "@pendingTrayCount": {"placeholders": {"count": {"type": "int"}}},
   "pendingTrayNeedsReplyCount": "{count, plural, =1{واحدة محتاجة ردك} =2{اتنين محتاجين ردك} few{{count} محتاجين ردك} other{{count} محتاجين ردك}}",
@@ -3994,5 +3996,29 @@
     }
   },
   "assistantChatChange": "غيّر",
-  "assistantDefaultName": "لوجي"
+  "assistantDefaultName": "لوجي",
+  "monthPickerTitle": "اختار الشهر",
+  "monthPickerAllMonths": "كل الشهور",
+  "monthFilterTooltip": "صفّي بالشهر",
+  "searchOlderAction": "دوّر في العمليات الأقدم",
+  "searchedBackTo": "دوّرنا لحد {date}.",
+  "@searchedBackTo": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "recordingDailyLimitReached": "وصلت لحد التسجيلات الذكية بتاعة النهارده ({limit}). الحد بيتجدد بكرة.",
+  "@recordingDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingMonthlyLimitReached": "وصلت لحد التسجيلات الذكية الشهر ده ({limit}). الحد بيتجدد أول الشهر الجاي.",
+  "@recordingMonthlyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingTokensLimitReached": "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
+  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي."
 }

@@ -73,7 +73,7 @@ describe("Wave 0 security hardening regressions", () => {
         userType: "" as unknown as "local",
         walletId: 10,
       }),
-    ).rejects.toThrow(/Unauthorized entity access/);
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("createContext does not fall back to google_session cookie when an invalid Bearer token is sent", async () => {

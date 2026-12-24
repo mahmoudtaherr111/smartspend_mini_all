@@ -13,11 +13,12 @@ import 'support/sample_month.dart';
 import 'support/test_app.dart';
 
 /// 100 entries, without the [deleted] ones, answered the way the server pages them: newest first, with where the next
-/// page starts.
+/// page starts (`<iso>|<id>`).
 Object? _page(Object? input, [Set<int> deleted = const {}]) {
   final args = input! as Map;
   final limit = args['limit'] as int;
-  final before = args['cursor'] as int? ?? 101;
+  final rawCursor = args['cursor'] as String?;
+  final before = rawCursor == null ? 101 : int.parse(rawCursor.split('|').last);
   final ids = [
     for (var id = before - 1; id >= 1; id--)
       if (!deleted.contains(id)) id,
@@ -34,7 +35,9 @@ Object? _page(Object? input, [Set<int> deleted = const {}]) {
           'date': '2026-10-18T10:00:00.000Z',
         },
     ],
-    'nextCursor': ids.isNotEmpty && ids.last > 1 ? ids.last : null,
+    'nextCursor': ids.isNotEmpty && ids.last > 1
+        ? '2026-10-18T10:00:00.000Z|${ids.last}'
+        : null,
     'total': null,
   };
 }
@@ -173,4 +176,94 @@ void main() {
       hasLength(60),
     );
   });
+
+  testWidgets(
+    'filtering the full list by a month sends that month date range',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      Map<Object?, Object?>? lastInput;
+      api
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) {
+          if (input is Map) lastInput = input;
+          return _page(input);
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+
+      expect(lastInput?['startDate'], '2026-03-01');
+      expect(lastInput?['endDate'], '2026-03-31');
+      expect(find.text('مارس 2026'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'payday users can still pick the current calendar month on Transactions',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      Map<Object?, Object?>? lastInput;
+      api
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer(
+          'profile.getSmartProfile',
+          (_) => {
+            'profileCompleted': true,
+            'financialInfo': {'hasFixedSalary': true, 'salaryDay': 25},
+          },
+        )
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', (input) {
+          if (input is Map) lastInput = input;
+          return _page(input);
+        });
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أكتوبر'));
+      await tester.pumpAndSettle();
+
+      expect(lastInput?['startDate'], '2026-10-01');
+      expect(lastInput?['endDate'], '2026-10-31');
+    },
+  );
+
+  testWidgets(
+    'switching month filter offline shows error instead of stale rows',
+    (tester) async {
+      final api = FakeApi();
+      answerSampleMonth(api);
+      api
+        ..answer('appConfig.get', (_) => {'today': '2026-10-18'})
+        ..answer('localAuth.me', (_) => phoneUser())
+        ..answer('expense.list', _page);
+      final app = TestApp(token: 'session-token', api: api);
+      await app.pump(tester);
+      app.container.read(routerProvider).go(TransactionsScreen.path);
+      await tester.pumpAndSettle();
+      expect(find.text('رقم 100'), findsOneWidget);
+
+      api.offline = true;
+      await tester.tap(find.byTooltip('صفّي بالشهر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مارس'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('رقم 100'), findsNothing);
+      expect(find.byType(ErrorState), findsOneWidget);
+    },
+  );
 }

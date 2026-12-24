@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
-import { classificationLogs, localUsers, recordingRequests, users } from "../../../db/schema";
+import { classificationLogs, localUsers, recordingRequests, recordingUsageMonthly, users } from "../../../db/schema";
 import { asPlan, parseSafeInt, resolvePlanTokenLimit } from "../../lib/ai-usage-policy";
 import { businessDateKey, businessDayRange } from "../../lib/app-time";
 import { getDb } from "../../queries/connection";
@@ -14,7 +14,18 @@ export const RECORDING_UNAVAILABLE = "مش قادرين نقرا التسجيل 
 const LEASE_MS = 10 * 60_000;
 const PAYLOAD_CONFLICT = "محتوى التسجيل اتغيّر. ابعته كطلب جديد.";
 
-export type RecordingLease = { owner: Owner; id: number; attempt: number };
+/** `charged`: what earlier attempts at this same recording already took from the person's monthly tokens. */
+export type RecordingLease = { owner: Owner; id: number; attempt: number; charged: number };
+
+/**
+ * What an attempt that produced no reading, or its speech, takes from the person's monthly tokens. The phone sends an
+ * unanswered recording again under the same id for as long as it waits, so those stages are counted once a recording;
+ * the AI ledger still holds every paid call.
+ */
+export const chargedOnce = <T extends number | null>(lease: RecordingLease, tokens: T): T | 0 => lease.charged > 0 ? 0 : tokens;
+
+/** Another attempt holds the recording: the phone asks again under the same id, unlike a conflict that never clears. */
+const TRY_AGAIN = { retryAfterSeconds: 15 };
 
 const ownerScope = (owner: Owner) => and(eq(recordingRequests.userId, owner.id), eq(recordingRequests.userType, owner.type));
 
@@ -53,18 +64,62 @@ async function lockOwner(tx: Tx, owner: Owner) {
 }
 
 async function monthUsage(db: Tx | ReturnType<typeof getDb>, owner: Owner, month: string, day: string) {
-  const [row] = await db.select({
-    requests: sql<number>`COUNT(*)`,
-    daily: sql<number>`COALESCE(SUM(${recordingRequests.day} = ${day}), 0)`,
-    chargedTokens: sql<number>`COALESCE(SUM(${recordingRequests.chargedTokens}), 0)`,
-    reservedTokens: sql<number>`COALESCE(SUM(${recordingRequests.reservedTokens}), 0)`,
-  }).from(recordingRequests).where(and(ownerScope(owner), eq(recordingRequests.month, month)));
+  const [row] = await db
+    .select({
+      requests: recordingUsageMonthly.requests,
+      chargedTokens: recordingUsageMonthly.chargedTokens,
+      reservedTokens: recordingUsageMonthly.reservedTokens,
+      currentDay: recordingUsageMonthly.currentDay,
+      dailyRequests: recordingUsageMonthly.dailyRequests,
+    })
+    .from(recordingUsageMonthly)
+    .where(
+      and(
+        eq(recordingUsageMonthly.userId, owner.id),
+        eq(recordingUsageMonthly.userType, owner.type),
+        eq(recordingUsageMonthly.month, month),
+      ),
+    )
+    .limit(1);
+  if (!row) {
+    return { requests: 0, daily: 0, chargedTokens: 0, reservedTokens: 0 };
+  }
+  let daily = row.currentDay === day ? Number(row.dailyRequests) : 0;
+  if (row.currentDay > day) {
+    const [dayRow] = await db
+      .select({ daily: sql<number>`COUNT(*)` })
+      .from(recordingRequests)
+      .where(and(ownerScope(owner), eq(recordingRequests.month, month), eq(recordingRequests.day, day)));
+    daily = Number(dayRow?.daily ?? 0);
+  }
   return {
-    requests: Number(row?.requests ?? 0),
-    daily: Number(row?.daily ?? 0),
-    chargedTokens: Number(row?.chargedTokens ?? 0),
-    reservedTokens: Number(row?.reservedTokens ?? 0),
+    requests: Number(row.requests),
+    daily,
+    chargedTokens: Number(row.chargedTokens),
+    reservedTokens: Number(row.reservedTokens),
   };
+}
+
+async function adjustMonthlyCounters(
+  tx: Tx,
+  owner: Owner,
+  month: string,
+  chargedDelta: number,
+  reservedDelta: number,
+) {
+  await tx
+    .update(recordingUsageMonthly)
+    .set({
+      chargedTokens: sql`${recordingUsageMonthly.chargedTokens} + ${chargedDelta}`,
+      reservedTokens: sql`GREATEST(${recordingUsageMonthly.reservedTokens} + ${reservedDelta}, 0)`,
+    })
+    .where(
+      and(
+        eq(recordingUsageMonthly.userId, owner.id),
+        eq(recordingUsageMonthly.userType, owner.type),
+        eq(recordingUsageMonthly.month, month),
+      ),
+    );
 }
 
 /**
@@ -102,9 +157,13 @@ async function requestsWithoutReservation(tx: Tx, owner: Owner, now: Date) {
 
 export function assertRecordingTokens(limit: number, remaining: number, required: number) {
   if (limit > 0 && remaining >= required) return;
-  throw new TRPCError({ code: "FORBIDDEN", message: limit === 0
-    ? "التسجيل الذكي مش متاح في باقتك دلوقتي."
-    : "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي." });
+  throw new TRPCError({
+    code: "FORBIDDEN",
+    message: limit === 0
+      ? "التسجيل الذكي مش متاح في باقتك دلوقتي."
+      : "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
+    cause: { limitKind: limit === 0 ? "feature_parse" : "recording_tokens" },
+  });
 }
 
 async function replayResponse(tx: Tx | ReturnType<typeof getDb>, row: RequestRow, payload: RecordingPayload): Promise<ParseResponse> {
@@ -145,9 +204,10 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
       return { reply: await replayResponse(tx, existing, payload) } as const;
     }
     if (existing?.status === "pending" && existing.leaseUntil > now) {
-      throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية." });
+      throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية.", cause: TRY_AGAIN });
     }
-    if (existing && existing.attempt >= 2) {
+    const billedTokens = existing ? existing.chargedTokens + existing.reservedTokens : 0;
+    if (existing && existing.attempt >= 2 && billedTokens > 0 && existing.leaseUntil > now) {
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: RECORDING_UNAVAILABLE });
     }
 
@@ -156,10 +216,18 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
     if (!existing) {
       const dailyUsage = usage.daily + await requestsWithoutReservation(tx, owner, now);
       if (limits.daily > 0 && dailyUsage >= limits.daily) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.` });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `وصلت لحد التسجيلات الذكية بتاعة النهارده (${limits.daily}). الحد بيتجدد بكرة.`,
+          cause: { limitKind: "daily_recordings" },
+        });
       }
       if (limits.monthly > 0 && usage.requests >= limits.monthly) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `وصلت لحد التسجيلات الذكية الشهر ده (${limits.monthly}). الحد بيتجدد أول الشهر الجاي.` });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `وصلت لحد التسجيلات الذكية الشهر ده (${limits.monthly}). الحد بيتجدد أول الشهر الجاي.`,
+          cause: { limitKind: "monthly_recordings" },
+        });
       }
     }
     const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens;
@@ -176,14 +244,33 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
         payloadDigest: existing.payloadDigest ?? payload.digest,
         chargedTokens: existing.chargedTokens + existing.reservedTokens,
       }).where(and(ownerScope(owner), eq(recordingRequests.id, existing.id)));
-      return { lease: { owner, id: existing.id, attempt }, plan } as const;
+      await adjustMonthlyCounters(tx, owner, existing.month, existing.reservedTokens, reservedTokens - existing.reservedTokens);
+      return { lease: { owner, id: existing.id, attempt, charged: billedTokens }, plan } as const;
     }
     const [insert] = await tx.insert(recordingRequests).values({
       userId: owner.id, userType: owner.type, requestKey: key,
       payloadDigest: payload.digest,
       day, month, status: "pending", reservedTokens, leaseUntil,
     });
-    return { lease: { owner, id: Number(insert.insertId), attempt: 1 }, plan } as const;
+    await tx.execute(sql`
+      INSERT INTO recording_usage_monthly
+        (user_id, user_type, month, requests, charged_tokens, reserved_tokens, current_day, daily_requests)
+      VALUES
+        (${owner.id}, ${owner.type}, ${month}, 1, 0, ${reservedTokens}, ${day}, 1)
+      ON DUPLICATE KEY UPDATE
+        requests = requests + 1,
+        reserved_tokens = reserved_tokens + VALUES(reserved_tokens),
+        daily_requests = CASE
+          WHEN current_day = VALUES(current_day) THEN daily_requests + 1
+          WHEN VALUES(current_day) > current_day THEN 1
+          ELSE daily_requests
+        END,
+        current_day = CASE
+          WHEN VALUES(current_day) > current_day THEN VALUES(current_day)
+          ELSE current_day
+        END
+    `);
+    return { lease: { owner, id: Number(insert.insertId), attempt: 1, charged: 0 }, plan } as const;
   });
 }
 
@@ -195,7 +282,7 @@ export async function advanceRecording<T>(lease: RecordingLease, settings: Recor
   return getDb().transaction(async tx => {
     await lockOwner(tx, lease.owner);
     const [row] = await tx.select().from(recordingRequests).where(leaseScope(lease));
-    if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE });
+    if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
     const limits = recordingLimits(settings, lease.owner);
     const usage = await monthUsage(tx, lease.owner, row.month, row.day);
     const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens + row.reservedTokens - stageTokens;
@@ -204,6 +291,7 @@ export async function advanceRecording<T>(lease: RecordingLease, settings: Recor
     assertRecordingTokens(limits.tokens, remaining, reservedTokens);
     await tx.update(recordingRequests)
       .set({ reservedTokens, chargedTokens: row.chargedTokens + stageTokens }).where(leaseScope(lease));
+    await adjustMonthlyCounters(tx, lease.owner, row.month, stageTokens, reservedTokens - row.reservedTokens);
     return plan;
   });
 }
@@ -216,13 +304,21 @@ export async function settleRecording(lease: RecordingLease, tokens: number | nu
 }
 
 async function writeSettlement(tx: Tx, lease: RecordingLease, tokens: number | null, response?: ParseResponse) {
+  const [active] = await tx
+    .select({ month: recordingRequests.month, reservedTokens: recordingRequests.reservedTokens })
+    .from(recordingRequests)
+    .where(leaseScope(lease))
+    .limit(1);
+  if (!active) return;
+  const chargedDelta = tokens === null ? active.reservedTokens : tokens;
   // A provider may still bill the reserved amount after an uncertain failure.
   await tx.update(recordingRequests).set({
     status: response ? "done" : "failed", reservedTokens: 0,
-    chargedTokens: sql`${recordingRequests.chargedTokens} + ${tokens === null ? recordingRequests.reservedTokens : tokens}`,
+    chargedTokens: sql`${recordingRequests.chargedTokens} + ${chargedDelta}`,
     classificationLogId: response?.classificationLogId,
     reply: response ? { ...response, text: undefined } : null,
   }).where(leaseScope(lease));
+  await adjustMonthlyCounters(tx, lease.owner, active.month, chargedDelta, -active.reservedTokens);
 }
 
 /** Publish the reading, any question, and the replay response together under the current lease. */
@@ -230,7 +326,7 @@ export async function completeRecording(lease: RecordingLease, tokens: number, p
   return getDb().transaction(async tx => {
     await lockOwner(tx, lease.owner);
     const [active] = await tx.select({ id: recordingRequests.id }).from(recordingRequests).where(leaseScope(lease));
-    if (!active) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE });
+    if (!active) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
     const response = await persist(tx);
     await writeSettlement(tx, lease, tokens, response);
     return response;

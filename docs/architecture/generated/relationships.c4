@@ -89,6 +89,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.profile_learning_events
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.push_subscriptions
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.recording_requests
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.recording_usage_monthly
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.referrals
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.sessions
@@ -103,6 +104,7 @@ model {
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_credentials
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_dictionaries
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_profiles
+  smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_purpose_counts
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.users
   smartspend.api.modules.accounts -[writes]-> smartspend.mysql.voice_call_incidents
@@ -118,7 +120,6 @@ model {
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ai-memory
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.api-routers
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.classification
-  smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.coaching
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.ai-actions -[imports]-> smartspend.api.modules.platform
@@ -137,7 +138,6 @@ model {
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.ai_pending_actions
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.chat_conversations
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.chat_messages
-  smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.expenses
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.financial_goals
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.ai-actions -[writes]-> smartspend.mysql.user_budgets
@@ -660,6 +660,7 @@ model {
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.system_settings
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_budgets
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_contacts
+  smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_purpose_counts
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.user_wallets
   smartspend.api.modules.ledger -[writes]-> smartspend.mysql.users
   smartspend.api.modules.market-data -[imports]-> smartspend.api.modules.ai-governance
@@ -737,19 +738,21 @@ model {
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.business_categories
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.cashflow_settlements
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.classification_logs
-  smartspend.api.modules.understanding -[reads]-> smartspend.mysql.expenses
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.local_users
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.recording_requests
+  smartspend.api.modules.understanding -[reads]-> smartspend.mysql.recording_usage_monthly
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.scheduled_cashflows
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_businesses
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_correction_rules
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_dictionaries
+  smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_purpose_counts
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.user_wallets
   smartspend.api.modules.understanding -[reads]-> smartspend.mysql.users
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.classification_logs
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.pending_clarifications
   smartspend.api.modules.understanding -[writes]-> smartspend.mysql.recording_requests
+  smartspend.api.modules.understanding -[writes]-> smartspend.mysql.recording_usage_monthly
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-actions
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-governance
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ai-insights
@@ -930,6 +933,7 @@ model {
   smartspend.api.trpc.adminConsole.classifications -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.adminConsole.classifications -[uses]-> smartspend.api.modules.ai-providers
   smartspend.api.trpc.adminConsole.classifications -[uses]-> smartspend.api.modules.platform
+  smartspend.api.trpc.adminConsole.growth -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.trpc.adminConsole.growth -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.adminConsole.growth -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminConsole.growth -[reads]-> smartspend.mysql.store_purchases
@@ -974,7 +978,7 @@ model {
   smartspend.api.trpc.adminConsole.supportTeam -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.ai_token_ledgers
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.api_key_errors
-  smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.store_purchases
   smartspend.api.trpc.adminConsole.today -[reads]-> smartspend.mysql.support_tickets
@@ -1105,10 +1109,9 @@ model {
   smartspend.api.trpc.analytics.getAllUserStats -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.analytics.getAllUserStats -[reads]-> smartspend.mysql.users
   smartspend.api.trpc.analytics.getAllUserStats -[uses]-> smartspend.api.modules.ledger
-  smartspend.api.trpc.analytics.getDashboardStats -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.analytics.getDashboardStats -[reads]-> smartspend.mysql.expense_daily_rollups
   smartspend.api.trpc.analytics.getDashboardStats -[reads]-> smartspend.mysql.local_users
   smartspend.api.trpc.analytics.getDashboardStats -[reads]-> smartspend.mysql.users
-  smartspend.api.trpc.analytics.getDashboardStats -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.analytics.getDashboardStats -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.analytics.getMyAnalytics -[reads]-> smartspend.mysql.user_analytics
   smartspend.api.trpc.analytics.trackEvent -[writes]-> smartspend.mysql.user_analytics
@@ -1338,10 +1341,14 @@ model {
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.classification
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.expense.batchCreate -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.expense.batchCreate -[writes]-> smartspend.mysql.classification_logs
+  smartspend.api.trpc.expense.byClientRequestIds -[reads]-> smartspend.mysql.classification_logs
+  smartspend.api.trpc.expense.byClientRequestIds -[reads]-> smartspend.mysql.expenses
+  smartspend.api.trpc.expense.byClientRequestIds -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.commitPartialReading -[reads]-> smartspend.mysql.classification_logs
   smartspend.api.trpc.expense.commitPartialReading -[reads]-> smartspend.mysql.pending_clarifications
   smartspend.api.trpc.expense.commitPartialReading -[reads]-> smartspend.mysql.user_contacts
@@ -1360,6 +1367,7 @@ model {
   smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.classification
   smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.coaching
   smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.security
   smartspend.api.trpc.expense.create -[uses]-> smartspend.api.modules.understanding
   smartspend.api.trpc.expense.create -[uses]-> smartspend.shared.contracts
@@ -1369,7 +1377,6 @@ model {
   smartspend.api.trpc.expense.delete -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.deleteInstallmentPlan -[writes]-> smartspend.mysql.installment_plans
   smartspend.api.trpc.expense.dismissClarification -[writes]-> smartspend.mysql.pending_clarifications
-  smartspend.api.trpc.expense.getById -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.getById -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.expense.getCategoryList -[reads]-> smartspend.mysql.expense_categories
   smartspend.api.trpc.expense.getDebtBalances -[uses]-> smartspend.api.modules.ledger
@@ -1401,7 +1408,9 @@ model {
   smartspend.api.trpc.expense.searchTransactions -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.api.modules.arabic-nlp
   smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.api.modules.ledger
+  smartspend.api.trpc.expense.searchTransactions -[uses]-> smartspend.api.modules.platform
   smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.classification_logs
+  smartspend.api.trpc.expense.update -[reads]-> smartspend.mysql.user_contacts
   smartspend.api.trpc.expense.update -[uses]-> smartspend.api.modules.ai-insights
   smartspend.api.trpc.expense.update -[uses]-> smartspend.api.modules.classification
   smartspend.api.trpc.expense.update -[uses]-> smartspend.api.modules.ledger
@@ -1666,7 +1675,6 @@ model {
   smartspend.api.trpc.wallet.getWalletMonth -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWalletMonth -[uses]-> smartspend.api.modules.platform
-  smartspend.api.trpc.wallet.getWalletTransactions -[reads]-> smartspend.mysql.expenses
   smartspend.api.trpc.wallet.getWalletTransactions -[uses]-> smartspend.api.modules.ledger
   smartspend.api.trpc.wallet.getWalletTransactions -[uses]-> smartspend.shared.contracts
   smartspend.api.trpc.wallet.getWallets -[reads]-> smartspend.mysql.user_wallets

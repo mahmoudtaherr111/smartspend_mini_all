@@ -16,6 +16,7 @@
         "ai.learnWord",
         "expense.create",
         "expense.batchCreate",
+        "expense.byClientRequestIds",
         "expense.answerClarification",
         "expense.commitPartialReading",
         "expense.getPendingClarifications",

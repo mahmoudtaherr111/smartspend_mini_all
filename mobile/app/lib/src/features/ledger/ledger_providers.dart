@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
+import '../../core/cairo_time.dart';
 import '../../core/providers.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
 import '../auth/session_controller.dart';
@@ -162,7 +163,10 @@ final transactionDetailProvider = FutureProvider.family<LedgerEntry?, int>((
     return entry;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
+    final monthFilter = ref.read(transactionsMonthFilterProvider);
     for (final list in [
+      if (monthFilter != null)
+        ref.read(allEntriesForMonthProvider(monthFilter)).value?.entries,
       ref.read(allEntriesProvider).value?.entries,
       ref.read(recentEntriesProvider).value?.entries,
     ]) {
@@ -218,42 +222,113 @@ final pendingClarificationsProvider =
 /// Identifies a linked person when listing their transactions.
 typedef PersonTransactionsQuery = ({int contactId, String name});
 
-/// Transactions linked to one person, combining rows with `contactId` in the latest 100 transactions and text matches
-/// from `expense.searchTransactions` whose `contactId` is either this person or unset.
+/// A person's transactions a page at a time: the entries linked to them, and those that only mention their name
+/// (`expense.searchTransactions`) and are linked to nobody else. Without a contact it is the loans linked to nobody.
 final personTransactionsProvider =
-    FutureProvider.family<List<LedgerEntry>, PersonTransactionsQuery>((
-      ref,
-      query,
-    ) async {
-      final scope = ref.watch(_ledgerSessionScopeProvider);
-      if (!scope.signedIn) return const [];
-      final api = ref.watch(ledgerApiProvider);
-      if (query.contactId <= 0) {
-        final recentPage = await api.list(limit: 100);
-        return recentPage.entries
-            .where((entry) => entry.contactId == null && isLoanEntry(entry))
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
+    AsyncNotifierProvider.family<
+      PersonTransactions,
+      PersonTransactionsState,
+      PersonTransactionsQuery
+    >(PersonTransactions.new);
+
+final class PersonTransactionsState {
+  const PersonTransactionsState({
+    required this.entries,
+    this.linkedCursor,
+    this.mentionsCursor,
+    this.mentionsFrom,
+    this.loadingMore = false,
+    this.moreFailed = false,
+  });
+
+  /// Newest first.
+  final List<LedgerEntry> entries;
+
+  /// Where the linked entries and the mentions of the name go on; null once each is finished.
+  final String? linkedCursor;
+  final String? mentionsCursor;
+
+  /// The oldest moment looked at for mentions.
+  final DateTime? mentionsFrom;
+  final bool loadingMore;
+  final bool moreFailed;
+
+  bool get hasMore => linkedCursor != null || mentionsCursor != null;
+
+  PersonTransactionsState loading({bool failed = false}) =>
+      PersonTransactionsState(
+        entries: entries,
+        linkedCursor: linkedCursor,
+        mentionsCursor: mentionsCursor,
+        mentionsFrom: mentionsFrom,
+        loadingMore: !failed,
+        moreFailed: failed,
+      );
+}
+
+class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
+  PersonTransactions(this.query);
+
+  final PersonTransactionsQuery query;
+
+  @override
+  Future<PersonTransactionsState> build() async {
+    final scope = ref.watch(_ledgerSessionScopeProvider);
+    if (!scope.signedIn) return const PersonTransactionsState(entries: []);
+    return _page(ref.watch(ledgerApiProvider), null);
+  }
+
+  /// Loads what comes after the entries shown.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (state.isLoading || current == null) return;
+    if (current.loadingMore || !current.hasMore) return;
+    state = AsyncData(current.loading());
+    try {
+      final next = await _page(ref.read(ledgerApiProvider), current);
+      if (ref.mounted) state = AsyncData(next);
+    } on Object {
+      if (ref.mounted) state = AsyncData(current.loading(failed: true));
+    }
+  }
+
+  Future<PersonTransactionsState> _page(
+    LedgerApi api,
+    PersonTransactionsState? after,
+  ) async {
+    final contact = query.contactId > 0;
+    final (linked, mentions) = await (
+      after != null && after.linkedCursor == null
+          ? Future.value(const LedgerPage(entries: []))
+          : api.list(
+              limit: 100,
+              contactId: contact ? query.contactId : null,
+              before: after?.linkedCursor,
+            ),
+      !contact || (after != null && after.mentionsCursor == null)
+          ? Future.value(const SearchPage(entries: []))
+          : api.searchTransactions(query.name, before: after?.mentionsCursor),
+    ).wait;
+    final byId = <int, LedgerEntry>{
+      for (final entry in after?.entries ?? const <LedgerEntry>[])
+        entry.id: entry,
+      for (final entry in linked.entries)
+        if (contact || (entry.contactId == null && isLoanEntry(entry)))
+          entry.id: entry,
+    };
+    for (final entry in mentions.entries) {
+      if (entry.contactId == query.contactId || entry.contactId == null) {
+        byId.putIfAbsent(entry.id, () => entry);
       }
-      final (recentPage, searched) = await (
-        api.list(limit: 100),
-        api.searchTransactions(query.name),
-      ).wait;
-      final byId = <int, LedgerEntry>{};
-      for (final entry in recentPage.entries) {
-        if (entry.contactId == query.contactId) {
-          byId[entry.id] = entry;
-        }
-      }
-      for (final entry in searched) {
-        if (entry.contactId == query.contactId || entry.contactId == null) {
-          byId.putIfAbsent(entry.id, () => entry);
-        }
-      }
-      final combined = byId.values.toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
-      return combined;
-    });
+    }
+    return PersonTransactionsState(
+      entries: byId.values.toList()..sort((a, b) => b.date.compareTo(a.date)),
+      linkedCursor: linked.nextCursor,
+      mentionsCursor: mentions.nextCursor,
+      mentionsFrom: mentions.searchedFrom ?? after?.mentionsFrom,
+    );
+  }
+}
 
 /// Entries the server deleted since the app opened. The lists that load page by page hide them where they are instead
 /// of starting again from the newest entry, and a month's figures say which of them they already leave out.
@@ -268,10 +343,38 @@ class DeletedEntryIds extends Notifier<Set<int>> {
   void add(int id) => state = {...state, id};
 }
 
-/// Every transaction, a page at a time, for the full list.
-final allEntriesProvider = AsyncNotifierProvider<AllEntries, LedgerListState>(
-  AllEntries.new,
-);
+/// Optional calendar month ("YYYY-MM") filter for [TransactionsScreen]; null lists every month.
+final transactionsMonthFilterProvider =
+    NotifierProvider<TransactionsMonthFilter, String?>(
+      TransactionsMonthFilter.new,
+    );
+
+class TransactionsMonthFilter extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? month) => state = month;
+}
+
+/// Calendar day range ("YYYY-MM-01".."YYYY-MM-lastDay") for a "YYYY-MM" month key.
+({String startDay, String endDay}) calendarMonthDayRange(String month) {
+  final parts = month.split('-');
+  final year = int.parse(parts[0]);
+  final m = int.parse(parts[1]);
+  final lastDay = DateTime.utc(year, m + 1, 0).day;
+  final mm = m.toString().padLeft(2, '0');
+  final dd = lastDay.toString().padLeft(2, '0');
+  return (startDay: '$year-$mm-01', endDay: '$year-$mm-$dd');
+}
+
+/// Every transaction for one optional calendar month ("YYYY-MM"), or all months when null, a page at a time.
+final allEntriesForMonthProvider =
+    AsyncNotifierProvider.family<AllEntries, LedgerListState, String?>(
+      AllEntries.new,
+    );
+
+/// Every transaction across all months, a page at a time, for the unfiltered full list.
+final allEntriesProvider = allEntriesForMonthProvider(null);
 
 /// The full list so far, and whether more pages remain.
 final class LedgerListState {
@@ -284,8 +387,8 @@ final class LedgerListState {
 
   final List<LedgerEntry> entries;
 
-  /// Where the next page starts; null once the oldest entry is loaded.
-  final int? nextCursor;
+  /// Where the next page starts (`<iso>|<id>`); null once the oldest entry is loaded.
+  final String? nextCursor;
 
   /// How many entries match in all, for a list that says so.
   final int? total;
@@ -309,10 +412,16 @@ final class LedgerListState {
 }
 
 class AllEntries extends AsyncNotifier<LedgerListState> {
+  AllEntries(this.monthFilter);
+
   static const pageSize = 30;
+  final String? monthFilter;
 
   @override
   Future<LedgerListState> build() async {
+    final range = monthFilter != null
+        ? calendarMonthDayRange(monthFilter!)
+        : null;
     // The rows someone clears leave room for older ones: the list goes on before it runs short.
     // Not in the same turn: reopening the list delivers what it missed while its screen is being built.
     ref.listen(deletedEntryIdsProvider, (_, deleted) async {
@@ -322,12 +431,19 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
       if (shown != null && shown.length < pageSize) await loadMore();
     });
     try {
-      final page = await ref.watch(ledgerApiProvider).list(limit: pageSize);
+      final page = await ref
+          .watch(ledgerApiProvider)
+          .list(
+            limit: pageSize,
+            startDate: range?.startDay,
+            endDate: range?.endDay,
+          );
       return LedgerListState(
         entries: page.entries,
         nextCursor: page.nextCursor,
       );
     } on ApiNetworkException {
+      if (monthFilter != null) rethrow;
       final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
       if (cached != null && cached.entries.isNotEmpty) {
         return LedgerListState(
@@ -341,13 +457,23 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   /// Loads the next page after the last entry shown.
   Future<void> loadMore() async {
+    if (state.isLoading) return;
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final range = monthFilter != null
+        ? calendarMonthDayRange(monthFilter!)
+        : null;
     state = AsyncData(current.loading(true));
     try {
       final page = await ref
           .read(ledgerApiProvider)
-          .list(limit: pageSize, before: current.nextCursor);
+          .list(
+            limit: pageSize,
+            before: current.nextCursor,
+            startDate: range?.startDay,
+            endDate: range?.endDay,
+          );
+      if (!ref.mounted) return;
       state = AsyncData(current.followedBy(page));
     } on Object {
       if (ref.mounted) state = AsyncData(current.loading(false));
@@ -372,7 +498,7 @@ void refreshLedger(WidgetRef ref) {
     ..invalidate(yearlyStatsProvider)
     ..invalidate(monthSummaryProvider)
     ..invalidate(recentEntriesProvider)
-    ..invalidate(allEntriesProvider)
+    ..invalidate(allEntriesForMonthProvider)
     ..invalidate(transactionDetailProvider)
     ..invalidate(personTransactionsProvider)
     ..invalidate(contactsProvider)
@@ -393,7 +519,7 @@ void invalidateLedgerContainer(
 }) {
   if (pagedLists) {
     container
-      ..invalidate(allEntriesProvider)
+      ..invalidate(allEntriesForMonthProvider)
       ..invalidate(categoryTransactionsProvider);
   }
   container
@@ -421,49 +547,141 @@ void invalidateLedgerContainer(
     ..invalidate(walletDetailProvider);
 }
 
-/// Search result containing the matching entries and whether they came from the offline cache.
+/// The matching entries found so far, and whether they came from the offline cache.
 final class SearchResult {
   const SearchResult({
     required this.query,
     required this.entries,
     required this.isOffline,
+    this.nextCursor,
+    this.searchedFrom,
+    this.loadingMore = false,
+    this.moreError,
   });
 
   final String query;
   final List<LedgerEntry> entries;
   final bool isOffline;
+
+  /// Where the search goes on; null when nothing older is left to look at.
+  final String? nextCursor;
+
+  /// The oldest moment looked at so far.
+  final DateTime? searchedFrom;
+  final bool loadingMore;
+
+  /// Why the last [TransactionSearch.loadMore] brought nothing.
+  final Object? moreError;
+
+  bool get hasMore => nextCursor != null;
+
+  SearchResult loading({Object? failed}) => SearchResult(
+    query: query,
+    entries: entries,
+    isOffline: isOffline,
+    nextCursor: nextCursor,
+    searchedFrom: searchedFrom,
+    loadingMore: failed == null,
+    moreError: failed,
+  );
+
+  /// This result with [page] after its last entry.
+  SearchResult followedBy(SearchPage page) => SearchResult(
+    query: query,
+    entries: [...entries, ...page.entries],
+    isOffline: isOffline,
+    nextCursor: page.nextCursor,
+    searchedFrom: page.searchedFrom ?? searchedFrom,
+  );
 }
 
+/// Parameters for a bounded transaction search.
+typedef TransactionSearchQuery = ({
+  String query,
+  String? startDate,
+  String? endDate,
+});
+
 /// Searches transactions across category, subcategory, description and notes (REC-11).
-/// Online: calls `expense.searchTransactions`. Offline or network failure: searches cached entries locally with Arabic normalization.
-final transactionSearchResultsProvider =
-    FutureProvider.family<SearchResult, String>((ref, query) async {
-      final trimmed = query.trim();
-      if (trimmed.length < 2) {
-        return SearchResult(
-          query: trimmed,
-          entries: const [],
-          isOffline: false,
-        );
-      }
+/// Online: `expense.searchTransactions` within the requested dates, or back from today a page at a time.
+/// Offline or network failure: searches cached entries locally with Arabic normalization.
+final transactionSearchResultsProvider = AsyncNotifierProvider.autoDispose
+    .family<TransactionSearch, SearchResult, TransactionSearchQuery>(
+      TransactionSearch.new,
+    );
 
-      final online = ref.watch(networkStatusProvider);
-      if (!online) {
-        return _searchOfflineCache(ref, trimmed);
-      }
+class TransactionSearch extends AsyncNotifier<SearchResult> {
+  TransactionSearch(this.params);
 
-      try {
-        final api = ref.watch(ledgerApiProvider);
-        final entries = await api.searchTransactions(trimmed);
-        ref.read(networkStatusProvider.notifier).reached();
-        return SearchResult(query: trimmed, entries: entries, isOffline: false);
-      } on ApiNetworkException {
-        ref.read(networkStatusProvider.notifier).unreachable();
-        return _searchOfflineCache(ref, trimmed);
-      }
-    });
+  final TransactionSearchQuery params;
 
-Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
+  @override
+  Future<SearchResult> build() async {
+    final trimmed = params.query.trim();
+    if (trimmed.length < 2) {
+      return SearchResult(query: trimmed, entries: const [], isOffline: false);
+    }
+
+    final online = ref.watch(networkStatusProvider);
+    if (!online) return _offline(trimmed);
+
+    try {
+      final page = await ref
+          .watch(ledgerApiProvider)
+          .searchTransactions(
+            trimmed,
+            startDate: params.startDate,
+            endDate: params.endDate,
+          );
+      if (ref.mounted) ref.read(networkStatusProvider.notifier).reached();
+      return SearchResult(
+        query: trimmed,
+        entries: page.entries,
+        isOffline: false,
+        nextCursor: page.nextCursor,
+        searchedFrom: page.searchedFrom,
+      );
+    } on ApiNetworkException {
+      if (ref.mounted) ref.read(networkStatusProvider.notifier).unreachable();
+      return _offline(trimmed);
+    }
+  }
+
+  Future<SearchResult> _offline(String query) => _searchOfflineCache(
+    ref,
+    query,
+    startDate: params.startDate,
+    endDate: params.endDate,
+  );
+
+  /// Goes on after the last entry found, and past the days that held none. What was found stays when it fails.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (state.isLoading || current == null) return;
+    if (current.loadingMore || !current.hasMore) return;
+    state = AsyncData(current.loading());
+    try {
+      final page = await ref
+          .read(ledgerApiProvider)
+          .searchTransactions(
+            current.query,
+            startDate: params.startDate,
+            endDate: params.endDate,
+            before: current.nextCursor,
+          );
+      if (ref.mounted) state = AsyncData(current.followedBy(page));
+    } on Object catch (error) {
+      if (ref.mounted) state = AsyncData(current.loading(failed: error));
+    }
+  }
+}
+
+Future<SearchResult> _searchOfflineCache(
+  Ref ref,
+  String query, {
+  String? startDate,
+  String? endDate,
+}) async {
   final local = ref.watch(localLedgerProvider);
   final stored = await local.snapshot();
   final cachedEntries = [if (stored.recent != null) ...stored.recent!.entries];
@@ -476,6 +694,11 @@ Future<SearchResult> _searchOfflineCache(Ref ref, String query) async {
 
   final normalizedQ = normalizeArabic(query);
   final matches = unique.where((entry) {
+    if (startDate != null || endDate != null) {
+      final dayKey = formatCairoIsoDate(cairoNow(entry.date));
+      if (startDate != null && dayKey.compareTo(startDate) < 0) return false;
+      if (endDate != null && dayKey.compareTo(endDate) > 0) return false;
+    }
     final desc = entry.description != null
         ? normalizeArabic(entry.description!)
         : '';

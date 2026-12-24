@@ -2063,6 +2063,8 @@
   "outboxEditSentence": "Edit sentence",
   "outboxDismissTooltip": "Remove from list",
   "outboxDismissedNotice": "Removed from the list.",
+  "outboxCheckFirst": "We need to check first that it isn't recorded already. Try again when you're back online.",
+  "outboxVoiceExpired": "It waited a day without being sent, so we deleted the audio from the phone. Record it again.",
   "pendingTrayCount": "{count, plural, =1{1 entry not saved yet} other{{count} entries not saved yet}}",
   "@pendingTrayCount": {"placeholders": {"count": {"type": "int"}}},
   "pendingTrayNeedsReplyCount": "{count, plural, =1{1 needs your reply} other{{count} need your reply}}",
@@ -2371,5 +2373,24 @@
     }
   },
   "assistantChatChange": "Change",
-  "assistantDefaultName": "Loji"
+  "assistantDefaultName": "Loji",
+  "monthPickerTitle": "Choose a month",
+  "monthPickerAllMonths": "All months",
+  "monthFilterTooltip": "Filter by month",
+  "searchOlderAction": "Search older transactions",
+  "searchedBackTo": "Searched back to {date}.",
+  "recordingDailyLimitReached": "You've reached today's smart recording limit ({limit}). It resets tomorrow.",
+  "@recordingDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingMonthlyLimitReached": "You've reached this month's smart recording limit ({limit}). It resets on the first of next month.",
+  "@recordingMonthlyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "recordingTokensLimitReached": "You've reached this month's smart recording usage limit. It resets on the first of next month.",
+  "voiceSecondsMonthExhausted": "You've used this month's voice minutes. You can still type normally."
 }

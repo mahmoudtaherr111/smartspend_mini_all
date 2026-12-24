@@ -58,6 +58,11 @@ void main() {
           'isNotEmpty',
           true,
         ),
+        'recordedAt': isA<String>().having(
+          (ts) => DateTime.tryParse(ts),
+          'ISO timestamp',
+          isNotNull,
+        ),
       });
       final receiver = app.container.read(sharedTextReceiverProvider);
 

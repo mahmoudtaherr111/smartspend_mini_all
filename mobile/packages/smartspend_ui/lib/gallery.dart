@@ -59,6 +59,7 @@ class ComponentGallery extends StatelessWidget {
             nextTooltip: 'الشهر اللي بعده',
             onPrevious: () {},
             onNext: null,
+            onPickMonth: () {},
           ),
           const HeroFigure(
             label: 'صرفت في أكتوبر',

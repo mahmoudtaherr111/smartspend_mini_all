@@ -121,7 +121,9 @@ export type SelectedPurpose = Pick<ReadingSummary, "category" | "sub">;
 
 export function selectPurpose(purpose: SelectedPurpose, row: PurposeRow & { direction?: string | null; amount?: number | string }, movementKind?: MovementKind) {
   const filing = storedFiling(purpose.category, purpose.sub);
-  const kind = movementKind ?? financialMovement(row)?.kind ?? normalizeFinancialMovement({ ...row, ...filing })?.financial.kind;
+  const metadataDirection = (row.parsedMetadata as { direction?: unknown } | null | undefined)?.direction;
+  const direction = row.direction ?? (metadataDirection === "incoming" || metadataDirection === "outgoing" ? metadataDirection : row.type === "investment" ? "outgoing" : undefined);
+  const kind = movementKind ?? financialMovement(row)?.kind ?? normalizeFinancialMovement({ ...row, ...filing, direction })?.financial.kind;
   if (!kind || !categoryAllowsKind(purpose.category, kind) || !taxonomySub(purpose.category, purpose.sub)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "الغرض المختار مش مناسب لنوع الحركة." });
   }

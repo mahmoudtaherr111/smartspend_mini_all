@@ -103,6 +103,7 @@ final class ParsedItem {
     this.purposeLabels,
     this.purpose,
     this.readingItemId,
+    this.clientRequestId,
     this.receiptMeta,
   });
 
@@ -124,6 +125,7 @@ final class ParsedItem {
       _ => const [],
     },
     readingItemId: json['readingItemId'] as String?,
+    clientRequestId: json['clientRequestId'] as String?,
     purpose: SpendingPurpose.fromJson(json['purpose']),
     purposeLabels: switch (json['purposeLabels']) {
       final Map<String, Object?> labels => ParsedPurposeLabels.fromJson(labels),
@@ -154,6 +156,9 @@ final class ParsedItem {
   final ParsedPurposeLabels? purposeLabels;
   final SpendingPurpose? purpose;
   final String? readingItemId;
+
+  /// Stable per-item idempotency key assigned when the reading arrives, kept across removals and edits.
+  final String? clientRequestId;
   final Map<String, Object?>? receiptMeta;
 
   /// The same keys [ParsedItem.fromJson] reads, so an item can wait in the outbox.
@@ -174,8 +179,33 @@ final class ParsedItem {
     if (purposeLabels != null) 'purposeLabels': purposeLabels!.toJson(),
     'purpose': ?purpose?.toJson(),
     if (readingItemId != null) 'readingItemId': readingItemId,
+    if (clientRequestId != null) 'clientRequestId': clientRequestId,
     if (receiptMeta != null) 'receiptMeta': receiptMeta,
   };
+
+  /// The same item carrying a stable [clientRequestId] when none was assigned yet.
+  ParsedItem withClientRequestId(String id) => clientRequestId != null
+      ? this
+      : ParsedItem(
+          amount: amount,
+          type: type,
+          category: category,
+          subCategory: subCategory,
+          description: description,
+          date: date,
+          direction: direction,
+          contactId: contactId,
+          personName: personName,
+          personRelationship: personRelationship,
+          walletId: walletId,
+          source: source,
+          reviewReasons: reviewReasons,
+          purposeLabels: purposeLabels,
+          purpose: purpose,
+          readingItemId: readingItemId,
+          clientRequestId: id,
+          receiptMeta: receiptMeta,
+        );
 
   /// The item as the person corrected it on the review card. A new filing drops the reading's purpose labels,
   /// which described the old one, and keeps [readingItemId], so the server learns the correction from the
@@ -204,6 +234,7 @@ final class ParsedItem {
     purposeLabels: filing == null ? purposeLabels : null,
     purpose: filing == null ? purpose : filing.purpose,
     readingItemId: readingItemId,
+    clientRequestId: clientRequestId,
     receiptMeta: receiptMeta,
   );
 
@@ -240,6 +271,16 @@ final class ParsedItem {
   String categoryLabel({bool arabic = true}) =>
       filingName(category, subCategory, arabic: arabic);
 }
+
+/// A row of the ledger in the shape a notice of what was saved shows.
+ParsedItem savedItemOf(LedgerEntry entry) => ParsedItem(
+  amount: entry.amount.abs(),
+  type: entry.type,
+  category: entry.category,
+  subCategory: entry.subCategory,
+  description: entry.description,
+  purposeLabels: entry.purposeLabels,
+);
 
 /// `ai.parseExpense`'s answer.
 final class ParseResult {
@@ -424,6 +465,7 @@ final class LedgerEntry {
     this.needsAtmChoice = false,
     this.businessId,
     this.status,
+    this.clientRequestId,
     this.bundleFee,
     this.bundleTotal,
   });
@@ -455,6 +497,7 @@ final class LedgerEntry {
     needsAtmChoice: json['needsAtmChoice'] == true,
     businessId: (json['businessId'] as num?)?.toInt(),
     status: json['status'] as String?,
+    clientRequestId: json['clientRequestId'] as String?,
     bundleFee: json['bundle'] is Map<String, Object?>
         ? readAmount((json['bundle'] as Map<String, Object?>)['feeAmount'])
         : null,
@@ -523,6 +566,7 @@ final class LedgerEntry {
   }
 
   final String? status;
+  final String? clientRequestId;
   final num? bundleFee;
   final num? bundleTotal;
   num get displayAmount => bundleTotal ?? amount.abs();
@@ -605,6 +649,7 @@ final class LedgerEntry {
     if (needsAtmChoice) 'needsAtmChoice': true,
     'businessId': ?businessId,
     'status': ?status,
+    if (clientRequestId != null) 'clientRequestId': clientRequestId,
     if (bundleTotal != null)
       'bundle': {'feeAmount': bundleFee, 'totalAmount': bundleTotal},
     'date': date.toUtc().toIso8601String(),
@@ -696,14 +741,17 @@ final class LedgerPage {
       for (final item in json['items'] as List<Object?>? ?? const [])
         if (item is Map<String, Object?>) LedgerEntry.fromJson(item),
     ],
-    nextCursor: (json['nextCursor'] as num?)?.toInt(),
+    nextCursor: switch (json['nextCursor']) {
+      final String value when value.isNotEmpty => value,
+      _ => null,
+    },
     total: (json['total'] as num?)?.toInt(),
   );
 
   final List<LedgerEntry> entries;
 
   /// Where the next page starts (`before` of the next call); null when this page is the last.
-  final int? nextCursor;
+  final String? nextCursor;
 
   /// How many entries match in all, across every page; only when the call asked to count them.
   final int? total;
@@ -713,6 +761,31 @@ final class LedgerPage {
     'nextCursor': nextCursor,
     'total': total,
   };
+}
+
+/// One page of `expense.searchTransactions`.
+final class SearchPage {
+  const SearchPage({required this.entries, this.nextCursor, this.searchedFrom});
+
+  factory SearchPage.fromJson(Map<String, Object?> json) {
+    final page = LedgerPage.fromJson(json);
+    return SearchPage(
+      entries: page.entries,
+      nextCursor: page.nextCursor,
+      searchedFrom: switch (json['searchedFrom']) {
+        final String value => DateTime.tryParse(value),
+        _ => null,
+      },
+    );
+  }
+
+  final List<LedgerEntry> entries;
+
+  /// Where the search goes on; null when nothing older is left to look at.
+  final String? nextCursor;
+
+  /// The oldest moment this page looked at.
+  final DateTime? searchedFrom;
 }
 
 /// `expense.getMonthSummary`: the month's totals from the daily rollups.

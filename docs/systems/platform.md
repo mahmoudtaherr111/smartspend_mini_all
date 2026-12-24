@@ -20,7 +20,7 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Admin alerts | `api/services/admin-alerts.ts` | `notifyAdmins` (an in-app notification to every admin, once per quiet period), the 15-minute `ops-watch` job and the admin's alert list |
 | Root router | `api/router.ts` | Mounts every `*-router.ts` under its name |
 | Environment | `api/lib/env.ts` | One Zod schema parsed at import (`parseServerEnv`): the server refuses to start without the required values, or in production with `JWT_SECRET`, `AI_GATEWAY_SECRET` or `RATE_LIMIT_KEY_SECRET` under 32 characters |
-| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (the latest columns: `capture_markers.hits` and `last_hit_at`, decision 0084, migration 0063), the relations that stand in for foreign keys, and every table's storage class |
+| Database | `api/queries/connection.ts`, `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts` | The MySQL pool with slow-query logging, the Drizzle schema (decision 0094 sets the primary key of `expenses` to `(user_id, user_type, date, id)` with unique `id`, adds `parent_expense_id`, drops unused indexes, indexes `classification_logs` by `(user_id, user_type, created_at)`, and adds `user_purpose_counts` and `recording_usage_monthly`), the relations that stand in for foreign keys, and every table's storage class |
 | Cache | `api/lib/redis-client.ts`, `api/lib/cache-keys.ts` | Redis with an in-process fallback, the key shapes, counters and the sliding-window rate limiter |
 | Settings | `api/lib/settings-cache.ts`, `api/lib/system-settings-registry.ts` (with the `understanding_*` recording policy of decisions 0052 and 0055, `ai_kernel_enabled`, the model trip times `llm_timeout_ms` and `llm_trip_deadline_ms`, the embedding keys, the `memory_*` caps and nightly-pass settings of the AI memory, the assistants' `persona_*` switches and voices (decision 0085), `usd_to_egp_rate`, the mobile store gateway switches `store_google_play_enabled` and `store_app_store_enabled`, the WhatsApp switches `whatsapp_otp_enabled`, `whatsapp_reports_enabled` and `whatsapp_marketing_paused`, the reader's prompt cache `understanding_prompt_cache` and `understanding_prompt_cache_min_per_hour`, the focused context `understanding_context_focus` and the weight of a cached token in the recording allowance `recording_cached_token_weight`, the bank-message model's `sms_ai_enabled` and `capture_ai_daily_cost_cap_usd`, and the ready-made iPhone shortcuts `capture_ios_shortcuts`) | `system_settings` behind one cached read, and the registry of keys, defaults and secrets |
 | App language | `contracts/app-language.ts`, `api/context.ts`, `api/middleware.ts`, `api/lib/messages/`, `api/lib/app-language-choice.ts` | The app names its language in `x-app-language` (decision 0088). Messages are written in Arabic where they happen; for an app in English the builders' base procedure translates an answer's top-level `message` and `errorFormatter` an error's, from `api/lib/messages/english.ts`, where `{}` stands for a value and only values of ours (a category, a month, a count, an amount) are translated. A text with no entry stays Arabic, whole. No header means Arabic. The last language is saved in `user_profiles.preferences.language` for what is sent without a request |
@@ -286,7 +286,14 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 adds
-`local_users.phone_verified_at` and clears unlinked `whatsapp_contacts.bsuid` rows. Migration 0072 adds
-`installation_id` and owner-installation indexes to `sessions` and `push_subscriptions`. Migration 0073 adds
-`capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day.
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 gives
+`expenses` its layout by owner and date (decision 0094). Migration 0072 adds `local_users.phone_verified_at`,
+`installation_id` with owner-installation indexes on `sessions` and `push_subscriptions`, and
+`capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
+`whatsapp_contacts.bsuid` rows.
+
+The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
+responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days
+in the past and 5 minutes ahead of server time. In the Flutter app, `AccountScope` configures a root Riverpod retry
+policy (`appProviderRetry`) that never retries server answers (`ApiException`) and caps lost-connection retries at two
+with jitter.

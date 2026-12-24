@@ -6616,6 +6616,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get outboxDismissedNotice => 'اتشالت من القايمة.';
 
   @override
+  String get outboxCheckFirst =>
+      'لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.';
+
+  @override
+  String get outboxVoiceExpired =>
+      'عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.';
+
+  @override
   String pendingTrayCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -7551,4 +7559,39 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get assistantDefaultName => 'لوجي';
+
+  @override
+  String get monthPickerTitle => 'اختار الشهر';
+
+  @override
+  String get monthPickerAllMonths => 'كل الشهور';
+
+  @override
+  String get monthFilterTooltip => 'صفّي بالشهر';
+
+  @override
+  String get searchOlderAction => 'دوّر في العمليات الأقدم';
+
+  @override
+  String searchedBackTo(String date) {
+    return 'دوّرنا لحد $date.';
+  }
+
+  @override
+  String recordingDailyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية بتاعة النهارده ($limit). الحد بيتجدد بكرة.';
+  }
+
+  @override
+  String recordingMonthlyLimitReached(int limit) {
+    return 'وصلت لحد التسجيلات الذكية الشهر ده ($limit). الحد بيتجدد أول الشهر الجاي.';
+  }
+
+  @override
+  String get recordingTokensLimitReached =>
+      'وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.';
+
+  @override
+  String get voiceSecondsMonthExhausted =>
+      'دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.';
 }

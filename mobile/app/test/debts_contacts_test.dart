@@ -198,7 +198,7 @@ void main() {
         },
       );
 
-      api.answer('expense.searchTransactions', (_) => <Object?>[]);
+      api.answer('expense.searchTransactions', (_) => {'items': <Object?>[]});
       api.answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
 
       final app = TestApp(token: 'test-token', api: api);

@@ -38,7 +38,7 @@ flowchart LR
     tbl_ai_providers[("ai_providers")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_local_users[("local_users")]
-    tbl_more[("10 tables it only reads, listed under Data")]
+    tbl_more[("11 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_templates[("notification_templates")]
     tbl_pending_clarifications[("pending_clarifications")]
@@ -169,7 +169,7 @@ _None._
 | `adminConsole.aiCalls` | query | `adminProcedure` | `ai_token_ledgers`, `local_users`, `users` | — | — |
 | `adminConsole.alerts` | query | `adminProcedure` | — | — | — |
 | `adminConsole.classifications` | query | `adminProcedure` | `classification_logs`, `local_users`, `users` | — | — |
-| `adminConsole.growth` | query | `adminProcedure` | `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | — |
+| `adminConsole.growth` | query | `adminProcedure` | `expense_daily_rollups`, `expenses`, `local_users`, `store_purchases`, `user_analytics`, `users` | — | — |
 | `adminConsole.jobs` | query | `adminProcedure` | — | — | — |
 | `adminConsole.markAlertsRead` | mutation | `adminProcedure` | — | — | — |
 | `adminConsole.money` | query | `adminProcedure` | `local_users`, `pro_subscriptions`, `store_events`, `store_purchases`, `users` | — | — |
@@ -182,7 +182,7 @@ _None._
 | `adminConsole.settingsCatalog` | query | `adminProcedure` | — | — | — |
 | `adminConsole.status` | query | `adminProcedure` | — | — | — |
 | `adminConsole.supportTeam` | query | `moderatorProcedure` | `local_users`, `support_assignments`, `users` | — | — |
-| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expenses`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | — |
+| `adminConsole.today` | query | `adminProcedure` | `ai_token_ledgers`, `api_key_errors`, `expense_daily_rollups`, `local_users`, `store_purchases`, `support_tickets`, `users` | — | — |
 | `adminConsole.understandingQuality` | query | `adminProcedure` | `classification_logs` | — | — |
 | `ads.click` | mutation | `authedProcedure` | — | `ad_clicks`, `ads` | `App shell` |
 | `ads.create` | mutation | `adminProcedure` | — | `ads` | — |
@@ -199,7 +199,7 @@ _None._
 | `aiSetup.saveModel` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | `ai_models` | — |
 | `aiSetup.test` | mutation | `adminProcedure` | `ai_models`, `ai_providers` | — | — |
 | `analytics.getAllUserStats` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
-| `analytics.getDashboardStats` | query | `adminProcedure` | `expenses`, `local_users`, `users` | — | — |
+| `analytics.getDashboardStats` | query | `adminProcedure` | `expense_daily_rollups`, `local_users`, `users` | — | — |
 | `analytics.getMyAnalytics` | query | `authedProcedure` | `user_analytics` | — | — |
 | `analytics.trackEvent` | mutation | `authedProcedure` | — | `user_analytics` | `App shell` |
 | `export.allUsers` | mutation | `adminProcedure` | `local_users`, `users` | — | — |
@@ -237,7 +237,8 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `api_key_errors` | E | — | `adminConsole.today` |
 | `capture_devices` | A | — | `adminConsole.person` |
 | `classification_logs` | E | — | `admin.getClassificationQuality`, `adminConsole.classifications`, `adminConsole.understandingQuality` |
-| `expenses` | B | — | `adminConsole.growth`, `adminConsole.person`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats` |
+| `expense_daily_rollups` | C | — | `adminConsole.growth`, `adminConsole.today`, `analytics.getDashboardStats` |
+| `expenses` | B | — | `adminConsole.growth`, `adminConsole.person`, `analytics.getAllUserStats` |
 | `in_app_notifications` | D | `support.respond` | — |
 | `local_users` | A | `admin.resetUserTokens` | `admin.getAuditLogs`, `admin.getLearnedRules`, `admin.sendInstantNotification`, `adminConsole.aiCalls`, `adminConsole.classifications`, `adminConsole.growth`, `adminConsole.money`, `adminConsole.person`, `adminConsole.searchPeople`, `adminConsole.supportTeam`, `adminConsole.today`, `analytics.getAllUserStats`, `analytics.getDashboardStats`, `export.allUsers`, `support.assign`, `support.listAll` |
 | `notification_logs` | E | `admin.sendInstantNotification` | `admin.getNotificationLogs` |

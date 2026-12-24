@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -392,6 +393,17 @@ void main() {
         baseUri: Uri.parse('https://api.example.test'),
         httpClient: MockClient(
           (_) async => throw http.ClientException('offline'),
+        ),
+      );
+
+      await expectLater(client.query(_me), throwsA(isA<ApiNetworkException>()));
+    });
+
+    test('of a refused certificate become ApiNetworkException too', () async {
+      final client = TrpcClient(
+        baseUri: Uri.parse('https://api.example.test'),
+        httpClient: MockClient(
+          (_) async => throw const HandshakeException('login page'),
         ),
       );
 

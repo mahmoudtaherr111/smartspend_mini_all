@@ -17,7 +17,7 @@ flowchart LR
   end
   subgraph g_api["API, routes and jobs"]
     router_ai["ai API · 4 procedures"]
-    router_expense["expense API · 8 procedures"]
+    router_expense["expense API · 9 procedures"]
     router_image["image API · 1 procedure"]
     router_taxonomy["taxonomy API · 1 procedure"]
   end
@@ -32,9 +32,10 @@ flowchart LR
   subgraph g_tables["MySQL tables"]
     tbl_classification_logs[("classification_logs")]
     tbl_expense_categories[("expense_categories")]
-    tbl_more[("9 tables it only reads, listed under Data")]
+    tbl_more[("10 tables it only reads, listed under Data")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_recording_requests[("recording_requests")]
+    tbl_recording_usage_monthly[("recording_usage_monthly")]
     tbl_user_correction_rules[("user_correction_rules")]
     tbl_user_dictionaries[("user_dictionaries")]
     tbl_voice_usage[("voice_usage")]
@@ -72,6 +73,7 @@ flowchart LR
   mod_understanding ==> tbl_classification_logs
   mod_understanding ==> tbl_pending_clarifications
   mod_understanding ==> tbl_recording_requests
+  mod_understanding ==> tbl_recording_usage_monthly
   mod_web_capture --> sys_platform
   mod_web_capture --> sys_web_app
   router_ai --> mod_classification
@@ -162,6 +164,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `ai.speechToText` | mutation | `aiProcedure` | `voice_usage` | `voice_usage` | — |
 | `expense.answerClarification` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `pending_clarifications` | `Home` |
 | `expense.batchCreate` | mutation | `authedProcedure` | `classification_logs`, `expenses`, `user_contacts` | `classification_logs` | `Home` |
+| `expense.byClientRequestIds` | query | `authedProcedure` | `classification_logs`, `expenses` | — | — |
 | `expense.commitPartialReading` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `classification_logs`, `pending_clarifications` | `Home` |
 | `expense.create` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
 | `expense.createCategory` | mutation | `authedProcedure` | — | `expense_categories` | — |
@@ -183,17 +186,19 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `business_categories` | A | — | `understanding` |
 | `cashflow_settlements` | C | — | `understanding` |
-| `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
+| `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.byClientRequestIds`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `expense_categories` | A | `expense.createCategory` | `expense.getCategoryList` |
-| `expenses` | B | — | `classification`, `expense.batchCreate`, `understanding` |
+| `expenses` | B | — | `classification`, `expense.batchCreate`, `expense.byClientRequestIds` |
 | `local_users` | A | — | `understanding` |
 | `pending_clarifications` | D | `expense.answerClarification`, `expense.commitPartialReading`, `expense.dismissClarification`, `understanding` | `expense.answerClarification`, `expense.commitPartialReading`, `expense.getPendingClarifications` |
 | `recording_requests` | D | `understanding` | `understanding` |
+| `recording_usage_monthly` | C | `understanding` | `understanding` |
 | `scheduled_cashflows` | C | — | `understanding` |
 | `user_businesses` | A | — | `understanding` |
 | `user_contacts` | A | — | `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `user_correction_rules` | F | `classification` | `classification`, `understanding` |
 | `user_dictionaries` | F | `ai.learnWord` | `understanding` |
+| `user_purpose_counts` | C | — | `understanding` |
 | `user_wallets` | A | — | `understanding` |
 | `users` | A | — | `understanding` |
 | `voice_usage` | E | `ai.parseVoiceExpense`, `ai.speechToText` | `ai.parseVoiceExpense`, `ai.speechToText` |
@@ -224,7 +229,7 @@ Used by: [Admin console, support and growth tools](admin.md), [AI Center](ai-cen
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/expense-capture.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>97 files and declarations</summary>
+<details><summary>98 files and declarations</summary>
 
 - `api/ai-router.ts#ai.learnWord`
 - `api/ai-router.ts#ai.parseExpense`
@@ -233,6 +238,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/ai-router.ts#rest-of-file`
 - `api/expense-router.ts#expense.answerClarification`
 - `api/expense-router.ts#expense.batchCreate`
+- `api/expense-router.ts#expense.byClientRequestIds`
 - `api/expense-router.ts#expense.commitPartialReading`
 - `api/expense-router.ts#expense.create`
 - `api/expense-router.ts#expense.createCategory`

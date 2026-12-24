@@ -74,11 +74,9 @@ the reading. The accounting movement and the spending purpose are independent fi
   `api/lib/understanding/reading-context.ts`, Franco digits read by `personNameKey` in `api/lib/names/name-key.ts`).
   A typed name of someone new is the user's own spelling: it saves, and the save adds the person. Showing it first
   never stopped a wrong name (a confirm adds it all the same) and lost the loan when the user moved on unanswered. "Saved" counts a purpose
-  saved twice in the latest 400 rows, each row by its stored purpose (`familiarPairs` in
-  `api/lib/understanding/reading-context.ts`), and only rows without one by their legacy names when those stand for a
-  single purpose: salary's kinds share «مرتب / مرتب أساسي», and by name alone a salary was never familiar, so
-  «قبضت المرتب 12000» was shown on an account that had saved its salary twice. Conflicting evidence
-  requires a fresh statement without any savable draft.
+  saved twice from `user_purpose_counts` (`loadFamiliarPurposeCounts` in `api/lib/understanding/context.ts`, maintained
+  atomically by the ledger writer in `api/services/ledger-writer.ts`, decision 0094), so recording never scans ledger
+  rows. Conflicting evidence requires a fresh statement without any savable draft.
 - `api/lib/understanding/prompt.ts`: the static system prompt built from the taxonomy's guide lines and worked
   examples, and the per-request prompt with today's date, the user's people, commitments, wallets and own words, and
   the sentence fenced and last.
@@ -206,7 +204,7 @@ When a compatible client requests partial booking, automatic saving is enabled a
 
 A long entry with explicit sentence boundaries can be read in bounded pieces. The service budgets for each piece before calling the provider, retains the usage of earlier attempts on a failure, and checks the combined numbers and amounts. A complete combined proposal is shown for review. An unresolved part returns the whole entry to the user for clarification.
 
-The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
+The understanding recorder checks a stable request key before buying speech or model work, and reserves the Cairo-month allowance before calling a provider using a single-row monthly/daily counter in `recording_usage_monthly` (maintained under the owner lock in `api/services/recording/admission.ts`, decision 0094), while legacy unreserved checks scan only today's logs via `cls_log_user_created_idx`. A retry of a completed request can reuse its reading. The reservation includes speech and the same output allowance for eligible Free and Pro recordings. Provider attempts without reliable usage can retain an estimated charge. The charge counts input the provider served from its cache at `recording_cached_token_weight` of its size (default 0.1, `chargeableTokens` in `api/services/recording/read-sentence.ts`); the reservation before the call assumes no cache.
 
 The amount guard distinguishes definite spoken hundreds from references to water. A proposed item that overlaps explicitly reported speech requires a fresh statement, even when the amount and most other fields match.
 
@@ -244,3 +242,39 @@ tax/service/discount breakdown, and written Arabic total (`تفقيط`) determin
 cleanly with the final total, it still returns the verified total for review with a warning, while explicitly
 foreign-currency receipts are rejected with a clear message naming the currency. The policy version is stored with the
 prompt, taxonomy and model contract in each new reading.
+
+### Outbox durability, retries and offline timestamps
+
+- Recording admission (`api/services/recording/admission.ts`) only pauses a third retry of the same request key while
+  billed attempts are still inside the active lease window; unbilled provider outages (such as 503) and retries after
+  the window pass through under the same key. Attempts that end without a reading, and the speech behind them, take from
+  the person's monthly tokens once a recording (`chargedOnce`), and a speech provider that answers with an HTTP error
+  takes nothing; the AI ledger holds every call. "Still reading" conflicts carry `retryAfterSeconds`, lasting ones do not.
+- `expense.create` and `expense.batchCreate` reject a repeated `clientRequestId` whose content differs from the saved
+  row with `CONFLICT`, and `expense.byClientRequestIds` returns the owner's saved rows for a set of keys so the phone
+  can reconcile an uncertain save before editing, deleting, or re-saving; `partialLogId` adds the rows a partial booking
+  saved. When the reconciled entry names its person by name or no longer names one, `expense.update` with
+  `relinkPerson` links them the way a save does.
+- `ai.parseExpense`, `ai.parseVoiceExpense`, `expense.create` and `expense.batchCreate` accept an optional `recordedAt`
+  timestamp (clamped to 30 days in the past and 5 minutes ahead by `resolveRecordedAt` in `api/lib/app-time.ts`) so
+  entries queued offline use the time they were written for relative days ("today", "yesterday") and default dates. The time is kept with the reading log and its question, so
+  partly booked items and answered questions are dated by it too; an answer is read as of that day (`asOf`), while a
+  sentence written afresh names its days from today.
+- Voice seconds are recorded in `voice_usage` only once `readSentence` succeeds; retries of a completed voice key replay
+  the stored reading before charging again.
+- In the Flutter app, each parsed item receives its own persistent `clientRequestId`, confirmed receipts go through the
+  same outbox queue as typed entries. `setbackOf` in
+  `mobile/app/lib/src/features/ledger/offline/outbox.dart` sorts a failed call by who waits: no answer
+  (a refused certificate and a captive portal included) or an ended session holds everything; a busy provider or the
+  daily limit holds only what still has to be read, so manual entries and receipts go on; a 500 or "still reading"
+  holds that entry alone, which then goes after the others; any other refusal, monthly limits included, goes back to
+  the person with the server's reason. After eight 500s on one reading the entry waits for the person.
+- `Outbox.takeBack` is the one way out of the outbox for editing, deleting and clearing the list: an entry whose save
+  was never answered is looked up on the server first, stays when the server cannot be asked, and is announced as saved
+  with an undo when it is found.
+- Finished voice audio is kept in a private `PendingVoiceStore` until the server answers, and is deleted on sign-out,
+  when a dismissal can no longer be undone, or after 24 hours; an expired note stays in the list and says so. One
+  refused on a monthly limit keeps its audio for that day. The mic reads `ai.getUserLimits` before it opens and asks
+  again before it refuses.
+- The manual record form includes an outgoing/incoming direction selector for transfers and investments, and
+  `selectPurpose` defaults an investment without an explicit direction to outgoing before validating the purpose.

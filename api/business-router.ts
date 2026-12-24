@@ -288,6 +288,7 @@ export const businessRouter = router({
 
       const businessId = existing[0].id;
       const { transferBusinessRollupsToPersonal } = await import("./services/expense-rollups");
+      const { transferBusinessPurposeCountsToPersonal } = await import("./services/ledger-writer");
 
       await db.transaction(async (tx) => {
         await tx.delete(businessCategories).where(eq(businessCategories.businessId, businessId));
@@ -296,6 +297,7 @@ export const businessRouter = router({
           .set({ businessId: null, contactType: "personal" })
           .where(and(eq(userContacts.businessId, businessId), eq(userContacts.userId, ctx.user.id), eq(userContacts.userType, ctx.user.type)));
         await transferBusinessRollupsToPersonal(tx, ctx.user.id, ctx.user.type, businessId);
+        await transferBusinessPurposeCountsToPersonal(tx, { userId: ctx.user.id, userType: ctx.user.type }, businessId);
         await tx
           .update(expenses)
           .set({ businessId: null })

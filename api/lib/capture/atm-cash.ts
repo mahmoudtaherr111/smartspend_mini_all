@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { expenses } from "../../../db/schema";
 import { financialMovement } from "../../../contracts/ledger-movement";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, ledgerRowKey, lockLedgerOwner, updateLedgerEntryInTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 import { cashAccountOf, setAtmCashSetting } from "./wallet-links";
 
@@ -41,7 +41,7 @@ export async function answerAtmCash(owner: CaptureOwner, on: boolean): Promise<{
       const metadata = (fresh?.parsedMetadata ?? {}) as Metadata;
       if (!metadata.capture) continue;
       await tx.update(expenses).set({ parsedMetadata: { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, atmChoicePending: false } } } })
-        .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+        .where(ledgerRowKey(row));
     }
     return { cashWalletId: cash, applied };
   }).catch((error: unknown) => {

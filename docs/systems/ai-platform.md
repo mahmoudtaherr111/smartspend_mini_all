@@ -368,4 +368,11 @@ The understanding reader uses the same classification routing tier and output al
 The recording admission service counts logical requests separately from provider attempts. It checks the recording request and token caps under the owner lock. A completed request can replay its saved result. Reconciliation accounts for provider attempts and speech usage against the reserved budget.
 
 A recording retried with a different payload under the same request key fails before it buys another transcription
-or reading. If finalizing a paid attempt fails, its paid or estimated tokens remain in the recording allowance.
+or reading. If finalizing a paid attempt fails, its paid or estimated tokens remain in the recording allowance, once a recording
+however often the phone sends it again.
+
+`FORBIDDEN` limit rejections across `api/lib/ai-usage-policy.ts`, `api/services/recording/admission.ts`,
+`api/services/recording/read-sentence.ts`, `api/ai-router.ts` and `api/middleware.ts` attach a typed `limitKind`
+(`voice_seconds`, `voice_duration`, `daily_recordings`, `monthly_recordings`, `recording_tokens`, `ai_tokens`,
+`feature_<name>`, `plan_pro`, `plan_ultra`) surfaced in tRPC error data so clients display the exact limit message,
+check remaining recordings before starting voice capture, and only offer an upgrade plan that lifts that limit.

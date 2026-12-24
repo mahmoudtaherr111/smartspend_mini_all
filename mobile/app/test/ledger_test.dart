@@ -821,9 +821,9 @@ void main() {
         ..answer(
           'ai.parseExpense',
           (_) => throw const TrpcFailure(
-            'TOO_MANY_REQUESTS',
-            429,
-            'خلصت تسجيلات النهارده. ترجع بكرة الساعة 12.',
+            'BAD_REQUEST',
+            400,
+            'مش قادرين نفهم الجملة دي. جرّب تكتبها بطريقة تانية.',
           ),
         );
       await _signedIn(tester, api);
@@ -831,7 +831,7 @@ void main() {
       await _send(tester, 'قهوة 50');
 
       expect(
-        find.text('خلصت تسجيلات النهارده. ترجع بكرة الساعة 12.'),
+        find.text('مش قادرين نفهم الجملة دي. جرّب تكتبها بطريقة تانية.'),
         findsOneWidget,
       );
       expect(

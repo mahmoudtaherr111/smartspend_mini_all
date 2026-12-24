@@ -15,7 +15,7 @@ import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { cashflowSettlements, expenses } from "../../../db/schema";
 import { movementOf } from "../../../contracts/ledger-movement";
 import { getDb } from "../../queries/connection";
-import { afterLedgerWrite, deleteLedgerEntryInTx, lockLedgerOwner, updateLedgerEntryInTx, type LedgerTx } from "../../services/ledger-writer";
+import { afterLedgerWrite, deleteLedgerEntryInTx, ledgerRowKey, lockLedgerOwner, updateLedgerEntryInTx, type LedgerRow, type LedgerTx } from "../../services/ledger-writer";
 import { purposeFromColumns } from "../../services/recording/saved-reading";
 import type { CaptureOwner } from "./devices";
 
@@ -28,13 +28,13 @@ type Metadata = { capture?: { details?: Details } & Record<string, unknown>; sam
 
 const metadataOf = (row: { parsedMetadata: unknown }) => (row.parsedMetadata ?? {}) as Metadata;
 
-async function mark(tx: LedgerTx, owner: CaptureOwner, row: { id: number; parsedMetadata: unknown }, patch: Record<string, unknown>): Promise<void> {
+async function mark(tx: LedgerTx, owner: CaptureOwner, row: LedgerRow, patch: Record<string, unknown>): Promise<void> {
   const metadata = metadataOf(row);
   const next = metadata.capture
     ? { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } }
     : { ...metadata, ...patch };
   await tx.update(expenses).set({ parsedMetadata: next })
-    .where(and(eq(expenses.id, row.id), eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType)));
+    .where(ledgerRowKey(row));
 }
 
 const flagsOf = (row: { parsedMetadata: unknown }) => {

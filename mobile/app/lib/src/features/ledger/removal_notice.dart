@@ -39,7 +39,7 @@ void dismissClarificationWithUndo(
 }
 
 /// Takes [item] out of the outbox with an undo. It leaves the outbox at once, so nothing sends it while the notice
-/// shows, and the undo puts it back. A question the server keeps for it is dismissed too, so it cannot come back from
+/// shows, and the undo puts it back, a voice note with its audio. A question the server keeps for it is dismissed too, so it cannot come back from
 /// `expense.getPendingClarifications`.
 void dismissOutboxWithUndo(BuildContext context, OutboxItem item) {
   final l10n = AppLocalizations.of(context);
@@ -49,7 +49,7 @@ void dismissOutboxWithUndo(BuildContext context, OutboxItem item) {
   ).read(outboxProvider.notifier);
   final clarificationId = item.parse?.clarificationId;
   unawaited(SmartSpendHaptics.selection());
-  unawaited(outbox.discard(item));
+  unawaited(outbox.discard(item, keepAudio: true));
   _removeWithUndo(
     context,
     removal: clarificationId == null
@@ -60,6 +60,7 @@ void dismissOutboxWithUndo(BuildContext context, OutboxItem item) {
         : l10n.pendingQuestionDismissed,
     refused: l10n.pendingQuestionsFailed,
     onUndo: () => unawaited(outbox.restore(item)),
+    onGone: () => unawaited(outbox.forgetAudio(item)),
   );
 }
 
@@ -69,6 +70,7 @@ void _removeWithUndo(
   required String message,
   required String refused,
   VoidCallback? onUndo,
+  VoidCallback? onGone,
 }) {
   final l10n = AppLocalizations.of(context);
   final container = ProviderScope.containerOf(context, listen: false);
@@ -86,17 +88,29 @@ void _removeWithUndo(
   // After the frame that closes the screen, so the notice goes where the person now is.
   WidgetsBinding.instance
     ..addPostFrameCallback((_) {
-      if (!app.mounted) return;
+      if (!app.mounted) {
+        onGone?.call();
+        return;
+      }
+      var undone = false;
       final notice = showSmartSpendNotice(
         app.context,
         message,
         undoLabel: l10n.undo,
         messenger: visibleRecordMessenger(container),
         onUndo: () {
+          undone = true;
           if (removal != null) queue.undo(removal);
           onUndo?.call();
         },
       );
+      if (onGone != null) {
+        unawaited(
+          notice.closed.then((_) {
+            if (!undone) onGone();
+          }),
+        );
+      }
       if (removal == null || ticket == null) return;
       var open = true;
       unawaited(

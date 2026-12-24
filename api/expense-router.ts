@@ -1,8 +1,8 @@
-import { MOVEMENT_KINDS, type MovementKind } from "../contracts/ledger-movement";
+import { MOVEMENT_KINDS, movementOf, type MovementKind } from "../contracts/ledger-movement";
 import { receiptMetaSchema } from "../contracts/receipts";
 import { TAXONOMY, TAXONOMY_VERSION } from "../contracts/taxonomy";
 import { spendingRowSql, ledgerBucketSql, ledgerDateRange } from "./services/ledger-semantics";
-import { ledgerBundle, ledgerBundleColumns, ledgerBundleJoin, ledgerEntryWithPurpose, linkedLedgerFee, standaloneLedgerRowSql } from "./services/ledger-bundles";
+import { ledgerBundle, ledgerEntryWithPurpose, linkedLedgerFee, selectLedgerBundles, standaloneLedgerRowSql } from "./services/ledger-bundles";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, authedProcedure } from "./middleware";
@@ -22,14 +22,14 @@ import {
 } from "../db/schema";
 import { getSystemSettings } from "./lib/settings-cache";
 import { parseNameAndRelationship } from "./lib/relationship-normalizer";
-import { eq, and, or, like, gte, lte, desc, sql, lt, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, like, gte, lte, asc, desc, sql, lt, inArray, isNull } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { ExpenseInputLimits } from "../contracts/constants";
 import { recordCorrection } from "./lib/correction-rules";
-import { cacheGet, withCache } from "./lib/redis-client";
+import { cacheGet, executeSlidingWindowRateLimit, withCache } from "./lib/redis-client";
 import { CacheKeys } from "./lib/cache-keys";
 import { toDayString } from "./services/expense-rollups";
-import { businessDateKey } from "./lib/app-time";
+import { businessDateKey, businessRangeEnd, parseBusinessInstant, resolveRecordedAt } from "./lib/app-time";
 import { installmentProgress, installmentProgressFromLinked, installmentProgressFromRecorded } from "./services/installments";
 import { storedFiling } from "./lib/understanding/bridge";
 import { normalizeV2 } from "./lib/normalizer-v2";
@@ -49,6 +49,7 @@ import {
   lockLedgerOwner,
   ledgerEntriesByRequestId,
   updateLedgerEntry,
+  type LedgerRow,
   type LedgerTx,
 } from "./services/ledger-writer";
 import { loadReadingLogItems } from "./services/recording/reading-log";
@@ -215,6 +216,12 @@ export function clarifiedItemDate(item: { date?: string }, askedAt: Date | null 
   const named = item.date ? new Date(item.date) : null;
   if (named && !isNaN(named.getTime())) return named;
   return askedAt && !isNaN(new Date(askedAt).getTime()) ? new Date(askedAt) : new Date();
+}
+
+/** When the entry was made on the phone, as its reading or question keeps it (`readSentence`), else when the row was written. */
+function madeAtOf(stored: Record<string, unknown> | null | undefined, writtenAt: Date | null): Date | null {
+  const recorded = typeof stored?.recordedAt === "string" ? new Date(stored.recordedAt) : null;
+  return recorded && !isNaN(recorded.getTime()) ? recorded : writtenAt;
 }
 
 /**
@@ -675,6 +682,100 @@ function normalizeStatsCategory(value: unknown): string {
   return statsCategoryDisplayNames[raw.toLowerCase()] ?? raw;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEARCH_DEFAULT_DAYS = 180;
+const SEARCH_MAX_SPAN_DAYS = 366;
+const SEARCH_PAGE = 20;
+
+/** Encodes a keyset cursor for `(date DESC, id DESC)` paging over the owner's clustered ledger. */
+export function encodeExpenseCursor(date: Date | string, id: number): string {
+  const instant = date instanceof Date ? date : new Date(date);
+  return `${instant.toISOString()}|${id}`;
+}
+
+/** Parses a keyset cursor ("<iso>|<id>") returned by `expense.list`. */
+export function parseExpenseCursor(raw: string): { date: Date; id: number } {
+  const sep = raw.lastIndexOf("|");
+  if (sep <= 0 || sep >= raw.length - 1) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  const datePart = raw.slice(0, sep);
+  const idPart = raw.slice(sep + 1);
+  if (!/^\d+$/.test(idPart)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  const id = Number(idPart);
+  const date = new Date(datePart);
+  if (!Number.isSafeInteger(id) || id <= 0 || Number.isNaN(date.getTime())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "مؤشر الصفحة مش صحيح." });
+  }
+  return { date, id };
+}
+
+/** The entries after a cursor in `(date DESC, id DESC)` order. The first bound is the one the clustered key reads by. */
+function beforeCursor(cursor: { date: Date; id: number }) {
+  return and(
+    lte(expenses.date, cursor.date),
+    or(lt(expenses.date, cursor.date), lt(expenses.id, cursor.id)),
+  )!;
+}
+
+function assertValidSearchDate(raw: string, parsed: Date): Date {
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (dayMatch) {
+    const y = Number(dayMatch[1]);
+    const m = Number(dayMatch[2]);
+    const d = Number(dayMatch[3]);
+    const check = new Date(Date.UTC(y, m - 1, d));
+    if (
+      m < 1 ||
+      m > 12 ||
+      d < 1 ||
+      check.getUTCFullYear() !== y ||
+      check.getUTCMonth() !== m - 1 ||
+      check.getUTCDate() !== d
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+    }
+  }
+  if (Number.isNaN(parsed.getTime())) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "التاريخ غير صحيح" });
+  }
+  return parsed;
+}
+
+/** Bounds a search to at most one year (defaulting to the latest 180 days) so no search scans a whole history. */
+export function resolveSearchDateWindow(
+  startDate?: string,
+  endDate?: string,
+  now = new Date(),
+): { start: Date; endExclusive?: Date } {
+  if (!startDate && !endDate) {
+    return { start: new Date(now.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS) };
+  }
+  if (endDate && !startDate) {
+    const endExclusive = assertValidSearchDate(endDate, businessRangeEnd(endDate));
+    return {
+      start: new Date(endExclusive.getTime() - SEARCH_DEFAULT_DAYS * DAY_MS),
+      endExclusive,
+    };
+  }
+  if (startDate && !endDate) {
+    const start = assertValidSearchDate(startDate, parseBusinessInstant(startDate));
+    return {
+      start,
+      endExclusive: new Date(start.getTime() + SEARCH_MAX_SPAN_DAYS * DAY_MS),
+    };
+  }
+  const endExclusive = assertValidSearchDate(endDate!, businessRangeEnd(endDate!));
+  const parsedStart = assertValidSearchDate(startDate!, parseBusinessInstant(startDate!));
+  const earliestAllowed = new Date(endExclusive.getTime() - SEARCH_MAX_SPAN_DAYS * DAY_MS);
+  return {
+    start: parsedStart < earliestAllowed ? earliestAllowed : parsedStart,
+    endExclusive,
+  };
+}
+
 const statsPurposeColumns = {
   purposeCategoryId: expenses.purposeCategoryId,
   purposeSubId: expenses.purposeSubId,
@@ -893,11 +994,15 @@ export async function prepareReadingAnswer(
           ? enrichTextWithNameRelation(text, name, relation)
           : text, clarification.originalText)
     : clarification.originalText;
+  // A sentence written afresh names its days from today; an answer completes the sentence of the day it was asked about.
+  const freshSentence = awaitingReview || ctxData.restateSentence === true;
   const text = confirmed ? clarification.originalText
-    : awaitingReview || ctxData.restateSentence === true ? answer : `${originalText} (${answer})`;
+    : freshSentence ? answer : `${originalText} (${answer})`;
+  const madeAt = madeAtOf(ctxData, clarification.createdAt);
   const read = confirmed ? null : await readSentence({
     user,
     text,
+    ...(madeAt && !freshSentence ? { asOf: madeAt } : {}),
     requestKey: recordingKey(`clarification:${input.clarificationId}`, text),
     channel: source === "voice" ? "voice" : "text",
     businessMode: ctxData.businessMode === true,
@@ -931,6 +1036,7 @@ export async function prepareReadingAnswer(
         question,
         contextData: {
           recordingEngine: "understanding",
+          ...(madeAt ? { recordedAt: madeAt.toISOString() } : {}),
           ...(ctxData.chatConversationId ? { chatConversationId: ctxData.chatConversationId } : {}),
           ...(ctxData.requireReview === true ? { requireReview: true } : {}),
           ...(review ? { awaitingReadingReview: true } : {}),
@@ -976,7 +1082,7 @@ export async function prepareReadingAnswer(
       userType: user.type,
       rawText: text,
       source,
-      askedAt: clarification.createdAt,
+      askedAt: madeAt,
       classificationLogId,
       fromReading: true,
     });
@@ -1094,14 +1200,16 @@ export async function commitPartialReadingInTx(
   if (businessId) await assertEntityOwnership({ ...owner, businessId });
   const source = log.inputChannel === "voice" ? "voice" : "ai_parsed";
   const items = log.finalResult as ClarifiedItem[];
+  const madeAt = madeAtOf(trace, log.createdAt);
   const saved = await saveClarifiedItems(tx, items, { ...owner, source, rawText: log.originalText,
-    classificationLogId: log.id, askedAt: log.createdAt, fromReading: true });
+    classificationLogId: log.id, askedAt: madeAt, fromReading: true });
   const ids = saved.map(item => item.id);
   const questionIds: number[] = [];
   for (const { clause, itemId } of missing) {
     const [row] = await tx.insert(pendingClarifications).values({
       ...owner, originalText: clause, question: `«${clause}» كان بكام؟`,
       contextData: { recordingEngine: "understanding", continuationItemId: itemId, source, businessMode: !!businessId, partialBusinessId: businessId,
+        ...(madeAt ? { recordedAt: madeAt.toISOString() } : {}),
         ...(chatConversationId ? { chatConversationId } : {}) },
     });
     questionIds.push(Number(row.insertId));
@@ -1109,6 +1217,94 @@ export async function commitPartialReadingInTx(
   await tx.update(classificationLogs).set({ reasoningTraceLight: { ...trace,
     partialBooking: { ...plan.data, booked: { ids, questionIds } } } }).where(own);
   return { ids, questionIds, replay: false };
+}
+
+/** The rows `commitPartialReading` saved for one reading of the owner's, those since deleted left out. */
+async function partlyBookedEntries(owner: { userId: number; userType: string }, classificationLogId: number): Promise<LedgerRow[]> {
+  const [log] = await getDb().select({ trace: classificationLogs.reasoningTraceLight }).from(classificationLogs)
+    .where(and(eq(classificationLogs.id, classificationLogId), eq(classificationLogs.userId, owner.userId),
+      eq(classificationLogs.userType, owner.userType))).limit(1);
+  const plan = partialPlanSchema.safeParse((log?.trace as Record<string, unknown> | null)?.partialBooking);
+  const ids = plan.success ? plan.data.booked?.ids ?? [] : [];
+  if (!ids.length) return [];
+  return getDb().select().from(expenses)
+    .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.id, ids)));
+}
+
+const SAVE_CONFLICT_MESSAGE = "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.";
+
+type SavePayloadCheck = {
+  amount: number;
+  type: string;
+  category: string;
+  subCategory?: string;
+  purpose?: { category: string; sub: string };
+  description?: string;
+  date?: string;
+  recordedAt?: string;
+  direction?: "incoming" | "outgoing";
+  walletId?: number;
+  contactId?: number;
+};
+
+function sameSavedPayload(existing: LedgerRow, input: SavePayloadCheck): boolean {
+  if (Math.round(Math.abs(Number(existing.amount)) * 100) !== Math.round(Math.abs(input.amount) * 100)) {
+    return false;
+  }
+  const incomingMovement =
+    input.type === "income"
+      ? "in"
+      : input.type === "expense"
+        ? input.direction === "incoming" ? "in" : "out"
+        : input.direction === "incoming"
+          ? "in"
+          : input.direction === "outgoing"
+            ? "out"
+            : input.type === "investment"
+              ? "out"
+              : null;
+  const existingMovement = movementOf(existing);
+  if (incomingMovement && existingMovement && incomingMovement !== existingMovement) {
+    return false;
+  }
+  if (input.purpose) {
+    if (existing.purposeCategoryId || existing.purposeSubId) {
+      if (existing.purposeCategoryId !== input.purpose.category || existing.purposeSubId !== input.purpose.sub) {
+        return false;
+      }
+    } else {
+      const filing = storedFiling(input.purpose.category, input.purpose.sub);
+      if (existing.category !== filing.category || (existing.subCategory || "عام") !== (filing.subCategory || "عام")) {
+        return false;
+      }
+    }
+  } else {
+    if (existing.category !== input.category) return false;
+    if (input.subCategory !== undefined && (existing.subCategory || "عام") !== (input.subCategory || "عام")) {
+      return false;
+    }
+  }
+  if (input.date) {
+    const parsed = new Date(input.date);
+    if (!isNaN(parsed.getTime()) && businessDateKey(parsed) !== businessDateKey(existing.date)) {
+      return false;
+    }
+  } else if (input.recordedAt) {
+    const resolved = resolveRecordedAt(input.recordedAt);
+    if (businessDateKey(resolved) !== businessDateKey(existing.date)) {
+      return false;
+    }
+  }
+  if (input.walletId !== undefined && existing.walletId !== input.walletId) return false;
+  if (input.contactId !== undefined && existing.contactId !== input.contactId) return false;
+  if ((input.description || "") !== (existing.description || "")) return false;
+  return true;
+}
+
+function assertSameSavedPayload(existing: LedgerRow, input: SavePayloadCheck): void {
+  if (!sameSavedPayload(existing, input)) {
+    throw new TRPCError({ code: "CONFLICT", message: SAVE_CONFLICT_MESSAGE });
+  }
 }
 
 export const expenseRouter = router({
@@ -1148,6 +1344,7 @@ export const expenseRouter = router({
           .enum(["voice", "manual", "ai_parsed", "image", "sms"])
           .default("manual"),
         date: z.string().optional(),
+        recordedAt: z.string().max(40).optional(),
         contactId: z.number().int().positive().optional(),
         classificationLogId: z.number().int().positive().optional(),
         readingItemId: z.string().uuid().optional(),
@@ -1168,10 +1365,11 @@ export const expenseRouter = router({
       const requestUserType = ctx.user!.type;
       const owner = { userId, userType: requestUserType };
 
-      // 1. Idempotency pre-check, before a contact is created for a retry: the saved row comes back.
+      // 1. Idempotency pre-check, before a contact is created for a retry: the saved row comes back only when it matches.
       if (input.clientRequestId) {
         const [existing] = await ledgerEntriesByRequestId(owner, [input.clientRequestId]);
         if (existing) {
+          assertSameSavedPayload(existing, input);
           return {
             success: true,
             id: existing.id,
@@ -1182,7 +1380,7 @@ export const expenseRouter = router({
         }
       }
 
-      const expenseDate = input.date ? new Date(input.date) : new Date();
+      const expenseDate = input.date ? new Date(input.date) : resolveRecordedAt(input.recordedAt);
       if (isNaN(expenseDate.getTime())) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -1235,6 +1433,7 @@ export const expenseRouter = router({
         { afterCommit: () => learnFromReview(userId, requestUserType, input.classificationLogId, input) },
       );
       if (existing) {
+        assertSameSavedPayload(existing, input);
         return {
           success: true,
           id: existing.id,
@@ -1260,6 +1459,7 @@ export const expenseRouter = router({
           rawText: expenseRawText,
           source: z.enum(["voice", "manual", "ai_parsed", "image", "sms"]).default("manual"),
           date: z.string().optional(),
+          recordedAt: z.string().max(40).optional(),
           contactId: z.number().int().positive().optional(),
           classificationLogId: z.number().int().positive().optional(),
           readingItemId: z.string().uuid().optional(),
@@ -1310,6 +1510,12 @@ export const expenseRouter = router({
           existingClientMap.set(row.clientRequestId, row);
         }
       }
+      for (const item of input) {
+        if (item.clientRequestId) {
+          const existing = existingClientMap.get(item.clientRequestId);
+          if (existing) assertSameSavedPayload(existing, item);
+        }
+      }
 
       // Filter out already existing items to ensure idempotency
       const itemsToInsert = input.filter(
@@ -1339,7 +1545,7 @@ export const expenseRouter = router({
         description: item.description || "",
         rawText: item.rawText,
         source: item.source,
-        date: item.date ? new Date(item.date) : new Date(),
+        date: item.date ? new Date(item.date) : resolveRecordedAt(item.recordedAt),
         contactId: references[index].contactId,
         classificationLogId: references[index].classificationLogId,
         matchCommitments: true,
@@ -1357,12 +1563,20 @@ export const expenseRouter = router({
       // The ids let the app offer "undo" for exactly what it just saved.
       const { inserted, ids } = await db.transaction(async (tx) => {
         await lockLedgerOwner(tx, owner);
-        const seen = new Map<string, number>();
+        const seen = new Map<string, LedgerRow>();
+        // Nobody else writes this ledger while its owner is locked, so a plain read is enough. A locking one would hold
+        // the gap where a key is missing, and two new accounts saving at once would wait for each other.
         if (clientRequestIds.length) {
-          const rows = await tx.select({ id: expenses.id, key: expenses.clientRequestId }).from(expenses)
+          const rows = await tx.select().from(expenses)
             .where(and(eq(expenses.userId, userId), eq(expenses.userType, requestUserType),
-              inArray(expenses.clientRequestId, clientRequestIds))).for("update");
-          for (const row of rows) if (row.key) seen.set(row.key, row.id);
+              inArray(expenses.clientRequestId, clientRequestIds)));
+          for (const row of rows) if (row.clientRequestId) seen.set(row.clientRequestId, row);
+        }
+        for (const item of input) {
+          if (item.clientRequestId) {
+            const existing = seen.get(item.clientRequestId);
+            if (existing) assertSameSavedPayload(existing, item);
+          }
         }
         const pending = entries.flatMap((entry, index) => entry.clientRequestId && seen.has(entry.clientRequestId) ? [] : [index]);
         const newIds = await insertLedgerEntriesInTx(tx, owner, pending.map(i => entries[i]));
@@ -1370,7 +1584,7 @@ export const expenseRouter = router({
         const saved = new Map<(typeof input)[number], number>();
         pending.forEach((index, n) => saved.set(itemsToInsert[index], newIds[n]));
         const ids = input.map(item => {
-          const id = saved.get(item) ?? (item.clientRequestId ? seen.get(item.clientRequestId) : undefined);
+          const id = saved.get(item) ?? (item.clientRequestId ? seen.get(item.clientRequestId)?.id : undefined);
           if (!id) throw new TRPCError({ code: "CONFLICT", message: "القائمة اتغيّرت. جرّب تحفظها تاني." });
           return id;
         });
@@ -1393,6 +1607,24 @@ export const expenseRouter = router({
       };
     }),
 
+  byClientRequestIds: authedProcedure
+    .input(
+      z.object({
+        clientRequestIds: z.array(z.string().min(1).max(64)).min(1).max(100),
+        /** A partly booked reading: the rows it saved come back too, since they carry no request id. */
+        partialLogId: z.number().int().positive().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
+      const rows = await ledgerEntriesByRequestId(owner, [...new Set(input.clientRequestIds)]);
+      if (input.partialLogId) rows.push(...await partlyBookedEntries(owner, input.partialLogId));
+      return rows.map((row) => ({
+        ...ledgerEntryWithPurpose(row),
+        clientRequestId: row.clientRequestId,
+      }));
+    }),
+
   list: authedProcedure
     .input(
       z
@@ -1402,9 +1634,10 @@ export const expenseRouter = router({
           category: z.string().max(ExpenseInputLimits.categoryMax).optional(),
           spendingCategory: spendingCategorySchema.optional(),
           businessId: z.number().int().positive().optional(),
+          contactId: z.number().int().positive().optional(),
           type: transactionTypeSchema.optional(),
           limit: z.number().min(1).max(100).default(50),
-          cursor: z.number().optional(),
+          cursor: z.string().min(3).max(64).optional(),
           offset: z.number().min(0).optional(),
           groupLinkedFees: z.boolean().default(false),
           /** Asks for `total`, how many entries match across every page. */
@@ -1430,19 +1663,26 @@ export const expenseRouter = router({
             ? eq(expenses.businessId, input.businessId)
             : sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`;
           conditions.push(scope, confirmedExpense, spendingRowSql, spendingCategoryFilter(input.spendingCategory)!);
+        } else if (input?.businessId) {
+          conditions.push(eq(expenses.businessId, input.businessId));
         }
+        if (input?.contactId) conditions.push(eq(expenses.contactId, input.contactId));
         if (input?.type) conditions.push(eq(ledgerBucketSql, input.type));
         if (input?.groupLinkedFees) conditions.push(standaloneLedgerRowSql);
-        const pageConditions = input?.cursor ? [...conditions, lt(expenses.id, input.cursor)] : conditions;
+
+        const parsedCursor = input?.cursor ? parseExpenseCursor(input.cursor) : null;
+        const pageConditions = parsedCursor
+          ? [
+              ...conditions,
+              beforeCursor(parsedCursor),
+            ]
+          : conditions;
 
         const limit = input?.limit || 50;
         // One entry more than the page tells whether another page follows.
-        const found = await db
-          .select(ledgerBundleColumns)
-          .from(expenses)
-          .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+        const found = await selectLedgerBundles(db)
           .where(and(...pageConditions))
-          .orderBy(desc(expenses.id))
+          .orderBy(desc(expenses.date), desc(expenses.id))
           .limit(limit + 1)
           .offset(input?.offset || 0);
         const items = found.slice(0, limit);
@@ -1451,10 +1691,11 @@ export const expenseRouter = router({
           ? await db.select({ count: sql`count(*)` }).from(expenses).where(and(...conditions))
           : [];
 
+        const lastEntry = items.length > 0 ? items[items.length - 1].entry : null;
         return {
           items: items.map(({ entry, fee }) => input?.groupLinkedFees ? ledgerBundle(entry, fee) : ({ ...ledgerEntryWithPurpose(entry), bundle: null })),
-          /** The `cursor` of the next page, or null when this one ends the list. */
-          nextCursor: found.length > limit ? items[items.length - 1].entry.id : null,
+          /** The `cursor` ("<iso>|<id>") of the next page, or null when this one ends the list. */
+          nextCursor: found.length > limit && lastEntry ? encodeExpenseCursor(lastEntry.date, lastEntry.id) : null,
           total: counted ? Number(counted.count) : null,
         };
       } catch (err) {
@@ -1464,13 +1705,39 @@ export const expenseRouter = router({
     }),
 
   searchTransactions: authedProcedure
-    .input(z.object({ query: z.string().min(2).max(100) }))
+    .input(
+      z.object({
+        query: z.string().min(2).max(100),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().min(3).max(64).optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
 
-      // Search across category, subCategory, description, and rawText.
+      const rate = await executeSlidingWindowRateLimit(`rl:search:${userType}:${userId}`, 30, 60_000);
+      if (!rate.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "بتبحث بسرعة شوية. استنى ثواني وجرّب تاني.",
+        });
+      }
+
+      // Without a start date the window ends where the page before stopped, so every request reads a bounded slice
+      // and the pages together reach the first entry.
+      const cursor = input.cursor ? parseExpenseCursor(input.cursor) : null;
+      const window = resolveSearchDateWindow(input.startDate, input.endDate);
+      const start = cursor && !input.startDate ? resolveSearchDateWindow(undefined, undefined, cursor.date).start : window.start;
+      const { endExclusive } = window;
+      const mine = and(eq(expenses.userId, userId), eq(expenses.userType, userType), standaloneLedgerRowSql);
+
+      // Search across category, subCategory, description, and rawText within a bounded date window
+      // over the owner's clustered (user_id, user_type, date, id) primary key. The words of a linked fee
+      // find the entry it belongs to.
       //
       // The text matches go through or(), which parenthesizes them. and() does not wrap a
       // raw fragment, so the bare `a LIKE ? OR b LIKE ?` this used to pass bound tighter
@@ -1478,28 +1745,50 @@ export const expenseRouter = router({
       const variants = expandArabicSearchVariants(input.query);
       const textConditions = variants.flatMap((v) => {
         const q = `%${v}%`;
-        return [
-          like(expenses.category, q),
-          like(expenses.subCategory, q),
-          like(expenses.description, q),
-          like(expenses.rawText, q),
-        ];
+        return [expenses, linkedLedgerFee].flatMap((row) => [
+          like(row.category, q),
+          like(row.subCategory, q),
+          like(row.description, q),
+          like(row.rawText, q),
+        ]);
       });
-      const conditions = and(
-        eq(expenses.userId, userId),
-        eq(expenses.userType, userType),
-        or(...textConditions),
-      );
+      const found = await selectLedgerBundles(db)
+        .where(and(
+          mine,
+          gte(expenses.date, start),
+          ...(endExclusive ? [lt(expenses.date, endExclusive)] : []),
+          ...(cursor ? [beforeCursor(cursor)] : []),
+          or(...textConditions),
+        ))
+        .orderBy(desc(expenses.date), desc(expenses.id))
+        .limit(SEARCH_PAGE + 1);
+      const page = found.slice(0, SEARCH_PAGE);
 
-      const items = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
-        .where(conditions)
-        .orderBy(desc(expenses.date))
-        .limit(20);
+      // The window is finished: the search goes on from the person's newest entry before it, over any months without
+      // entries, and ends at their first one.
+      let nextCursor: string | null = null;
+      let searchedFrom = start;
+      if (found.length > SEARCH_PAGE) {
+        const last = page[page.length - 1].entry;
+        nextCursor = encodeExpenseCursor(last.date, last.id);
+        searchedFrom = last.date;
+      } else if (!input.startDate) {
+        const [older] = await db
+          .select({ id: expenses.id, date: expenses.date })
+          .from(expenses)
+          .where(and(mine, lt(expenses.date, start)))
+          .orderBy(desc(expenses.date), desc(expenses.id))
+          .limit(1);
+        if (older) nextCursor = encodeExpenseCursor(older.date, older.id + 1);
+      }
 
-      return items.map(({ entry, fee }) => ledgerBundle(entry, fee));
+      return {
+        items: page.map(({ entry, fee }) => ledgerBundle(entry, fee)),
+        /** Where the search goes on, or null when nothing older is left in the ledger or the asked dates. */
+        nextCursor,
+        /** The oldest moment this page looked at. */
+        searchedFrom: searchedFrom.toISOString(),
+      };
     }),
 
   getById: authedProcedure
@@ -1508,10 +1797,7 @@ export const expenseRouter = router({
       const db = getDb();
       const userId = ctx.user!.id;
       const userType = ctx.user!.type;
-      const result = await db
-        .select(ledgerBundleColumns)
-        .from(expenses)
-        .leftJoin(linkedLedgerFee, ledgerBundleJoin)
+      const result = await selectLedgerBundles(db)
         .where(
           and(
             eq(expenses.id, input.id),
@@ -1549,6 +1835,10 @@ export const expenseRouter = router({
         walletId: z.number().int().positive().nullable().optional(),
         businessId: z.number().int().positive().nullable().optional(),
         contactId: z.number().int().positive().nullable().optional(),
+        /** Links the person the entry now names, or nobody, the way `expense.create` does. */
+        relinkPerson: z.boolean().optional(),
+        personName: z.string().max(60).optional(),
+        personRelationship: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1572,6 +1862,11 @@ export const expenseRouter = router({
       const subCategory = selectedFiling?.subCategory ?? (input.subCategory !== undefined
         ? normalizeSubCategoryName(category ?? input.category ?? "", input.subCategory) : undefined);
 
+      const contactId = input.relinkPerson && input.contactId === undefined && category !== undefined
+        ? (await resolveExpenseReferences(
+          { category, subCategory, personName: input.personName, personRelationship: input.personRelationship }, userId, userType)).contactId
+        : input.contactId;
+
       // The row, its stored sign, what it paid toward and its rollup move in one transaction; then muscle
       // memory and the ledger caches forget it (api/services/ledger-writer.ts). A correction has to clear every
       // layer that could replay the old answer, not only the one that learns from it.
@@ -1591,7 +1886,7 @@ export const expenseRouter = router({
         date: input.date !== undefined ? new Date(input.date) : undefined,
         walletId: input.walletId,
         businessId: input.businessId,
-        contactId: input.contactId,
+        contactId,
       });
 
       let newlyAddedContact: { isNew: boolean; name: string; totalContacts: number } | null = null;
@@ -1975,7 +2270,7 @@ export const expenseRouter = router({
       ) + `:purpose:v2:${TAXONOMY_VERSION}`;
       
       return withCache(cacheKey, ledgerCacheTtl({ month: input.month }), async () => {
-        const { getFinancialMonthDayRange } =
+        const { getFinancialMonthDayRange, financialMonthKeyForDay } =
           await import("./services/financial-month");
         const currentPeriod = getFinancialMonthDayRange(
           input.month,
@@ -1984,7 +2279,7 @@ export const expenseRouter = router({
         const startDate = currentPeriod.startUtc;
         const endDate = currentPeriod.endUtc;
 
-        // Get user's first expense ever for date-aware analytics
+        // Get user's first expense ever for date-aware analytics (uses expenses_owner_business_date_idx)
         const firstExpense = await db
           .select({ date: expenses.date })
           .from(expenses)
@@ -1993,13 +2288,16 @@ export const expenseRouter = router({
               eq(expenses.userId, userId),
               eq(expenses.userType, userType),
               bizFilter === null
-                ? sql`(${expenses.businessId} IS NULL OR ${expenses.businessId} = 0)`
+                ? isNull(expenses.businessId)
                 : eq(expenses.businessId, bizFilter),
             ),
           )
-          .orderBy(expenses.date)
+          .orderBy(asc(expenses.date))
           .limit(1);
 
+        const firstEntryMonth = firstExpense[0]?.date
+          ? financialMonthKeyForDay(businessDateKey(firstExpense[0].date), input.salaryDay)
+          : null;
         const userStartDate = safeDate(firstExpense[0]?.date, currentPeriod.startUtc);
 
         const startDay = currentPeriod.startDay;
@@ -2522,6 +2820,7 @@ export const expenseRouter = router({
         totalTxnCount,
         count: items.length,
         dailyAverage,
+        firstEntryMonth,
         categoryBreakdown: sortedCategories,
         purposeBreakdown: spendingPurposeBreakdown(categoryRows, prevCategoryRows),
         purposePeriod: {

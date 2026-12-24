@@ -1,1 +1,0 @@
-ALTER TABLE `capture_ai_days` ADD `free_cost_usd` decimal(16,8) DEFAULT '0' NOT NULL;

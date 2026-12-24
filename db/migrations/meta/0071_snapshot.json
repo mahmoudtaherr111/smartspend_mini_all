@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "b5ffb85f-6b97-4dde-9aa5-40c36b3c0857",
+  "id": "3799505a-a6ed-4643-9038-8df3c93b52de",
   "prevId": "f5015928-9fbe-401a-844b-48476ef3acf7",
   "tables": {
     "ad_clicks": {
@@ -4779,11 +4779,12 @@
         }
       },
       "indexes": {
-        "cls_log_user_idx": {
-          "name": "cls_log_user_idx",
+        "cls_log_user_created_idx": {
+          "name": "cls_log_user_created_idx",
           "columns": [
             "user_id",
-            "user_type"
+            "user_type",
+            "created_at"
           ],
           "isUnique": false
         },
@@ -6073,6 +6074,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "parent_expense_id": {
+          "name": "parent_expense_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "client_request_id": {
           "name": "client_request_id",
           "type": "varchar(64)",
@@ -6113,33 +6121,28 @@
         }
       },
       "indexes": {
-        "expenses_date_idx": {
-          "name": "expenses_date_idx",
+        "expenses_id_unique": {
+          "name": "expenses_id_unique",
           "columns": [
-            "date"
+            "id"
           ],
-          "isUnique": false
+          "isUnique": true
         },
-        "expenses_user_date_idx": {
-          "name": "expenses_user_date_idx",
+        "expenses_user_client_request_unique": {
+          "name": "expenses_user_client_request_unique",
           "columns": [
             "user_id",
             "user_type",
-            "date"
+            "client_request_id"
           ],
-          "isUnique": false
+          "isUnique": true
         },
-        "expenses_type_idx": {
-          "name": "expenses_type_idx",
+        "expenses_owner_parent_idx": {
+          "name": "expenses_owner_parent_idx",
           "columns": [
-            "type"
-          ],
-          "isUnique": false
-        },
-        "expenses_category_idx": {
-          "name": "expenses_category_idx",
-          "columns": [
-            "category"
+            "user_id",
+            "user_type",
+            "parent_expense_id"
           ],
           "isUnique": false
         },
@@ -6153,70 +6156,54 @@
           ],
           "isUnique": false
         },
-        "expenses_status_idx": {
-          "name": "expenses_status_idx",
-          "columns": [
-            "status"
-          ],
-          "isUnique": false
-        },
-        "expenses_business_idx": {
-          "name": "expenses_business_idx",
-          "columns": [
-            "business_id"
-          ],
-          "isUnique": false
-        },
-        "expenses_contact_idx": {
-          "name": "expenses_contact_idx",
-          "columns": [
-            "contact_id"
-          ],
-          "isUnique": false
-        },
-        "expenses_classification_log_idx": {
-          "name": "expenses_classification_log_idx",
-          "columns": [
-            "classification_log_id"
-          ],
-          "isUnique": false
-        },
-        "expenses_wallet_idx": {
-          "name": "expenses_wallet_idx",
-          "columns": [
-            "wallet_id"
-          ],
-          "isUnique": false
-        },
-        "expenses_user_client_request_unique": {
-          "name": "expenses_user_client_request_unique",
+        "expenses_owner_wallet_idx": {
+          "name": "expenses_owner_wallet_idx",
           "columns": [
             "user_id",
             "user_type",
-            "client_request_id"
+            "wallet_id",
+            "date"
           ],
-          "isUnique": true
+          "isUnique": false
         },
-        "expenses_covering_rollup_idx": {
-          "name": "expenses_covering_rollup_idx",
+        "expenses_owner_contact_idx": {
+          "name": "expenses_owner_contact_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "contact_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "expenses_owner_business_date_idx": {
+          "name": "expenses_owner_business_date_idx",
           "columns": [
             "user_id",
             "user_type",
             "business_id",
-            "date",
-            "type",
-            "category",
-            "sub_category",
-            "amount"
+            "date"
+          ],
+          "isUnique": false
+        },
+        "expenses_owner_cls_log_idx": {
+          "name": "expenses_owner_cls_log_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "classification_log_id"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "expenses_id": {
-          "name": "expenses_id",
+        "expenses_pk": {
+          "name": "expenses_pk",
           "columns": [
+            "user_id",
+            "user_type",
+            "date",
             "id"
           ]
         }
@@ -6642,13 +6629,6 @@
           "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "phone_verified_at": {
-          "name": "phone_verified_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "password": {
@@ -8028,6 +8008,15 @@
           ],
           "isUnique": false
         },
+        "recording_requests_owner_cls_log": {
+          "name": "recording_requests_owner_cls_log",
+          "columns": [
+            "user_id",
+            "user_type",
+            "classification_log_id"
+          ],
+          "isUnique": false
+        },
         "recording_requests_created": {
           "name": "recording_requests_created",
           "columns": [
@@ -8042,6 +8031,93 @@
           "name": "recording_requests_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "recording_usage_monthly": {
+      "name": "recording_usage_monthly",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "month": {
+          "name": "month",
+          "type": "varchar(7)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requests": {
+          "name": "requests",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "charged_tokens": {
+          "name": "charged_tokens",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reserved_tokens": {
+          "name": "reserved_tokens",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "current_day": {
+          "name": "current_day",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "daily_requests": {
+          "name": "daily_requests",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "recording_usage_monthly_pk": {
+          "name": "recording_usage_monthly_pk",
+          "columns": [
+            "user_id",
+            "user_type",
+            "month"
           ]
         }
       },
@@ -10323,6 +10399,78 @@
           "name": "user_profiles_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "user_purpose_counts": {
+      "name": "user_purpose_counts",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purpose_category_id": {
+          "name": "purpose_category_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purpose_sub_id": {
+          "name": "purpose_sub_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "save_count": {
+          "name": "save_count",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "user_purpose_counts_pk": {
+          "name": "user_purpose_counts_pk",
+          "columns": [
+            "user_id",
+            "user_type",
+            "scope",
+            "purpose_category_id",
+            "purpose_sub_id"
           ]
         }
       },

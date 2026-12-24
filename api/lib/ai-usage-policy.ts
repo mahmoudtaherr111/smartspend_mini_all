@@ -342,6 +342,7 @@ export function assertAiBudgetRemaining(budget: AiBudget, requiredTokens: number
   throw new TRPCError({
     code: "FORBIDDEN",
     message: `استهلكت حد الذكاء الاصطناعي المتاح (${budget.limit.toLocaleString()} توكن). الترقية إلى ${upgradeTo} تفتح حدًا أعلى.`,
+    cause: { limitKind: "ai_tokens" },
   });
 }
 
@@ -364,6 +365,7 @@ export async function assertAiBudget(
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "هذه الميزة غير مفعلة في خطتك الحالية.",
+      cause: { limitKind: "feature_disabled" },
     });
   }
 

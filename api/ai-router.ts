@@ -90,7 +90,7 @@ import {
   validateNumbersAgainstFacts,
 } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
-import { getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
+import { chargedOnce, getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
 import { planNumber } from "../contracts/plan-features";
 import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
 
@@ -142,7 +142,7 @@ export async function runSTTPipeline(
     if (!res.ok) {
        const errBody = await res.text().catch(() => "");
        console.error(`[Groq STT API Error] HTTP ${res.status}:`, errBody);
-       throw new Error(`Groq STT API Error: ${res.status} ${errBody}`);
+       throw Object.assign(new Error(`Groq STT API Error: ${res.status} ${errBody}`), { status: res.status });
     }
     
     const data = (await res.json()) as any;
@@ -524,6 +524,7 @@ export const aiRouter = router({
         skipRestatementClarification: z.boolean().optional(),
         clientRequestId: z.string().min(1).max(64).optional(),
         businessMode: z.boolean().optional(),
+        recordedAt: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -539,6 +540,7 @@ export const aiRouter = router({
         skipClarification: input.skipClarification,
         ...(input.voiceModelUsed ? { stt: { model: input.voiceModelUsed, tokensUsed: input.sttTokensUsed ?? 0, seconds: 0 } } : {}),
         startedAt: startTime,
+        recordedAt: input.recordedAt,
       });
     }),
 
@@ -637,6 +639,12 @@ export const aiRouter = router({
       });
 
       if (!voiceVerdict.allowed) {
+        const limitKind =
+          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
+            ? "voice_seconds"
+            : voiceVerdict.reason === "per_request_limit"
+              ? "voice_duration"
+              : undefined;
         throw new TRPCError({
           code:
             voiceVerdict.reason === "payload_too_large" ||
@@ -644,6 +652,7 @@ export const aiRouter = router({
               ? "BAD_REQUEST"
               : "FORBIDDEN",
           message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
+          ...(limitKind ? { cause: { limitKind } } : {}),
         });
       }
 
@@ -748,6 +757,7 @@ export const aiRouter = router({
         model: z.enum(["flash", "pro", "ultra", "gemma"]).default("flash"),
         /** The same switch the typed entry sends: file this recording under the user's business. */
         businessMode: z.boolean().optional(),
+        recordedAt: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -787,6 +797,12 @@ export const aiRouter = router({
       });
 
       if (!voiceVerdict.allowed) {
+        const limitKind =
+          voiceVerdict.reason === "monthly_limit_reached" || voiceVerdict.reason === "monthly_limit_exceeded"
+            ? "voice_seconds"
+            : voiceVerdict.reason === "per_request_limit"
+              ? "voice_duration"
+              : undefined;
         throw new TRPCError({
           code:
             voiceVerdict.reason === "payload_too_large" ||
@@ -794,6 +810,7 @@ export const aiRouter = router({
               ? "BAD_REQUEST"
               : "FORBIDDEN",
           message: voiceVerdict.message || "لا يمكن معالجة هذا التسجيل الآن.",
+          ...(limitKind ? { cause: { limitKind } } : {}),
         });
       }
 
@@ -835,10 +852,14 @@ export const aiRouter = router({
             latencyMs: Date.now() - started, metadata: { attempt, estimated: result.tokensUsed === 0 } });
           return result;
         } catch (error) {
-          // Without provider usage we keep the reserved estimate for an ambiguous paid attempt.
-          speechTokens += speechAttemptBudget;
-          void recordAiLedger({ ...usage, promptTokens: speechAttemptBudget, completionTokens: 0, httpStatus: 0,
-            latencyMs: Date.now() - started, finishReason: "failed", metadata: { attempt, estimated: true } });
+          // An HTTP error is an answer nobody is billed for; anything else (a timeout, a dropped connection) may have been
+          // paid, so it keeps the reserved estimate.
+          const status = (error as { status?: unknown }).status;
+          const refused = typeof status === "number" && status >= 400;
+          const promptTokens = refused ? 0 : speechAttemptBudget;
+          speechTokens += promptTokens;
+          void recordAiLedger({ ...usage, promptTokens, completionTokens: 0, httpStatus: refused ? status : 0,
+            latencyMs: Date.now() - started, finishReason: "failed", metadata: { attempt, estimated: !refused } });
           throw error;
         }
       };
@@ -853,30 +874,16 @@ export const aiRouter = router({
         }
       }
       if (!sttResult) {
-        await settleRecording(speechLease, speechTokens);
+        await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
       }
 
       const transcribedText = sttResult.text;
 
       if (!transcribedText || transcribedText.trim() === "") {
-        await settleRecording(speechLease, speechTokens);
+        await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
         throw new TRPCError({ code: "BAD_REQUEST", message: "لم نتمكن من سماع شيء. حاول مرة أخرى." });
       }
-
-      // Track voice usage
-      try {
-        await db.insert(voiceUsage).values({
-          userId: ctx.user.id,
-          userType: ctx.user.type,
-          // The duration the gate CHARGED, not the one the client claimed — enforcing
-          // the quota on one number and consuming it with another is how a client
-          // sending 0 transcribed for free indefinitely.
-          durationSeconds: voiceVerdict.billableSeconds,
-          month: voiceMonth(),
-          source: "gemini_stt",
-        });
-      } catch (e) {}
 
       const sttProvider = isGroqModel(sttResult.modelUsed) ? "groq" : "gemini";
       void recordAICostMetric({
@@ -896,7 +903,7 @@ export const aiRouter = router({
         metadata: { durationSeconds: voiceVerdict.billableSeconds, claimedDurationSeconds: input.durationSeconds, mimeType: cleanMimeType, provider: sttProvider },
       });
       // The same logical request now reserves the reading stage.
-      return readSentence({
+      const parsed = await readSentence({
         user: ctx.user,
         text: transcribedText,
         channel: "voice",
@@ -906,9 +913,26 @@ export const aiRouter = router({
         skipClarification: false,
         stt: { model: sttResult.modelUsed, tokensUsed: speechTokens, seconds: voiceVerdict.billableSeconds },
         startedAt: startTime,
+        recordedAt: input.recordedAt,
         gateChecked: true,
         reservation: speechLease,
       });
+
+      // Charge monthly voice seconds only once the reading succeeded (retries of the completed key replay above).
+      try {
+        await db.insert(voiceUsage).values({
+          userId: ctx.user.id,
+          userType: ctx.user.type,
+          // The duration the gate CHARGED, not the one the client claimed — enforcing
+          // the quota on one number and consuming it with another is how a client
+          // sending 0 transcribed for free indefinitely.
+          durationSeconds: voiceVerdict.billableSeconds,
+          month: voiceMonth(),
+          source: "gemini_stt",
+        });
+      } catch (e) {}
+
+      return parsed;
     }),
 
   // ─── Financial Copilot: Personal Learning ───
