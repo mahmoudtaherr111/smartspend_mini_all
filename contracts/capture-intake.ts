@@ -82,8 +82,8 @@ export interface CaptureNotice {
  * which older builds keep reading; a build that does not know a state treats it as `reading`.
  * - recorded: in the ledger. review: waiting for the person's answer. held: over the month's limit.
  * - reading: the model is still reading it; the notice comes from `GET /notices`.
- * - delayed: waiting for the server, not the person; it goes on by itself (`reason`: server_upgrade, paused,
- *   over_budget, retrying).
+ * - delayed: waiting for the server; it goes on by itself (`reason`: server_upgrade, paused,
+ *   over_budget, retrying), or for the person's yes to a new consent text (needs_consent).
  * - failed: it will not finish by itself; the person can type it (`reason`: unreadable, expired).
  * - nothing: no money moved (`reason`: not_transaction, declined, on_hold, otp, user_ignored, same_message).
  */

@@ -181,7 +181,7 @@ model {
     }
     capture_ai_reservations = table 'capture_ai_reservations' {
       #classD #dualOwner
-      description '10 columns, 3 indexes, storage class D.'
+      description '12 columns, 3 indexes, storage class D.'
       metadata {
         export 'captureAiReservations'
         storageClass 'D'

@@ -142,8 +142,8 @@ export { notifyAdmins };
 /** The model's queue has a job waiting longer than this: the worker or the provider is stuck. */
 export const QUEUE_STALL_MS = 5 * 60 * 1000;
 
-/** Waits that are one person's own allowance, not a stuck queue. */
-const OWN_ALLOWANCE = ["daily_share", "monthly_budget"];
+/** Waits that are one person's own allowance or answer, not a stuck queue. */
+const OWN_WAIT = ["daily_share", "monthly_budget", "consent"];
 /** The share of the day's reading money that tells the admins while there is still time to raise it. */
 export const BUDGET_ALERT_AT = 0.7;
 
@@ -175,7 +175,7 @@ export async function checkModelQueue(now = new Date()): Promise<boolean> {
   const [oldest] = await getDb()
     .select({ at: sql<Date | null>`MIN(${captureAiJobs.createdAt})` })
     .from(captureAiJobs)
-    .where(and(eq(captureAiJobs.status, "queued"), or(isNull(captureAiJobs.outcome), notInArray(captureAiJobs.outcome, OWN_ALLOWANCE))));
+    .where(and(eq(captureAiJobs.status, "queued"), or(isNull(captureAiJobs.outcome), notInArray(captureAiJobs.outcome, OWN_WAIT))));
   if (!oldest?.at || now.getTime() - new Date(oldest.at).getTime() < QUEUE_STALL_MS) return false;
   await notifyAdmins(
     "قراية الذكاء الاصطناعي متأخرة",

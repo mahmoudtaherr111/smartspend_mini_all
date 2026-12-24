@@ -270,7 +270,7 @@ Root router: `api/router.ts`. Procedure builders: `api/middleware.ts`. The HTTP 
 | `capture.revokeDevice` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/devices.ts` | — |
 | `capture.samePayments` | query | `authedProcedure` | yes | — | — | `api/lib/capture/same-payment.ts` | — |
 | `capture.setAuto` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/memory.ts` | — |
-| `capture.setConsent` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/consent.ts`, `contracts/capture-intake.ts` | — |
+| `capture.setConsent` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/ai-queue.ts`, `api/lib/capture/consent.ts`, `contracts/capture-intake.ts` | — |
 | `capture.setWalletKind` | mutation | `authedProcedure` | yes | — | — | `api/lib/capture/markers.ts`, `contracts/capture.ts` | `src/components/wallets/WalletBalanceKind.tsx` |
 | `capture.sources` | query | `authedProcedure` | no | — | — | `api/lib/capture/catalog.ts` | — |
 | `capture.status` | query | `authedProcedure` | yes | — | — | `api/lib/capture/access.ts`, `api/lib/capture/consent.ts`, `api/lib/capture/intake.ts`, `api/lib/settings-cache.ts` | `src/components/bank-capture/CaptureOverview.tsx`, `src/components/wallets/WalletBalanceKind.tsx` |

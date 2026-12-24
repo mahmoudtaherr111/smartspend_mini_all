@@ -29,7 +29,7 @@ import { planNumber } from "../contracts/plan-features";
 import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
 import { captureActivity } from "./lib/capture/activity";
-import { nudgeCaptureJobs } from "./lib/capture/ai-queue";
+import { nudgeCaptureJobs, resumeAfterConsent } from "./lib/capture/ai-queue";
 import { iosShortcutsFor } from "./lib/capture/ios-shortcuts";
 import { answerOwnPair } from "./lib/capture/own-pairs";
 import { answerAtmCash } from "./lib/capture/atm-cash";
@@ -194,6 +194,7 @@ export const captureRouter = router({
         throw new TRPCError({ code: "CONFLICT", message: "نص الموافقة اتغير، حدّث التطبيق" });
       }
       await setCaptureConsent(ownerOf(ctx), input.scope, input.granted, input.textVersion);
+      if (input.granted) await resumeAfterConsent(ownerOf(ctx));
       return captureConsentsOf(ownerOf(ctx));
     }),
 

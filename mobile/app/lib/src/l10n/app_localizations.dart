@@ -7532,6 +7532,12 @@ abstract class AppLocalizations {
   /// **'قراية الرسايل وصلت حدها · هنكمّل بعدين'**
   String get captureStateDelayedBudget;
 
+  /// No description provided for @captureStateDelayedConsent.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنية موافقتك على نص الموافقة الجديد'**
+  String get captureStateDelayedConsent;
+
   /// No description provided for @captureStateFailed.
   ///
   /// In ar, this message translates to:

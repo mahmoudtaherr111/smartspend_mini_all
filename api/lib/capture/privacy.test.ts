@@ -114,6 +114,13 @@ describe("outbound checks", () => {
     "رقم المرور المؤقت الخاص بعملية الشراء بمبلغ 500 جنيه هو 482913",
     "OTP: 482 913 for EGP 500 at NOON",
     "Your OTP is 482-913 for EGP 500 purchase",
+    "رقمك السري المؤقت 482913 لشراء بمبلغ 500 جنيه",
+    "رقمك السري 4821",
+    "Please approve purchase EGP 500 by entering 482913",
+    "Please approve purchase EGP 500 by entering code 482913",
+    "لتأكيد الدفع بمبلغ 500 جنيه وافق بإدخال 482913",
+    "شراء بمبلغ 500 جنيه من نون. رقم التأكيد 482913 لا تشاركه",
+    "رقم التأكيد 482913. شراء بمبلغ 500 جنيه",
   ])("drops the code message %s", (text) => {
     expect(prepareCaptureText(text)).toEqual({ ok: false, codes: ["otp"] });
   });
@@ -152,6 +159,9 @@ describe("outbound checks", () => {
     "تم خصم 1500 جنيه رصيدك المتاح 12500 صالح حتى 2027",
     "Your payment of EGP 500 at NOON 4521 was approved. Do not share your PIN",
     "تم سحب 2000 من حسابك",
+    "تم خصم مبلغ 1500 جنيه من حسابك. للاعتراض اكتب 1234 وارسلها الى 19623",
+    "شراء بمبلغ 500 جنيه من نون. رقم التأكيد 482913",
+    "سحب نقدي 2000 جنيه من 45678. لا تشارك رقمك السري",
     "debited 1500 from account ending 1234",
     "تم الخصم 1500 جنيه. المتبقي 12500. لا تشارك الرقم السري",
     "Purchase EGP 500 approval code 482913 at NOON on 22/12",
@@ -169,6 +179,18 @@ describe("outbound checks", () => {
     ["تم الخصم 1500 جنيه. المتبقي 12500. لا تشارك الرقم السري", null],
     ["تم الخصم بمبلغ 750 رسوم 5 جنيه 22-12-2026 14:05. لا تشارك الرقم السري", null],
     ["Paid EGP 500 at NOON 482913 22-12-2026", null],
+    ["تم سداد فاتورة 2500 رسوم 5 جنيه. لا تشارك كلمة السر", null],
+    ["تم استلام حوالة 5000 من احمد. الرصيد 9000 جنيه. لا تشارك الرقم السري", null],
+    ["تم سداد قسط 2500 من حسابك. الرصيد 9000 جنيه. لا تشارك الرقم السري", null],
+    ["تم اضافة مرتب 25000 لحسابك. رصيدك الحالي 31000 جنيه. لا تشارك الرقم السري", null],
+    ["تم إيداع مبلغ وقدره 7500 في حسابك. الرصيد 9000 جنيه. لا تشارك الرقم السري", null],
+    ["تم اضافة مرتب 125000 لحسابك. الرصيد 131000 جنيه. لا تشارك الرقم السري", null],
+    ["ATM withdrawal 2000 fee EGP 5. Never share your PIN", null],
+    ["Your account was debited by 2500. Balance EGP 9000. Never share your PIN", null],
+    ["Credit card payment 5000 received. Limit EGP 20000. Never share your PIN", null],
+    ["Paid 1500 at NOON Trace 482913, fee EGP 5. Never share your PIN", "Paid 1500 at NOON Trace [REF_1], fee EGP 5. Never share your PIN"],
+    ["Purchase approved 482913 at NOON for EGP 500. Never share your PIN", "Purchase approved [REF_1] at NOON for EGP 500. Never share your PIN"],
+    ["شراء بمبلغ 500 جنيه من نون. رقم التأكيد 482913", "شراء بمبلغ 500 جنيه من نون. رقم التأكيد [REF_1]"],
   ])("in a payment that speaks of secrets, hides only the number nothing names: %s", (text, kept) => {
     expect(prepareCaptureText(text)).toMatchObject({ ok: true, value: { text: kept ?? text } });
   });

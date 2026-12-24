@@ -15,7 +15,7 @@ const KIND: Record<string, string> = {
 const OUTCOME: Record<string, string> = {
   recorded: "اتسجلت", review: "مستنية المستخدم", merged: "اتضمت لعملية تانية", not_transaction: "مش عملية فلوس", declined: "مرفوضة",
   on_hold: "محجوزة", failed: "الموديل مابيردش", invalid_reply: "رد غلط", financial_upgrade: "مستنية الدفتر", disabled: "مقفول",
-  capacity: "زحمة", daily_cap: "سقف التكلفة", daily_share: "حد الشخص في اليوم", monthly_budget: "رصيد الشخص في الشهر", expired_failed: "عدّى وقتها", gone: "اتمسحت", held: "فوق حد الباقة",
+  capacity: "زحمة", daily_cap: "سقف التكلفة", daily_share: "حد الشخص في اليوم", monthly_budget: "رصيد الشخص في الشهر", consent: "مستنية موافقته على النص الجديد", expired_failed: "عدّى وقتها", gone: "اتمسحت", held: "فوق حد الباقة",
 };
 
 /** What capture did per bank and kind of message, the model's queue, and taking back one bank's recordings. */

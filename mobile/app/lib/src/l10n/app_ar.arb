@@ -2461,6 +2461,7 @@
   "captureStateDelayed": "اتأخرت · هنكمّل لوحدنا",
   "captureStateDelayedUpgrade": "السيرفر بيتحدّث · هنكمّل لوحدنا",
   "captureStateDelayedBudget": "قراية الرسايل وصلت حدها · هنكمّل بعدين",
+  "captureStateDelayedConsent": "مستنية موافقتك على نص الموافقة الجديد",
   "captureStateFailed": "ماقدرناش نقراها · سجّلها بإيدك",
   "captureStateHeld": "محجوزة بسبب حد الباقة",
   "captureStateRemoved": "اتشالت",

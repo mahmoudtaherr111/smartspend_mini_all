@@ -143,6 +143,8 @@ interface KeptMoney {
 export interface SignalReading {
   /** The signal came from an inbox import: its recording posts no notice on the phone. */
   imported?: boolean;
+  /** Given up once, when the person was told to type it, then read again: its row may repeat one dated any day since. */
+  readAgain?: boolean;
   /** No wallet could be chosen on its own while one of the person's wallets could be it: ask «من أنهي حساب؟». */
   walletPending?: boolean;
   /** The one wallet whose mark the message carried (decision 0068): found at intake, before the text is sealed. */
@@ -1404,7 +1406,7 @@ async function recordEventInTx(
             recurring: reading.modelRead.facts?.recurring ?? false, memoryKey, balanceAfter: reading.balanceAfter?.value ?? null,
             identityKind: reading.counterparty?.identityKind, sender: reading.sourceSlug ? undefined : reading.sender ?? undefined,
             categoryPending, walletPending: reading.walletPending === true && !event.walletId, ...(atmChoicePending ? { atmChoicePending: true } : {}),
-            promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
+            ...(reading.readAgain ? { readAgain: true } : {}), promptVersion: CAPTURE_PROMPT_VERSION } } : {}),
           ...(options.auto ? { auto: true, provisional: reading.modelRead ? categoryPending : suggestion.from === "default" } : {}),
         },
       },

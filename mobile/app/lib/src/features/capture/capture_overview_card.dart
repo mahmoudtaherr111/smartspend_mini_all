@@ -381,6 +381,7 @@ class _ActivityRow extends ConsumerWidget {
     'delayed' => switch (item.reason) {
       'server_upgrade' => l10n.captureStateDelayedUpgrade,
       'over_budget' => l10n.captureStateDelayedBudget,
+      'needs_consent' => l10n.captureStateDelayedConsent,
       _ => l10n.captureStateDelayed,
     },
     'failed' => l10n.captureStateFailed,

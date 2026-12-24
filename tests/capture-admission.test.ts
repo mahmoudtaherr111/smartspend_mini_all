@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { captureAiAccounts, captureAiDays, captureAiReservations, captureUsage, localUsers, users } from "../db/schema";
 import { getDb, mysqlPool } from "../api/queries/connection";
-import { reserveCaptureCall, settleCaptureCall, type CaptureAdmissionRequest } from "../api/lib/capture/admission";
+import { readsOfDay, reserveCaptureCall, settleCaptureCall, type CaptureAdmissionRequest } from "../api/lib/capture/admission";
 
 const NOW = new Date("2044-04-03T12:00:00Z");
 const DAY = "2044-04-03";
@@ -54,6 +54,29 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     expect(results.filter((row) => !row.ok).every((row) => !row.ok && row.reason === "daily_share")).toBe(true);
     expect((await reserveCaptureCall({ ...mine, userType: "oauth" }, NOW)).ok).toBe(true);
     expect((await reserveCaptureCall(mine, new Date(NOW.getTime() + 86_400_000))).ok).toBe(true);
+  });
+  it("counts a message asked of two models once, and an import of past messages apart from today's", async () => {
+    const mine = { ...request, costUsd: 0.001, dailyReads: 2 };
+    for (const signalId of [1, 1, 2, 2]) expect((await reserveCaptureCall({ ...mine, signalId }, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall({ ...mine, signalId: 3 }, NOW)).toEqual({ ok: false, reason: "daily_share" });
+    for (const signalId of [11, 12]) expect((await reserveCaptureCall({ ...mine, signalId, imported: true }, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall({ ...mine, signalId: 13, imported: true }, NOW)).toEqual({ ok: false, reason: "daily_share" });
+    expect(await readsOfDay(mine, true, NOW)).toBe(2);
+  });
+  it("leaves half of the free share to today's payments when past messages are imported", async () => {
+    const imported = { ...request, costUsd: 0.6, freeDailyCapUsd: 2, imported: true };
+    expect((await reserveCaptureCall(imported, NOW)).ok).toBe(true);
+    expect(await reserveCaptureCall(imported, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    expect((await reserveCaptureCall({ ...imported, imported: false }, NOW)).ok).toBe(true);
+  });
+  it("gives a person's month back when nobody answered, and keeps the money of the day", async () => {
+    for (let n = 0; n < 5; n++) {
+      const down = await reserveCaptureCall({ ...request, monthlyTokens: 150 }, NOW);
+      if (!down.ok) throw new Error("the month was used up by calls nobody answered");
+      await settleCaptureCall(down.reservation, null);
+    }
+    const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, DAY));
+    expect(Number(day.costUsd)).toBe(0.5);
   });
   it("leaves half of the free share to people still inside their plan's month", async () => {
     await getDb().insert(captureUsage).values({ userId: ids[0], userType: "local", period: DAY.slice(0, 7), reserved: 50 });

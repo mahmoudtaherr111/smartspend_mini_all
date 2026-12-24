@@ -51,11 +51,15 @@ describe("sms-v6 transport", () => {
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "failed" });
     expect(settleCaptureCall).toHaveBeenLastCalledWith(expect.anything(), null);
   });
-  it("spends nothing of the day on a provider that refuses the key, and keeps the cost of one that failed midway", async () => {
+  it("spends nothing of the day on a provider that refuses the key, or is down, and keeps the cost of one that failed midway", async () => {
     state.replies.push(401, 401);
     expect(await readCaptureWithModel(prepared(), user)).toEqual({ outcome: "failed" });
     expect(vi.mocked(settleCaptureCall).mock.calls.map(([, actual]) => actual)).toEqual([{ tokens: 0, costUsd: 0 }, { tokens: 0, costUsd: 0 }]);
-    state.replies.push(500, 500);
+    state.replies.push(503, 500);
+    await readCaptureWithModel(prepared(), user);
+    expect(settleCaptureCall).toHaveBeenLastCalledWith(expect.anything(), { tokens: 0, costUsd: 0 });
+    // Nobody answered at all: the provider may have read it.
+    state.replies = [];
     await readCaptureWithModel(prepared(), user);
     expect(settleCaptureCall).toHaveBeenLastCalledWith(expect.anything(), null);
   });
@@ -83,10 +87,10 @@ describe("sms-v6 transport", () => {
     state.settings.capture_ai_daily_cost_cap_usd = "20";
     state.settings.ai_daily_free_share_percent = "60";
     state.replies.push(reply(), reply());
-    await readCaptureWithModel(prepared(), user);
+    await readCaptureWithModel(prepared(), { ...user, signalId: 7, imported: true });
     await readCaptureWithModel(prepared(), { ...user, plan: "pro" });
     const [free, pro] = vi.mocked(reserveCaptureCall).mock.calls.map(([request]) => request);
-    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12, dailyReads: 40, monthlyPayments: 50 });
+    expect(free).toMatchObject({ dailyCapUsd: 20, freeDailyCapUsd: 12, dailyReads: 40, monthlyPayments: 50, signalId: 7, imported: true });
     expect(pro.dailyReads).toBe(200);
     expect(pro.dailyCapUsd).toBe(20);
     expect(pro.freeDailyCapUsd).toBeUndefined();

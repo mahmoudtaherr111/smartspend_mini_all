@@ -32,7 +32,7 @@ import { CAPTURE_AUTOMATIC_CONSENT_TEXT_VERSION, captureConsentsOf } from "./con
 /** The models used when the admin configured none for "sms": both answer on the server's Gemini key. */
 export const CAPTURE_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 
-export interface CaptureModelUser { userId: number; userType: "oauth" | "local"; plan?: string | null; sender?: string | null }
+export interface CaptureModelUser { userId: number; userType: "oauth" | "local"; plan?: string | null; sender?: string | null; signalId?: number; imported?: boolean }
 export type CaptureModelRead =
   | { outcome: "read"; check: Extract<CaptureReplyCheck, { ok: true }>; proposal: CapturePostingProposal; model: string; provider: string }
   | { outcome: "disabled" | "unpriced" | "configuration" | "capacity" | "daily_cap" | "daily_share" | "monthly_budget" | "gone" | "failed" | "invalid_reply" };
@@ -46,14 +46,19 @@ export const CAPTURE_DAILY_READS = { free: 40, paid: 200 } as const;
 /** A whole number of zero (no limit) or more; the default when the setting is empty or not one. */
 const wholeOr = (value: string | undefined, fallback: number) => (/^\d{1,5}$/.test(value?.trim() ?? "") ? Number(value) : fallback);
 
+/** How many messages of one person are read in a Cairo day (0 = no limit); as many again of an import of past ones. */
+export function captureDailyReads(settings: Record<string, string>, plan: string | null | undefined): number {
+  return asPlan(plan ?? undefined) === "free" ? wholeOr(settings.capture_ai_daily_reads_free, CAPTURE_DAILY_READS.free) : wholeOr(settings.capture_ai_daily_reads_paid, CAPTURE_DAILY_READS.paid);
+}
+
 /** What reading may cost a day, in all and for free people; null when the setting is not a usable amount. */
 export function captureDailyCaps(settings: Record<string, string>): { all: number; free: number } | null {
   const all = positive(settings.capture_ai_daily_cost_cap_usd, 50, 100000);
   return all === null ? null : { all, free: all * freePlanShare(settings) };
 }
 
-/** The provider answered every try with a refusal (a key, a quota, a request it does not take): nothing was read or billed. */
-const refused = (attempts: LlmAttempt[]) => attempts.length > 0 && attempts.every((attempt) => !attempt.ok && (attempt.status ?? 0) >= 400 && (attempt.status ?? 0) < 500);
+/** The provider answered every try with an error (a key, a quota, overloaded, down): nothing was read or billed. */
+const refused = (attempts: LlmAttempt[]) => attempts.length > 0 && attempts.every((attempt) => !attempt.ok && (attempt.status ?? 0) >= 400);
 
 /** The routes capture asks, in order: the admin's for "sms", else the server's own Gemini key. */
 export async function captureRoutes(plan: ReturnType<typeof asPlan>): Promise<LlmRoute[]> {
@@ -117,7 +122,7 @@ export async function readCaptureWithModel(text: PreparedCaptureText, user: Capt
       userId: user.userId, userType: user.userType, tokens: inputTokens + maxOutput, costUsd: Math.max(worstCost, 0.00000001),
       dailyCapUsd: caps.all,
       ...(plan === "free" ? { freeDailyCapUsd: caps.free, monthlyPayments: planNumber(settings, plan, "capture_monthly_limit") } : {}),
-      dailyReads: plan === "free" ? wholeOr(settings.capture_ai_daily_reads_free, CAPTURE_DAILY_READS.free) : wholeOr(settings.capture_ai_daily_reads_paid, CAPTURE_DAILY_READS.paid),
+      dailyReads: captureDailyReads(settings, plan), signalId: user.signalId, imported: user.imported,
       monthlyTokens: Math.floor(tokenCap), concurrency: Math.floor(capacity),
     });
     if (!reservation.ok) return { outcome: reservation.reason };

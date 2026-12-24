@@ -1341,6 +1341,7 @@
   "captureStateDelayed": "Delayed · we'll finish on our own",
   "captureStateDelayedUpgrade": "Server updating · we'll finish on our own",
   "captureStateDelayedBudget": "Reading limit reached · we'll finish later",
+  "captureStateDelayedConsent": "Waiting for your OK on the new consent text",
   "captureStateFailed": "Couldn't read it · add it yourself",
   "captureStateHeld": "Held over your plan limit",
   "captureStateRemoved": "Removed",

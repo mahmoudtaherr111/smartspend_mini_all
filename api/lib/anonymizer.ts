@@ -164,7 +164,7 @@ function maskBetweenDates(text: string, pattern: RegExp, mask: (match: string) =
 
 /** Words that only ever name a one-time code. */
 const CODE_NAME =
-  "(?:otp|one[\\s-]?time\\s+(?:password|passcode|pass\\s?word|pin|code)|passcode|(?:verification|security|activation|authentication|access|login)\\s+(?:code|pin|number)|(?:ال)?(?:كود|رمز)\\s+(?:ال)?(?:تحقق|تفعيل|تأكيد|تاكيد|أمان|امان|دخول|مؤقت|سري)|(?:ال)?رقم\\s+(?:ال)?(?:تحقق|تفعيل|أمان|امان|دخول|مرور|متغير|مؤقت)|كلمة\\s+(?:السر|المرور)\\s+(?:المؤقتة|لمرة\\s+واحدة|المتغيرة)|(?:ال)?رقم\\s+(?:ال)?سري\\s+(?:(?:ال)?مؤقت|(?:ال)?متغير|لمرة\\s+واحدة))";
+  "(?:otp|one[\\s-]?time\\s+(?:password|passcode|pass\\s?word|pin|code)|passcode|(?:verification|security|activation|authentication|access|login)\\s+(?:code|pin|number)|(?:ال)?(?:كود|رمز)\\s+(?:ال)?(?:تحقق|تفعيل|تأكيد|تاكيد|أمان|امان|دخول|مؤقت|سري)|(?:(?:ال)?رقم|رقمك)\\s+(?:ال)?(?:تحقق|تفعيل|أمان|امان|دخول|مرور|متغير|مؤقت)|كلمة\\s+(?:السر|المرور)\\s+(?:المؤقتة|لمرة\\s+واحدة|المتغيرة)|(?:(?:ال)?رقم|رقمك)\\s+(?:ال)?سري\\s+(?:(?:ال)?مؤقت|(?:ال)?متغير|لمرة\\s+واحدة))";
 /** Words that name a code, a card's secret or a shop's number: alone they prove nothing. */
 const CODE_WORD = "(?:code|pin|password|confirmation\\s+number|(?:ال)?(?:كود|رمز)|كلمة\\s+(?:السر|المرور)|الرقم\\s+السري|رقم\\s+(?:ال)?ت[أا]كيد)";
 const LONE = "(?<![\\d.,*#])\\d{4,8}(?!\\d|[.,]\\d)";
@@ -180,21 +180,22 @@ const NAMED_CODE = [
   // "Code 482913 sent for EGP 500 payment"
   `(?:^|[.!?؟:\\n])\\s*(?:your\\s+)?(?:${CODE_NAME}|${CODE_WORD})\\s+${LONE}\\s+(?:(?:has\\s+been|was|is)\\s+)?sent(?!\\p{L})`,
   // "use 482913 to confirm"
-  `${START}(?:use|enter|استخدم|استعمل|[اأ]دخل|[اأ]كتب)\\s+(?:(?:the\\s+)?${CODE_WORD}\\s+)?${LONE}`,
+  `${START}(?:use|enter|استخدم|استعمل|[اأ]دخل)\\s+(?:(?:the\\s+)?${CODE_WORD}\\s+)?${LONE}`,
 ].map((pattern) => new RegExp(pattern, "iu"));
 const TO_APPROVE = "(?:to\\s+(?:authori[sz]e|confirm|approve|complete|verify)|(?:ل|من\\s+[أا]جل\\s+)(?:ت[أا]كيد|[إا]تمام|اعتماد|تفعيل))(?!\\p{L})";
 /** Only a code runs out in minutes. */
 const RUNS_OUT = "(?:(?:valid\\s+(?:for|only)|expires?\\s+in)\\s+\\d{1,2}\\s*(?:min|sec)|صالح[ةه]?\\s+(?:لمد[ةه]\\s+)?\\d{1,2}\\s*(?:دقيق|دقائق|ثاني|ثواني))";
-/** What the person is to do with the number, while no money has moved: "482913 to authorize …", "confirm … with 482913". */
+/** What the person is to do with the number, while no money has moved: "482913 to authorize …", "approve … by entering 482913", «اكتب 482913». */
 const APPROVES_WITH_NUMBER = new RegExp(
-  `${LONE}\\s+${TO_APPROVE}|${START}(?:confirm|authori[sz]e|approve|complete|verify)(?!\\p{L})[^.!?؟\\n]{0,120}?\\s(?:with|using)\\s+${LONE}`,
+  `${LONE}\\s+${TO_APPROVE}|${START}(?:confirm|authori[sz]e|approve|complete|verify)(?!\\p{L})[^.!?؟\\n]{0,120}?\\s(?:with|using|(?:by\\s+)?(?:entering|typing))\\s+(?:(?:the\\s+)?${CODE_WORD}\\s+)?${LONE}`
+  + `|${START}(?:[اأ]كتب|ب[إا]دخال|بكتاب[ةه])\\s+(?:${CODE_WORD}\\s+)?${LONE}`,
   "iu",
 );
 /** A code already hidden as an operation's number: "كود العملية [REF_1] صالح لمدة 5 دقائق", "code [REF_1] to complete". */
 const HIDDEN_CODE = new RegExp(`${START}(?:${CODE_WORD})(?!\\p{L})[^.!?؟\\n]{0,30}?\\[REF_\\d+\\][^.!?؟\\n]*?(?:${RUNS_OUT}|${TO_APPROVE})`, "iu");
 /** A message about a code, or one that warns to keep it: with a lone number and no money moved, the number is the code. */
 const ABOUT_A_CODE = new RegExp(
-  `${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})|${START}(?:one[\\s-]?time|(?:do\\s+not|don'?t|never)\\s+share|لا\\s+تشارك|ما?تشارك)|${START}${RUNS_OUT}`,
+  `${START}(?:${CODE_NAME}|${CODE_WORD}|رقمك\\s+السري)(?!\\p{L})|${START}(?:one[\\s-]?time|(?:do\\s+not|don'?t|never)\\s+share|لا\\s+تشارك|ما?تشارك)|${START}${RUNS_OUT}`,
   "iu",
 );
 /** Money that has moved, in the words every bank uses for it: "تم خصم", "تم الخصم", "حوالة واردة", "debited", "was successful". */
@@ -222,6 +223,8 @@ const CODE_BESIDE_NUMBER = new RegExp(
   `${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})[^.!?؟\\n]*?${LONE}|${LONE}[^.!?؟\\n]*?${START}(?:${CODE_NAME}|${CODE_WORD})(?!\\p{L})|^\\s*${LONE}`,
   "iu",
 );
+/** The number a receipt ends with, after it stated the payment: «شراء بمبلغ 500 جنيه من نون. رقم التأكيد 482913». */
+const CONFIRMATION_NUMBER = new RegExp(`${START}رقم\\s+(?:ال)?ت[أا]كيد\\s*(?:العملي[ةه]\\s*)?${IS}?\\s*${LONE}`, "giu");
 /** Numbers with a name of their own: money, a balance, a hotline, a shop's or a bill's number. */
 const OTHERWISE_NAMED = [
   // A currency that closes one amount ("500 جنيه 482913") does not name the number after it.
@@ -241,6 +244,33 @@ const SAID_AS_MONEY = new RegExp(
 );
 /** A shop's own number, written as part of its name: "METRO 4521". A code is not five digits after a shop's name. */
 const SHOP_NUMBER = /(?<=\p{Lu}[\p{Lu}\p{N}&'-]*\s)\d{4,5}(?!\d|[.,]\d)/gu;
+
+/** Money beside the payment, not the payment itself: a fee, a balance, a limit, a discount. */
+const ASIDE = new RegExp(
+  `(?:fees?|charges?|balance|bal|avl|available|limit|remaining|discount|cashback|saved|tax|vat|points|رسوم|مصاريف|عمول[ةه]|رصيد\\p{L}*|المتاح|متاح|المتبقي|الحد|حد|خصم\\s+قدره|بخصم|وفرت|ضريب[ةه]|كاش\\s*باك)(?!\\p{L})[^\\d.!?؟\\n]{0,30}$`,
+  "iu",
+);
+const MONEY = new RegExp(`${CURRENCY}\\s*[:.]?\\s*\\d[\\d.,]*|\\d[\\d.,]*\\s*${CURRENCY}`, "giu");
+
+/**
+ * Where a sentence states a movement and gives no money before its first number, that number may be the amount written
+ * without a currency: "debited by 2500", «تم سداد فاتورة 2500». Six digits or more count only while no other money in
+ * the message can be the payment's. Losing an amount loses the payment, so a doubtful short number stays.
+ */
+function mayBeTheAmount(text: string, free: string): Set<number> {
+  const paid = [...text.matchAll(MONEY)].some((match) => !ASIDE.test(text.slice(0, match.index)));
+  const named = free.replace(SHOP_NUMBER, (match) => "¤".repeat(match.length));
+  const found = new Set<number>();
+  let at = 0;
+  for (const sentence of text.split(/(?<=[.!?؟]\s|\n)/u)) {
+    const first = new RegExp(LONE, "u").exec(named.slice(at, at + sentence.length));
+    if (first && !(paid && first[0].length > 5) && !HAS_AMOUNT.test(sentence.slice(0, first.index)) && (MONEY_MOVED.test(sentence) || STATED_MOVEMENT.test(sentence))) {
+      found.add(at + first.index);
+    }
+    at += sentence.length;
+  }
+  return found;
+}
 
 const blank = (text: string, pattern: RegExp) => text.replace(pattern, (match) => match.replace(/\d/gu, "¤"));
 
@@ -264,20 +294,27 @@ function handsOverCode(masked: string): boolean {
   if (!new RegExp(LONE, "u").test(free) || !ABOUT_A_CODE.test(free)) return false;
   if (!HAS_AMOUNT.test(text)) return true;
   if (MONEY_MOVED.test(text)) return false;
-  return !STATED_MOVEMENT.test(text) || KEEP_THIS_NUMBER.test(free) || CODE_BESIDE_NUMBER.test(free);
+  if (!STATED_MOVEMENT.test(text) || KEEP_THIS_NUMBER.test(free)) return true;
+  const beside = free.replace(CONFIRMATION_NUMBER, (match, at: number) => {
+    const before = text.slice(0, at);
+    return STATED_MOVEMENT.test(before) && HAS_AMOUNT.test(before) ? match.replace(/\d/gu, "¤") : match;
+  });
+  return CODE_BESIDE_NUMBER.test(beside);
 }
 
 /**
  * In a payment that also speaks of codes or secrets, a number nothing names is nobody's business but the person's: it
- * is hidden like a reference. An amount, a balance, a hotline, a branch and a shop's own number stay.
+ * is hidden like a reference. An amount (`mayBeTheAmount` when no currency stands beside it), a balance, a hotline, a branch and a shop's own number stay.
  */
 function hideUnnamedNumbers(masked: string, hide: (value: string) => string): string {
   const { text, free } = unnamedNumbers(masked);
   if (!ABOUT_A_CODE.test(free) || !HAS_AMOUNT.test(text)) return masked;
   const left = [SAID_AS_MONEY, SHOP_NUMBER].reduce(blank, free);
+  const amounts = mayBeTheAmount(text, free);
   let out = "";
   let at = 0;
   for (const match of left.matchAll(new RegExp(LONE, "gu"))) {
+    if (amounts.has(match.index)) continue;
     out += masked.slice(at, match.index) + hide(masked.slice(match.index, match.index + match[0].length));
     at = match.index + match[0].length;
   }
@@ -287,7 +324,7 @@ function hideUnnamedNumbers(masked: string, hide: (value: string) => string): st
 const LONE_NUMBER = new RegExp(`(?<![0-9\\u0660-\\u0669\\u06F0-\\u06F9.,*#_])${D}{4,8}(?!${D}|[.,]${D})`, "gu");
 /** In a payment, the number right after a code word is no amount and nobody's business: it is hidden like a reference. */
 const NUMBER_OF_A_CODE = new RegExp(
-  `(?:${START}(?:code|pin|password|passcode|otp)|${START}(?:ال)?(?:كود|رمز)(?:\\s+ال\\p{L}+)?|${START}(?:كلمة\\s+(?:السر|المرور)|(?:ال)?رقم\\s+(?:ال)?سري)|${START}برقم)\\s*(?:is|no\\.?|number|هو|هي|رقم|[:=#-])?\\s*(${D}{4,8})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
+  `(?:${START}(?:code|pin|password|passcode|otp)|${START}(?:ال)?(?:كود|رمز)(?:\\s+ال\\p{L}+)?|${START}(?:كلمة\\s+(?:السر|المرور)|(?:(?:ال)?رقم|رقمك)\\s+(?:ال)?سري)|${START}برقم)\\s*(?:is|no\\.?|number|هو|هي|رقم|[:=#-])?\\s*(${D}{4,8})${NO_DIGIT_AFTER}${NOT_AN_AMOUNT}`,
   "giu",
 );
 

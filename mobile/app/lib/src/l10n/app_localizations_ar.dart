@@ -4347,6 +4347,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'قراية الرسايل وصلت حدها · هنكمّل بعدين';
 
   @override
+  String get captureStateDelayedConsent =>
+      'مستنية موافقتك على نص الموافقة الجديد';
+
+  @override
   String get captureStateFailed => 'ماقدرناش نقراها · سجّلها بإيدك';
 
   @override

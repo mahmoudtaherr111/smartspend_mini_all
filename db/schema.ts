@@ -1663,6 +1663,8 @@ export const captureAiReservations = mysqlTable("capture_ai_reservations", {
   day: varchar("day", { length: 10 }).notNull(), period: varchar("period", { length: 7 }).notNull(),
   tokens: int("tokens").notNull(), costUsd: decimal("cost_usd", { precision: 16, scale: 8 }).notNull(),
   status: varchar("status", { length: 16 }).notNull().default("reserved"),
+  // The message it read: one asked of two models is one of the person's day. An imported past message has its own day's count.
+  signalId: int("signal_id"), imported: boolean("imported").notNull().default(false),
   leaseUntil: datetime("lease_until").notNull(),
   createdAt: datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("capture_ai_reservations_owner").on(t.userId, t.userType, t.period), index("capture_ai_reservations_leases").on(t.status, t.leaseUntil), index("capture_ai_reservations_created").on(t.createdAt)]);

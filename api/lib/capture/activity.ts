@@ -10,6 +10,7 @@ import type { CaptureOwner } from "./devices";
 const DELAYS: Record<string, string> = {
   financial_upgrade: "server_upgrade",
   disabled: "paused",
+  consent: "needs_consent",
   configuration: "paused",
   unpriced: "paused",
   monthly_budget: "over_budget",

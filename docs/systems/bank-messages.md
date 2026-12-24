@@ -86,8 +86,8 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    «حوالة واردة», "debited") or by a sentence that opens with the movement ("Withdrawal of EGP 2000", «سحب نقدي»), unless
    the code word stands beside the number or the warning is about that number. A payment that ends with "never share your PIN" is a payment;
    a number right after a code word in it is hidden from the model, and so is any number of four to eight digits that
-   nothing names (`hideUnnamedNumbers`): amounts, balances, hotlines, branches and a shop's own number stay. While no
-   money has moved, a number to approve something with ("482913 to authorize…", «لتأكيد الدفع اكتب 482913») or one that
+   nothing names (`hideUnnamedNumbers`): amounts, also one written without a currency (`mayBeTheAmount`), balances, hotlines, branches and a shop's own number stay. While no
+   money has moved, a number to approve something with ("482913 to authorize…", "approve … by entering 482913", «لتأكيد الدفع اكتب 482913») or one that
    runs out in minutes is a code too, and a code split in two halves ("482 913") is read whole. Then the person's ignore rules
    (`ignoredAtIntake`, decision 0084): every message of an ignored sender, a message carrying an ignored phrase of its
    sender or of any bank, or one whose card and account numbers are all ignored cards of its sender is answered
@@ -106,18 +106,25 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    `ai_daily_free_share_percent` of the daily cap, 80 by default: past it their messages wait for the next day and paying
    people's go on, and what paying people use never counts against it. One person has a number of readings a Cairo day
    (`capture_ai_daily_reads_free`, 40, and `capture_ai_daily_reads_paid`, 200); the rest wait for the next day
-   (`daily_share`). People past their plan's month use at most half of the free share, so the other half is for those
-   still inside it. At 70% of the day's money, in all or for free people, the admins are told once with what the day needs
+   (`daily_share`). A message asked of two models is one of them (`capture_ai_reservations.signal_id`), and the past
+   messages of an inbox import are counted apart, up to the same number (`imported`), so a backlog never holds back
+   what the person pays today. Imports, and people past their plan's month, use at most half of the free share, so the
+   other half is for today's payments of those still inside it. At 70% of the day's money, in all or for free people, the admins are told once with what the day needs
    at that pace (`checkCaptureBudget`). Capture devices carry the phone's `installation_id` and are revoked
    alongside sessions and push registrations when a single device or other devices are signed out.
    A reply that fails its checks is asked of the next route. A provider that is down is retried after 30 s, 1 min, 2 min
    and so on up to an hour, for as long as the message is kept (`KEEP_TRYING_MS`, 28 of the 30 days). A message given up
    shows who sent it and when in the person's list, and the console's «اقرا اللي مااتقراش تاني» puts such messages back in
-   the queue (`readGivenUpAgain`). A provider that refuses the key spends nothing of the day's money. A wait that is not the model's doing (the
+   the queue (`readGivenUpAgain`). A provider that answers with an error (a refused key,
+   overloaded, down) spends nothing; one that does not answer at all keeps its cost in the day's money, since it may bill
+   it, and never in the person's month (`settleCaptureCall`). While the person has not answered a new consent text, their
+   waiting messages stay unread (`consent`, `readingConsentOf`) and are read as soon as they agree (`resumeAfterConsent`);
+   a no erases them. A wait that is not the model's doing (the
    ledger upgrade, the admin's switch, the AI budget, a busy route, a route not configured or priced) gives back the
    attempt its claim counted, so only real tries count toward giving up (`attemptsAfterDefer`). When the person opens
    their list of messages (`capture.activity`) or a phone fetches notices, their jobs waiting for a later time are
-   brought forward, at most once a minute (`nudgeCaptureJobs`). Before placing, the worker compares the card or account
+   brought forward, at most once a minute (`nudgeCaptureJobs`); the ones waiting for tomorrow only as far as today has
+   room now, after an upgrade or a higher number (`bringWithinDay`). Before placing, the worker compares the card or account
    the money moved on (the paying side for money out, the receiving side for money in) with the ignored cards of that
    sender (`ignoredCardOf`): an ignored one deletes the signal, ends the job `user_ignored` and records nothing.
 6. **Placing** (`placeSignal`). The reading is matched with the user's recent events (`matchSignal`). InstaPay is a way
@@ -162,7 +169,7 @@ Android captures SMS (the SMS build) and bank and wallet app notifications; iOS 
    same words; a message with nothing to record, or the second run of the automations on one SMS, makes no
    notification. A local notification needs no push service and no paid Apple account.
 8. **Where it stands.** `captureJobOutcome` names the state of a message that has no payment yet: `reading`,
-   `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`), `failed` (`unreadable`,
+   `delayed` with its reason (`server_upgrade`, `paused`, `over_budget`, `retrying`, `needs_consent`), `failed` (`unreadable`,
    `expired`: it will not finish by itself) or `nothing` (`not_transaction`, `declined`, `on_hold`). The app's list
    (`capture.activity`) shows queued and running jobs as `processing`, put-back ones as `delayed` and given-up ones as
    `failed`; builds before these states show both as waiting. It holds the newest messages and, whatever their age, the
@@ -220,7 +227,8 @@ other's wallet and keeps the name's keyed hash as the user's own (`capture_marke
 transfers with that name are moves between accounts on their own; "no" is kept for that pair. A row the user wrote
 (typed, spoken, photographed or a commitment's «دفعته») of the same amount and direction within three days, before or
 after the bank's, is asked about once (`proposeSamePayments`, called by `insertLedgerEntriesInTx`; among several of that
-amount, the nearest in time of the same Cairo day): the app asks right after saving, and both rows keep the question
+amount, the nearest in time of the same Cairo day). For a message given up and then read again (`readAgain`) any day
+since counts, because the person was told to type it and dated it that day. The app asks right after saving, and both rows keep the question
 (`capture.answerSamePayment`, `needsSameCheck`, decision 0064). Deleting one of the two closes it. "Yes"
 keeps the bank's row, moves to it the typed row's commitment settlements, purpose and person, and deletes the typed row. Everything else is spending or
 income (the owner's rule): money sent to anyone is spending, money received is income. The user's own money changing
@@ -314,7 +322,7 @@ A refund matched to its purchase inherits the stored taxonomy leaf when it is va
   complete is recorded on its own.
 - `capture_ai_jobs` (one row per signal: status, attempts, lease, outcome, the event and the notice), kept 7 days, a
   waiting one or one nobody could read 30: `0036_capture_ai_jobs.sql`; `capture_ai_days`, `capture_ai_accounts`, `capture_ai_reservations`
-  (cost and token reservations): `0044_fantastic_unus.sql`.
+  (cost and token reservations, with the message each one read): `0044_fantastic_unus.sql`, `0074_capture_reads_by_message.sql`.
 - `capture_drop_days` (messages dropped as one-time codes, a count per Cairo day and catalog source, kept 90 days):
   `0073_capture_drops.sql`.
 - `capture_questions`: `0046_sour_valkyrie.sql`. `capture_samples` (redacted text, the facts and the posting, with the

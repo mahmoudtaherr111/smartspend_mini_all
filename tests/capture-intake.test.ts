@@ -7,7 +7,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiDays, captureAiJobs, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
+import { cashflowSettlements, commitmentHints, commitmentQuestions, scheduledCashflows, ledgerCommitmentJobs, captureAiDays, captureAiJobs, captureAiReservations, captureConsents, captureMarkers, inAppNotifications, captureDevices, captureDropDays, captureEvents, captureMemory, captureQuestions, captureSignals, captureUsage, captureUserPairs, expenseDailyRollups, expenses, localUsers, systemSettings, userWallets } from "../db/schema";
 import { db } from "../api/queries/connection";
 import { commitmentsRouter } from "../api/commitments-router";
 import { businessDateKey } from "../api/lib/app-time";
@@ -21,13 +21,14 @@ import { CAPTURE_CONSENT_TEXT_VERSION, setCaptureConsent } from "../api/lib/capt
 import { registerCaptureDevice, resolveCaptureDevice, revokeCaptureDevice } from "../api/lib/capture/devices";
 import { invalidateSettingsCache, getSystemSettings } from "../api/lib/settings-cache";
 import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "../api/services/ledger-writer";
-import { drainCaptureModel, nudgeCaptureJobs, readGivenUpAgain, readSignalNow } from "../api/lib/capture/ai-queue";
+import { bringWithinDay, drainCaptureModel, nudgeCaptureJobs, readGivenUpAgain, readSignalNow } from "../api/lib/capture/ai-queue";
 import { autoPolicyOf, ingestSignals, releaseHeldEvents } from "../api/lib/capture/intake";
 import { runSilentDevices } from "../api/lib/capture/care";
 import { applyBulkUndo, captureFunnel, captureTimeline, checkCaptureBudget, checkModelQueue, notifyAdmins, previewBulkUndo, resumeSource, runCaptureBreaker } from "../api/lib/capture/operations";
 import { ledgerEntryWithPurpose } from "../api/services/ledger-bundles";
 import { stateDel } from "../api/lib/redis-client";
 import { checkCaptureReply, labelAmounts, proposeCapturePosting, type CaptureModelReply } from "../api/lib/capture/model-contract";
+import { readCaptureWithModel } from "../api/lib/capture/model-reader";
 import { simulateCaptureMessage } from "../api/lib/capture/simulator";
 
 // The model, answered here from the invented messages' own shape: no network.
@@ -284,6 +285,72 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture from a phone to 
     await settle();
     expect(await ledger()).toMatchObject([{ amount: "450.00" }]);
     expect(await readGivenUpAgain()).toBe(0);
+  });
+
+  it("asks whether a message read again repeats what the person typed after it was given up", async () => {
+    const old = new Date(Date.now() - 25 * 86_400_000);
+    model.fail = 1;
+    await send({ ...purchase("signal-typed-since", "328.00"), postedAt: old.toISOString() });
+    await db.update(captureAiJobs).set({ status: "done", outcome: "expired_failed" }).where(mine(captureAiJobs));
+    // Another payment of the same amount days before the message was given up is not what they typed.
+    await createLedgerEntry(owner, { type: "expense", amount: 328, category: "متنوعات", description: "قبلها", source: "manual", date: new Date(Date.now() - 10 * 86_400_000) });
+    const { id } = await createLedgerEntry(owner, { type: "expense", amount: 328, category: "بقالة وتموين", description: "كارفور", source: "manual", date: new Date() });
+    expect(await readGivenUpAgain()).toBeGreaterThanOrEqual(1);
+    await settle();
+    const asked = (await ledger()).filter((row) => ledgerEntryWithPurpose(row).needsSameCheck);
+    expect(asked).toHaveLength(2);
+    expect(asked.map((row) => row.id)).toContain(id);
+    expect(await caller.answerSamePayment({ expenseId: id!, same: true })).toMatchObject({ result: "merged" });
+    expect(await ledger()).toHaveLength(2);
+  });
+
+  it("keeps a waiting message while the person has not answered a new consent text, reads it after their yes, and erases it after a no", async () => {
+    model.fail = 1;
+    await send(purchase("signal-new-text", "640.00"));
+    const due = () => db.update(captureAiJobs).set({ nextAt: new Date(Date.now() - 1000) }).where(mine(captureAiJobs));
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    await due();
+    expect(await settle()).toMatchObject([{ status: "queued", outcome: "consent" }]);
+    expect(await caller.activity()).toMatchObject([{ state: "delayed", reason: "needs_consent" }]);
+    expect(model.calls).toBe(1);
+    for (const scope of ["capture", "ai_reading"] as const) await caller.setConsent({ scope, granted: true, textVersion: CAPTURE_CONSENT_TEXT_VERSION });
+    await settle();
+    expect(await ledger()).toMatchObject([{ amount: "640.00" }]);
+
+    model.fail = 1;
+    await send(purchase("signal-new-text-no", "641.00"));
+    await db.update(captureConsents).set({ textVersion: "2026-01-01" }).where(mine(captureConsents));
+    await setCaptureConsent(owner, "ai_reading", false, CAPTURE_CONSENT_TEXT_VERSION);
+    await due();
+    await settle();
+    expect(await ledger()).toHaveLength(1);
+    expect(await db.select().from(captureSignals).where(and(mine(captureSignals), eq(captureSignals.clientSignalId, "signal-new-text-no")))).toHaveLength(0);
+  });
+
+  it("brings messages waiting for tomorrow forward once the person's day has room, and no more of them than it has", async () => {
+    model.fail = 3;
+    await send(purchase("signal-share-01", "11.00", "SHOP A"), purchase("signal-share-02", "12.00", "SHOP B"), { ...purchase("signal-share-03", "13.00", "SHOP C"), imported: true });
+    // The reader is told which message it is and whether an import brought it: the two are counted apart.
+    const asked = vi.mocked(readCaptureWithModel).mock.calls.slice(-3).map(([, user]) => user);
+    expect(asked.map((user) => user.imported).sort()).toEqual([false, false, true]);
+    expect(new Set(asked.map((user) => user.signalId)).size).toBe(3);
+    const tomorrow = () => db.update(captureAiJobs).set({ outcome: "daily_share", nextAt: new Date(Date.now() + 3600_000) }).where(and(mine(captureAiJobs), eq(captureAiJobs.status, "queued")));
+    await tomorrow();
+    const day = businessDateKey();
+    await db.insert(captureAiReservations).values(Array.from({ length: 40 }, (_, n) => ({ id: `share-${n}`, ...owner, day, period: day.slice(0, 7), tokens: 10, costUsd: "0", status: "settled", signalId: n + 1, leaseUntil: new Date() })));
+    const read = async () => { await bringWithinDay(owner, new Date()); await settle(); return (await ledger()).map((row) => Number(row.amount)).sort(); };
+    try {
+      // Today's live messages are used up; the import of past ones has its own count.
+      expect(await read()).toEqual([13]);
+      await setting("capture_ai_daily_reads_free", "41");
+      expect(await read()).toEqual([12, 13]);
+      // The other one still waits: the stub reads without a reservation, so the day still holds 40.
+      await db.update(localUsers).set({ plan: "pro" }).where(eq(localUsers.id, owner.userId));
+      expect(await read()).toEqual([11, 12, 13]);
+    } finally {
+      await clearSetting("capture_ai_daily_reads_free");
+      await db.delete(captureAiReservations).where(mine(captureAiReservations));
+    }
   });
 
   it("records once for a payment that arrives as the bank's SMS and its app's notification", async () => {

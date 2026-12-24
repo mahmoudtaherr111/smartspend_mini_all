@@ -50,11 +50,18 @@ const isTyped = (row: Row) => TYPED.includes(row.source ?? "") && !row.businessI
 const isBankPayment = (row: Row) => typeof metadataOf(row).capture?.eventId === "number" && !row.parentExpenseId
   && !NOT_ASKED.has(financialMovement(row)?.kind ?? "");
 
-/** The only candidate, or among several (the same fare every day) the nearest in time of that Cairo day. */
-function theOne(rows: Row[], date: Date): Row | null {
+/** A bank's row whose message was given up first: the person was told to type it, and typed it dated any day since. */
+const isReadAgain = (row: Row) => metadataOf(row).capture?.details?.readAgain === true;
+
+/**
+ * The only candidate, or among several (the same fare every day) the nearest in time of that Cairo day; for a message
+ * read again, else the row written last, since the person typed it after the message was given up.
+ */
+function theOne(rows: Row[], row: Row): Row | null {
   if (rows.length <= 1) return rows[0] ?? null;
-  const gap = (row: Row) => Math.abs(row.date.getTime() - date.getTime());
-  return rows.filter((row) => businessDateKey(row.date) === businessDateKey(date)).sort((a, b) => gap(a) - gap(b) || b.id - a.id)[0] ?? null;
+  const gap = (other: Row) => Math.abs(other.date.getTime() - row.date.getTime());
+  const sameDay = rows.filter((other) => businessDateKey(other.date) === businessDateKey(row.date)).sort((a, b) => gap(a) - gap(b) || b.id - a.id)[0];
+  return sameDay ?? (isReadAgain(row) ? [...rows].sort((a, b) => b.id - a.id)[0] : null);
 }
 
 /** For each written row, the row of the other kind that may be the same payment; both then carry the question. */
@@ -66,15 +73,16 @@ export async function proposeSamePayments(tx: Tx, owner: CaptureOwner, ids: numb
     const rows = written.filter(typed ? isTyped : isBankPayment);
     if (!rows.length) continue;
     const times = rows.map((row) => row.date.getTime());
+    const until = (row: Row) => Math.max(row.date.getTime(), isReadAgain(row) ? Date.now() : 0) + WINDOW_MS;
     const sizes = [...new Set(rows.flatMap((row) => { const size = new Decimal(row.amount).abs(); return [size.toFixed(2), size.negated().toFixed(2)]; }))];
     const others = (await tx.select().from(expenses).where(and(
-      mine, gte(expenses.date, new Date(Math.min(...times) - WINDOW_MS)), lte(expenses.date, new Date(Math.max(...times) + WINDOW_MS)),
+      mine, gte(expenses.date, new Date(Math.min(...times) - WINDOW_MS)), lte(expenses.date, new Date(Math.max(...rows.map(until)))),
       inArray(expenses.amount, sizes), ...(typed ? [isNull(expenses.parentExpenseId), sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.eventId') IS NOT NULL`] : [inArray(expenses.source, TYPED), isNull(expenses.businessId)]),
     )).limit(200)).filter((row) => open(row) && (typed ? isBankPayment(row) : isTyped(row)));
     const taken = new Set<number>();
     for (const row of rows) {
       const found = theOne(others.filter((other) => !taken.has(other.id) && movementOf(other) === movementOf(row)
-        && new Decimal(other.amount).abs().equals(new Decimal(row.amount).abs()) && Math.abs(other.date.getTime() - row.date.getTime()) <= WINDOW_MS), row.date);
+        && new Decimal(other.amount).abs().equals(new Decimal(row.amount).abs()) && other.date.getTime() >= row.date.getTime() - WINDOW_MS && other.date.getTime() <= until(row)), row);
       if (!found) continue;
       taken.add(found.id);
       await markSamePayment(tx, row, { samePaymentOf: found.id, samePending: true });

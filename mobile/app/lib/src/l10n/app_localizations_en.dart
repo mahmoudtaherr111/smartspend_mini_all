@@ -4390,6 +4390,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Reading limit reached · we\'ll finish later';
 
   @override
+  String get captureStateDelayedConsent =>
+      'Waiting for your OK on the new consent text';
+
+  @override
   String get captureStateFailed => 'Couldn\'t read it · add it yourself';
 
   @override

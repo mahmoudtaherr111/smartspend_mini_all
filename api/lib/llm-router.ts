@@ -483,6 +483,12 @@ export function classifyThrownError(err: unknown): { kind: FailureKind; message:
   return { kind: "network", message };
 }
 
+/** Gemini's SDK gives the HTTP status of a refused call on the error: kept, it says the call was answered and not billed. */
+function geminiFailure(err: unknown): ProviderError {
+  const { kind, message } = classifyThrownError(err);
+  return new ProviderError(kind, message, Number((err as { status?: number } | null)?.status) || undefined);
+}
+
 // ─── Adapters ───────────────────────────────────────────────────────────────
 
 interface Usage {
@@ -886,14 +892,12 @@ async function callGemini(
   } catch (err) {
     const refusedThinking = wantsLowThinking && /thinking/i.test((err as Error)?.message || "");
     if (!refusedThinking) {
-      const { kind, message } = classifyThrownError(err);
-      throw new ProviderError(kind, message);
+      throw geminiFailure(err);
     }
     try {
       result = await send(false);
     } catch (retryErr) {
-      const { kind, message } = classifyThrownError(retryErr);
-      throw new ProviderError(kind, message);
+      throw geminiFailure(retryErr);
     }
   }
 
