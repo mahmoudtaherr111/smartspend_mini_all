@@ -305,9 +305,9 @@ void main() {
         });
         expect(parsed.businessId, 42);
         expect(parsed.toJson()['businessId'], 42);
-        await app.container
-            .read(ledgerApiProvider)
-            .save([parsed], rawText: 'مبيعات 9000');
+        await app.container.read(ledgerApiProvider).save([
+          parsed,
+        ], rawText: 'مبيعات 9000');
         expect(api.lastInput('expense.create'), containsPair('businessId', 42));
       },
     );
