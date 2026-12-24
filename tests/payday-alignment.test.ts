@@ -71,10 +71,14 @@ function makeExpenseCaller() {
 
 describe("payday alignment in budgets, commitments, and yearly stats", () => {
   beforeEach(async () => {
+    if (process.env.RUN_DB_INTEGRATION !== "1") return;
     await clean();
     await seedUser();
   });
-  afterAll(clean);
+  afterAll(async () => {
+    if (process.env.RUN_DB_INTEGRATION !== "1") return;
+    await clean();
+  });
 
   itWithDatabase("starts new budgets on the person's payday and moves them when payday changes", async () => {
     await updateSmartProfile(user.userId, user.userType, {

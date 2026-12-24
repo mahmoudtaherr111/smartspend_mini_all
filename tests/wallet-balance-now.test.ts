@@ -52,8 +52,12 @@ async function row(
 }
 
 describe("a card's balance now", () => {
-  beforeEach(clean);
+  beforeEach(async () => {
+    if (process.env.RUN_DB_INTEGRATION !== "1") return;
+    await clean();
+  });
   afterAll(async () => {
+    if (process.env.RUN_DB_INTEGRATION !== "1") return;
     await clean();
     await mysqlPool.end();
   });
