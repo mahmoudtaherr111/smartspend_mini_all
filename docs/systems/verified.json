@@ -559,7 +559,7 @@
         "api/boot.ts#rest-of-file": "7a0742e3ab36",
         "api/client-report-router.ts": "9b3df0d2e7ea",
         "api/context.ts": "ae73084edc96",
-        "api/jobs/data-retention-job.ts": "881838bd751a",
+        "api/jobs/data-retention-job.ts": "4a3adb9e2fe5",
         "api/lib/app-language-choice.ts": "670bb2d45342",
         "api/lib/app-time.ts": "6b3781b6fadd",
         "api/lib/cache-keys.ts": "89dc693d0c12",
@@ -616,15 +616,16 @@
         "contracts/voice-faults.ts": "e87f3bdf8574",
         "contracts/voice-models.ts": "82bdb6a73798",
         "contracts/voice-protocol.ts": "ad578d7e3f6a",
+        "db/app-stop.ts": "a05deed98c06",
         "db/relations.ts": "3b725f9b5d2c",
         "db/schema.ts": "fd1d74a685f3",
         "db/seed.ts": "811d2a0df636",
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "aac63abb3f69"
       },
-      "checked": "2026-12-24 550748ae",
-      "arabic": "53c746f7943b",
-      "arabicChecked": "2026-12-24 550748ae"
+      "checked": "2026-12-24 b965d11e",
+      "arabic": "f5ce5dfd87ba",
+      "arabicChecked": "2026-12-24 b965d11e"
     },
     "voice-calls": {
       "files": {

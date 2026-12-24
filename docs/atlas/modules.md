@@ -13,7 +13,7 @@ Runtime source files (tests, `api/qa/` and `api/scripts/` excluded), grouped by 
 | `auth` | Authentication and sessions | 6 | `capture-intake`, `database`, `platform`, `security` | `api-core`, `api-routers`, `billing`, `capture-intake`, `jobs` | `google-oauth` |
 | `security` | Request security | 14 | `database`, `platform` | `api-core`, `api-routers`, `auth`, `capture-ai-reader`, `capture-intake`, `platform` | `turnstile` |
 | `platform` | Platform services | 20 | `ai-providers`, `arabic-nlp`, `contracts`, `database`, `notifications`, `security`, `site-guide`, `storage`, `whatsapp` | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `receipt-parsing`, `security`, `storage`, `understanding`, `voice`, `whatsapp` | `redis`, `sentry` |
-| `database` | Database schema and access | 7 | `contracts`, `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
+| `database` | Database schema and access | 8 | `contracts`, `platform` | `accounts`, `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `auth`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `finance-semantic-layer`, `jobs`, `ledger`, `notifications`, `personas`, `platform`, `security`, `understanding`, `voice`, `whatsapp` | `mysql` |
 | `contracts` | Shared contracts | 25 | — | `ai-actions`, `ai-agent`, `ai-governance`, `ai-insights`, `ai-memory`, `ai-providers`, `api-core`, `api-routers`, `billing`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `classification`, `coaching`, `database`, `finance-semantic-layer`, `jobs`, `ledger`, `market-data`, `notifications`, `personas`, `platform`, `receipt-parsing`, `understanding`, `voice`, `web-account`, `web-capture`, `web-finance`, `web-lib`, `web-pages`, `web-shared` | — |
 | `billing` | Billing | 8 | `auth`, `contracts`, `database`, `platform` | `api-core`, `api-routers` | `google-oauth`, `paymob` |
 | `ledger` | Ledger writer and aggregates | 14 | `ai-providers`, `capture-ai-reader`, `capture-catalog`, `capture-intake`, `coaching`, `contracts`, `database`, `finance-semantic-layer`, `notifications`, `platform`, `understanding` | `ai-actions`, `ai-agent`, `api-routers`, `capture-intake`, `coaching`, `finance-semantic-layer`, `jobs`, `notifications`, `voice` | — |
@@ -208,6 +208,7 @@ Drizzle schema, relations, storage classes and the MySQL connection pool.
 | --- | --- | --- | --- | --- |
 | `api/queries/connection.ts` | `platform` | `mysql` | — | — |
 | `api/queries/limits.ts` | — | — | — | — |
+| `db/app-stop.ts` | — | — | — | — |
 | `db/relations.ts` | — | — | — | — |
 | `db/schema.ts` | `contracts` | — | — | — |
 | `db/seed.ts` | — | — | — | — |

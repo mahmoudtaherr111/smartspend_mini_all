@@ -1,11 +1,14 @@
 -- What an entry is (its kind, its direction, the other account of a move) moves from `parsed_metadata` to columns, and
 -- the metadata loses what the columns now say (docs/decisions/0095).
 --
+-- needs: app stopped
+-- The server before this one reads and writes the old metadata: what it saved beside this would have no kind and no
+-- direction, and nothing fills them later.
+--
 -- For a table of any size: the columns are added without touching a row, the rows are filled a few thousand at a time,
 -- each step its own transaction, and the indexes are built while the table stays writable. The indexes that serve a page
 -- name `id` after `date`, the order a page is read in. Every step can be run again:
--- one that was done is skipped, and the filling goes on from the rows that have no direction yet. The server that reads
--- the old metadata must be stopped before this runs.
+-- one that was done is skipped, and the filling goes on from the rows that have no direction yet.
 CREATE TABLE IF NOT EXISTS `ledger_day_checks` (
 	`user_id` int NOT NULL,
 	`user_type` varchar(50) NOT NULL,

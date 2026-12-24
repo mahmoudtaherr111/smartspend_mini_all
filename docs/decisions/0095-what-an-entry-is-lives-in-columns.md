@@ -46,6 +46,9 @@ rows, for a person who keeps ten years of entries, and they must have one place 
 - Migration `0072_ledger_movement_columns.sql` adds the columns in place, fills them 5,000 rows at a time, each step its
   own transaction, then builds the indexes while the table stays writable; it can be run again after an interruption.
   365,003 entries took 17 seconds. The server that reads the old metadata is stopped while it runs, and an older release
-  cannot read a migrated ledger, so going back means restoring the backup.
+  cannot read a migrated ledger, so going back means restoring the data too. The migration says so itself
+  (`-- needs: app stopped`, `db/app-stop.ts`): `scripts/db-migrate.ts` refuses it on a database in use until told the app
+  is stopped, `scripts/vps/update.sh` stops the app and the jobs for it, and `scripts/vps/rollback.sh` refuses an older
+  release on a database that went through it.
 - A new kind is added at the end of `MOVEMENT_KINDS`, which MySQL does without rewriting the table.
 - `ledger_day_checks` is storage class D: small, emptied every night, and deleted with the account.

@@ -9,6 +9,7 @@ import { commitmentsRouter } from "../api/commitments-router";
 import { coachRouter } from "../api/coach-router";
 import { expenseRouter } from "../api/expense-router";
 import { profileRouter } from "../api/profile-router";
+import { runDataRetentionJob } from "../api/jobs/data-retention-job";
 import { addDays } from "../api/services/coach/schedule";
 import { businessDateKey } from "../api/lib/app-time";
 
@@ -187,6 +188,22 @@ describe("what a person owes is one figure, whichever screen recorded it", () =>
     await commitments.answer({ key: `link:${apart.id}`, answer: "none" });
     await commitments.setStatus({ id: other.id, status: "ended" });
     expect((await people()).rows).toMatchObject({ "منى": 1500 });
+  });
+
+  itWithDatabase("keeps a payment said to be of no commitment apart from a debt that is stopped years later", async () => {
+    const { id } = await commitments.create({ shape: "balance", kind: "debt", direction: "out", contactName: "منى", totalAmount: 1000, repayment: "flexible" });
+    await db.update(scheduledCashflows).set({ createdAt: new Date(`${ago(450)}T08:00:00Z`) }).where(eq(scheduledCashflows.id, id));
+    const apart = await loan(1500, "outgoing", { personName: "منى", date: `${ago(420)}T10:00:00Z` });
+    const deleted = await loan(1700, "outgoing", { personName: "منى", date: `${ago(420)}T11:00:00Z` });
+    for (const payment of [apart, deleted]) await commitments.answer({ key: `link:${payment.id}`, answer: "none" });
+    await ledger.delete({ id: deleted.id });
+    await db.update(commitmentQuestions).set({ createdAt: new Date(`${ago(420)}T12:00:00Z`) }).where(eq(commitmentQuestions.userId, user.userId));
+
+    await runDataRetentionJob();
+
+    expect((await db.select().from(commitmentQuestions).where(eq(commitmentQuestions.userId, user.userId))).map((question) => question.expenseId)).toEqual([apart.id]);
+    await commitments.setStatus({ id, status: "ended" });
+    expect((await people()).rows).toEqual({ "منى": 1500 });
   });
 
   itWithDatabase("counts a loan already typed and partly repaid once when it is added as a debt", async () => {

@@ -455,6 +455,7 @@ Most files belong to one system. A file whose procedures, routes or jobs belong 
 | `contracts/voice-faults.ts` | [platform](platform.md) |
 | `contracts/voice-models.ts` | [platform](platform.md) |
 | `contracts/voice-protocol.ts` | [platform](platform.md) |
+| `db/app-stop.ts` | [platform](platform.md) |
 | `db/relations.ts` | [platform](platform.md) |
 | `db/schema.ts` | [platform](platform.md) |
 | `db/seed.ts` | [platform](platform.md) |

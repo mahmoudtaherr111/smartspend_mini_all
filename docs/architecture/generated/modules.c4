@@ -139,7 +139,7 @@ model {
     database = module 'Database schema and access' {
       description 'Drizzle schema, relations, storage classes and the MySQL connection pool.'
       metadata {
-        files '7'
+        files '8'
         paths 'db/**, api/queries/**'
       }
     }

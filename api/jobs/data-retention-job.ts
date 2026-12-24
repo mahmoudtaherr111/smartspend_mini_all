@@ -293,8 +293,11 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     class: "D",
     retainDays: 400,
     dateColumn: "created_at",
-    whereClause: "status <> 'open'",
-    description: "Answered or skipped questions about a commitment's payment.",
+    // «None of them» is the only record that a payment is not of a debt, which is read when the debt is stopped
+    // (`claimRepayments`), however many years later: it stays as long as the payment does.
+    whereClause: "status <> 'open' AND (answer IS NULL OR answer <> 'none' OR NOT EXISTS (SELECT 1 FROM `expenses` e WHERE e.`id` = `commitment_questions`.`expense_id`"
+      + " AND e.`user_id` = `commitment_questions`.`user_id` AND e.`user_type` = `commitment_questions`.`user_type`))",
+    description: "Answered or skipped questions about a commitment's payment, except a payment said to be of none.",
   },
   {
     tableName: "ad_clicks",

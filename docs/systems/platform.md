@@ -90,6 +90,12 @@ storage, the contracts shared with the web app, and the retention job that prune
 - An insert names every column of its table, defaults included, so a build whose schema has a column the database lacks
   fails on every insert into that table. Migration 0063 (`capture_markers.hits`, `last_hit_at`) is one: apply it before
   the build serves traffic, or every account mark, account link and ignore rule fails to save.
+- `scripts/db-migrate.ts` applies the migrations beside the running release. One that release cannot work beside carries
+  the line `-- needs: app stopped` (`db/app-stop.ts`; 0072 is one): on a database that already has migrations nothing is
+  changed until the program is run with `--app-stopped`, which `scripts/vps/update.sh` does after stopping the app and the
+  jobs. Before its first change the migration's name goes into the journal as a row without a time, and from there into
+  the manifest of each full backup; `scripts/vps/rollback.sh` refuses a release that lacks a named migration, unless the
+  backup it restores is from before it.
 - There are no foreign keys (golden rule 4). `db/relations.ts` describes the relations for Drizzle's query
   API, and integrity lives in application code. Every table has a storage class in `db/table-classes.ts`,
   from A (identity and configuration) to G (conversations), and `tests/table-classes.test.ts` fails when a new
@@ -112,7 +118,8 @@ storage, the contracts shared with the web app, and the retention job that prune
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
   trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
-  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions; chat messages after ninety
+  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
+  stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.

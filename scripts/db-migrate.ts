@@ -8,6 +8,9 @@
  * - On a table of a million rows or more, a change is made only the ways MySQL can make it while people go on saving
  *   (`ALGORITHM=INSTANT`, or `INPLACE, LOCK=NONE`). One that would copy the table is refused before it starts. A
  *   statement that names its own `ALGORITHM` is run as written.
+ * - A migration the running release cannot work beside (`db/app-stop.ts`) is applied only with `--app-stopped`. Without
+ *   it nothing is changed and the program ends with 3, on which `scripts/vps/update.sh` stops the app and asks again.
+ *   A new database has no app on it and needs no word.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -15,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import * as dotenv from "dotenv";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import mysql, { type Connection, type RowDataPacket } from "mysql2/promise";
+import { appStopRow, needsAppStopped } from "../db/app-stop";
 import { withPasswordSignIn } from "../db/sign-in";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../db/migrations", import.meta.url));
@@ -22,6 +26,18 @@ const MIGRATIONS_DIR = fileURLToPath(new URL("../db/migrations", import.meta.url
 /** MySQL's "this change cannot be made that way": the next way is tried. */
 const NOT_THAT_WAY = new Set([1845, 1846, 4092]);
 const LOCK_WAIT_TIMEOUT = 1205;
+
+/** What the program ends with when a waiting migration needs the app stopped. */
+const NEEDS_APP_STOPPED = 3;
+
+export class AppMustStop extends Error {
+  constructor(tags: string[]) {
+    super(
+      `Nothing was changed: ${tags.join(", ")} changes what the running release reads and writes. ` +
+        "Stop every server and job that uses this database, then run it again with --app-stopped. scripts/vps/update.sh does both.",
+    );
+  }
+}
 
 export interface MigrateOptions {
   folder?: string;
@@ -31,6 +47,8 @@ export interface MigrateOptions {
   lockWaitSeconds?: number;
   attempts?: number;
   pauseMs?: number;
+  /** The caller's word that no server and no job uses the database. */
+  appStopped?: boolean;
   say?: (line: string) => void;
 }
 
@@ -93,6 +111,7 @@ export async function migrate(url: string, chosen: MigrateOptions = {}): Promise
     lockWaitSeconds: 5,
     attempts: 60,
     pauseMs: 2_000,
+    appStopped: false,
     say: (line) => console.log(line),
     ...chosen,
   };
@@ -117,21 +136,29 @@ export async function migrate(url: string, chosen: MigrateOptions = {}): Promise
       }
     }
 
-    let applied = 0;
     const migrations = readMigrationFiles({ migrationsFolder: options.folder });
     const tags = fs.readFileSync(path.join(options.folder, "meta", "_journal.json"), "utf8");
     const names = (JSON.parse(tags) as { entries: Array<{ tag: string }> }).entries.map((entry) => entry.tag);
-    for (const [index, migration] of migrations.entries()) {
-      if (last !== null && migration.folderMillis <= last) continue;
-      options.say(`Applying ${names[index]}`);
+    const waiting = migrations
+      .map((migration, index) => ({ ...migration, name: names[index], stops: needsAppStopped(migration.sql.join("\n")) }))
+      .filter((migration) => last === null || migration.folderMillis > last);
+    const stops = waiting.filter((migration) => migration.stops).map((migration) => migration.name);
+    if (last !== null && stops.length && !options.appStopped) throw new AppMustStop(stops);
+
+    for (const migration of waiting) {
+      options.say(`Applying ${migration.name}`);
+      if (migration.stops) {
+        const row = appStopRow(migration.name);
+        await connection.query(`DELETE FROM ${journal} WHERE hash = ? AND created_at IS NULL`, [row]);
+        await connection.query(`INSERT INTO ${journal} (hash, created_at) VALUES (?, NULL)`, [row]);
+      }
       for (const statement of migration.sql) {
         if (statement.trim()) await apply(connection, statement.trim(), options);
       }
       await connection.query(`INSERT INTO ${journal} (hash, created_at) VALUES (?, ?)`, [migration.hash, migration.folderMillis]);
-      applied++;
     }
-    options.say(applied ? `Done: ${applied} migrations applied.` : "Nothing to apply.");
-    return applied;
+    options.say(waiting.length ? `Done: ${waiting.length} migrations applied.` : "Nothing to apply.");
+    return waiting.length;
   } finally {
     await connection.end();
   }
@@ -145,8 +172,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(1);
   }
   const largeRows = Number(process.env.MIGRATE_LARGE_TABLE_ROWS);
-  migrate(url, largeRows > 0 ? { largeRows } : {}).catch((error) => {
+  const appStopped = process.argv.includes("--app-stopped");
+  migrate(url, { appStopped, ...(largeRows > 0 ? { largeRows } : {}) }).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
+    process.exit(error instanceof AppMustStop ? NEEDS_APP_STOPPED : 1);
   });
 }
