@@ -298,6 +298,8 @@ void main() {
         await tester.tap(find.widgetWithText(InkWell, '5'));
         await tester.tap(find.widgetWithText(InkWell, '0'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('حفظ العملية'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('حفظ العملية'));
         await tester.pumpAndSettle();
         expect(find.byType(ManualRecordSheet), findsNothing);

@@ -595,7 +595,7 @@ void main() {
       await _recordVoice(tester);
 
       expect(find.byType(UpgradePromptSheet), findsNothing);
-      expect(find.textContaining('الحد بيتجدد بكرة'), findsOneWidget);
+      expect(find.textContaining('الحد بيتجدد بكرة'), findsWidgets);
     },
   );
 

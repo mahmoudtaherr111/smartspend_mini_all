@@ -95,6 +95,7 @@ Future<void> _openEntry(
         }
         final saved = await reviewAndSave(context, ref, item);
         if (saved == false) {
+          if (!context.mounted) return;
           if (!await _confirmNotAlreadySaved(context, ref, item)) return;
           await ref.read(outboxProvider.notifier).discard(item);
           if (!item.isVoice && context.mounted) {

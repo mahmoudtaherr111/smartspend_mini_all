@@ -720,7 +720,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
     await _replace(item.copyWith(state: OutboxState.sending));
     var pending = item;
     try {
-      final isBiz = item.businessMode ?? ref.read(isBusinessModeActiveProvider);
+      final bool isBiz =
+          item.businessMode ?? ref.read(isBusinessModeActiveProvider);
       final ParseResult rawParse;
       if (item.parse != null) {
         rawParse = item.parse!;
