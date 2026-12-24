@@ -6,17 +6,20 @@
  * - Cooldown applies only to remaking a running month on the same plan; closed months, language switches, and plan upgrades are free.
  * - Pro report HTML export loads the stored report from the server with `{ month }` only.
  */
+import type { MovementKind } from "../contracts/ledger-movement";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "../api/context";
 import { db } from "../api/queries/connection";
 import { aiRouter } from "../api/ai-router";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { exportRouter } from "../api/export-router";
 import { refreshMonthlyInferences } from "../api/profile-router";
 import {
   aiSummaries,
   aiTokenLedgers,
   expenses,
+  localUsers,
   monthlyBehaviorSnapshots,
   systemSettings,
   userProfiles,
@@ -46,6 +49,7 @@ const itWithDatabase = it.runIf(process.env.RUN_DB_INTEGRATION === "1");
 const user = { userId: 88_981, userType: "local" as const };
 
 async function clean() {
+  await db.delete(localUsers).where(eq(localUsers.id, user.userId));
   await db.delete(expenses).where(and(eq(expenses.userId, user.userId), eq(expenses.userType, user.userType)));
   await db.delete(aiSummaries).where(and(eq(aiSummaries.userId, user.userId), eq(aiSummaries.userType, user.userType)));
   await db.delete(monthlyBehaviorSnapshots).where(and(eq(monthlyBehaviorSnapshots.userId, user.userId), eq(monthlyBehaviorSnapshots.userType, user.userType)));
@@ -65,7 +69,7 @@ async function addRow(values: {
   date: string;
   businessId?: number | null;
   status?: string;
-  parsedMetadata?: Record<string, unknown> | null;
+  movementKind?: MovementKind;
 }) {
   await db.insert(expenses).values({
     userId: user.userId,
@@ -80,7 +84,8 @@ async function addRow(values: {
     date: new Date(values.date),
     businessId: values.businessId ?? null,
     status: values.status ?? "confirmed",
-    parsedMetadata: values.parsedMetadata ?? null,
+    movementKind: values.movementKind ?? null,
+    movement: values.type === "income" ? "in" : "out",
   });
 }
 
@@ -117,7 +122,11 @@ function makeExportCaller(opts: { plan?: "free" | "pro" | "ultra"; language?: "a
 }
 
 describe("monthly report accuracy, comparisons, cooldown, and export", () => {
-  beforeEach(clean);
+  beforeEach(async () => {
+    await clean();
+    await db.insert(localUsers).values({ id: user.userId, phone: "01088981000", password: "hash", name: "Report Tester" });
+    await setAiConsent({ id: user.userId, type: user.userType }, true);
+  });
   afterAll(clean);
 
   itWithDatabase("excludes transfers, investments, card payments, business, and pending rows from report and snapshot", async () => {
@@ -139,21 +148,21 @@ describe("monthly report accuracy, comparisons, cooldown, and export", () => {
       amount: 11000,
       category: "تحويل",
       date: "2026-11-06T10:00:00Z",
-      parsedMetadata: { financial: { version: 1, kind: "own_transfer", movement: "out", excluded: true } },
+      movementKind: "own_transfer",
     });
     await addRow({
       type: "expense",
       amount: 2000,
       category: "تحويل",
       date: "2026-11-07T10:00:00Z",
-      parsedMetadata: { financial: { version: 1, kind: "cash_transfer", movement: "out", excluded: true } },
+      movementKind: "cash_transfer",
     });
     await addRow({
       type: "expense",
       amount: 10000,
       category: "استثمار",
       date: "2026-11-08T10:00:00Z",
-      parsedMetadata: { financial: { version: 1, kind: "investment", movement: "out", excluded: true } },
+      movementKind: "investment",
     });
     await addRow({
       type: "expense",

@@ -36,7 +36,10 @@ class IosBankEntry extends ConsumerWidget {
 
     if (!status.connected ||
         renew ||
-        (runs.isEmpty && picked.isEmpty && turnedOn.isEmpty)) {
+        (runs.isEmpty &&
+            picked.isEmpty &&
+            turnedOn.isEmpty &&
+            status.lastCaptureAt == null)) {
       return _StartCard(renew: renew && status.connected);
     }
     final outdated = shortcuts
@@ -48,8 +51,9 @@ class IosBankEntry extends ConsumerWidget {
               (versions[item.word] ?? item.version) < item.version,
         )
         .firstOrNull;
+    // An automation made by hand names no word; the phone still notes when its last message came.
     final lastRun = runs.values.fold<int?>(
-      null,
+      status.lastCaptureAt,
       (latest, at) => latest == null || at > latest ? at : latest,
     );
     final colors = context.smartSpendColors;

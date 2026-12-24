@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { aiMemoryEmbeddings, aiMemoryItems } from "../../../db/schema";
+import { ownerAgreed } from "../../lib/ai-consent";
 import { db } from "../../queries/connection";
 import { MemoryEmbeddingClient } from "./embedding-client";
 import { loadEmbeddingConfig } from "./embedding-settings";
@@ -72,7 +73,8 @@ export async function backfillMemoryEmbeddings(
     return result;
   }
 
-  const filters = [eq(aiMemoryItems.status, "active")];
+  // Only of people who agree to AI reading now, so the memories of the others neither leave nor hold up the queue.
+  const filters = [eq(aiMemoryItems.status, "active"), await ownerAgreed(aiMemoryItems.userId, aiMemoryItems.userType)];
   if (input.userId !== undefined) filters.push(eq(aiMemoryItems.userId, input.userId));
   if (input.userType) filters.push(eq(aiMemoryItems.userType, input.userType));
 

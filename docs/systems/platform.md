@@ -50,7 +50,8 @@ storage, the contracts shared with the web app, and the retention job that prune
    (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The procedure's builder applies its
    limit and checks: anonymous traffic 3,000 requests a minute per IP (mobile carriers put many customers behind one address),
    sign-in and registration 300 per quarter hour, a signed-in user 300 a minute, and an AI call another 100 a
-   minute on top. `proProcedure`, `proAiProcedure` and `ultraProcedure` check the plan, and the per-feature builders
+   minute on top, and only after the person agreed to AI reading (`assertAiConsent`,
+   [accounts](accounts.md#the-yes-to-ai-reading-and-the-public-pages)). `proProcedure`, `proAiProcedure` and `ultraProcedure` check the plan, and the per-feature builders
    (`businessProcedure`, `receiptsProcedure`, `proReportProcedure`, `goalAnalysisProcedure`, `commitmentsProcedure`) read the admin's
    `feature_<feature>_<plan>` switch (`contracts/plan-features.ts`); an admin passes all of them.
    `moderatorProcedure` and `adminProcedure` check the role.
@@ -93,6 +94,12 @@ storage, the contracts shared with the web app, and the retention job that prune
 - An insert names every column of its table, defaults included, so a build whose schema has a column the database lacks
   fails on every insert into that table. Migration 0063 (`capture_markers.hits`, `last_hit_at`) is one: apply it before
   the build serves traffic, or every account mark, account link and ignore rule fails to save.
+- `scripts/db-migrate.ts` applies the migrations beside the running release. One that release cannot work beside carries
+  the line `-- needs: app stopped` (`db/app-stop.ts`; 0074 is one): on a database that already has migrations nothing is
+  changed until the program is run with `--app-stopped`, which `scripts/vps/update.sh` does after stopping the app and the
+  jobs. Before its first change the migration's name goes into the journal as a row without a time, and from there into
+  the manifest of each full backup; `scripts/vps/rollback.sh` refuses a release that lacks a named migration, unless the
+  backup it restores is from before it.
 - There are no foreign keys (golden rule 4). `db/relations.ts` describes the relations for Drizzle's query
   API, and integrity lives in application code. Every table has a storage class in `db/table-classes.ts`,
   from A (identity and configuration) to G (conversations), and `tests/table-classes.test.ts` fails when a new
@@ -114,7 +121,9 @@ storage, the contracts shared with the web app, and the retention job that prune
   whose recipient number is cleared after 30); 30 days for messages people sent the assistant (`whatsapp_inbound`, decision 0078, whose words and number are cleared once handled); 60 days for a
   captured payment held over the free monthly limit; 400 days for an
   answered captured payment's keys (`capture_events`); a year for the action audit
-  trail and live voice calls; chat messages after ninety
+  trail and live voice calls; 180 days for the app's notification inbox (`in_app_notifications`), 30 for ad views
+  (`ad_impressions`, of which only today's are counted) and 400 for sent commitment reminders and answered questions, except the answer that a payment is of no commitment, which
+  stays as long as the payment because stopping a debt reads it (`claimRepayments`); chat messages after ninety
   days once the conversation has a summary; expired challenges and pending actions, and answered clarifications,
   in between. Token ledgers and ad clicks are rolled up into `ai_cost_monthly` and `ad_stats_daily` before the rows
   go, and deletes run in chunks with a pause between them. Read the list in the file for each table's days.
@@ -172,7 +181,7 @@ from bank messages to commitments (every ten; see [money](money.md#commitments-h
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
-(05:00), and subscription expiry with renewal reminders (06:00). With crons on, boot also seeds the default
+(05:00), renewal reminders (06:00), and subscription expiry every hour, which asks the app stores first. With crons on, boot also seeds the default
 notification templates and the capture catalog, and runs the cashflow cutover once.
 
 ## Where to change what
@@ -262,7 +271,7 @@ The settings accessor accepts an existing transaction for an uncached read on th
 Capture duplicate-evidence waiting events share the 30-day review retention policy. The settings accessor share-lock mode also gates post-provider writes against an operator stop or qualification change.
 
 
-Migration 0073 adds only `capture_drop_days`, how many bank messages were dropped as one-time codes by Cairo day and
+Migration 0076 adds the reading each message took to `capture_ai_reservations`, and `capture_drop_days`, how many bank messages were dropped as one-time codes by Cairo day and
 catalog source, kept 90 days; it holds no person and no message.
 
 Migration 0046 adds only `capture_questions`, with owner/event uniqueness and owner/status/day plus retention indexes,
@@ -293,7 +302,9 @@ Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archi
 `expenses` its layout by owner and date (decision 0094). Migration 0072 adds `local_users.phone_verified_at`,
 `installation_id` with owner-installation indexes on `sessions` and `push_subscriptions`, and
 `capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
-`whatsapp_contacts.bsuid` rows.
+`whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
+Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095). Migration 0075 adds
+`ai_consents`, each yes to AI reading with its version, the companies it named and when it was taken back (decision 0096).
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

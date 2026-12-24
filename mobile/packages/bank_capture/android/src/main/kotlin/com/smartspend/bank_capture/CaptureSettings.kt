@@ -62,6 +62,44 @@ internal class CaptureSettings(context: Context) {
         get() = prefs.getLong(KEY_STOPPED_NOTICE_AT, 0)
         set(value) = prefs.edit().putLong(KEY_STOPPED_NOTICE_AT, value).apply()
 
+    /** When the person turned capture on here: what the phone showed before that is not read. */
+    var connectedAt: Long
+        get() = prefs.getLong(KEY_CONNECTED_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_CONNECTED_AT, value).apply()
+
+    /** When the system last had the notification listener bound, as far as the app has seen; 0 when never. */
+    var listenerSeenAt: Long
+        get() = prefs.getLong(KEY_LISTENER_SEEN_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_LISTENER_SEEN_AT, value).apply()
+
+    /** The person opened the maker's list of apps allowed to start on their own: no app can read what it says. */
+    var autostartOpened: Boolean
+        get() = prefs.getBoolean(KEY_AUTOSTART_OPENED, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOSTART_OPENED, value).apply()
+
+    /** The senders the person picked, and those they said no to ([SenderGate]). */
+    val pickedSenders: Set<String> get() = prefs.getStringSet(KEY_PICKED, null).orEmpty().toSet()
+    val refusedSenders: Set<String> get() = prefs.getStringSet(KEY_REFUSED, null).orEmpty().toSet()
+
+    fun decideSender(name: String, send: Boolean) {
+        val key = SenderGate.key(name)
+        fun without(names: Set<String>) = names.filterNot { SenderGate.key(it) == key }.toSet()
+        val picked = without(pickedSenders)
+        val refused = without(refusedSenders)
+        prefs.edit()
+            .putStringSet(KEY_PICKED, if (send) picked + name else picked)
+            .putStringSet(KEY_REFUSED, if (send) refused else refused + name)
+            .remove(KEY_ASKED + key)
+            .apply()
+    }
+
+    /** When the person was last asked in a notification who this sender is; null when never, or since they answered. */
+    fun askedAt(sender: String): Long? = prefs.getLong(KEY_ASKED + SenderGate.key(sender), 0).takeIf { it > 0 }
+
+    fun noteAsked(sender: String, at: Long) = prefs.edit().putLong(KEY_ASKED + SenderGate.key(sender), at).apply()
+
+    fun senderGate(config: CaptureConfig) = SenderGate(config.senderNames, pickedSenders, refusedSenders)
+
     val connected: Boolean get() = token != null && baseUrl != null && ownerKey != null
 
     fun clear() = prefs.edit().clear().apply()
@@ -79,6 +117,12 @@ internal class CaptureSettings(context: Context) {
         const val KEY_LAST_ERROR = "last_error"
         const val KEY_HEARTBEAT_AT = "heartbeat_at"
         const val KEY_STOPPED_NOTICE_AT = "stopped_notice_at"
+        const val KEY_CONNECTED_AT = "connected_at"
+        const val KEY_LISTENER_SEEN_AT = "listener_seen_at"
+        const val KEY_AUTOSTART_OPENED = "autostart_opened"
+        const val KEY_PICKED = "picked_senders"
+        const val KEY_REFUSED = "refused_senders"
+        const val KEY_ASKED = "asked_sender_"
     }
 }
 
@@ -91,6 +135,8 @@ internal class CaptureConfig(
     val appPackages: Set<String>,
     /** Messaging apps: their notifications are SMS, judged by the sender. */
     val messagingPackages: Set<String>,
+    /** Every name a listed bank or wallet sends messages under. */
+    val senderNames: Set<String>,
     /** The words that send a message (decision 0049); empty means this build's own list. */
     val keywords: List<String>,
     val batchMax: Int,
@@ -101,12 +147,15 @@ internal class CaptureConfig(
         fun parse(json: JSONObject): CaptureConfig {
             val apps = mutableSetOf<String>()
             val messaging = mutableSetOf<String>()
+            val senders = mutableSetOf<String>()
             val sources = json.optJSONArray("sources")
             for (i in 0 until (sources?.length() ?: 0)) {
                 val source = sources!!.getJSONObject(i)
                 val packages = source.optJSONArray("androidPackages")
                 val target = if (source.optString("kind") == "sms_app") messaging else apps
                 for (j in 0 until (packages?.length() ?: 0)) target.add(packages!!.getString(j))
+                val names = source.optJSONArray("senderNames")
+                for (j in 0 until (names?.length() ?: 0)) senders.add(names!!.getString(j))
             }
             val gate = json.optJSONObject("gate")
             fun words(name: String): List<String> {
@@ -118,6 +167,7 @@ internal class CaptureConfig(
                 keep = json.optBoolean("keep", false),
                 appPackages = apps,
                 messagingPackages = messaging,
+                senderNames = senders,
                 keywords = words("keywords"),
                 batchMax = json.optInt("batchMax", 20).coerceIn(1, 20),
             )

@@ -294,14 +294,8 @@ void purposePickerTests() {
     subCategory: 'تحويل بنكي',
     description: 'إرسال إلى Sara · CIB',
     source: 'sms',
-    parsedMetadata: const {
-      'financial': {
-        'version': 1,
-        'kind': 'personal_transfer',
-        'movement': 'out',
-        'excluded': false,
-      },
-    },
+    movementKind: 'personal_transfer',
+    movement: 'out',
     date: DateTime.utc(2026, 10, 19, 14, 20),
   );
 

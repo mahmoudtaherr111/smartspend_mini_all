@@ -21,6 +21,7 @@ import { logAdminAction } from "./lib/admin-audit";
 import { getVoiceEntitlements, loadVoiceOverride, totalTokens } from "./services/entitlements/voice";
 import { loadVoiceStats } from "./services/voice/admin-stats";
 import { EGYPTIAN_VOICES, resolveVoice, voiceGender, voiceLabel } from "./services/voice/brain/voices";
+import { assertAiConsent } from "./lib/ai-consent";
 import { callEntitlements, startVoiceCall } from "./services/voice/gateway/start-call";
 import { PERSONA_IDS, PERSONAS } from "../contracts/personas";
 import { usageCostUsd, type UsageTotals } from "./services/voice/gateway/pricing";
@@ -66,8 +67,10 @@ export const voiceRouter = router({
       voice: z.string().max(40).optional(),
       client: z.enum(["web", "pwa", "android", "ios"]).default("web"),
     }))
-    .mutation(({ ctx, input }) =>
-      startVoiceCall({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role }, input)),
+    .mutation(async ({ ctx, input }) => {
+      await assertAiConsent(ctx.user);
+      return startVoiceCall({ id: ctx.user.id, type: ctx.user.type, plan: ctx.user.plan, role: ctx.user.role }, input);
+    }),
 
   /** Every line was busy: tell this user once when one is free, within two hours; `false` takes the wish back. */
   notifyWhenFree: authedProcedure.input(z.object({ wanted: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {

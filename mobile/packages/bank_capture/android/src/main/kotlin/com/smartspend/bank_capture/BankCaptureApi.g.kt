@@ -228,6 +228,52 @@ enum class CaptureAccess(val raw: Int) {
   }
 }
 
+/**
+ * A sender of messages the phone does not know, whose messages it keeps to itself until the person says.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class CaptureSender (
+  val name: String,
+  /** How many of its messages wait on the phone. */
+  val messages: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): CaptureSender {
+      val name = pigeonVar_list[0] as String
+      val messages = pigeonVar_list[1] as Long
+      return CaptureSender(name, messages)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      name,
+      messages,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as CaptureSender
+    return BankCaptureApiPigeonUtils.deepEquals(this.name, other.name) && BankCaptureApiPigeonUtils.deepEquals(this.messages, other.messages)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.messages)
+    return result
+  }
+  override fun toString(): String {
+    return "CaptureSender(name=$name, messages=$messages)"
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class CaptureStatus (
   val method: CaptureMethod,
@@ -262,7 +308,22 @@ data class CaptureStatus (
   /** iOS: the shortcut version each word last ran with, to offer a newer link. Null on Android. */
   val shortcutVersions: Map<String, Long>? = null,
   /** iOS: the system's major version (27 can add a shortcut with its automation). Null on Android. */
-  val iosMajorVersion: Long? = null
+  val iosMajorVersion: Long? = null,
+  /** Android: senders waiting for the person's word (is this a bank?), those they picked and those they refused. */
+  val newSenders: List<CaptureSender>? = null,
+  val pickedSenders: List<String>? = null,
+  val refusedSenders: List<String>? = null,
+  /**
+   * Android: when the system last had the notification listener bound (milliseconds since the epoch). Access may be
+   * granted while the system keeps the app asleep.
+   */
+  val listenerSeenAt: Long? = null,
+  /** Android: the battery setting lets the app run in the background. */
+  val batteryUnrestricted: Boolean? = null,
+  /** Android: whose steps apply to keep the app running ("xiaomi", "oppo", "vivo", "huawei", "samsung", "other"). */
+  val maker: String? = null,
+  /** Android: the person opened the maker's own list of apps that start by themselves; null when it has none we know. */
+  val autostartOpened: Boolean? = null
 )
  {
   companion object {
@@ -281,7 +342,14 @@ data class CaptureStatus (
       val shortcutRuns = pigeonVar_list[11] as Map<String, Long>?
       val shortcutVersions = pigeonVar_list[12] as Map<String, Long>?
       val iosMajorVersion = pigeonVar_list[13] as Long?
-      return CaptureStatus(method, access, connected, ownerKey, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess, shortcutRuns, shortcutVersions, iosMajorVersion)
+      val newSenders = pigeonVar_list[14] as List<CaptureSender>?
+      val pickedSenders = pigeonVar_list[15] as List<String>?
+      val refusedSenders = pigeonVar_list[16] as List<String>?
+      val listenerSeenAt = pigeonVar_list[17] as Long?
+      val batteryUnrestricted = pigeonVar_list[18] as Boolean?
+      val maker = pigeonVar_list[19] as String?
+      val autostartOpened = pigeonVar_list[20] as Boolean?
+      return CaptureStatus(method, access, connected, ownerKey, notificationsAllowed, waiting, lastCaptureAt, lastUploadAt, lastError, smsSupported, smsAccess, shortcutRuns, shortcutVersions, iosMajorVersion, newSenders, pickedSenders, refusedSenders, listenerSeenAt, batteryUnrestricted, maker, autostartOpened)
     }
   }
   fun toList(): List<Any?> {
@@ -300,6 +368,13 @@ data class CaptureStatus (
       shortcutRuns,
       shortcutVersions,
       iosMajorVersion,
+      newSenders,
+      pickedSenders,
+      refusedSenders,
+      listenerSeenAt,
+      batteryUnrestricted,
+      maker,
+      autostartOpened,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -310,7 +385,7 @@ data class CaptureStatus (
       return true
     }
     val other = other as CaptureStatus
-    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.ownerKey, other.ownerKey) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutRuns, other.shortcutRuns) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutVersions, other.shortcutVersions) && BankCaptureApiPigeonUtils.deepEquals(this.iosMajorVersion, other.iosMajorVersion)
+    return BankCaptureApiPigeonUtils.deepEquals(this.method, other.method) && BankCaptureApiPigeonUtils.deepEquals(this.access, other.access) && BankCaptureApiPigeonUtils.deepEquals(this.connected, other.connected) && BankCaptureApiPigeonUtils.deepEquals(this.ownerKey, other.ownerKey) && BankCaptureApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && BankCaptureApiPigeonUtils.deepEquals(this.waiting, other.waiting) && BankCaptureApiPigeonUtils.deepEquals(this.lastCaptureAt, other.lastCaptureAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastUploadAt, other.lastUploadAt) && BankCaptureApiPigeonUtils.deepEquals(this.lastError, other.lastError) && BankCaptureApiPigeonUtils.deepEquals(this.smsSupported, other.smsSupported) && BankCaptureApiPigeonUtils.deepEquals(this.smsAccess, other.smsAccess) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutRuns, other.shortcutRuns) && BankCaptureApiPigeonUtils.deepEquals(this.shortcutVersions, other.shortcutVersions) && BankCaptureApiPigeonUtils.deepEquals(this.iosMajorVersion, other.iosMajorVersion) && BankCaptureApiPigeonUtils.deepEquals(this.newSenders, other.newSenders) && BankCaptureApiPigeonUtils.deepEquals(this.pickedSenders, other.pickedSenders) && BankCaptureApiPigeonUtils.deepEquals(this.refusedSenders, other.refusedSenders) && BankCaptureApiPigeonUtils.deepEquals(this.listenerSeenAt, other.listenerSeenAt) && BankCaptureApiPigeonUtils.deepEquals(this.batteryUnrestricted, other.batteryUnrestricted) && BankCaptureApiPigeonUtils.deepEquals(this.maker, other.maker) && BankCaptureApiPigeonUtils.deepEquals(this.autostartOpened, other.autostartOpened)
   }
 
   override fun hashCode(): Int {
@@ -329,10 +404,17 @@ data class CaptureStatus (
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.shortcutRuns)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.shortcutVersions)
     result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.iosMajorVersion)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.newSenders)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.pickedSenders)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.refusedSenders)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.listenerSeenAt)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.batteryUnrestricted)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.maker)
+    result = 31 * result + BankCaptureApiPigeonUtils.deepHash(this.autostartOpened)
     return result
   }
   override fun toString(): String {
-    return "CaptureStatus(method=$method, access=$access, connected=$connected, ownerKey=$ownerKey, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess, shortcutRuns=$shortcutRuns, shortcutVersions=$shortcutVersions, iosMajorVersion=$iosMajorVersion)"
+    return "CaptureStatus(method=$method, access=$access, connected=$connected, ownerKey=$ownerKey, notificationsAllowed=$notificationsAllowed, waiting=$waiting, lastCaptureAt=$lastCaptureAt, lastUploadAt=$lastUploadAt, lastError=$lastError, smsSupported=$smsSupported, smsAccess=$smsAccess, shortcutRuns=$shortcutRuns, shortcutVersions=$shortcutVersions, iosMajorVersion=$iosMajorVersion, newSenders=$newSenders, pickedSenders=$pickedSenders, refusedSenders=$refusedSenders, listenerSeenAt=$listenerSeenAt, batteryUnrestricted=$batteryUnrestricted, maker=$maker, autostartOpened=$autostartOpened)"
   }
 }
 
@@ -407,10 +489,15 @@ private open class BankCaptureApiPigeonCodec : StandardMessageCodec() {
       }
       131.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CaptureStatus.fromList(it)
+          CaptureSender.fromList(it)
         }
       }
       132.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          CaptureStatus.fromList(it)
+        }
+      }
+      133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           CaptureSetup.fromList(it)
         }
@@ -428,12 +515,16 @@ private open class BankCaptureApiPigeonCodec : StandardMessageCodec() {
         stream.write(130)
         writeValue(stream, value.raw.toLong())
       }
-      is CaptureStatus -> {
+      is CaptureSender -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is CaptureSetup -> {
+      is CaptureStatus -> {
         stream.write(132)
+        writeValue(stream, value.toList())
+      }
+      is CaptureSetup -> {
+        stream.write(133)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -461,6 +552,12 @@ interface BankCaptureHostApi {
    * nothing while capture is not connected.
    */
   fun updateBaseUrl(baseUrl: String)
+  /** The person's word on a sender: its messages are sent from now on, those waiting included, or never kept. */
+  fun decideSender(name: String, send: Boolean)
+  /** Opens the app's page in the phone's settings, where its battery use is chosen. */
+  fun openBatterySettings()
+  /** Opens the maker's list of apps allowed to start by themselves, or the app's page when it has none. */
+  fun openAutostartSettings()
   /** Sends what is waiting now. */
   fun sendNow()
   /** Asks for permission to show notifications (Android 13 and newer). True when the app may show them. */
@@ -573,6 +670,57 @@ interface BankCaptureHostApi {
             val baseUrlArg = args[0] as String
             val wrapped: List<Any?> = try {
               api.updateBaseUrl(baseUrlArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              BankCaptureApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.decideSender$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val nameArg = args[0] as String
+            val sendArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.decideSender(nameArg, sendArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              BankCaptureApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openBatterySettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.openBatterySettings()
+              listOf(null)
+            } catch (exception: Throwable) {
+              BankCaptureApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.bank_capture.BankCaptureHostApi.openAutostartSettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.openAutostartSettings()
               listOf(null)
             } catch (exception: Throwable) {
               BankCaptureApiPigeonUtils.wrapError(exception)

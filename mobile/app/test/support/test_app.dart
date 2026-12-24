@@ -32,6 +32,7 @@ import 'package:smartspend_app/src/features/lock/lock_store.dart';
 import 'package:smartspend_app/src/features/notifications/push_notification_service.dart';
 import 'package:smartspend_app/src/features/notifications/push_permission_offer.dart';
 import 'package:smartspend_app/src/features/plans/store_purchases.dart';
+import 'package:smartspend_app/src/features/privacy/ai_consent.dart';
 
 import 'device_fakes.dart';
 
@@ -68,6 +69,15 @@ final class FakeApi {
       (_) => {'financialInfo': <String, Object?>{}},
     );
     answer('expense.list', (_) => {'items': <Object?>[], 'total': 0});
+    // Agreed already; the tests of the question answer otherwise.
+    answer(
+      'privacy.aiConsent',
+      (_) => {
+        'granted': true,
+        'textVersion': aiConsentTextVersion,
+        'companies': ['Google (Gemini)'],
+      },
+    );
     answer('expense.byClientRequestIds', (_) => <Object?>[]);
     answer(
       'ai.getUserLimits',
@@ -220,6 +230,41 @@ final class FakeBankCapture implements BankCapture {
   int waiting = 0;
   String? language;
 
+  /// Android: senders waiting for the person's word, what they said, and what keeps the app running.
+  List<CaptureSender> newSenders = [];
+  List<String> pickedSenders = [];
+  List<String> refusedSenders = [];
+  int? lastCaptureAt;
+  int? listenerSeenAt;
+  bool? batteryUnrestricted;
+  String? maker;
+  bool? autostartOpened;
+  int batteryOpened = 0;
+
+  @override
+  Future<void> decideSender(String name, {required bool send}) async {
+    newSenders = [
+      for (final sender in newSenders)
+        if (sender.name != name) sender,
+    ];
+    pickedSenders = [
+      for (final picked in pickedSenders)
+        if (picked != name) picked,
+      if (send) name,
+    ];
+    refusedSenders = [
+      for (final refused in refusedSenders)
+        if (refused != name) refused,
+      if (!send) name,
+    ];
+  }
+
+  @override
+  Future<void> openBatterySettings() async => batteryOpened++;
+
+  @override
+  Future<void> openAutostartSettings() async => autostartOpened = true;
+
   @override
   Future<CaptureStatus> status() async => CaptureStatus(
     method: method,
@@ -230,6 +275,14 @@ final class FakeBankCapture implements BankCapture {
     waiting: waiting,
     shortcutRuns: shortcutRuns,
     iosMajorVersion: iosMajorVersion,
+    lastCaptureAt: lastCaptureAt,
+    newSenders: newSenders,
+    pickedSenders: pickedSenders,
+    refusedSenders: refusedSenders,
+    listenerSeenAt: listenerSeenAt,
+    batteryUnrestricted: batteryUnrestricted,
+    maker: maker,
+    autostartOpened: autostartOpened,
   );
 
   @override
@@ -352,6 +405,7 @@ final class TestApp {
     FakeAudioRecorderService? recorder,
     MemoryLedgerStore? ledgerStore,
     MemoryPendingVoiceStore? voiceStore,
+    this.purchases = const NoStorePurchases(),
   }) : ledgerStore = ledgerStore ?? MemoryLedgerStore(),
        voiceStore = voiceStore ?? MemoryPendingVoiceStore(),
        recorder = recorder ?? FakeAudioRecorderService(),
@@ -360,6 +414,9 @@ final class TestApp {
        google = google ?? FakeGoogleIdentity(isAvailable: false);
 
   final List<Override> overrides;
+
+  /// The phone's app store.
+  final StorePurchases purchases;
 
   /// The phone's microphone.
   final FakeAudioRecorderService recorder;
@@ -439,7 +496,7 @@ final class TestApp {
             captureInstallationIds,
           ),
           // The store plugin has no host in tests; on iOS it fails as soon as the app starts listening.
-          storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
+          storePurchasesProvider.overrideWithValue(purchases),
           ...overrides,
         ],
         child: const SmartSpendApp(),
@@ -546,23 +603,25 @@ class FakeDeviceLock implements DeviceLock {
 }
 
 /// A store that sells nothing: the tests that buy pass their own.
-final class NoStorePurchases implements StorePurchases {
+base class NoStorePurchases implements StorePurchases {
   const NoStorePurchases();
 
   @override
   Future<List<ProductDetails>> products(List<String> ids) async => const [];
 
   @override
-  Future<PurchaseOutcome> buy(
-    ProductDetails product,
-    String accountToken,
-  ) async => PurchaseOutcome.failed;
+  Future<PurchaseOutcome> buy(ProductDetails product) async =>
+      PurchaseOutcome.failed;
 
   @override
-  Future<bool> restore() async => false;
+  Future<PurchaseOutcome?> restore() async => null;
 
   @override
-  StreamSubscription<void>? observeBackgroundUpdates(
-    void Function() onVerified,
-  ) => null;
+  void start(void Function() onConfirmed) {}
+
+  @override
+  Future<void> sendWaiting() async {}
+
+  @override
+  void stop() {}
 }

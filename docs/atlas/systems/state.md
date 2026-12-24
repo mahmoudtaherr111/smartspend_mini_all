@@ -4,32 +4,32 @@
 
 What each part of the product is worth looking at now, gathered from the explanations themselves: how recently each one was checked against the code, whether its Arabic page is in line, the tests it names, and every issue it lists with how serious it is.
 
-Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 96 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
+Security and bugs are what `npm run issues:sync` turns into GitHub issues (5 of 95 today). An issue below was located in the code when the page was written, and the page is re-checked whenever that code changes — but check it again in the code before you act on it.
 
 ## Systems
 
 | System | Explanation checked | Arabic page | Tests it names | Security | Bugs | Gaps | Debt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | **none** | — | — | 3 | — |
-| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 784737e4 | 2026-12-24 784737e4 | 10 | — | — | 10 | 3 |
-| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 9d0c15a6 | 2026-12-24 0b2e4779 | 13 | — | — | 9 | 1 |
-| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 02995252 | 2026-12-24 9d0c15a6 | 12 | — | — | 2 | 1 |
-| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9d0c15a6 | 2026-12-24 9d0c15a6 | 9 | — | 1 | 2 | 3 |
-| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 e6f07997 | 2026-12-24 e6f07997 | 14 | — | 1 | 9 | 1 |
+| [Recording spending](expense-capture.md)<br/>تسجيل المصاريف | 2026-12-24 19c9186b | 2026-12-24 c096058a | **none** | — | — | 3 | — |
+| [Bank and wallet messages](bank-messages.md)<br/>رسائل البنوك والمحافظ | 2026-12-24 784737e4 | behind the English page | 10 | — | — | 10 | 3 |
+| [Live voice assistant](voice-calls.md)<br/>المكالمة الصوتية | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 13 | — | — | 9 | 1 |
+| [AI Center](ai-center.md)<br/>مركز الذكاء الاصطناعي | 2026-12-24 7049328b | 2026-12-24 19c9186b | 12 | — | — | 2 | 1 |
+| [Reports, insights and the smart profile](insights.md)<br/>التقارير والتحليلات والملف الذكي | 2026-12-24 9a85420c | 2026-12-24 9a85420c | 9 | — | 1 | 2 | 3 |
+| [Money: expenses, wallets, budgets, goals and businesses](money.md)<br/>الفلوس: المصاريف والمحافظ والميزانيات والأهداف والأنشطة | 2026-12-24 e6f07997 | behind the English page | 16 | — | 1 | 9 | — |
 | [Accounts, sign-in and security](accounts.md)<br/>الحسابات وتسجيل الدخول والأمان | 2026-12-24 784737e4 | 2026-12-24 16666fea | 17 | **1** | — | 7 | — |
-| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-22 020cee9e | 2026-12-22 020cee9e | 2 | — | — | 2 | 2 |
-| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 9d0c15a6 | 2026-12-24 05822548 | 5 | — | — | 8 | 1 |
-| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 16666fea | 2026-12-24 16666fea | 7 | — | — | 5 | — |
-| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 784737e4 | 2026-12-24 9d0c15a6 | 11 | — | 2 | 7 | 5 |
-| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 784737e4 | 2026-12-24 16666fea | 11 | — | — | — | 6 |
-| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-10 f337e74f | 2026-12-10 f337e74f | 10 | — | — | 3 | 1 |
+| [Plans and payments](billing.md)<br/>الباقات والدفع | 2026-12-24 9a85420c | 2026-12-24 0ae27421 | 6 | — | — | 2 | 2 |
+| [Notifications and WhatsApp](notifications.md)<br/>الإشعارات وواتساب | 2026-12-24 19c9186b | 2026-12-24 19c9186b | 5 | — | — | 8 | 1 |
+| [Admin console, support and growth tools](admin.md)<br/>لوحة الإدارة والدعم وأدوات النمو | 2026-12-24 16666fea | behind the English page | 7 | — | — | 5 | — |
+| [AI providers and usage limits](ai-platform.md)<br/>مزودي الذكاء الاصطناعي وحدود الاستخدام | 2026-12-24 784737e4 | 2026-12-24 1c538c29 | 11 | — | 2 | 7 | 5 |
+| [Server platform and data](platform.md)<br/>منصة السيرفر والبيانات | 2026-12-24 784737e4 | behind the English page | 11 | — | — | — | 6 |
+| [Web and mobile app shell](web-app.md)<br/>هيكل تطبيق الويب والموبايل | 2026-12-24 550748ae | 2026-12-24 550748ae | 10 | — | — | 3 | 1 |
 
 
 ## Where the risk is
 
 These systems' explanations name no test at all, so nothing fails when they break: [Recording spending](expense-capture.md).
 
-## What is waiting (96 issue(s))
+## What is waiting (95 issue(s))
 
 Every known issue the explanations list, most serious first. Fixing one means correcting its page in the same change, which `npm run agent:finish` will ask for.
 
@@ -64,7 +64,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - No export of `capture_samples` exists yet (`api/lib/capture/samples.ts`).
 - Without an admin route for `sms`, only Gemini on the server's key reads; a second provider needs its key and prices in the console.
 - Whether a shared shortcut keeps Confirm Before Run off is to be checked on a device; the setup's check step asks the person to turn it off when it is on (decision 0069).
-- An iPhone, or an Android messaging app's notification, may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an account under that name (`looksLikeSenderId`). To check on a device.
+- An iPhone may pass a saved contact's name as the sender. A name in Arabic letters is ignored as personal (`isPersonalSender`); a Latin name passes as a sender id, and a completed reading of its message would make an account under that name (`looksLikeSenderId`). To check on a device.
 - The setup's pictures show iOS's words in the iPhone's language where Apple's Arabic guide gives them (`IosUiLabels`); Edit, Add Shortcut and Confirm Before Run stay in English until read off an Arabic iPhone.
 - A move the person once paired with a card as their own (`own_transfer`) stays an own move after that card is ignored with its past: `deleteWalletInTx` removes only the link, so the money is still left out of the totals.
 - A phrase cannot find what was recorded before it: bank text never enters the ledger. «مش بتاعي» on the account removes that account's rows instead.
@@ -119,7 +119,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - Budget alerts carry amounts in their text, so they show on the lock screen even when the app hides amounts.
 - The logging reminder reaches whoever last recorded 12 to 36 hours ago, so someone who signed up and never recorded gets none.
 - A default template an admin edited keeps its old text, which may still carry emoji or the old Pro upsell's 30% discount that checkout never gives ([billing](billing.md)); unedited ones were replaced.
-- A device cannot be removed from the web, and the retention job does not prune `in_app_notifications`. It prunes `notification_logs` older than 90 days when enabled (`api/jobs/data-retention-job.ts`). Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
+- A device cannot be removed from the web. Bell items keep no type, so the icon is read from the destination; the Capacitor shells have no native push of their own. Admin alerts (`api/services/admin-alerts.ts`) reach admins only in the app, never as a push.
 - iPhones get no push from a build installed with a free Apple ID: such a build cannot carry the push entitlement. It needs the paid developer program, an APNs key in Firebase and a signed build (TestFlight).
 
 **Admin console, support and growth tools** — [docs/systems/admin.md](../../systems/admin.md)
@@ -143,7 +143,7 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The Android Capacitor shell (`android/`) still serves the build from `https://localhost` without a native Keystore session bridge and calls the API on another site, where a `SameSite=Lax` cookie is not sent, so it cannot keep a session since the website stopped holding the token (Capacitor iOS keeps its session in Swift Keychain via `SmartSpendNative`). The Flutter app replaces Capacitor (decision 0022); until Android Capacitor is retired or bridged it only reaches the sign-in screen.
 - The only usage event the app sends is `session_duration`, and only when a visit lasted more than ten seconds, so the founder metrics see almost nothing of what people do ([admin](admin.md)).
 
-### Debt (24)
+### Debt (23)
 
 **Bank and wallet messages** — [docs/systems/bank-messages.md](../../systems/bank-messages.md)
 - The phone sends any message with a keyword, so a one-time code that mentions a purchase reaches the server, which drops it before storing (`handsOverCode`); a code the rule misses would reach the model.
@@ -161,12 +161,9 @@ Every known issue the explanations list, most serious first. Fixing one means co
 - The behaviour snapshots are written but not read: `getProactiveInsights` in `api/services/finance-semantic-layer/proactive-insights.ts` has no caller, and no caller asks the facts pack to prefer a snapshot.
 - Unused code: `buildProReportPrompt` and `analyzeAndLogBehavior` have no caller; `profile.getQuestions` and the `onboarding_questions` table it reads are not part of the question flow; `profile.refreshInferences` is called by no screen.
 
-**Money: expenses, wallets, budgets, goals and businesses** — [docs/systems/money.md](../../systems/money.md)
-- Writers outside `api/expense-router.ts` still write `expenses` with their own steps instead of the ledger writer: receipts (`api/image-router.ts#parseReceipt`), the AI Center's actions (`api/services/action-runtime/extended-actions.ts`), business, profile and wallet changes (`api/business-router.ts`, `api/profile-router.ts`, `api/wallet-router.ts`), the taxonomy migration and account purge. Each moves to it as its own change (decision 0027).
-
 **Plans and payments** — [docs/systems/billing.md](../../systems/billing.md)
 - In development without `BILLING_SIMULATE=true`, checkout answers `simulate` but `pro.upgrade` refuses it.
-- No test covers the grant's transaction (`grantProSubscription` against a database) or the expiry job.
+- No test covers the grant's transaction (`grantProSubscription` against a database).
 
 **Notifications and WhatsApp** — [docs/systems/notifications.md](../../systems/notifications.md)
 - The activity checks and scheduled templates have no test against a real database; `api/notification-engine.delivery.test.ts`, `api/notification-engine.payload.test.ts` and `api/notification-engine.sending.test.ts` cover the payloads and the reading of refusals.

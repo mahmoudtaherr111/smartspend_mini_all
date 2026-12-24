@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "cc7a01ca-e952-40c1-8cf9-574a76a58896",
-  "prevId": "317908d4-b3d1-47cb-8d61-b39bed5a80e5",
+  "id": "703b0688-30ad-4f4d-8793-3938dd355a3c",
+  "prevId": "b684bb91-5c37-49ba-959f-e87c80280a26",
   "tables": {
     "ad_clicks": {
       "name": "ad_clicks",
@@ -2748,21 +2748,6 @@
           "autoincrement": false,
           "default": "'reserved'"
         },
-        "signal_id": {
-          "name": "signal_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "imported": {
-          "name": "imported",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "lease_until": {
           "name": "lease_until",
           "type": "datetime",
@@ -3043,70 +3028,6 @@
           "name": "capture_devices_id",
           "columns": [
             "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "capture_drop_days": {
-      "name": "capture_drop_days",
-      "columns": {
-        "day": {
-          "name": "day",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_slug": {
-          "name": "source_slug",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "drops": {
-          "name": "drops",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP"
-        }
-      },
-      "indexes": {
-        "capture_drop_days_created": {
-          "name": "capture_drop_days_created",
-          "columns": [
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "capture_drop_days_day_source_slug_reason_pk": {
-          "name": "capture_drop_days_day_source_slug_reason_pk",
-          "columns": [
-            "day",
-            "source_slug",
-            "reason"
           ]
         }
       },
@@ -6168,6 +6089,27 @@
           "notNull": false,
           "autoincrement": false
         },
+        "movement_kind": {
+          "name": "movement_kind",
+          "type": "enum('spending','income','personal_transfer','loan','gam3eya','own_transfer','cash_transfer','card_payment','investment','refund')",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "movement": {
+          "name": "movement",
+          "type": "enum('in','out')",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "counter_wallet_id": {
+          "name": "counter_wallet_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "client_request_id": {
           "name": "client_request_id",
           "type": "varchar(64)",
@@ -6239,7 +6181,8 @@
             "user_id",
             "user_type",
             "purpose_category_id",
-            "date"
+            "date",
+            "id"
           ],
           "isUnique": false
         },
@@ -6249,7 +6192,8 @@
             "user_id",
             "user_type",
             "wallet_id",
-            "date"
+            "date",
+            "id"
           ],
           "isUnique": false
         },
@@ -6259,7 +6203,20 @@
             "user_id",
             "user_type",
             "contact_id",
-            "date"
+            "date",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "expenses_owner_movement_idx": {
+          "name": "expenses_owner_movement_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "movement_kind",
+            "counter_wallet_id",
+            "date",
+            "id"
           ],
           "isUnique": false
         },
@@ -6688,6 +6645,46 @@
           "name": "ledger_commitment_jobs_expense_id",
           "columns": [
             "expense_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "ledger_day_checks": {
+      "name": "ledger_day_checks",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "ledger_day_checks_pk": {
+          "name": "ledger_day_checks_pk",
+          "columns": [
+            "user_id",
+            "user_type",
+            "day"
           ]
         }
       },
@@ -8927,6 +8924,61 @@
           "name": "sessions_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "store_accounts": {
+      "name": "store_accounts",
+      "columns": {
+        "token": {
+          "name": "token",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_type": {
+          "name": "user_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {
+        "store_accounts_user_idx": {
+          "name": "store_accounts_user_idx",
+          "columns": [
+            "user_id",
+            "user_type"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "store_accounts_token": {
+          "name": "store_accounts_token",
+          "columns": [
+            "token"
           ]
         }
       },

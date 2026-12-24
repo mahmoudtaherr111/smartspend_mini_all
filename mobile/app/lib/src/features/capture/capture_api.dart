@@ -20,6 +20,7 @@ final class CaptureServerStatus {
     this.samples = false,
     this.samplesOffered = false,
     this.questions = false,
+    this.companies = const [],
   });
 
   final bool enabled;
@@ -28,6 +29,9 @@ final class CaptureServerStatus {
   final bool questionsEnabled;
   final bool walletTypesEnabled;
   final String consentTextVersion;
+
+  /// The AI companies that read messages, by name, for the consent text.
+  final List<String> companies;
 
   /// The person lets the admin's model read the messages the code could not read with confidence (decision 0031).
   final bool aiReading;
@@ -412,6 +416,10 @@ class CaptureApi {
       walletTypesEnabled: map['walletTypesEnabled'] == true,
       consented: consent is Map<String, Object?> && consent['capture'] == true,
       consentTextVersion: map['consentTextVersion'] as String? ?? '',
+      companies: [
+        for (final name in map['companies'] as List<Object?>? ?? const [])
+          if (name is String) name,
+      ],
       aiReading:
           consent is Map<String, Object?> && consent['aiReading'] == true,
       samples: consent is Map<String, Object?> && consent['samples'] == true,

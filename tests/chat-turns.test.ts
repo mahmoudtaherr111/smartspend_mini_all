@@ -24,8 +24,9 @@ vi.mock("../api/services/agent/model", async (importOriginal) => ({
   }),
 }));
 
-import { chatConversations, chatMessages, expenseDailyRollups, expenses, localUsers } from "../db/schema";
+import { aiConsents, chatConversations, chatMessages, expenseDailyRollups, expenses, localUsers } from "../db/schema";
 import { stateDel } from "../api/lib/redis-client";
+import { setAiConsent } from "../api/lib/ai-consent";
 import { db } from "../api/queries/connection";
 import { appRouter } from "../api/router";
 import { registerAgentApp } from "../api/services/agent/app";
@@ -86,6 +87,7 @@ async function clean() {
   await db.delete(chatConversations).where(and(eq(chatConversations.userId, user.id), eq(chatConversations.userType, user.type)));
   await db.delete(expenses).where(mine);
   await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, user.id), eq(expenseDailyRollups.userType, user.type)));
+  await db.delete(aiConsents).where(eq(aiConsents.userId, user.id));
   await db.delete(localUsers).where(eq(localUsers.id, user.id));
 }
 
@@ -99,6 +101,7 @@ describeWithDatabase("a chat message and what it writes", () => {
     await stateDel(`agent:turn:${user.type}:${user.id}`);
     await clean();
     await db.insert(localUsers).values({ id: user.id, name: "CHAT TEST", phone: "01055553333", password: "x", plan: "pro", role: "user" } as never);
+    await setAiConsent({ id: user.id, type: "local" }, true);
     app();
   });
   afterAll(clean);

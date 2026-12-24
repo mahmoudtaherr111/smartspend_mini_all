@@ -44,7 +44,7 @@ import {
   updateLedgerEntry,
 } from "../ledger-writer";
 import { loadReadingLogItems } from "../recording/reading-log";
-import { readingItemFor, storedReadingItemId } from "../recording/saved-reading";
+import { filedAsRead, readingItemFor, storedReadingItemId } from "../recording/saved-reading";
 import { addDynamicContact } from "../user-profile-service";
 import { GAM3EYA_SUBCATEGORY, LOAN_CATEGORY, LOAN_SUBCATEGORY, isLoanRow, plannedDebtTotal } from "../debt-ledger";
 import {
@@ -1133,9 +1133,8 @@ async function matchPayments(user: CoachUser, expenseIds: number[]): Promise<Com
       });
     }
     const magnitude = Math.abs(Number(payment.amount));
-    const appliedReading = (payment.parsedMetadata as { reading?: { superseded?: boolean } } | null)?.reading;
     const logItems = payment.classificationLogId ? readings.get(payment.classificationLogId) : undefined;
-    const read = appliedReading && !appliedReading.superseded && logItems
+    const read = filedAsRead(payment.parsedMetadata) && logItems
       ? readingItemFor(logItems, { amount: magnitude, readingItemId: storedReadingItemId(payment.parsedMetadata) })
       : null;
     // The school named in one item cannot be used to settle another item in the same sentence.

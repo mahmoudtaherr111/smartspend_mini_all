@@ -7,7 +7,7 @@ import {
   createLedgerEntry,
   deleteLedgerEntry,
   insertLedgerEntriesInTx,
-  transferBusinessPurposeCountsToPersonal,
+  moveBusinessEntriesToPersonalInTx,
   updateLedgerEntry,
   type NewLedgerEntry,
 } from "../api/services/ledger-writer";
@@ -134,13 +134,13 @@ describeWithDatabase("the ledger writer", () => {
     await updateLedgerEntry(owner, id!, { purpose: { category: "groceries", sub: "bakery" } });
     let [row] = await rowsOf();
     expect(row).toMatchObject({ type: "expense", purposeCategoryId: "groceries", purposeSubId: "bakery" });
-    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "spending", excluded: false });
+    expect(row).toMatchObject({ movementKind: "spending", movement: "out" });
     expect(await spentOn("2026-10-20")).toBe(300);
 
     // The same row was really the credit card's repayment: it leaves the totals.
     await updateLedgerEntry(owner, id!, { purpose: { category: "own_money", sub: "card_payment" } });
     [row] = await rowsOf();
-    expect((row.parsedMetadata as { financial: { kind: string; excluded: boolean } }).financial).toMatchObject({ kind: "card_payment", excluded: true });
+    expect(row).toMatchObject({ movementKind: "card_payment", movement: "out" });
     expect(await spentOn("2026-10-20")).toBe(0);
 
     // An income purpose cannot describe money that went out.
@@ -157,7 +157,7 @@ describeWithDatabase("the ledger writer", () => {
     expect(await spentOn("2026-10-20")).toBe(120);
   });
 
-  it("transfers business purpose counts to personal scope before clearing business_id", async () => {
+  it("makes a deleted business's entries personal with their purpose counts", async () => {
     await createLedgerEntry(
       owner,
       entry({
@@ -166,11 +166,7 @@ describeWithDatabase("the ledger writer", () => {
       }),
     );
     await db.transaction(async (tx) => {
-      await transferBusinessPurposeCountsToPersonal(tx, owner, 77);
-      await tx
-        .update(expenses)
-        .set({ businessId: null })
-        .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.businessId, 77)));
+      await moveBusinessEntriesToPersonalInTx(tx, owner, 77);
     });
     const counts = await db
       .select()
@@ -231,9 +227,9 @@ describeWithDatabase("the ledger writer", () => {
 
     const rows = await rowsOf();
     const byId = new Map(rows.map((r) => [r.id, r]));
-    expect((byId.get(invOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "out" });
-    expect((byId.get(invIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "investment", movement: "in" });
-    expect((byId.get(xferOut.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "out" });
-    expect((byId.get(xferIn.id!)!.parsedMetadata as { financial: { kind: string; movement: string } }).financial).toMatchObject({ kind: "loan", movement: "in" });
+    expect(byId.get(invOut.id!)).toMatchObject({ movementKind: "investment", movement: "out" });
+    expect(byId.get(invIn.id!)).toMatchObject({ movementKind: "investment", movement: "in" });
+    expect(byId.get(xferOut.id!)).toMatchObject({ movementKind: "loan", movement: "out" });
+    expect(byId.get(xferIn.id!)).toMatchObject({ movementKind: "loan", movement: "in" });
   });
 });

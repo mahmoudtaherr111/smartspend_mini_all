@@ -22,6 +22,12 @@
       ]
     },
     {
+      "id": "ai-consent",
+      "title": "Consent to AI reading and the public pages",
+      "description": "The person's yes to an AI company reading what they write, say, photograph and ask, kept with the version of the text and its date and checked before every model call; and the pages anyone opens without the app: the privacy policy, the terms, and deleting an account with its phone and password or its Google session.",
+      "paths": ["api/lib/ai-consent.ts", "api/public-pages.ts", "contracts/ai-consent.ts"]
+    },
+    {
       "id": "auth",
       "title": "Authentication and sessions",
       "description": "Password hashing, JWT session creation, session validation, login brute-force protection, the one module that changes a role, a plan or a session and invalidates the cached principal with it, and the phone challenges that prove a number over WhatsApp before a sign-up or a WhatsApp sign-in, and the check of a Google ID token from the mobile app (Google's signature, issuer, expiry, and an audience and authorized party that are the app's own client ids).",
@@ -103,18 +109,19 @@
     {
       "id": "billing",
       "title": "Billing",
-      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen.",
+      "description": "Paymob checkout requests, webhook verification settings, the subscription grant that sets a user's plan, and the per-plan catalog of limits and features read from the admin's settings for the plans screen, what is left of each limit for the usage card, and purchases in Google Play and the App Store: verifying what a phone or a store says, asking the stores, and the one ledger that sets the plan from them.",
       "paths": [
         "api/lib/paymob.ts",
         "api/lib/subscription-service.ts",
         "api/lib/plan-catalog.ts",
-        "api/lib/store-billing/**"
+        "api/lib/store-billing/**",
+        "api/services/plan-allowances.ts"
       ]
     },
     {
       "id": "ledger",
       "title": "Ledger writer and aggregates",
-      "description": "The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, reconciliation against the ledger, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.",
+      "description": "The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner's lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over.",
       "paths": [
         "api/services/ledger-writer.ts",
         "api/services/payment-evidence.ts",
@@ -125,6 +132,7 @@
         "api/lib/xlsx-writer.ts",
         "api/services/financial-migration.ts",
         "api/services/expense-rollups.ts",
+        "api/services/rollup-reconciliation.ts",
         "api/services/financial-month.ts",
         "api/services/budget-status.ts",
         "api/services/debt-ledger.ts",

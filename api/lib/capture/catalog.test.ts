@@ -174,7 +174,8 @@ describe("finding the source of a notification", () => {
   it("gives phones the active sources without the admin's notes or aliases", () => {
     const phones = sourcesForPhones(catalog);
     expect(phones.map((item) => item.slug)).toEqual(["cib"]);
-    expect(Object.keys(phones[0]).sort()).toEqual(["androidPackages", "kind", "nameAr", "nameEn", "senderIds", "slug"]);
+    expect(Object.keys(phones[0]).sort()).toEqual(["androidPackages", "kind", "nameAr", "nameEn", "senderIds", "senderNames", "slug"]);
+    expect(phones[0].senderNames).toEqual(expect.arrayContaining([...phones[0].senderIds, "cib"]));
   });
 });
 

@@ -65,7 +65,7 @@ describe("contact-scoped transaction listing", () => {
         source: "manual",
         date: new Date("2026-06-01T10:00:00Z"),
         contactId: mahmoudId,
-        parsedMetadata: { direction: "outgoing" },
+        movement: "out",
       },
       {
         userId: user.userId,
@@ -79,7 +79,7 @@ describe("contact-scoped transaction listing", () => {
         source: "manual",
         date: new Date("2026-06-15T10:00:00Z"),
         contactId: mahmoudId,
-        parsedMetadata: { direction: "incoming" },
+        movement: "in",
       },
       {
         userId: user.userId,
@@ -93,7 +93,7 @@ describe("contact-scoped transaction listing", () => {
         source: "manual",
         date: new Date("2026-06-20T10:00:00Z"),
         contactId: aliId,
-        parsedMetadata: { direction: "outgoing" },
+        movement: "out",
       },
     ]);
 
@@ -136,9 +136,8 @@ describe("contact-scoped transaction listing", () => {
     const mahmoudDebt = debts.balances.find((b) => b.contactId === mahmoudId);
     expect(mahmoudDebt?.balance).toBe(300);
     const netFromRows = mahmoudRows.reduce((sum, r) => {
-      const dir = (r.parsedMetadata as { direction?: string } | null)?.direction;
       const amt = Math.abs(Number(r.amount));
-      return sum + (dir === "incoming" ? -amt : amt);
+      return sum + (r.movement === "in" ? -amt : amt);
     }, 0);
     expect(netFromRows).toBe(mahmoudDebt?.balance);
 
@@ -162,10 +161,8 @@ describe("contact-scoped transaction listing", () => {
         source: "manual",
         date: new Date("2026-08-01T10:00:00Z"),
         contactId: null,
-        parsedMetadata: {
-          direction: "outgoing",
-          financial: { version: 1, kind: "loan", movement: "out", excluded: false },
-        },
+        movementKind: "loan",
+        movement: "out",
       },
       {
         userId: user.userId,
@@ -179,10 +176,8 @@ describe("contact-scoped transaction listing", () => {
         source: "manual",
         date: new Date("2026-08-10T10:00:00Z"),
         contactId: null,
-        parsedMetadata: {
-          direction: "incoming",
-          financial: { version: 1, kind: "loan", movement: "in", excluded: false },
-        },
+        movementKind: "loan",
+        movement: "in",
       },
       {
         userId: user.userId,

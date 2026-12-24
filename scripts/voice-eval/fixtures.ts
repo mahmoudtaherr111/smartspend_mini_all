@@ -3,6 +3,7 @@
  * fabricated; nothing here touches a real account, and the runner refuses a database whose name does not end in
  * `_eval`. Dates are relative to the Cairo day the run starts, with the salary day set so the cycle is half done.
  */
+import { movementColumns } from "../../contracts/ledger-movement";
 import { and, eq, inArray, like } from "drizzle-orm";
 import {
   cashflowSettlements,
@@ -87,7 +88,7 @@ export async function createEvalUser(name: FixtureName, now = new Date()): Promi
 
   const day = (offset: number) => cairoDay(offset, new Date(`${cycleStart}T10:00:00Z`));
   const lastCycle = (offset: number) => cairoDay(offset - 30, new Date(`${cycleStart}T10:00:00Z`));
-  const row = (dayKey: string, type: string, amount: number, category: string, subCategory: string, description: string, extra: Partial<Row> = {}): Row => ({
+  const row = (dayKey: string, type: string, amount: number, category: string, subCategory: string, description: string, extra: Partial<Row> & { direction?: "incoming" | "outgoing" } = {}) => ({
     ...user,
     type,
     amount: amount.toFixed(2),
@@ -101,7 +102,7 @@ export async function createEvalUser(name: FixtureName, now = new Date()): Promi
   });
 
   const tight = name === "tight";
-  const rows: Row[] = [
+  const rows: Array<Row & { direction?: "incoming" | "outgoing" }> = [
     row(day(0), "income", 14_000, "مرتب", "مرتب أساسي", "مرتب الشهر"),
     row(day(1), "expense", tight ? 6_500 : 4_000, "سكن", "إيجار", "إيجار الشقة"),
     row(day(1), "expense", 350, "فواتير", "إنترنت", "باقة النت"),
@@ -111,19 +112,19 @@ export async function createEvalUser(name: FixtureName, now = new Date()): Promi
     row(day(5), "expense", 180, "أكل وشرب", "وجبات سريعة", "طلبات", { placeHint: "طلبات" }),
     row(day(6), "expense", 60, "أكل وشرب", "وجبات سريعة", "كشري"),
     row(day(7), "expense", 600, "تسوق", "ملابس", "قميص"),
-    row(day(8), "expense", 300, "تسوق", "ملابس", "رجعت القميص", { amount: "-300.00", parsedMetadata: { direction: "incoming" } }),
+    row(day(8), "expense", 300, "تسوق", "ملابس", "رجعت القميص", { amount: "-300.00", direction: "incoming" }),
     row(day(8), "expense", 120, "مواصلات", "أوبر/كريم", "أوبر", { placeHint: "أوبر" }),
     row(day(9), "expense", 220, "أكل وشرب", "وجبات سريعة", "طلبات", { placeHint: "طلبات" }),
     row(day(10), "expense", 800, "أقساط وفوايد", "أقساط", "قسط فاليو الموبايل"),
     row(day(10), "expense", 90, "أكل وشرب", "قهوة وكافيه", "قهوة"),
     row(day(11), "expense", 200, "اشتراكات", "منصات مشاهدة", "نتفليكس"),
-    row(day(12), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { parsedMetadata: { direction: "outgoing" } }),
+    row(day(12), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { direction: "outgoing" }),
     row(day(13), "expense", 30, "مواصلات", "مترو", "مترو"),
     row(day(14), "expense", 30, "مواصلات", "مترو", "مترو"),
     ...(tight ? [row(day(12), "expense", 5_200, "صحة", "مستشفى", "عملية")] : []),
     // Loans: lent Ahmed 1,500 before; borrowed 800 from Khaled.
-    row(lastCycle(20), "transfer", 1_500, "تحويل", "دين/سلفة", "سلفت أحمد", { contactId: ahmedId, parsedMetadata: { direction: "outgoing" } }),
-    row(day(5), "transfer", 800, "تحويل", "دين/سلفة", "اتسلفت من خالد", { contactId: khaledId, parsedMetadata: { direction: "incoming" } }),
+    row(lastCycle(20), "transfer", 1_500, "تحويل", "دين/سلفة", "سلفت أحمد", { contactId: ahmedId, direction: "outgoing" }),
+    row(day(5), "transfer", 800, "تحويل", "دين/سلفة", "اتسلفت من خالد", { contactId: khaledId, direction: "incoming" }),
     // Last cycle, for comparisons: two gam3eya payments, less delivery, more transport.
     row(lastCycle(0), "income", 14_000, "مرتب", "مرتب أساسي", "مرتب الشهر اللي فات"),
     row(lastCycle(1), "expense", 4_000, "سكن", "إيجار", "إيجار الشقة"),
@@ -133,10 +134,10 @@ export async function createEvalUser(name: FixtureName, now = new Date()): Promi
     row(lastCycle(9), "expense", 150, "مواصلات", "أوبر/كريم", "أوبر", { placeHint: "أوبر" }),
     row(lastCycle(10), "expense", 800, "أقساط وفوايد", "أقساط", "قسط فاليو الموبايل"),
     row(lastCycle(11), "expense", 200, "اشتراكات", "منصات مشاهدة", "نتفليكس"),
-    row(lastCycle(12), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { parsedMetadata: { direction: "outgoing" } }),
-    row(lastCycle(-18), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { parsedMetadata: { direction: "outgoing" } }),
+    row(lastCycle(12), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { direction: "outgoing" }),
+    row(lastCycle(-18), "transfer", 1_000, "تحويل", "جمعية", "قسط الجمعية", { direction: "outgoing" }),
   ];
-  await db.insert(expenses).values(rows);
+  await db.insert(expenses).values(rows.map((item) => ({ ...item, ...movementColumns(item, null) })));
 
   // The user's business, with its own ledger: never part of the personal figures above.
   const [workshop] = await db.insert(userBusinesses).values({ ...user, name: "ورشة النجارة", type: "workshop", isActive: true });

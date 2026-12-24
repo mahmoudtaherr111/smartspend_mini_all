@@ -764,7 +764,7 @@ model {
       }
     }
     ai = router 'ai' {
-      description 'api/ai-router.ts — 9 procedures.'
+      description 'api/ai-router.ts — 10 procedures.'
       metadata {
         file 'api/ai-router.ts'
       }
@@ -796,6 +796,16 @@ model {
           file 'api/ai-router.ts'
           builder 'aiProcedure'
           procedureKind 'mutation'
+        }
+      }
+      getAllowances = procedure 'ai.getAllowances' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/ai-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
         }
       }
       getCachedMonthlyInsights = procedure 'ai.getCachedMonthlyInsights' {
@@ -1699,12 +1709,12 @@ model {
         }
       }
       cancelAction = procedure 'chat.cancelAction' {
-        #mutation #ai
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure'
+        #mutation #aiFollowUp
+        technology 'aiFollowUpProcedure'
+        description 'mutation · aiFollowUpProcedure'
         metadata {
           file 'api/chat-router.ts'
-          builder 'aiProcedure'
+          builder 'aiFollowUpProcedure'
           procedureKind 'mutation'
         }
       }
@@ -1729,22 +1739,22 @@ model {
         }
       }
       confirmAction = procedure 'chat.confirmAction' {
-        #mutation #ai
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure'
+        #mutation #aiFollowUp
+        technology 'aiFollowUpProcedure'
+        description 'mutation · aiFollowUpProcedure'
         metadata {
           file 'api/chat-router.ts'
-          builder 'aiProcedure'
+          builder 'aiFollowUpProcedure'
           procedureKind 'mutation'
         }
       }
       draftAction = procedure 'chat.draftAction' {
-        #mutation #ai #uncalled
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure · no caller in src/'
+        #mutation #aiFollowUp #uncalled
+        technology 'aiFollowUpProcedure'
+        description 'mutation · aiFollowUpProcedure · no caller in src/'
         metadata {
           file 'api/chat-router.ts'
-          builder 'aiProcedure'
+          builder 'aiFollowUpProcedure'
           procedureKind 'mutation'
         }
       }
@@ -1819,12 +1829,12 @@ model {
         }
       }
       undoReceipt = procedure 'chat.undoReceipt' {
-        #mutation #ai #uncalled
-        technology 'aiProcedure'
-        description 'mutation · aiProcedure · no caller in src/'
+        #mutation #aiFollowUp #uncalled
+        technology 'aiFollowUpProcedure'
+        description 'mutation · aiFollowUpProcedure · no caller in src/'
         metadata {
           file 'api/chat-router.ts'
-          builder 'aiProcedure'
+          builder 'aiFollowUpProcedure'
           procedureKind 'mutation'
         }
       }
@@ -2667,8 +2677,34 @@ model {
         }
       }
     }
+    privacy = router 'privacy' {
+      description 'api/privacy-router.ts — 2 procedures.'
+      metadata {
+        file 'api/privacy-router.ts'
+      }
+      aiConsent = procedure 'privacy.aiConsent' {
+        #query #authed #uncalled
+        technology 'authedProcedure'
+        description 'query · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/privacy-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'query'
+        }
+      }
+      setAiConsent = procedure 'privacy.setAiConsent' {
+        #mutation #authed #uncalled
+        technology 'authedProcedure'
+        description 'mutation · authedProcedure · no caller in src/'
+        metadata {
+          file 'api/privacy-router.ts'
+          builder 'authedProcedure'
+          procedureKind 'mutation'
+        }
+      }
+    }
     pro = router 'pro' {
-      description 'api/pro-router.ts — 9 procedures.'
+      description 'api/pro-router.ts — 8 procedures.'
       metadata {
         file 'api/pro-router.ts'
       }
@@ -2720,16 +2756,6 @@ model {
           file 'api/pro-router.ts'
           builder 'authedProcedure'
           procedureKind 'query'
-        }
-      }
-      restorePurchases = procedure 'pro.restorePurchases' {
-        #mutation #authed #uncalled
-        technology 'authedProcedure'
-        description 'mutation · authedProcedure · no caller in src/'
-        metadata {
-          file 'api/pro-router.ts'
-          builder 'authedProcedure'
-          procedureKind 'mutation'
         }
       }
       storeBilling = procedure 'pro.storeBilling' {
@@ -3817,14 +3843,6 @@ model {
         file 'api/boot.ts'
       }
     }
-    daily-subscription-expiry = job 'daily-subscription-expiry' {
-      technology 'cron 0 6 * * *'
-      description 'Scheduled in api/boot.ts.'
-      metadata {
-        schedule '0 6 * * *'
-        file 'api/boot.ts'
-      }
-    }
     data-retention-lifecycle = job 'data-retention-lifecycle' {
       technology 'cron 0 5 * * *'
       description 'Scheduled in api/boot.ts.'
@@ -3881,6 +3899,14 @@ model {
         file 'api/boot.ts'
       }
     }
+    renewal-reminders = job 'renewal-reminders' {
+      technology 'cron 0 6 * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '0 6 * * *'
+        file 'api/boot.ts'
+      }
+    }
     scheduled-notifications = job 'scheduled-notifications' {
       technology 'cron * * * * *'
       description 'Scheduled in api/boot.ts.'
@@ -3910,6 +3936,14 @@ model {
       description 'Scheduled in api/boot.ts.'
       metadata {
         schedule '0 20 * * *'
+        file 'api/boot.ts'
+      }
+    }
+    subscription-expiry = job 'subscription-expiry' {
+      technology 'cron 20 * * * *'
+      description 'Scheduled in api/boot.ts.'
+      metadata {
+        schedule '20 * * * *'
         file 'api/boot.ts'
       }
     }

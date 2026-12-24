@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../privacy/legal_links.dart';
 
 /// Terms of Service Viewer (ACC-11, GAP-45).
 class TermsScreen extends StatelessWidget {
@@ -32,6 +33,7 @@ class TermsScreen extends StatelessWidget {
               title: l10n.termsSectionPrivacyTitle,
               content: l10n.termsSectionPrivacyBody,
             ),
+            const LegalLinks(),
           ],
         ),
       ),

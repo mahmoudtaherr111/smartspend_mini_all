@@ -5,11 +5,12 @@
  * `same-payment.ts`.
  */
 import Decimal from "decimal.js";
-import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, like, lte } from "drizzle-orm";
 import { expenses } from "../../../db/schema";
 import { financialMovement, movementOf } from "../../../contracts/ledger-movement";
 import type { getDb } from "../../queries/connection";
 import { businessDateKey } from "../app-time";
+import { patchLedgerRowInTx } from "../../services/ledger-writer";
 import type { CaptureOwner } from "./devices";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
@@ -38,8 +39,7 @@ export async function markSamePayment(tx: Tx, row: Row, patch: Flags): Promise<v
   const next = metadata.capture
     ? { ...metadata, capture: { ...metadata.capture, details: { ...metadata.capture.details, ...patch } } }
     : { ...metadata, ...patch };
-  await tx.update(expenses).set({ parsedMetadata: next })
-    .where(and(eq(expenses.userId, row.userId), eq(expenses.userType, row.userType), eq(expenses.date, row.date), eq(expenses.id, row.id)));
+  await patchLedgerRowInTx(tx, row, { parsedMetadata: next });
 }
 
 const open = (row: Row) => {
@@ -77,7 +77,7 @@ export async function proposeSamePayments(tx: Tx, owner: CaptureOwner, ids: numb
     const sizes = [...new Set(rows.flatMap((row) => { const size = new Decimal(row.amount).abs(); return [size.toFixed(2), size.negated().toFixed(2)]; }))];
     const others = (await tx.select().from(expenses).where(and(
       mine, gte(expenses.date, new Date(Math.min(...times) - WINDOW_MS)), lte(expenses.date, new Date(Math.max(...rows.map(until)))),
-      inArray(expenses.amount, sizes), ...(typed ? [isNull(expenses.parentExpenseId), sql`JSON_EXTRACT(${expenses.parsedMetadata}, '$.capture.eventId') IS NOT NULL`] : [inArray(expenses.source, TYPED), isNull(expenses.businessId)]),
+      inArray(expenses.amount, sizes), ...(typed ? [isNull(expenses.parentExpenseId), like(expenses.clientRequestId, "cap:e%")] : [inArray(expenses.source, TYPED), isNull(expenses.businessId)]),
     )).limit(200)).filter((row) => open(row) && (typed ? isBankPayment(row) : isTyped(row)));
     const taken = new Set<number>();
     for (const row of rows) {

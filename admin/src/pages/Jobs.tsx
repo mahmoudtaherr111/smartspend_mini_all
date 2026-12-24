@@ -24,7 +24,8 @@ const JOB: Record<string, string> = {
   "monthly-behavior-snapshots": "صورة سلوك الشهر",
   "nightly-rollup-reconciliation": "مراجعة أرقام الأيام",
   "data-retention-lifecycle": "مسح البيانات اللي مدتها خلصت",
-  "daily-subscription-expiry": "انتهاء الاشتراكات",
+  "subscription-expiry": "انتهاء الاشتراكات",
+  "renewal-reminders": "تذكير التجديد",
   "seed-default-templates": "قوالب الإشعارات الأساسية",
   "seed-capture-catalog": "قايمة البنوك الأساسية",
 };

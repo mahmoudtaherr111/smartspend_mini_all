@@ -476,6 +476,7 @@ void main() {
   ) async {
     final fakeApi = FakeApi();
     fakeApi.answer('localAuth.me', (_) => phoneUser());
+    fakeApi.answer('pro.myPlan', (_) => {'plan': 'free', 'role': 'user'});
     answerSampleMonth(fakeApi);
     fakeApi.answer(
       'ai.getUserLimits',
@@ -550,6 +551,7 @@ void main() {
   ) async {
     final fakeApi = FakeApi();
     fakeApi.answer('localAuth.me', (_) => phoneUser());
+    fakeApi.answer('pro.myPlan', (_) => {'plan': 'free', 'role': 'user'});
     answerSampleMonth(fakeApi);
 
     // Backend refuses with quota limit

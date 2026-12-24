@@ -104,6 +104,8 @@ void main() {
     expect(app.preferences.preferences.language, AppLanguage.english);
     expect(find.text('العربية'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('العربية'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('العربية'));
     await tester.pumpAndSettle();
 

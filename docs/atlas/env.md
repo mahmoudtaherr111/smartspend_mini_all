@@ -14,6 +14,9 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `ALERT_WEBHOOK_URL` | no | — | `api/services/admin-alerts.ts` |
 | `ALLOWED_ORIGINS` | no | — | `api/lib/origin-policy.ts` |
 | `APPLE_BUNDLE_ID` | no | `com.smartspend.app` | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_ISSUER_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_KEY_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_PRIVATE_KEY` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APPLE_STORE_BILLING_ENABLED` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APP_TIMEZONE` | no | `Africa/Cairo` | `api/boot.ts`, `api/lib/app-time.ts`, `api/lib/seasons.ts`, `api/services/server-status.ts` |
 | `APP_URL` | no | `http://localhost:5173` | `api/boot.ts`, `api/lib/origin-policy.ts`, `api/notification-engine.ts`, `api/seo-router.ts`, `api/webauthn-router.ts` |
@@ -26,7 +29,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `FIREBASE_CLIENT_EMAIL` | no | — | `api/services/firebase.ts` |
 | `FIREBASE_PRIVATE_KEY` | no | — | `api/services/firebase.ts` |
 | `FIREBASE_PROJECT_ID` | no | — | `api/services/firebase.ts` |
-| `FIREWORKS_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/system-settings-registry.ts`, `api/lib/understanding/routes.ts` |
+| `FIREWORKS_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/ai-consent.ts`, `api/lib/system-settings-registry.ts`, `api/lib/understanding/routes.ts` |
 | `FRONTEND_URL` | no | — | `api/lib/origin-policy.ts` |
 | `GEMINI_API_KEY` | yes | — | `api/admin-router.ts`, `api/ai-router.ts`, `api/ai-setup-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/capture/model-reader.ts`, `api/lib/embedding-provider.ts`, `api/lib/feature-routes.ts`, `api/lib/receipts/routes.ts`, `api/lib/speech-routes.ts`, `api/lib/system-settings-registry.ts`, `api/lib/understanding/routes.ts`, `api/services/market/grounded-model.ts`, `api/services/server-status.ts`, `api/services/voice/analyst/gemini.ts`, `api/services/voice/gateway/projects.ts`, `api/services/voice/text-model.ts` |
 | `GEMINI_MODEL_FREE` | no | `gemini-3.1-flash-lite` | `api/ai-router.ts`, `api/lib/system-settings-registry.ts` |
@@ -41,7 +44,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT` | no | — | `api/lib/store-billing/google-play-verifier.ts` |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | no | — | `api/lib/store-billing/google-play-verifier.ts` |
 | `GOOGLE_REDIRECT_URI` | no | `http://localhost:3000/api/auth/google/callback` | `api/auth-router.ts` |
-| `GROQ_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/speech-routes.ts`, `api/lib/understanding/routes.ts` |
+| `GROQ_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/ai-consent.ts`, `api/lib/speech-routes.ts`, `api/lib/understanding/routes.ts` |
 | `JWT_SECRET` | yes | — | `api/lib/capture/memory.ts`, `api/lib/login-protection.ts`, `api/lib/provider-key-crypto.ts`, `api/lib/session-validation.ts`, `api/lib/store-billing/ledger.ts`, `api/local-auth-utils.ts`, `api/services/phone-challenge.ts` |
 | `LOGIN_ACCOUNT_MAX_FAILURES` | no | `5` | `api/lib/login-protection.ts` |
 | `LOGIN_IP_BURST_MAX_FAILURES` | no | `10` | `api/lib/login-protection.ts` |
@@ -49,7 +52,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `LOGIN_PAIR_MAX_FAILURES` | no | `5` | `api/lib/login-protection.ts` |
 | `LOG_SLOW_QUERIES` | no | `true` | `api/queries/connection.ts` |
 | `NODE_ENV` | no | `development` | `api/boot.ts`, `api/chat-router.ts`, `api/lib/ai-gateway.ts`, `api/lib/app-language-choice.ts`, `api/lib/client-platform.ts`, `api/lib/log.ts`, `api/lib/login-protection.ts`, `api/lib/origin-policy.ts`, `api/lib/redis-client.ts`, `api/lib/security-logger.ts`, `api/local-auth-utils.ts`, `api/middleware.ts`, `api/pro-router.ts`, `api/queries/connection.ts`, `api/services/server-status.ts`, `api/services/turnstile-service.ts` |
-| `NVIDIA_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/understanding/routes.ts` |
+| `NVIDIA_API_KEY` | no | — | `api/ai-router.ts`, `api/lib/ai-consent.ts`, `api/lib/understanding/routes.ts` |
 | `OWNER_EMAIL` | no | — | — |
 | `PAYMOB_API_KEY` | no | — | `api/lib/paymob.ts` |
 | `PAYMOB_HMAC_SECRET` | no | — | `api/boot.ts` |
@@ -62,6 +65,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `SENTRY_TRACES_SAMPLE_RATE` | no | `0.1` | `api/lib/error-reporting.ts` |
 | `SERVE_WEB_APP` | no | `false` | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | no | `100` | `api/queries/connection.ts` |
+| `SUPPORT_EMAIL` | no | — | `api/public-pages.ts` |
 | `TRUSTED_PROXY_HEADER` | no | `x-forwarded-for` | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | no | — | `api/lib/get-client-ip.ts` |
 | `TRUST_PROXY` | no | — | `api/boot.ts`, `api/lib/get-client-ip.ts` |

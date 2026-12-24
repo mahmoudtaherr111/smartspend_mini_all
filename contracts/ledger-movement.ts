@@ -1,14 +1,27 @@
 /** Shared financial meaning. Ledger direction, economic kind and inclusion in totals are separate decisions. */
 export const MOVEMENT_KINDS = ["spending", "income", "personal_transfer", "loan", "gam3eya", "own_transfer", "cash_transfer", "card_payment", "investment", "refund"] as const;
 export type MovementKind = typeof MOVEMENT_KINDS[number];
+/** The kinds that move the person's own money: they count in neither spending nor income. */
+export const EXCLUDED_KINDS = ["own_transfer", "cash_transfer", "card_payment", "investment"] as const satisfies readonly MovementKind[];
 export interface FinancialMovement {
-  version: 1;
   kind: MovementKind;
   movement: "in" | "out";
   excluded: boolean;
   counterWalletId?: number;
 }
-export interface MovementRow {
+/**
+ * The columns of `expenses` that say what a row is (`movement_kind`, `movement`, `counter_wallet_id`), written by the
+ * ledger writer. The first two are named by every reader, so a query that forgets to select them does not compile.
+ */
+export interface StoredMovement {
+  /** Null for a row saved before kinds were kept, or whose direction nobody knows. */
+  movementKind: string | null | undefined;
+  movement: string | null | undefined;
+  /** The other account of a move between the person's own. */
+  counterWalletId?: number | null;
+}
+/** A row on its way into the ledger: what a client or a reading knows of it, or a stored row with changes. */
+export interface MovementInput extends Partial<StoredMovement> {
   type?: string | null;
   amount?: number | string | { toString(): string } | null;
   category?: string | null;
@@ -16,41 +29,33 @@ export interface MovementRow {
   parsedMetadata?: unknown;
   direction?: string | null;
 }
-const EXCLUDED = new Set<MovementKind>(["own_transfer", "cash_transfer", "card_payment", "investment"]);
-export function financialMovement(row: MovementRow): FinancialMovement | null {
-  const metadata = row.parsedMetadata && typeof row.parsedMetadata === "object" ? row.parsedMetadata as Record<string, unknown> : {};
-  const value = metadata.financial;
-  if (!value || typeof value !== "object") return null;
-  const item = value as Record<string, unknown>;
-  if (item.version !== 1 || !MOVEMENT_KINDS.includes(item.kind as MovementKind) || (item.movement !== "in" && item.movement !== "out")) return null;
-  const kind = item.kind as MovementKind;
-  return { version: 1, kind, movement: item.movement, excluded: EXCLUDED.has(kind),
-    ...(typeof item.counterWalletId === "number" && Number.isSafeInteger(item.counterWalletId) && item.counterWalletId > 0 ? { counterWalletId: item.counterWalletId } : {}) };
+const EXCLUDED = new Set<MovementKind>(EXCLUDED_KINDS);
+export function financialMovement(row: StoredMovement): FinancialMovement | null {
+  if (!MOVEMENT_KINDS.includes(row.movementKind as MovementKind) || (row.movement !== "in" && row.movement !== "out")) return null;
+  const kind = row.movementKind as MovementKind;
+  return { kind, movement: row.movement, excluded: EXCLUDED.has(kind), ...(EXCLUDED.has(kind) && row.counterWalletId ? { counterWalletId: row.counterWalletId } : {}) };
 }
 
-export function movementOf(row: MovementRow): "in" | "out" | null {
+/** Which way the money of a stored row went; null for an old movement whose direction was never said. */
+export function movementOf(row: Pick<StoredMovement, "movement"> & Pick<MovementInput, "type" | "amount">): "in" | "out" | null {
   if (row.type === "income") return "in";
   if (row.type === "expense") return Number(row.amount ?? 0) < 0 ? "in" : "out";
-  const metadata = row.parsedMetadata && typeof row.parsedMetadata === "object" ? row.parsedMetadata as Record<string, unknown> : {};
-  const direction = row.direction ?? metadata.direction;
-  if (direction === "incoming" || direction === "in") return "in";
-  if (direction === "outgoing" || direction === "out") return "out";
-  return financialMovement(row)?.movement ?? null;
+  return row.movement === "in" || row.movement === "out" ? row.movement : null;
 }
 
-export function countsInTotals(row: MovementRow): boolean {
+export function countsInTotals(row: StoredMovement & Pick<MovementInput, "type">): boolean {
   if (row.type !== "income" && row.type !== "expense") return false;
   return !financialMovement(row)?.excluded;
 }
 
 /** The totals bucket is shared by rollups and direct readers; it is not the displayed row type. */
-export function financialBucket(row: MovementRow): "income" | "expense" | "transfer" | "investment" | "unknown" {
+export function financialBucket(row: StoredMovement & Pick<MovementInput, "type">): "income" | "expense" | "transfer" | "investment" | "unknown" {
   const financial = financialMovement(row);
   if (financial?.excluded) return financial.kind === "investment" ? "investment" : "transfer";
   return row.type === "income" || row.type === "expense" || row.type === "transfer" || row.type === "investment" ? row.type : "unknown";
 }
 
-function inferredKind(row: MovementRow): MovementKind {
+function inferredKind(row: MovementInput): MovementKind {
   const metadata = row.parsedMetadata && typeof row.parsedMetadata === "object" ? row.parsedMetadata as Record<string, unknown> : {};
   const captured = metadata.capture as { kind?: string } | undefined;
   if (row.type === "expense" && Number(row.amount ?? 0) < 0) return "refund";
@@ -66,19 +71,32 @@ function inferredKind(row: MovementRow): MovementKind {
   return row.type === "income" ? "income" : "spending";
 }
 
+/** Direction as clients and readings say it. */
+export function movementOfDirection(direction: unknown): "in" | "out" | null {
+  return direction === "incoming" || direction === "in" ? "in" : direction === "outgoing" || direction === "out" ? "out" : null;
+}
+
 /** Legacy rows with no direction remain unresolved; callers must report them, never guess a migration. */
-export function normalizeFinancialMovement(row: MovementRow, explicitKind?: MovementKind): { type: "income" | "expense"; financial: FinancialMovement } | null {
+export function normalizeFinancialMovement(row: MovementInput, explicitKind?: MovementKind): { type: "income" | "expense"; financial: FinancialMovement } | null {
   if (!["income", "expense", "transfer", "investment"].includes(row.type ?? "")) return null;
-  const metadata = row.parsedMetadata && typeof row.parsedMetadata === "object" ? row.parsedMetadata as Record<string, unknown> : {};
-  const direction = row.direction ?? metadata.direction;
-  const movement = direction === "incoming" || direction === "in" ? "in" : direction === "outgoing" || direction === "out" ? "out" : movementOf(row);
+  const stored = { movementKind: row.movementKind, movement: row.movement, counterWalletId: row.counterWalletId };
+  const movement = movementOfDirection(row.direction) ?? movementOfDirection(row.movement) ?? movementOf({ ...row, ...stored });
   if (!movement) return null;
-  const previous = financialMovement(row);
+  const previous = financialMovement(stored);
   const previousKind = previous && !["spending", "income"].includes(previous.kind) && !(previous.kind === "refund" && row.type === "income") ? previous.kind : undefined;
   const kind = explicitKind ?? previousKind ?? (row.type === "expense" && movement === "in" ? "refund" : inferredKind(row));
   if ((kind === "income" || kind === "refund") && movement !== "in") return null;
   if (kind === "spending" && movement !== "out") return null;
   const refund = kind === "refund";
   return { type: refund ? "expense" : movement === "in" ? "income" : "expense",
-    financial: { version: 1, kind, movement, excluded: EXCLUDED.has(kind), ...(EXCLUDED.has(kind) && previous?.counterWalletId ? { counterWalletId: previous.counterWalletId } : {}) } };
+    financial: { kind, movement, excluded: EXCLUDED.has(kind), ...(EXCLUDED.has(kind) && previous?.counterWalletId ? { counterWalletId: previous.counterWalletId } : {}) } };
+}
+
+/** The three columns of a row as it is about to be stored: from its canonical movement, or only its direction without one. */
+export function movementColumns(row: Pick<MovementInput, "type" | "amount" | "direction">, financial: FinancialMovement | null): { movementKind: MovementKind | null; movement: "in" | "out" | null; counterWalletId: number | null } {
+  return {
+    movementKind: financial?.kind ?? null,
+    movement: financial?.movement ?? movementOf({ type: row.type, amount: row.amount, movement: movementOfDirection(row.direction) }),
+    counterWalletId: financial?.excluded ? financial.counterWalletId ?? null : null,
+  };
 }

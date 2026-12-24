@@ -242,6 +242,7 @@ class _EntryRow extends StatelessWidget {
 class OlderEntriesFooter extends StatelessWidget {
   const OlderEntriesFooter({
     required this.onPressed,
+    this.label,
     this.searchedFrom,
     this.busy = false,
     this.error,
@@ -249,6 +250,9 @@ class OlderEntriesFooter extends StatelessWidget {
   });
 
   final VoidCallback onPressed;
+
+  /// What the button says; a search goes on by default.
+  final String? label;
 
   /// The oldest moment looked at so far.
   final DateTime? searchedFrom;
@@ -276,7 +280,7 @@ class OlderEntriesFooter extends StatelessWidget {
             const SizedBox(height: SmartSpendSpacing.sm),
           ],
           SmartSpendButton(
-            label: l10n.searchOlderAction,
+            label: label ?? l10n.searchOlderAction,
             variant: ButtonVariant.secondary,
             busy: busy,
             onPressed: onPressed,

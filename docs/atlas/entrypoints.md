@@ -17,9 +17,10 @@ How traffic and time enter the backend. Everything below is read from `api/boot.
 | 7 | `onError` | `inline handler` |
 | 8 | `notFound` | `inline handler` |
 | 9 | `*` | `registerCaptureRoutes(app)` |
-| 10 | `/admin/*` | `serveStatic()` |
-| 11 | `/*` | `serveStatic()` |
-| 12 | `*` | `startHttpServer(app)` |
+| 10 | `*` | `registerPublicPages(app)` |
+| 11 | `/admin/*` | `serveStatic()` |
+| 12 | `/*` | `serveStatic()` |
+| 13 | `*` | `startHttpServer(app)` |
 
 ## HTTP routes
 
@@ -68,19 +69,20 @@ Reads and writes cover the job body in `api/boot.ts` plus the `api/jobs/` module
 | `commitment-match-sweep` | `*/10 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `commitment-reminders` | `*/5 * * * *` | `api/services/coach/reminders.ts` | — | — |
 | `daily-auth-cleanup` | `0 0 * * *` | `api/lib/access-control.ts`, `api/services/phone-challenge.ts` | — | `auth_challenges` |
-| `daily-subscription-expiry` | `0 6 * * *` | `api/jobs/subscription-expiry-job.ts` | `pro_subscriptions`, `store_purchases` | `pro_subscriptions`, `store_purchases` |
-| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_drop_days`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `notification_logs`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_line_stats`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
+| `data-retention-lifecycle` | `0 5 * * *` | `api/jobs/data-retention-job.ts` | `ad_clicks`, `ai_token_ledgers` | `ad_clicks`, `ad_impressions`, `ad_stats_daily`, `ai_action_audit_logs`, `ai_cost_monthly`, `ai_pending_actions`, `ai_token_ledgers`, `api_key_errors`, `auth_challenges`, `capture_ai_accounts`, `capture_ai_days`, `capture_ai_jobs`, `capture_ai_reservations`, `capture_drop_days`, `capture_events`, `capture_questions`, `capture_samples`, `capture_signals`, `chat_messages`, `classification_logs`, `commitment_questions`, `commitment_reminders`, `in_app_notifications`, `notification_logs`, `pending_clarifications`, `profile_learning_events`, `recording_requests`, `scheduled_job_runs`, `user_analytics`, `voice_call_incidents`, `voice_calls`, `voice_line_stats`, `voice_usage`, `whatsapp_inbound`, `whatsapp_messages` |
 | `memory-consolidation` | `10 * * * *` | `api/services/ai-memory/consolidation.ts` | — | — |
 | `memory-embedding-backfill` | `*/20 * * * *` | `api/services/ai-memory/index.ts` | — | — |
 | `monthly-behavior-snapshots` | `0 1 1 * *` | `api/jobs/monthly-behavior-job.ts` | `expenses`, `user_profiles` | — |
 | `monthly-report-generation` | `5 * * * *` | `api/jobs/monthly-report-job.ts` | `local_users`, `monthly_reports`, `users`, `whatsapp_contacts`, `whatsapp_messages` | `monthly_reports` |
-| `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `expense_daily_rollups`, `local_users`, `users` | — |
+| `nightly-rollup-reconciliation` | `0 4 * * *` | `api/jobs/rollup-reconciliation-job.ts` | `ledger_day_checks` | `ledger_day_checks` |
 | `ops-watch` | `*/15 * * * *` | `api/services/admin-alerts.ts` | — | — |
+| `renewal-reminders` | `0 6 * * *` | `api/jobs/subscription-expiry-job.ts` | `pro_subscriptions`, `store_purchases` | `pro_subscriptions` |
 | `scheduled-notifications` | `* * * * *` | `api/notification-engine.ts` | — | — |
 | `seed-capture-catalog` | once at boot | `api/lib/capture/brand-logos.ts`, `api/lib/capture/catalog.ts` | — | — |
 | `seed-default-templates` | once at boot | `api/notification-engine.ts` | — | — |
 | `smart-activity-notifications` | `0 20 * * *` | `api/notification-engine.ts` | — | — |
-| `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `expenses`, `system_settings`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
+| `subscription-expiry` | `20 * * * *` | `api/jobs/subscription-expiry-job.ts` | `pro_subscriptions`, `store_purchases` | `pro_subscriptions` |
+| `taxonomy-migration` | `*/30 * * * *` | `api/jobs/taxonomy-migration-job.ts` | `expenses`, `user_budgets`, `user_correction_rules`, `user_dictionaries` | `system_settings`, `user_budgets`, `user_correction_rules`, `user_dictionaries` |
 | `voice-abandoned-calls` | `*/5 * * * *` | `api/services/voice/gateway/persistence.ts` | — | — |
 | `voice-call-memory` | `*/10 * * * *` | `api/services/voice/post-call.ts` | — | — |
 | `voice-line-watch` | `* * * * *` | `api/services/voice/gateway/line-watch.ts` | — | — |

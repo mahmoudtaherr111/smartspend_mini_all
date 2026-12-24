@@ -9,10 +9,9 @@ import type {
 } from "./types";
 import { displayFinanceCategory, financeRowCategoryName, financeRowMatchesCategory, financeRowSubCategory, type FinanceCategoryRow } from "./category-matcher";
 import { businessDateKey } from "../../lib/app-time";
-import { financialBucket } from "../../../contracts/ledger-movement";
+import { financialBucket, type StoredMovement } from "../../../contracts/ledger-movement";
 
-export interface FinanceRowLike extends FinanceCategoryRow {
-  parsedMetadata?: unknown;
+export interface FinanceRowLike extends FinanceCategoryRow, StoredMovement {
   id?: number | null;
   type?: string | null;
   amount?: string | number | null;
@@ -105,7 +104,7 @@ function timeBucketLabels(
  * ATM withdrawal), investments and income are money that moved or came in, not money
  * spent (docs/decisions/0008-money-movements-and-taxonomy.md).
  */
-export function isSpendingRow(row: Pick<FinanceRowLike, "type" | "parsedMetadata">): boolean {
+export function isSpendingRow(row: Pick<FinanceRowLike, "type" | "movementKind" | "movement">): boolean {
   return financialBucket(row) === "expense";
 }
 

@@ -73,6 +73,8 @@ case "$sql" in
   *"SELECT table_name FROM"*) echo expenses ;;
   *server_uuid*) echo uuid-1 ;;
   *data_length*) echo 1000000 ;;
+  *"table_name = '__drizzle_migrations'"*) echo 1 ;;
+  *app-stopped:*) [ -z "\${CROSSED:-}" ] || echo "$CROSSED" ;;
   *"SELECT COUNT(*)"*) echo 0 ;;
 esac`,
   );
@@ -88,8 +90,11 @@ echo "-- Dump completed on today"`,
     "docker",
     `echo "$*" >>"$STAND/docker"
 case "$*" in
-  "ps -a"*) echo smartspend-app ;;
+  "ps -a"*) printf 'smartspend-app\nsmartspend-worker\nsmartspend-ops\n' ;;
+  *" ps -q app worker") echo a-running-container ;;
+  *"config --services") printf 'app\nworker\n' ;;
   *"run --rm --no-deps migrate") exit "\${MIGRATION_EXIT:-0}" ;;
+  *"dist/migrate.js --app-stopped") exit "\${STOPPED_MIGRATION_EXIT:-0}" ;;
 esac`,
   );
 });
@@ -116,6 +121,100 @@ describe("an update of the server", { timeout: 240_000 }, () => {
     expect(updated.ok).toBe(false);
     expect(updated.output).toContain("was not replaced");
     expect(compose().at(-1)).toBe("run --rm --no-deps migrate");
+  });
+
+  // 3 is what the migration program says when the running release cannot work beside a waiting migration.
+  const stopped = [
+    "build app",
+    "up -d --wait mysql redis",
+    "run --rm --no-deps migrate",
+    "ps -q app worker",
+    "stop app worker",
+    "run --rm --no-deps migrate node dist/migrate.js --app-stopped",
+  ];
+
+  it("stops the app and the jobs before a migration they cannot work beside", async () => {
+    const updated = await bash("scripts/vps/update.sh", [], { MIGRATION_EXIT: "3" });
+    expect(updated.ok, updated.output).toBe(true);
+    expect(updated.output).toMatch(/as before the update: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/);
+    expect(compose()).toEqual([...stopped, "up -d", "restart proxy ops backup-offsite"]);
+  });
+
+  it("leaves them stopped when that migration does not finish", async () => {
+    const updated = await bash("scripts/vps/update.sh", [], { MIGRATION_EXIT: "3", STOPPED_MIGRATION_EXIT: "1" });
+    expect(updated.ok).toBe(false);
+    expect(updated.output).toContain("stay stopped");
+    expect(compose()).toEqual(stopped);
+  });
+});
+
+describe("going back to another release", { timeout: 240_000 }, () => {
+  const LEDGER = "0074_ledger_movement_columns";
+  const back = (args: string[], extra: NodeJS.ProcessEnv = {}) => bash("scripts/vps/rollback.sh", ["--yes", ...args], extra);
+
+  beforeEach(() => {
+    // Two releases: `with` has every migration, `before` lacks the ledger's columns.
+    standIn(
+      "git",
+      `case "$*" in
+  *rev-parse*nowhere*) exit 1 ;;
+  *cat-file*before:db/migrations/${LEDGER}.sql) exit 1 ;;
+  checkout*) echo "$*" >>"$STAND/git" ;;
+esac`,
+    );
+    standIn("curl", "printf 200");
+  });
+
+  const untouched = () => {
+    expect(read("git")).toBe("");
+    expect(lines("docker").filter((line) => /^(stop|start|compose)/.test(line))).toEqual([]);
+  };
+
+  it("is the code alone while the older release can read the database", async () => {
+    for (const [ref, crossed] of [["before", ""], ["with", LEDGER]]) {
+      const gone = await back(["--git-ref", ref], { CROSSED: crossed });
+      expect(gone.ok, gone.output).toBe(true);
+      expect(read("git")).toContain(`checkout ${ref}`);
+    }
+  });
+
+  it("is refused before anything changes when it cannot", async () => {
+    const refused = await back(["--git-ref", "before"], { CROSSED: LEDGER });
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toContain(`from before ${LEDGER}`);
+    untouched();
+  });
+
+  it("is refused when the database cannot be asked, and for a release nobody knows", async () => {
+    expect((await back(["--git-ref", "nowhere"])).output).toContain("no such release");
+    standIn("mysql", "exit 1");
+    const refused = await back(["--git-ref", "before"]);
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toContain("nothing was changed");
+    untouched();
+  });
+
+  it("takes a backup only from before that migration, and starts nothing on it but the older release", async () => {
+    const taken = async (crossed: string) => {
+      const before = new Set(fs.existsSync(path.join(backups, "full")) ? fs.readdirSync(path.join(backups, "full")) : []);
+      const copy = await bash("scripts/vps/backup.sh", ["full"], { CROSSED: crossed });
+      expect(copy.ok, copy.output).toBe(true);
+      return fs.readdirSync(path.join(backups, "full")).find((name) => !before.has(name))!;
+    };
+    const older = await taken("");
+    const newer = await taken(LEDGER);
+    fs.rmSync(at("docker"), { force: true });
+
+    const refused = await back(["--git-ref", "before", "--db-backup", newer], { CROSSED: LEDGER });
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toContain(`from before ${LEDGER}`);
+    untouched();
+
+    const gone = await back(["--git-ref", "before", "--db-backup", older], { CROSSED: LEDGER });
+    expect(gone.ok, gone.output).toBe(true);
+    const asked = lines("docker");
+    expect(asked.filter((line) => line.startsWith("start"))).toEqual(["start smartspend-ops"]);
+    expect(asked.indexOf("stop --time 30 smartspend-worker")).toBeLessThan(asked.findIndex((line) => line.endsWith("up -d --no-deps app worker")));
   });
 });
 

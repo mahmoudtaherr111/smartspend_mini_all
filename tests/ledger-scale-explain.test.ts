@@ -258,7 +258,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
     expect(readOf(plan, "expenses").rows).toBeLessThan(800);
   }, 60_000);
 
-  itWithDatabase("keeps the lists and the search of one ledger on an ordered read: the personal one on the clustered key, a business on its own index", async () => {
+  itWithDatabase("keeps the lists and the search of one ledger on an ordered read: the personal one on the clustered key, a person and a business on their own index", async () => {
     const personal = expenseRouter.createCaller(contextOf(TEN_YEAR_USER));
     const first = await personal.list({ limit: 30, groupLinkedFees: true, businessId: null });
     const [list] = await feeJoinPlans(() => personal.list({ limit: 30, groupLinkedFees: true, businessId: null, cursor: first.nextCursor! }));
@@ -272,7 +272,7 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
 
     const [person] = await feeJoinPlans(() => personal.list({ limit: 100, groupLinkedFees: true, contactId: CONTACT, businessId: null }));
     expect(person).not.toMatch(/Sort:/);
-    expect(readOf(person, "expenses")).toMatchObject({ index: "PRIMARY", loops: 1 });
+    expect(readOf(person, "expenses")).toMatchObject({ index: "expenses_owner_contact_idx", loops: 1 });
 
     const business = expenseRouter.createCaller(contextOf(BUSINESS_ONLY_USER));
     const [work] = await feeJoinPlans(() => business.list({ limit: 30, groupLinkedFees: true, businessId: 77 }));

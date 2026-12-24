@@ -21,6 +21,7 @@ import { CAPTURE_CONSENT_TEXT_VERSION, captureConsentsOf, setCaptureConsent } fr
 import { listCaptureDevices, registerCaptureDevice, revokeCaptureDevice } from "./lib/capture/devices";
 import { answerEvent, captureLimitOf, captureUsageOf, pendingEvents, releaseHeldEvents } from "./lib/capture/intake";
 import { autoOffers, setPairAuto } from "./lib/capture/memory";
+import { aiCompanies } from "./lib/ai-consent";
 import { captureOpenFor } from "./lib/capture/access";
 import { acceptWalletOffer, declineWalletOffer, deleteMyCaptureData, walletOffers } from "./lib/capture/care";
 import { CAPTURE_IGNORE_KINDS, addCaptureMarker, listCaptureMarkers, removeCaptureMarker, walletBalanceKind, setWalletBalanceKind } from "./lib/capture/markers";
@@ -90,7 +91,8 @@ export const captureRouter = router({
   status: authedProcedure
     .input(z.object({ platform: z.enum(["android", "ios"]).optional() }).optional())
     .query(async ({ ctx, input }) => {
-      const [settings, usage] = await Promise.all([
+      const [companies, settings, usage] = await Promise.all([
+        aiCompanies(),
         getSystemSettings(),
         captureUsageOf(ownerOf(ctx), ctx.user!.plan),
       ]);
@@ -102,7 +104,7 @@ export const captureRouter = router({
         walletTypesEnabled: settings.capture_financial_version === "cashflow-v1",
         // The samples consent is offered only while the admin keeps samples (v7 §8).
         samplesOffered: settings.capture_samples_enabled === "true",
-        consent, consentTextVersion, usage };
+        consent, consentTextVersion, companies, usage };
     }),
 
   /** The device token for this installation, shown once; registering the same installation again replaces it. */

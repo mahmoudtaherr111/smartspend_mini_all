@@ -73,7 +73,8 @@ Local services for development: `docker compose up -d mysql redis`. The whole st
 
 Start or update: `bash scripts/vps/update.sh`. It builds the image, runs `migrate` on its own while the running app
 goes on answering, and replaces the containers only after it succeeded; a failed migration leaves the running release
-in place. Do not update with `up -d --build`: Compose removes the old containers before the migration step runs. A
+in place. When a waiting migration is one the running app cannot work beside, the script stops the app and the jobs
+first and people are told the server is being worked on until the new release is up. Do not update with `up -d --build`: Compose removes the old containers before the migration step runs. A
 `docker compose` command on this file stops with the missing name when a required setting is absent. The first install
 and the recovery drill: [VPS Move Plan](vps-move-plan.md).
 
@@ -106,6 +107,13 @@ and tries again, so requests behind it are never held longer. On a table of a mi
 would copy the table is refused, to be made with an online schema tool or written with `ALGORITHM=COPY` and run with
 the app stopped. A migration adds; what it replaces is removed a release later, so the release before it still runs
 and going back is a change of code only (`scripts/vps/rollback.sh --git-ref <ref>`).
+
+A migration that cannot be made that way carries the line `-- needs: app stopped`; `0074_ledger_movement_columns.sql` is
+one. On a database in use the program changes nothing and ends with 3 until it is run with `--app-stopped`
+(`npm run db:migrate -- --app-stopped` where there is no `update.sh`: stop the server and the jobs first). The migration
+leaves its name in the migration journal, and each full backup taken after it carries the name in its manifest, so
+`rollback.sh` refuses a release that lacks it unless the data goes back too
+([how](vps-move-plan.md#updating-and-going-back)).
 
 `npm run db:doctor` (in production `docker compose -f docker-compose.prod.yml run --rm --no-deps migrate node
 dist/db-doctor.js`) reads the database and prints how it differs from `db/schema.ts` and which migrations it has
@@ -167,6 +175,7 @@ template. Decide these explicitly in production:
 | `TURNSTILE_SECRET_KEY`, `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile in front of the WhatsApp verification code. In production the code request is refused without the secret, and Cloudflare's test values are not accepted; the site key is built into the web app and shows the widget on the sign-up form. |
 | `JWT_SECRET` | Signs sessions. While `AI_GATEWAY_SECRET` is unset it also seals the provider keys saved in the admin console, and rotating it then loses them. Production requires at least 32 characters; generate a long random value. |
 | `AI_GATEWAY_SECRET`, `AI_GATEWAY_SECRET_PREVIOUS` | Seal the provider keys saved in the admin console. Set `AI_GATEWAY_SECRET` before rotating `JWT_SECRET`: at the next boot every stored key moves to it, and the providers tab shows which secret each key is on. To rotate it, put the old value in `AI_GATEWAY_SECRET_PREVIOUS` and the new one in `AI_GATEWAY_SECRET`, deploy, and remove the old value once no key shows it. |
+| `SUPPORT_EMAIL` | The address shown on the public `/privacy` and `/delete-account` pages for someone who cannot sign in. Without it those pages name only the app. |
 | `SENTRY_DSN` | Error reporting: every error the server logs, a request or a job that fails, and the phone app's Dart errors (class, stack frames and screen only). Required by the production compose file. |
 
 ## More than one instance

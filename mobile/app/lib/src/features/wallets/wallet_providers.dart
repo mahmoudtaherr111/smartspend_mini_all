@@ -35,16 +35,22 @@ final class WalletsRepository {
     return WalletMonth.fromJson(data is Map<String, Object?> ? data : const {});
   }
 
-  /// The wallet's latest transactions, newest first.
-  Future<List<LedgerEntry>> transactions(int walletId, {int limit = 50}) async {
+  /// A page of the wallet's transactions, newest first; [before] is the page before's `nextCursor`.
+  Future<LedgerPage> transactions(
+    int walletId, {
+    int limit = 50,
+    String? before,
+  }) async {
     final data = await _client.query(
       Procedures.wallet.getWalletTransactions,
-      input: {'walletId': walletId, 'limit': limit, 'groupLinkedFees': true},
+      input: {
+        'walletId': walletId,
+        'limit': limit,
+        'cursor': ?before,
+        'groupLinkedFees': true,
+      },
     );
-    return [
-      for (final raw in (data as List<Object?>? ?? const []))
-        if (raw is Map<String, Object?>) LedgerEntry.fromJson(raw),
-    ];
+    return LedgerPage.fromJson(data is Map<String, Object?> ? data : const {});
   }
 
   /// [balance] as typed; the server reads Arabic digits and separators and refuses anything else with a message.
@@ -196,25 +202,80 @@ final walletsProvider = FutureProvider<List<Wallet>>((ref) async {
   }
 });
 
-/// A wallet's detail: its row from the list, this month's money in and out, and its latest transactions.
+/// A wallet's detail: its row from the list, this month's money in and out, and its transactions so far.
 final class WalletDetail {
   const WalletDetail({
     required this.wallet,
     required this.month,
     required this.transactions,
+    this.nextCursor,
+    this.loadingMore = false,
+    this.moreFailed = false,
     this.isPartial = false,
   });
 
   final Wallet wallet;
   final WalletMonth month;
   final List<LedgerEntry> transactions;
+
+  /// Where the next page starts; null once the oldest transaction is shown.
+  final String? nextCursor;
+  final bool loadingMore;
+
+  /// The last [WalletDetailController.loadMore] brought nothing.
+  final bool moreFailed;
   final bool isPartial;
+
+  WalletDetail _more({
+    LedgerPage? page,
+    bool loadingMore = false,
+    bool moreFailed = false,
+  }) => WalletDetail(
+    wallet: wallet,
+    month: month,
+    transactions: [...transactions, ...?page?.entries],
+    nextCursor: page == null ? nextCursor : page.nextCursor,
+    loadingMore: loadingMore,
+    moreFailed: moreFailed,
+    isPartial: isPartial,
+  );
 }
 
-final walletDetailProvider = FutureProvider.family<WalletDetail?, int>((
-  ref,
-  id,
-) async {
+final walletDetailProvider =
+    AsyncNotifierProvider.family<WalletDetailController, WalletDetail?, int>(
+      WalletDetailController.new,
+    );
+
+class WalletDetailController extends AsyncNotifier<WalletDetail?> {
+  WalletDetailController(this.id);
+
+  final int id;
+
+  @override
+  Future<WalletDetail?> build() => _loadWalletDetail(ref, id);
+
+  /// Adds the page of older transactions after the last one shown.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (state.isLoading ||
+        current == null ||
+        current.loadingMore ||
+        current.nextCursor == null) {
+      return;
+    }
+    state = AsyncData(current._more(loadingMore: true));
+    try {
+      final page = await ref
+          .read(walletsRepositoryProvider)
+          .transactions(id, before: current.nextCursor);
+      if (ref.mounted) state = AsyncData(current._more(page: page));
+    } on Object {
+      if (ref.mounted) state = AsyncData(current._more(moreFailed: true));
+    }
+  }
+}
+
+Future<WalletDetail?> _loadWalletDetail(Ref ref, int id) async {
   final wallets = await ref.watch(walletsProvider.future);
   final wallet = wallets.where((w) => w.id == id).firstOrNull;
   if (wallet == null) return null;
@@ -222,7 +283,7 @@ final walletDetailProvider = FutureProvider.family<WalletDetail?, int>((
   final monthKey = await ref.watch(currentMonthProvider.future);
   final salaryDay = await ref.watch(salaryDayProvider.future);
   try {
-    final (month, transactions) = await (
+    final (month, page) = await (
       repository.month(id, monthKey, salaryDay: salaryDay),
       repository.transactions(id),
     ).wait;
@@ -230,7 +291,8 @@ final walletDetailProvider = FutureProvider.family<WalletDetail?, int>((
     return WalletDetail(
       wallet: wallet,
       month: month,
-      transactions: transactions,
+      transactions: page.entries,
+      nextCursor: page.nextCursor,
     );
   } on Object catch (e) {
     var isServerError = e is ApiException;
@@ -256,7 +318,7 @@ final walletDetailProvider = FutureProvider.family<WalletDetail?, int>((
     }
     rethrow;
   }
-});
+}
 
 /// A balance moves with what a person does and only a bank message or the person updates it (see the wallets system
 /// page), so after a week it may no longer be true: these are the cash/bank wallets with a known balance to ask about.

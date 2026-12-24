@@ -12,6 +12,7 @@ import '../limits/limits_api.dart';
 import '../limits/limits_models.dart';
 import '../notifications/push_permission_offer.dart';
 import '../plans/plan_providers.dart';
+import '../privacy/ai_consent.dart';
 import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_providers.dart';
@@ -70,6 +71,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
   @override
   void initState() {
     super.initState();
+    warmAiConsent(ref);
     _text.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
     // A tap-mode recording has no finger on the mic to end it: leaving the app cancels it rather than send half a
@@ -163,6 +165,8 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
       return;
     }
 
+    if (!await ensureAiConsent(context, ref) || !mounted) return;
+
     // Check both recording counts and voice seconds before opening the microphone.
     final limits = await _currentLimits();
     if (!mounted) return;
@@ -183,8 +187,8 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     }
     final voice = limits?.voice;
     if (voice != null && voice.isExhausted) {
-      final isPro = ref.read(isProUserProvider);
-      if (!isPro) {
+      final offersPro = ref.read(offersProProvider);
+      if (offersPro) {
         await showUpgradePromptSheet(
           context: context,
           reason: UpgradeLimitReason.voiceSeconds,
@@ -345,13 +349,24 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     if (outcome != null && mounted) await _finish(outcome, isVoice: true);
   }
 
+  /// Whether AI may read is being settled: a second tap asks nothing twice.
+  bool _asking = false;
+
   Future<void> _submit() async {
     _debounceTimer?.cancel();
     if (_debouncedQuery.isNotEmpty) {
       setState(() => _debouncedQuery = '');
     }
     final sentence = _text.text.trim();
-    if (sentence.isEmpty || _busy) return;
+    if (sentence.isEmpty || _busy || _asking) return;
+    // Without the yes the sentence stays in the box.
+    _asking = true;
+    final allowed = await ensureAiConsent(
+      context,
+      ref,
+      whileAsking: _working,
+    ).whenComplete(() => _asking = false);
+    if (!allowed || !mounted) return;
     final outbox = ref.read(outboxProvider.notifier);
     final outcome = await _working(() async {
       await ref.read(outboxProvider.future);
@@ -462,14 +477,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         :final limitKind,
       ):
         if (isVoice) {
-          final isPro = ref.read(isProUserProvider);
+          final offersPro = ref.read(offersProProvider);
           final isVoiceSecondsLimit =
               limitKind == 'voice_seconds' ||
               (limitKind == null &&
                   code == 'FORBIDDEN' &&
                   (message.contains(l10n.monSeconds) ||
                       message.toLowerCase().contains('voice')));
-          if (isVoiceSecondsLimit && !isPro) {
+          if (isVoiceSecondsLimit && offersPro) {
             await showUpgradePromptSheet(
               context: context,
               reason: UpgradeLimitReason.voiceSeconds,
@@ -523,6 +538,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     // Loaded with the tab and kept fresh, so the first tap on the mic already knows what is left.
     ref.listen(userLimitsProvider, (_, _) {});
+    ref.listen(userPlanProvider, (_, _) {});
 
     ref.listen(composerDraftProvider, (_, draft) {
       if (draft == null) return;

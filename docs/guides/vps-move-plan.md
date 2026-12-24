@@ -20,9 +20,23 @@ backups are taken. Review the actual host, domain, secrets and release before us
 ## Updating and going back
 
 Update: check out the release and run `bash scripts/vps/update.sh` again. It migrates while the running release goes on
-answering, then replaces the containers; `up -d --build` would remove them first. Migrations only add, so going back is
-the earlier code on the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
+answering, then replaces the containers; `up -d --build` would remove them first. Most migrations only add, so going back
+is the earlier code on the same data: `scripts/vps/rollback.sh --git-ref <ref>`. `scripts/vps/preflight.sh` checks, before a risky change,
 that MySQL answers, that the copies off the server are recent and that the schema matches the running build.
+
+A migration the running release cannot work beside is different ([deploy](deploy.md#database)): `update.sh` stops the app
+and the jobs, prints the moment until which the data was still as before, and migrates. How long that takes grows with
+the data, so run it on a restored copy first and choose a quiet hour. If it does not finish, the app stays stopped; run
+`update.sh` again and it goes on from there. An earlier release does not run on the migrated data, and `rollback.sh`
+refuses it. Going back then takes the data back too, and what was saved after that moment stays only in
+`<database>_before_<time>`:
+
+```bash
+bash scripts/vps/restore.sh --until "<the moment update.sh printed>" --leave-stopped
+bash scripts/vps/rollback.sh --git-ref <ref>
+```
+
+or, to a full backup from before the update, `scripts/vps/rollback.sh --git-ref <ref> --db-backup <name>`.
 
 ## Restore
 

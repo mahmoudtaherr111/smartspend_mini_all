@@ -7,4 +7,6 @@ CREATE TABLE `capture_drop_days` (
 	CONSTRAINT `capture_drop_days_day_source_slug_reason_pk` PRIMARY KEY(`day`,`source_slug`,`reason`)
 );
 --> statement-breakpoint
+ALTER TABLE `capture_ai_reservations` ADD `signal_id` int;--> statement-breakpoint
+ALTER TABLE `capture_ai_reservations` ADD `imported` boolean DEFAULT false NOT NULL;--> statement-breakpoint
 CREATE INDEX `capture_drop_days_created` ON `capture_drop_days` (`created_at`);

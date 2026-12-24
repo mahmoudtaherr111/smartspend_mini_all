@@ -121,6 +121,13 @@ export interface CaptureSignalsResponse {
 export const captureHeartbeatSchema = z.object({
   /** The app may still read notifications. */
   access: z.boolean(),
+  /**
+   * When the system last had the app's notification listener bound: access can stay granted while the phone keeps the
+   * app asleep, and then nothing is read.
+   */
+  listenerSeenAt: z.string().datetime({ offset: true }).nullable().optional(),
+  /** The phone's battery setting lets the app run in the background. */
+  batteryUnrestricted: z.boolean().optional(),
   /** The app may show notifications (its questions). */
   notifications: z.boolean(),
   /** Signals waiting on the phone to be sent. */
@@ -184,6 +191,8 @@ export interface CaptureConfig {
     nameEn: string;
     androidPackages: string[];
     senderIds: string[];
+    /** Every name it sends messages under: the phone lets no other sender's message out on its own (SenderGate.kt). */
+    senderNames: string[];
   }>;
   gate: CaptureGateConfig;
   batchMax: number;

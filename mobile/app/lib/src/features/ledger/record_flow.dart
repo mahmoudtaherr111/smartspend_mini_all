@@ -11,6 +11,7 @@ import '../../l10n/app_localizations.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
 import '../commitments/commitment_ui.dart';
+import '../privacy/ai_consent.dart';
 import 'category_names.dart';
 import 'category_style.dart';
 import 'ledger_api.dart';
@@ -395,9 +396,13 @@ Future<void> answerAndSave(
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
     final ClarificationResult result;
     try {
-      result = await ref
-          .read(outboxProvider.notifier)
-          .answer(current, answer.trim());
+      final answered = await withAiConsent(
+        context,
+        ref,
+        () => ref.read(outboxProvider.notifier).answer(current, answer.trim()),
+      );
+      if (answered == null) return;
+      result = answered;
     } on ApiException catch (error) {
       if (context.mounted) showSmartSpendNotice(context, error.message);
       return;
@@ -455,10 +460,12 @@ Future<void> answerPartialQuestion(
     final answer = choice is String ? choice : null;
     if (answer == null || answer.trim().isEmpty || !context.mounted) return;
     try {
-      final result = await ref
-          .read(ledgerApiProvider)
-          .answer(question.id, answer.trim());
-      if (!context.mounted) return;
+      final result = await withAiConsent(
+        context,
+        ref,
+        () => ref.read(ledgerApiProvider).answer(question.id, answer.trim()),
+      );
+      if (!context.mounted || result == null) return;
       refreshLedger(ref);
       if (result.savedIds.isNotEmpty) {
         announceSaved(

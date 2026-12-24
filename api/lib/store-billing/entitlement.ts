@@ -25,9 +25,21 @@ export type EntitlementState =
   | "revoked"
   | "pending";
 
-/** Whether a state grants the paid plan at `now`. A cancelled subscription runs until its paid period ends. */
+/** The states a person is paying in; each ends by its date. */
+export const PAYING_STATES = ["active", "cancelled", "in_grace_period"] as const satisfies readonly EntitlementState[];
+
+/**
+ * How long a renewing subscription keeps its plan past the end of its period while the store has not said what became
+ * of it. Google keeps a declined renewal active for a day before it says anything.
+ */
+export const RENEWAL_MARGIN_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * Whether a state grants the paid plan at `now`. A cancelled subscription runs until its paid period ends; one that
+ * renews, or is in its grace period, also has the margin.
+ */
 export function grantsAccess(state: EntitlementState, expiresAt: Date | null, now: Date): boolean {
-  if (state === "in_grace_period") return true;
-  if (state !== "active" && state !== "cancelled") return false;
-  return expiresAt !== null && expiresAt.getTime() > now.getTime();
+  if (expiresAt === null || !(PAYING_STATES as readonly EntitlementState[]).includes(state)) return false;
+  const margin = state === "cancelled" ? 0 : RENEWAL_MARGIN_MS;
+  return expiresAt.getTime() + margin > now.getTime();
 }

@@ -233,6 +233,7 @@ class SessionController extends Notifier<SessionState> {
     await ref.read(pendingVoiceStoreProvider).clearAll();
     // What was typed for the support team and never sent is the account's too.
     await _forgetSupportDraft();
+    await _forgetAiConsent();
     try {
       await providers.read(appLockProvider.notifier).wipe();
     } on Object {
@@ -254,6 +255,19 @@ class SessionController extends Notifier<SessionState> {
       await store.write(stored.copyWith(supportDraft: const SupportDraft()));
     } on Object {
       // The draft names its account, and the help screen shows it to no other one.
+    }
+  }
+
+  /// The phone's note of the person's yes to AI reading; the yes itself stays with the account on the server.
+  Future<void> _forgetAiConsent() async {
+    final store = ref.read(preferencesStoreProvider);
+    try {
+      final stored = await store.read();
+      if (stored.aiConsent != null) {
+        await store.write(stored.withAiConsent(null));
+      }
+    } on Object {
+      // The note names its account, and the server is asked again.
     }
   }
 

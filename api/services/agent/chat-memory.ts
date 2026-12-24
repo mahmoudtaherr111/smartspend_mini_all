@@ -8,6 +8,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { aiMemoryItems } from "../../../db/schema";
+import { hasAiConsent } from "../../lib/ai-consent";
 import { recordAiLedger } from "../../lib/ai-ledger";
 import { businessDateKey } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
@@ -118,6 +119,8 @@ export async function rememberFromChat(input: {
 }): Promise<number> {
   const owner = { userId: input.user.id, userType: input.user.type };
   try {
+    // The turn may have run for a while since it was allowed.
+    if (!(await hasAiConsent(input.user))) return 0;
     const existing = await databaseDeps.existing({ ...owner, endedAt: null });
     const lines: TranscriptLine[] = [
       ...input.turns.slice(-6).map((turn) => ({ role: turn.role, text: turn.content.slice(0, 600) }) as TranscriptLine),

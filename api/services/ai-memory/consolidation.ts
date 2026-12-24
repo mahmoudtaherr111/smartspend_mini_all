@@ -22,6 +22,7 @@ import { businessTimeLabel } from "../../lib/app-time";
 import { createLogger } from "../../lib/log";
 import { getSystemSettings } from "../../lib/settings-cache";
 import { db } from "../../queries/connection";
+import { hasAiConsent } from "../../lib/ai-consent";
 import { askDigestModel, type DigestAsk } from "./digest-model";
 import { deleteMemoryRows, enforceMemoryCaps, type CapsResult } from "./caps";
 import { bareText, digestContent, digestMonth } from "./episodes";
@@ -441,7 +442,9 @@ export async function runMemoryConsolidation(options: ConsolidationOptions = {})
       totals.folded += counts.caps.folded;
       totals.digestsWritten += counts.caps.digestsWritten;
       totals.digestsDropped += counts.caps.digestsDropped;
-      const refine = await refineUserDigests(owner, { ask: options.ask ?? askDigestModel, budget });
+      // A person whose yes to AI reading does not hold keeps the joined text, and takes none of the night's model calls.
+      const agreed = await hasAiConsent({ id: owner.userId, type: owner.userType });
+      const refine = agreed ? await refineUserDigests(owner, { ask: options.ask ?? askDigestModel, budget }) : { refined: 0, calls: 0 };
       totals.refined += refine.refined;
       totals.modelCalls += refine.calls;
       await invalidateMemoryUserCache(owner.userId, owner.userType).catch(() => undefined);

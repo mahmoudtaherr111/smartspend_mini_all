@@ -1,4 +1,4 @@
-# 0095. A way to pay is not a second bank, and proof of a repeat is written in the message
+# 0097. A way to pay is not a second bank, and proof of a repeat is written in the message
 
 Status: accepted (2026-12-24). Extends [0029](0029-one-payment-one-event.md) and [0049](0049-one-capture-path-model-decides.md).
 

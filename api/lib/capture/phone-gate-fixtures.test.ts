@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { captureSignalsRequestSchema } from "../../../contracts/capture-intake";
-import { CAPTURE_GATE, holdsCaptureKeyword } from "./intake";
+import { CAPTURE_GATE, holdsCaptureKeyword, isPersonalSender } from "./intake";
 
 // The phone's filter runs in Kotlin against contracts/capture-fixtures/phone-gate.json; the list the server sends in
 // /config, and the server's own check of what arrives, must be the ones those cases were written for.
@@ -9,6 +9,22 @@ const fixture = JSON.parse(readFileSync(new URL("../../../contracts/capture-fixt
   keywords: string[];
   cases: Array<{ name: string; text: string; title?: string; keep: boolean }>;
 };
+
+const senders = JSON.parse(readFileSync(new URL("../../../contracts/capture-fixtures/phone-senders.json", import.meta.url), "utf8")) as {
+  known: string[];
+  refused: string[];
+  cases: Array<{ sender: string; verdict: "send" | "ask" | "drop" }>;
+};
+
+describe("whose messages leave the phone", () => {
+  it("lets out no sender the server would take for a person", () => {
+    for (const { sender, verdict } of senders.cases) {
+      const person = isPersonalSender(sender);
+      if (person) expect(verdict, sender).toBe("drop");
+      else if (sender && !senders.refused.includes(sender)) expect(verdict, sender).not.toBe("drop");
+    }
+  });
+});
 
 describe("the phone filter's shared cases", () => {
   it("use the keywords the server sends", () => {

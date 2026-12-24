@@ -190,7 +190,6 @@ export const test = base.extend<MobileTestFixtures>({
             const limit = activeUser.plan === "ultra" ? 0
               : activeUser.plan === "pro" ? 1800 : 300;
             return {
-              ai: { limit: 30000, used: 0, remaining: 30000, maxPerRequest: 1000 },
               voice: {
                 limit, used: 0, remaining: limit ? limit : -1,
                 resetDate: "2030-01-01T00:00:00.000Z",

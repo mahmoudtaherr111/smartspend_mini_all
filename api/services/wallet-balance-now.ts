@@ -11,11 +11,11 @@
  * Every reader of a balance goes through here (the wallet list, the AI Center, the voice assistant and the money left
  * before payday), so the app and the assistants never tell two different numbers.
  */
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { EXCLUDED_KINDS } from "../../contracts/ledger-movement";
 import { expenses } from "../../db/schema";
-import { businessDateKey, businessDayRange } from "../lib/app-time";
+import { businessDateKey } from "../lib/app-time";
 import { db } from "../queries/connection";
-import { counterWalletSql, ledgerMovementSql } from "./ledger-semantics";
 
 export interface WalletBalanceInput {
   id: number;
@@ -32,16 +32,18 @@ export interface WalletBalanceNow {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export function walletBalanceSinceSql(column: SQL | typeof expenses.walletId, observed: Map<number, Date>): SQL {
-  // Bound as the columns store their times (UTC); a bare Date would be written in the server process's own zone.
-  const time = (value: Date) => sql.param(value, expenses.date);
-  const cases = [...observed].map(([id, observedAt]) => {
-    const day = businessDayRange(observedAt);
-    const [at, start, endExclusive] = [observedAt, day.start, day.endExclusive].map(time);
-    const noonUtc = time(new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`));
-    return sql`WHEN ${id} THEN (${expenses.date} >= ${endExclusive} OR (${expenses.date} >= ${start} AND ${expenses.date} < ${endExclusive} AND ((${expenses.date} = ${noonUtc} AND ${expenses.createdAt} > ${at}) OR (${expenses.date} <> ${noonUtc} AND ${expenses.date} > ${at}))))`;
-  });
-  return sql`(CASE ${column} ${sql.join(cases, sql` `)} ELSE FALSE END)`;
+/**
+ * The entries of one account ([column] says on which side of a move it is) that came after its balance was known. An
+ * entry whose day alone is known is stored at noon UTC, so on the balance's own day the time it was recorded decides.
+ * The first bound is the range the index is read by.
+ */
+export function entriesSinceBalance(column: typeof expenses.walletId | typeof expenses.counterWalletId, walletId: number, observedAt: Date): SQL {
+  const noon = new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`);
+  return and(
+    eq(column, walletId),
+    gte(expenses.date, noon < observedAt ? noon : observedAt),
+    or(and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)), and(ne(expenses.date, noon), gt(expenses.date, observedAt))),
+  )!;
 }
 
 /** The balances now of [wallets], one owner's. */
@@ -59,32 +61,18 @@ export async function walletBalancesNow(
   }
   if (observed.size === 0) return result;
 
-  const ids = [...observed.keys()];
-  const owned = and(
-    eq(expenses.userId, owner.userId),
-    eq(expenses.userType, owner.userType),
-    sql`(${expenses.status} IS NULL OR ${expenses.status} = 'confirmed')`,
-  );
-  const signed = sql<string>`COALESCE(SUM(CASE WHEN ${ledgerMovementSql} = 'in' THEN ABS(${expenses.amount})
-    WHEN ${ledgerMovementSql} = 'out' THEN -ABS(${expenses.amount}) ELSE 0 END), 0)`;
+  const owned = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.status, "confirmed"));
+  // One range of an index for each account, from the time its balance was known.
+  const after = (column: typeof expenses.walletId | typeof expenses.counterWalletId) =>
+    or(...[...observed].map(([id, at]) => entriesSinceBalance(column, id, at)));
+  const signed = sql<string>`SUM(CASE ${expenses.movement} WHEN 'in' THEN ABS(${expenses.amount}) WHEN 'out' THEN -ABS(${expenses.amount}) ELSE 0 END)`;
   // A move between two of the person's own accounts sits on the paying one; the receiving one is its counter wallet
   // and moves the other way.
   const [direct, counter] = await Promise.all([
-    db
-      .select({ walletId: expenses.walletId, moved: signed })
-      .from(expenses)
-      .where(and(owned, inArray(expenses.walletId, ids), walletBalanceSinceSql(expenses.walletId, observed)))
-      .groupBy(expenses.walletId),
-    db
-      .select({ walletId: counterWalletSql, moved: signed })
-      .from(expenses)
-      .where(and(
-        owned,
-        sql`${counterWalletSql} IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
-        or(sql`${expenses.walletId} IS NULL`, sql`${expenses.walletId} <> ${counterWalletSql}`),
-        walletBalanceSinceSql(counterWalletSql, observed),
-      ))
-      .groupBy(counterWalletSql),
+    db.select({ walletId: expenses.walletId, moved: signed }).from(expenses).where(and(owned, after(expenses.walletId))).groupBy(expenses.walletId),
+    db.select({ walletId: expenses.counterWalletId, moved: signed }).from(expenses)
+      .where(and(owned, inArray(expenses.movementKind, [...EXCLUDED_KINDS]), after(expenses.counterWalletId), sql`NOT (${expenses.walletId} <=> ${expenses.counterWalletId})`))
+      .groupBy(expenses.counterWalletId),
   ]);
   const add = (walletId: number | null, moved: number) => {
     const entry = walletId === null ? undefined : result.get(Number(walletId));

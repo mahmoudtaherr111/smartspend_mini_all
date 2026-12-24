@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { AI_CONSENT_TEXT_VERSION } from "@contracts/ai-consent";
 import { CATEGORIES } from "@contracts/categories";
 import { Button } from "@admin/kit/button";
 import { Input } from "@admin/kit/input";
 import { Switch } from "@admin/kit/switch";
 import { trpc } from "@admin/lib/trpc";
+import { aiConsentText } from "../ui/ai-consent-text";
 import { DECISION, PARSED_BY } from "../ui/ai-words";
 import { SettingsEditor } from "../ui/SettingsEditor";
 import { LoadError, Loading } from "../ui/states";
@@ -108,21 +110,40 @@ export function Quality({ days }: { days: number }) {
 
 type Item = { description?: string; amount?: number; category?: string; subCategory?: string; type?: string; confidence?: number };
 
+/** The question the app asks before AI reads what someone sends: a sentence tried here is read with the staff member's own account. */
+function AiConsentQuestion({ companies, onAgreed }: { companies: string[]; onAgreed: () => void }) {
+  const agree = trpc.privacy.setAiConsent.useMutation({ onSuccess: onAgreed });
+  return (
+    <div className="mt-3 space-y-2 rounded-lg bg-muted/40 p-3">
+      <p className="font-semibold">قبل ما تجرّب، وافق إن الذكاء الاصطناعي يقرا اللي بتبعته بحسابك</p>
+      {aiConsentText(companies).map((part) => (
+        <p key={part.title} className="text-sm"><span className="font-semibold">{part.title}</span> {part.body}</p>
+      ))}
+      <Button disabled={agree.isPending} onClick={() => agree.mutate({ granted: true, textVersion: AI_CONSENT_TEXT_VERSION, companies })}>موافق</Button>
+      {agree.error && <p className="text-sm text-red-700">{agree.error.message}</p>}
+    </div>
+  );
+}
+
 /**
  * Types a sentence through the same pipeline the app uses, as the signed-in admin, without saving anything and
  * without leaving a question behind. Its line in the list below is the admin's own.
  */
 export function TrySentence() {
   const [text, setText] = useState("");
-  const parse = trpc.ai.parseExpense.useMutation();
+  const consent = trpc.privacy.aiConsent.useQuery();
+  const parse = trpc.ai.parseExpense.useMutation({ onError: () => void consent.refetch() });
   const result = parse.data;
   return (
     <section className="mb-4 rounded-xl border p-4">
       <h2 className="font-bold">جرّب جملة</h2>
       <p className="text-xs text-muted-foreground">بتعدّي على نفس طريق التطبيق بالظبط، بحسابك إنت، ومابتتحفظش في دفترك.</p>
+      {consent.data && !consent.data.granted && (
+        <AiConsentQuestion companies={consent.data.companies} onAgreed={() => { parse.reset(); void consent.refetch(); }} />
+      )}
       <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) parse.mutate({ text: text.trim(), skipClarification: true }); }}>
         <Input className="min-w-64 flex-1" placeholder="اشتريت عيش ب 20 وركبت أوبر ب 85" value={text} onChange={(e) => setText(e.target.value)} />
-        <Button type="submit" disabled={!text.trim() || parse.isPending}>{parse.isPending ? "بيفهم…" : "افهمها"}</Button>
+        <Button type="submit" disabled={!text.trim() || parse.isPending || consent.data?.granted === false}>{parse.isPending ? "بيفهم…" : "افهمها"}</Button>
       </form>
       {parse.error && <p className="mt-2 text-sm text-red-700">{parse.error.message}</p>}
       {result && (

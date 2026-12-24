@@ -2,6 +2,7 @@ package com.smartspend.bank_capture
 
 import android.app.Notification
 import android.content.ComponentName
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
@@ -15,7 +16,8 @@ import android.service.notification.StatusBarNotification
  * take the access away from everyone who granted it.
  *
  * An app the server's catalog does not list is refused before its notification is read. A kept message goes through
- * the phone's filter ([CaptureGate]), then into the encrypted queue, and a send is scheduled. Never log a
+ * the phone's filter ([CaptureGate]) and, from a messaging app, through who sent it ([SenderGate]), then into the
+ * encrypted queue, and a send is scheduled. Never log a
  * notification's text (golden rule 10 in the root AGENTS.md).
  */
 class BankNotificationListener : NotificationListenerService() {
@@ -28,7 +30,27 @@ class BankNotificationListener : NotificationListenerService() {
         }
     }
 
+    /**
+     * Bound: at the start, after the phone restarts, and after a system that saves power let the app go. What banks
+     * posted meanwhile is still on the screen, so it is read now; each message is kept once ([Sighting]).
+     */
+    override fun onListenerConnected() {
+        connected = true
+        try {
+            CaptureSettings(this).takeIf { it.connected }?.listenerSeenAt = System.currentTimeMillis()
+            for (sbn in activeNotifications ?: return) onNotificationPosted(sbn)
+        } catch (_: Exception) {
+            // The system may take the access back between the two calls; the next notification is read as it comes.
+        }
+    }
+
+    override fun onDestroy() {
+        connected = false
+        super.onDestroy()
+    }
+
     override fun onListenerDisconnected() {
+        connected = false
         // Some phones unbind the listener after an update or to save power; ask to be bound again.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             NotificationListenerService.requestRebind(ComponentName(this, BankNotificationListener::class.java))
@@ -55,57 +77,99 @@ class BankNotificationListener : NotificationListenerService() {
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.isOngoing) return
 
-        val read = NotificationText.read(notification.extras ?: return, messaging) ?: return
-        if (!config.gate.keeps(read.title, read.text)) return
-
-        synchronized(CaptureOwnerGuard.lock) {
-            if (!CaptureOwnerGuard.matches(settings, owner, token)) return
-            val queue = CaptureQueue(this)
-            try {
-                // The system posts a notification again when it is updated: one identity is one message.
-                val identity = "${sbn.key}|${read.postedAt}|${read.text.hashCode()}"
-                if (!queue.firstSight(identity)) return
-                queue.add(owner, if (messaging) "sms" else "notification", app, read.sender, read.title, read.text, read.postedAt)
-            } finally {
-                queue.close()
+        val now = System.currentTimeMillis()
+        val moment = Sighting.moment(notification.`when`, sbn.postTime)
+        val senders = if (messaging) settings.senderGate(config) else null
+        for (read in NotificationText.read(notification.extras ?: return, messaging, moment)) {
+            if (!config.gate.keeps(read.title, read.text)) continue
+            if (!Sighting.isDue(read.postedAt, settings.connectedAt, now)) continue
+            val verdict = senders?.judge(read.sender) ?: SenderVerdict.SEND
+            if (verdict == SenderVerdict.DROP) continue
+            synchronized(CaptureOwnerGuard.lock) {
+                if (!CaptureOwnerGuard.matches(settings, owner, token)) return
+                val queue = CaptureQueue(this)
+                val fresh = try {
+                    queue.firstSight(Sighting.identity(sbn.key, read.text, read.postedAt)).also { fresh ->
+                        if (fresh) {
+                            queue.add(
+                                owner, if (messaging) "sms" else "notification", app, read.sender, read.title, read.text, read.postedAt,
+                                held = verdict == SenderVerdict.ASK,
+                            )
+                        }
+                    }
+                } finally {
+                    queue.close()
+                }
+                if (fresh && verdict == SenderVerdict.SEND) {
+                    settings.lastCaptureAt = now
+                    CaptureScheduler.sendSoon(this)
+                }
+                if (fresh && verdict == SenderVerdict.ASK) CaptureNotifier.askAboutSender(this, settings, read.sender.orEmpty(), now)
             }
-            settings.lastCaptureAt = System.currentTimeMillis()
-            CaptureScheduler.sendSoon(this)
+        }
+    }
+
+    companion object {
+        /** Whether the system has the listener bound in this process now. */
+        @Volatile
+        var connected = false
+            private set
+
+        /** Asks the system to bind the listener again when the access is there and it is not bound. */
+        fun rebindIfNeeded(context: Context) {
+            if (connected || !listenerGranted(context)) return
+            runCatching { NotificationListenerService.requestRebind(ComponentName(context, BankNotificationListener::class.java)) }
         }
     }
 }
 
-/** What a notification says: its title, its full text, and for a messaging app the sender of its newest message. */
+/** When a message came and what makes two sightings of it one. Pure Kotlin, for the tests. */
+internal object Sighting {
+    private const val DAY_MS = 24L * 3600 * 1000
+
+    /** A message this old is not read: the server refuses it, and the phone forgets by then that it saw it. */
+    const val MAX_AGE_MS = 30 * DAY_MS
+
+    /** The notification's own time, which stays when the app updates it, unless it is plainly not when it came. */
+    fun moment(whenMs: Long, postTime: Long): Long = if (whenMs in (postTime - DAY_MS)..(postTime + 60_000) && whenMs > 0) whenMs else postTime
+
+    /** The system hands over one notification again when it is updated and when the listener is bound: same identity. */
+    fun identity(key: String, text: String, moment: Long): String = "$key|$moment|${text.hashCode()}"
+
+    /** Not what stood on the screen before the person turned capture on, nor what is too old to be taken. */
+    fun isDue(moment: Long, connectedAt: Long, now: Long): Boolean = moment >= connectedAt && now - moment < MAX_AGE_MS
+}
+
+/** What a notification says: its title, its text, and for a messaging app the sender. */
 internal data class NotificationText(val title: String?, val text: String, val sender: String?, val postedAt: Long) {
     companion object {
-        fun read(extras: Bundle, messaging: Boolean): NotificationText? {
+        /** One entry, or for a messaging app every message its conversation still shows, each with its own time. */
+        fun read(extras: Bundle, messaging: Boolean, moment: Long): List<NotificationText> {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
             val conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
 
-            // A messaging app's newest message, with its own time, when the notification carries a conversation.
             if (messaging) {
                 @Suppress("DEPRECATION")
                 val messages: Array<Parcelable>? = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-                val newest = messages?.lastOrNull() as? Bundle
-                val text = newest?.getCharSequence("text")?.toString()
-                if (!text.isNullOrBlank()) {
-                    val sender = newest?.getCharSequence("sender")?.toString() ?: conversation ?: title
-                    val time = newest?.getLong("time", 0L)?.takeIf { it > 0 } ?: System.currentTimeMillis()
-                    return NotificationText(title = conversation ?: title, text = text, sender = sender, postedAt = time)
+                val read = messages.orEmpty().mapNotNull { item ->
+                    val message = item as? Bundle ?: return@mapNotNull null
+                    val text = message.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    NotificationText(
+                        title = conversation ?: title,
+                        text = text,
+                        sender = message.getCharSequence("sender")?.toString() ?: conversation ?: title,
+                        postedAt = message.getLong("time", 0L).takeIf { it > 0 } ?: moment,
+                    )
                 }
+                if (read.isNotEmpty()) return read
             }
 
             // Otherwise the long text, then the lines of an inbox-style notification, then the short text.
             val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.lastOrNull()?.toString()
             val short = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            val text = listOf(big, lines, short).firstOrNull { !it.isNullOrBlank() } ?: return null
-            return NotificationText(
-                title = title,
-                text = text,
-                sender = if (messaging) conversation ?: title else null,
-                postedAt = System.currentTimeMillis(),
-            )
+            val text = listOf(big, lines, short).firstOrNull { !it.isNullOrBlank() } ?: return emptyList()
+            return listOf(NotificationText(title = title, text = text, sender = if (messaging) conversation ?: title else null, postedAt = moment))
         }
     }
 }

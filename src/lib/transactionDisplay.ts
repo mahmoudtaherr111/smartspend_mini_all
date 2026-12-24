@@ -21,27 +21,22 @@ export interface TransactionDisplayMeta {
 export function getTransactionDisplayMeta(input: {
   type?: string | null;
   category?: string | null;
-  parsedMetadata?: unknown;
+  movementKind?: string | null;
+  movement?: string | null;
   direction?: string | null;
   /** The stored amount: a negative expense is a refund. */
   amount?: string | number | null;
 }): TransactionDisplayMeta {
-  const financial = financialMovement(input);
-  const rawType = financial ? financialBucket(input) : (input.type || "expense").toLowerCase();
+  const stored = { movementKind: input.movementKind, movement: input.movement };
+  const financial = financialMovement(stored);
+  const rawType = financial ? financialBucket({ type: input.type, ...stored }) : (input.type || "expense").toLowerCase();
   const category = input.category || "";
   const isTransfer = (!financial && category === "تحويل") || rawType === "transfer";
   const isInvestment = rawType === "investment";
 
-  const metaObj =
-    input.parsedMetadata && typeof input.parsedMetadata === "object"
-      ? (input.parsedMetadata as Record<string, any>)
-      : null;
-
-  // Check direction from top-level or parsedMetadata
   const explicitDirection =
     input.direction ||
-    (financial ? (financial.movement === "in" ? "incoming" : "outgoing") : null) ||
-    metaObj?.direction ||
+    (input.movement === "in" ? "incoming" : input.movement === "out" ? "outgoing" : null) ||
     (rawType === "income" ? "incoming" : rawType === "expense" ? "outgoing" : null);
 
   const direction: TransactionDirection =

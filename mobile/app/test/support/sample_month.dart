@@ -263,10 +263,13 @@ void answerSampleMonth(FakeApi api) {
     )
     ..answer(
       'wallet.getWalletTransactions',
-      (_) => [
-        for (final row in entries)
-          if (row['type'] != 'transfer') {...row, 'walletId': 1},
-      ],
+      (_) => {
+        'items': [
+          for (final row in entries)
+            if (row['type'] != 'transfer') {...row, 'walletId': 1},
+        ],
+        'nextCursor': null,
+      },
     )
     ..answer(
       'ai.parseExpense',

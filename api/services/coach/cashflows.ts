@@ -155,7 +155,7 @@ export async function resolveCashflowContact(user: CoachUser, input: { id?: numb
   return { contact: matches[0] };
 }
 
-type Payment = Pick<typeof expenses.$inferSelect, "amount" | "type" | "category" | "subCategory" | "contactId" | "businessId" | "status" | "parsedMetadata">;
+type Payment = Pick<typeof expenses.$inferSelect, "amount" | "type" | "category" | "subCategory" | "contactId" | "businessId" | "status" | "movementKind" | "movement">;
 type Payable = Pick<ScheduleRow, "kind" | "direction" | "contactId">;
 
 /**
@@ -164,9 +164,8 @@ type Payable = Pick<ScheduleRow, "kind" | "direction" | "contactId">;
  */
 export function canPayCashflow(schedule: Payable, payment: Payment, byHand = false): boolean {
   if (payment.status !== "confirmed" || payment.businessId !== null || new Decimal(payment.amount).lte(0)) return false;
-  const direction = (payment.parsedMetadata as { direction?: string } | null)?.direction;
   const rightWay = payment.type === "transfer"
-    ? direction === (schedule.direction === "in" ? "incoming" : "outgoing")
+    ? payment.movement === (schedule.direction === "in" ? "in" : "out")
     : payment.type === (schedule.direction === "in" ? "income" : "expense");
   // The commitment's person is evidence, not a requirement: a bank transfer rarely carries the landlord's contact. A
   // payment that names someone else is never taken as theirs, but the person may say it is («عم حسن» is «الحاج حسن»

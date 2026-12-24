@@ -4,6 +4,7 @@
 specification {
   tag admin
   tag ai
+  tag aiFollowUp
   tag authed
   tag business
   tag businessAi

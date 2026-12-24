@@ -8,10 +8,10 @@ import { getFinanceSummary, getWalletSummary } from "../api/services/finance-sem
 import { position } from "../api/services/coach/cashflows";
 import { createCommitment, payDue } from "../api/services/coach/commitments";
 import { listDebtBalances, getGam3eyaStanding } from "../api/services/debt-ledger";
-import { reconcileRollupsForRange } from "../api/services/expense-rollups";
+import { reconcileRollupsForRange } from "../api/services/rollup-reconciliation";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { walletRouter } from "../api/wallet-router";
-import { countsInTotals, financialBucket } from "../contracts/ledger-movement";
+import { MOVEMENT_KINDS, countsInTotals, financialBucket } from "../contracts/ledger-movement";
 import { ledgerBucketSql } from "../api/services/ledger-semantics";
 import { setWalletBalanceKind, walletBalanceKind } from "../api/lib/capture/markers";
 
@@ -64,7 +64,7 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("cashflow-v1 ledger", () 
     expect(await listDebtBalances(owner.userId, owner.userType)).toHaveLength(0);
     expect(await wallets.getWalletMonth({ walletId: bank, month: "2026-10" })).toMatchObject({ moneyIn: 11000, moneyOut: 8005 });
     expect(await wallets.getWalletMonth({ walletId: cash, month: "2026-10" })).toMatchObject({ moneyIn: 2100, moneyOut: 300 });
-    expect((await wallets.getWalletTransactions({ walletId: cash, limit: 20, offset: 0 })).find((row) => row.id === internal)?.type).toBe("income");
+    expect((await wallets.getWalletTransactions({ walletId: cash, limit: 20 })).items.find((row) => row.id === internal)?.type).toBe("income");
     const [rollup] = await db.select().from(expenseDailyRollups).where(own(expenseDailyRollups));
     expect(Number(rollup.income)).toBe(11000); expect(Number(rollup.expense)).toBe(6205);
     const reconciled = await reconcileRollupsForRange(owner.userId, owner.userType, "2026-10-01", "2026-10-31");
@@ -109,10 +109,11 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("cashflow-v1 ledger", () 
     expect(countsInTotals(row)).toBe(false);
     expect(await getFinanceSummary(owner, period)).toMatchObject({ totalIncome: 0, totalExpense: 0 });
   });
-  it("validates both wallets on the owner pair, including metadata-supplied counter references", async () => {
+  it("validates both wallets on the owner pair, and takes no kind and no account from a client's metadata", async () => {
     await expect(add({ type: "transfer", direction: "outgoing", amount: 100, category: "تحويل", subCategory: "بين حساباتي", walletId: bank, counterWalletId: foreign })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(add({ amount: 100, walletId: bank, parsedMetadata: { financial: { version: 1, kind: "own_transfer", movement: "out", counterWalletId: foreign } } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(await db.select().from(expenses).where(own(expenses))).toHaveLength(0);
+    await add({ amount: 100, walletId: bank, parsedMetadata: { note: "kept", financial: { version: 1, kind: "own_transfer", movement: "out", counterWalletId: foreign } } });
+    expect((await db.select().from(expenses).where(own(expenses)))[0]).toMatchObject({ movementKind: "spending", movement: "out", counterWalletId: null, parsedMetadata: { note: "kept" } });
   });
   it("removes a destination link on wallet deletion and keeps its transaction in the source wallet", async () => {
     await add({ type: "transfer", direction: "outgoing", amount: 100, category: "تحويل", subCategory: "بين حساباتي", walletId: bank, counterWalletId: cash });
@@ -122,11 +123,10 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("cashflow-v1 ledger", () 
     expect(await wallets.getWalletMonth({ walletId: cash, month: "2026-10" })).toMatchObject({ moneyIn: 0, count: 0 });
     expect(await wallets.getWalletMonth({ walletId: bank, month: "2026-10" })).toMatchObject({ moneyOut: 100 });
   });
-  it("keeps direct SQL bucket evaluation consistent with the shared reader on malformed metadata", async () => {
-    for (const financial of [{ version: "1", kind: "own_transfer", movement: "out" }, { version: 1, kind: "own_transfer", movement: "wrong" }, { version: 1, kind: "loan", movement: "out", excluded: true }]) {
-      await db.insert(expenses).values({ ...owner, type: "expense", amount: "10", category: "متنوعات", source: "manual", date, parsedMetadata: { financial } });
-    }
-    const rows = await db.select({ bucket: ledgerBucketSql, type: expenses.type, amount: expenses.amount, parsedMetadata: expenses.parsedMetadata }).from(expenses).where(own(expenses));
+  it("puts a row of any kind in the same bucket in SQL and in code", async () => {
+    await db.insert(expenses).values([null, ...MOVEMENT_KINDS].flatMap((movementKind) => ["expense", "transfer"].map((type) => (
+      { ...owner, type, amount: "10", category: "متنوعات", source: "manual", date, movementKind, movement: "out" as const }))));
+    const rows = await db.select({ bucket: ledgerBucketSql, type: expenses.type, movementKind: expenses.movementKind, movement: expenses.movement }).from(expenses).where(own(expenses));
     for (const row of rows) expect(row.bucket).toBe(financialBucket(row));
   });
 });

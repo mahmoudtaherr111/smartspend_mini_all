@@ -74,14 +74,8 @@ FakeApi _api() {
         'description': 'إرسال إلى Sara · CIB',
         'source': 'sms',
         'needsPurpose': true,
-        'parsedMetadata': {
-          'financial': {
-            'version': 1,
-            'kind': 'personal_transfer',
-            'movement': 'out',
-            'excluded': false,
-          },
-        },
+        'movementKind': 'personal_transfer',
+        'movement': 'out',
         'date': DateTime.now().toUtc().toIso8601String(),
       },
     )
@@ -301,14 +295,8 @@ FakeApi _detailApi(Map<String, Object?> flags) => _api()
       'description': 'إرسال إلى Sara · CIB',
       'source': 'sms',
       ...flags,
-      'parsedMetadata': {
-        'financial': {
-          'version': 1,
-          'kind': 'personal_transfer',
-          'movement': 'out',
-          'excluded': false,
-        },
-      },
+      'movementKind': 'personal_transfer',
+      'movement': 'out',
       'date': DateTime.now().toUtc().toIso8601String(),
     },
   )

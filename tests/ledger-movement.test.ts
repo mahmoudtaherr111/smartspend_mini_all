@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsInTotals, financialBucket, movementOf, normalizeFinancialMovement, type MovementRow } from "../contracts/ledger-movement";
+import { countsInTotals, financialBucket, movementColumns, movementOf, normalizeFinancialMovement, type MovementInput } from "../contracts/ledger-movement";
 import { kindForPurpose } from "../contracts/taxonomy";
 describe("the shared cashflow ledger", () => {
   it.each([
@@ -9,15 +9,15 @@ describe("the shared cashflow ledger", () => {
     ["بين حساباتي", "outgoing", "expense", "own_transfer", false], ["بين حساباتي", "incoming", "income", "own_transfer", false],
     ["تحويل بنكي", "outgoing", "expense", "personal_transfer", true],
   ] as const)("normalizes %s / %s without mixing direction and spending", (subCategory, direction, type, kind, counted) => {
-    const input: MovementRow = { type: "transfer", amount: 1000, category: "تحويل", subCategory, parsedMetadata: { direction } };
+    const input: MovementInput = { type: "transfer", amount: 1000, category: "تحويل", subCategory, direction };
     const result = normalizeFinancialMovement(input)!;
     expect(result).toMatchObject({ type, financial: { kind, excluded: !counted } });
-    const row = { ...input, type: result.type, parsedMetadata: { financial: result.financial } };
+    const row = { type: result.type, amount: 1000, ...movementColumns({ ...input, type: result.type }, result.financial) };
     expect(countsInTotals(row)).toBe(counted);
     expect(movementOf(row)).toBe(direction === "incoming" ? "in" : "out");
   });
   it("keeps rent as spending and a salary as income", () => {
-    const salary = { type: "income", amount: 10000 }, rent = { type: "expense", amount: 5000 };
+    const salary = { type: "income", amount: 10000, movementKind: "income", movement: "in" }, rent = { type: "expense", amount: 5000, movementKind: "spending", movement: "out" };
     expect(countsInTotals(salary) && countsInTotals(rent)).toBe(true);
     expect(Number(salary.amount) - Number(rent.amount)).toBe(5000);
   });
@@ -33,18 +33,25 @@ describe("the shared cashflow ledger", () => {
   it("keeps a refund as negative spending, with an incoming movement", () => {
     const row = { type: "expense", amount: -450 };
     expect(normalizeFinancialMovement(row)).toMatchObject({ type: "expense", financial: { kind: "refund", movement: "in" } });
-    expect(financialBucket(row)).toBe("expense");
+    expect(financialBucket({ type: "expense", ...movementColumns(row, null) })).toBe("expense");
     expect(normalizeFinancialMovement({ type: "expense", amount: 450, direction: "incoming" })).toMatchObject({ type: "expense", financial: { kind: "refund", movement: "in" } });
   });
   it("does not let mutable category text overwrite the financial nature", () => {
-    const row = { type: "expense", amount: 1000, category: "أكل", parsedMetadata: { financial: { version: 1, kind: "own_transfer", movement: "out", excluded: false } } };
+    const row = { type: "expense", amount: 1000, category: "أكل", movementKind: "own_transfer", movement: "out" };
     expect(countsInTotals(row)).toBe(false);
     expect(financialBucket(row)).toBe("transfer");
     expect(normalizeFinancialMovement(row)?.financial.kind).toBe("own_transfer");
   });
-  it("ignores malformed metadata and refuses a fake excluded flag on a loan", () => {
-    expect(countsInTotals({ type: "expense", parsedMetadata: { financial: { version: 1, kind: "loan", movement: "out", excluded: true } } })).toBe(true);
-    expect(countsInTotals({ type: "expense", parsedMetadata: { financial: { version: 1, kind: "invented", movement: "out", excluded: true } } })).toBe(true);
+  it("counts a loan, and reads a kind it does not know as none", () => {
+    expect(countsInTotals({ type: "expense", movementKind: "loan", movement: "out" })).toBe(true);
+    expect(countsInTotals({ type: "expense", movementKind: "invented", movement: "out" })).toBe(true);
+  });
+  it("stores a row's kind, direction and other account, and only its direction when the kind is not known", () => {
+    expect(movementColumns({ type: "expense", amount: 5 }, { kind: "cash_transfer", movement: "out", excluded: true, counterWalletId: 7 }))
+      .toEqual({ movementKind: "cash_transfer", movement: "out", counterWalletId: 7 });
+    expect(movementColumns({ type: "expense", amount: -5 }, null)).toEqual({ movementKind: null, movement: "in", counterWalletId: null });
+    expect(movementColumns({ type: "transfer", amount: 5, direction: "outgoing" }, null)).toMatchObject({ movementKind: null, movement: "out" });
+    expect(movementColumns({ type: "transfer", amount: 5 }, null)).toMatchObject({ movement: null });
   });
 });
 

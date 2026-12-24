@@ -21,7 +21,7 @@ import {
 } from "../db/schema";
 import { reportWaitDays, reportWaitMessage } from "./lib/report-wait";
 import { getSystemSettings } from "./lib/settings-cache";
-import { eq, sql, count, and, gte, isNull, lt, ne, or, sum } from "drizzle-orm";
+import { eq, and, gte, isNull, lt, ne, or } from "drizzle-orm";
 import { env } from "./lib/env";
 import { recordAiLedger, recordModelCalls } from "./lib/ai-ledger";
 import { businessDateKey, businessMonthRange } from "./lib/app-time";
@@ -31,6 +31,8 @@ import { addDays, daysBetween } from "./services/coach/schedule";
 import { firstRecordedDay } from "./services/finance-semantic-layer/money-picture";
 import { financialBucket } from "../contracts/ledger-movement";
 import { voiceMonth } from "./services/entitlements/voice";
+import { planAllowances } from "./services/plan-allowances";
+import { getVoiceSecondsThisMonth } from "./services/recording/voice-seconds";
 import {
   getSmartProfile,
   recordProfileLearningEvent,
@@ -297,40 +299,6 @@ async function trackTokens(
   );
 }
 
-
-function isMissingTableError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  return (
-    msg.includes("voice_usage") &&
-    (msg.includes("doesn't exist") ||
-      msg.includes("ER_NO_SUCH_TABLE") ||
-      msg.includes("Failed query:"))
-  );
-}
-
-/** Seconds of voice transcription used in the current Cairo calendar month. */
-async function getVoiceSecondsThisMonth(userId: number, userType: string): Promise<number> {
-  try {
-    const usageResult = await db
-      .select({ total: sql`COALESCE(SUM(duration_seconds), 0)` })
-      .from(voiceUsage)
-      .where(
-        and(
-          eq(voiceUsage.userId, userId),
-          eq(voiceUsage.userType, userType),
-          eq(voiceUsage.month, voiceMonth()),
-        ),
-      );
-    return Number(usageResult[0]?.total || 0);
-  } catch (err) {
-    if (isMissingTableError(err)) {
-      console.warn("voice_usage table is missing. Falling back to 0 usage.");
-      return 0;
-    }
-    throw err;
-  }
-}
-
 function planValue<T>(values: Record<string, T>, plan: string, fallback: T): T {
   return Object.prototype.hasOwnProperty.call(values, plan)
     ? values[plan]
@@ -570,20 +538,10 @@ export const aiRouter = router({
     const voiceLimit = planValue(voiceLimits, ctx.user.plan, 300);
     const recording = await getRecordingUsage(ctx.user);
     const limits = recordingLimits(cfg, ctx.user);
-    const aiBudget = await getAiBudget(ctx.user, "parse", cfg, {
-      recordingQuality: true,
-      recordingBudget: { limit: limits.tokens, used: recording.chargedTokens + recording.reservedTokens },
-    });
     // offline_limit_<plan>; Ultra used to read Pro's value because it had no key.
     const offlineLimit = planNumber(cfg, ctx.user.plan, "offline_limit");
 
     return {
-      ai: {
-        limit: aiBudget.limit,
-        used: aiBudget.used,
-        remaining: aiBudget.remaining,
-        maxPerRequest: aiBudget.perRequestMax,
-      },
       recording: { ...recording, limits, resetDate: businessMonthRange().endExclusive.toISOString() },
       voice: {
         limit: voiceLimit,
@@ -608,6 +566,9 @@ export const aiRouter = router({
       },
     };
   }),
+
+  /** What is left of everything the plan limits, in numbers a person can count (the usage card). */
+  getAllowances: authedProcedure.query(({ ctx }) => planAllowances(ctx.user)),
 
   // ─── Speech-to-Text via Gemini ───
   speechToText: aiProcedure
