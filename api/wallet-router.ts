@@ -18,7 +18,7 @@ import { setWalletMark, walletMarksOf } from "./lib/capture/markers";
 import { getCaptureCatalog } from "./lib/capture/catalog";
 import { CAPTURE_WALLET_KINDS } from "../contracts/capture";
 import { deleteWalletInTx } from "./lib/capture/account-removal";
-import { WALLET_DIGITS_MAX, removeWalletLinks, setCreditPosition, setWalletAuto, setWalletDigits, setWalletLimit, setWalletSender, walletLinksOf, type WalletLinks } from "./lib/capture/wallet-links";
+import { WALLET_DIGITS_MAX, removeWalletLinks, setCreditPosition, setWalletAuto, setWalletDigits, setWalletLimit, setWalletSender, walletFactsOf, walletLinksOf, type WalletLinks } from "./lib/capture/wallet-links";
 import { sameDigits } from "./lib/capture/wallet-choice";
 
 /**
@@ -62,6 +62,10 @@ async function writeWalletFacts(
   walletId: number,
   input: { extraDigits?: string[]; balanceKind?: (typeof CAPTURE_WALLET_KINDS)[number]; creditLimit?: string | null; owed?: string },
 ) {
+  // Only a credit card owes: a debt on any other account would come off the person's money.
+  if (input.owed?.trim() && (input.balanceKind ?? (await walletFactsOf(owner, walletId, tx)).kind) !== "credit") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "اللي عليك بيتكتب على كارت ائتمان بس. اختار نوع الحساب «كارت ائتمان» الأول." });
+  }
   if (input.extraDigits !== undefined) await setWalletDigits(tx, owner, walletId, input.extraDigits);
   if (input.balanceKind !== undefined) {
     const kindOf = and(eq(captureMarkers.userId, owner.userId), eq(captureMarkers.userType, owner.userType), eq(captureMarkers.kind, "wallet_kind"), like(captureMarkers.value, `${walletId}:%`));
@@ -269,7 +273,9 @@ export const walletRouter = router({
           ...(source ? { captureSourceSlug: source } : {}),
         });
         if (input.captureMark) await setWalletMark(tx, owner, insertResult.insertId, input.captureMark);
-        await writeWalletFacts(tx, owner, insertResult.insertId, input);
+        // A debt given with no kind says what the account is.
+        const kind = input.balanceKind ?? (input.owed?.trim() ? "credit" : undefined);
+        await writeWalletFacts(tx, owner, insertResult.insertId, { ...input, balanceKind: kind });
         return insertResult.insertId;
       });
       return { success: true, insertId };

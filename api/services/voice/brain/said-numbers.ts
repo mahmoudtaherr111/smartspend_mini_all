@@ -80,11 +80,20 @@ export function saidNumbers(text: string): number[] {
   return [...extractSpokenNumbers(text).map((number) => number.value), ...shorthand, ...englishNumbers(text), ...poundsAlone(text)];
 }
 
-/** Number words in a set phrase that count nothing: «ألف مبروك», «مية في المية», "a million thanks". */
+/** Number words in a set phrase that count nothing: «ألف مبروك», «مية في المية», «مية مية», "one in ten", "a million thanks". */
 const NOT_A_FIGURE =
-  /(?<!\p{L})(?:و?(?:[أا]لف\s+)+(?:مبروك|سلام[ةه]|شكر|حمد\S*|هنا)|(?:ب?ال)?مي[ةه]\s+(?:في|ف)\s+المي[ةه]|[أا]لف\s+ليل[ةه]|ست(?:ات)?\s+(?:ال)?(?:بيت|كل))(?!\p{L})|\b(?:a\s+(?:hundred\s+percent|(?:thousand|million)\s+(?:thanks|times|congratulations)))\b/giu;
+  /(?<!\p{L})(?:و?(?:[أا]لف\s+)+(?:مبروك|سلام[ةه]|شكر|حمد\S*|هنا)|(?:ب?ال)?مي[ةه]\s+(?:في|ف)\s+المي[ةه]|مي[ةه]\s+مي[ةه]|(?:مي[تةه]|[أا]لف)\s+(?:فل(?:\s+وعشر[ةه])?|مر[ةه]|سلام[ةه])|خمسين\s+(?:و\s?)?تلاتين\s+(?:و\s?)?عشرين|عشر[ةه]\s+على\s+عشر[ةه]|من\s+كل\s+عشر[ةه]?|[أا]لف\s+ليل[ةه]|ست(?:ات)?\s+(?:ال)?(?:بيت|كل))(?!\p{L})|\b(?:(?:one|two|three|four|five|six|seven|eight|nine)\s+(?:in|out\s+of)\s+(?:every\s+)?ten|fifty[\s-]+thirty[\s-]+twenty|a\s+(?:hundred\s+percent|(?:thousand|million)\s+(?:thanks|times|congratulations)))\b/giu;
 /** «باكو» and «أرنب» are a thousand and a million only after a number («2 باكو»); «آلاف» alone names no figure. */
 const BARE_UNIT = /(^|[^\p{L}\p{N}])((?:ال|بال|ب|و)?(?:باكو|[أا]رنب|[آأا]لاف|ملايين))(?!\p{L})/gu;
+const HUNDRED_AFTER = "\\s+(?:جني[هة]|ألف|الف|مليون|دول|و\\s?(?:واحد|اتنين|تلات[ةه]|[أا]ربع[ةه]|خمس[ةه]|ست[ةه]|سبع[ةه]|تماني[ةه]|تسع[ةه]|عشر[ةه]|\\S+(?:اشر|ين))(?!\\p{L}))";
+/**
+ * «المية» is the water («دفعت المية», «المية والكهربا») unless an amount goes on after it («المية جنيه», «المية
+ * وخمسين»); so is «مية» beside the other bills («نور ومية»).
+ */
+const WATER = new RegExp(
+  `(?<!\\p{L})[وفل]?(?:ال|ل)مي[ةه](?!\\p{L})(?!${HUNDRED_AFTER})|(?<!\\p{L})مي[ةه](?=\\s+و(?:ال)?(?:كهربا|نور|غاز|نت)(?!\\p{L}))|(?<=(?<!\\p{L})(?:كهربا|نور|غاز|نت)\\s+و)مي[ةه](?!\\p{L})(?!${HUNDRED_AFTER})`,
+  "gu",
+);
 const ENGLISH_NUMBER = `(?:${[...Object.keys(WORDS), ...Object.keys(SCALES)].join("|")})`;
 /** "two and a half thousand", "a hundred and fifty", "2 million". */
 const ENGLISH_PHRASE = new RegExp(
@@ -100,7 +109,7 @@ const isNumberWord = (word: string) => !/^\d/.test(word) && (isKnownNumberWord(w
  */
 export function numbersInDigits(text: string): string {
   let out = arabicIndicToAscii(text).replace(/(\d)٬(?=\d{3})/g, "$1,").replace(/(\d)٫(?=\d)/g, "$1.");
-  out = out.replace(NOT_A_FIGURE, " ");
+  out = out.replace(NOT_A_FIGURE, " ").replace(WATER, " مياه ");
   out = out.replace(/(\d[\d,]*(?:\.\d+)?)(\s?k|m|\s?mn|\s?bn)\b/gi, (_all, digits: string, unit: string) => {
     const scale = { k: 1e3, m: 1e6, mn: 1e6, bn: 1e9 }[unit.trim().toLowerCase()] ?? 1;
     return String(Math.round(Number(digits.replace(/,/g, "")) * scale * 100) / 100);

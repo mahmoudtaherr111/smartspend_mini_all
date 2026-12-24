@@ -102,6 +102,22 @@ describe("memoryPrompt", () => {
 });
 
 describe("summarizeCall", () => {
+  it("never reads the words of someone in distress, nor the answer to them", async () => {
+    const help: TranscriptLine[] = [{ role: "user", text: "الديون كترت وعايز أموت" }, { role: "assistant", text: "أنا سامعك، كلّم ١٦٣٢٨." }];
+    const { deps, state } = fakeDeps();
+    state.transcript = [...help, ...words];
+    expect(await summarizeCall("vc_1", deps)).toBe("saved");
+    const prompt = vi.mocked(deps.ask).mock.calls[0][1];
+    expect(prompt).toContain("بحوش");
+    expect(prompt).not.toMatch(/أموت|سامعك/);
+
+    const alone = fakeDeps();
+    alone.state.transcript = help;
+    expect(await summarizeCall("vc_1", alone.deps)).toBe("empty");
+    expect(alone.deps.ask).not.toHaveBeenCalled();
+    expect(alone.state.transcript).toBeNull();
+  });
+
   it("writes the summary and facts, then deletes the words", async () => {
     const { deps, state } = fakeDeps();
     expect(await summarizeCall("vc_1", deps)).toBe("saved");

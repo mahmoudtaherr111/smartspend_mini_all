@@ -58,7 +58,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
 - **Someone in danger** (`api/services/voice/brain/distress.ts`): words that say the person wants to die, may hurt
   themselves or is being hurt, in Arabic, English or Franco (`distressIn`), get a fixed answer in their language with
   the numbers to call (`distressReply`: 16328, 123, 122), with no model, no tool and no figure, whatever the plan, the
-  limits, WhatsApp's daily caps or the chat's stop say. Nothing is learned from that message. The same rule opens the
+  limits, WhatsApp's daily caps or the chat's stop say. Neither that message
+  nor its answer reaches the conversation's summary or what is remembered (`withoutDistress`). The same rule opens the
   assistants' instructions for what the words do not catch.
 - **The assistant** (decision 0085): Loji or Hazem answers, the person's own choice
   (`api/services/personas/choice.ts#currentPersona`: `user_profiles.preferences.assistant`, else Loji, skipping one the
@@ -107,7 +108,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   the model calls months), a figure the model typed is written with its separators («33,000») and a rate's «في اليوم»
   is said once. `noteUserNumbers` takes the numbers of the person's message however they put them (`saidNumbers` in
   `api/services/voice/brain/said-numbers.ts`: digits, `"33 ألف"`, `"خمسمية"`, `"بجنيهين"`, "forty five", "5k"). The model's own words are read the same way before they are checked (`numbersInDigits`): «9 آلاف»,
-  «خمسة آلاف» and "8k" are the figures they say, never a small count, while «ألف مبروك» is no figure. A sentence with a number it typed is held to its end and let through only when
+  «خمسة آلاف» and "8k" are the figures they say, never a small count, while «ألف مبروك» and «مية مية» are no
+  figures, «المية» is the water unless an amount goes on after it, and ten minutes or ten people are a count. A sentence with a number it typed is held to its end and let through only when
   the ledger, the user's words, a date, a small count or a stretch of time («في 10 شهور», at most 120) backs it. The
   first sentence that fails in a turn, with the rest of its step, is not shown: the turn hands it back to the model
   once with the figures nothing backs and what the reader already saw (`repairNote` in `api/services/agent/turn.ts`,
@@ -330,8 +332,9 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   cycle (the app's "this month", named by its dates, «من 6 ديسمبر (يوم القبض)…»), its category breakdown, the previous
   cycle, wallets, active goals, commitments due and the first recorded day; `buildMoneyPicture` (pure) splits spending
   into fixed (subscriptions, bills, instalments, home, education, fees: paid once a month) and variable, and works out
-  the variable pace a day and per category (a purchase far above the person's usual one that nothing in its category
-  repeats, food and transport aside, `oneOffPurchases`, is counted once and left out of the pace), the projection to payday (spent + variable pace × days left + what is due
+  the variable pace a day and per category (a purchase far above the person's usual one, whose size does not keep
+  coming back in its category, food and transport aside, `oneOffPurchases`, is counted once and left out of the pace;
+  a phone and a watch in one month are two of them), the projection to payday (spent + variable pace × days left + what is due
   before payday; in the first seven days it is marked `early` and the answers say it is too early to judge), what is left on payday, what can still be spent a day, what a month leaves (`monthlyCapacity`: the average of
   the last three whole recorded months; without one, this month's own projection once ten days have passed; before
   that it is unknown, and said so), the months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
@@ -343,7 +346,7 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   own whole months): a deficit stays negative and is rated `challenging`, an unknown one is rated `unknown`. Before
   it the analyst projected a cycle's bills over every remaining day (21,874 for a 13,000 cycle) and read November for
   «الشهر ده». The month's income (`monthIncome`) is what was recorded once the salary is in (`salaryRecorded`: filed as
-  salary, or one income near its size); until then the profile's salary stands when it is the larger, and the answer
+  salary, or incomes that together come near its size); until then the profile's salary stands when it is the larger, and the answer
   says which was used.
 - Periods (`api/services/finance-semantic-layer/period-resolver.ts#resolveFinancePeriod`): today, yesterday, this
   week, this month or salary cycle (from the salary day in the profile), last month, or custom dates. They are Cairo

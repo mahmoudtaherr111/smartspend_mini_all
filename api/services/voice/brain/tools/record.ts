@@ -671,12 +671,15 @@ function scrubProfile(payload: RuntimeActionPayload): RuntimeActionPayload {
   return { ...(payload as object), patch } as RuntimeActionPayload;
 }
 
-/** Whether the account's balance is a debt: a new credit card, or one that is a credit card already. */
-async function keepsDebt(wallet: { walletId?: number; balanceKind?: string }, ctx: ToolContext): Promise<boolean> {
-  if (wallet.balanceKind !== undefined) return wallet.balanceKind === "credit";
-  if (!wallet.walletId) return false;
-  // Unread, the app's own procedure still refuses a plain balance on such a card.
-  return walletFactsOf({ userId: ctx.identity.userId, userType: ctx.identity.userType }, wallet.walletId).then((facts) => facts.creditPosition, () => false);
+/** Whether the account is a credit card, and whether its balance is a debt: as the draft names it, or as it is already. */
+async function creditCard(wallet: { walletId?: number; balanceKind?: string }, ctx: ToolContext): Promise<{ card: boolean; keepsDebt: boolean }> {
+  const named = wallet.balanceKind === "credit";
+  if (wallet.balanceKind !== undefined || !wallet.walletId) return { card: named, keepsDebt: named };
+  // Unread, the app's own procedure still refuses what does not fit the account.
+  return walletFactsOf({ userId: ctx.identity.userId, userType: ctx.identity.userType }, wallet.walletId).then(
+    (facts) => ({ card: facts.kind === "credit", keepsDebt: facts.creditPosition }),
+    () => ({ card: true, keepsDebt: false }),
+  );
 }
 
 async function changeDraft(
@@ -882,7 +885,17 @@ async function changeDraft(
 
   if (actionName === "wallet.create" || actionName === "wallet.update") {
     const wallet = payload as { walletId?: number; balance?: string; owed?: string; balanceKind?: string };
-    if (wallet.balance !== undefined && wallet.owed === undefined && (await keepsDebt(wallet, ctx))) {
+    const credit = wallet.owed !== undefined || wallet.balance !== undefined ? await creditCard(wallet, ctx) : null;
+    if (wallet.owed !== undefined && !credit!.card) {
+      return {
+        response: {
+          ok: false,
+          error: "owed_needs_credit",
+          say: "اللي عليه بيتكتب على كارت ائتمان بس، والحساب ده مش متسجل كارت ائتمان. اسأله: ده كارت ائتمان؟ لو آه ابعت معاه account_kind: credit. لو لأ، الرصيد في amount، والدين اللي عليه لحد أو قسط يبقى commitment_add.",
+        },
+      };
+    }
+    if (wallet.balance !== undefined && wallet.owed === undefined && credit!.keepsDebt) {
       return {
         response: {
           ok: false,

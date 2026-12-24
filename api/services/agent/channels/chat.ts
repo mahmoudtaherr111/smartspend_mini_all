@@ -26,7 +26,7 @@ import { getSystemSettings } from "../../../lib/settings-cache";
 import { db } from "../../../queries/connection";
 import { writeConversationMemory, type MemoryMessage } from "../../ai-memory";
 import { rememberFromChat, worthRemembering } from "../chat-memory";
-import { distressIn, distressReply } from "../../voice/brain/distress";
+import { distressIn, distressReply, withoutDistress } from "../../voice/brain/distress";
 import { DraftBook } from "../../voice/brain/drafts";
 import { FactLedger } from "../../voice/brain/facts";
 import { executeDraft, dropRuntimeAction, settleDraft } from "../../voice/brain/tools/record";
@@ -533,7 +533,8 @@ async function answerMessage(
 
   // What someone in distress said is not kept to be learned from.
   if (!distress) {
-    const memoryMessages: MemoryMessage[] = [...history.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
+    const learned = withoutDistress(history, (turn) => turn.content);
+    const memoryMessages: MemoryMessage[] = [...learned.slice(-6), { role: "user", content: message }, { role: "assistant", content: result.text }];
     // The capsule and running summary by word rules; what to remember about the user by the memory model, only when
     // the user said something about themselves (api/services/agent/chat-memory.ts), after the reply.
     void writeConversationMemory({
@@ -562,7 +563,7 @@ async function answerMessage(
     if (nextCount >= historyTurns * 2 && Math.floor(nextCount / 2) % historyTurns === 0) {
       const priorSummary = (conversation.metadata as { agentSummary?: string } | null)?.agentSummary ?? null;
       void refreshConversationSummary(user, conversation.id, request.channel, priorSummary, [
-        ...history,
+        ...learned,
         { role: "user", content: message },
         { role: "assistant", content: result.text },
       ]).catch((error: unknown) => log.warn({ err: error, event: "agent.summary_failed" }, "Updating the conversation summary failed"));

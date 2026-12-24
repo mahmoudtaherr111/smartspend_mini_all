@@ -134,6 +134,9 @@ describe("the month's income while the salary is awaited", () => {
   it("knows a salary by its name or its size", () => {
     expect(salaryRecorded([{ category: "salary", amount: 7_000 }], 12_000)).toBe(true);
     expect(salaryRecorded([{ category: "other_income", amount: 11_500 }], 12_000)).toBe(true);
+    // A salary in halves, or several jobs.
+    expect(salaryRecorded([5_500, 5_500].map((amount) => ({ category: "other_income", amount })), 12_000)).toBe(true);
+    expect(salaryRecorded([3_500, 3_500, 3_500].map((amount) => ({ category: "freelance", amount })), 12_000)).toBe(true);
     expect(salaryRecorded([{ category: "other_income", amount: 300 }, { category: "freelance", amount: 5_000 }], 12_000)).toBe(false);
   });
 });
@@ -153,6 +156,29 @@ describe("a big purchase that is no habit", () => {
     expect(picture).toMatchObject({ oneOff: 8_000, variablePerDay: 64.71 });
     expect(picture.projectedSpend).toBeCloseTo(9_100 + 64.71 * 14, 1);
     expect(picture.variableByCategory.find((item) => item.amount === 8_000)?.perDay).toBe(0);
+  });
+
+  it("stays one when a second big thing is bought beside it or in the weeks before", () => {
+    const watch = { category: "shopping", amount: 4_500 };
+    expect(oneOffPurchases([...small, phone, watch])).toEqual([phone, watch]);
+    expect(oneOffPurchases([...small, phone], [{ category: "shopping", amount: 9_000 }])).toEqual([phone]);
+    const cover = { category: "shopping", amount: 900 };
+    expect(oneOffPurchases([...small, phone, cover])).toEqual([phone, cover]);
+    const period = { start: "2026-12-06", end: "2027-01-05", daysElapsed: 17, daysTotal: 31, isSalaryCycle: true, salaryDay: 6 };
+    const picture = buildMoneyPicture(
+      input({
+        period, totalExpense: 13_600, income: { recorded: 20_000, expected: 20_000, salaryIn: true }, dueTillPayday: [],
+        categories: [{ name: "أكل وشرب", amount: 1_100 }, { name: "تسوق", amount: 12_500 }], purchases: [...small, phone, watch],
+      }),
+    );
+    expect(picture).toMatchObject({ oneOff: 12_500, variablePerDay: 64.71 });
+    expect(picture.projectedLeft).toBeGreaterThan(5_000);
+  });
+
+  it("is a habit once its size keeps coming back", () => {
+    const clothes = () => ({ category: "shopping", amount: 1_500 });
+    expect(oneOffPurchases([...small, clothes()], [clothes(), clothes()])).toEqual([]);
+    expect(oneOffPurchases([...small, clothes(), clothes(), clothes(), clothes()])).toEqual([]);
   });
 
   it("is told from what the person buys again and again", () => {

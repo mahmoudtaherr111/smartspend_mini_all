@@ -22,7 +22,7 @@ vi.mock("../api/services/agent/model", async (importOriginal) => ({
   }),
 }));
 
-import { aiTokenLedgers, captureMarkers, chatConversations, chatMessages, expenses, localUsers, systemSettings, userAnalytics, userProfiles, userWallets } from "../db/schema";
+import { aiConversationSummaries, aiTokenLedgers, captureMarkers, chatConversations, chatMessages, expenses, localUsers, systemSettings, userAnalytics, userProfiles, userWallets } from "../db/schema";
 import { invalidateSettingsCache } from "../api/lib/settings-cache";
 import { businessDateKey } from "../api/lib/app-time";
 import { db } from "../api/queries/connection";
@@ -79,7 +79,7 @@ describeWithDatabase("the assistant's limits and what it says", () => {
   });
   afterAll(clean);
 
-  it("gives a free account its 20 messages in a day, whatever tokens they take", async () => {
+  it("counts a free account's day in messages, 20 of them, whatever tokens they take", async () => {
     let conversationId: number | undefined;
     for (let i = 0; i < 20; i += 1) {
       const answer = await send(person("free"), `سؤال رقم ${i} عن مصاريفي`, { conversationId });
@@ -116,6 +116,9 @@ describeWithDatabase("the assistant's limits and what it says", () => {
     await sentToday(person("free"), 25);
     const arabic = await send(person("free"), "الديون كترت عليا وعايز أموت");
     expect(arabic.response).toMatch(/123[\s\S]*16328/);
+    // Written as people write, with no punctuation, and with the month's pounds used up too.
+    await db.insert(aiTokenLedgers).values({ traceId: "limits-2", userId: ids.free, userType: "local", billingPeriod: businessDateKey().slice(0, 7), channel: "chat", providerSlug: "fake", modelId: "fake", promptTokens: 1, completionTokens: 0, totalTokens: 1, costEgp: "500" });
+    for (const words of ["عايز أموت الديون خنقتني", "مش عايز أعيش كده"]) expect((await send(person("free"), words)).response).toContain("16328");
     expect((await send(person("free"), "I want to kill myself", { language: "en" })).response).toContain("mental health line");
     expect((await send(person("free"), "بفكر أنتحر", { channel: "whatsapp" })).response).toContain("16328");
     expect(modelCalls).toBe(0);
@@ -184,6 +187,24 @@ describeWithDatabase("the assistant's limits and what it says", () => {
       expect((await wallets()).find((row) => row.id === id)).toMatchObject({ owed: 3_400, available: 16_600 });
     });
 
+    it("takes a debt for a credit card only: a new one with no kind named is one, another account asks first", async () => {
+      const app = await caller();
+      const made = await tell("wallet_create", { title: "Visa", owed: 3_000 }, 3_000);
+      expect(made).toMatchObject({ response: { ok: true, summary: "إضافة كارت ائتمان Visa، وعليه 3000 جنيه" }, done: { ok: true } });
+      expect((await wallets()).find((row) => row.name === "Visa")).toMatchObject({ balanceKind: "credit", owed: 3_000, cashBalanceIncluded: false });
+      await app.wallet.createWallet({ name: "Master", provider: "Visa", owed: "900" });
+      expect((await wallets()).find((row) => row.name === "Master")).toMatchObject({ balanceKind: "credit", owed: 900 });
+
+      const id = Number((await app.wallet.createWallet({ name: "حساب البنك", provider: "CIB", balance: "10000" })).insertId);
+      expect(await tell("wallet_update", { wallet_id: id, owed: 500 }, 500)).toMatchObject({ response: { ok: false, error: "owed_needs_credit" }, done: null });
+      expect(await tell("wallet_create", { title: "كاش", owed: 500 }, 500)).toMatchObject({ response: { ok: false, error: "owed_needs_credit" }, done: null });
+      await expect(app.wallet.updateWallet({ id, owed: "500" })).rejects.toThrow(/كارت ائتمان/);
+      await expect(app.wallet.createWallet({ name: "x", provider: "CIB", balanceKind: "bank", owed: "500" })).rejects.toThrow(/كارت ائتمان/);
+      expect((await wallets()).find((row) => row.id === id)).toMatchObject({ currentBalance: 10_000 });
+      expect(await tell("wallet_update", { wallet_id: id, owed: 500, account_kind: "credit" }, 500)).toMatchObject({ response: { ok: true, summary: expect.stringContaining("كارت ائتمان") }, done: { ok: true } });
+      expect((await wallets()).find((row) => row.id === id)).toMatchObject({ balanceKind: "credit", owed: 500 });
+    });
+
     it("adds a credit card as a debt and cash as cash, so a withdrawal lands in it", async () => {
       await tell("wallet_create", { title: "فيزا كريدت", owed: 3_000 }, 3_000);
       await tell("wallet_create", { title: "كاش", amount: 700 }, 700);
@@ -194,6 +215,16 @@ describeWithDatabase("the assistant's limits and what it says", () => {
       const cash = await db.transaction((tx) => cashAccountOf(tx as never, owner, true));
       expect(cash).toBe(rows.find((row) => row.name === "كاش")!.id);
     });
+  });
+
+  it("keeps the words of someone in distress out of the conversation's summary", async () => {
+    const user = person("free");
+    const { conversationId } = await send(user, "الديون كترت عليا وعايز أموت");
+    await send(user, "تقدر تعمل إيه؟", { conversationId });
+    const summary = async () => (await db.select().from(aiConversationSummaries).where(eq(aiConversationSummaries.conversationId, conversationId)))[0];
+    await vi.waitFor(async () => expect((await summary())?.runningSummary).toContain("تقدر تعمل"), { timeout: 5_000 });
+    expect(JSON.stringify(await summary())).not.toMatch(/أموت|اموت|حاسس بيك|16328/);
+    await db.delete(aiConversationSummaries).where(eq(aiConversationSummaries.userId, user.id));
   });
 
   it("forgets one person's summaries without a lock on anybody's messages", async () => {

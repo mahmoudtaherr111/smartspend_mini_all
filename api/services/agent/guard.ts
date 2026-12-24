@@ -216,6 +216,9 @@ function shareOfTheirs(value: number, theirs: readonly number[], sentence: strin
   return theirs.some((sum) => sum >= 500 && value < sum && Number.isInteger(Math.round((value / sum) * 20 * 1e6) / 1e6));
 }
 
+/** Things counted that are no money: «كل عشر دقايق», «عشر مرات», "ten people". */
+const COUNTED_NEXT = /^\s*(?:تيام|دقيق[ةه]|دقايق|دقائق|ثاني[ةه]|ثواني|مر[ةه]|مرات|ناس|نفر|أشخاص|اشخاص|شخص|خطو[ةه]|خطوات|نصيح[ةه]|نصايح|نصائح|أفكار|افكار|فكر[ةه]|طرق|طريق[ةه]|حاجات|حاج[ةه]|minutes?|seconds?|times|people|steps?|tips?|ideas?|ways|things)(?![\p{L}])/iu;
+
 const CURRENCY_NEXT = /^\s*(?:جنيه|جني[هة]|ج\.?م|EGP|pounds?)/i;
 /** What stands before an amount and never before a year. */
 const AMOUNT_BEFORE = /(?:صرفت|دفعت|عليك|معاك|فاضلك|فاضل|رصيدك|بـ|EGP|\b(?:spent|owe|paid|have|left))\s*$/i;
@@ -226,11 +229,13 @@ function isBenign(text: string, number: { value: number; index: number; raw: str
   const before = plain.slice(Math.max(0, number.index - 12), number.index);
   const after = plain.slice(number.index + number.raw.length, number.index + number.raw.length + 12);
   if (/^\s*[/:-]\s*\d/.test(after) || /\d\s*[/:-]\s*$/.test(before)) return true; // 15/12, 10:30, 2026-12-15
-  if (number.value >= 1990 && number.value <= 2100 && Number.isInteger(number.value) && asTyped && !CURRENCY_NEXT.test(after) && !AMOUNT_BEFORE.test(before)) return true; // a year
+  if (number.value >= 1990 && number.value <= 2100 && Number.isInteger(number.value) && (asTyped || /(?:سنة|سنه|عام|\b(?:year|in|since))\s*$/i.test(before)) && !CURRENCY_NEXT.test(after) && !AMOUNT_BEFORE.test(before)) return true; // a year
   if (/(?:يوم|اليوم|تاريخ|الساعة|ساعة|شهر|سنة)\s*$/.test(before) && number.value <= 31) return true; // يوم 25
   // A stretch of time, «في 10 شهور», «على 12 شهر», «19 يوم»: a count of days or months, not money.
   if (/^\s*(?:يوم|أيام|ايام|شهر|شهور|سنة|سنه|سنين|أسبوع|اسبوع|أسابيع|اسابيع|ساعة|ساعات)(?![\p{L}])/u.test(after) && Number.isInteger(number.value) && number.value <= 120)
     return true;
+  // A count in advice; how many times something was paid is the records' to say.
+  if (COUNTED_NEXT.test(after) && Number.isInteger(number.value) && number.value <= 120 && !ABOUT_RECORDS.test(plain)) return true;
   if (/^(?:st|nd|rd|th)\b/i.test(after) && number.value <= 31) return true; // the 25th
   if (/(?:\bday|\bon|\bat|\bhour|\bmonth|\byear|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?\s*$/i.test(before) && number.value <= 31) return true; // December 25
   if (/^\s*(?:days?|weeks?|months?|years?|hours?|am|pm|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b/i.test(after) && Number.isInteger(number.value) && number.value <= 120) return true;

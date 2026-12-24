@@ -147,22 +147,24 @@ const median = (values: number[]): number => {
 const EVERYDAY_CATEGORIES = new Set(["food", "transport"]);
 
 /**
- * The purchases of this cycle that are no habit: a phone, a fridge. One is far above the person's usual purchase, a
- * real part of the cycle's spending, and nothing of its size was bought in its category in this cycle or before it
- * (the week's groceries come back, so they stay in the pace).
+ * The purchases of this cycle that are no habit: a phone, a fridge and a washer. One is far above the person's usual
+ * purchase and a real part of what was spent beside the bigger ones. Its size coming back in its category makes it a
+ * habit: twice in the weeks before this cycle, or four times in all. A phone and a watch in one month are two purchases.
  */
 export function oneOffPurchases(purchases: Purchase[], earlier: Purchase[] = []): Purchase[] {
   const variable = (list: Purchase[]) => list.filter((item) => item.amount > 0 && !isFixedCategory(item.category));
   const now = variable(purchases);
   const known = [...now, ...variable(earlier)];
-  const total = now.reduce((sum, item) => sum + item.amount, 0);
+  const before = new Set(variable(earlier));
   return now.filter((item) => {
     const others = known.filter((other) => other !== item);
-    if (item.amount < total * 0.15) return false;
+    const beside = now.reduce((sum, other) => (other.amount <= item.amount ? sum + other.amount : sum), 0);
+    if (item.amount < beside * 0.15) return false;
     if (others.length && item.amount <= median(others.map((other) => other.amount)) * 5) return false;
     const id = canonicalCategoryId(item.category);
     if (EVERYDAY_CATEGORIES.has(id)) return false;
-    return !others.some((other) => other.amount >= item.amount / 2 && canonicalCategoryId(other.category) === id);
+    const alike = others.filter((other) => other.amount >= item.amount / 2 && canonicalCategoryId(other.category) === id);
+    return alike.length < 3 && alike.filter((other) => before.has(other)).length < 2;
   });
 }
 
@@ -337,10 +339,10 @@ export async function getMonthlyCapacity(ctx: FinanceContext): Promise<number | 
   return average(await wholeMonthsLeft(ctx, start, null, await firstRecordedDay(ctx)));
 }
 
-/** The salary is in when what is filed as salary, or one income alone, comes near the salary the person gave. */
+/** The salary is in when what is filed as salary, or everything that came in (a salary in parts, several jobs), comes near the one the person gave. */
 export function salaryRecorded(incomes: Purchase[], expected: number): boolean {
   const salary = incomes.filter((item) => canonicalCategoryId(item.category) === "salary").reduce((sum, item) => sum + item.amount, 0);
-  return salary >= expected / 2 || incomes.some((item) => item.amount >= expected * 0.75);
+  return salary >= expected / 2 || incomes.reduce((sum, item) => sum + item.amount, 0) >= expected * 0.75;
 }
 
 /** How far back the purchases that show a habit are read. */

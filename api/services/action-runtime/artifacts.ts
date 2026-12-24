@@ -62,7 +62,7 @@ export function actionSummary(actionName: RuntimeActionName, payload: RuntimeAct
   }
   if (actionName === "wallet.update") {
     const wallet = payload as WalletUpdatePayload;
-    return `تحديث محفظة #${wallet.walletId}${wallet.name ? ` - ${wallet.name}` : ""}${wallet.owed ? ` - عليه ${wallet.owed} جنيه` : wallet.balance ? ` - رصيد ${wallet.balance}` : ""}`;
+    return `تحديث محفظة #${wallet.walletId}${wallet.name ? ` - ${wallet.name}` : ""}${wallet.balanceKind === "credit" ? " - كارت ائتمان" : ""}${wallet.owed ? ` - عليه ${wallet.owed} جنيه` : wallet.balance ? ` - رصيد ${wallet.balance}` : ""}`;
   }
   const undo = payload as UndoPayload;
   return `تراجع عن ${undo.targetActionName ?? "آخر عملية قابلة للتراجع"}`;

@@ -92,8 +92,28 @@ describe("NumberGuard", () => {
     "A million thanks!",
     "One of them is due in ten days.",
     "حوّل نص الباقي على جنب.",
+    "ادفع المية والكهربا أول الشهر.",
+    "فاتورة الكهربا والمية عليك.",
+    "ادفع نور ومية أول الشهر.",
+    "راجعها كل عشر دقايق.",
+    "ماشي مية مية.",
+    "جرب تسجل كل يوم، عشر مرات.",
+    "عندي ليك عشر نصايح.",
+    "بنتكلم عن سنة ألفين وستة وعشرين.",
+    "قاعدة خمسين تلاتين عشرين بتقسم المرتب.",
+    "One in ten people does this.",
+    "It takes ten minutes.",
   ])("leaves words that state no figure alone: «%s»", (sentence) => {
     expect(guarded(new FactLedger(), [sentence]).text).toBe(sentence);
+  });
+
+  it("reads «المية» as the water beside the bill's own figure, and as a hundred when an amount goes on after it", () => {
+    const ledger = ledgerWith(180);
+    const ref = ledger.all()[0].ref;
+    expect(guarded(ledger, [`آه، دفعت المية {{${ref}}} الشهر ده.`]).text).toBe("آه، دفعت المية 180 جنيه الشهر ده.");
+    for (const sentence of ["دفعت المية وخمسين دول.", "دفعت المية جنيه.", "دفعت مية وخمسين.", "دفعت مية جنيه مية.", "صرفت على الأكل عشر مرات.", "عندك إحداشر عملية."])
+      expect(guarded(ledgerWith(180), [sentence]), sentence).toMatchObject({ text: "", stats: { blockedSentences: 1 } });
+    expect(guarded(ledgerWith(20), ["الأكل 20 في المية من مصروفك."]).text).toBe("الأكل 20 في المية من مصروفك.");
   });
 
   it("still holds an amount that only looks like a number to call", () => {

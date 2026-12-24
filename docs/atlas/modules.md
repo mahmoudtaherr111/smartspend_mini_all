@@ -715,7 +715,7 @@ Long-term memory about each user: conversation capsules and running summaries, m
 | `api/services/ai-memory/episodes.ts` | — | — | — | — |
 | `api/services/ai-memory/index.ts` | — | — | — | — |
 | `api/services/ai-memory/memory-retriever.ts` | `database`, `platform` | — | `ai_action_memory`, `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items` | — |
-| `api/services/ai-memory/memory-writer.ts` | `database`, `platform` | — | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations`, `chat_messages` | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations` |
+| `api/services/ai-memory/memory-writer.ts` | `database`, `platform`, `voice` | — | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations`, `chat_messages` | `ai_conversation_summaries`, `ai_memory_embeddings`, `ai_memory_items`, `chat_conversations` |
 | `api/services/ai-memory/profile-route.ts` | `ai-insights`, `arabic-nlp`, `contracts` | — | — | — |
 | `api/services/ai-memory/qdrant-vector-store.ts` | — | `qdrant` | — | — |
 | `api/services/ai-memory/quantized-vector-store.ts` | — | — | — | — |

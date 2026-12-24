@@ -29,6 +29,10 @@ describe("runtimeFields", () => {
       payload: { name: "فيزا كريدت", provider: "Visa", balanceKind: "credit", owed: "3000" },
       amounts: [3_000],
     });
+    // A debt or a limit says what a new account is, whatever its name.
+    expect(runtimeFields("wallet_create", { title: "Visa", owed: 3_000 })?.payload).toEqual({ name: "Visa", provider: "Visa", balanceKind: "credit", owed: "3000" });
+    expect(runtimeFields("wallet_create", { title: "Visa", credit_limit: 20_000 })?.payload).toMatchObject({ balanceKind: "credit", creditLimit: "20000" });
+    expect(runtimeFields("wallet_create", { title: "فودافون كاش", owed: 300 })?.payload).not.toHaveProperty("balanceKind");
     expect(runtimeFields("wallet_update", { wallet_id: 4, account_kind: "credit", amount: -3_000 })?.payload).toEqual({ walletId: 4, balanceKind: "credit", owed: "3000" });
     expect(runtimeFields("wallet_update", { wallet_id: 4, owed: 0 })?.payload).toEqual({ walletId: 4, owed: "0" });
     expect(runtimeFields("wallet_create", { title: "كاش", amount: 700 })?.payload).toEqual({ name: "كاش", provider: "Cash", balanceKind: "cash", balance: "700" });
