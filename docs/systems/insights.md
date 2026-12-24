@@ -23,10 +23,12 @@ spending, and the people they deal with. Classification prompts read the same pr
 | Personal context | `api/services/personal-context-builder.ts`, `summarizeProfileForAI` in `api/services/user-profile-service.ts` | What prompts are told about the user: known people, subscriptions, car, smoking, salary day |
 
 ## The monthly analysis, step by step
-1. **Open the tab.** `ai.getCachedMonthlyInsights` returns the report saved for the month in `ai_summaries` in the
-   app's language, if any: each language has its own row (`monthly` or `monthly:en`,
-   `api/services/report-language.ts`, decision 0088). The wait below counts reports in both.
-   "Analyze" and "Refresh" both call `ai.generateMonthlyInsights` with `forceRefresh`.
+1. **Open the tab.** `ai.getCachedMonthlyInsights` returns the saved non-fallback (`model !== "backend"`) report for the
+   month in `ai_summaries` in the app's language, if any, along with `isPreCloseDraft` when a closed month's saved row
+   predates the cycle end: each language has its own row (`monthly` or `monthly:en`,
+   `api/services/report-language.ts`, decision 0088). "Analyze" and "Refresh" both call `ai.generateMonthlyInsights`
+   with `forceRefresh`. On mobile, unpersisted fallback or replaced reports (`persisted: false`) are shown immediately
+   in the view state keyed by language and month, with the Pro export button hidden.
 2. **Waiting period.** One report per closed month is free of the wait (including when an earlier draft was made while
    the month was still running), and switching language or upgrading to a higher plan is free too. The wait
    (`report_limit_<plan>` days via `reportWaitDays` in `api/lib/report-wait.ts`: 30, 14 and 1 by default; 0 means no
@@ -75,7 +77,7 @@ The screen shows the text, alerts, the personalised cards and the personality (t
 tokens, model — only in a development build), with a share button (sharing the text and, when `getPublicOrigin()` in
 `src/lib/api-url.ts` is an HTTP(S) origin, the app URL so Capacitor shells never share `capacitor://localhost`) and, for Pro,
 Ultra and admins, "export Pro report": `export.monthlyReportHtml` takes `{ month }`, loads the stored report for that
-account, month and language from `ai_summaries`, and returns `{ format, filename, data }` as an escaped, printable HTML
+account, month and language from `ai_summaries` (ignoring legacy `model === "backend"` rows), and returns `{ format, filename, data }` as an escaped, printable HTML
 file. The mobile report, comparison and yearly tabs open on the running salary-day month (`currentMonthProvider`) and
 display the cycle dates when a payday is set.
 

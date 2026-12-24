@@ -120,12 +120,14 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
     does not add a day;
   - the month's items (the columns the charts read, up to `MONTH_ITEMS_BOUND`, 5,000).
 - **Search** (`expense.searchTransactions`): up to 20 of the user's items whose category, subcategory, description or
-  original text contains the query, newest first.
+  original text contains the query, newest first; `businessId` scopes search to a business or (`null`) the personal
+  ledger only.
 - **Record tab list** (`expense.list`): the month's latest items, page by page, newest id first; the calendar asks the
   same procedure for one day, whose bounds it writes without a time zone and the server reads as Cairo's day
   (`api/services/ledger-semantics.ts#ledgerDateRange`, shared with the export; an end that names only a day includes
   that whole day). `contactId` filters and pages directly on a contact's linked rows (or `null` for unlinked ones) via
-  `expenses_contact_idx`, and `businessId` scopes the list to a business or (`null`) the personal ledger only. An
+  `expenses_contact_idx`, `loanOnly` filters to loans across both legacy transfers and `cashflow-v1` loan rows, and
+  `businessId` scopes the list to a business or (`null`) the personal ledger only. An
   answer carries `nextCursor`, where the next page starts, or null after the first entry ever recorded; `total` is
   counted only when the call asks with `count`.
 - **Year chart** (`expense.getYearlyStats`): accepts `salaryDay` and `businessId` so each month point matches
@@ -140,9 +142,10 @@ Screens of other systems use these APIs: people in `src/components/settings/Peop
   waits for the next try while the others go. A captured payment's fee leaves with it (`LedgerEntry.goneWith`). The
   lists that load page by page keep their pages and the person's place (`deletedEntryIdsProvider`), and a category's
   total leaves a deleted entry out once: `MonthStats.withoutEntries` names what the server's figures already leave out.
-- **Business mode.** A Pro user with a business can switch Home, recent and all transaction lists, monthly and yearly
-  statistics, the calendar, manual recording and expense export to that business (`businessId`); personal mode sends
-  `businessId: null` on lists and leaves business rows out of every personal total and list.
+- **Business mode.** A Pro user with a business can switch Home, recent and all transaction lists, transaction search,
+  monthly and yearly statistics, the calendar, manual and receipt recording and expense export to that business
+  (`businessId`); personal mode sends `businessId: null` on lists and search and leaves business rows out of every
+  personal total, list and offline search.
 - **Budget alert.** After a save (typed, spoken or from a receipt), `checkUserBudgetExceeded` in
   `api/notification-engine.ts` runs. A user with budgets gets `budget_near_limit` once per cycle when a budget reaches
   its alert threshold and `budget_category_exceeded` once when it passes its limit (`checkBudgetAlerts`; the cycles
@@ -167,8 +170,8 @@ each one given is stamped with when and by what (`balance_observed_at`, `balance
 newer, [bank and wallet messages](bank-messages.md)). The balance shown is that one moved by every confirmed transaction
 on the wallet after its time, the receiving side of a move between own accounts included
 (`api/services/wallet-balance-now.ts`, decision 0067): for an entry dated on the same Cairo day with a noon-UTC
-day-only stamp, the recording timestamp (`created_at`) decides whether it happened before or after the balance was
-entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
+day-only stamp (compared as a bound `Date` parameter, not `TIME()`), the recording timestamp (`created_at`) decides
+whether it happened before or after the balance was entered, and entries dated today carry their real timestamp. Personal spending recorded without naming a wallet and
 without card or bank evidence defaults to the person's hand-cash account when one exists (`cashAccountOf` in
 `api/services/ledger-writer.ts`), shown on the entry and changeable on edit. `wallet.getWallets` returns it as
 `currentBalance`, with `balanceMoved`, beside the stored `balance`; the AI Center's and voice assistant's wallet

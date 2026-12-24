@@ -392,15 +392,15 @@
     "insights": {
       "files": {
         "api/ai-router.ts#ai.compareMonths": "77964e804bb5",
-        "api/ai-router.ts#ai.generateMonthlyInsights": "8fe9bc829133",
+        "api/ai-router.ts#ai.generateMonthlyInsights": "71c92f708cdd",
         "api/ai-router.ts#ai.generateYearlyInsights": "1f5645fd677e",
-        "api/ai-router.ts#ai.getCachedMonthlyInsights": "df3fa7d4ca5f",
-        "api/ai-router.ts#rest-of-file": "778774623a7b",
+        "api/ai-router.ts#ai.getCachedMonthlyInsights": "ddb59ccd92a2",
+        "api/ai-router.ts#rest-of-file": "4099aae21f9a",
         "api/boot.ts#job:monthly-behavior-snapshots": "1a1a7ff4d857",
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
-        "api/export-router.ts#export.monthlyReportHtml": "00046effb45b",
-        "api/export-router.ts#rest-of-file": "43d93d299149",
+        "api/export-router.ts#export.monthlyReportHtml": "5b1d8a87df10",
+        "api/export-router.ts#rest-of-file": "a81aff702a5a",
         "api/jobs/monthly-behavior-job.ts": "09dbf0046bb6",
         "api/jobs/monthly-report-job.ts": "0da52afe56a9",
         "api/jobs/yearly-report-job.ts": "2fe9219aa832",
@@ -423,9 +423,9 @@
         "api/services/user-profile-service.ts": "1e4b130c9f1b",
         "src/components/insights/AIInsights.tsx": "367113c9a17c"
       },
-      "checked": "2026-12-23 4ae2accc",
-      "arabic": "144fa1e399b4",
-      "arabicChecked": "2026-12-23 4ae2accc"
+      "checked": "2026-12-24 a7b6ea3e",
+      "arabic": "a5bce219e402",
+      "arabicChecked": "2026-12-24 a7b6ea3e"
     },
     "money": {
       "files": {
@@ -447,14 +447,14 @@
         "api/expense-router.ts#expense.getMonthlyStats": "0fe326207af7",
         "api/expense-router.ts#expense.getSeasonSpending": "f319d9e81c51",
         "api/expense-router.ts#expense.getYearlyStats": "0e567a916e5b",
-        "api/expense-router.ts#expense.list": "c2629cadd10b",
+        "api/expense-router.ts#expense.list": "1f9a774867e2",
         "api/expense-router.ts#expense.listInstallmentPlans": "115b08de9c7a",
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
-        "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
+        "api/expense-router.ts#expense.searchTransactions": "081c6e320a8e",
         "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "6090de9d0f0d",
+        "api/expense-router.ts#rest-of-file": "96d5c64e78a4",
         "api/export-router.ts#export.myExpenses": "f41dbd995a7e",
-        "api/export-router.ts#rest-of-file": "43d93d299149",
+        "api/export-router.ts#rest-of-file": "a81aff702a5a",
         "api/goals-router.ts": "3eeea3f5a30c",
         "api/jobs/rollup-reconciliation-job.ts": "07b3be75e8b0",
         "api/jobs/taxonomy-migration-job.ts": "3365e4b06894",
@@ -466,10 +466,10 @@
         "api/profile-router.ts#profile.mergeContacts": "077e26f507a0",
         "api/profile-router.ts#profile.updateContact": "8fdf3b74e5a2",
         "api/profile-router.ts#rest-of-file": "2bc3b2680d1a",
-        "api/services/budget-status.ts": "a5b8dbf71710",
+        "api/services/budget-status.ts": "8671d725b80d",
         "api/services/coach/cashflows.ts": "e6749c461f52",
         "api/services/coach/commitment-brand.ts": "f0e0826d00c2",
-        "api/services/coach/commitments.ts": "f9ab46f7c668",
+        "api/services/coach/commitments.ts": "668a79aadc38",
         "api/services/coach/matcher.ts": "f53fd1ce8aa1",
         "api/services/coach/plans.ts": "443a3bd6fcc6",
         "api/services/coach/recording-narration.ts": "21924f74becb",
@@ -482,8 +482,8 @@
         "api/services/installments.ts": "c8bdc9de1497",
         "api/services/ledger-bundles.ts": "8cd52af73dc3",
         "api/services/ledger-semantics.ts": "64bde67197d5",
-        "api/services/ledger-writer.ts": "a5dbae83254d",
-        "api/services/wallet-balance-now.ts": "71ccc2db4a5d",
+        "api/services/ledger-writer.ts": "f805eacea22e",
+        "api/services/wallet-balance-now.ts": "159e4e0d8022",
         "api/services/wallet-balance-policy.ts": "511ddedfff22",
         "api/wallet-router.ts": "c2fd71cd8ec6",
         "src/components/budgets/BudgetsPanel.tsx": "514a88e41280",
@@ -510,9 +510,9 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-23 4ae2accc",
-      "arabic": "888fd859fd37",
-      "arabicChecked": "2026-12-23 4ae2accc"
+      "checked": "2026-12-24 a7b6ea3e",
+      "arabic": "3b0e67582e4c",
+      "arabicChecked": "2026-12-24 a7b6ea3e"
     },
     "notifications": {
       "files": {
