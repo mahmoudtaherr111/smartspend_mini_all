@@ -73,6 +73,7 @@ export const TABLE_CLASSES: Record<string, TableClass> = {
   referrals: "A",
   pro_subscriptions: "A",
   store_purchases: "A",
+  store_accounts: "A",
   store_events: "E",
   seo_pages: "A",
   system_settings: "A",

@@ -17,6 +17,20 @@ final appConfigProvider = Provider<AppConfig>(
 
 final sessionStoreProvider = Provider<SessionStore>((ref) => SessionStore());
 
+/// This phone's stable installation id, sent as `x-installation-id` so session revocation ends pushes and capture on
+/// the same phone. `bootstrap()` loads or creates it once before the first frame; `CaptureConnector` updates it if
+/// capture creates one later.
+final installationIdProvider = NotifierProvider<InstallationId, String?>(
+  InstallationId.new,
+);
+
+class InstallationId extends Notifier<String?> {
+  @override
+  String? build() => ref.read(initialPreferencesProvider).captureInstallationId;
+
+  void set(String id) => state = id;
+}
+
 /// The HTTP client every call to the API goes through. Tests answer it with `MockClient`.
 final httpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -33,7 +47,9 @@ final trpcClientProvider = Provider<TrpcClient>((ref) {
     baseUri: config.apiBaseUri,
     httpClient: ref.watch(httpClientProvider),
     readSessionToken: sessions.readToken,
-    readLanguage: () => ref.read(languageProvider).code,
+    readInstallationId: () =>
+        ref.mounted ? ref.read(installationIdProvider) : null,
+    readLanguage: () => ref.mounted ? ref.read(languageProvider).code : 'ar',
     userAgent: config.userAgent,
     // A late answer to the account that left says nothing about the one signed in now.
     onSessionRejected: (_) {

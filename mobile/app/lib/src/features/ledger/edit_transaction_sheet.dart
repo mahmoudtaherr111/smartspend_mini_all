@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../wallets/wallet_models.dart';
 import '../wallets/wallet_providers.dart';
@@ -230,15 +231,23 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     });
 
     try {
+      final now = clock.now();
+      final cairoToday = cairoNowDate(now);
+      final isToday =
+          _date.year == cairoToday.year &&
+          _date.month == cairoToday.month &&
+          _date.day == cairoToday.day;
       final dateIso = _dateChanged
-          ? DateTime.utc(
-              _date.year,
-              _date.month,
-              _date.day,
-              12,
-              0,
-              0,
-            ).toIso8601String()
+          ? (isToday
+                ? now.toUtc().toIso8601String()
+                : DateTime.utc(
+                    _date.year,
+                    _date.month,
+                    _date.day,
+                    12,
+                    0,
+                    0,
+                  ).toIso8601String())
           : null;
       await ref
           .read(ledgerApiProvider)

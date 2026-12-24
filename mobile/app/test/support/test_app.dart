@@ -61,6 +61,7 @@ final class FakeApi {
     answer('localAuth.getVerificationSettings', (_) => {'enabled': false});
     answer('localAuth.getBotPhoneNumber', (_) => '201555000111');
     answer('localAuth.logout', (_) => {'success': true});
+    answer('localAuth.waitingPasswordReset', (_) => null);
     // An account with nothing recorded yet: the record tab asks these as it opens.
     answer(
       'profile.getSmartProfile',
@@ -351,6 +352,7 @@ final class TestApp {
     FakeAudioRecorderService? recorder,
     MemoryLedgerStore? ledgerStore,
     MemoryPendingVoiceStore? voiceStore,
+    this.purchases = const NoStorePurchases(),
   }) : ledgerStore = ledgerStore ?? MemoryLedgerStore(),
        voiceStore = voiceStore ?? MemoryPendingVoiceStore(),
        recorder = recorder ?? FakeAudioRecorderService(),
@@ -359,6 +361,9 @@ final class TestApp {
        google = google ?? FakeGoogleIdentity(isAvailable: false);
 
   final List<Override> overrides;
+
+  /// The phone's app store.
+  final StorePurchases purchases;
 
   /// The phone's microphone.
   final FakeAudioRecorderService recorder;
@@ -438,7 +443,7 @@ final class TestApp {
             captureInstallationIds,
           ),
           // The store plugin has no host in tests; on iOS it fails as soon as the app starts listening.
-          storePurchasesProvider.overrideWithValue(const NoStorePurchases()),
+          storePurchasesProvider.overrideWithValue(purchases),
           ...overrides,
         ],
         child: const SmartSpendApp(),
@@ -545,23 +550,25 @@ class FakeDeviceLock implements DeviceLock {
 }
 
 /// A store that sells nothing: the tests that buy pass their own.
-final class NoStorePurchases implements StorePurchases {
+base class NoStorePurchases implements StorePurchases {
   const NoStorePurchases();
 
   @override
   Future<List<ProductDetails>> products(List<String> ids) async => const [];
 
   @override
-  Future<PurchaseOutcome> buy(
-    ProductDetails product,
-    String accountToken,
-  ) async => PurchaseOutcome.failed;
+  Future<PurchaseOutcome> buy(ProductDetails product) async =>
+      PurchaseOutcome.failed;
 
   @override
-  Future<bool> restore() async => false;
+  Future<PurchaseOutcome?> restore() async => null;
 
   @override
-  StreamSubscription<void>? observeBackgroundUpdates(
-    void Function() onVerified,
-  ) => null;
+  void start(void Function() onConfirmed) {}
+
+  @override
+  Future<void> sendWaiting() async {}
+
+  @override
+  void stop() {}
 }

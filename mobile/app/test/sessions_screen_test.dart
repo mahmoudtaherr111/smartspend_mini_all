@@ -42,6 +42,34 @@ void main() {
     expect(find.text('الموبايل ده'), findsNothing);
   });
 
+  testWidgets('asks about a new password someone wants, and refuses it', (
+    tester,
+  ) async {
+    var waiting = true;
+    final api = FakeApi()
+      ..answer('localAuth.me', (_) => phoneUser())
+      ..answer('session.listMine', (_) => [_session(1, current: true)])
+      ..answer(
+        'localAuth.waitingPasswordReset',
+        (_) => waiting ? {'requestedAt': '2026-12-24T09:00:00.000Z'} : null,
+      )
+      ..answer('localAuth.answerPasswordReset', (_) {
+        waiting = false;
+        return {'success': true};
+      });
+    final app = TestApp(token: 'session-token', api: api);
+    await app.pump(tester);
+    app.container.read(routerProvider).go(SessionsScreen.path);
+    await tester.pumpAndSettle();
+
+    expect(find.text('حد طلب باسورد جديد لحسابك'), findsOneWidget);
+    await tester.tap(find.text('مش أنا، ارفض'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastInput('localAuth.answerPasswordReset'), {'mine': false});
+    expect(find.text('حد طلب باسورد جديد لحسابك'), findsNothing);
+  });
+
   testWidgets('shows no network address', (tester) async {
     await _open(tester, [_session(1, current: true)]);
 

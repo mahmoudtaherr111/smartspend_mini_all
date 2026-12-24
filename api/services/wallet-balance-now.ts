@@ -11,9 +11,10 @@
  * Every reader of a balance goes through here (the wallet list, the AI Center, the voice assistant and the money left
  * before payday), so the app and the assistants never tell two different numbers.
  */
-import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { EXCLUDED_KINDS } from "../../contracts/ledger-movement";
 import { expenses } from "../../db/schema";
+import { businessDateKey } from "../lib/app-time";
 import { db } from "../queries/connection";
 
 export interface WalletBalanceInput {
@@ -30,6 +31,20 @@ export interface WalletBalanceNow {
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * The entries of one account ([column] says on which side of a move it is) that came after its balance was known. An
+ * entry whose day alone is known is stored at noon UTC, so on the balance's own day the time it was recorded decides.
+ * The first bound is the range the index is read by.
+ */
+export function entriesSinceBalance(column: typeof expenses.walletId | typeof expenses.counterWalletId, walletId: number, observedAt: Date): SQL {
+  const noon = new Date(`${businessDateKey(observedAt)}T12:00:00.000Z`);
+  return and(
+    eq(column, walletId),
+    gte(expenses.date, noon < observedAt ? noon : observedAt),
+    or(and(eq(expenses.date, noon), gt(expenses.createdAt, observedAt)), and(ne(expenses.date, noon), gt(expenses.date, observedAt))),
+  )!;
+}
 
 /** The balances now of [wallets], one owner's. */
 export async function walletBalancesNow(
@@ -49,7 +64,7 @@ export async function walletBalancesNow(
   const owned = and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), eq(expenses.status, "confirmed"));
   // One range of an index for each account, from the time its balance was known.
   const after = (column: typeof expenses.walletId | typeof expenses.counterWalletId) =>
-    or(...[...observed].map(([id, at]) => and(eq(column, id), gt(expenses.date, at))));
+    or(...[...observed].map(([id, at]) => entriesSinceBalance(column, id, at)));
   const signed = sql<string>`SUM(CASE ${expenses.movement} WHEN 'in' THEN ABS(${expenses.amount}) WHEN 'out' THEN -ABS(${expenses.amount}) ELSE 0 END)`;
   // A move between two of the person's own accounts sits on the paying one; the receiving one is its counter wallet
   // and moves the other way.

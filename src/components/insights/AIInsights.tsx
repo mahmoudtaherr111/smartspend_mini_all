@@ -437,13 +437,7 @@ export function AIInsights({ month }: AIInsightsProps) {
                         disabled={exportHtml.isPending}
                         onClick={() =>
                           exportHtml.mutate(
-                            {
-                              month,
-                              insightsJson:
-                                typeof insightsData === "string"
-                                  ? insightsData
-                                  : JSON.stringify(insightsData),
-                            },
+                            { month },
                             {
                               onSuccess: (res) => {
                                 const blob = new Blob([res.data], {

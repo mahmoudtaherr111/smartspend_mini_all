@@ -117,7 +117,10 @@ final class Server {
       return _json(status);
     }
     if (path.endsWith('chat.getConversation')) {
-      final input = jsonDecode(request.url.queryParameters['input']!) as Map;
+      final rawInput = request.method == 'GET'
+          ? request.url.queryParameters['input']!
+          : text;
+      final input = jsonDecode(rawInput) as Map<String, Object?>;
       final id = input['conversationId'] as int;
       loaded.add(id);
       return _json({

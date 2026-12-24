@@ -258,6 +258,30 @@ describe("ten-year ledger layout and EXPLAIN bounds", () => {
     expect(readOf(plan, "expenses").rows).toBeLessThan(800);
   }, 60_000);
 
+  itWithDatabase("keeps the lists and the search of one ledger on an ordered read: the personal one on the clustered key, a person and a business on their own index", async () => {
+    const personal = expenseRouter.createCaller(contextOf(TEN_YEAR_USER));
+    const first = await personal.list({ limit: 30, groupLinkedFees: true, businessId: null });
+    const [list] = await feeJoinPlans(() => personal.list({ limit: 30, groupLinkedFees: true, businessId: null, cursor: first.nextCursor! }));
+    expect(list).not.toMatch(/Sort:/);
+    expect(readOf(list, "expenses")).toMatchObject({ index: "PRIMARY", loops: 1 });
+    expect(readOf(list, "expenses").rows).toBeLessThanOrEqual(32);
+
+    const [search] = await feeJoinPlans(() => personal.searchTransactions({ query: "كلمة_غير_موجودة_اطلاقا", endDate: "2026-12-20", businessId: null }));
+    expect(readOf(search, "expenses")).toMatchObject({ index: "PRIMARY" });
+    expect(readOf(search, "expenses").rows).toBeLessThan(800);
+
+    const [person] = await feeJoinPlans(() => personal.list({ limit: 100, groupLinkedFees: true, contactId: CONTACT, businessId: null }));
+    expect(person).not.toMatch(/Sort:/);
+    expect(readOf(person, "expenses")).toMatchObject({ index: "expenses_owner_contact_idx", loops: 1 });
+
+    const business = expenseRouter.createCaller(contextOf(BUSINESS_ONLY_USER));
+    const [work] = await feeJoinPlans(() => business.list({ limit: 30, groupLinkedFees: true, businessId: 77 }));
+    expect(work).not.toMatch(/Sort:/);
+    expect(readOf(work, "expenses").rows).toBeLessThanOrEqual(32);
+    expect((await business.list({ limit: 30, businessId: null })).items).toEqual([]);
+    expect(await business.searchTransactions({ query: "بضاعة", businessId: null })).toMatchObject({ items: [], nextCursor: null });
+  }, 60_000);
+
   itWithDatabase("deletes a captured entry and its fee without reading the rest of the ledger", async () => {
     const owner = { userId: TEN_YEAR_USER, userType: "local" };
     const captured = (key: string, parentExpenseId?: number) => createLedgerEntry(owner, {

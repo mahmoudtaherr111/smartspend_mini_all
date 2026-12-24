@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../../core/cairo_time.dart';
 import '../../../l10n/app_localizations.dart';
 import '../category_style.dart';
 import '../ledger_models.dart';
@@ -41,9 +43,17 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
     };
   }
 
+  String? _dateIsoForReceipt(String? receiptDate) {
+    if (receiptDate == null) return null;
+    final now = clock.now();
+    final todayKey = formatCairoIsoDate(cairoNowDate(now));
+    if (receiptDate == todayKey) return now.toUtc().toIso8601String();
+    return '${receiptDate}T12:00:00.000Z';
+  }
+
   String? get _activeDateIso {
-    if (!_usePrintedDate || _v2.receiptDate == null) return null;
-    return '${_v2.receiptDate!}T12:00:00.000Z';
+    if (!_usePrintedDate) return null;
+    return _dateIsoForReceipt(_v2.receiptDate);
   }
 
   List<ParsedItem> _buildDrafts(ReceiptMode mode) {
@@ -125,9 +135,7 @@ class _ReceiptReviewSheetState extends State<ReceiptReviewSheet> {
 
   void _setUsePrintedDate(bool value) {
     if (_usePrintedDate == value) return;
-    final nextDate = value && _v2.receiptDate != null
-        ? '${_v2.receiptDate!}T12:00:00.000Z'
-        : null;
+    final nextDate = value ? _dateIsoForReceipt(_v2.receiptDate) : null;
     setState(() {
       _usePrintedDate = value;
       for (final mode in _draftsByMode.keys) {

@@ -13,7 +13,7 @@ const JOURNAL = "__migrate_probe_journal";
 
 it("the migration that moves what an entry is out of its metadata needs the app stopped", () => {
   const text = (tag: string) => fs.readFileSync(`db/migrations/${tag}.sql`, "utf8");
-  expect(needsAppStopped(text("0072_ledger_movement_columns"))).toBe(true);
+  expect(needsAppStopped(text("0074_ledger_movement_columns"))).toBe(true);
   expect(needsAppStopped(text("0069_people_and_debts"))).toBe(false);
 });
 

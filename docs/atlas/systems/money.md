@@ -124,6 +124,7 @@ flowchart LR
   mod_ledger -.-> tbl_capture_markers
   mod_ledger -.-> tbl_cashflow_settlements
   mod_ledger -.-> tbl_scheduled_cashflows
+  mod_ledger -.-> tbl_user_profiles
   mod_ledger ==> tbl_capture_ai_jobs
   mod_ledger ==> tbl_capture_events
   mod_ledger ==> tbl_expense_daily_rollups
@@ -152,6 +153,7 @@ flowchart LR
   router_budget --> sys_accounts
   router_budget --> sys_ai_center
   router_budget --> sys_expense_capture
+  router_budget --> sys_insights
   router_budget --> sys_platform
   router_budget ==> tbl_user_budgets
   router_business --> mod_ledger
@@ -223,7 +225,7 @@ flowchart LR
 | Module | What it does | Files |
 | --- | --- | --- |
 | `coaching` — Commitments and coaching plans | Scheduled commitments and expected income with their due dates (the 31st on a short month's last day), the payments linked to each due date without counting one twice, what is free until the next payday from the recorded wallets, the coaching plan the user accepted with its steps, and in-app reminders delivered once per step revision. | 8 |
-| `ledger` — Ledger writer and aggregates | The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), daily expense rollups (the delta applied inside every expense write, and the comparison with the ledger under the owner's lock), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over. | 14 |
+| `ledger` — Ledger writer and aggregates | The ledger writer (adding, changing and removing an expense row in one transaction with its signed amount, rollup delta, contact count, settlements and the streak, then clearing muscle memory and the finance caches and checking budgets), how an entry says it was paid (what keeps card, bank and mobile-wallet spending off the hand cash), daily expense rollups (the delta applied inside every expense write, the comparison with the ledger under the owner's lock, and the twelve months of a year), salary-cycle month ranges, installment-plan progress, a card's balance now (its last known balance moved by the confirmed transactions after it), Egyptian season date ranges (Ramadan and the Eids from the Hijri calendar, school and summer), and the writer of the Excel file an export hands over. | 15 |
 | `web-finance` — Finance UI | Home dashboard (summaries, calendar, charts, search, streaks), recent expenses, goals, and the cards and wallets screen. | 20 |
 
 ## API procedures
@@ -281,7 +283,7 @@ flowchart LR
 | `expense.getMonthSummary` | query | `authedProcedure` | `expense_daily_rollups` | — | `Home` |
 | `expense.getMonthlyStats` | query | `authedProcedure` | `expense_daily_rollups`, `expenses` | — | `Home`, `More`, `Settings` |
 | `expense.getSeasonSpending` | query | `authedProcedure` | `expenses` | — | `Home` |
-| `expense.getYearlyStats` | query | `authedProcedure` | `expense_daily_rollups` | — | — |
+| `expense.getYearlyStats` | query | `authedProcedure` | — | — | — |
 | `expense.list` | query | `authedProcedure` | `expenses` | — | `Home` |
 | `expense.listInstallmentPlans` | query | `authedProcedure` | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `Home` |
 | `expense.previewCategory` | query | `authedProcedure` | — | — | `Home` |
@@ -338,7 +340,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `commitment_questions` | D | `coaching` | `coaching` |
 | `commitment_reminders` | E | `coaching` | `coaching` |
 | `commitment_schedule_items` | C | `coaching` | `coaching` |
-| `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `expense.getYearlyStats`, `ledger` |
+| `expense_daily_rollups` | C | `ledger` | `expense.getMonthSummary`, `expense.getMonthlyStats`, `ledger` |
 | `expenses` | B | `ledger` | `coaching`, `expense.getMonthlyStats`, `expense.getSeasonSpending`, `expense.list`, `expense.listInstallmentPlans`, `expense.searchTransactions`, `export.myExpenses`, `goals.analyze`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `wallet.getWalletMonth` |
 | `financial_goals` | C | `goals.analyze`, `goals.create`, `goals.delete`, `goals.setStatus`, `goals.update` | `goals.analyze`, `goals.create`, `goals.list`, `goals.setStatus`, `goals.update` |
 | `in_app_notifications` | D | `coaching` | — |
@@ -353,7 +355,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
 | `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `expense.update`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
-| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
+| `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `ledger`, `profile.deleteContact`, `profile.mergeContacts` |
 | `user_purpose_counts` | C | `ledger` | — |
 | `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.createWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |
@@ -378,7 +380,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 
 When any of it changes, `npm run agent:finish` asks for a new check of `docs/systems/money.md`. A name after `#` is one procedure, route or job of a file that several systems share; `rest-of-file` is the rest of such a file.
 
-<details><summary>81 files and declarations</summary>
+<details><summary>82 files and declarations</summary>
 
 - `api/boot.ts#job:coaching-reminders`
 - `api/boot.ts#job:commitment-match-sweep`
@@ -434,6 +436,7 @@ When any of it changes, `npm run agent:finish` asks for a new check of `docs/sys
 - `api/services/ledger-bundles.ts`
 - `api/services/ledger-semantics.ts`
 - `api/services/ledger-writer.ts`
+- `api/services/payment-evidence.ts`
 - `api/services/rollup-reconciliation.ts`
 - `api/services/wallet-balance-now.ts`
 - `api/services/wallet-balance-policy.ts`

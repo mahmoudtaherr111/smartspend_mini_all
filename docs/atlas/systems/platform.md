@@ -38,7 +38,6 @@ flowchart LR
     tbl_ad_clicks[("ad_clicks")]
     tbl_ad_impressions[("ad_impressions")]
     tbl_ad_stats_daily[("ad_stats_daily")]
-    tbl_admin_audit_logs[("admin_audit_logs")]
     tbl_ads[("ads")]
     tbl_ai_action_audit_logs[("ai_action_audit_logs")]
     tbl_ai_conversation_summaries[("ai_conversation_summaries")]
@@ -57,22 +56,18 @@ flowchart LR
     tbl_capture_ai_days[("capture_ai_days")]
     tbl_capture_ai_jobs[("capture_ai_jobs")]
     tbl_capture_ai_reservations[("capture_ai_reservations")]
-    tbl_capture_devices[("capture_devices")]
     tbl_capture_events[("capture_events")]
     tbl_capture_markers[("capture_markers")]
     tbl_capture_questions[("capture_questions")]
     tbl_capture_samples[("capture_samples")]
     tbl_capture_signals[("capture_signals")]
     tbl_capture_sources[("capture_sources")]
-    tbl_cashflow_settlements[("cashflow_settlements")]
     tbl_chat_conversations[("chat_conversations")]
     tbl_chat_messages[("chat_messages")]
     tbl_classification_logs[("classification_logs")]
     tbl_commitment_questions[("commitment_questions")]
     tbl_commitment_reminders[("commitment_reminders")]
     tbl_expense_categories[("expense_categories")]
-    tbl_expense_daily_rollups[("expense_daily_rollups")]
-    tbl_expenses[("expenses")]
     tbl_financial_goals[("financial_goals")]
     tbl_in_app_notifications[("in_app_notifications")]
     tbl_installment_plans[("installment_plans")]
@@ -80,9 +75,9 @@ flowchart LR
     tbl_local_users[("local_users")]
     tbl_monthly_behavior_snapshots[("monthly_behavior_snapshots")]
     tbl_monthly_reports[("monthly_reports")]
+    tbl_more[("9 tables it only reads, listed under Data")]
     tbl_notification_logs[("notification_logs")]
     tbl_notification_templates[("notification_templates")]
-    tbl_onboarding_questions[("onboarding_questions")]
     tbl_pending_clarifications[("pending_clarifications")]
     tbl_pro_subscriptions[("pro_subscriptions")]
     tbl_profile_learning_events[("profile_learning_events")]
@@ -91,9 +86,6 @@ flowchart LR
     tbl_scheduled_cashflows[("scheduled_cashflows")]
     tbl_scheduled_job_runs[("scheduled_job_runs")]
     tbl_seo_pages[("seo_pages")]
-    tbl_sessions[("sessions")]
-    tbl_store_events[("store_events")]
-    tbl_store_purchases[("store_purchases")]
     tbl_subscription_catalog[("subscription_catalog")]
     tbl_support_assignments[("support_assignments")]
     tbl_support_tickets[("support_tickets")]
@@ -176,17 +168,10 @@ flowchart LR
   mod_api_routers --> sys_money
   mod_api_routers --> sys_notifications
   mod_api_routers --> sys_voice_calls
-  mod_api_routers -.-> tbl_admin_audit_logs
   mod_api_routers -.-> tbl_ai_token_ledgers
   mod_api_routers -.-> tbl_api_key_errors
-  mod_api_routers -.-> tbl_capture_devices
   mod_api_routers -.-> tbl_capture_signals
-  mod_api_routers -.-> tbl_cashflow_settlements
-  mod_api_routers -.-> tbl_expense_daily_rollups
-  mod_api_routers -.-> tbl_expenses
-  mod_api_routers -.-> tbl_onboarding_questions
-  mod_api_routers -.-> tbl_sessions
-  mod_api_routers -.-> tbl_store_events
+  mod_api_routers -.-> tbl_more
   mod_api_routers -.-> tbl_voice_calls
   mod_api_routers -.-> tbl_whatsapp_inbound
   mod_api_routers ==> tbl_ad_clicks
@@ -220,7 +205,6 @@ flowchart LR
   mod_api_routers ==> tbl_push_subscriptions
   mod_api_routers ==> tbl_scheduled_cashflows
   mod_api_routers ==> tbl_seo_pages
-  mod_api_routers ==> tbl_store_purchases
   mod_api_routers ==> tbl_subscription_catalog
   mod_api_routers ==> tbl_support_assignments
   mod_api_routers ==> tbl_support_tickets
@@ -245,15 +229,15 @@ flowchart LR
   mod_jobs --> mod_api_routers
   mod_jobs --> mod_contracts
   mod_jobs --> mod_platform
-  mod_jobs --> sys_accounts
   mod_jobs --> sys_ai_center
   mod_jobs --> sys_bank_messages
+  mod_jobs --> sys_billing
   mod_jobs --> sys_expense_capture
   mod_jobs --> sys_insights
   mod_jobs --> sys_money
   mod_jobs --> sys_notifications
-  mod_jobs -.-> tbl_expenses
   mod_jobs -.-> tbl_local_users
+  mod_jobs -.-> tbl_more
   mod_jobs -.-> tbl_user_profiles
   mod_jobs -.-> tbl_users
   mod_jobs -.-> tbl_whatsapp_contacts
@@ -287,7 +271,6 @@ flowchart LR
   mod_jobs ==> tbl_profile_learning_events
   mod_jobs ==> tbl_recording_requests
   mod_jobs ==> tbl_scheduled_job_runs
-  mod_jobs ==> tbl_store_purchases
   mod_jobs ==> tbl_system_settings
   mod_jobs ==> tbl_user_analytics
   mod_jobs ==> tbl_user_budgets
@@ -421,7 +404,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `seo_pages` | A | `api-routers` | `api-routers` |
 | `sessions` | D | — | `api-routers` |
 | `store_events` | E | — | `api-routers` |
-| `store_purchases` | A | `api-routers`, `jobs` | `api-routers`, `jobs` |
+| `store_purchases` | A | — | `api-routers`, `jobs` |
 | `subscription_catalog` | A | `api-routers` | `api-routers` |
 | `support_assignments` | A | `api-routers` | `api-routers` |
 | `support_tickets` | A | `api-routers` | `api-routers` |
@@ -440,7 +423,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `voice_calls` | E | `jobs` | `api-routers` |
 | `voice_line_stats` | E | `jobs` | — |
 | `voice_projects` | A | `api-routers` | `api-routers` |
-| `voice_usage` | E | `api-routers`, `jobs` | `api-routers` |
+| `voice_usage` | E | `api-routers`, `jobs` | — |
 | `voice_user_overrides` | A | `api-routers` | `api-routers` |
 | `whatsapp_contacts` | A | `api-routers` | `api-routers`, `jobs` |
 | `whatsapp_inbound` | E | `jobs` | `api-routers` |
@@ -508,7 +491,7 @@ Used by: [Accounts, sign-in and security](accounts.md), [Admin console, support 
 | `S3_ENDPOINT` | no | `api/services/storage/s3-driver.ts` |
 | `SENTRY_DSN` | yes | `api/lib/error-reporting.ts`, `api/services/server-status.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE` | yes | `api/lib/error-reporting.ts` |
-| `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts` |
+| `SERVE_WEB_APP` | yes | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | yes | `api/queries/connection.ts` |
 | `STORAGE_DRIVER` | no | `api/services/storage/index.ts` |
 | `STORAGE_PUBLIC_URL` | no | `api/services/storage/s3-driver.ts` |

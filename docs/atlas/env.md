@@ -14,6 +14,9 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `ALERT_WEBHOOK_URL` | no | — | `api/services/admin-alerts.ts` |
 | `ALLOWED_ORIGINS` | no | — | `api/lib/origin-policy.ts` |
 | `APPLE_BUNDLE_ID` | no | `com.smartspend.app` | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_ISSUER_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_KEY_ID` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
+| `APPLE_IAP_PRIVATE_KEY` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APPLE_STORE_BILLING_ENABLED` | no | — | `api/lib/store-billing/apple-app-store-verifier.ts` |
 | `APP_TIMEZONE` | no | `Africa/Cairo` | `api/boot.ts`, `api/lib/app-time.ts`, `api/lib/seasons.ts`, `api/services/server-status.ts` |
 | `APP_URL` | no | `http://localhost:5173` | `api/boot.ts`, `api/lib/origin-policy.ts`, `api/notification-engine.ts`, `api/seo-router.ts`, `api/webauthn-router.ts` |
@@ -60,7 +63,7 @@ The server validates its environment once, at boot, in `api/lib/env.ts`. A varia
 | `REDIS_URL` | no | — | `api/lib/redis-client.ts` |
 | `SENTRY_DSN` | no | — | `api/lib/error-reporting.ts`, `api/services/server-status.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE` | no | `0.1` | `api/lib/error-reporting.ts` |
-| `SERVE_WEB_APP` | no | `false` | `api/boot.ts`, `api/services/server-status.ts` |
+| `SERVE_WEB_APP` | no | `false` | `api/boot.ts`, `api/services/server-status.ts`, `api/webauthn-router.ts` |
 | `SLOW_QUERY_THRESHOLD_MS` | no | `100` | `api/queries/connection.ts` |
 | `TRUSTED_PROXY_HEADER` | no | `x-forwarded-for` | `api/lib/get-client-ip.ts` |
 | `TRUSTED_PROXY_IPS` | no | — | `api/lib/get-client-ip.ts` |

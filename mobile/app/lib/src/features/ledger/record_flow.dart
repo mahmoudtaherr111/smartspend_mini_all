@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
+import '../../core/cairo_time.dart';
 import '../../l10n/app_localizations.dart';
 import '../commitments/commitment_api.dart';
 import '../commitments/commitment_models.dart';
@@ -970,9 +971,18 @@ class _FixReviewItemSheetState extends ConsumerState<FixReviewItemSheet> {
   }
 }
 
-/// [day] at noon UTC, which stays on the same calendar day in Cairo (as the manual and edit sheets send it).
-String noonUtcOf(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}T12:00:00.000Z';
+/// [day] as an ISO timestamp: the real current instant when [day] is today in Cairo, or noon UTC for another day so it
+/// stays on the same calendar day in Cairo.
+String noonUtcOf(DateTime day) {
+  final now = clock.now();
+  final cairoToday = cairoNowDate(now);
+  if (day.year == cairoToday.year &&
+      day.month == cairoToday.month &&
+      day.day == cairoToday.day) {
+    return now.toUtc().toIso8601String();
+  }
+  return '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}T12:00:00.000Z';
+}
 
 String _reviewReason(AppLocalizations l10n, String reason) => switch (reason) {
   'amount_missing' ||

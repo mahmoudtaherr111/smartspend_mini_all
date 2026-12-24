@@ -108,7 +108,8 @@ the reading. The accounting movement and the spending purpose are independent fi
   `classification_logs` row whose `finalResult` holds the items with their reading; and, for a question, one
   `pending_clarifications` row found by its own insert id. When no provider can read the sentence the person is
   told to try again shortly and nothing is guessed. `api/services/recording/items.ts#toParsedItems` maps events to
-  the items the apps read: the stored category names from the bridge, a date only when the sentence named one, the
+  the items the apps read: the stored category names from the bridge, a date only when the sentence named one (keeping
+  the real timestamp when that day is today, and noon UTC for earlier days, as receipt saves also do), the
   person and relation, and an optional `reading` (v2 ids, kind, flow, commitment and wallet ids, flags).
 - `expense.create` and `expense.batchCreate`: an item saved with its `classificationLogId` is matched to its reading
   in the user's own log row (`api/services/recording/saved-reading.ts#readingItemFor`: the only item, or the item with its server-issued id when supplied, or for older clients the one
@@ -181,7 +182,7 @@ Checked against the code; each one names where it lives.
 A filing-only clause such as «سجلها في حساب مشروع ورشة النجارة» after a priced purchase is retained as a rejected instruction, not an incomplete financial event needing another amount. Real unpriced purchases or payments still require clarification. «للمحل» alone can name a merchant and never establishes that the user is recording in their own business ledger.
 
 
-The classifier keeps its semantic transfer/investment output for compatibility. The shared writer converts it only after the cashflow-v1 cutover, using explicit direction and independent financial metadata; missing legacy transfer direction is refused rather than inferred from the amount.
+The classifier keeps its semantic transfer/investment output for compatibility. The shared writer converts it only after the cashflow-v1 cutover, using the explicit direction and storing the kind in its own columns; missing legacy transfer direction is refused rather than inferred from the amount.
 
 
 Saved capture-purpose feedback edits the already stored row through the shared writer and does not run the entry

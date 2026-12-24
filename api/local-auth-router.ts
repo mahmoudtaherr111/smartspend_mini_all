@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   router,
   publicProcedure,
+  authedProcedure,
   strictPublicProcedure,
   adminProcedure,
 } from "./middleware";
@@ -30,33 +31,44 @@ import {
   userContacts,
   adClicks,
 } from "../db/schema";
-import { eq, count, sum, sql, like, desc, and } from "drizzle-orm";
+import { eq, count, sum, sql, like, desc } from "drizzle-orm";
 import {
   hashPassword,
   comparePassword,
+  needsPasswordRehash,
   generateToken,
   createSession,
   validatePhone,
   generateReferralCode,
   cleanPhoneNumber,
   getSessionMetadata,
+  readInstallationId,
   sessionCookie,
   invalidateSession,
 } from "./local-auth-utils";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import {
-  PHONE_CHALLENGE_TTL_MS,
   confirmPhoneChallenge,
   consumePhoneChallenge,
   readPhoneChallenge,
+  sendPhoneVerificationCode,
   startPhoneChallenge,
   type PhoneChallenge,
 } from "./services/phone-challenge";
-import { WhatsAppApiError, whatsAppConfig } from "./lib/whatsapp/client";
-import { sendMessageNow } from "./lib/whatsapp/outbox";
-import { verificationMessage } from "./lib/whatsapp/templates";
-import { guardOtpGeneration } from "./services/turnstile-service";
-import { createRateLimiter } from "./lib/rate-limit";
+import {
+  approvePasswordReset,
+  assertPasswordResetAllowed,
+  codeAloneIsNotEnough,
+  forgetPasswordReset,
+  releaseUnprovedNumber,
+  stopPasswordReset,
+  tellAccount,
+  tellNumberReleased,
+  waitingPasswordReset,
+} from "./services/account-security";
+import { countPasswordGuess } from "./lib/password-guesses";
+import { currentSessionHash, currentSessionToken } from "./lib/current-session";
+import { guardOtpGeneration, verifyTurnstileToken } from "./services/turnstile-service";
 
 import { getSystemSettings } from "./lib/settings-cache";
 import { purgeUserData } from "./services/user-purge-service";
@@ -68,19 +80,17 @@ import {
   releaseLoginAttempt,
   setLoginRateLimitHeaders,
 } from "./lib/login-protection";
-import { invalidatePrincipal, setRole, revokeAllSessions } from "./lib/access-control";
+import { invalidatePrincipal, setRole, revokeAllSessions, revokeOtherSessions } from "./lib/access-control";
 
-// A fixed cost-12 hash keeps nonexistent-account failures on the same bcrypt
-// path as incorrect passwords without deriving a hash during each request.
+// A fixed scrypt hash keeps nonexistent-account failures on the same off-main-thread
+// verification path as incorrect passwords without deriving a hash during each request.
 const INVALID_ACCOUNT_PASSWORD_HASH =
-  "$2b$12$0cGyfKa.Hcq3FAwq/CUhju/iICgm1cM2vbhjNwwRs.yfpJyoek6ya";
+  "$scrypt$16384$8$1$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const INVALID_LOGIN_MESSAGE = "رقم التليفون أو الباسورد غلط";
 const NOT_VERIFIED_MESSAGE = "برجاء توثيق رقم التليفون عبر واتساب أولاً";
-
-// Counted in Redis across replicas, with each process's own count as a floor. They used to live in one
-// process's memory, so every replica handed out its own five codes per address.
-const codeRequestsPerIp = createRateLimiter(5, 10 * 60 * 1000);
-const codeRequestsPerPhone = createRateLimiter(1, 60 * 1000);
+/** Sent with PRECONDITION_FAILED, which is how the app knows to ask the person which of the two they mean. */
+const NUMBER_HAS_ACCOUNT_MESSAGE =
+  "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.";
 
 /** The challenge a ticket names, when it is open and the right code was typed for it. */
 async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChallenge | null> {
@@ -88,12 +98,6 @@ async function verifiedChallenge(ticket: string | undefined): Promise<PhoneChall
   const challenge = await readPhoneChallenge(ticket);
   return challenge?.verified ? challenge : null;
 }
-
-/** Seconds a screen waits before it may ask for another code for the same number. */
-const RESEND_AFTER_SECONDS = 60;
-
-/** Meta's code for a number that has no WhatsApp account. */
-const NOT_ON_WHATSAPP = 131026;
 
 function loginRequestId(req: Parameters<typeof getIncomingHeader>[0]): string {
   const incoming = getIncomingHeader(req, "x-request-id")?.trim();
@@ -112,6 +116,10 @@ export const localAuthRouter = router({
         password: z.string().min(6, "الباسورد لازم يكون 6 أحرف على الأقل"),
         /** From `generateVerificationCode`, once `confirmVerificationCode` accepted the code sent on WhatsApp. */
         verificationTicket: z.string().max(200).optional(),
+        /** Human check token when registering without a WhatsApp verification ticket. */
+        turnstileToken: z.string().max(2_048).optional(),
+        /** The person was told this number has an account, and said it is not theirs. */
+        startNew: z.boolean().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -125,45 +133,58 @@ export const localAuthRouter = router({
 
       const cleanPhone = cleanPhoneNumber(input.phone);
 
-      // Check if phone already exists in local users
+      // Check if OTP verification is globally enabled
+      const settings = await getSystemSettings();
+      const otpEnabled = settings["whatsapp_otp_enabled"];
+
+      // Read a verified challenge whenever a ticket is provided; when verification is on, it is required.
+      const proof = await verifiedChallenge(input.verificationTicket);
+      if (otpEnabled === "true") {
+        if (!proof || proof.phone !== cleanPhone) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
+        }
+      } else {
+        // Without a verified OTP ticket, require Turnstile so automated scripts cannot mass-create accounts.
+        await guardOtpGeneration(input.turnstileToken, ctx.ip);
+      }
+
+      // Someone who proved this number may take it from an account that never did (phoneVerifiedAt is null), but only
+      // after saying that account is not theirs: most often it is, and its entries are what they came for.
       const existingUser = await db.query.localUsers.findFirst({
         where: eq(localUsers.phone, cleanPhone),
       });
-      if (existingUser) {
+      const canReclaimUnproved = Boolean(
+        existingUser && !existingUser.phoneVerifiedAt && proof && proof.phone === cleanPhone,
+      );
+      if (existingUser && !canReclaimUnproved) {
         throw new TRPCError({
           code: "CONFLICT",
           message: "رقم التليفون مسجل بالفعل",
         });
       }
-
-      // Check if OTP verification is globally enabled
-      const settings = await getSystemSettings();
-      const otpEnabled = settings["whatsapp_otp_enabled"];
-
-      // With verification on, the account is created only for the screen holding the ticket of a challenge verified
-      // for this very number, not for any request that names a number someone else verified.
-      let proof: PhoneChallenge | null = null;
-      if (otpEnabled === "true") {
-        proof = await verifiedChallenge(input.verificationTicket);
-        if (!proof || proof.phone !== cleanPhone) {
-          throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
-        }
+      if (canReclaimUnproved && !input.startNew) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: NUMBER_HAS_ACCOUNT_MESSAGE });
       }
 
       const hashedPassword = await hashPassword(input.password);
       const referral = generateReferralCode();
+      const verifiedNow = proof && proof.phone === cleanPhone ? new Date() : null;
 
       // The proof is spent in the transaction that creates the account: two tabs with one ticket get one account,
       // and an insert that fails gives the proof back.
       const newUser = await db.transaction(async (tx) => {
-        if (proof && !(await consumePhoneChallenge(proof, { phone: cleanPhone, tx }))) {
+        if (proof && proof.phone === cleanPhone && !(await consumePhoneChallenge(proof, { phone: cleanPhone, tx }))) {
           throw new TRPCError({ code: "UNAUTHORIZED", message: NOT_VERIFIED_MESSAGE });
+        }
+        if (canReclaimUnproved && existingUser) {
+          await releaseUnprovedNumber(tx, existingUser.id);
         }
         const [created] = await tx
           .insert(localUsers)
           .values({
             name: input.name,
             phone: cleanPhone,
+            phoneVerifiedAt: verifiedNow,
             email: input.email || null,
             password: hashedPassword,
 
@@ -173,6 +194,11 @@ export const localAuthRouter = router({
           .$returningId();
         return created;
       });
+
+      if (canReclaimUnproved && existingUser) {
+        await invalidatePrincipal("local", existingUser.id);
+        await tellNumberReleased(existingUser.id);
+      }
 
       const token = await generateToken(newUser.id, "local");
       await createSession(
@@ -202,14 +228,13 @@ export const localAuthRouter = router({
       z.object({
         phone: z.string(),
         turnstileToken: z.string().optional(),
+        purpose: z.enum(["register", "reset", "login"]).optional().default("register"),
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const clientIp = ctx.ip;
-      await guardOtpGeneration(input.turnstileToken, clientIp);
-
       const settings = await getSystemSettings();
-      if (settings["whatsapp_otp_enabled"] !== "true") {
+      // Sign-up verification follows `whatsapp_otp_enabled`; password reset and login codes only require WhatsApp to be configured.
+      if (input.purpose === "register" && settings["whatsapp_otp_enabled"] !== "true") {
         throw new TRPCError({
           code: "SERVICE_UNAVAILABLE",
           message: "توثيق واتساب متوقف مؤقتاً. استخدم التسجيل العادي حالياً.",
@@ -225,41 +250,16 @@ export const localAuthRouter = router({
       }
 
       const cleanPhone = cleanPhoneNumber(input.phone);
+      const sent = await sendPhoneVerificationCode({
+        phone: cleanPhone,
+        clientIp: ctx.ip,
+        turnstileToken: input.turnstileToken,
+        startChallenge: startPhoneChallenge,
+      });
 
-      // Fail closed: with verification on and WhatsApp not set up, no code can reach anyone.
-      const whatsapp = whatsAppConfig();
-      if (!whatsapp) {
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-        });
-      }
-
-      await codeRequestsPerIp.hit(`otp-code-ip:${clientIp}`, "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.");
-      await codeRequestsPerPhone.hit(`otp-code-phone:${cleanPhone}`, "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.");
-
-      // The code goes to the number's WhatsApp and nowhere else; the ticket stays with this screen and is what turns
-      // the verified challenge into an account or a session.
-      const challenge = await startPhoneChallenge(cleanPhone);
-      try {
-        await sendMessageNow(
-          { to: cleanPhone, purpose: "verification", message: verificationMessage(challenge.code) },
-          whatsapp,
-        );
-      } catch (error) {
-        if (error instanceof WhatsAppApiError && error.code === NOT_ON_WHATSAPP) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني." });
-        }
-        throw new TRPCError({
-          code: "SERVICE_UNAVAILABLE",
-          message: "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.",
-        });
-      }
       return {
         success: true,
-        ticket: challenge.ticket,
-        expiresInSeconds: Math.round(PHONE_CHALLENGE_TTL_MS / 1000),
-        resendInSeconds: RESEND_AFTER_SECONDS,
+        ...sent,
       };
     }),
 
@@ -301,17 +301,41 @@ export const localAuthRouter = router({
       z.object({
         phone: z.string().min(1).max(64),
         password: z.string().min(1).max(1_024),
+        turnstileToken: z.string().max(2_048).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
       const cleanPhone = cleanPhoneNumber(input.phone);
-      const attempt = await beginLoginAttempt({
+      const attemptInput = {
         ip: ctx.ip,
         accountIdentifier: cleanPhone,
         requestId: loginRequestId(ctx.req),
         userAgent: getIncomingHeader(ctx.req, "user-agent")?.slice(0, 512),
-      });
+      };
+      let attempt = await beginLoginAttempt(attemptInput);
       setLoginRateLimitHeaders(ctx.resHeaders, attempt);
+
+      if (!attempt.allowed && attempt.challengeRequired) {
+        if (!input.turnstileToken) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.",
+            cause: {
+              challengeRequired: true,
+              retryAfterSeconds: Math.max(1, Math.ceil(attempt.retryAfterMs / 1_000)),
+            },
+          });
+        }
+        const check = await verifyTurnstileToken(input.turnstileToken, ctx.ip);
+        if (!check.success) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "التحقق إنك مش روبوت ماعدّاش. جرّب تاني.",
+          });
+        }
+        attempt = await beginLoginAttempt({ ...attemptInput, humanCheckPassed: true });
+        setLoginRateLimitHeaders(ctx.resHeaders, attempt);
+      }
 
       if (!attempt.allowed) {
         throw loginRateLimitError(attempt.retryAfterMs);
@@ -347,10 +371,14 @@ export const localAuthRouter = router({
           retryAfterMs: 0,
         });
 
-        // Update last sign in only after the credential has been verified.
+        // Update last sign in (and upgrade legacy bcrypt hashes to scrypt) only after the credential has been verified.
+        const upgradedPassword =
+          typeof needsPasswordRehash === "function" && needsPasswordRehash(user.password)
+            ? await hashPassword(input.password)
+            : undefined;
         await db
           .update(localUsers)
-          .set({ lastSignInAt: new Date() })
+          .set({ lastSignInAt: new Date(), ...(upgradedPassword ? { password: upgradedPassword } : {}) })
           .where(eq(localUsers.id, user.id));
 
         const token = await generateToken(user.id, "local");
@@ -382,10 +410,16 @@ export const localAuthRouter = router({
 
   /**
    * Sign-in by WhatsApp: a session for the number whose code was typed back, given to the screen that holds the
-   * challenge's ticket, once.
+   * challenge's ticket, once. When the account already has a signed-in device or has been dormant for months,
+   * the password is also required and the signed-in device is notified.
    */
   verifyOtp: strictPublicProcedure
-    .input(z.object({ verificationTicket: z.string().min(1).max(200) }))
+    .input(
+      z.object({
+        verificationTicket: z.string().min(1).max(200),
+        password: z.string().min(1).max(1_024).optional(),
+      }),
+    )
     .mutation(async ({ input, ctx }) => {
       const challenge = await verifiedChallenge(input.verificationTicket);
       if (!challenge) {
@@ -403,9 +437,40 @@ export const localAuthRouter = router({
         });
       }
 
+      if (await codeAloneIsNotEnough(user, readInstallationId(ctx.req))) {
+        if (!input.password) {
+          await tellAccount(
+            { userId: user.id, userType: "local" },
+            {
+              title: "محاولة دخول بكود واتساب",
+              body: "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».",
+              actionUrl: "/profile",
+            },
+          );
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.",
+          });
+        }
+        await countPasswordGuess(`code-login:${user.id}`);
+        const valid = await comparePassword(input.password, user.password);
+        if (!valid) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: INVALID_LOGIN_MESSAGE,
+          });
+        }
+      }
+
       if (!(await consumePhoneChallenge(challenge))) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "التوثيق ده اتستخدم قبل كده" });
       }
+
+      const now = new Date();
+      await db
+        .update(localUsers)
+        .set({ lastSignInAt: now, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
+        .where(eq(localUsers.id, user.id));
 
       const token = await generateToken(user.id, "local");
       await createSession(
@@ -431,7 +496,8 @@ export const localAuthRouter = router({
     }),
 
   /**
-   * Reset forgotten password with a verified phone challenge ticket (AUTH-04, GAP-22, GAP-23, GAP-27, GAP-29).
+   * Sets a new password with a verified phone challenge ticket. When the account is signed in elsewhere or was left for
+   * months, its phones are asked first and the reset waits (`api/services/account-security.ts`).
    */
   resetPassword: strictPublicProcedure
     .input(
@@ -457,7 +523,10 @@ export const localAuthRouter = router({
         });
       }
 
+      await assertPasswordResetAllowed(user, readInstallationId(ctx.req));
+
       const hashedPassword = await hashPassword(input.newPassword);
+      const now = new Date();
 
       await db.transaction(async (tx) => {
         if (!(await consumePhoneChallenge(challenge, { tx }))) {
@@ -466,9 +535,11 @@ export const localAuthRouter = router({
 
         await tx
           .update(localUsers)
-          .set({ password: hashedPassword })
+          .set({ password: hashedPassword, ...(user.phoneVerifiedAt ? {} : { phoneVerifiedAt: now }) })
           .where(eq(localUsers.id, user.id));
       });
+
+      await forgetPasswordReset(user.id);
 
       // Revoke all existing sessions for this user on password reset (GAP-27)
       await revokeAllSessions("local", user.id);
@@ -497,6 +568,80 @@ export const localAuthRouter = router({
       };
     }),
 
+  /** Whether someone asked for a new password by code and waits for this account's answer. */
+  waitingPasswordReset: authedProcedure.query(async ({ ctx }) =>
+    ctx.user.type === "local" ? await waitingPasswordReset(ctx.user.id) : null,
+  ),
+
+  /** The answer of a signed-in phone: `mine` lets the new password be set now; otherwise the request and its codes end. */
+  answerPasswordReset: authedProcedure.input(z.object({ mine: z.boolean() })).mutation(async ({ ctx, input }) => {
+    if (ctx.user.type !== "local" || !(await waitingPasswordReset(ctx.user.id))) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "مفيش طلب لتغيير الباسورد دلوقتي." });
+    }
+    if (input.mine) await approvePasswordReset(ctx.user.id);
+    else await stopPasswordReset(ctx.user.id);
+    return { success: true };
+  }),
+
+  /**
+   * Changes the password of a signed-in phone account after verifying the current one, signs out the other devices and
+   * refuses a new password someone was waiting for by code.
+   */
+  changePassword: authedProcedure
+    .input(
+      z.object({
+        currentPassword: z.string().min(1).max(1_024),
+        newPassword: z.string().min(6, "الباسورد لازم يكون 6 أحرف على الأقل").max(1_024),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.type !== "local") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "تغيير الباسورد متاح لحسابات رقم التليفون بس.",
+        });
+      }
+
+      const user = await db.query.localUsers.findFirst({
+        where: eq(localUsers.id, ctx.user.id),
+      });
+      if (!user) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "الحساب غير موجود" });
+      }
+
+      const sessionHash = currentSessionHash(ctx.req);
+      await countPasswordGuess(`session:${sessionHash ?? `local:${ctx.user.id}`}`);
+      const valid = await comparePassword(input.currentPassword, user.password);
+      if (!valid) {
+        // BAD_REQUEST rather than UNAUTHORIZED so the app does not treat a mistyped password as an expired session.
+        throw new TRPCError({ code: "BAD_REQUEST", message: "الباسورد مش صح." });
+      }
+
+      const hashedPassword = await hashPassword(input.newPassword);
+      await db
+        .update(localUsers)
+        .set({ password: hashedPassword })
+        .where(eq(localUsers.id, user.id));
+
+      await stopPasswordReset(user.id, { byPassword: true });
+      if (sessionHash) {
+        await revokeOtherSessions("local", user.id, sessionHash);
+      } else {
+        await revokeAllSessions("local", user.id);
+      }
+
+      await tellAccount(
+        { userId: user.id, userType: "local" },
+        {
+          title: "اتغيّر باسورد حسابك",
+          body: "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.",
+          actionUrl: "/sessions",
+        },
+      );
+
+      return { success: true };
+    }),
+
   me: publicProcedure.query(async ({ ctx }) => {
     if (!ctx.user || ctx.user.type !== "local") return null;
 
@@ -521,22 +666,8 @@ export const localAuthRouter = router({
       );
     }
 
-    let token: string | undefined;
-    const authHeader = getIncomingHeader(ctx.req, "Authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    } else {
-      const cookieHeader = getIncomingHeader(ctx.req, "cookie");
-      const match = cookieHeader?.match(/(?:^|;\s*)smartspend_token=([^;]*)/);
-      if (match) {
-        const raw = match[1].trim();
-        token = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
-      }
-    }
-
-    if (token) {
-      await invalidateSession(token);
-    }
+    const token = currentSessionToken(ctx.req);
+    if (token) await invalidateSession(token);
 
     return { success: true };
   }),

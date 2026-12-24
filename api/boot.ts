@@ -6,7 +6,6 @@ import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import { TRPCError } from "@trpc/server";
 import { builtIndexScriptHashes, httpsRedirect, securityHeaders } from "./lib/security-headers";
-import { logger } from "hono/logger";
 import { trpcServer } from "@hono/trpc-server";
 import { appRouter } from "./router";
 import { createContext } from "./context";
@@ -17,6 +16,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { hasValidSignature, parseWebhook, subscriptionChallenge } from "./lib/whatsapp/webhook";
 import { grantProSubscription } from "./lib/subscription-service";
 import { buildGoogleAuthorizationUrl, createOAuthState } from "./auth-router";
+import { SESSION_SECONDS } from "./local-auth-utils";
 import {
   getBillingPlan,
   hasExactPlanAmount,
@@ -291,10 +291,11 @@ scheduleProtectedJob("0 5 * * *", "data-retention-lifecycle", async () => {
   await runDataRetentionJob();
 });
 
-// 5. Subscription Expiry & Downgrade (Daily at 6:00 AM) - §3.4 & §3.8
-scheduleProtectedJob("0 6 * * *", "daily-subscription-expiry", async () => {
-  console.log("[Cron] Starting daily subscription expiry check...");
+// 5. Subscriptions whose period ended: the store is asked first (every hour), and the reminders before an end (daily).
+scheduleProtectedJob("20 * * * *", "subscription-expiry", async () => {
   await runSubscriptionExpiryJob();
+});
+scheduleProtectedJob("0 6 * * *", "renewal-reminders", async () => {
   await runRenewalReminders();
 });
 
@@ -353,7 +354,17 @@ const allowedRedirectHosts = new Set(
 const isProduction = env.NODE_ENV === "production";
 app.use("*", httpsRedirect(isProduction, allowedRedirectHosts));
 
-app.use("*", logger());
+const httpLog = createLogger("http");
+app.use("*", async (c, next) => {
+  const startedAt = Date.now();
+  await next();
+  // Log only the route path without its query string so search terms and inputs never reach server logs.
+  const path = c.req.path.split("?")[0];
+  httpLog.info(
+    { event: "http.request", method: c.req.method, path, status: c.res.status, durationMs: Date.now() - startedAt },
+    "HTTP request",
+  );
+});
 app.use("*", compress());
 
 // The built page's inline scripts are allowed by hash, read once: a deploy starts a new process.
@@ -546,7 +557,7 @@ app.get("/api/auth/google/callback", async (c) => {
     // Set cookie and redirect to frontend
     c.header(
       "Set-Cookie",
-      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secureCookieSuffix(redirectUriCookie)}`,
+      `google_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookieSuffix(redirectUriCookie)}`,
     );
     c.header(
       "Set-Cookie",
@@ -575,6 +586,7 @@ app.use(
   "/api/trpc/*",
   trpcServer({
     router: appRouter,
+    allowMethodOverride: true,
     createContext: async (opts, c) =>
       createContext({ ...opts, directIp: directPeerAddress(c) }),
     onError: reportRequestError,
@@ -819,8 +831,7 @@ app.post("/api/webhooks/whatsapp", async (c) => {
 
 // ─── Store Billing Webhooks (Google Play & Apple App Store) ───
 app.post("/api/webhooks/google-play", async (c) => {
-  const { applyStoreEvent, fetchGoogleSubscription, googlePurchaseKey, parseGooglePlayPush, verifyGooglePlayWebhookAuth } =
-    await import("./lib/store-billing");
+  const { parseGooglePlayPush, recordGooglePurchase, verifyGooglePlayWebhookAuth } = await import("./lib/store-billing");
   if (!(await verifyGooglePlayWebhookAuth(c.req.header("authorization")))) {
     storeBillingLog.warn({ event: "google_play.webhook.unauthorized" }, "Rejected a Google Play notification");
     return c.json({ error: "Unauthorized" }, 401);
@@ -829,43 +840,26 @@ app.post("/api/webhooks/google-play", async (c) => {
   // A push that is not ours is acknowledged, or Pub/Sub would deliver it for a week.
   if (!push) return c.json({ ok: true });
 
-  const purchase = await fetchGoogleSubscription(push.purchaseToken, { notificationType: push.notificationType });
-  if (!purchase) return c.json({ ok: true });
-  const result = await applyStoreEvent({
-    store: "google_play",
-    purchaseKey: googlePurchaseKey(push.purchaseToken),
-    replacesPurchaseKey: purchase.linkedPurchaseToken ? googlePurchaseKey(purchase.linkedPurchaseToken) : null,
+  const { result, acknowledged } = await recordGooglePurchase({
     purchaseToken: push.purchaseToken,
-    productId: purchase.productId,
-    state: purchase.state,
-    expiresAt: purchase.expiresAt,
+    owner: null,
     eventId: push.messageId,
     eventType: `rtdn:${push.notificationType}`,
-    eventTime: push.eventTime,
-    owner: null,
+    notificationType: push.notificationType,
   });
+  // Delivered again until Google has been told the purchase arrived.
+  if (!acknowledged) return c.json({ error: "Not acknowledged" }, 503);
   return c.json({ ok: true, outcome: result.outcome });
 });
 
 app.post("/api/webhooks/apple-asn", async (c) => {
-  const { applyStoreEvent, parseAndVerifyAppleASN } = await import("./lib/store-billing");
+  const { parseAndVerifyAppleASN, recordAppleNotice } = await import("./lib/store-billing");
   const parsed = parseAndVerifyAppleASN(await c.req.json().catch(() => null));
   if (!parsed) {
     storeBillingLog.warn({ event: "apple_asn.webhook.rejected" }, "Rejected an App Store notification");
     return c.json({ error: "Invalid notification" }, 400);
   }
-  const result = await applyStoreEvent({
-    store: "app_store",
-    purchaseKey: parsed.originalTransactionId,
-    purchaseToken: parsed.transactionId,
-    productId: parsed.productId,
-    state: parsed.state,
-    expiresAt: parsed.expiresAt,
-    eventId: parsed.notificationUUID,
-    eventType: `asn:${parsed.notificationType}`,
-    eventTime: parsed.signedAt,
-    owner: null,
-  });
+  const result = await recordAppleNotice(parsed);
   return c.json({ ok: true, outcome: result.outcome });
 });
 

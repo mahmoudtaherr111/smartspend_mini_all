@@ -26,7 +26,8 @@ the per-plan token budget every paid call is measured against, and the two place
 | Budgets | `api/lib/ai-usage-policy.ts` | Per-plan monthly limits, per-request ceilings, the burst guard, and the token estimate |
 | Cost metrics | `api/services/ai-cost-policy.ts` | A second, lighter accounting of AI work as `ai_cost_*` events |
 | Provider clients | `api/lib/deepseek-client.ts`, `api/lib/fireworks-client.ts`, `api/lib/nvidia-client.ts`, `api/lib/groq-client.ts` | The direct calls still used by the AI Center's chat kernel and by the monthly analysis when the admin assigned it no report model |
-| Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the user has left this cycle: AI tokens, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
+| Limits for the app | `ai.getUserLimits` in `api/ai-router.ts` | What the recorder and the forms check before they start: the recordings used and their limits, voice seconds for the Cairo calendar month (reset at its end), offline items (`offline_limit_<plan>`), and the plan's active-goal, active-commitment and bank-capture caps |
+| What is left, for the usage card | `ai.getAllowances` in `api/ai-router.ts`, `api/services/plan-allowances.ts` | One row for each limit that can refuse the person, in recordings, seconds, messages, calls and payments, never in tokens ([Plans and payments](billing.md)) |
 
 ## Choosing a provider
 1. The caller asks for a purpose and a tier. `resolveAdminRoutes` returns every active model of an active connector
@@ -51,8 +52,10 @@ the per-plan token budget every paid call is measured against, and the two place
    `api/lib/capture/model-reader.ts#captureRoutes` builds the chain from the admin's "sms" routes, so a message is only
    ever sent to a provider the admin chose for it; with none, the server's Gemini key answers with gemini-3.5-flash-lite
    then gemini-3.1-flash-lite. That call also passes the admin's switch `sms_ai_enabled`, a durable reservation per
-   call and a daily cap in USD across all users, `capture_ai_daily_cost_cap_usd` (`api/lib/capture/admission.ts`), at
-   the routes' prices; an unpriced route is left out ([bank messages](bank-messages.md#the-reading-sms-v6)).
+   call and a daily cap in USD (`capture_ai_daily_cost_cap_usd`, default 50, `api/lib/capture/admission.ts`) of which Free
+   people's own spending may take `ai_daily_free_share_percent`, plus an optional smaller allowance for new accounts
+   (`capture_ai_tokens_free_new_account`, 0 for none, during `free_new_account_days`), at the routes'
+   prices; an unpriced route is left out ([bank messages](bank-messages.md#the-reading-sms-v6)).
 3. `executeLlmChain` tries the routes in order under one deadline for the whole chain. A request with `lowThinking`
    (classification) asks a Gemini 3 model for `thinkingLevel: LOW`, since thinking tokens come out of a small output
    cap, and asks once more without it if the model refuses the setting. Gemini goes through the
@@ -165,16 +168,23 @@ its own classification models once it has some, else Pro's (`api/lib/understandi
 
 ## Budgets and limits
 - Before anything else `assertAiBudget` obeys the admin's stop for the channel (`ai_off_<name>`; the chat budgets under
-  `parse` but passes `switchName: "chat"`, so stopping recordings never stops the chat) and the ceiling on what AI
-  costs in a Cairo day (`ai_daily_cost_cap_usd`, 50 USD when the admin never saved a value, read at most once a minute
-  per process): `api/lib/feature-switches.ts`. The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince`, which
-  leaves out bank messages and the live call (they have daily caps of their own). Past the ceiling AI stops until
-  midnight; a failed reading lets the call through. The first refusal of the day alerts the admins (`notifyAdmins`).
+  `parse` but passes `switchName: "chat"`, so stopping recordings never stops the chat) and the daily AI cost
+  ceiling of a Cairo day (`assertDailyAiCost` in `api/lib/feature-switches.ts`, read every 10 seconds per process). One
+  number holds for everybody (`ai_daily_cost_cap_usd`, 50 USD by default): lowering it stops AI on every plan. A Free
+  person's call is also held to the Free plan's share of it (`ai_daily_free_share_percent`, 80 by default), compared with
+  what Free people cost, so Free use never stops paying people.
+  The ceiling sums `api/lib/ai-ledger.ts#generalCostUsdSince` (excluding bank messages and live calls, which have their
+  own daily caps: `capture_ai_daily_cost_cap_usd`, with the same Free share, for bank messages and
+  `voice_daily_global_cost_cap_usd` via `assertDailyVoiceCost` for paid live voice calls). Admins are alerted
+  (`notifyAdmins`) at both 50% and 100% of each ceiling and of the Free share. All of these are edited on the
+  console's Operations page.
 - `assertAiBudget` runs the burst guard, resolves the budget, and refuses the call when the plan has no
   allowance for that channel, when the input alone exceeds the hard ceiling, or when the monthly limit is
   used up. Callers then shrink the output with `clampOutputTokens`.
 - The monthly limit is `<plan>_token_limit` in the settings (50,000, 500,000 and 2,000,000 by default), and a
-  `user_token_limit_<type>_<id>` setting overrides it for one person ([admin](admin.md)).
+  `user_token_limit_<type>_<id>` setting overrides it for one person ([admin](admin.md)). A new Free account
+  has the plan's whole allowance, unless an admin sets a smaller one for its first `free_new_account_days`
+  (`free_new_account_token_limit`, 0 for none).
 - What it is compared with is `api/lib/ai-usage-policy.ts#getMonthlyGeneralUsage`: the tokens of the person's rows in
   `ai_token_ledgers` for the current Cairo billing month, so the limit starts again every month and counts what was
   billed. Channels with an allowance of their own are left out (`OWN_ALLOWANCE_CHANNELS`): recordings (`parse`, and

@@ -1025,20 +1025,10 @@
   "resetPasswordConfirm": "اكتب الباسورد تاني",
   "resetPasswordSubmit": "غيّر الباسورد وادخل",
   "resetPasswordSuccess": "اتغيّر الباسورد.",
-  "planBuy": "اشترك في Pro بـ {price}",
-  "@planBuy": {
-    "placeholders": {
-      "price": {
-        "type": "String",
-        "example": "99 ج.م"
-      }
-    }
-  },
   "planStoreSoon": "الاشتراك من جوه التطبيق هيتاح قريب.",
   "planActivated": "اشتراك Pro اتفعّل.",
   "planPurchasePending": "عملية الدفع لسه بتتراجع. هنفعّل الاشتراك أول ما تتأكد.",
-  "planPurchaseFailed": "الاشتراك ما اتمّش، ومفيش فلوس اتخصمت من عندنا. جرّب تاني.",
-  "planRestore": "رجّع مشترياتي",
+  "planPurchaseFailed": "الاشتراك ما اتمّش. جرّب تاني.",
   "planRestored": "اشتراكك رجع.",
   "planNothingToRestore": "مش لاقيين اشتراك سابق على الحساب ده في المتجر.",
   "exportShare": "شارك الملف",
@@ -2208,34 +2198,9 @@
   "appLike12": "زي: 12",
   "appAlreadyPaid": "مدفوع منه كام",
   "appSave": "احفظ القسط",
-  "appYourPlanSMonthlyUsage": "استهلاك باقتك الشهرية",
   "appLimitReached": "وصلت للحد",
   "appAlmostUsed": "قربت تخلص",
-  "appVoiceRecording": "التسجيل الصوتي",
   "appUnlimited": "من غير حد",
-  "appP0OfP1SecondsLeft": "باقي {p0} ثانية من {p1}",
-  "@appP0OfP1SecondsLeft": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      },
-      "p1": {
-        "type": "String"
-      }
-    }
-  },
-  "appDailyAi": "الذكاء الاصطناعي اليومي",
-  "appP0OfP1Left": "باقي {p0} عملية من {p1}",
-  "@appP0OfP1Left": {
-    "placeholders": {
-      "p0": {
-        "type": "String"
-      },
-      "p1": {
-        "type": "String"
-      }
-    }
-  },
   "appUpgradeToPro": "اشترك في Pro",
   "appNotificationSettingsSaved": "إعدادات الإشعارات اتحفظت",
   "appWeCanTCancelRight": "مش قادرين نلغي دلوقتي.",
@@ -3642,6 +3607,25 @@
   "sessionsRevokeOthers": "اخرج من كل الأجهزة التانية",
   "sessionsRevokeOthersConfirm": "تخرج من كل الأجهزة التانية وتسيب الموبايل ده بس؟",
   "sessionsRevokeOthersDone": "خرجت من كل الأجهزة التانية.",
+  "passwordResetAskedTitle": "حد طلب باسورد جديد لحسابك",
+  "passwordResetAskedBody": "الطلب جه بكود على رقم تليفونك. لو إنت، وافق وكمّل من التليفون التاني. لو مش إنت، ارفض وغيّر الباسورد من «الملف الشخصي».",
+  "passwordResetMine": "ده أنا، وافق",
+  "passwordResetNotMine": "مش أنا، ارفض",
+  "passwordResetApproved": "وافقت. قدامك ساعة تختار الباسورد الجديد من التليفون التاني.",
+  "passwordResetRefused": "رفضنا الطلب. غيّر الباسورد دلوقتي عشان حسابك يبقى في أمان.",
+  "changePasswordTitle": "غيّر الباسورد",
+  "changePasswordBody": "هنخرّج كل الأجهزة التانية من حسابك.",
+  "changePasswordCurrent": "الباسورد الحالي",
+  "changePasswordDone": "اتغيّر الباسورد، وخرجت من كل الأجهزة التانية.",
+  "changePasswordFields": "اكتب الباسورد الحالي والجديد.",
+  "numberHasAccountTitle": "الرقم ده عليه حساب",
+  "numberHasAccountBody": "ممكن يكون حسابك القديم، ومصاريفك لسه فيه. لو نسيت الباسورد، اختار «نسيت الباسورد؟» من صفحة الدخول. لو بدأت حساب جديد، مش هتقدر تدخل الحساب القديم بالرقم ده.",
+  "numberHasAccountMine": "ده حسابي، هدخل عليه",
+  "numberHasAccountNew": "مش حسابي، ابدأ حساب جديد",
+  "numberOnOtherAccountTitle": "الرقم ده على حساب تاني",
+  "numberOnOtherAccountBody": "لو الحساب التاني بتاعك، ادخل عليه وهتلاقي مصاريفك. لو نقلت الرقم لحسابك ده، مش هتقدر تدخل الحساب التاني بيه.",
+  "numberOnOtherAccountMove": "انقل الرقم لحسابي ده",
+  "numberOnOtherAccountLeave": "سيبه مكانه",
   "sessionsDeviceBrowserNamed": "{browser} · {os}",
   "@sessionsDeviceBrowserNamed": {"placeholders": {"browser": {"type": "String"}, "os": {"type": "String"}}},
   "helpFaqCaptureQ": "إزاي أربط رسايل البنك عشان تتسجّل لوحدها؟",
@@ -4005,5 +3989,89 @@
     }
   },
   "recordingTokensLimitReached": "وصلت لحد استخدام التسجيل الذكي الشهر ده. الحد بيتجدد أول الشهر الجاي.",
-  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي."
+  "voiceSecondsMonthExhausted": "دقايق الصوت بتاعة الشهر ده خلصت. تقدر تكتب عادي.",
+  "planPurchaseConfirming": "المتجر أخد الدفع، وبنأكّده دلوقتي. اشتراكك هيشتغل لوحده، ومش محتاج تدفع تاني.",
+  "planPurchaseOtherAccount": "الاشتراك ده متسجل على حساب تاني في SmartSpend. ادخل بالحساب اللي اشتركت منه.",
+  "planNotConfirmed": "مش قادرين نتأكد من باقتك دلوقتي. دي آخر باقة عرفناها، وهنجرّب تاني لوحدنا.",
+  "planPricePerMonth": "{price} كل شهر",
+  "@planPricePerMonth": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "planPricePerYear": "{price} كل سنة",
+  "@planPricePerYear": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "planOfferGivesPro": "كل مميزات Pro اللي فوق.",
+  "planRenewsMonthly": "اشتراك لمدة شهر، بيتجدد لوحده كل شهر بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.",
+  "@planRenewsMonthly": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "planRenewsYearly": "اشتراك لمدة سنة، بيتجدد لوحده كل سنة بنفس السعر لحد ما تلغيه. تقدر تلغيه في أي وقت من اشتراكاتك في {store}.",
+  "@planRenewsYearly": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "planSubscribeUltra": "اشترك في Ultra",
+  "leftTitle": "الباقي في باقتك",
+  "leftRecordingsDay": "التسجيل الذكي النهارده",
+  "leftRecordingsMonth": "التسجيل الذكي الشهر ده",
+  "leftVoiceMonth": "التسجيل بالصوت الشهر ده",
+  "leftChatDay": "رسايل المساعد النهارده",
+  "leftChatMonth": "رصيد المساعد الشهر ده",
+  "leftCallsDay": "مكالمات المساعد النهارده",
+  "leftCallMonth": "وقت مكالمات المساعد الشهر ده",
+  "leftBankMonth": "عمليات رسايل البنك الشهر ده",
+  "leftOf": "باقي {left} من {limit}",
+  "@leftOf": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "leftMinutes": "باقي {left} من {limit} دقيقة",
+  "@leftMinutes": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "leftSeconds": "باقي {left} ثانية",
+  "@leftSeconds": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "leftPercent": "باقي {left}%",
+  "@leftPercent": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  }
 }

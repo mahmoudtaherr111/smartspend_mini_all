@@ -271,6 +271,56 @@ describe("the assistant on WhatsApp", () => {
     expect(sent[5]?.text).toContain("حاولت بكود ربط كتير");
   });
 
+  itWithDatabase("answers a linked person's six-letter word, and links by a code sent alone", async () => {
+    await db.insert(whatsappContacts).values({ userId: user.userId, userType: "local", waNumber: number, linkedAt: new Date() });
+    await acceptWhatsAppMessages([inbound("wamid.WD1", "thanks")]);
+    await settle(`u:local:${user.userId}`);
+    expect(turns).toEqual([{ message: "thanks", channel: "whatsapp" }]);
+    expect(sent).toMatchObject([{ kind: "text", text: "رد على thanks" }]);
+
+    sent.length = 0;
+    const { code } = await createLinkCode(user);
+    await acceptWhatsAppMessages([inbound("wamid.WD2", code, stranger)]);
+    await settle(`s:${stranger}`);
+    expect(sent[0].text).toContain("اتربط");
+  });
+
+  itWithDatabase("ignores an unproved phone account, reads a link code before any owner, and refuses a changed Meta identity", async () => {
+    // Unproved account (phoneVerifiedAt is null) holds 01055554444.
+    const unprovedIntl = "201055554444";
+    await stateDel(`wa:unlinked:EG.owner1`);
+    await stateDel(`wa:unlinked:EG.recycled`);
+    await acceptWhatsAppMessages([inbound("wamid.UP1", "قهوة 50", unprovedIntl, { bsuid: "EG.owner1" })]);
+    await settle(`s:EG.owner1`);
+    expect(turns).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("نزّل تطبيق SmartSpend");
+
+    // Link code links the account explicitly even when a number is present.
+    sent.length = 0;
+    const { code } = await createLinkCode(user);
+    await acceptWhatsAppMessages([inbound("wamid.UP2", `اربط حسابي: ${code}`, unprovedIntl, { bsuid: "EG.owner1" })]);
+    await settle(`s:EG.owner1`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("اتربط");
+
+    // A different Meta identity writing from the same number is asked to link and never overwrites the saved identity.
+    sent.length = 0;
+    turns.length = 0;
+    await acceptWhatsAppMessages([inbound("wamid.UP3", "صرفت كام الشهر ده؟", unprovedIntl, { bsuid: "EG.recycled" })]);
+    await settle(`s:EG.recycled`);
+    expect(turns).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("نزّل تطبيق SmartSpend");
+    const [contact] = await db
+      .select()
+      .from(whatsappContacts)
+      .where(and(eq(whatsappContacts.userId, user.userId), eq(whatsappContacts.userType, "local")));
+    expect(contact?.bsuid).toBe("EG.owner1");
+    await stateDel(`wa:unlinked:EG.owner1`);
+    await stateDel(`wa:unlinked:EG.recycled`);
+  });
+
   describe("when something fails on the way", () => {
     const key = `u:local:${user.userId}`;
     beforeEach(async () => {

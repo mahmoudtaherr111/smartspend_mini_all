@@ -108,7 +108,7 @@ would copy the table is refused, to be made with an online schema tool or writte
 the app stopped. A migration adds; what it replaces is removed a release later, so the release before it still runs
 and going back is a change of code only (`scripts/vps/rollback.sh --git-ref <ref>`).
 
-A migration that cannot be made that way carries the line `-- needs: app stopped`; `0072_ledger_movement_columns.sql` is
+A migration that cannot be made that way carries the line `-- needs: app stopped`; `0074_ledger_movement_columns.sql` is
 one. On a database in use the program changes nothing and ends with 3 until it is run with `--app-stopped`
 (`npm run db:migrate -- --app-stopped` where there is no `update.sh`: stop the server and the jobs first). The migration
 leaves its name in the migration journal, and each full backup taken after it carries the name in its manifest, so

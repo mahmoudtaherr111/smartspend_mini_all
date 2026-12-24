@@ -188,6 +188,8 @@ export const ENGLISH: Record<string, string> = {
   "مش قادرين نبعت كود على واتساب دلوقتي. جرّب تاني بعد شوية.": "We can't send a WhatsApp code right now. Try again shortly.",
   "طلبت أكواد كتير من الجهاز ده. جرّب تاني بعد شوية.": "Too many codes were requested from this device. Try again shortly.",
   "استنى دقيقة قبل ما تطلب كود جديد لنفس الرقم.": "Wait a minute before asking for a new code for the same number.",
+  "وصلت الحد اليومي لأكواد التوثيق للرقم ده. جرّب بكره.": "This number has reached the daily verification code limit. Try again tomorrow.",
+  "وصلت الحد اليومي لطلب أكواد التوثيق. جرّب بكره.": "You've reached the daily verification code limit. Try again tomorrow.",
   "الرقم ده مش عليه واتساب. اتأكد من الرقم وجرّب تاني.": "This number isn't on WhatsApp. Check it and try again.",
   "الكود غلط. فاضل محاولة واحدة.": "Wrong code. One try left.",
   "الكود غلط. فاضل {} محاولات.": "Wrong code. {} tries left.",
@@ -198,6 +200,24 @@ export const ENGLISH: Record<string, string> = {
   "التوثيق ده اتستخدم قبل كده": "This verification was already used",
   "رقم التليفون أو الباسورد غلط": "Wrong phone number or password",
   "برجاء توثيق رقم التليفون عبر واتساب أولاً": "Please verify the phone number over WhatsApp first",
+  "لأمان حسابك، اكتب الباسورد مع الكود عشان تدخل.": "For your account's safety, enter your password along with the code to sign in.",
+  // api/services/account-security.ts
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو اطلب كود جديد بعد {} ساعة.": "For your account's safety, we notified the device signed in to it. Approve from there, or ask for a new code in {} hours.",
+  "لأمان حسابك، بعتنا تنبيه للجهاز اللي داخل عليه. وافق منه، أو استنى كام ساعة واطلب كود جديد.": "For your account's safety, we notified the device signed in to it. Approve from there, or wait a few hours and ask for a new code.",
+  "الباسورد اتغيّر من جهاز داخل على الحساب بعد ما طلبت تغيّره. ادخل بالباسورد، أو جرّب بعد أسبوع.": "The password was changed on a device signed in to the account after you asked for a new one. Sign in with the password, or try again in a week.",
+  "طلب تغيير باسورد حسابك": "A request to change your password",
+  "حد طلب باسورد جديد بكود على رقمك. وافق أو ارفض من «الأجهزة اللي داخل منها». ولو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone asked for a new password with a code sent to your number. Approve or refuse in \"Signed-in devices\". If the number is no longer yours, change it in \"Profile\".",
+  "رقم تليفونك اتنقل لحساب تاني": "Your phone number moved to another account",
+  "صاحب الرقم أكّده بكود واتساب. مصاريفك زي ما هي. ضيف رقمك من «الملف الشخصي» عشان تعرف تدخل حسابك بعدين.": "The number's owner confirmed it with a WhatsApp code. Your expenses are as they were. Add your number in \"Profile\" so you can sign in later.",
+  // api/local-auth-router.ts
+  "الرقم ده عليه حساب قبل كده. لو ده حسابك، ادخل بالباسورد أو من «نسيت الباسورد؟» وهتلاقي مصاريفك زي ما هي.": "This number already has an account. If it's yours, sign in with the password or use \"Forgot password?\" and you'll find your expenses as they were.",
+  "محاولة دخول بكود واتساب": "A sign-in try with a WhatsApp code",
+  "حد بيحاول يدخل حسابك بكود على رقمك. من غير الباسورد مش هيدخل. لو الرقم مابقاش معاك، غيّره من «الملف الشخصي».": "Someone is trying to sign in to your account with a code sent to your number. They can't without the password. If the number is no longer yours, change it in \"Profile\".",
+  "اتغيّر باسورد حسابك": "Your password was changed",
+  "باسورد حسابك اتغيّر، وخرّجنا كل الأجهزة التانية.": "Your password was changed, and we signed out all other devices.",
+  "مفيش طلب لتغيير الباسورد دلوقتي.": "There's no request to change the password right now.",
+  "تغيير الباسورد متاح لحسابات رقم التليفون بس.": "Changing the password is only for phone-number accounts.",
+  "لأمان حسابك، أكّد إنك مش روبوت وجرّب تاني.": "For your account's safety, complete the human check and try again.",
   // api/local-auth-utils.ts
   "رقم التليفون لازم يكون 11 رقم ويبدأ بـ 01": "The phone number must be 11 digits and start with 01",
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
@@ -590,6 +610,7 @@ export const ENGLISH: Record<string, string> = {
   "اللي بيفضل في الشهر": "Left over per month",
   "العجز في الشهر (المصروف أكتر من الدخل المسجل)": "Short per month (spending above recorded income)",
   "الأرصدة المسجلة": "Recorded balances",
+  "السجل لسه مش كفاية نعرف منه الشهر بيفضّل كام: محتاج الدخل وشهر كامل متسجل.": "The records can't show yet what a month leaves you: they need your income and one whole recorded month.",
   "من الدخل والمصروف والأرصدة زي ما اتسجلوا، مش كشف بنك.": "From income, spending and balances as recorded, not a bank statement.",
   "ليك وعليك": "Owed to you and by you",
   "إجمالي اللي ليك عند الناس": "Total people owe you",
@@ -742,6 +763,12 @@ export const ENGLISH: Record<string, string> = {
   "اختار حساب تاني.": "Choose a different account.",
   // api/webauthn-router.ts
   "مصدر الطلب غير مسموح به": "This request's origin isn't allowed",
+  "اتضاف مفتاح دخول لحسابك": "A passkey was added to your account",
+  "لو مش إنت اللي ضفته، غيّر الباسورد من «الملف الشخصي» دلوقتي، وده هيخرّج كل الأجهزة التانية.": "If you didn't add it, change your password in \"Profile\" now. That signs out all other devices.",
+  // api/profile-router.ts
+  "الرقم ده على حساب تاني. لو الحساب التاني بتاعك، ادخل بيه وهتلاقي مصاريفه زي ما هي.": "This number is on another account. If that account is yours, sign in to it and you'll find its expenses as they were.",
+  "مفاتيح الدخول مش متاحة دلوقتي.": "Passkeys aren't available right now.",
+  "اكتب الباسورد الحالي عشان تضيف مفتاح دخول.": "Enter your current password to add a passkey.",
   // api/whatsapp-router.ts
   "الربط بالواتساب مش متاح دلوقتي.": "Linking WhatsApp isn't available right now.",
   // contracts/plan-features.ts
@@ -880,6 +907,8 @@ export const ENGLISH: Record<string, string> = {
   "أعلى بند إنفاق: {} بنسبة {}% ({} ج.م).": "Top category: {} at {}% (EGP {}).",
   "مقارنة بالشهر السابق: المصاريف زادت بنسبة {}%.": "Compared with the previous month, spending went up {}%.",
   "مقارنة بالشهر السابق: المصاريف قلت بنسبة {}%.": "Compared with the previous month, spending went down {}%.",
+  "تقرير الشهر ده لسه ما اتعملش. اعمله الأول وبعدين صدّره.": "This month's report hasn't been made yet. Make it first, then export it.",
+  "ملحوظة: شلنا من التقرير جُمل كان فيها أرقام مش من سجلاتك.": "Note: we left out sentences whose figures weren't from your records.",
   "التوصية: تم إخفاء الأرقام غير المؤكدة حفاظاً على دقة تحليلاتك المالية. راجع تفاصيل العمليات من تبويب الإحصائيات.": "Figures we couldn't confirm are left out. See the transactions themselves in the Stats tab.",
   "غير محسوبة": "not available",
   "أعلى": "higher",

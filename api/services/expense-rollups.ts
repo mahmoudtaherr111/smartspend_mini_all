@@ -1,5 +1,8 @@
-import { sql } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import Decimal from "decimal.js";
+import { expenseDailyRollups } from "../../db/schema";
+import { db } from "../queries/connection";
+import { getFinancialMonthDayRange } from "./financial-month";
 import { businessDateKey } from "../lib/app-time";
 import { financialBucket, type StoredMovement } from "../../contracts/ledger-movement";
 
@@ -240,4 +243,53 @@ export async function transferBusinessRollupsToPersonal(
       AND user_type = ${userType}
       AND business_id = ${businessId}
   `);
+}
+
+/**
+ * The twelve months of a year from the daily rollups, each from payday to the day before the next payday (calendar
+ * months without one). The year chart and the yearly analysis both read it, so a month's name means the same days.
+ */
+export async function yearMonths(owner: { userId: number; userType: string }, year: number, salaryDay: number | null, businessId = 0) {
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const monthKey = `${year}-${String(index + 1).padStart(2, "0")}`;
+    const { startDay, endDay } = getFinancialMonthDayRange(monthKey, salaryDay);
+    return { monthKey, startDay, endDay, expense: new Decimal(0), count: 0, hasData: false };
+  });
+  const startDay = months[0].startDay;
+  const endDay = months[11].endDay;
+  const rows = await db
+    .select({
+      day: expenseDailyRollups.day,
+      income: expenseDailyRollups.income,
+      expense: expenseDailyRollups.expense,
+      txnCount: expenseDailyRollups.txnCount,
+    })
+    .from(expenseDailyRollups)
+    .where(
+      and(
+        eq(expenseDailyRollups.userId, owner.userId),
+        eq(expenseDailyRollups.userType, owner.userType),
+        eq(expenseDailyRollups.businessId, businessId),
+        gte(expenseDailyRollups.day, startDay),
+        lte(expenseDailyRollups.day, endDay),
+      ),
+    );
+  let totalExpense = new Decimal(0);
+  let totalIncome = new Decimal(0);
+  let count = 0;
+  for (const row of rows) {
+    const day = String(row.day);
+    const month = months.find((item) => day >= item.startDay && day <= item.endDay);
+    if (!month) continue;
+    const expense = new Decimal(row.expense || 0);
+    const income = new Decimal(row.income || 0);
+    const entries = Number(row.txnCount || 0);
+    totalExpense = totalExpense.plus(expense);
+    totalIncome = totalIncome.plus(income);
+    count += entries;
+    month.expense = month.expense.plus(expense);
+    month.count += entries;
+    if (entries > 0 || !expense.isZero() || !income.isZero()) month.hasData = true;
+  }
+  return { startDay, endDay, totalExpense, totalIncome, count, months: months.map((month) => ({ ...month, expense: month.expense.toNumber() })) };
 }

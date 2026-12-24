@@ -37,12 +37,15 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Alerts | `api/services/admin-alerts.ts`, `scripts/vps/watch.sh` | An admin alert is an in-app notification and a message to `ALERT_WEBHOOK_URL`; its quiet period holds only when it reached somebody. Beside the server, `watch.sh` looks every minute at readiness, jobs, disk, certificate and the age of the copies off the server ([deploy](../guides/deploy.md#backups-and-alerts)) |
 
 ## A request, end to end
-1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
+1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), path-only structured HTTP request log (`createLogger("http")`, dropping query strings; Nginx's `docker/nginx/nginx.conf` logs `$request_method $uri $server_protocol` instead of `$request` for the same reason), compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
    `TRUST_PROXY` is off, then the origin policy: CORS and WebSocket origins come from `APP_URL`,
    `FRONTEND_URL` and `ALLOWED_ORIGINS`, never a wildcard.
-2. `/api/trpc/*` builds the context. A Bearer header wins over cookies; the token's SHA-256 hash is looked up
-   in the Redis principal cache first and only then in `sessions` plus the user table
-   ([accounts](accounts.md)).
+2. `/api/trpc/*` mounts tRPC with `allowMethodOverride: true`, so the admin console (`admin/src/main.tsx`) and Flutter
+   API client (`mobile/packages/smartspend_api/lib/src/trpc_client.dart`) send query inputs in `POST` JSON bodies
+   instead of URL query strings. It builds the context: a Bearer header wins over cookies; the token's SHA-256 hash is
+   looked up in the Redis principal cache first and only then in `sessions` plus the user table
+   ([accounts](accounts.md)). Redis sliding-window rate-limit fallback logs only the limiter prefix (`rateLimiterName`),
+   never the full key.
 3. `authedProcedure` also notes, once per person per Cairo day, the platform and app version the request came from
    (`noteAppSeen` in `api/lib/client-platform.ts`, never blocking the request). The procedure's builder applies its
    limit and checks: anonymous traffic 3,000 requests a minute per IP (mobile carriers put many customers behind one address),
@@ -91,7 +94,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   fails on every insert into that table. Migration 0063 (`capture_markers.hits`, `last_hit_at`) is one: apply it before
   the build serves traffic, or every account mark, account link and ignore rule fails to save.
 - `scripts/db-migrate.ts` applies the migrations beside the running release. One that release cannot work beside carries
-  the line `-- needs: app stopped` (`db/app-stop.ts`; 0072 is one): on a database that already has migrations nothing is
+  the line `-- needs: app stopped` (`db/app-stop.ts`; 0074 is one): on a database that already has migrations nothing is
   changed until the program is run with `--app-stopped`, which `scripts/vps/update.sh` does after stopping the app and the
   jobs. Before its first change the migration's name goes into the journal as a row without a time, and from there into
   the manifest of each full backup; `scripts/vps/rollback.sh` refuses a release that lacks a named migration, unless the
@@ -177,7 +180,7 @@ from bank messages to commitments (every ten; see [money](money.md#commitments-h
 capture breaker (every fifteen) and the silent capture phones (11:00; see [bank messages](bank-messages.md)), the ledger's cashflow cutover (every ten, until it is active; [money](money.md)), the taxonomy migration (every thirty, until a run finds nothing), the memory embedding
 backfill (every twenty), the live calls' memory (every ten) and the calls no server holds (every five; see [voice calls](voice-calls.md)), the AI memory's nightly consolidation (an hourly tick that runs in one Cairo hour; see [AI Center](ai-center.md#memory)), the monthly
 behaviour snapshot (1st at 01:00) and report (1st at 02:00), the rollup reconciliation (04:00), data retention
-(05:00), and subscription expiry with renewal reminders (06:00). With crons on, boot also seeds the default
+(05:00), renewal reminders (06:00), and subscription expiry every hour, which asks the app stores first. With crons on, boot also seeds the default
 notification templates and the capture catalog, and runs the cashflow cutover once.
 
 ## Where to change what
@@ -291,7 +294,12 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check.
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check. Migration 0071 gives
+`expenses` its layout by owner and date (decision 0094). Migration 0072 adds `local_users.phone_verified_at`,
+`installation_id` with owner-installation indexes on `sessions` and `push_subscriptions`, and
+`capture_ai_days.free_cost_usd`, what the Free plan's bank-message readings cost in a day; it clears unlinked
+`whatsapp_contacts.bsuid` rows. Migration 0073 adds `store_accounts`, the values an account buys with in the stores.
+Migration 0074 gives `expenses` the columns that say what an entry is and adds `ledger_day_checks` (decision 0095).
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

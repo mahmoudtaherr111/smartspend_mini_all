@@ -427,7 +427,7 @@ async function readWithReservation(
   const chargedTokens = lease ? chargeReadingAttempts(user, understanding.usage, settings, reservedTokens, attemptEstimate) : 0;
   if (lease) checkpoint(lease, chargedTokens);
 
-  const itemContext = { people: context.people, businessId };
+  const itemContext = { people: context.people, businessId, today: context.today, now: new Date() };
   const split = input.partialBooking && !input.skipClarification && (input.openClarification !== false || input.chatRecording)
     && settings.understanding_auto_save === "true"
     ? splitMissingAmounts(understanding, { ...itemContext, sentence: text })

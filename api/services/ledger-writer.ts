@@ -29,9 +29,10 @@ import { cacheIncr } from "../lib/redis-client";
 import { checkUserBudgetExceeded } from "../notification-engine";
 import { db, getDb } from "../queries/connection";
 import { reconcileSettlementsOf, releaseSettlementsOf } from "./coach/cashflows";
+import { namesAccount, namesOtherPayment, statedPaymentMethod } from "./payment-evidence";
 import { applyExpenseRollupDelta, expenseToRollupDelta, ledgerAmount, transferBusinessRollupsToPersonal } from "./expense-rollups";
 import { invalidateFinanceUserCache } from "./finance-semantic-layer";
-import { EXCLUDED_KINDS, financialMovement, movementColumns, movementOf, movementOfDirection, normalizeFinancialMovement, type MovementKind } from "../../contracts/ledger-movement";
+import { EXCLUDED_KINDS, financialBucket, financialMovement, movementColumns, movementOf, movementOfDirection, normalizeFinancialMovement, type MovementKind, type StoredMovement } from "../../contracts/ledger-movement";
 import { addWalletDigits, atmCashSetting, cashAccountOf, setWalletSender, walletLinksOf } from "../lib/capture/wallet-links";
 import { sameDigits } from "../lib/capture/wallet-choice";
 import { getCaptureCatalog } from "../lib/capture/catalog";
@@ -75,6 +76,8 @@ export interface NewLedgerEntry {
   matchCommitments?: boolean;
   businessId?: number | null;
   walletId?: number | null;
+  /** The row is brought back as it was: without an account it stays without one, never moved to the hand cash. */
+  keepWallet?: boolean;
   /** Principal entry id when this row is a linked bank fee. */
   parentExpenseId?: number | null;
   /** The caller's idempotency key, unique per user (`expenses_user_client_request_unique`). */
@@ -166,6 +169,27 @@ export async function ledgerEntriesByRequestId(owner: LedgerOwner, clientRequest
     );
 }
 
+/** An entry with its three columns worked out, before its account is settled. */
+type ReadyEntry = Omit<NewLedgerEntry, "movementKind"> & StoredMovement;
+
+const BANK_CAPTURE_SOURCES = new Set(["sms", "bank_sms", "email", "capture", "notification", "ios_shortcut"]);
+
+function hasCardOrBankEvidence(entry: ReadyEntry): boolean {
+  if (BANK_CAPTURE_SOURCES.has(entry.source)) return true;
+  if ((entry.parsedMetadata as { capture?: unknown } | null)?.capture != null) return true;
+  const stated = statedPaymentMethod(entry);
+  return stated ? stated === "other" : namesOtherPayment(wordsOf(entry));
+}
+
+const wordsOf = (entry: Pick<NewLedgerEntry, "rawText" | "description">) => `${entry.rawText ?? ""} ${entry.description ?? ""}`;
+
+function defaultsToHandCash(entry: ReadyEntry): boolean {
+  if (entry.walletId != null || entry.keepWallet) return false;
+  if (entry.businessId != null && entry.businessId !== 0) return false;
+  if (financialBucket(entry) !== "expense" || movementOf(entry) !== "out") return false;
+  return !hasCardOrBankEvidence(entry);
+}
+
 /**
  * Adds rows inside the caller's transaction: the rows, each one's rollup delta and its contact's count. Returns the
  * new ids in order. The streak is the caller's call (`bumpStreakInTx`).
@@ -207,9 +231,25 @@ export async function insertLedgerEntriesInTx(tx: LedgerTx, owner: LedgerOwner, 
       }
     }
   }
+  // Personal spending recorded without naming a wallet or card/bank evidence comes out of the person's hand-cash
+  // account when they already have one (shown on the entry and changeable on edit).
+  if (normalized.some(defaultsToHandCash)) {
+    const handCash = await cashAccountOf(tx, owner, false);
+    if (handCash) {
+      const others = (await tx.select({ id: userWallets.id, name: userWallets.name }).from(userWallets)
+        .where(and(eq(userWallets.userId, owner.userId), eq(userWallets.userType, owner.userType)))).filter((wallet) => wallet.id !== handCash).map((wallet) => wallet.name);
+      for (const entry of normalized) {
+        if (defaultsToHandCash(entry) && (statedPaymentMethod(entry) === "cash" || !namesAccount(wordsOf(entry), others))) entry.walletId = handCash;
+      }
+    }
+  }
+  // The recording time comes from the same clock as the balance times it is compared with (`wallet-balance-now.ts`),
+  // not from the database session's.
+  const createdAt = new Date();
   const values = normalized.map((entry) => {
     const purpose = entry.purpose ? { purposeVersion: TAXONOMY_VERSION, purposeCategoryId: entry.purpose.category, purposeSubId: entry.purpose.sub } : purposeColumnsFor(entry);
     return {
+      createdAt,
       userId: owner.userId,
       userType: owner.userType,
       type: entry.type,

@@ -25,7 +25,7 @@ class BudgetApi {
     String? category,
     String? purposeCategoryId,
     required double monthlyLimit,
-    int periodStartDay = 1,
+    int? periodStartDay,
     int? linkedGoalId,
     int alertThresholdPercent = 80,
   }) async {
@@ -35,7 +35,7 @@ class BudgetApi {
         'category': category.trim(),
       'purposeCategoryId': ?purposeCategoryId,
       'monthlyLimit': monthlyLimit,
-      'periodStartDay': periodStartDay,
+      'periodStartDay': ?periodStartDay,
       'linkedGoalId': ?linkedGoalId,
       'alertThresholdPercent': alertThresholdPercent,
     };

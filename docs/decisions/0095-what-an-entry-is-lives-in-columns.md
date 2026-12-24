@@ -43,7 +43,7 @@ rows, for a person who keeps ten years of entries, and they must have one place 
 
 - Measured on 365,003 entries: 1,024 bytes a row with 0094's layout; with this change and its new index 717 for an entry
   recorded on its own, and 789 for one that keeps its reading's item id. Indexes are 336 of them.
-- Migration `0072_ledger_movement_columns.sql` adds the columns in place, fills them 5,000 rows at a time, each step its
+- Migration `0074_ledger_movement_columns.sql` adds the columns in place, fills them 5,000 rows at a time, each step its
   own transaction, then builds the indexes while the table stays writable; it can be run again after an interruption.
   365,003 entries took 17 seconds. The server that reads the old metadata is stopped while it runs, and an older release
   cannot read a migrated ledger, so going back means restoring the data too. The migration says so itself

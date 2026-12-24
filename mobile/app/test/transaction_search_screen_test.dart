@@ -354,7 +354,7 @@ void main() {
         'type': 'transfer',
         'category': 'تحويل',
         'subCategory': 'دين/سلفة',
-        'description': 'سلفة $id',
+        'description': 'سلفة أحمد $id',
         'contactId': contactId,
         'date': '${date}T10:00:00.000Z',
       };
@@ -395,15 +395,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('سلفة 9'), findsOneWidget);
-      expect(find.text('سلفة 7'), findsNothing);
+      expect(find.text('سلفة أحمد 9'), findsOneWidget);
+      expect(find.text('سلفة أحمد 7'), findsNothing);
 
       final older = find.text('دوّر في العمليات الأقدم');
       await tester.ensureVisible(older);
       await tester.tap(older);
       await tester.pumpAndSettle();
-      expect(find.text('سلفة 7'), findsOneWidget);
-      expect(find.text('سلفة 6'), findsNothing);
+      expect(find.text('سلفة أحمد 7'), findsOneWidget);
+      expect(find.text('سلفة أحمد 6'), findsNothing);
       expect(older, findsNothing);
       // The linked entries were finished, so they are not read again.
       expect(lists, 1);

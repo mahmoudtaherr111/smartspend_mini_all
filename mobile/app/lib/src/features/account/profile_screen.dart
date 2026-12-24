@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_api.dart';
 import '../auth/session_controller.dart';
 import 'account_providers.dart';
+import 'change_password_sheet.dart';
 import 'phone_change_sheet.dart';
 
 /// Screen allowing in-place editing of display name, avatar, and starting phone change (ACC-01).
@@ -279,12 +280,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     prefixIcon: const Icon(Icons.phone_outlined),
                   ),
                 ),
-                if (isPhoneUser)
-                  SmartSpendButton(
-                    label: l10n.profileChangePhone,
-                    variant: ButtonVariant.quiet,
-                    onPressed: () => PhoneChangeSheet.show(context),
-                  ),
+                const SizedBox(height: SmartSpendSpacing.md),
+              ],
+              // Also for an account whose number moved to its owner, which has none to show.
+              if (isPhoneUser) ...[
+                SmartSpendButton(
+                  label: l10n.profileChangePhone,
+                  variant: ButtonVariant.quiet,
+                  onPressed: () => PhoneChangeSheet.show(context),
+                ),
+                SmartSpendButton(
+                  label: l10n.changePasswordTitle,
+                  variant: ButtonVariant.quiet,
+                  onPressed: () => ChangePasswordSheet.show(context),
+                ),
                 const SizedBox(height: SmartSpendSpacing.md),
               ],
               if (user?.email != null) ...[

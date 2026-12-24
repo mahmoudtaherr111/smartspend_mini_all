@@ -52,7 +52,7 @@ describe("the session cookie", () => {
 
   it("is HttpOnly, SameSite=Lax, for the whole site, and lives as long as the session", () => {
     const cookie = sessionCookie("the-token", new Request("http://localhost:3000/api/trpc/localAuth.login"));
-    expect(cookie).toBe("smartspend_token=the-token; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800");
+    expect(cookie).toBe("smartspend_token=the-token; HttpOnly; SameSite=Lax; Path=/; Max-Age=7776000");
   });
 
   it("is Secure in production, over https, and behind a proxy that reports https", () => {

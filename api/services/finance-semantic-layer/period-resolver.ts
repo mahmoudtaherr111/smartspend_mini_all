@@ -105,7 +105,8 @@ function currentFinancialMonthStart(today: CalendarDay, salaryDay: number): Cale
     return calendarDay(today.year, today.month0, 1);
   }
 
-  const startMonth = today.day >= salaryDay
+  // A payday of 31 falls on the last day of a shorter month.
+  const startMonth = today.day >= clampDay(today.year, today.month0, salaryDay)
     ? calendarDay(today.year, today.month0, 1)
     : calendarDay(today.year, today.month0 - 1, 1);
   return calendarDay(

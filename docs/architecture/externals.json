@@ -44,6 +44,8 @@
     { "id": "gold-api", "title": "gold-api.com (world gold price)", "kind": "market-data", "hosts": ["api.gold-api.com"] },
     { "id": "exchange-rates", "title": "ExchangeRate-API (reference exchange rates)", "kind": "market-data", "hosts": ["open.er-api.com"] },
     { "id": "paymob", "title": "Paymob (Accept)", "kind": "payments", "hosts": ["accept.paymob.com"] },
+    { "id": "google-play", "title": "Google Play Developer API", "kind": "payments", "hosts": ["androidpublisher.googleapis.com"] },
+    { "id": "app-store", "title": "App Store Server API", "kind": "payments", "hosts": ["api.storekit.itunes.apple.com", "api.storekit-sandbox.itunes.apple.com"] },
     { "id": "turnstile", "title": "Cloudflare Turnstile", "kind": "bot-protection", "hosts": ["challenges.cloudflare.com"] },
     { "id": "whatsapp", "title": "WhatsApp (Meta Cloud API)", "kind": "messaging", "hosts": ["graph.facebook.com"] },
     { "id": "firebase", "title": "Firebase", "kind": "push", "packages": ["firebase-admin", "firebase"] },

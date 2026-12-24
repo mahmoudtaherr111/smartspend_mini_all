@@ -16,10 +16,11 @@ const t = initTRPC.context<Context>().create({
     const isProduction = process.env.NODE_ENV === "production";
     const cause =
       error.cause && typeof error.cause === "object"
-        ? (error.cause as { retryAfterSeconds?: unknown; limitKind?: unknown })
+        ? (error.cause as { retryAfterSeconds?: unknown; challengeRequired?: unknown; limitKind?: unknown })
         : undefined;
     const retryAfterSeconds =
       typeof cause?.retryAfterSeconds === "number" ? cause.retryAfterSeconds : undefined;
+    const challengeRequired = cause?.challengeRequired === true ? true : undefined;
     const limitKind =
       typeof cause?.limitKind === "string" ? cause.limitKind : undefined;
 
@@ -28,6 +29,7 @@ const t = initTRPC.context<Context>().create({
       data: {
         ...shape.data,
         retryAfterSeconds,
+        challengeRequired,
         limitKind,
         stack: isProduction ? undefined : shape.data.stack,
       },

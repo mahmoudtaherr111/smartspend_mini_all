@@ -27,6 +27,22 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("capture admission agains
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect(results.filter((result) => !result.ok).every((result) => !result.ok && result.reason === "daily_cap")).toBe(true);
   });
+  it("counts the free plan's share from what free people cost, never from what paying people did", async () => {
+    const paid = await reserveCaptureCall({ ...request, userType: "oauth", costUsd: 5 }, NOW);
+    expect(paid.ok).toBe(true);
+    // Paying use alone is past the free share of 2 USD, and free messages are still read.
+    const free = { ...request, costUsd: 1.5, freeDailyCapUsd: 2 };
+    const first = await reserveCaptureCall(free, NOW);
+    if (!first.ok) throw new Error("a free message was refused for what paying people used");
+    expect(await reserveCaptureCall(free, NOW)).toEqual({ ok: false, reason: "daily_cap" });
+    // The share is used up for free people only.
+    expect((await reserveCaptureCall({ ...request, userType: "oauth", costUsd: 1.5 }, NOW)).ok).toBe(true);
+    // What the call really cost gives the rest of its reservation back.
+    await settleCaptureCall(first.reservation, { tokens: 10, costUsd: 0.1 });
+    const [day] = await getDb().select().from(captureAiDays).where(eq(captureAiDays.day, DAY));
+    expect(Number(day.freeCostUsd)).toBe(0.1);
+    expect((await reserveCaptureCall(free, NOW)).ok).toBe(true);
+  });
   it("shares capacity across independent callers and frees it on settlement", async () => {
     const results = await Promise.all(Array.from({ length: 6 }, () => reserveCaptureCall({ ...request, concurrency: 2 }, NOW)));
     const allowed = results.filter((row) => row.ok);

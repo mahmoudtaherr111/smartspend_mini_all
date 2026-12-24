@@ -12,6 +12,7 @@ import {
   getAuthVersion,
   hashSessionToken,
 } from "./lib/session-validation";
+import { sessionCookie } from "./local-auth-utils";
 import { createLogger } from "./lib/log";
 import { translateText } from "./lib/messages/translate";
 
@@ -118,7 +119,7 @@ export async function createContext(
   const language = getIncomingHeader(req, APP_LANGUAGE_HEADER);
   let user: UnifiedUser | null;
   try {
-    user = await signedInUser(req);
+    user = await signedInUser(req, resHeaders);
   } catch (error) {
     // Who is asking could not be looked up. That is "try again", never "signed out": on the second the app forgets the
     // session and asks for the password.
@@ -133,8 +134,11 @@ export async function createContext(
   return { user, req, ip: getClientIp(req, directIp), ...(language ? { language: appLanguageOf(language) } : {}), resHeaders };
 }
 
-/** Whose request this is by its token or cookie; null when it carries none that opens a session. */
-async function signedInUser(req: HonoRequest | Request): Promise<UnifiedUser | null> {
+/**
+ * Whose request this is by its token or cookie; null when it carries none that opens a session. A cookie whose session
+ * was read from the database is set again for another ninety days, so a browser in use never loses it.
+ */
+async function signedInUser(req: HonoRequest | Request, resHeaders?: Headers): Promise<UnifiedUser | null> {
   let user: UnifiedUser | null = null;
 
   // 1. Try Local/WebAuthn/Bearer Auth FIRST (Authorization header takes precedence over cookie)
@@ -198,6 +202,7 @@ async function signedInUser(req: HonoRequest | Request): Promise<UnifiedUser | n
         }
 
         if (user) {
+          if (!hasBearerHeader) resHeaders?.append("Set-Cookie", sessionCookie(token, req));
           const authver = await getAuthVersion(user.type, user.id);
           await cacheResolvedSession(
             tokenHashHex,
@@ -240,6 +245,7 @@ async function signedInUser(req: HonoRequest | Request): Promise<UnifiedUser | n
               type: "oauth",
             };
 
+            resHeaders?.append("Set-Cookie", sessionCookie(googleToken, req, "google_session"));
             const authver = await getAuthVersion("oauth", user.id);
             await cacheResolvedSession(
               tokenHashHex,

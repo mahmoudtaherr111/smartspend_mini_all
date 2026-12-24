@@ -135,7 +135,8 @@ window (`understanding_auto_save=true`); other changes (goals, budgets, wallets,
   app reads the thread again in place, so the cards further up show it too.
 - **A recording alone ends the turn** without another model step: the receipt sentence is written from the receipts.
 - **WhatsApp** runs the same turn from `api/services/agent/channels/whatsapp.ts` (decision 0078, on the
-  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); it reaches receipts and speech through
+  [notifications](notifications.md#the-assistant-on-whatsapp-decision-0078) page); a message that asks to link is read before
+  any existing account match, and it reaches receipts and speech through
   the app's procedures as the user (`agentCaller`, registered with the app calls in `api/boot.ts`), summarizing
   Receipt Engine v2 category groups when a receipt needs confirmation instead of auto-saving. A turn whose words came
   from a voice note is marked `spoken` (`ChatTurnRequest.spoken`, carried to the tools' `ToolContext.spoken`), so the
@@ -322,12 +323,15 @@ An AI-recorded expense is inserted in a transaction with its details and daily r
   cycle, wallets, active goals, commitments due and the first recorded day; `buildMoneyPicture` (pure) splits spending
   into fixed (subscriptions, bills, instalments, home, education, fees: paid once a month) and variable, and works out
   the variable pace a day and per category, the projection to payday (spent + variable pace × days left + what is due
-  before payday), what is left on payday, what can still be spent a day, what a whole month at this pace leaves, the
-  months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
+  before payday), what is left on payday, what can still be spent a day, what a month leaves (`monthlyCapacity`: the average of
+  the last three whole recorded months; without one, this month's own projection once ten days have passed; before
+  that it is unknown, and said so), the months a goal takes at it, cash wallets below zero (a credit card's balance is not one), a subscription recorded more than
   once with the same amount and on which days (possibly one payment recorded twice, never called a double charge), and whether recording began inside the previous cycle. `addMoneyPictureFacts` writes it as facts
   (read figures `snapshot`, worked-out ones `computed` and record-backed, so the guard says them rounded) and lines.
   The chat and WhatsApp open with it (`loadCallSnapshot` in text mode, in place of the average of all spending a day),
-  `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», and `analyze` hands it to the analyst. Before
+  `money_query` `metric: "picture"` shows it as the card «وضعك الشهر ده», `analyze` hands it to the analyst, and
+  `getGoalProgress` and `getGoalFeasibility` read the same figure through `getMonthlyCapacity` (a business's from its
+  own whole months): a deficit stays negative and is rated `challenging`, an unknown one is rated `unknown`. Before
   it the analyst projected a cycle's bills over every remaining day (21,874 for a 13,000 cycle) and read November for
   «الشهر ده».
 - Periods (`api/services/finance-semantic-layer/period-resolver.ts#resolveFinancePeriod`): today, yesterday, this

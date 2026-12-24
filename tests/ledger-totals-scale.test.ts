@@ -26,7 +26,8 @@ const PEOPLE = [LONG, KEEPER, NEW];
 const owner = { userId: LONG, userType: "local" as const };
 const [MAIN, CASH, RARE, EMPTY] = [973_011, 973_012, 973_013, 973_014];
 const ENTRIES = 14_600;
-const END = Date.UTC(2026, 11, 20, 12);
+/** Half past, so no entry is at noon UTC, which stands for a day without a time. */
+const END = Date.UTC(2026, 11, 20, 12, 30);
 const STEP = Math.floor((3650 * 86_400_000) / ENTRIES);
 
 const wallets = walletRouter.createCaller({ user: { id: LONG, type: "local", role: "user", plan: "free" }, req: new Request("http://localhost"), ip: "127.0.0.1" } as never);

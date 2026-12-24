@@ -9,6 +9,7 @@ import '../features/auth/session_controller.dart';
 import '../features/calendar/payday_tip.dart';
 import '../features/ledger/voice/voice_providers.dart';
 import 'preferences.dart';
+import 'providers.dart';
 
 final _retryRandom = Random();
 
@@ -117,6 +118,7 @@ class _SessionWatcherState extends ConsumerState<_SessionWatcher> {
             .copyWith(
               language: ref.read(languageProvider),
               themeChoice: ref.read(themeModeProvider),
+              captureInstallationId: ref.read(installationIdProvider),
               holdToRecord: !ref.read(tapToRecordModeProvider),
               paydayTip: ref.read(paydayTipProvider),
             ),

@@ -267,14 +267,23 @@ final class AiApi {
       input: {'month': month},
     );
     if (res is Map<String, Object?> && res['insights'] != null) {
+      final isPreCloseDraft = res['isPreCloseDraft'] == true;
       final content = res['insights'];
       if (content is String) {
         final parsed = tryParseJson(content);
         if (parsed != null) {
-          return MonthlyInsights.fromJson(parsed, month: month);
+          return MonthlyInsights.fromJson(
+            parsed,
+            month: month,
+            isPreCloseDraft: isPreCloseDraft,
+          );
         }
       } else if (content is Map<String, Object?>) {
-        return MonthlyInsights.fromJson(content, month: month);
+        return MonthlyInsights.fromJson(
+          content,
+          month: month,
+          isPreCloseDraft: isPreCloseDraft,
+        );
       }
     }
     return null;
@@ -290,17 +299,30 @@ final class AiApi {
       input: {'month': month, 'forceRefresh': forceRefresh},
     );
     if (res is Map<String, Object?>) {
+      final model = res['model'] as String?;
+      final explicitlyUnpersisted =
+          res['persisted'] == false || model == 'backend';
       final content = res['insights'];
       if (content is String) {
         final parsed = tryParseJson(content);
         if (parsed != null) {
-          return MonthlyInsights.fromJson(parsed, month: month);
+          final blocked = parsed['hallucination_blocked'] == true;
+          return MonthlyInsights.fromJson(
+            parsed,
+            month: month,
+            persisted: !explicitlyUnpersisted && !blocked,
+          );
         }
       } else if (content is Map<String, Object?>) {
-        return MonthlyInsights.fromJson(content, month: month);
+        final blocked = content['hallucination_blocked'] == true;
+        return MonthlyInsights.fromJson(
+          content,
+          month: month,
+          persisted: !explicitlyUnpersisted && !blocked,
+        );
       }
     }
-    return MonthlyInsights(month: month, responseText: '');
+    return MonthlyInsights(month: month, responseText: '', persisted: false);
   }
 
   /// Compares two months' financial patterns (AI-07).
@@ -345,8 +367,8 @@ final class AiApi {
       Procedures.export.monthlyReportHtml,
       input: {'month': month},
     );
-    if (res is Map<String, Object?> && res['html'] is String) {
-      return res['html'] as String;
+    if (res is Map<String, Object?> && res['data'] is String) {
+      return res['data'] as String;
     }
     if (res is String) return res;
     return '';

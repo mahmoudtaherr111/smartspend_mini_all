@@ -149,7 +149,7 @@ describe("an update of the server", { timeout: 240_000 }, () => {
 });
 
 describe("going back to another release", { timeout: 240_000 }, () => {
-  const LEDGER = "0072_ledger_movement_columns";
+  const LEDGER = "0074_ledger_movement_columns";
   const back = (args: string[], extra: NodeJS.ProcessEnv = {}) => bash("scripts/vps/rollback.sh", ["--yes", ...args], extra);
 
   beforeEach(() => {

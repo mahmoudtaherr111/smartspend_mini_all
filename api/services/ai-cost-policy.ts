@@ -813,6 +813,156 @@ export function validateNumbersAgainstFacts(
   };
 }
 
+export interface ReportNumberSanitization {
+  text: string;
+  replaced: boolean;
+  droppedSentences: number;
+  unsupportedNumbers: string[];
+}
+
+// A digit right after the mark makes it a figure ("15.5%"), not a list number.
+const LIST_PREFIX_RE = /^(?:[-•*]\s*)?\(?\d{1,2}\)?[.):-](?!\d)\s*/;
+const SECTION_LABEL_BEFORE_RE = /(?:القسم|قسم|النقطة|نقطة|الخطوة|خطوة|بند|البند|رقم|section|step|part|tip|point)\s*$/i;
+const CURRENCY_OR_PERCENT_AFTER_RE = /^\s*(?:%|في المية|بالمية|percent|ج\.م\.?|جنيه|جنية|جنيهاً|جنيها|ج(?=\s|$|[.,،؛!؟])|egp|le\b|ألف|الف|آلاف|الاف|تلاف|مليون|thousand|million)/i;
+const CURRENCY_BEFORE_RE = /(?:egp|le|ج\.م\.?)\s*$/i;
+
+const HEADING_MARK_RE = /^(?:#{1,6}\s|\*\*[^*]+\*\*:?$|(?:القسم|قسم|الجزء|section|part)\s*\(?\d)/i;
+
+/** A title line: marked as one, or a few words that end in a colon or without a full stop. Bullets are content. */
+function isReportHeading(line: string): boolean {
+  if (/[.!؟?]$/.test(line)) return false;
+  const afterColon = line.split(/[:：]\s*/).slice(1).join(" ").trim();
+  if (afterColon && afterColon.split(/\s+/).length > 4) return false;
+  if (HEADING_MARK_RE.test(line)) return line.length <= 90;
+  if (/^[-•*]\s/.test(line)) return false;
+  return line.split(/\s+/).length <= 6;
+}
+
+const lettersOf = (lines: string[]) => lines.join("").replace(/\s+/g, "").length;
+
+function addFactNumberVariants(raw: string, target: Set<string>): void {
+  target.add(raw);
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return;
+  target.add(String(Math.abs(parsed)));
+  if (!Number.isInteger(parsed)) {
+    target.add(String(Math.round(parsed)));
+    target.add(String(Math.round(Math.abs(parsed))));
+  }
+}
+
+function collectReportFactNumbers(
+  facts: ResolvedFact[] | Record<string, unknown> | string,
+): Set<string> {
+  const rawSet = new Set<string>();
+  collectNumbersFromFacts(facts, rawSet);
+  const expanded = new Set<string>();
+  for (const num of rawSet) addFactNumberVariants(num, expanded);
+  return expanded;
+}
+
+function sentenceUnsupportedNumbers(
+  sentence: string,
+  factNumbers: Set<string>,
+): string[] {
+  const normalized = normalizeNumericText(sentence);
+  const listPrefixMatch = normalized.trimStart().match(LIST_PREFIX_RE);
+  const listPrefixEnd = listPrefixMatch
+    ? normalized.indexOf(listPrefixMatch[0]) + listPrefixMatch[0].length
+    : 0;
+
+  const missing: string[] = [];
+  const regex = /-?\d+(?:[,.]\d+)*/g;
+  for (const match of normalized.matchAll(regex)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (start < listPrefixEnd) continue;
+
+    const canonical = canonicalNumber(match[0]);
+    if (!canonical) continue;
+    const parsed = Number(canonical);
+    if (!Number.isFinite(parsed)) continue;
+
+    const before = normalized.slice(Math.max(0, start - 24), start);
+    const after = normalized.slice(end, Math.min(normalized.length, end + 24));
+
+    if (SECTION_LABEL_BEFORE_RE.test(before)) continue;
+
+    const hasUnit = CURRENCY_OR_PERCENT_AFTER_RE.test(after) || CURRENCY_BEFORE_RE.test(before);
+    // Small whole-number counts without currency or percent (e.g. "3 نصائح", "5 فئات") are prose structure, not ledger figures.
+    if (!hasUnit && Number.isInteger(parsed) && Math.abs(parsed) >= 1 && Math.abs(parsed) <= 12) {
+      continue;
+    }
+
+    if (factNumbers.has(canonical) || factNumbers.has(String(Math.abs(parsed)))) continue;
+    missing.push(canonical);
+  }
+  return missing;
+}
+
+/**
+ * Verifies an AI-written monthly report sentence by sentence against server-computed facts.
+ * List numbers, section headings, and small unitless counts pass; only sentences carrying
+ * unsupported figures are dropped, with a heading left with nothing under it. Sets `replaced: true` when what remains
+ * is no report: headings alone, or less than a fifth of what was written.
+ */
+export function sanitizeReportTextAgainstFacts(
+  responseText: string,
+  facts: ResolvedFact[] | Record<string, unknown> | string,
+): ReportNumberSanitization {
+  const factNumbers = collectReportFactNumbers(facts);
+  const kept: Array<{ paragraph: number; text: string; heading: boolean; dropped: boolean }> = [];
+  const written: string[] = [];
+  let droppedSentences = 0;
+  const unsupportedNumbers: string[] = [];
+
+  for (const [paragraph, block] of responseText.split(/\n{2,}/).entries()) {
+    for (const line of block.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const heading = isReportHeading(trimmed);
+      if (!heading) written.push(trimmed);
+      // Split sentences on Arabic/Latin sentence terminators followed by space, without splitting decimal numbers or list markers like "1. ".
+      const parts = trimmed
+        .split(/(?<=[.!؟?])(?<!^\s*\d{1,2}\.)\s+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const keptParts: string[] = [];
+      for (const part of parts) {
+        const bad = sentenceUnsupportedNumbers(part, factNumbers);
+        if (bad.length > 0) {
+          droppedSentences += 1;
+          unsupportedNumbers.push(...bad);
+        } else {
+          keptParts.push(part);
+        }
+      }
+      const text = keptParts.join(" ");
+      kept.push({ paragraph, text, heading: heading && text !== "", dropped: keptParts.length < parts.length });
+    }
+  }
+
+  // A heading whose section lost every line goes with it.
+  const lines = kept.filter((line, index) => {
+    if (!line.text) return false;
+    if (!line.heading) return true;
+    const next = kept.findIndex((later, at) => at > index && later.heading);
+    const section = kept.slice(index + 1, next === -1 ? undefined : next);
+    return !section.some((item) => item.dropped) || section.some((item) => item.text !== "");
+  });
+  const text = lines
+    .map((line, index) => (index === 0 ? "" : line.paragraph === lines[index - 1].paragraph ? "\n" : "\n\n") + line.text)
+    .join("");
+  const left = lettersOf(lines.filter((line) => !line.heading).map((line) => line.text));
+  const replaced = droppedSentences > 0 && (left < 20 || left < lettersOf(written) / 5);
+  return {
+    text,
+    replaced,
+    droppedSentences,
+    unsupportedNumbers: [...new Set(unsupportedNumbers)],
+  };
+}
+
 function candidateSource(
   candidate: RetrievalEvalCandidate,
 ): string | undefined {

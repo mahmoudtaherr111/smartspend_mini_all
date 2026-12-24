@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:smartspend_app/src/features/ledger/ledger_models.dart';
 import 'package:smartspend_app/src/features/ledger/offline/ledger_store.dart';
 import 'package:smartspend_app/src/features/ledger/offline/offline_rules.dart';
 import 'package:smartspend_app/src/features/ledger/offline/outbox.dart';
@@ -355,6 +356,70 @@ void main() {
         expect(api.paths, isNot(contains('expense.create')));
       },
     );
+
+    testWidgets(
+      'an entry of today after midnight in Cairo, saved before its answer was lost, is not edited again',
+      (tester) async {
+        const at = '2026-12-23T22:30:00.000Z';
+        final api = FakeApi()
+          ..answer(
+            'expense.byClientRequestIds',
+            (_) => [
+              {
+                'id': 5,
+                'amount': 40,
+                'type': 'expense',
+                'category': 'أكل وشرب',
+                'subCategory': 'عام',
+                'description': 'قهوة',
+                'date': at,
+                'clientRequestId': 'a',
+              },
+            ],
+          )
+          ..answer('expense.update', (_) => {'success': true});
+        final app = await _signedIn(tester, api);
+        await app.container.read(outboxProvider.future);
+        final ids = await app.container
+            .read(outboxProvider.notifier)
+            .confirm(
+              OutboxItem(
+                id: 'a',
+                text: 'قهوة 40',
+                createdAt: DateTime.parse(at),
+                state: OutboxState.needsYou,
+                attemptedRequestIds: const ['a'],
+                parse: ParseResult(
+                  decision: ParseDecision.review,
+                  items: [
+                    const ParsedItem(
+                      amount: 40,
+                      type: 'expense',
+                      category: 'أكل وشرب',
+                      subCategory: 'عام',
+                      description: 'قهوة',
+                      date: at,
+                    ).withClientRequestId('a').withBusinessId(42),
+                  ],
+                ),
+              ),
+            );
+        expect(ids, [5]);
+        expect(api.paths, isNot(contains('expense.update')));
+        expect(api.paths, isNot(contains('expense.create')));
+      },
+    );
+
+    test('an item keeps its request id and its business through each copy', () {
+      const item = ParsedItem(amount: 1, type: 'expense', category: 'عام');
+      for (final copy in [
+        item.withClientRequestId('a').withBusinessId(42),
+        item.withBusinessId(42).withClientRequestId('a'),
+      ]) {
+        final kept = ParsedItem.fromJson(copy.corrected(amount: 2).toJson());
+        expect((kept.clientRequestId, kept.businessId), ('a', 42));
+      }
+    });
 
     testWidgets(
       'reconciles lost review save when the amount is corrected: updates the saved row instead of keeping the old amount',

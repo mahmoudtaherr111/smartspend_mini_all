@@ -10,6 +10,7 @@ import '../../core/providers.dart';
 import '../ai/ai_providers.dart' show quickQuestionsProvider;
 import '../auth/session_controller.dart';
 import '../budgets/budget_providers.dart';
+import '../business/business_providers.dart';
 import '../calendar/calendar_providers.dart';
 import '../commitments/commitment_api.dart';
 import '../contacts/contacts_providers.dart';
@@ -111,23 +112,28 @@ final currentMonthProvider = FutureProvider<String>((ref) async {
 final monthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
   final month = await ref.watch(currentMonthProvider.future);
   final salaryDay = await ref.watch(salaryDayProvider.future);
+  final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
   try {
     final summary = await ref
         .watch(ledgerApiProvider)
-        .monthSummary(month, salaryDay: salaryDay);
+        .monthSummary(month, salaryDay: salaryDay, businessId: businessId);
     ref.read(networkStatusProvider.notifier).reached();
-    unawaited(
-      local.update(
-        (stored) => stored.copyWith(summaryMonth: month, summary: summary),
-      ),
-    );
+    if (businessId == null) {
+      unawaited(
+        local.update(
+          (stored) => stored.copyWith(summaryMonth: month, summary: summary),
+        ),
+      );
+    }
     return summary;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
-    final stored = await local.snapshot();
-    if (stored.summaryMonth == month && stored.summary != null) {
-      return stored.summary!;
+    if (businessId == null) {
+      final stored = await local.snapshot();
+      if (stored.summaryMonth == month && stored.summary != null) {
+        return stored.summary!;
+      }
     }
     rethrow;
   }
@@ -135,16 +141,27 @@ final monthSummaryProvider = FutureProvider<MonthSummary>((ref) async {
 
 /// The latest transactions on the record tab; without a network, the last ones seen.
 final recentEntriesProvider = FutureProvider<LedgerPage>((ref) async {
+  final businessId = ref.watch(activeBusinessIdProvider);
   final local = ref.watch(localLedgerProvider);
   try {
-    final page = await ref.watch(ledgerApiProvider).list(limit: 10);
+    final page = await ref
+        .watch(ledgerApiProvider)
+        .list(
+          limit: 10,
+          businessId: businessId,
+          personalOnly: businessId == null,
+        );
     ref.read(networkStatusProvider.notifier).reached();
-    unawaited(local.update((stored) => stored.copyWith(recent: page)));
+    if (businessId == null) {
+      unawaited(local.update((stored) => stored.copyWith(recent: page)));
+    }
     return page;
   } on ApiNetworkException {
     ref.read(networkStatusProvider.notifier).unreachable();
-    final cached = (await local.snapshot()).recent;
-    if (cached != null) return cached;
+    if (businessId == null) {
+      final cached = (await local.snapshot()).recent;
+      if (cached != null) return cached;
+    }
     rethrow;
   }
 });
@@ -222,8 +239,9 @@ final pendingClarificationsProvider =
 /// Identifies a linked person when listing their transactions.
 typedef PersonTransactionsQuery = ({int contactId, String name});
 
-/// A person's transactions a page at a time: the entries linked to them, and those that only mention their name
-/// (`expense.searchTransactions`) and are linked to nobody else. Without a contact it is the loans linked to nobody.
+/// A person's transactions a page at a time, in the ledger the person works in now: the entries linked to them, and
+/// those that only mention their name (`expense.searchTransactions`) and are linked to nobody. Without a contact it is
+/// the loans linked to nobody.
 final personTransactionsProvider =
     AsyncNotifierProvider.family<
       PersonTransactions,
@@ -275,7 +293,11 @@ class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
   Future<PersonTransactionsState> build() async {
     final scope = ref.watch(_ledgerSessionScopeProvider);
     if (!scope.signedIn) return const PersonTransactionsState(entries: []);
-    return _page(ref.watch(ledgerApiProvider), null);
+    return _page(
+      ref.watch(ledgerApiProvider),
+      ref.watch(activeBusinessIdProvider),
+      null,
+    );
   }
 
   /// Loads what comes after the entries shown.
@@ -283,10 +305,18 @@ class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
     final current = state.value;
     if (state.isLoading || current == null) return;
     if (current.loadingMore || !current.hasMore) return;
+    final businessId = ref.read(activeBusinessIdProvider);
     state = AsyncData(current.loading());
     try {
-      final next = await _page(ref.read(ledgerApiProvider), current);
-      if (ref.mounted) state = AsyncData(next);
+      final next = await _page(
+        ref.read(ledgerApiProvider),
+        businessId,
+        current,
+      );
+      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+        return;
+      }
+      state = AsyncData(next);
     } on Object {
       if (ref.mounted) state = AsyncData(current.loading(failed: true));
     }
@@ -294,6 +324,7 @@ class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
 
   Future<PersonTransactionsState> _page(
     LedgerApi api,
+    int? businessId,
     PersonTransactionsState? after,
   ) async {
     final contact = query.contactId > 0;
@@ -303,11 +334,20 @@ class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
           : api.list(
               limit: 100,
               contactId: contact ? query.contactId : null,
+              unlinkedContact: !contact,
+              loanOnly: !contact,
+              businessId: businessId,
+              personalOnly: businessId == null,
               before: after?.linkedCursor,
             ),
       !contact || (after != null && after.mentionsCursor == null)
           ? Future.value(const SearchPage(entries: []))
-          : api.searchTransactions(query.name, before: after?.mentionsCursor),
+          : api.searchTransactions(
+              query.name,
+              businessId: businessId,
+              personalOnly: businessId == null,
+              before: after?.mentionsCursor,
+            ),
     ).wait;
     final byId = <int, LedgerEntry>{
       for (final entry in after?.entries ?? const <LedgerEntry>[])
@@ -317,7 +357,12 @@ class PersonTransactions extends AsyncNotifier<PersonTransactionsState> {
           entry.id: entry,
     };
     for (final entry in mentions.entries) {
-      if (entry.contactId == query.contactId || entry.contactId == null) {
+      if (entry.contactId == query.contactId ||
+          (entry.contactId == null &&
+              namesPerson(
+                '${entry.description ?? ''}\n${entry.rawText ?? ''}',
+                query.name,
+              ))) {
         byId.putIfAbsent(entry.id, () => entry);
       }
     }
@@ -419,6 +464,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
 
   @override
   Future<LedgerListState> build() async {
+    final businessId = ref.watch(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
         : null;
@@ -435,6 +481,8 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
           .watch(ledgerApiProvider)
           .list(
             limit: pageSize,
+            businessId: businessId,
+            personalOnly: businessId == null,
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
@@ -443,13 +491,14 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
         nextCursor: page.nextCursor,
       );
     } on ApiNetworkException {
-      if (monthFilter != null) rethrow;
-      final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
-      if (cached != null && cached.entries.isNotEmpty) {
-        return LedgerListState(
-          entries: cached.entries,
-          nextCursor: cached.nextCursor,
-        );
+      if (businessId == null && monthFilter == null) {
+        final cached = (await ref.read(localLedgerProvider).snapshot()).recent;
+        if (cached != null && cached.entries.isNotEmpty) {
+          return LedgerListState(
+            entries: cached.entries,
+            nextCursor: cached.nextCursor,
+          );
+        }
       }
       rethrow;
     }
@@ -460,6 +509,7 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
     if (state.isLoading) return;
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
+    final businessId = ref.read(activeBusinessIdProvider);
     final range = monthFilter != null
         ? calendarMonthDayRange(monthFilter!)
         : null;
@@ -470,10 +520,14 @@ class AllEntries extends AsyncNotifier<LedgerListState> {
           .list(
             limit: pageSize,
             before: current.nextCursor,
+            businessId: businessId,
+            personalOnly: businessId == null,
             startDate: range?.startDay,
             endDate: range?.endDay,
           );
-      if (!ref.mounted) return;
+      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+        return;
+      }
       state = AsyncData(current.followedBy(page));
     } on Object {
       if (ref.mounted) state = AsyncData(current.loading(false));
@@ -623,13 +677,16 @@ class TransactionSearch extends AsyncNotifier<SearchResult> {
     }
 
     final online = ref.watch(networkStatusProvider);
-    if (!online) return _offline(trimmed);
+    final businessId = ref.watch(activeBusinessIdProvider);
+    if (!online) return _offline(trimmed, businessId);
 
     try {
       final page = await ref
           .watch(ledgerApiProvider)
           .searchTransactions(
             trimmed,
+            businessId: businessId,
+            personalOnly: businessId == null,
             startDate: params.startDate,
             endDate: params.endDate,
           );
@@ -643,33 +700,41 @@ class TransactionSearch extends AsyncNotifier<SearchResult> {
       );
     } on ApiNetworkException {
       if (ref.mounted) ref.read(networkStatusProvider.notifier).unreachable();
-      return _offline(trimmed);
+      return _offline(trimmed, businessId);
     }
   }
 
-  Future<SearchResult> _offline(String query) => _searchOfflineCache(
-    ref,
-    query,
-    startDate: params.startDate,
-    endDate: params.endDate,
-  );
+  Future<SearchResult> _offline(String query, int? businessId) =>
+      _searchOfflineCache(
+        ref,
+        query,
+        businessId: businessId,
+        startDate: params.startDate,
+        endDate: params.endDate,
+      );
 
   /// Goes on after the last entry found, and past the days that held none. What was found stays when it fails.
   Future<void> loadMore() async {
     final current = state.value;
     if (state.isLoading || current == null) return;
     if (current.loadingMore || !current.hasMore) return;
+    final businessId = ref.read(activeBusinessIdProvider);
     state = AsyncData(current.loading());
     try {
       final page = await ref
           .read(ledgerApiProvider)
           .searchTransactions(
             current.query,
+            businessId: businessId,
+            personalOnly: businessId == null,
             startDate: params.startDate,
             endDate: params.endDate,
             before: current.nextCursor,
           );
-      if (ref.mounted) state = AsyncData(current.followedBy(page));
+      if (!ref.mounted || ref.read(activeBusinessIdProvider) != businessId) {
+        return;
+      }
+      state = AsyncData(current.followedBy(page));
     } on Object catch (error) {
       if (ref.mounted) state = AsyncData(current.loading(failed: error));
     }
@@ -679,12 +744,22 @@ class TransactionSearch extends AsyncNotifier<SearchResult> {
 Future<SearchResult> _searchOfflineCache(
   Ref ref,
   String query, {
+  int? businessId,
   String? startDate,
   String? endDate,
 }) async {
+  // Offline cache only holds the personal recent page; never leak personal rows into Work Mode.
+  if (businessId != null) {
+    return SearchResult(query: query, entries: const [], isOffline: true);
+  }
   final local = ref.watch(localLedgerProvider);
   final stored = await local.snapshot();
-  final cachedEntries = [if (stored.recent != null) ...stored.recent!.entries];
+  final cachedEntries = [
+    if (stored.recent != null)
+      ...stored.recent!.entries.where(
+        (entry) => entry.businessId == null || entry.businessId == 0,
+      ),
+  ];
 
   final seen = <int>{};
   final unique = <LedgerEntry>[];

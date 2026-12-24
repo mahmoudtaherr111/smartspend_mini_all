@@ -57,6 +57,7 @@ final class AiProcedures {
   ApiMutation get compareMonths => const ApiMutation('ai.compareMonths', builder: 'aiProcedure', hasInput: true);
   ApiMutation get generateMonthlyInsights => const ApiMutation('ai.generateMonthlyInsights', builder: 'aiProcedure', hasInput: true);
   ApiMutation get generateYearlyInsights => const ApiMutation('ai.generateYearlyInsights', builder: 'aiProcedure', hasInput: true);
+  ApiQuery get getAllowances => const ApiQuery('ai.getAllowances', builder: 'authedProcedure');
   ApiQuery get getCachedMonthlyInsights => const ApiQuery('ai.getCachedMonthlyInsights', builder: 'authedProcedure', hasInput: true);
   ApiQuery get getUserLimits => const ApiQuery('ai.getUserLimits', builder: 'authedProcedure');
   ApiMutation get learnWord => const ApiMutation('ai.learnWord', builder: 'authedProcedure', hasInput: true);
@@ -287,6 +288,8 @@ final class ImageProcedures {
 final class LocalAuthProcedures {
   const LocalAuthProcedures._();
 
+  ApiMutation get answerPasswordReset => const ApiMutation('localAuth.answerPasswordReset', builder: 'authedProcedure', hasInput: true);
+  ApiMutation get changePassword => const ApiMutation('localAuth.changePassword', builder: 'authedProcedure', hasInput: true);
   ApiMutation get confirmVerificationCode => const ApiMutation('localAuth.confirmVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get generateVerificationCode => const ApiMutation('localAuth.generateVerificationCode', builder: 'strictPublicProcedure', hasInput: true);
   ApiQuery get getVerificationSettings => const ApiQuery('localAuth.getVerificationSettings', builder: 'publicProcedure');
@@ -296,6 +299,7 @@ final class LocalAuthProcedures {
   ApiMutation get register => const ApiMutation('localAuth.register', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get resetPassword => const ApiMutation('localAuth.resetPassword', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyOtp => const ApiMutation('localAuth.verifyOtp', builder: 'strictPublicProcedure', hasInput: true);
+  ApiQuery get waitingPasswordReset => const ApiQuery('localAuth.waitingPasswordReset', builder: 'authedProcedure');
 }
 
 /// The `pro` router, `api/pro-router.ts`.
@@ -306,7 +310,6 @@ final class ProProcedures {
   ApiMutation get createCheckoutSession => const ApiMutation('pro.createCheckoutSession', builder: 'authedProcedure', hasInput: true);
   ApiQuery get myPlan => const ApiQuery('pro.myPlan', builder: 'authedProcedure');
   ApiQuery get planCatalog => const ApiQuery('pro.planCatalog', builder: 'authedProcedure');
-  ApiMutation get restorePurchases => const ApiMutation('pro.restorePurchases', builder: 'authedProcedure', hasInput: true);
   ApiQuery get storeBilling => const ApiQuery('pro.storeBilling', builder: 'authedProcedure');
   ApiMutation get upgrade => const ApiMutation('pro.upgrade', builder: 'authedProcedure', hasInput: true);
   ApiMutation get verifyStorePurchase => const ApiMutation('pro.verifyStorePurchase', builder: 'authedProcedure', hasInput: true);
@@ -406,7 +409,7 @@ final class WebauthnProcedures {
   ApiQuery get checkHasPasskey => const ApiQuery('webauthn.checkHasPasskey', builder: 'authedProcedure');
   ApiMutation get deletePasskey => const ApiMutation('webauthn.deletePasskey', builder: 'authedProcedure');
   ApiMutation get generateAuthenticationOptions => const ApiMutation('webauthn.generateAuthenticationOptions', builder: 'strictPublicProcedure', hasInput: true);
-  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure');
+  ApiMutation get generateRegistrationOptions => const ApiMutation('webauthn.generateRegistrationOptions', builder: 'authedProcedure', hasInput: true);
   ApiMutation get verifyAuthentication => const ApiMutation('webauthn.verifyAuthentication', builder: 'strictPublicProcedure', hasInput: true);
   ApiMutation get verifyRegistration => const ApiMutation('webauthn.verifyRegistration', builder: 'authedProcedure', hasInput: true);
 }

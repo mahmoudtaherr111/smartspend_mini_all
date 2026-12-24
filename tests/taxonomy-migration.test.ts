@@ -35,6 +35,9 @@ describe("taxonomy migration job against MySQL", () => {
   }
 
   beforeEach(async () => {
+    // Another file may have left the kinds on; these rows are from before them.
+    await db.delete(systemSettings).where(eq(systemSettings.key, "capture_financial_version"));
+    invalidateSettingsCache();
     await db.delete(expenseDailyRollups).where(and(eq(expenseDailyRollups.userId, userId), eq(expenseDailyRollups.userType, userType)));
     await db.delete(userPurposeCounts).where(and(eq(userPurposeCounts.userId, userId), eq(userPurposeCounts.userType, userType)));
     await db.delete(expenses).where(and(eq(expenses.userId, userId), eq(expenses.userType, userType)));

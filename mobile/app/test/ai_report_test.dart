@@ -12,6 +12,7 @@ import 'package:smartspend_app/src/features/ai/ai_providers.dart';
 import 'package:smartspend_app/src/features/ai/ai_report_view.dart';
 import 'package:smartspend_app/src/features/ai/ai_yearly_insights_view.dart';
 import 'package:smartspend_app/src/features/infrastructure/remote_config.dart';
+import 'package:smartspend_app/src/features/ledger/ledger_providers.dart';
 import 'package:smartspend_app/src/l10n/app_localizations.dart';
 import 'package:smartspend_ui/smartspend_ui.dart';
 
@@ -20,6 +21,8 @@ import 'support/test_app.dart';
 List<Override> _testOverrides(
   FakeApi fakeApi, [
   List<Override> extra = const [],
+  DateTime? today,
+  int? salaryDay,
 ]) {
   final trpc = TrpcClient(
     baseUri: Uri.parse('http://localhost'),
@@ -30,7 +33,8 @@ List<Override> _testOverrides(
     aiApiProvider.overrideWithValue(AiApi(trpc)),
     installMarkerProvider.overrideWithValue(MemoryInstallMarker()),
     sessionStoreProvider.overrideWithValue(MemorySessionStore('test-token')),
-    serverMonthProvider.overrideWith((ref) async => '2026-10'),
+    todayProvider.overrideWith((ref) async => today ?? DateTime(2026, 10, 15)),
+    salaryDayProvider.overrideWith((ref) async => salaryDay),
     ...extra,
   ];
 }
@@ -160,7 +164,8 @@ void main() {
     );
 
     testWidgets('export button prompts upgrade for free user', (tester) async {
-      final fakeApi = FakeApi();
+      final fakeApi = FakeApi()
+        ..answer('pro.myPlan', (_) => {'plan': 'free', 'role': 'user'});
 
       await tester.pumpWidget(
         ProviderScope(
@@ -191,6 +196,138 @@ void main() {
       // Shows upgrade sheet
       expect(find.byType(UpgradePromptSheet), findsOneWidget);
     });
+
+    testWidgets(
+      'displays unpersisted fallback report immediately and hides export button',
+      (tester) async {
+        final fakeApi = FakeApi();
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {'exists': false, 'insights': null, 'isPreCloseDraft': false},
+        );
+        fakeApi.answer(
+          'ai.generateMonthlyInsights',
+          (_) => {
+            'model': 'backend',
+            'persisted': false,
+            'insights': {
+              'response_text':
+                  'ده التحليل الأساسي، لأن رصيد الذكاء الاصطناعي للشهر ده خلص.',
+            },
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('ephemeral-fallback-report'),
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('تقرير أكتوبر لسه ما اتعملش'), findsOneWidget);
+        await tester.tap(find.text('اعمل التقرير'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('رصيد الذكاء الاصطناعي للشهر ده خلص'),
+          findsOneWidget,
+        );
+        expect(find.text('تقرير أكتوبر لسه ما اتعملش'), findsNothing);
+        expect(find.text('صدّر التقرير'), findsNothing);
+        expect(find.text('حلل تاني'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'replaces cached report with unpersisted fallback when analyzing again fails',
+      (tester) async {
+        final fakeApi = FakeApi();
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {
+            'exists': true,
+            'isPreCloseDraft': false,
+            'insights': {'response_text': 'التقرير القديم المحفوظ.'},
+          },
+        );
+        fakeApi.answer(
+          'ai.generateMonthlyInsights',
+          (_) => {
+            'model': 'backend',
+            'persisted': false,
+            'insights': {
+              'response_text': 'الذكاء الاصطناعي مش متاح دلوقتي، ده الأساسي.',
+            },
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('ephemeral-refresh-fallback'),
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('التقرير القديم المحفوظ'), findsOneWidget);
+        await tester.ensureVisible(find.text('حلل تاني'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('حلل تاني'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('الذكاء الاصطناعي مش متاح دلوقتي'),
+          findsOneWidget,
+        );
+        expect(find.text('صدّر التقرير'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'shows primary Make the report button when cached closed-month report is a pre-close draft',
+      (tester) async {
+        final fakeApi = FakeApi();
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {
+            'exists': true,
+            'isPreCloseDraft': true,
+            'insights': {'response_text': 'مسودة نص الشهر.'},
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('pre-close-draft-report'),
+            overrides: _testOverrides(fakeApi),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('مسودة نص الشهر'), findsOneWidget);
+        expect(find.text('اعمل التقرير'), findsOneWidget);
+        expect(find.text('حلل تاني'), findsNothing);
+      },
+    );
   });
 
   group('AiCompareView Tests (AI-07)', () {
@@ -311,5 +448,109 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  group('Salary-day cycle and report export contract', () {
+    testWidgets(
+      'report and comparison open on the running salary-day cycle and show its dates',
+      (tester) async {
+        final fakeApi = FakeApi();
+        fakeApi.answer(
+          'ai.getCachedMonthlyInsights',
+          (_) => {'exists': false, 'insights': null},
+        );
+        fakeApi.answer(
+          'ai.compareMonths',
+          (_) => {
+            'comparison': 'مقارنة',
+            'data': {
+              'month1': {
+                'totalExpense': 9600,
+                'totalIncome': 15000,
+                'netFlow': 5400,
+                'transactionCount': 12,
+              },
+              'month2': {
+                'totalExpense': 9000,
+                'totalIncome': 15000,
+                'netFlow': 6000,
+                'transactionCount': 10,
+              },
+              'expenseDifference': 600,
+            },
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('salary-day-report'),
+            overrides: _testOverrides(
+              fakeApi,
+              const [],
+              DateTime(2026, 12, 22),
+              25,
+            ),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiReportView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeApi.lastInput('ai.getCachedMonthlyInsights'), {
+          'month': '2026-11',
+        });
+        expect(find.text('25 نوفمبر – 24 ديسمبر'), findsOneWidget);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('salary-day-compare'),
+            overrides: _testOverrides(
+              fakeApi,
+              const [],
+              DateTime(2026, 12, 22),
+              25,
+            ),
+            child: MaterialApp(
+              locale: const Locale('ar'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const Scaffold(body: AiCompareView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeApi.lastInput('ai.compareMonths'), {
+          'month1': '2026-11',
+          'month2': '2026-10',
+        });
+        expect(find.textContaining('25 نوفمبر – 24 ديسمبر'), findsWidgets);
+      },
+    );
+
+    test(
+      'exportMonthlyReportHtml reads HTML from the server data field',
+      () async {
+        final fakeApi = FakeApi();
+        fakeApi.answer('export.monthlyReportHtml', (input) {
+          expect(input, {'month': '2026-11'});
+          return {
+            'format': 'html',
+            'filename': 'smartspend-report-2026-11.html',
+            'data': '<html><body>Report</body></html>',
+          };
+        });
+        final trpc = TrpcClient(
+          baseUri: Uri.parse('http://localhost'),
+          httpClient: fakeApi.client,
+        );
+        final html = await AiApi(trpc).exportMonthlyReportHtml('2026-11');
+        expect(html, '<html><body>Report</body></html>');
+      },
+    );
   });
 }

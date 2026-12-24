@@ -1,29 +1,71 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartspend_api/smartspend_api.dart';
 
 import '../../core/preferences.dart';
 import '../../core/providers.dart';
+import '../auth/session_controller.dart';
+import '../ledger/ledger_providers.dart';
 import 'plan_models.dart';
 
+/// How long after a failed answer the plan is asked for again, spread out so phones do not all return at once.
+final planRetryDelayProvider = Provider<Duration>(
+  (ref) => Duration(seconds: 20 + Random().nextInt(20)),
+);
+
 /// The user's active plan, subscription, and feature gates: `pro.myPlan`.
+///
+/// When the server does not answer, this is the last plan it gave this account on this phone
+/// ([UserPlanInfo.confirmed] is then false), or an error when it never gave one: a plan is never made up. Either way
+/// the server is asked again shortly, and as soon as another call reaches it.
 final userPlanProvider = FutureProvider<UserPlanInfo>((ref) async {
   // The server writes these in the interface language, so a change of language asks again.
   ref.watch(languageProvider);
   final client = ref.watch(trpcClientProvider);
+  final local = ref.watch(localLedgerProvider);
+  final account = switch (ref.read(sessionProvider)) {
+    SignedIn(:final user?) => accountKeyOf(user),
+    _ => null,
+  };
+  bool mine(String? owner) =>
+      owner == null || account == null || owner == account;
   try {
     final data = await client.query(Procedures.pro.myPlan);
-    if (data is Map<String, Object?>) {
-      return UserPlanInfo.fromJson(data);
+    if (data is! Map<String, Object?>) {
+      throw const FormatException('pro.myPlan answered no plan');
     }
-  } catch (_) {
-    // Graceful fallback to free defaults on network/offline failure
+    unawaited(
+      local.update(
+        (stored) =>
+            mine(stored.accountKey) ? stored.copyWith(plan: data) : stored,
+      ),
+    );
+    return UserPlanInfo.fromJson(data);
+  } on Object {
+    if (!ref.mounted) rethrow;
+    final again = Timer(ref.read(planRetryDelayProvider), ref.invalidateSelf);
+    ref.onDispose(again.cancel);
+    ref.listen(networkStatusProvider, (before, reached) {
+      if (before == false && reached) ref.invalidateSelf();
+    });
+    final stored = await local.snapshot();
+    final kept = stored.plan;
+    if (kept == null || !mine(stored.accountKey)) rethrow;
+    return UserPlanInfo.fromJson(kept, confirmed: false);
   }
-  return const UserPlanInfo(plan: 'free', role: 'user');
 });
 
 /// Whether the signed-in person has Pro entitlements (Pro subscriber or Admin).
-final isProUserProvider = Provider<bool>((ref) {
-  return ref.watch(userPlanProvider).asData?.value.isPro ?? false;
+final isProUserProvider = Provider<bool>(
+  (ref) => ref.watch(userPlanProvider).value?.isPro ?? false,
+);
+
+/// Whether to offer Pro: never to a person whose plan is not known, who may be paying for it.
+final offersProProvider = Provider<bool>((ref) {
+  final plan = ref.watch(userPlanProvider).value;
+  return plan != null && !plan.isPro;
 });
 
 /// Plan catalog describing limits and features: `pro.planCatalog`.
@@ -31,23 +73,16 @@ final planCatalogProvider = FutureProvider<Map<String, List<PlanCatalogItem>>>((
   ref,
 ) async {
   ref.watch(languageProvider);
-  final client = ref.watch(trpcClientProvider);
-  try {
-    final data = await client.query(Procedures.pro.planCatalog);
-    if (data is Map<String, Object?>) {
-      final map = <String, List<PlanCatalogItem>>{};
-      for (final entry in data.entries) {
-        if (entry.value is List) {
-          map[entry.key] = [
-            for (final row in entry.value as List<Object?>)
+  final data = await ref
+      .watch(trpcClientProvider)
+      .query(Procedures.pro.planCatalog);
+  return {
+    if (data is Map<String, Object?>)
+      for (final MapEntry(:key, :value) in data.entries)
+        if (value is List<Object?>)
+          key: [
+            for (final row in value)
               if (row is Map<String, Object?>) PlanCatalogItem.fromJson(row),
-          ];
-        }
-      }
-      return map;
-    }
-  } catch (_) {
-    // Fallback empty catalog
-  }
-  return const {};
+          ],
+  };
 });

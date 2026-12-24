@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "fd564ca5-7b31-4f5f-8bf2-dbfbf8eb6bd4",
+  "id": "af3b9870-14dc-4908-b8db-230ee4d30447",
   "prevId": "3799505a-a6ed-4643-9038-8df3c93b52de",
   "tables": {
     "ad_clicks": {
@@ -2493,6 +2493,14 @@
         },
         "cost_usd": {
           "name": "cost_usd",
+          "type": "decimal(16,8)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0'"
+        },
+        "free_cost_usd": {
+          "name": "free_cost_usd",
           "type": "decimal(16,8)",
           "primaryKey": false,
           "notNull": true,
@@ -6081,27 +6089,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "movement_kind": {
-          "name": "movement_kind",
-          "type": "enum('spending','income','personal_transfer','loan','gam3eya','own_transfer','cash_transfer','card_payment','investment','refund')",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "movement": {
-          "name": "movement",
-          "type": "enum('in','out')",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "counter_wallet_id": {
-          "name": "counter_wallet_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "client_request_id": {
           "name": "client_request_id",
           "type": "varchar(64)",
@@ -6173,8 +6160,7 @@
             "user_id",
             "user_type",
             "purpose_category_id",
-            "date",
-            "id"
+            "date"
           ],
           "isUnique": false
         },
@@ -6184,8 +6170,7 @@
             "user_id",
             "user_type",
             "wallet_id",
-            "date",
-            "id"
+            "date"
           ],
           "isUnique": false
         },
@@ -6195,20 +6180,7 @@
             "user_id",
             "user_type",
             "contact_id",
-            "date",
-            "id"
-          ],
-          "isUnique": false
-        },
-        "expenses_owner_movement_idx": {
-          "name": "expenses_owner_movement_idx",
-          "columns": [
-            "user_id",
-            "user_type",
-            "movement_kind",
-            "counter_wallet_id",
-            "date",
-            "id"
+            "date"
           ],
           "isUnique": false
         },
@@ -6643,46 +6615,6 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-    "ledger_day_checks": {
-      "name": "ledger_day_checks",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_type": {
-          "name": "user_type",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "ledger_day_checks_pk": {
-          "name": "ledger_day_checks_pk",
-          "columns": [
-            "user_id",
-            "user_type",
-            "day"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
     "local_users": {
       "name": "local_users",
       "columns": {
@@ -6705,6 +6637,13 @@
           "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "phone_verified_at": {
+          "name": "phone_verified_at",
+          "type": "datetime",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "password": {
@@ -7854,6 +7793,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "installation_id": {
+          "name": "installation_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "app_version": {
           "name": "app_version",
           "type": "varchar(32)",
@@ -7906,6 +7852,15 @@
             "token_hash"
           ],
           "isUnique": true
+        },
+        "push_subs_installation_idx": {
+          "name": "push_subs_installation_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "installation_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -8817,6 +8772,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "installation_id": {
+          "name": "installation_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "ip_address": {
           "name": "ip_address",
           "type": "varchar(100)",
@@ -8867,6 +8829,15 @@
           "name": "sessions_expires_idx",
           "columns": [
             "expires_at"
+          ],
+          "isUnique": false
+        },
+        "sessions_installation_idx": {
+          "name": "sessions_installation_idx",
+          "columns": [
+            "user_id",
+            "user_type",
+            "installation_id"
           ],
           "isUnique": false
         }

@@ -183,8 +183,8 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     }
     final voice = limits?.voice;
     if (voice != null && voice.isExhausted) {
-      final isPro = ref.read(isProUserProvider);
-      if (!isPro) {
+      final offersPro = ref.read(offersProProvider);
+      if (offersPro) {
         await showUpgradePromptSheet(
           context: context,
           reason: UpgradeLimitReason.voiceSeconds,
@@ -462,14 +462,14 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
         :final limitKind,
       ):
         if (isVoice) {
-          final isPro = ref.read(isProUserProvider);
+          final offersPro = ref.read(offersProProvider);
           final isVoiceSecondsLimit =
               limitKind == 'voice_seconds' ||
               (limitKind == null &&
                   code == 'FORBIDDEN' &&
                   (message.contains(l10n.monSeconds) ||
                       message.toLowerCase().contains('voice')));
-          if (isVoiceSecondsLimit && !isPro) {
+          if (isVoiceSecondsLimit && offersPro) {
             await showUpgradePromptSheet(
               context: context,
               reason: UpgradeLimitReason.voiceSeconds,
@@ -523,6 +523,7 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
     // Loaded with the tab and kept fresh, so the first tap on the mic already knows what is left.
     ref.listen(userLimitsProvider, (_, _) {});
+    ref.listen(userPlanProvider, (_, _) {});
 
     ref.listen(composerDraftProvider, (_, draft) {
       if (draft == null) return;

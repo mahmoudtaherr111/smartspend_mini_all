@@ -23,5 +23,10 @@ void main() {
     expect(ar.month('2026-10'), 'أكتوبر 2026');
     expect(ar.monthName('2026-04'), 'إبريل');
     expect(ar.month('not a month'), 'not a month');
+    expect(ar.cycleRange('2026-11-25', '2026-12-24'), '25 نوفمبر – 24 ديسمبر');
+    expect(
+      DateWords.english.cycleRange('2026-11-25', '2026-12-24'),
+      '25 November – 24 December',
+    );
   });
 }

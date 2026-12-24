@@ -6,7 +6,35 @@ import { db } from "../queries/connection";
 import { env } from "./env";
 import { CacheKeys } from "./cache-keys";
 import { cacheGet, cacheSet, cacheDel, cacheIncr } from "./redis-client";
+import { SESSION_SECONDS } from "../local-auth-utils";
 import type { UnifiedUser } from "../context";
+
+/** Renew an active session when less than 60 days remain (at most once every 30 days of use). */
+export const SESSION_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * Slides an active session's expiry forward to a fresh 90-day window when its remaining life drops below
+ * `SESSION_RENEW_THRESHOLD_MS`. Never fails the caller on a transient write hiccup.
+ */
+export async function maybeRenewSession(
+  tokenHashHex: string,
+  expiresAt: Date,
+  now: Date = new Date(),
+): Promise<Date> {
+  if (expiresAt.getTime() - now.getTime() >= SESSION_RENEW_THRESHOLD_MS) {
+    return expiresAt;
+  }
+  const renewed = new Date(now.getTime() + SESSION_SECONDS * 1000);
+  try {
+    await db
+      .update(sessions)
+      .set({ expiresAt: renewed })
+      .where(eq(sessions.tokenHash, tokenHashHex));
+    return renewed;
+  } catch {
+    return expiresAt;
+  }
+}
 
 export type SessionUserType = "oauth" | "local";
 
@@ -185,11 +213,16 @@ export async function validateActiveSessionToken(
 
   if (!session) return null;
 
+  const expiresAt = await maybeRenewSession(
+    session.tokenHash || tokenHashHex,
+    new Date(session.expiresAt),
+  );
+
   return {
     userId,
     userType,
     token,
     tokenHash: session.tokenHash || tokenHashHex,
-    expiresAt: new Date(session.expiresAt),
+    expiresAt,
   };
 }
