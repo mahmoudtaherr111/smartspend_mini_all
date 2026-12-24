@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -104,9 +105,8 @@ final class TrpcClient {
     final http.StreamedResponse response;
     try {
       response = await _http.send(request).timeout(firstByteTimeout);
-    } on TimeoutException catch (error) {
-      throw ApiNetworkException(error, language: language);
-    } on http.ClientException catch (error) {
+    } on Exception catch (error) {
+      if (!_neverAnswered(error)) rethrow;
       throw ApiNetworkException(error, language: language);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -123,6 +123,13 @@ final class TrpcClient {
       throw ApiNetworkException(error, language: language);
     }
   }
+
+  /// Whether [error] means no answer arrived. A certificate the phone refuses (a cafe's login page, a wrong clock) comes
+  /// as the platform's own [IOException], which the HTTP client does not wrap.
+  static bool _neverAnswered(Exception error) =>
+      error is TimeoutException ||
+      error is http.ClientException ||
+      error is IOException;
 
   static ApiException _streamError(
     String path,
@@ -187,9 +194,8 @@ final class TrpcClient {
     try {
       final streamed = await _http.send(request).timeout(wait);
       response = await http.Response.fromStream(streamed).timeout(wait);
-    } on TimeoutException catch (error) {
-      throw ApiNetworkException(error, language: language);
-    } on http.ClientException catch (error) {
+    } on Exception catch (error) {
+      if (!_neverAnswered(error)) rethrow;
       throw ApiNetworkException(error, language: language);
     }
 

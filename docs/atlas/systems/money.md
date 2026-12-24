@@ -171,6 +171,7 @@ flowchart LR
   router_expense -.-> tbl_expense_daily_rollups
   router_expense -.-> tbl_expenses
   router_expense -.-> tbl_scheduled_cashflows
+  router_expense -.-> tbl_user_contacts
   router_expense ==> tbl_classification_logs
   router_expense ==> tbl_installment_plans
   router_export --> mod_ledger
@@ -282,7 +283,7 @@ flowchart LR
 | `expense.listInstallmentPlans` | query | `authedProcedure` | `cashflow_settlements`, `expenses`, `installment_plans`, `scheduled_cashflows` | — | `Home` |
 | `expense.previewCategory` | query | `authedProcedure` | — | — | `Home` |
 | `expense.searchTransactions` | query | `authedProcedure` | `expenses` | — | `Home` |
-| `expense.update` | mutation | `authedProcedure` | `classification_logs` | `classification_logs` | `Home` |
+| `expense.update` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
 | `export.myExpenses` | mutation | `authedProcedure` | `expenses` | — | `More` |
 | `goals.analyze` | mutation | `goalAnalysisProcedure` | `expenses`, `financial_goals` | `financial_goals` | `Home` |
 | `goals.create` | mutation | `authedProcedure` | `financial_goals` | `financial_goals` | `Home` |
@@ -347,7 +348,7 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | `system_settings` | A | `ledger` | `ledger` |
 | `user_budgets` | C | `budget.create`, `budget.delete`, `budget.update`, `goals.delete`, `ledger` | `budget.delete`, `budget.update`, `ledger` |
 | `user_businesses` | A | `business.create`, `business.delete`, `business.update` | `business.addCategory`, `business.create`, `business.delete`, `business.get`, `business.linkContact`, `business.removeCategory`, `business.update`, `business.updateCategory` |
-| `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
+| `user_contacts` | A | `business.delete`, `business.linkContact`, `ledger`, `profile.addContact`, `profile.deleteContact`, `profile.mergeContacts`, `profile.updateContact` | `business.get`, `business.linkContact`, `coaching`, `expense.update`, `ledger`, `profile.deleteContact`, `profile.listContacts`, `profile.mergeContacts`, `profile.updateContact` |
 | `user_profiles` | A | `profile.deleteContact`, `profile.mergeContacts` | `profile.deleteContact`, `profile.mergeContacts` |
 | `user_wallets` | A | `ledger`, `wallet.createWallet`, `wallet.mergeWallet`, `wallet.updateWallet` | `coaching`, `ledger`, `wallet.createWallet`, `wallet.getWallets`, `wallet.mergeWallet`, `wallet.reviewWallet`, `wallet.seenDigits`, `wallet.updateWallet` |
 | `users` | A | `ledger` | `coaching`, `ledger` |

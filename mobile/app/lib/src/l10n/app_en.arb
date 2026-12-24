@@ -2063,6 +2063,8 @@
   "outboxEditSentence": "Edit sentence",
   "outboxDismissTooltip": "Remove from list",
   "outboxDismissedNotice": "Removed from the list.",
+  "outboxCheckFirst": "We need to check first that it isn't recorded already. Try again when you're back online.",
+  "outboxVoiceExpired": "It waited a day without being sent, so we deleted the audio from the phone. Record it again.",
   "pendingTrayCount": "{count, plural, =1{1 entry not saved yet} other{{count} entries not saved yet}}",
   "@pendingTrayCount": {"placeholders": {"count": {"type": "int"}}},
   "pendingTrayNeedsReplyCount": "{count, plural, =1{1 needs your reply} other{{count} need your reply}}",

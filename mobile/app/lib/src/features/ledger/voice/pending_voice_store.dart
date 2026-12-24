@@ -6,13 +6,16 @@ import 'package:path_provider/path_provider.dart';
 /// Stores voice note audio files temporarily while their request waits in the outbox.
 ///
 /// Every file is keyed by the outbox item's `requestId`, deleted as soon as the server answers (or the item is
-/// discarded/signed out), and pruned after 24 hours so no audio lingers on the phone.
+/// discarded/signed out). The outbox deletes what waited 24 hours, and at each start whatever no item owns any more,
+/// so no audio lingers on the phone.
 abstract interface class PendingVoiceStore {
   Future<void> write(String id, Uint8List bytes);
   Future<Uint8List?> read(String id);
   Future<void> delete(String id);
   Future<void> clearAll();
-  Future<void> pruneOlderThan(DateTime cutoff);
+
+  /// Deletes every file but those of [ids].
+  Future<void> keepOnly(Set<String> ids);
 }
 
 /// Private subfolder inside Application Support (already excluded from iCloud/Android backups by `bootstrap()`).
@@ -76,16 +79,15 @@ class FilePendingVoiceStore implements PendingVoiceStore {
   }
 
   @override
-  Future<void> pruneOlderThan(DateTime cutoff) async {
+  Future<void> keepOnly(Set<String> ids) async {
     try {
+      final kept = {for (final id in ids) '${_safeName(id)}.audio'};
       final folder = await _folder();
       if (!await folder.exists()) return;
       await for (final entity in folder.list()) {
         if (entity is! File) continue;
-        final stat = await entity.stat();
-        if (stat.modified.isBefore(cutoff)) {
-          await entity.delete();
-        }
+        final name = entity.path.split(Platform.pathSeparator).last;
+        if (!kept.contains(name)) await entity.delete();
       }
     } on Object {
       // Best-effort cleanup.
@@ -95,18 +97,18 @@ class FilePendingVoiceStore implements PendingVoiceStore {
 
 /// In-memory store for tests: survives simulated app restarts when passed to a second `TestApp`.
 class MemoryPendingVoiceStore implements PendingVoiceStore {
-  final Map<String, ({Uint8List bytes, DateTime savedAt})> _files = {};
+  final Map<String, Uint8List> _files = {};
 
   bool contains(String id) => _files.containsKey(id);
   int get count => _files.length;
 
   @override
   Future<void> write(String id, Uint8List bytes) async {
-    _files[id] = (bytes: Uint8List.fromList(bytes), savedAt: DateTime.now());
+    _files[id] = Uint8List.fromList(bytes);
   }
 
   @override
-  Future<Uint8List?> read(String id) async => _files[id]?.bytes;
+  Future<Uint8List?> read(String id) async => _files[id];
 
   @override
   Future<void> delete(String id) async => _files.remove(id);
@@ -115,7 +117,6 @@ class MemoryPendingVoiceStore implements PendingVoiceStore {
   Future<void> clearAll() async => _files.clear();
 
   @override
-  Future<void> pruneOlderThan(DateTime cutoff) async {
-    _files.removeWhere((_, entry) => entry.savedAt.isBefore(cutoff));
-  }
+  Future<void> keepOnly(Set<String> ids) async =>
+      _files.removeWhere((id, _) => !ids.contains(id));
 }

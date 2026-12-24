@@ -11,6 +11,7 @@ import '../capture/capture_controller.dart';
 import '../capture/shared_text_receiver.dart';
 import '../ledger/ledger_providers.dart';
 import '../ledger/offline/removals.dart';
+import '../ledger/voice/voice_providers.dart';
 import '../lock/app_lock.dart';
 import '../notifications/push_notification_service.dart';
 import 'auth_api.dart';
@@ -228,6 +229,8 @@ class SessionController extends Notifier<SessionState> {
     } on Object {
       // Best-effort local wipe.
     }
+    // Voice notes still waiting to be sent, whether or not the outbox was opened in this session.
+    await ref.read(pendingVoiceStoreProvider).clearAll();
     // What was typed for the support team and never sent is the account's too.
     await _forgetSupportDraft();
     try {

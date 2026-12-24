@@ -43,7 +43,7 @@ import { getDb } from "../../queries/connection";
 import { recordAICostMetric } from "../ai-cost-policy";
 import { randomUUID } from "node:crypto";
 import { decisionOf, overallConfidenceOf, splitMissingAmounts, toParsedItems } from "./items";
-import { advanceRecording, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
+import { advanceRecording, chargedOnce, completeRecording, getRecordingReply, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording, type RecordingLease } from "./admission";
 import type { ParseDecision, ParseResponse, RecordedItem, UnderstandingTrace } from "./types";
 
 const log = createLogger("recording.read-sentence");
@@ -73,6 +73,8 @@ export interface ReadSentenceInput {
   startedAt?: number;
   /** When the user wrote or spoke the entry on their phone (used for offline entries within a sane range). */
   recordedAt?: string;
+  /** The server's own record of when the entry was made: an answered question is read as of the day it was asked about. */
+  asOf?: Date;
   /** The plan switch and the daily limit were checked already (voice checks them before paying for speech). */
   gateChecked?: boolean;
   requestKey?: string;
@@ -336,7 +338,7 @@ export async function readSentence(input: ReadSentenceInput, deps: ReadSentenceD
       paidTokens = actual;
     });
   } catch (error) {
-    if (lease) await settleRecording(lease, paidTokens);
+    if (lease) await settleRecording(lease, chargedOnce(lease, paidTokens));
     throw error;
   }
 }
@@ -360,7 +362,9 @@ async function readWithReservation(
       return null;
     })
     : Promise.resolve(null);
-  const contextNow = input.recordedAt ? resolveRecordedAt(input.recordedAt, new Date(startedAt)) : undefined;
+  const contextNow = input.asOf ?? (input.recordedAt ? resolveRecordedAt(input.recordedAt, new Date(startedAt)) : undefined);
+  // Kept with the reading and its question: what is booked or answered later is dated when the entry was made.
+  const madeAt = contextNow ? { recordedAt: contextNow.toISOString() } : {};
   const contextLoad = businessLoad.then((businessId) => loadContext(
     { id: user.id, type: user.type },
     { businessMode: businessId !== null, ...(contextNow ? { now: contextNow } : {}) },
@@ -392,7 +396,7 @@ async function readWithReservation(
     lease: null, plan: planTokens(budget.remaining).plan,
   } : input.reservation ? {
     lease: input.reservation,
-    plan: await advanceRecording(input.reservation, settings, input.stt?.tokensUsed ?? 0, planTokens),
+    plan: await advanceRecording(input.reservation, settings, chargedOnce(input.reservation, input.stt?.tokensUsed ?? 0), planTokens),
   } : await reserveRecording(user, input.requestKey ?? recordingKey(input.channel), settings, planTokens, new Date(startedAt), payload);
   if ("reply" in reservation && reservation.reply) return reservation.reply;
   const { lease, plan: { routes, maxOutputTokens, reservedTokens, attemptEstimate } } = reservation;
@@ -455,6 +459,7 @@ async function readWithReservation(
         classificationVersion: READING_LOG_VERSION,
         reasoningTraceLight: {
           outcome: understanding.outcome,
+          ...madeAt,
           ...(lease ? { recordingRequestId: lease.id } : {}),
           ...(input.chatRecording ? { chatRecording: true } : {}),
           ...(split ? { partialBooking: {
@@ -499,6 +504,7 @@ async function readWithReservation(
           status: "pending",
           contextData: {
             recordingEngine: "understanding",
+            ...madeAt,
             ...(restateSentence ? { restateSentence: true } : {}),
             items,
             classificationLogId,

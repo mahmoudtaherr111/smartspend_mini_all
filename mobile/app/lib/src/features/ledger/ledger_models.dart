@@ -272,6 +272,16 @@ final class ParsedItem {
       filingName(category, subCategory, arabic: arabic);
 }
 
+/// A row of the ledger in the shape a notice of what was saved shows.
+ParsedItem savedItemOf(LedgerEntry entry) => ParsedItem(
+  amount: entry.amount.abs(),
+  type: entry.type,
+  category: entry.category,
+  subCategory: entry.subCategory,
+  description: entry.description,
+  purposeLabels: entry.purposeLabels,
+);
+
 /// `ai.parseExpense`'s answer.
 final class ParseResult {
   const ParseResult({

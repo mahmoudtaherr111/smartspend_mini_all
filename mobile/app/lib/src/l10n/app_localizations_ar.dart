@@ -6616,6 +6616,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get outboxDismissedNotice => 'اتشالت من القايمة.';
 
   @override
+  String get outboxCheckFirst =>
+      'لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.';
+
+  @override
+  String get outboxVoiceExpired =>
+      'عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.';
+
+  @override
   String pendingTrayCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

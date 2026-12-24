@@ -35,6 +35,7 @@ const h = vi.hoisted(() => {
     reset: () => { order.length = 0; inserts.length = 0; nextId = 500; },
     settings: {} as Record<string, string>,
     dailyCount: 0,
+    charged: 0,
     budgetError: null as Error | null,
     budget: { limit: 50_000, used: 0, remaining: 50_000, plan: "free" as "free" | "pro", perRequestMax: 384 },
   };
@@ -67,7 +68,7 @@ vi.mock("./admission", async (importOriginal) => {
       h.order.push("admission");
       const limits = actual.recordingLimits(settings, user);
       if (h.dailyCount >= limits.daily) throw new TRPCError({ code: "FORBIDDEN", message: `(${limits.daily})` });
-      return { lease: { owner: user, attempt: 1, id: 1 }, plan: planTokens(h.budget.remaining).plan };
+      return { lease: { owner: user, attempt: 1, id: 1, charged: h.charged }, plan: planTokens(h.budget.remaining).plan };
     }),
     completeRecording: vi.fn(async (_lease, _tokens, persist: (tx: typeof h.db) => Promise<unknown>) => persist(h.db)),
     settleRecording: vi.fn(async () => undefined),
@@ -127,6 +128,7 @@ beforeEach(() => {
   h.reset();
   h.settings = {};
   h.dailyCount = 0;
+  h.charged = 0;
   h.budgetError = null;
   h.budget = { limit: 50_000, used: 0, remaining: 50_000, plan: "free", perRequestMax: 384 };
   vi.mocked(assertAiBudget).mockClear();
@@ -426,5 +428,24 @@ describe("no provider could read", () => {
       { id: user.id, type: user.type },
       expect.objectContaining({ now: writtenAt }),
     );
+  });
+
+  it("keeps when an offline entry was written with its reading and its question", async () => {
+    const writtenAt = "2026-11-30T21:50:00.000Z";
+    await readSentence({
+      user, text: "دفعت الكهربا", channel: "text", startedAt: Date.parse("2026-12-01T07:00:00.000Z"), recordedAt: writtenAt,
+    }, deps(understanding({ outcome: "ask", question: "بكام؟", events: [ev({ amount: 0 })] } as Partial<Understanding>)));
+    expect(logRow()?.reasoningTraceLight).toMatchObject({ recordedAt: writtenAt });
+    expect(clarificationRow()?.contextData).toMatchObject({ recordedAt: writtenAt });
+  });
+
+  it("takes an unanswered reading from the person's tokens once, however often the phone sends it again", async () => {
+    const d = deps(() => {
+      throw new UnderstandingUnavailableError("no", [{ slug: "alpha", model: "alpha-1", ok: false, latencyMs: 9, failure: "timeout" }]);
+    });
+    h.charged = 700;
+    await expect(readSentence({ user, text: "دفعت 20 قهوة", channel: "text" }, d)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(recordAiLedger).toHaveBeenCalledOnce();
+    expect(settleRecording).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 1 }), 0);
   });
 });

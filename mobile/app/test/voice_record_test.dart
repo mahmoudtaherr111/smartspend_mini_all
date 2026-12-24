@@ -626,7 +626,6 @@ void main() {
       answerSampleMonth(fakeApi);
       final app = TestApp(token: 'stored-token', api: fakeApi);
       await app.pump(tester);
-      await app.container.read(userLimitsProvider.future);
 
       await tester.tap(find.byKey(const Key('voice-mic-button')));
       await tester.pumpAndSettle();
@@ -655,6 +654,7 @@ void main() {
               'CONFLICT',
               409,
               'لسه بنقرا التسجيل. جرّب كمان شوية.',
+              retryAfterSeconds: 15,
             );
           }
           return {
@@ -716,7 +716,7 @@ void main() {
   );
 
   testWidgets(
-    'an unsent voice recording older than 24 hours is deleted automatically on startup',
+    'an unsent voice recording older than 24 hours loses its audio on startup and the person is told',
     (tester) async {
       final fakeApi = FakeApi()..answer('localAuth.me', (_) => phoneUser());
       answerSampleMonth(fakeApi);
@@ -743,7 +743,10 @@ void main() {
       );
       await app.pump(tester);
 
-      expect(app.ledgerStore.ledger.outbox, isEmpty);
+      final left = app.ledgerStore.ledger.outbox.single;
+      expect(left.state, OutboxState.failed);
+      expect(left.lostAudio, isTrue);
+      expect(find.textContaining('عدّى عليه يوم'), findsOneWidget);
       expect(app.voiceStore.contains('expired-voice'), isFalse);
       expect(fakeApi.paths, isNot(contains('ai.parseVoiceExpense')));
     },

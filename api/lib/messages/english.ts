@@ -146,6 +146,8 @@ export const ENGLISH: Record<string, string> = {
   "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.": "The assistant is off for today. Record your spending by hand; it's back tomorrow.",
   // api/lib/login-protection.ts
   "تعذر تسجيل الدخول الآن. استنى شوية وحاول مرة تانية.": "We can't sign you in right now. Wait a little and try again.",
+  // api/lib/ownership-guard.ts
+  "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.": "The account or person you chose isn't there any more. Choose another.",
   // api/lib/plan-catalog.ts
   "توكن في الشهر": "tokens per month",
   "بدون حد": "No limit",

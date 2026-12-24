@@ -17,7 +17,7 @@
         "api/lib/image-magic-bytes.ts": "4e8c26a07b43",
         "api/lib/login-protection.ts": "2e7377afad07",
         "api/lib/origin-policy.ts": "48b4669b572f",
-        "api/lib/ownership-guard.ts": "9d3efe281d90",
+        "api/lib/ownership-guard.ts": "941446a6a5a9",
         "api/lib/proxy-list.ts": "5c9369345f8a",
         "api/lib/rate-limit.ts": "347538d282a7",
         "api/lib/security-headers.ts": "0d5120745607",
@@ -56,7 +56,7 @@
         "src/pages/Login.tsx": "d4a1781dfcd3",
         "src/pages/Settings.tsx": "64399eac358f"
       },
-      "checked": "2026-12-23 ec12d188",
+      "checked": "2026-12-24 12f007b6",
       "arabic": "e7721f403194",
       "arabicChecked": "2026-12-23 6c5238cc"
     },
@@ -179,7 +179,7 @@
     "ai-platform": {
       "files": {
         "api/ai-router.ts#ai.getUserLimits": "b9fe1c50ec0f",
-        "api/ai-router.ts#rest-of-file": "842e5f8f2a0d",
+        "api/ai-router.ts#rest-of-file": "61da4f0dee07",
         "api/lib/ai-gateway.ts": "65a3153b0c39",
         "api/lib/ai-ledger.ts": "83e55502b112",
         "api/lib/ai-pricing.ts": "566315f06545",
@@ -202,9 +202,9 @@
         "api/lib/speech-routes.ts": "21dc2f9bdd1c",
         "api/services/ai-cost-policy.ts": "85ea9043e2c6"
       },
-      "checked": "2026-12-24 3441750f",
-      "arabic": "d94d47ff3c7b",
-      "arabicChecked": "2026-12-24 3441750f"
+      "checked": "2026-12-24 12f007b6",
+      "arabic": "93370e5bfe0c",
+      "arabicChecked": "2026-12-24 12f007b6"
     },
     "bank-messages": {
       "files": {
@@ -289,19 +289,19 @@
       "files": {
         "api/ai-router.ts#ai.learnWord": "ef6a568c333e",
         "api/ai-router.ts#ai.parseExpense": "64012467e1af",
-        "api/ai-router.ts#ai.parseVoiceExpense": "33fa06165121",
+        "api/ai-router.ts#ai.parseVoiceExpense": "1c42602b881d",
         "api/ai-router.ts#ai.speechToText": "a4a30a72956b",
-        "api/ai-router.ts#rest-of-file": "842e5f8f2a0d",
+        "api/ai-router.ts#rest-of-file": "61da4f0dee07",
         "api/expense-router.ts#expense.answerClarification": "8bf4fb499fb0",
         "api/expense-router.ts#expense.batchCreate": "d6724303a333",
-        "api/expense-router.ts#expense.byClientRequestIds": "3d4f6aaeaa5a",
+        "api/expense-router.ts#expense.byClientRequestIds": "70cbab2949b7",
         "api/expense-router.ts#expense.commitPartialReading": "bc438f00ad2a",
         "api/expense-router.ts#expense.create": "69d35841034d",
         "api/expense-router.ts#expense.createCategory": "8b691f7a3e91",
         "api/expense-router.ts#expense.dismissClarification": "4cbaf31693e4",
         "api/expense-router.ts#expense.getCategoryList": "4ff9fd01cf7d",
         "api/expense-router.ts#expense.getPendingClarifications": "47694188cfad",
-        "api/expense-router.ts#rest-of-file": "fde8314cccf8",
+        "api/expense-router.ts#rest-of-file": "d49afcd7c92a",
         "api/image-router.ts": "ef18d3cdac92",
         "api/lib/admissibility-gate.ts": "6865a5484402",
         "api/lib/amount-ledger.ts": "262deb8a7ce8",
@@ -374,10 +374,10 @@
         "api/lib/unified-normalizer.ts": "bfd4f91bfd4b",
         "api/lib/voice-intake-gate.ts": "0a8bf7293a27",
         "api/services/parser-trace.ts": "aa8b5bad3877",
-        "api/services/recording/admission.ts": "3025c9dd57d1",
+        "api/services/recording/admission.ts": "3b4aba9d1568",
         "api/services/recording/engine-switch.ts": "3e36aa1d93eb",
         "api/services/recording/items.ts": "a4281e8ddf24",
-        "api/services/recording/read-sentence.ts": "f8ee6b452e9a",
+        "api/services/recording/read-sentence.ts": "94defd65ecb0",
         "api/services/recording/reading-log.ts": "c610b2ea5979",
         "api/services/recording/saved-reading.ts": "94d6e66f2562",
         "api/services/recording/types.ts": "c1197856ab62",
@@ -386,9 +386,9 @@
         "src/lib/clientRulesEngine.ts": "52564818c057",
         "src/lib/compress-image.ts": "d916cce940f9"
       },
-      "checked": "2026-12-23 67980a1c",
-      "arabic": "f4f1556e6f36",
-      "arabicChecked": "2026-12-23 67980a1c"
+      "checked": "2026-12-24 12f007b6",
+      "arabic": "5bfb3b6bc296",
+      "arabicChecked": "2026-12-24 12f007b6"
     },
     "insights": {
       "files": {
@@ -396,7 +396,7 @@
         "api/ai-router.ts#ai.generateMonthlyInsights": "a863c6f950fa",
         "api/ai-router.ts#ai.generateYearlyInsights": "1f5645fd677e",
         "api/ai-router.ts#ai.getCachedMonthlyInsights": "df3fa7d4ca5f",
-        "api/ai-router.ts#rest-of-file": "842e5f8f2a0d",
+        "api/ai-router.ts#rest-of-file": "61da4f0dee07",
         "api/boot.ts#job:monthly-behavior-snapshots": "1a1a7ff4d857",
         "api/boot.ts#job:monthly-report-generation": "c57ea91db7c7",
         "api/boot.ts#job:yearly-report": "e9959338d29c",
@@ -424,7 +424,7 @@
         "api/services/user-profile-service.ts": "389eea88c2db",
         "src/components/insights/AIInsights.tsx": "56cda5d89124"
       },
-      "checked": "2026-12-23 8d779205",
+      "checked": "2026-12-24 12f007b6",
       "arabic": "cd7c540e18f0",
       "arabicChecked": "2026-12-23 8d779205"
     },
@@ -452,8 +452,8 @@
         "api/expense-router.ts#expense.listInstallmentPlans": "115b08de9c7a",
         "api/expense-router.ts#expense.previewCategory": "711e85b3575a",
         "api/expense-router.ts#expense.searchTransactions": "67e877566eaa",
-        "api/expense-router.ts#expense.update": "ab6bfdba0854",
-        "api/expense-router.ts#rest-of-file": "fde8314cccf8",
+        "api/expense-router.ts#expense.update": "948774b7d8e0",
+        "api/expense-router.ts#rest-of-file": "d49afcd7c92a",
         "api/export-router.ts#export.myExpenses": "f41dbd995a7e",
         "api/export-router.ts#rest-of-file": "71dbf2375e36",
         "api/goals-router.ts": "3eeea3f5a30c",
@@ -511,7 +511,7 @@
         "src/pages/PlanPage.tsx": "107068a002b0",
         "src/pages/WalletsPage.tsx": "a1964708847b"
       },
-      "checked": "2026-12-23 67980a1c",
+      "checked": "2026-12-24 12f007b6",
       "arabic": "faffaac78c89",
       "arabicChecked": "2026-12-23 67980a1c"
     },
@@ -568,7 +568,7 @@
         "api/lib/error-reporting.ts": "f1540f2afeb9",
         "api/lib/http-server.ts": "22c62409db81",
         "api/lib/log.ts": "178db6a12ef2",
-        "api/lib/messages/english.ts": "842b4bf09a02",
+        "api/lib/messages/english.ts": "244af9ed2926",
         "api/lib/messages/translate.ts": "0db15f53fe36",
         "api/lib/redis-client.ts": "fd80114ebf7d",
         "api/lib/request-errors.ts": "95d26950b8cc",
@@ -621,7 +621,7 @@
         "db/sign-in.ts": "1cf6755a8c42",
         "db/table-classes.ts": "8bcc8d742882"
       },
-      "checked": "2026-12-24 3441750f",
+      "checked": "2026-12-24 12f007b6",
       "arabic": "26ef4efaaa49",
       "arabicChecked": "2026-12-24 3441750f"
     },

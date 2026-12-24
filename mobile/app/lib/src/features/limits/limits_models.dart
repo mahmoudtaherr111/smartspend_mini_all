@@ -116,6 +116,10 @@ class UserLimits {
   final int offlineLimit;
   final RecordingLimitInfo? recording;
 
+  /// Whether the server would refuse a voice note now.
+  bool get stopsVoiceNotes =>
+      voice.isExhausted || (recording?.isExhausted ?? false);
+
   factory UserLimits.fromJson(Map<String, Object?> json) {
     final aiJson = json['ai'] as Map<String, Object?>? ?? const {};
     final voiceJson = json['voice'] as Map<String, Object?>? ?? const {};

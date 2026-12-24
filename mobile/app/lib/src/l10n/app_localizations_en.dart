@@ -6665,6 +6665,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outboxDismissedNotice => 'Removed from the list.';
 
   @override
+  String get outboxCheckFirst =>
+      'We need to check first that it isn\'t recorded already. Try again when you\'re back online.';
+
+  @override
+  String get outboxVoiceExpired =>
+      'It waited a day without being sent, so we deleted the audio from the phone. Record it again.';
+
+  @override
   String pendingTrayCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

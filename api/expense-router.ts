@@ -188,7 +188,6 @@ type ClarifiedItem = {
   type: string;
   description?: string;
   date?: string;
-  recordedAt?: string;
   direction?: "incoming" | "outgoing";
   businessId?: number | null;
   person_mentioned?: string;
@@ -217,6 +216,12 @@ export function clarifiedItemDate(item: { date?: string }, askedAt: Date | null 
   const named = item.date ? new Date(item.date) : null;
   if (named && !isNaN(named.getTime())) return named;
   return askedAt && !isNaN(new Date(askedAt).getTime()) ? new Date(askedAt) : new Date();
+}
+
+/** When the entry was made on the phone, as its reading or question keeps it (`readSentence`), else when the row was written. */
+function madeAtOf(stored: Record<string, unknown> | null | undefined, writtenAt: Date | null): Date | null {
+  const recorded = typeof stored?.recordedAt === "string" ? new Date(stored.recordedAt) : null;
+  return recorded && !isNaN(recorded.getTime()) ? recorded : writtenAt;
 }
 
 /**
@@ -895,11 +900,15 @@ export async function prepareReadingAnswer(
           ? enrichTextWithNameRelation(text, name, relation)
           : text, clarification.originalText)
     : clarification.originalText;
+  // A sentence written afresh names its days from today; an answer completes the sentence of the day it was asked about.
+  const freshSentence = awaitingReview || ctxData.restateSentence === true;
   const text = confirmed ? clarification.originalText
-    : awaitingReview || ctxData.restateSentence === true ? answer : `${originalText} (${answer})`;
+    : freshSentence ? answer : `${originalText} (${answer})`;
+  const madeAt = madeAtOf(ctxData, clarification.createdAt);
   const read = confirmed ? null : await readSentence({
     user,
     text,
+    ...(madeAt && !freshSentence ? { asOf: madeAt } : {}),
     requestKey: recordingKey(`clarification:${input.clarificationId}`, text),
     channel: source === "voice" ? "voice" : "text",
     businessMode: ctxData.businessMode === true,
@@ -933,6 +942,7 @@ export async function prepareReadingAnswer(
         question,
         contextData: {
           recordingEngine: "understanding",
+          ...(madeAt ? { recordedAt: madeAt.toISOString() } : {}),
           ...(ctxData.chatConversationId ? { chatConversationId: ctxData.chatConversationId } : {}),
           ...(ctxData.requireReview === true ? { requireReview: true } : {}),
           ...(review ? { awaitingReadingReview: true } : {}),
@@ -978,7 +988,7 @@ export async function prepareReadingAnswer(
       userType: user.type,
       rawText: text,
       source,
-      askedAt: clarification.createdAt,
+      askedAt: madeAt,
       classificationLogId,
       fromReading: true,
     });
@@ -1096,14 +1106,16 @@ export async function commitPartialReadingInTx(
   if (businessId) await assertEntityOwnership({ ...owner, businessId });
   const source = log.inputChannel === "voice" ? "voice" : "ai_parsed";
   const items = log.finalResult as ClarifiedItem[];
+  const madeAt = madeAtOf(trace, log.createdAt);
   const saved = await saveClarifiedItems(tx, items, { ...owner, source, rawText: log.originalText,
-    classificationLogId: log.id, askedAt: log.createdAt, fromReading: true });
+    classificationLogId: log.id, askedAt: madeAt, fromReading: true });
   const ids = saved.map(item => item.id);
   const questionIds: number[] = [];
   for (const { clause, itemId } of missing) {
     const [row] = await tx.insert(pendingClarifications).values({
       ...owner, originalText: clause, question: `«${clause}» كان بكام؟`,
       contextData: { recordingEngine: "understanding", continuationItemId: itemId, source, businessMode: !!businessId, partialBusinessId: businessId,
+        ...(madeAt ? { recordedAt: madeAt.toISOString() } : {}),
         ...(chatConversationId ? { chatConversationId } : {}) },
     });
     questionIds.push(Number(row.insertId));
@@ -1111,6 +1123,18 @@ export async function commitPartialReadingInTx(
   await tx.update(classificationLogs).set({ reasoningTraceLight: { ...trace,
     partialBooking: { ...plan.data, booked: { ids, questionIds } } } }).where(own);
   return { ids, questionIds, replay: false };
+}
+
+/** The rows `commitPartialReading` saved for one reading of the owner's, those since deleted left out. */
+async function partlyBookedEntries(owner: { userId: number; userType: string }, classificationLogId: number): Promise<LedgerRow[]> {
+  const [log] = await getDb().select({ trace: classificationLogs.reasoningTraceLight }).from(classificationLogs)
+    .where(and(eq(classificationLogs.id, classificationLogId), eq(classificationLogs.userId, owner.userId),
+      eq(classificationLogs.userType, owner.userType))).limit(1);
+  const plan = partialPlanSchema.safeParse((log?.trace as Record<string, unknown> | null)?.partialBooking);
+  const ids = plan.success ? plan.data.booked?.ids ?? [] : [];
+  if (!ids.length) return [];
+  return getDb().select().from(expenses)
+    .where(and(eq(expenses.userId, owner.userId), eq(expenses.userType, owner.userType), inArray(expenses.id, ids)));
 }
 
 const SAVE_CONFLICT_MESSAGE = "العملية دي اتحفظت بالفعل بتفاصيل تانية. عدّلها من قايمة العمليات.";
@@ -1491,11 +1515,14 @@ export const expenseRouter = router({
     .input(
       z.object({
         clientRequestIds: z.array(z.string().min(1).max(64)).min(1).max(100),
+        /** A partly booked reading: the rows it saved come back too, since they carry no request id. */
+        partialLogId: z.number().int().positive().optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
       const owner = { userId: ctx.user!.id, userType: ctx.user!.type };
       const rows = await ledgerEntriesByRequestId(owner, [...new Set(input.clientRequestIds)]);
+      if (input.partialLogId) rows.push(...await partlyBookedEntries(owner, input.partialLogId));
       return rows.map((row) => ({
         ...ledgerEntryWithPurpose(row),
         clientRequestId: row.clientRequestId,
@@ -1658,6 +1685,10 @@ export const expenseRouter = router({
         walletId: z.number().int().positive().nullable().optional(),
         businessId: z.number().int().positive().nullable().optional(),
         contactId: z.number().int().positive().nullable().optional(),
+        /** Links the person the entry now names, or nobody, the way `expense.create` does. */
+        relinkPerson: z.boolean().optional(),
+        personName: z.string().max(60).optional(),
+        personRelationship: z.string().max(40).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1681,6 +1712,11 @@ export const expenseRouter = router({
       const subCategory = selectedFiling?.subCategory ?? (input.subCategory !== undefined
         ? normalizeSubCategoryName(category ?? input.category ?? "", input.subCategory) : undefined);
 
+      const contactId = input.relinkPerson && input.contactId === undefined && category !== undefined
+        ? (await resolveExpenseReferences(
+          { category, subCategory, personName: input.personName, personRelationship: input.personRelationship }, userId, userType)).contactId
+        : input.contactId;
+
       // The row, its stored sign, what it paid toward and its rollup move in one transaction; then muscle
       // memory and the ledger caches forget it (api/services/ledger-writer.ts). A correction has to clear every
       // layer that could replay the old answer, not only the one that learns from it.
@@ -1700,7 +1736,7 @@ export const expenseRouter = router({
         date: input.date !== undefined ? new Date(input.date) : undefined,
         walletId: input.walletId,
         businessId: input.businessId,
-        contactId: input.contactId,
+        contactId,
       });
 
       let newlyAddedContact: { isNew: boolean; name: string; totalContacts: number } | null = null;

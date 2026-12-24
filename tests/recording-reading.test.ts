@@ -8,6 +8,7 @@ import {
   commitmentScheduleItems, expenseDailyRollups, expenses, inAppNotifications, installmentPlans, ledgerCommitmentJobs, localUsers, pendingClarifications, scheduledCashflows,
   recordingRequests, systemSettings, userContacts, users,
 } from "../db/schema";
+import { aiRouter } from "../api/ai-router";
 import { commitmentsRouter } from "../api/commitments-router";
 import { adminConsoleRouter } from "../api/admin-console-router";
 import { commitPartialReadingInTx, expenseRouter } from "../api/expense-router";
@@ -730,6 +731,81 @@ describe("saving what a reading read (docs/decisions/0052-understanding-engine.m
     } finally {
       await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
       invalidateSettingsCache();
+    }
+  });
+
+  itWithDatabase("dates a partial booking, its question and the answer by when the phone wrote the sentence", async () => {
+    await db.insert(systemSettings).values({ key: "understanding_auto_save", value: "true" }).onDuplicateKeyUpdate({ set: { value: "true" } });
+    invalidateSettingsCache();
+    try {
+      const writtenAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 50 * 3_600_000);
+      const [item] = [{ ...schoolReading(null), clause: "دفعت مصاريف يوسف 5000" }];
+      const id = await readingLog("دفعت مصاريف يوسف 5000 واشتريت دوا", [item]);
+      const own = and(eq(classificationLogs.id, id), eq(classificationLogs.userId, user.userId), eq(classificationLogs.userType, user.userType));
+      await db.update(classificationLogs).set({ reasoningTraceLight: { recordedAt: writtenAt.toISOString(),
+        partialBooking: { businessId: null, missing: [{ clause: "اشتريت دوا", itemId: randomUUID() }] } } }).where(own);
+
+      // Nothing is booked yet, then the lookup finds what a commit saved even when its reply never arrived.
+      const lookup = () => ledger.byClientRequestIds({ clientRequestIds: ["phone-item"], partialLogId: id });
+      expect(await lookup()).toEqual([]);
+      const committed = await ledger.commitPartialReading({ classificationLogId: id });
+      expect((await lookup()).map(row => row.id)).toEqual(committed.savedIds);
+      expect((await savedRow(committed.savedIds[0])).date).toEqual(writtenAt);
+
+      vi.mocked(readSentence).mockResolvedValueOnce({
+        text: "", items: [{ ...item, amount: 120 }], model: "test", parsedBy: "ai", decision: "auto_save", overallConfidence: 100, processingTimeMs: 1,
+      } as unknown as ParseResponse);
+      const answered = await ledger.answerClarification({ clarificationId: committed.questions[0].id, answer: "120" });
+      expect(readSentence).toHaveBeenCalledWith(expect.objectContaining({ asOf: writtenAt }));
+      expect((await savedRow(answered.saved[0].id)).date).toEqual(writtenAt);
+    } finally {
+      await db.delete(systemSettings).where(eq(systemSettings.key, "understanding_auto_save"));
+      invalidateSettingsCache();
+    }
+  });
+
+  itWithDatabase("an update can unlink the person of an entry or link one by name, as a save does", async () => {
+    const entry = { amount: 50, type: "expense" as const, category: "أكل وشرب", subCategory: "مطعم", rawText: "غدا" };
+    const { id } = await ledger.create({ ...entry, personName: "كريم" });
+    const first = (await savedRow(id!)).contactId;
+    expect(first).toBeTruthy();
+    await ledger.update({ id: id!, category: entry.category, subCategory: entry.subCategory, relinkPerson: true, personName: "منى" });
+    const second = (await savedRow(id!)).contactId;
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    await ledger.update({ id: id!, category: entry.category, subCategory: entry.subCategory, relinkPerson: true });
+    expect((await savedRow(id!)).contactId).toBeNull();
+  });
+
+  itWithDatabase("a voice note waiting out a speech outage does not use up the person's monthly tokens", async () => {
+    const voice = aiRouter.createCaller(context);
+    const note = { audioBase64: Buffer.alloc(80_000, 7).toString("base64"), mimeType: "audio/mp4", durationSeconds: 20 };
+    const usage = () => getRecordingUsage({ id: user.userId, type: "local" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.now();
+      const again = async (clientRequestId: string, times: number) => {
+        for (let i = 0; i < times; i++) {
+          vi.setSystemTime(start + i * 11 * 60_000);
+          await expect(voice.parseVoiceExpense({ ...note, clientRequestId })).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+        }
+      };
+      // The provider answers with an error: nobody is billed.
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+      await again("outage-503", 4);
+      expect(fetch).toHaveBeenCalled();
+      expect(await usage()).toMatchObject({ requests: 1, chargedTokens: 0, reservedTokens: 0 });
+
+      // The connection drops, which may have been billed: counted once for the recording.
+      vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+      await again("outage-dropped", 1);
+      const once = (await usage()).chargedTokens;
+      expect(once).toBeGreaterThan(0);
+      await again("outage-dropped", 4);
+      expect((await usage()).chargedTokens).toBe(once);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 

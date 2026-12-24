@@ -162,7 +162,7 @@ Drawn in `docs/architecture/flows/record-expense.c4`; in the interactive map it 
 | `ai.speechToText` | mutation | `aiProcedure` | `voice_usage` | `voice_usage` | — |
 | `expense.answerClarification` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `pending_clarifications` | `Home` |
 | `expense.batchCreate` | mutation | `authedProcedure` | `classification_logs`, `expenses`, `user_contacts` | `classification_logs` | `Home` |
-| `expense.byClientRequestIds` | query | `authedProcedure` | — | — | — |
+| `expense.byClientRequestIds` | query | `authedProcedure` | `classification_logs`, `expenses` | — | — |
 | `expense.commitPartialReading` | mutation | `authedProcedure` | `classification_logs`, `pending_clarifications`, `user_contacts` | `classification_logs`, `pending_clarifications` | `Home` |
 | `expense.create` | mutation | `authedProcedure` | `classification_logs`, `user_contacts` | `classification_logs` | `Home` |
 | `expense.createCategory` | mutation | `authedProcedure` | — | `expense_categories` | — |
@@ -184,9 +184,9 @@ Who in this system writes or reads each table: procedures, routes, jobs and code
 | --- | --- | --- | --- |
 | `business_categories` | A | — | `understanding` |
 | `cashflow_settlements` | C | — | `understanding` |
-| `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` |
+| `classification_logs` | E | `expense.batchCreate`, `expense.commitPartialReading`, `expense.create`, `understanding` | `classification`, `expense.answerClarification`, `expense.batchCreate`, `expense.byClientRequestIds`, `expense.commitPartialReading`, `expense.create`, `understanding` |
 | `expense_categories` | A | `expense.createCategory` | `expense.getCategoryList` |
-| `expenses` | B | — | `classification`, `expense.batchCreate`, `understanding` |
+| `expenses` | B | — | `classification`, `expense.batchCreate`, `expense.byClientRequestIds`, `understanding` |
 | `local_users` | A | — | `understanding` |
 | `pending_clarifications` | D | `expense.answerClarification`, `expense.commitPartialReading`, `expense.dismissClarification`, `understanding` | `expense.answerClarification`, `expense.commitPartialReading`, `expense.getPendingClarifications` |
 | `recording_requests` | D | `understanding` | `understanding` |

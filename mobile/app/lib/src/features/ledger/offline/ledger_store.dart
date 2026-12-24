@@ -51,6 +51,7 @@ final class OutboxItem {
     this.businessMode,
     this.attemptedRequestIds = const [],
     this.voiceAudio,
+    this.serverErrors = 0,
   });
 
   factory OutboxItem.fromJson(Map<String, Object?> json) => OutboxItem(
@@ -79,6 +80,7 @@ final class OutboxItem {
       final Map<String, Object?> meta => VoiceAudioMeta.fromJson(meta),
       _ => null,
     },
+    serverErrors: (json['serverErrors'] as num?)?.toInt() ?? 0,
   );
 
   /// The request id its save carries, so a save retried after a lost answer is not saved twice.
@@ -122,6 +124,13 @@ final class OutboxItem {
     return keys.toList();
   }
 
+  /// How many times the server failed on this entry itself (a 500), so one it cannot handle goes after the others.
+  final int serverErrors;
+
+  /// A voice note that was never read and whose audio is no longer on the phone: only its label is left, so there is
+  /// nothing to send.
+  bool get lostAudio => isVoice && parse == null && voiceAudio == null;
+
   /// Metadata for an unsent voice recording whose bytes live in `PendingVoiceStore` (never in `ledger.json`).
   final VoiceAudioMeta? voiceAudio;
 
@@ -132,6 +141,7 @@ final class OutboxItem {
     List<String>? attemptedRequestIds,
     VoiceAudioMeta? voiceAudio,
     bool clearVoiceAudio = false,
+    int? serverErrors,
   }) => OutboxItem(
     id: id,
     text: text,
@@ -143,6 +153,7 @@ final class OutboxItem {
     businessMode: businessMode,
     attemptedRequestIds: attemptedRequestIds ?? this.attemptedRequestIds,
     voiceAudio: clearVoiceAudio ? null : (voiceAudio ?? this.voiceAudio),
+    serverErrors: serverErrors ?? this.serverErrors,
   );
 
   Map<String, Object?> toJson() => {
@@ -157,6 +168,7 @@ final class OutboxItem {
     if (attemptedRequestIds.isNotEmpty)
       'attemptedRequestIds': attemptedRequestIds,
     if (voiceAudio != null) 'voiceAudio': voiceAudio!.toJson(),
+    if (serverErrors > 0) 'serverErrors': serverErrors,
   };
 }
 

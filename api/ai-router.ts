@@ -90,7 +90,7 @@ import {
   validateNumbersAgainstFacts,
 } from "./services/ai-cost-policy";
 import { assertSentenceAllowed, readSentence } from "./services/recording/read-sentence";
-import { getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
+import { chargedOnce, getRecordingReply, getRecordingUsage, recordingKey, recordingLimits, recordingPayloadDigest, reserveRecording, settleRecording } from "./services/recording/admission";
 import { planNumber } from "../contracts/plan-features";
 import { DISCRETIONARY_CATEGORIES } from "../contracts/categories";
 
@@ -142,7 +142,7 @@ export async function runSTTPipeline(
     if (!res.ok) {
        const errBody = await res.text().catch(() => "");
        console.error(`[Groq STT API Error] HTTP ${res.status}:`, errBody);
-       throw new Error(`Groq STT API Error: ${res.status} ${errBody}`);
+       throw Object.assign(new Error(`Groq STT API Error: ${res.status} ${errBody}`), { status: res.status });
     }
     
     const data = (await res.json()) as any;
@@ -852,10 +852,14 @@ export const aiRouter = router({
             latencyMs: Date.now() - started, metadata: { attempt, estimated: result.tokensUsed === 0 } });
           return result;
         } catch (error) {
-          // Without provider usage we keep the reserved estimate for an ambiguous paid attempt.
-          speechTokens += speechAttemptBudget;
-          void recordAiLedger({ ...usage, promptTokens: speechAttemptBudget, completionTokens: 0, httpStatus: 0,
-            latencyMs: Date.now() - started, finishReason: "failed", metadata: { attempt, estimated: true } });
+          // An HTTP error is an answer nobody is billed for; anything else (a timeout, a dropped connection) may have been
+          // paid, so it keeps the reserved estimate.
+          const status = (error as { status?: unknown }).status;
+          const refused = typeof status === "number" && status >= 400;
+          const promptTokens = refused ? 0 : speechAttemptBudget;
+          speechTokens += promptTokens;
+          void recordAiLedger({ ...usage, promptTokens, completionTokens: 0, httpStatus: refused ? status : 0,
+            latencyMs: Date.now() - started, finishReason: "failed", metadata: { attempt, estimated: !refused } });
           throw error;
         }
       };
@@ -870,14 +874,14 @@ export const aiRouter = router({
         }
       }
       if (!sttResult) {
-        await settleRecording(speechLease, speechTokens);
+        await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "مش قادرين نسمع التسجيل دلوقتي. جرّب كمان شوية." });
       }
 
       const transcribedText = sttResult.text;
 
       if (!transcribedText || transcribedText.trim() === "") {
-        await settleRecording(speechLease, speechTokens);
+        await settleRecording(speechLease, chargedOnce(speechLease, speechTokens));
         throw new TRPCError({ code: "BAD_REQUEST", message: "لم نتمكن من سماع شيء. حاول مرة أخرى." });
       }
 

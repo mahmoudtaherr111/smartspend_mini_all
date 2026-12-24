@@ -9,6 +9,7 @@ import 'package:smartspend_ui/smartspend_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../infrastructure/remote_config.dart';
 import '../limits/limits_api.dart';
+import '../limits/limits_models.dart';
 import '../notifications/push_permission_offer.dart';
 import '../plans/plan_providers.dart';
 import 'category_names.dart';
@@ -42,6 +43,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
 
   // Voice recording state
   bool _isRecording = false;
+
+  /// Between the tap on the mic and the recording: a second tap must not start another.
+  bool _startingRecording = false;
 
   /// Whether a finger is still on the mic in hold mode. A release that comes while the permission sheet is open or
   /// the recorder is starting must not leave the microphone on with nothing to send it.
@@ -124,8 +128,34 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     });
   }
 
+  /// What is left of the plan, asked again when it is unknown or says no: a limit read yesterday may have been renewed.
+  /// Null when the server does not say in time; it then decides on the recording itself.
+  Future<UserLimits?> _currentLimits() async {
+    final known = ref.read(userLimitsProvider);
+    if (known.value case final UserLimits limits when !limits.stopsVoiceNotes) {
+      return limits;
+    }
+    try {
+      return await (known.isLoading
+              ? ref.read(userLimitsProvider.future)
+              : ref.refresh(userLimitsProvider.future))
+          .timeout(const Duration(seconds: 2));
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _startVoiceRecording({bool oneShotTap = false}) async {
-    if (_busy || _isRecording) return;
+    if (_busy || _isRecording || _startingRecording) return;
+    _startingRecording = true;
+    try {
+      await _prepareVoiceRecording(oneShotTap: oneShotTap);
+    } finally {
+      _startingRecording = false;
+    }
+  }
+
+  Future<void> _prepareVoiceRecording({required bool oneShotTap}) async {
     FocusScope.of(context).unfocus();
     final isOnline = ref.read(networkStatusProvider);
     if (!isOnline) {
@@ -134,10 +164,8 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     }
 
     // Check both recording counts and voice seconds before opening the microphone.
-    final limits = ref.read(userLimitsProvider).value;
-    unawaited(
-      ref.read(userLimitsProvider.future).then((_) {}, onError: (_) {}),
-    );
+    final limits = await _currentLimits();
+    if (!mounted) return;
     final recording = limits?.recording;
     if (recording != null) {
       if (recording.dailyExhausted) {
@@ -492,6 +520,9 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
     final colors = context.smartSpendColors;
     final isTapToRecord = ref.watch(tapToRecordModeProvider);
     final effectiveTapToRecord = isTapToRecord || _oneShotTapRecording;
+
+    // Loaded with the tab and kept fresh, so the first tap on the mic already knows what is left.
+    ref.listen(userLimitsProvider, (_, _) {});
 
     ref.listen(composerDraftProvider, (_, draft) {
       if (draft == null) return;

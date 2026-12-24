@@ -3,6 +3,9 @@ import { userWallets, userBusinesses, financialGoals, userContacts } from "../..
 import { and, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
+/** What a person reads when an entry names something deleted since, or never theirs. */
+const NOT_YOURS = "الحساب أو الشخص اللي اخترته مش موجود عندك دلوقتي. اختار غيره.";
+
 export type OwnerUserType = "oauth" | "local";
 
 function isValidUserType(value: unknown): value is OwnerUserType {
@@ -127,7 +130,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
   if (!isValidUserType(userType)) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Unauthorized entity access",
+      message: NOT_YOURS,
     });
   }
 
@@ -136,7 +139,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
     if (!isOwner) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: "Unauthorized entity access",
+        message: NOT_YOURS,
       });
     }
   }
@@ -146,7 +149,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
     if (!isOwner) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: "Unauthorized entity access",
+        message: NOT_YOURS,
       });
     }
   }
@@ -156,7 +159,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
     if (!isOwner) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: "Unauthorized entity access",
+        message: NOT_YOURS,
       });
     }
   }
@@ -166,7 +169,7 @@ export async function assertEntityOwnership(params: AssertEntityOwnershipParams)
     if (!isOwner) {
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: "Unauthorized entity access",
+        message: NOT_YOURS,
       });
     }
   }
@@ -189,7 +192,7 @@ export async function assertBatchEntityOwnership(
   if (!isValidUserType(userType)) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Unauthorized entity access",
+      message: NOT_YOURS,
     });
   }
 
@@ -210,7 +213,7 @@ export async function assertBatchEntityOwnership(
       if (!validSet.has(reqId)) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Unauthorized entity access",
+          message: NOT_YOURS,
         });
       }
     }
@@ -233,7 +236,7 @@ export async function assertBatchEntityOwnership(
       if (!validSet.has(reqId)) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Unauthorized entity access",
+          message: NOT_YOURS,
         });
       }
     }
@@ -256,7 +259,7 @@ export async function assertBatchEntityOwnership(
       if (!validSet.has(reqId)) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Unauthorized entity access",
+          message: NOT_YOURS,
         });
       }
     }
@@ -279,7 +282,7 @@ export async function assertBatchEntityOwnership(
       if (!validSet.has(reqId)) {
         throw new TRPCError({
           code: "FORBIDDEN",
-          message: "Unauthorized entity access",
+          message: NOT_YOURS,
         });
       }
     }

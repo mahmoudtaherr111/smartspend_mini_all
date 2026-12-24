@@ -14,7 +14,18 @@ export const RECORDING_UNAVAILABLE = "مش قادرين نقرا التسجيل 
 const LEASE_MS = 10 * 60_000;
 const PAYLOAD_CONFLICT = "محتوى التسجيل اتغيّر. ابعته كطلب جديد.";
 
-export type RecordingLease = { owner: Owner; id: number; attempt: number };
+/** `charged`: what earlier attempts at this same recording already took from the person's monthly tokens. */
+export type RecordingLease = { owner: Owner; id: number; attempt: number; charged: number };
+
+/**
+ * What an attempt that produced no reading, or its speech, takes from the person's monthly tokens. The phone sends an
+ * unanswered recording again under the same id for as long as it waits, so those stages are counted once a recording;
+ * the AI ledger still holds every paid call.
+ */
+export const chargedOnce = <T extends number | null>(lease: RecordingLease, tokens: T): T | 0 => lease.charged > 0 ? 0 : tokens;
+
+/** Another attempt holds the recording: the phone asks again under the same id, unlike a conflict that never clears. */
+const TRY_AGAIN = { retryAfterSeconds: 15 };
 
 const ownerScope = (owner: Owner) => and(eq(recordingRequests.userId, owner.id), eq(recordingRequests.userType, owner.type));
 
@@ -149,7 +160,7 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
       return { reply: await replayResponse(tx, existing, payload) } as const;
     }
     if (existing?.status === "pending" && existing.leaseUntil > now) {
-      throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية." });
+      throw new TRPCError({ code: "CONFLICT", message: "لسه بنقرا التسجيل. جرّب كمان شوية.", cause: TRY_AGAIN });
     }
     const billedTokens = existing ? existing.chargedTokens + existing.reservedTokens : 0;
     if (existing && existing.attempt >= 2 && billedTokens > 0 && existing.leaseUntil > now) {
@@ -189,14 +200,14 @@ export async function reserveRecording<T>(owner: Owner, key: string, settings: R
         payloadDigest: existing.payloadDigest ?? payload.digest,
         chargedTokens: existing.chargedTokens + existing.reservedTokens,
       }).where(and(ownerScope(owner), eq(recordingRequests.id, existing.id)));
-      return { lease: { owner, id: existing.id, attempt }, plan } as const;
+      return { lease: { owner, id: existing.id, attempt, charged: billedTokens }, plan } as const;
     }
     const [insert] = await tx.insert(recordingRequests).values({
       userId: owner.id, userType: owner.type, requestKey: key,
       payloadDigest: payload.digest,
       day, month, status: "pending", reservedTokens, leaseUntil,
     });
-    return { lease: { owner, id: Number(insert.insertId), attempt: 1 }, plan } as const;
+    return { lease: { owner, id: Number(insert.insertId), attempt: 1, charged: 0 }, plan } as const;
   });
 }
 
@@ -208,7 +219,7 @@ export async function advanceRecording<T>(lease: RecordingLease, settings: Recor
   return getDb().transaction(async tx => {
     await lockOwner(tx, lease.owner);
     const [row] = await tx.select().from(recordingRequests).where(leaseScope(lease));
-    if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE });
+    if (!row) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
     const limits = recordingLimits(settings, lease.owner);
     const usage = await monthUsage(tx, lease.owner, row.month, row.day);
     const remaining = limits.tokens - usage.chargedTokens - usage.reservedTokens + row.reservedTokens - stageTokens;
@@ -243,7 +254,7 @@ export async function completeRecording(lease: RecordingLease, tokens: number, p
   return getDb().transaction(async tx => {
     await lockOwner(tx, lease.owner);
     const [active] = await tx.select({ id: recordingRequests.id }).from(recordingRequests).where(leaseScope(lease));
-    if (!active) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE });
+    if (!active) throw new TRPCError({ code: "CONFLICT", message: RECORDING_UNAVAILABLE, cause: TRY_AGAIN });
     const response = await persist(tx);
     await writeSettlement(tx, lease, tokens, response);
     return response;

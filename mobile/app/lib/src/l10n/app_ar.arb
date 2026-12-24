@@ -3604,6 +3604,8 @@
   "outboxEditSentence": "عدّل الجملة",
   "outboxDismissTooltip": "شيلها من القايمة",
   "outboxDismissedNotice": "اتشالت من القايمة.",
+  "outboxCheckFirst": "لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.",
+  "outboxVoiceExpired": "عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.",
   "pendingTrayCount": "{count, plural, =1{عملية واحدة لسه ماتسجّلتش} =2{عمليتين لسه ماتسجّلتش} few{{count} عمليات لسه ماتسجّلتش} other{{count} عملية لسه ماتسجّلتش}}",
   "@pendingTrayCount": {"placeholders": {"count": {"type": "int"}}},
   "pendingTrayNeedsReplyCount": "{count, plural, =1{واحدة محتاجة ردك} =2{اتنين محتاجين ردك} few{{count} محتاجين ردك} other{{count} محتاجين ردك}}",

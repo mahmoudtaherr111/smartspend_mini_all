@@ -11480,6 +11480,18 @@ abstract class AppLocalizations {
   /// **'اتشالت من القايمة.'**
   String get outboxDismissedNotice;
 
+  /// No description provided for @outboxCheckFirst.
+  ///
+  /// In ar, this message translates to:
+  /// **'لازم نتأكد الأول إنها ماتسجّلتش قبل كده. جرّب تاني لما النت يرجع.'**
+  String get outboxCheckFirst;
+
+  /// No description provided for @outboxVoiceExpired.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدّى عليه يوم من غير ما يتبعت، فمسحنا الصوت من الموبايل. سجّله تاني.'**
+  String get outboxVoiceExpired;
+
   /// No description provided for @pendingTrayCount.
   ///
   /// In ar, this message translates to:

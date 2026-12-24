@@ -153,8 +153,12 @@ void main() {
             'طلبات كتير.',
             retryAfterSeconds: 30,
           ),
-          TrpcFailure('CONFLICT', 409, 'لسه بنقرا التسجيل.'),
-          TrpcFailure('FORBIDDEN', 403, 'وصلت لحد التسجيلات النهارده.'),
+          TrpcFailure(
+            'FORBIDDEN',
+            403,
+            'وصلت لحد التسجيلات النهارده.',
+            limitKind: 'daily_recordings',
+          ),
           TrpcFailure('MALFORMED_RESPONSE', 200, 'صفحة دخول'),
         ]) {
           var failing = true;
