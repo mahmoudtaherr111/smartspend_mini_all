@@ -102,44 +102,45 @@ void main() {
   });
 
   group('recording without internet', () {
-    testWidgets('keeps a sentence queued when a provider is unavailable and flushes it on recovery', (
-      tester,
-    ) async {
-      var unavailable = true;
-      final api = FakeApi()
-        ..answer('ai.parseExpense', (_) {
-          if (unavailable) {
-            throw const TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني');
-          }
-          return _parsed('auto_save', [_item(50, 'أكل وشرب')]);
-        })
-        ..answer('expense.create', (_) => {'id': 77});
-      final app = await _signedIn(tester, api);
-      await _send(tester, 'قهوة 50');
+    testWidgets(
+      'keeps a sentence queued when a provider is unavailable and flushes it on recovery',
+      (tester) async {
+        var unavailable = true;
+        final api = FakeApi()
+          ..answer('ai.parseExpense', (_) {
+            if (unavailable) {
+              throw const TrpcFailure('SERVICE_UNAVAILABLE', 503, 'جرّب تاني');
+            }
+            return _parsed('auto_save', [_item(50, 'أكل وشرب')]);
+          })
+          ..answer('expense.create', (_) => {'id': 77});
+        final app = await _signedIn(tester, api);
+        await _send(tester, 'قهوة 50');
 
-      final waiting = app.ledgerStore.ledger.outbox.single;
-      expect(waiting.text, 'قهوة 50');
-      expect(waiting.state, OutboxState.queued);
-      expect(waiting.message, 'جرّب تاني');
-      expect(
-        find.byType(TextField).evaluate().single.widget,
-        isA<TextField>().having(
-          (field) => field.controller?.text,
-          'text',
-          isEmpty,
-        ),
-      );
-      expect(api.paths, isNot(contains('expense.create')));
+        final waiting = app.ledgerStore.ledger.outbox.single;
+        expect(waiting.text, 'قهوة 50');
+        expect(waiting.state, OutboxState.queued);
+        expect(waiting.message, 'جرّب تاني');
+        expect(
+          find.byType(TextField).evaluate().single.widget,
+          isA<TextField>().having(
+            (field) => field.controller?.text,
+            'text',
+            isEmpty,
+          ),
+        );
+        expect(api.paths, isNot(contains('expense.create')));
 
-      unavailable = false;
-      app.connection.add(true);
-      await tester.pumpAndSettle();
-      expect(
-        api.lastInput('expense.create'),
-        containsPair('clientRequestId', waiting.id),
-      );
-      expect(app.ledgerStore.ledger.outbox, isEmpty);
-    });
+        unavailable = false;
+        app.connection.add(true);
+        await tester.pumpAndSettle();
+        expect(
+          api.lastInput('expense.create'),
+          containsPair('clientRequestId', waiting.id),
+        );
+        expect(app.ledgerStore.ledger.outbox, isEmpty);
+      },
+    );
 
     testWidgets(
       'transient server errors stop draining, keep every waiting entry queued, and flush them automatically on recovery',
@@ -287,10 +288,7 @@ void main() {
         final api = FakeApi()
           ..answer(
             'ai.parseExpense',
-            (_) => _parsed('review', [
-              _item(10, 'قهوة'),
-              _item(20, 'عيش'),
-            ]),
+            (_) => _parsed('review', [_item(10, 'قهوة'), _item(20, 'عيش')]),
           )
           ..answer('expense.batchCreate', (input) {
             final ids = <int>[];

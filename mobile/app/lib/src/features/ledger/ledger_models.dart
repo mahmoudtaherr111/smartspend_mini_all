@@ -184,29 +184,28 @@ final class ParsedItem {
   };
 
   /// The same item carrying a stable [clientRequestId] when none was assigned yet.
-  ParsedItem withClientRequestId(String id) =>
-      clientRequestId != null
-          ? this
-          : ParsedItem(
-              amount: amount,
-              type: type,
-              category: category,
-              subCategory: subCategory,
-              description: description,
-              date: date,
-              direction: direction,
-              contactId: contactId,
-              personName: personName,
-              personRelationship: personRelationship,
-              walletId: walletId,
-              source: source,
-              reviewReasons: reviewReasons,
-              purposeLabels: purposeLabels,
-              purpose: purpose,
-              readingItemId: readingItemId,
-              clientRequestId: id,
-              receiptMeta: receiptMeta,
-            );
+  ParsedItem withClientRequestId(String id) => clientRequestId != null
+      ? this
+      : ParsedItem(
+          amount: amount,
+          type: type,
+          category: category,
+          subCategory: subCategory,
+          description: description,
+          date: date,
+          direction: direction,
+          contactId: contactId,
+          personName: personName,
+          personRelationship: personRelationship,
+          walletId: walletId,
+          source: source,
+          reviewReasons: reviewReasons,
+          purposeLabels: purposeLabels,
+          purpose: purpose,
+          readingItemId: readingItemId,
+          clientRequestId: id,
+          receiptMeta: receiptMeta,
+        );
 
   /// The item as the person corrected it on the review card. A new filing drops the reading's purpose labels,
   /// which described the old one, and keeps [readingItemId], so the server learns the correction from the

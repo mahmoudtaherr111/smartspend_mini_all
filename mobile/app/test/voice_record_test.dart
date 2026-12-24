@@ -684,7 +684,10 @@ void main() {
       final waiting = app.ledgerStore.ledger.outbox.single;
       expect(waiting.state, OutboxState.queued);
       expect(app.voiceStore.contains(waiting.id), isTrue);
-      expect(app.ledgerStore.ledger.toJson().toString(), isNot(contains('AAAA')));
+      expect(
+        app.ledgerStore.ledger.toJson().toString(),
+        isNot(contains('AAAA')),
+      );
 
       // First retry hits 409 "still reading": stays queued with the same requestId and audio still kept.
       app.connection.add(true);
@@ -718,7 +721,10 @@ void main() {
       final fakeApi = FakeApi()..answer('localAuth.me', (_) => phoneUser());
       answerSampleMonth(fakeApi);
       final app = TestApp(token: 'stored-token', api: fakeApi);
-      await app.voiceStore.write('expired-voice', Uint8List.fromList([1, 2, 3]));
+      await app.voiceStore.write(
+        'expired-voice',
+        Uint8List.fromList([1, 2, 3]),
+      );
       app.ledgerStore.ledger = StoredLedger(
         accountKey: 'phone:42',
         outbox: [

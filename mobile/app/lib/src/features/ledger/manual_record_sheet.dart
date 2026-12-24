@@ -383,9 +383,7 @@ class _ManualRecordSheetState extends ConsumerState<ManualRecordSheet> {
         case SubmitQueued(:final message):
           unawaited(SmartSpendHaptics.success());
           Navigator.of(context).pop(true);
-          _showNoticeOnRecordScaffold(
-            message ?? l10n.manualRecordQueuedNotice,
-          );
+          _showNoticeOnRecordScaffold(message ?? l10n.manualRecordQueuedNotice);
         case SubmitFailed(:final message, :final kept):
           unawaited(SmartSpendHaptics.warning());
           if (kept) {

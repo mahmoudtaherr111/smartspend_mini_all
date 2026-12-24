@@ -350,10 +350,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
 
   /// Saves receipt items already reviewed and confirmed inside [ReceiptReviewSheet] through the outbox
   /// so they carry stable per-item `clientRequestId`s, queue and retry on network failure, and never stay `sending`.
-  Future<SubmitOutcome> confirmReceipt(
-    String label,
-    List<ParsedItem> items,
-  ) {
+  Future<SubmitOutcome> confirmReceipt(String label, List<ParsedItem> items) {
     final id = ref.read(ledgerApiProvider).newRequestId();
     return _submitParsed(
       OutboxItem(
@@ -431,7 +428,9 @@ class Outbox extends AsyncNotifier<OutboxView> {
     await flush();
     if ((item.parse?.decision == ParseDecision.autoSave ||
             item.parse?.partialReady == true) &&
-        (_offline || _paused || ref.read(connectivityProvider).value == false)) {
+        (_offline ||
+            _paused ||
+            ref.read(connectivityProvider).value == false)) {
       await _replace(item.copyWith(state: OutboxState.queued));
       return const SubmitQueued();
     }
@@ -480,9 +479,7 @@ class Outbox extends AsyncNotifier<OutboxView> {
     final stampedParse = item.parse == null
         ? null
         : _stampRequestIds(item.id, item.parse!);
-    final chosen = [
-      ...?stampedParse?.items.where((entry) => entry.isSavable),
-    ];
+    final chosen = [...?stampedParse?.items.where((entry) => entry.isSavable)];
     final chosenKeys = [
       for (final (index, entry) in chosen.indexed)
         entry.clientRequestId ??
@@ -526,7 +523,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
                   id: saved.id,
                   amount: entry.amount,
                   type: entry.type,
-                  refund: entry.type == 'expense' &&
+                  refund:
+                      entry.type == 'expense' &&
                           entry.directionToSave == 'incoming'
                       ? true
                       : null,
@@ -607,7 +605,8 @@ class Outbox extends AsyncNotifier<OutboxView> {
 
   static ParseResult _stampRequestIds(String baseId, ParseResult parse) {
     final items = parse.items;
-    if (items.isEmpty || items.every((entry) => entry.clientRequestId != null)) {
+    if (items.isEmpty ||
+        items.every((entry) => entry.clientRequestId != null)) {
       return parse;
     }
     return parse.withItems([

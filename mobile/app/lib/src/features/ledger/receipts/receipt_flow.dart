@@ -194,10 +194,7 @@ Future<SubmitOutcome?> startReceiptIntake({
 }
 
 class _ReceiptScanningDialog extends StatefulWidget {
-  const _ReceiptScanningDialog({
-    required this.future,
-    required this.onCancel,
-  });
+  const _ReceiptScanningDialog({required this.future, required this.onCancel});
 
   final Future<ReceiptData?> future;
   final VoidCallback onCancel;
@@ -228,34 +225,30 @@ class _ReceiptScanningDialogState extends State<_ReceiptScanningDialog> {
     _timer10s = Timer(const Duration(seconds: 10), () {
       if (mounted) setState(() => _showCancel = true);
     });
-    widget.future
-        .then((result) => _close(result))
-        .catchError((Object error) {
-          if (_closed || !mounted) return;
-          _close(null);
-          final isReceiptsPlanGate =
-              error is ApiException &&
-              (error.limitKind == 'feature_receipts' ||
-                  error.limitKind == 'plan_pro');
-          if (isReceiptsPlanGate) {
-            unawaited(
-              showUpgradePromptSheet(
-                context: context,
-                reason: UpgradeLimitReason.receipts,
-              ),
-            );
-          } else {
-            final serverMessage = error is ApiException
-                ? error.message.trim()
-                : '';
-            showSmartSpendNotice(
-              context,
-              serverMessage.isNotEmpty
-                  ? serverMessage
-                  : AppLocalizations.of(context).monThePhotoIsnTClear2,
-            );
-          }
-        });
+    widget.future.then((result) => _close(result)).catchError((Object error) {
+      if (_closed || !mounted) return;
+      _close(null);
+      final isReceiptsPlanGate =
+          error is ApiException &&
+          (error.limitKind == 'feature_receipts' ||
+              error.limitKind == 'plan_pro');
+      if (isReceiptsPlanGate) {
+        unawaited(
+          showUpgradePromptSheet(
+            context: context,
+            reason: UpgradeLimitReason.receipts,
+          ),
+        );
+      } else {
+        final serverMessage = error is ApiException ? error.message.trim() : '';
+        showSmartSpendNotice(
+          context,
+          serverMessage.isNotEmpty
+              ? serverMessage
+              : AppLocalizations.of(context).monThePhotoIsnTClear2,
+        );
+      }
+    });
   }
 
   @override

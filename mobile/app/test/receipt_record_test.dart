@@ -621,7 +621,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(UpgradePromptSheet), findsNothing);
-      expect(find.textContaining('استهلكت حد الذكاء الاصطناعي'), findsOneWidget);
+      expect(
+        find.textContaining('استهلكت حد الذكاء الاصطناعي'),
+        findsOneWidget,
+      );
     },
   );
 }

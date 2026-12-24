@@ -51,39 +51,36 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/commitments');
   });
 
-  test(
-    'root provider retry policy stops on server answers and caps network retries at two',
-    () {
-      for (final error in const [
-        ApiException(
-          code: 'INTERNAL_SERVER_ERROR',
-          httpStatus: 500,
-          message: 'حصلت مشكلة عندنا.',
-        ),
-        ApiException(
-          code: 'TOO_MANY_REQUESTS',
-          httpStatus: 429,
-          message: 'طلبات كتير.',
-          retryAfter: Duration(seconds: 60),
-        ),
-        ApiException(code: 'NOT_FOUND', httpStatus: 404, message: 'مش موجود.'),
-        ApiException(code: 'FORBIDDEN', httpStatus: 403, message: 'مش مسموح.'),
-      ]) {
-        expect(providerRetryDelay(0, error), isNull);
-      }
+  test('root provider retry policy stops on server answers and caps network retries at two', () {
+    for (final error in const [
+      ApiException(
+        code: 'INTERNAL_SERVER_ERROR',
+        httpStatus: 500,
+        message: 'حصلت مشكلة عندنا.',
+      ),
+      ApiException(
+        code: 'TOO_MANY_REQUESTS',
+        httpStatus: 429,
+        message: 'طلبات كتير.',
+        retryAfter: Duration(seconds: 60),
+      ),
+      ApiException(code: 'NOT_FOUND', httpStatus: 404, message: 'مش موجود.'),
+      ApiException(code: 'FORBIDDEN', httpStatus: 403, message: 'مش مسموح.'),
+    ]) {
+      expect(providerRetryDelay(0, error), isNull);
+    }
 
-      expect(providerRetryDelay(0, StateError('boom')), isNull);
+    expect(providerRetryDelay(0, StateError('boom')), isNull);
 
-      const net = ApiNetworkException('offline');
-      final first = providerRetryDelay(0, net, random: Random(7));
-      final second = providerRetryDelay(1, net, random: Random(7));
-      expect(first, isNotNull);
-      expect(first!.inMilliseconds, inInclusiveRange(400, 899));
-      expect(second, isNotNull);
-      expect(second!.inMilliseconds, inInclusiveRange(1200, 2199));
-      expect(providerRetryDelay(2, net, random: Random(7)), isNull);
-    },
-  );
+    const net = ApiNetworkException('offline');
+    final first = providerRetryDelay(0, net, random: Random(7));
+    final second = providerRetryDelay(1, net, random: Random(7));
+    expect(first, isNotNull);
+    expect(first!.inMilliseconds, inInclusiveRange(400, 899));
+    expect(second, isNotNull);
+    expect(second!.inMilliseconds, inInclusiveRange(1200, 2199));
+    expect(providerRetryDelay(2, net, random: Random(7)), isNull);
+  });
 
   testWidgets('start-up providers do not storm the server on 500 or 429', (
     tester,
@@ -114,7 +111,11 @@ void main() {
         'expense.getPendingClarifications',
       ]) {
         final count = api.paths.where((p) => p == path).length;
-        expect(count, lessThanOrEqualTo(1), reason: '$path called $count times');
+        expect(
+          count,
+          lessThanOrEqualTo(1),
+          reason: '$path called $count times',
+        );
       }
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

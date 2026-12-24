@@ -71,7 +71,8 @@ final class OutboxItem {
     isVoice: json['isVoice'] == true,
     businessMode: json['businessMode'] as bool?,
     attemptedRequestIds: [
-      for (final key in json['attemptedRequestIds'] as List<Object?>? ?? const [])
+      for (final key
+          in json['attemptedRequestIds'] as List<Object?>? ?? const [])
         if (key is String && key.isNotEmpty) key,
     ],
     voiceAudio: switch (json['voiceAudio']) {

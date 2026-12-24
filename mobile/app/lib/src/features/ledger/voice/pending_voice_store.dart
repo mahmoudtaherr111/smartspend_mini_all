@@ -30,7 +30,9 @@ class FilePendingVoiceStore implements PendingVoiceStore {
 
   Future<File> _fileFor(String id) async {
     final folder = await _folder();
-    return File('${folder.path}${Platform.pathSeparator}${_safeName(id)}.audio');
+    return File(
+      '${folder.path}${Platform.pathSeparator}${_safeName(id)}.audio',
+    );
   }
 
   @override

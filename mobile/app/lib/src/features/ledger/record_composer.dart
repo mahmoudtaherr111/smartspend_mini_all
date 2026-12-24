@@ -427,7 +427,12 @@ class _RecordComposerState extends ConsumerState<RecordComposer> {
           (_, final int limit) => l10n.offlineFull(limit),
           _ => l10n.offlineNoAmount,
         });
-      case SubmitFailed(:final message, :final kept, :final code, :final limitKind):
+      case SubmitFailed(
+        :final message,
+        :final kept,
+        :final code,
+        :final limitKind,
+      ):
         if (isVoice) {
           final isPro = ref.read(isProUserProvider);
           final isVoiceSecondsLimit =
