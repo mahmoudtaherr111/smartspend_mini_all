@@ -22,3 +22,7 @@ docs/systems/verified.json text eol=lf merge=smartspend-verified
 
 # Git hooks run under sh, which needs LF line endings.
 .githooks/* text eol=lf
+
+# What the production containers run, mounted from the checkout: a shell or nginx there cannot read CRLF.
+*.sh text eol=lf
+docker/** text eol=lf

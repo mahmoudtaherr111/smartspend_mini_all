@@ -2,6 +2,7 @@
  * What the pool promises on a real MySQL: it signs in after a restart, and a read has an end. Needs a MySQL database
  * whose user may run FLUSH PRIVILEGES (CI's does): npm run test:db (docs/guides/testing.md).
  */
+import mysql from "mysql2/promise";
 import { afterAll, describe, expect, it } from "vitest";
 import { env } from "../api/lib/env";
 import { databaseAnswers, jobLockConnections, mysqlPool } from "../api/queries/connection";
@@ -34,6 +35,22 @@ describe.runIf(process.env.RUN_DB_INTEGRATION === "1")("the database pool", () =
       expect(Date.now() - started).toBeLessThan(5_000);
     } finally {
       connection.destroy();
+    }
+  });
+
+  it("is not ready while the database reads but cannot store", async () => {
+    const other = await mysql.createConnection(env.DATABASE_URL);
+    try {
+      await other.query("LOCK TABLES `readiness_probes` READ");
+      await expect(mysqlPool.query("SELECT 1")).resolves.toBeDefined();
+      const started = Date.now();
+      expect(await databaseAnswers()).toBe(false);
+      expect(Date.now() - started).toBeLessThan(3_000);
+      await other.query("UNLOCK TABLES");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await databaseAnswers()).toBe(true);
+    } finally {
+      await other.end();
     }
   });
 });

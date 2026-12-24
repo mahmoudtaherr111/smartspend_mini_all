@@ -507,6 +507,14 @@ model {
         storageClass 'A'
       }
     }
+    readiness_probes = table 'readiness_probes' {
+      #classD
+      description '2 columns, 0 indexes, storage class D.'
+      metadata {
+        export 'readinessProbes'
+        storageClass 'D'
+      }
+    }
     recording_requests = table 'recording_requests' {
       #classD #dualOwner
       description '15 columns, 3 indexes, storage class D.'

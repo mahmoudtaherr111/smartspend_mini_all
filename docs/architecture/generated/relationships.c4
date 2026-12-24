@@ -244,6 +244,7 @@ model {
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.capture-catalog
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.capture-intake
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.coaching
+  smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.database
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.jobs
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.notifications
   smartspend.api.modules.api-core -[imports]-> smartspend.api.modules.platform
@@ -743,6 +744,7 @@ model {
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.arabic-nlp
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.classification
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.coaching
+  smartspend.api.modules.voice -[imports]-> smartspend.api.modules.database
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.finance-semantic-layer
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.ledger
   smartspend.api.modules.voice -[imports]-> smartspend.api.modules.market-data

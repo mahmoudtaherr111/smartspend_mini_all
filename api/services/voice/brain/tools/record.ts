@@ -9,6 +9,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { aiActionMemory } from "../../../../../db/schema";
 import { db } from "../../../../queries/connection";
+import { isDatabaseBusy } from "../../../../queries/limits";
 import type { ToolRunOutcome } from "../../gateway/call-session";
 import {
   actionSummary,
@@ -596,7 +597,13 @@ async function recordDraft(
       if (result.unsure) return { ...parseCost, response: { ...UNSURE_ANSWER }, card: ctx.drafts.card(settled) };
       return {
         ...parseCost,
-        response: { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
+        response: result.unknown
+          ? {
+              ok: false,
+              error: "unknown_outcome",
+              say: "قول إنك مش متأكد إنه اتحفظ، وإنه يبص على سجله قبل ما يعيده. متقولش إنه ماتسجلش.",
+            }
+          : { ok: false, error: "save_failed", say: "التسجيل ماتمش. قول كده بوضوح واعرض تحاول تاني." },
         card: ctx.drafts.card(settled),
       };
     }
@@ -1068,11 +1075,12 @@ export async function recordsChanged(ctx: ToolContext): Promise<void> {
   ).catch(() => ctx.records!.seen);
 }
 
-/** What a write came to; `unsure` while the records cannot say: neither done nor not done. */
+/** What a write came to; `unsure` while the records cannot say, `unknown` when the database stopped answering it. */
 export interface WriteOutcome {
   ok: boolean;
   message: string;
   unsure?: true;
+  unknown?: true;
 }
 
 const UNSURE: WriteOutcome = { ok: false, unsure: true, message: "لسه بنتأكد من نتيجتها" };
@@ -1114,6 +1122,13 @@ async function write(draft: Draft, ctx: ToolContext): Promise<WriteOutcome> {
     try {
       return await execute(draft, ctx);
     } catch (error) {
+      if (isDatabaseBusy(error)) {
+        // The database stopped answering part way: it may still write even while reads answer empty,
+        // so this is neither "done" nor "failed" and is never retried blindly.
+        const message = "مش متأكد إنه اتحفظ. بص على سجلك قبل ما تعيده.";
+        ctx.drafts.settle(draft.id, "failed", { message });
+        return { ok: false, message, unknown: true };
+      }
       if (!mayHaveBeenWritten(error)) return notDone(draft, ctx);
       const fate = await fateOfWrite(draft, ctx, requestIdsOf(draft, ctx));
       if (fate.state === "written") return foundDone(draft, fate.ids, ctx);
@@ -1233,11 +1248,17 @@ function confirmAnswer(draft: Draft, result: WriteOutcome, ctx: ToolContext): To
         }
       : result.unsure
         ? { ...UNSURE_ANSWER }
-        : {
-            ok: false,
-            error: "write_failed",
-            say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
-          },
+        : result.unknown
+          ? {
+              ok: false,
+              error: "unknown_outcome",
+              say: "قول إنك مش متأكد إنه اتحفظ، وإنه يبص على سجله قبل ما يعيده. متقولش إنه ماتسجلش.",
+            }
+          : {
+              ok: false,
+              error: "write_failed",
+              say: "قول بوضوح إنه ماتسجلش، واعرض تحاول تاني.",
+            },
     card: ctx.drafts.card(ctx.drafts.get(draft.id) ?? draft),
   };
 }

@@ -11,7 +11,7 @@ import * as Sentry from "@sentry/node";
 import type { Breadcrumb, NodeOptions } from "@sentry/node";
 import { nodeProfilingIntegration } from "@sentry/profiling-node";
 import { env } from "./env";
-import { scrubErrorText } from "./log";
+import { scrubErrorText, setErrorSink } from "./log";
 
 type SpanJSON = Parameters<NonNullable<NodeOptions["beforeSendSpan"]>>[0];
 
@@ -110,6 +110,13 @@ export function initErrorReporting(): void {
     beforeSend: (event) => privateEvent(event),
     beforeSendTransaction: (event) => privateEvent(event),
     beforeSendSpan: (span) => privateSpan(span),
+  });
+  // Sentry catches by itself only what nobody caught; everything the server logs as an error goes to it too.
+  setErrorSink((error, tags) => {
+    Sentry.captureException(error, {
+      tags,
+      ...(tags.userId ? { user: { id: `${tags.userType ?? "user"}:${tags.userId}` } } : {}),
+    });
   });
 }
 

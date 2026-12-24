@@ -32,7 +32,9 @@ storage, the contracts shared with the web app, and the retention job that prune
 | Shared contracts | `contracts/` | Input limits, plan prices and plan features, the category taxonomy (`contracts/categories.ts`, with the map from old category names), taxonomy v2 of purposes with stable ids and guide lines, which the understanding engine, its saved reading metadata and Flutter review use, and the kind a chosen purpose gives a row (`contracts/taxonomy.ts`, decision 0052), the live call's wire protocol (`contracts/voice-protocol.ts`), the two assistants' ids, names, gender and default voices (`contracts/personas.ts`, decision 0085), what a parsed item carries into a save from any channel (`contracts/expense-save.ts`), the shape of the chat's suggested questions (`contracts/chat-starters.ts`), the Gemini models it may use (`contracts/voice-models.ts`; same per-token prices, labelled without a cost factor), the purposes a model can serve (classification, chat, reports, embeddings, bank messages, receipt image parsing `ocr`, the live call's analyst `voice_analyst`) and the published model prices with Gemini's cache storage price and the break-even of a paid cache (`contracts/ai-models.ts`), the structured receipt v2 payload and saved `receiptMetaSchema` (`contracts/receipts.ts`, decision 0082), the profile questions the app asks and why (`contracts/profile-fields.ts`), each notification type and the page it opens (`contracts/notification-types.ts`), the kinds of capture sources, of catalog entries (subscriptions, app stores and the companies commitments are paid to, decision 0066) and subscription cycles, the ready-made iPhone shortcuts with their default words and links, and an account's balance types with those of the person's own money (`contracts/capture.ts`, decision 0069), and shared types the web app imports |
 | Error log | `api/lib/error-logger.ts` | Classifies provider errors and records them in `api_key_errors` for the admin console |
 | Logging | `api/lib/log.ts` | The server logger. It redacts the fields that carry message text, codes, tokens and phone numbers (`text`, `body`, `code`, `token`, `phone` and others, three levels deep; a phone keeps its last four digits, and a `code` without a run of four digits, such as an error's code or a tool's refusal, is kept), and writes an error with its codes and statement but without the values of a failed query |
-| Error reporting | `api/lib/error-reporting.ts` | Sentry, when `SENTRY_DSN` is set, under the same rule: console breadcrumbs are dropped, query strings, request bodies, cookies and credentials are removed, and a failed query's values are cut before an event leaves. Traces and profiles cover `SENTRY_TRACES_SAMPLE_RATE` of requests (10% by default); errors are always sent |
+| Error reporting | `api/lib/error-reporting.ts`, `api/lib/request-errors.ts` | Sentry, when `SENTRY_DSN` is set. Every line the server logs at `error` goes to it, with its ids (module, event, path, user id and type, request id); the tRPC endpoint's `onError` logs each internal error that way, and a scheduled job that fails does too. Under the same rule as the log: console breadcrumbs are dropped, query strings, request bodies, cookies and credentials are removed, and a failed query's values are cut before an event leaves. Traces and profiles cover `SENTRY_TRACES_SAMPLE_RATE` of requests (10% by default); errors are always sent |
+| The app's crashes | `api/client-report-router.ts` (`clientReport.crash`), `mobile/app/lib/src/core/crash_reporter.dart` | The phone app sends the class of an unhandled Dart error, its stack frames, the route pattern, the version and the platform, never its message; the server keeps only lines shaped like Dart frames, takes 30 an hour from one address and 600 from everybody, and logs it as an error |
+| Alerts | `api/services/admin-alerts.ts`, `scripts/vps/watch.sh` | An admin alert is an in-app notification and a message to `ALERT_WEBHOOK_URL`; its quiet period holds only when it reached somebody. Beside the server, `watch.sh` looks every minute at readiness, jobs, disk, certificate and the age of the copies off the server ([deploy](../guides/deploy.md#backups-and-alerts)) |
 
 ## A request, end to end
 1. HTTPS redirect (production; a malformed host or one outside the hosts of `APP_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` is refused), request log, compression, security headers (in production, inline script hashes are read once at startup from `dist/public/index.html` via `builtIndexScriptHashes()`, logging `csp.no_inline_scripts` if none are found), the forwarded-IP warning when
@@ -50,7 +52,10 @@ storage, the contracts shared with the web app, and the retention job that prune
    `feature_<feature>_<plan>` switch (`contracts/plan-features.ts`); an admin passes all of them.
    `moderatorProcedure` and `adminProcedure` check the role.
 4. Errors leave as `TRPCError`; in production an internal error is replaced by one Arabic sentence and the
-   stack is dropped.
+   stack is dropped. Before that, `onError` of the endpoint logs each internal error with the procedure, the person's
+   id and type and a request id (Nginx's `X-Request-ID` when there is one), which is what reaches Sentry. A database
+   that did not answer in time leaves as 503 with its own sentence. A session that cannot be looked up, because the
+   database is busy or cannot be reached, also leaves as 503 from `createContext`, never as "not signed in".
 5. Outside tRPC, `POST /api/chat/stream` (the chat's streamed answers, decision 0077) builds the same context with
    `createContext`, applies the same AI limit (`aiRateLimiter`, exported by `api/middleware.ts`) and answers with
    server-sent events; compression leaves event streams alone, and the route sends `Cache-Control: no-transform`
@@ -62,6 +67,13 @@ storage, the contracts shared with the web app, and the retention job that prune
 ## Data
 - MySQL through one pool: thirty connections in production, ten elsewhere, `utf8mb4`, keep-alive, and every
   query timed — anything over `SLOW_QUERY_THRESHOLD_MS` is logged.
+- **A database that does not finish is answered** (`api/queries/limits.ts`). A caller waits `DB_POOL_WAIT_MS` for a
+  connection and `DB_STATEMENT_TIMEOUT_MS` for a statement, and at most two thirds of the pool can be writing, so
+  reads go on while writes are stuck. A connection given up on returns to the pool when MySQL finishes with it, and
+  an open transaction is rolled back then; a single write or a `COMMIT` MySQL is holding still happens. So tRPC answers
+  503 with "try again" for a read, and for a change asks the person to check whether it was saved first. The call's and
+  the assistant's writes say the same.
+  `/ready` stores a row in `readiness_probes`, so it says no when the database reads but cannot write.
 - A failed query carries every value it was writing: Drizzle puts them in its message, and the mysql2 error
   inside keeps the statement with the values filled in. `api/queries/connection.ts` installs
   `hideQueryValuesFromConsole()`, so `console.*` prints such an error without them, as the logger does. The
@@ -86,7 +98,7 @@ storage, the contracts shared with the web app, and the retention job that prune
   address is refused, an error nobody caught is logged, and a server that cannot take its port ends. On SIGTERM the
   requests in hand and the running jobs finish (`finishScheduledJobs` in `api/services/scheduler-lock.ts`, 25 seconds at
   most), no new job starts, and live calls are cut at once so the phone resumes them. `/health` says the process is up;
-  `/ready` asks the database and Redis too. A read ends in the database after `DB_READ_TIMEOUT_MS`
+  `/ready` asks the database to store a row and Redis to answer. A read ends in the database after `DB_READ_TIMEOUT_MS`
   (`api/queries/connection.ts`), and a Redis that stops answering is dropped after a second and a half
   (`watchRedis` in `api/lib/redis-client.ts`), so callers go on as with a dead one. Production runs the jobs in a
   process of their own ([deploy](../guides/deploy.md)).
@@ -146,7 +158,7 @@ the host), kept 14 days; a write that fails, as before migration 0048 is applied
 (`job_runs.write_failed`). Every process registers the schedules (`registerJobSchedule`), crons on or off, so
 `adminConsole.jobs` can name what should run whichever process answers. A job counts as late when its last success is
 older than twice its interval, at least an hour, counted from the first recorded run. `ops-watch` (every 15 minutes)
-tells the admins in the app about a late job (once per 6 hours), a failed one (once an hour) and a server check that
+tells the admins (in the app, and at `ALERT_WEBHOOK_URL`) about a late job (once per 6 hours), a failed one (once an hour) and a server check that
 fails on two passes in a row (once per 6 hours), so a Redis or database a moment from connected after a restart wakes
 nobody; the console's «النهارده» lists the alerts. The hours are Cairo time: node-cron
 schedules each job in `APP_TIMEZONE`, not the server's clock. The list, with each schedule, is in
@@ -166,7 +178,7 @@ notification templates and the capture catalog, and runs the cashflow cutover on
 | A configuration value | `api/lib/env.ts` (golden rule 8) | `tests/knowledge/architecture.test.ts`, `api/lib/env.test.ts` |
 | Who may call a procedure, or its rate limit | `api/middleware.ts` | `tests/knowledge/architecture.test.ts` |
 | A new router | the file plus `api/router.ts` | `tests/knowledge/architecture.test.ts` |
-| A table | `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts`, then `npm run db:generate` | `tests/table-classes.test.ts`, `npm run db:doctor` on a database built with `npm run db:migrate` |
+| A table | `db/schema.ts`, `db/relations.ts`, `db/table-classes.ts`, then `npm run db:generate` (applied by `scripts/db-migrate.ts`) | `tests/table-classes.test.ts`, `npm run db:doctor` on a database built with `npm run db:migrate` |
 | A scheduled job | `api/boot.ts` with `scheduleProtectedJob` | `tests/knowledge/architecture.test.ts` |
 | How long telemetry is kept | `RETENTION_POLICIES` in `api/jobs/data-retention-job.ts` | `tests/data-retention-job.test.ts` |
 | Where files are stored | `api/services/storage/` | `tests/storage-driver.test.ts` |
@@ -186,6 +198,9 @@ notification templates and the capture catalog, and runs the cashflow cutover on
 
 ## Tests
 `tests/table-classes.test.ts`, `tests/data-retention-job.test.ts`, `tests/storage-driver.test.ts`,
+`tests/error-reporting.test.ts`, `tests/admin-alert-channel.test.ts`, `tests/database-limits.test.ts` and
+`tests/database-migrate.test.ts` (MySQL), `tests/backup-restore.test.ts` (`npm run test:backup`),
+`tests/release-settings.test.ts`,
 `tests/auth-hot-path.test.ts`, `tests/auth-session-verification.test.ts`, the suites in `tests/security/` and
 the rule checks in `tests/knowledge/`.
 
@@ -208,8 +223,6 @@ Checked against the code; each one names where it lives.
    print `error.message` as text print provider, socket and storage errors today, or failed reads whose values
    are ids and dates (`api/ai-router.ts`,
    `api/services/storage/s3-driver.ts`); moving a file to `createLogger()` removes the difference.
-7. **Gap.** The only alert channel is the in-app notification: an admin who opens neither the app nor the console
-   learns nothing, and there is no e-mail or chat channel yet.
 
 ## Voice capacity settings
 Live calls run on the Google projects in `voice_projects` (decisions 0086, 0087 and 0089): each with its sealed key, its cap of calls at once and its input tokens a minute, managed under «مشاريع جوجل» in the admin call page. Capacity is the sum of the projects; `voice_max_concurrent_calls` caps the settings key only. `voice_reserved_paid_seats` keeps the last seats for paid plans, and `voice_free_project_cost_caps` holds calls on free projects to the dollar caps too. `voice_line_stats` (counts, kept 60 days) and `voice_line_waiters` (cleared after two hours) belong to the `voice-line-watch` job. With no active project, the settings key is one project whose seats come from `voice_standard_input_tpm` and `voice_standard_reserved_tpm` (65,000 and 20,000 by default: two seats) with 20% headroom. Every other voice limit is per plan, with per-user exceptions in `voice_user_overrides` (see [voice calls](voice-calls.md#who-may-call)). Values are editable in the admin voice section and require review against the active project’s AI Studio limits; an estimate is not a guarantee for unlimited conversation context.
@@ -270,7 +283,7 @@ older build before they were added to the queue at ledger commit time.
 
 Migration 0069 adds `scheduled_cashflows.opening_recorded`, `user_contacts.archived_at` and
 `cashflow_settlements.client_request_id` with its unique key per owner, and `cashflow_settlements.closes_due`
-(decision 0093).
+(decision 0093). Migration 0070 adds `readiness_probes` for `/ready`'s write check.
 
 The tRPC error formatter in `api/middleware.ts` forwards `limitKind` alongside `retryAfterSeconds` on structured error
 responses, and `resolveRecordedAt` in `api/lib/app-time.ts` bounds client-supplied offline timestamps to within 30 days

@@ -201,6 +201,8 @@ export const ENGLISH: Record<string, string> = {
   "أول 3 أرقام مش صحيحين. لازم يكونوا 010 أو 011 أو 012 أو 015": "The first 3 digits aren't valid. They must be 010, 011, 012 or 015",
   // api/middleware.ts
   "حصلت مشكلة عندنا. جرّب تاني.": "Something went wrong on our side. Try again.",
+  "السيرفر مش قادر يكمّل الطلب دلوقتي. جرّب تاني بعد شوية.": "The server can't finish this right now. Try again shortly.",
+  "السيرفر اتأخر في الرد. بص الأول لو التغيير اتحفظ قبل ما تعيده.": "The server took too long to answer. Check whether the change was saved before you try again.",
   "طلبات كتير جداً من نفس الشبكة. جرب بعد دقيقة.": "Too many requests from the same network. Try again in a minute.",
   "محاولات كتيرة لتسجيل الدخول أو التسجيل من نفس الشبكة. استنى شوية وحاول تاني.": "Too many sign-in or sign-up attempts from the same network. Wait a little and try again.",
   "يجب تسجيل الدخول أولاً": "You need to sign in first",
@@ -658,6 +660,7 @@ export const ENGLISH: Record<string, string> = {
   "إلغاء آخر تسجيل": "Undo the last record",
   "مبلغ المسودة": "Draft amount",
   "ماتمش": "It didn't go through",
+  "مش متأكد إنه اتحفظ. بص على سجلك قبل ما تعيده.": "I'm not sure it was saved. Check your records before you try again.",
   "تسجيل مرتجع": "Record a refund",
   "تسجيل مصروف": "Record an expense",
   "تسجيل {}": "Record {}",

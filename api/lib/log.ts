@@ -213,6 +213,39 @@ export function hideQueryValuesFromConsole(): void {
   });
 }
 
+/** What an error line may carry to the outside error reporter: names of things and ids, never content. */
+const REPORTED_FIELDS = ["module", "event", "path", "userId", "userType", "requestId", "jobName", "screen", "appVersion", "platform"] as const;
+
+export type ErrorSink = (error: unknown, tags: Record<string, string>) => void;
+
+let errorSink: ErrorSink | null = null;
+
+/**
+ * Where every line logged at `error` or above goes besides the log: `api/lib/error-reporting.ts` registers Sentry here,
+ * so a request, a job or a provider that fails reaches it through the one call that already logs it.
+ */
+export function setErrorSink(sink: ErrorSink | null): void {
+  errorSink = sink;
+}
+
+function reportLine(args: unknown[], bindings: Record<string, unknown>): void {
+  if (!errorSink) return;
+  const [first, second] = args;
+  const fields = (first && typeof first === "object" ? first : {}) as Record<string, unknown>;
+  const text = typeof first === "string" ? first : typeof second === "string" ? second : "Error";
+  const error = first instanceof Error ? first : (fields.err ?? fields.error ?? new Error(scrubErrorText(text)));
+  const tags: Record<string, string> = {};
+  for (const name of REPORTED_FIELDS) {
+    const value = fields[name] ?? bindings[name];
+    if (typeof value === "string" || typeof value === "number") tags[name] = scrubErrorText(String(value)).slice(0, 200);
+  }
+  try {
+    errorSink(error, tags);
+  } catch {
+    // Reporting an error must never raise another one.
+  }
+}
+
 /**
  * A logger with the redaction in place. Tests pass their own destination to read what would be written.
  */
@@ -223,6 +256,12 @@ export function buildLogger(destination?: DestinationStream, level?: string): Lo
     base: { service: "smartspend-api" },
     redact: { paths: REDACT_PATHS, censor },
     serializers: { err: (error: unknown) => safeError(error), error: (error: unknown) => safeError(error) },
+    hooks: {
+      logMethod(this: Logger, args: unknown[], method: (...line: unknown[]) => void, levelNumber: number) {
+        if (levelNumber >= pino.levels.values.error) reportLine(args, this.bindings());
+        method.apply(this, args);
+      },
+    } as pino.LoggerOptions["hooks"],
   };
   return destination ? pino(options, destination) : pino(options);
 }

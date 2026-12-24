@@ -23,11 +23,16 @@ third-party SDK and provider practices. Review those separately before publishin
   (`mobile/app/lib/src/features/ledger/voice/audio_recorder_service.dart`). It is not accurate to say no raw audio file
   is ever stored. Review provider processing and failure paths separately.
 
+- The Flutter app reports its own errors to the server (`api/client-report-router.ts`): the error's class, the stack
+  frames, the screen's route pattern, the platform and the app version, never the error's message. A signed-in person's
+  user id and type are kept with it, and the server passes it to the error reporter named by `SENTRY_DSN`. Declare it
+  as crash data, linked to the person, in both store forms.
+
 ## iOS manifest
 
 `mobile/app/ios/Runner/PrivacyInfo.xcprivacy` declares tracking false, no tracking domains, and the accessed API
 reason codes `CA92.1`, `C617.1` and `35F9.1`. It declares financial information, phone number, name, user and device
-IDs, audio data and customer support as linked, not tracking, for app functionality. Those are manifest declarations;
+IDs, audio data, crash data and customer support as linked, not tracking, for app functionality. Those are manifest declarations;
 they are not proof that the declarations cover every app or dependency behaviour.
 
 ## Transport and account deletion

@@ -3,10 +3,12 @@ import { Context } from "./context";
 import { logAdminAction } from "./lib/admin-audit";
 import { noteAppLanguage } from "./lib/app-language-choice";
 import { noteAppSeen } from "./lib/client-platform";
+import { createLogger } from "./lib/log";
 import { getIncomingHeader } from "./lib/get-client-ip";
 import { translateMessage, translateText } from "./lib/messages/translate";
 import { createRateLimiter } from "./lib/rate-limit";
 import { getSystemSettings } from "./lib/settings-cache";
+import { isDatabaseBusy } from "./queries/limits";
 import { isPlanFeatureEnabled, type PlanFeature } from "../contracts/plan-features";
 
 const t = initTRPC.context<Context>().create({
@@ -43,8 +45,22 @@ const t = initTRPC.context<Context>().create({
 export const router = t.router;
 
 /** Every procedure's base: an answer's own `message` reaches the app in its language, like an error's (decision 0088). */
-const procedure = t.procedure.use(async ({ ctx, next }) => {
+const procedure = t.procedure.use(async ({ ctx, next, path, type }) => {
   const result = await next();
+  // A database that did not answer in time is said as that, and as 503: the app keeps what was typed and sends it again.
+  if (!result.ok && isDatabaseBusy(result.error)) {
+    createLogger("database").error({ err: result.error.cause, event: "database.busy", path }, "The database did not answer in time");
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      // Giving up on a write does not cancel it, so a change is never reported as not made.
+      message:
+        type === "mutation"
+          ? "السيرفر اتأخر في الرد. بص الأول لو التغيير اتحفظ قبل ما تعيده."
+          : "السيرفر مش قادر يكمّل الطلب دلوقتي. جرّب تاني بعد شوية.",
+      // Kept for a caller inside the server (the assistant's and the call's writes) to tell this from a refusal.
+      cause: result.error.cause,
+    });
+  }
   return result.ok && ctx.language === "en" ? { ...result, data: translateMessage(result.data, ctx.language) } : result;
 });
 

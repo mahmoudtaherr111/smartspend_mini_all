@@ -15,6 +15,18 @@ export type AiSwitch = (typeof AI_SWITCHES)[number];
 const COST_READING_MS = 60_000;
 
 let costReading: { usd: number; at: number; day: number } | null = null;
+let cappedDay = 0;
+
+/** AI stopping for everybody is something the admins must hear the moment it happens, once a day. */
+async function tellAdminsOfCap(day: number, capUsd: number): Promise<void> {
+  const { notifyAdmins } = await import("../services/admin-alerts");
+  await notifyAdmins(
+    "الذكاء الاصطناعي وقف النهارده",
+    `تكلفة اليوم وصلت للسقف (${capUsd} دولار). يقدر يتغير من «ai_daily_cost_cap_usd» في إعدادات لوحة الإدارة.`,
+    `ai-daily-cap:${day}`,
+    24 * 3600,
+  );
+}
 
 export function aiSwitchKey(name: AiSwitch): string {
   return `ai_off_${name}`;
@@ -56,7 +68,11 @@ export async function assertDailyAiCost(settings?: Record<string, string>): Prom
     return;
   }
   if (costReading.usd >= capUsd) {
-    log.error({ event: "ai.daily_cost_cap_reached", capUsd, usd: costReading.usd }, "Daily AI cost cap reached");
+    if (cappedDay !== dayStart.getTime()) {
+      cappedDay = dayStart.getTime();
+      log.error({ event: "ai.daily_cost_cap_reached", capUsd, usd: costReading.usd }, "Daily AI cost cap reached");
+      void tellAdminsOfCap(cappedDay, capUsd).catch((err) => log.warn({ err, event: "ai.daily_cost_cap_untold" }, "The admins were not told"));
+    }
     throw new TRPCError({
       code: "SERVICE_UNAVAILABLE",
       message: "المساعد واخد راحة النهارده. سجّل مصاريفك يدوي، وهيرجع بكره.",
@@ -72,4 +88,5 @@ export function dailyAiCapUsd(settings: Record<string, string>): number {
 /** For tests. */
 export function forgetDailyCostReading(): void {
   costReading = null;
+  cappedDay = 0;
 }

@@ -1799,6 +1799,22 @@ model {
         }
       }
     }
+    clientReport = router 'clientReport' {
+      description 'api/client-report-router.ts — 1 procedures.'
+      metadata {
+        file 'api/client-report-router.ts'
+      }
+      crash = procedure 'clientReport.crash' {
+        #mutation #public #uncalled
+        technology 'publicProcedure'
+        description 'mutation · publicProcedure · no caller in src/'
+        metadata {
+          file 'api/client-report-router.ts'
+          builder 'publicProcedure'
+          procedureKind 'mutation'
+        }
+      }
+    }
     coach = router 'coach' {
       description 'api/coach-router.ts — 10 procedures.'
       metadata {

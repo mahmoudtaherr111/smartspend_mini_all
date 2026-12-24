@@ -9,7 +9,8 @@ and `.github/workflows/ci.yml`.
 | Unit and component tests | `npm run test` | nothing: `vitest.config.ts` injects dummy environment values | `unit-tests` |
 | Database integration | `npm run test:db` | a MySQL database with the current schema in `DATABASE_URL` | `integration-tests` |
 | Redis integration | `npm run test:redis` | a Redis server in `REDIS_URL` | `integration-tests` |
-| The migrations build the schema | `npx drizzle-kit migrate` on an empty database, then `npm run db:doctor -- --strict` | an empty MySQL database in `DATABASE_URL` | `integration-tests` |
+| Backups: take, copy off, drill, restore, switch, alert | `npm run test:backup` | a MySQL 8 container (`MYSQL_CONTAINER`, `MYSQL_ROOT_PASSWORD`, `BACKUP_TEST_DB`), bash, openssl and rclone | run by hand |
+| The migrations build the schema | `npm run db:migrate` on an empty database, then `npm run db:doctor -- --strict` | an empty MySQL database in `DATABASE_URL` | `integration-tests` |
 | Build output, and both server bundles start and answer /health | `npm run test:build` | `npm run build` and `npm run backend:build` first | `build` |
 | Knowledge rules | `npx vitest run tests/knowledge` | nothing | `knowledge` |
 | End to end | `npm run test:e2e` (`npm run test:e2e:mobile` for the two phone projects only) | Playwright, configured in `playwright.config.ts` | `e2e-tests` |

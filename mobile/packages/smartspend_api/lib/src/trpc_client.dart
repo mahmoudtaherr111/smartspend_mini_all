@@ -131,8 +131,14 @@ final class TrpcClient {
     String language,
   ) {
     if (body case {'error': final Map<String, Object?> error}) {
+      // The chat route names the code; the proxy's maintenance answer has tRPC's shape, a number with the name in data.
+      final code = switch (error) {
+        {'data': {'code': final String name}} => name,
+        {'code': final String name} => name,
+        _ => 'HTTP_$status',
+      };
       return ApiException(
-        code: error['code'] as String? ?? 'HTTP_$status',
+        code: code,
         httpStatus: status,
         message:
             _readable(error['message']) ??
